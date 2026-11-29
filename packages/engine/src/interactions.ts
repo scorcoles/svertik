@@ -420,6 +420,8 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   let frame = 0;
   const fps = anim?.fps ?? 30;
   let shown: number | null = null;
+  // Held (see `hold`): the frame on screen stays, nothing steps, and `resume` goes on from the same time.
+  let heldAt: number | null = null;
   const clockAt = (now: number) => {
     let t = 0;
     if (anim && autoplay) {
@@ -435,6 +437,10 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     return t;
   };
   const draw = (now: number) => {
+    if (heldAt !== null) {
+      frame = 0;
+      return;
+    }
     const dt = (now - last) / 1000;
     last = now;
     const moving = inter.step(reduce ? 1e6 : dt);
@@ -483,7 +489,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     frame = keepGoing ? requestAnimationFrame(draw) : 0;
   };
   const wake = () => {
-    if (!frame) {
+    if (!frame && heldAt === null) {
       last = performance.now();
       frame = requestAnimationFrame(draw);
     }
@@ -881,6 +887,22 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       shown = null;
       wake();
     },
+    /** Freezes the frame on screen: the clock, physics and pointer stop until `resume`. */
+    hold() {
+      if (heldAt !== null) return;
+      heldAt = performance.now();
+      cancelAnimationFrame(frame);
+      frame = 0;
+    },
+    /** Goes on after `hold` from the same time, without a jump. */
+    resume() {
+      if (heldAt === null) return;
+      t0 += performance.now() - heldAt;
+      heldAt = null;
+      wake();
+    },
+    /** Whether `hold` froze it. */
+    held: () => heldAt !== null,
     /** The chosen renderer (see `PlayerOptions.renderer`). */
     renderer: (): Renderer => live.renderer?.() ?? 'svg',
     /**

@@ -29,6 +29,10 @@ const effects = await prepareScene(scene);
 const player = createPlayer(createEngine(effects), svgElement, scene);
 ```
 
+The player has `start()` (the timeline from zero), `pause()` (back to the first frame), `hold()` (freezes the
+frame on screen: clock, physics and pointer) with `resume()` (goes on from the same time) and `held()`, and
+`stop()` (detaches it from the SVG).
+
 **Docs** ship with the package: [`AGENTS.md`](AGENTS.md) (usage and the scene format, written for agents and
 developers alike) and [`docs/reference`](docs/reference/index.md) (every effect and primitive, generated
 from their schemas).
