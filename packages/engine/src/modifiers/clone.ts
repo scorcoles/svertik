@@ -187,12 +187,16 @@ export const clone = defineModifier({
       const c = Math.cos(k.rot);
       const s = Math.sin(k.rot);
       const sx = k.scale, sy = k.sy ?? k.scale;
-      const moved = mapPoints(geo, ([x, y]) => {
-        const ux = (x - cx) * sx;
-        const uy = (y - cy) * sy;
+      const source = ctx.copySource?.(index) ?? geo;
+      const sourceBox = bounds(source);
+      const sourceX = sourceBox.x + sourceBox.width / 2;
+      const sourceY = sourceBox.y + sourceBox.height / 2;
+      const moved = mapPoints(source, ([x, y]) => {
+        const ux = (x - sourceX) * sx;
+        const uy = (y - sourceY) * sy;
         return [cx + ux * c - uy * s + k.dx, cy + ux * s + uy * c + k.dy];
       });
-      const matrix: Mat = [sx * c, sx * s, -sy * s, sy * c, cx - sx * c * cx + sy * s * cy + k.dx, cy - sx * s * cx - sy * c * cy + k.dy];
+      const matrix: Mat = [sx * c, sx * s, -sy * s, sy * c, cx - sx * c * sourceX + sy * s * sourceY + k.dx, cy - sx * s * sourceX - sy * c * sourceY + k.dy];
       shapes.push(...moved.shapes.map((shape) => ({
         ...shape,
         ...(shape.imageFill

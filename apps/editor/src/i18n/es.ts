@@ -2,6 +2,8 @@
 // entry, even when it reads the same (Play, SVG…), so the i18n test can tell a new text from a kept one.
 // Effect, shape and object-kind names stay in English, as in the docs and the scene JSON.
 export const ES: Record<string, string> = {
+  'Random Instance': 'Random Instance',
+  'Each Clone copy chooses a target. Seed keeps the choices reproducible.': 'Cada copia de Clone elige un destino. Seed permite reproducir las elecciones.',
   'Opened {name}': 'Abierto {name}',
   'That file is not a svertik project.': 'Ese archivo no es un proyecto de svertik.',
   'Attached 1 SVG': '1 SVG adjuntado',

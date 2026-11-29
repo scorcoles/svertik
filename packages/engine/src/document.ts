@@ -1,5 +1,6 @@
 // Scene: several objects and groups, each with its own effect stack and placement.
 
+import { rng } from './random';
 import { transformForce, bounds, centroid, mapPoints, type Bounds, type FilterDef, type Geometry, type Shape, type Vec2 } from './geometry';
 import { hasPercent } from './units';
 import { importSVG } from './importer';
@@ -203,7 +204,7 @@ export type TargetLookup = ((id: string) => Geometry | null) & {
  * and, if any asked, another one with what came out of the first. Those nodes are not cached.
  */
 export function createDocumentEvaluator(
-  runStack: (geo: Geometry, stack: ModifierInstance[], ref: Bounds, resolution: number, target?: TargetLookup, memo?: StepMemo, refs?: StackRefs, trail?: TrailLookup, history?: (inst: ModifierInstance) => HistoryLookup | undefined, rebuild?: (params: Record<string, number>) => Geometry | null) => Geometry,
+  runStack: (geo: Geometry, stack: ModifierInstance[], ref: Bounds, resolution: number, target?: TargetLookup, memo?: StepMemo, refs?: StackRefs, trail?: TrailLookup, history?: (inst: ModifierInstance) => HistoryLookup | undefined, rebuild?: (params: Record<string, number>) => Geometry | null, alternatives?: { sources: Geometry[]; seed: number }) => Geometry,
   filtersOf: (stack: ModifierInstance[]) => FilterChain | null = () => null,
   options: {
     trails?: boolean;
@@ -501,21 +502,30 @@ export function createDocumentEvaluator(
           // Instance: its source is the original's result (without its placement). If not computed yet in
           // this pass, the previous pass's, and another pass is asked for.
           let instSrc: { geo: Geometry; key: string } | null = null;
+          let alternatives: { sources: Geometry[]; seed: number } | undefined;
           if (node.kind === 'instance') {
-            let geo: Geometry | null = null;
-            if (!broken.has(node.id)) {
-              geo = results.get(node.of) ?? null;
-              if (!geo) {
-                const k = known.get(node.of);
-                if (k) geo = transformGeo(k.geo, invert(k.world));
-                if (byId.has(node.of)) {
+            const ids = node.random ? node.random.targets : [node.of];
+            const sources: Geometry[] = [];
+            for (const id of ids) {
+              let geo: Geometry | null = null;
+              if (!broken.has(node.id)) {
+                geo = results.get(id) ?? null;
+                if (!geo) {
+                  const k = known.get(id);
+                  if (k) geo = transformGeo(k.geo, invert(k.world));
+                }
+                if (!results.has(id) && byId.has(id)) {
                   asked = true;
-                  seenDeps.push({ owner: node.id, id: node.of, h: depOf(node.id, node.of) });
+                  seenDeps.push({ owner: node.id, id, h: depOf(node.id, id) });
                 }
               }
+              if (geo) sources.push({ ...geo, shapes: geo.shapes.map(({ node: _n, wrap: _w, ...shape }) => shape) });
             }
-            const clean: Geometry = { viewBox: geo?.viewBox ?? [0, 0, 0, 0], shapes: (geo?.shapes ?? []).map(({ node: _n, wrap: _w, ...s }) => s) };
-            instSrc = { geo: clean, key: `inst:${node.of}:${hashGeo(clean)}` };
+            const seed = typeof node.random?.seed === 'number' ? node.random.seed : 1;
+            const selected = sources[Math.floor(rng(seed)() * sources.length)];
+            const clean: Geometry = selected ?? { viewBox: [0, 0, 0, 0], shapes: [] };
+            if (node.random && sources.length) alternatives = { sources, seed };
+            instSrc = { geo: clean, key: node.random ? `random:${JSON.stringify([ids, seed, sources])}` : `inst:${node.of}:${hashGeo(clean)}` };
           }
           const childShapes: Shape[] = [];
           for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) childShapes.push(...evalNode(node.children![i]!, IDENTITY));
@@ -570,7 +580,7 @@ export function createDocumentEvaluator(
             const deps: [string, number][] = [];
             const refs: StackRefs = {};
             usedTrail = false;
-            const computed = runStack(combinedSource, stack, ref, resolution, lookupFor(node.id, deps), memoOf(node.id), refs, trailFor(node.id), historyFor(node.id), rebuild);
+            const computed = runStack(combinedSource, stack, ref, resolution, lookupFor(node.id, deps), memoOf(node.id), refs, trailFor(node.id), historyFor(node.id), rebuild, alternatives);
             const result = local.length ? { ...computed, shapes: computed.shapes.map(({ signalGroup: _signalGroup, ...shape }) => shape) } : computed;
             entry = { key, source, result, dynamic: asked, deps, refs, volatile: usedTrail };
             asked = asked || before;
@@ -889,7 +899,7 @@ export function onlyFor(scene: SceneV1, id: string): SceneV1 {
       const out: string[] = [];
       refs(node.stack ?? [], out);
       if (node.kind === 'instance') {
-        out.push(node.of);
+        out.push(...(node.random?.targets ?? [node.of]));
         if (typeof node.mouse?.target === 'string' && node.mouse.target) out.push(node.mouse.target);
       }
       if (node.kind === 'effector') out.push(...(node.targets ?? []));
@@ -909,7 +919,7 @@ export function brokenInstances(byId: Map<string, SceneNode>): Set<string> {
   const bad = new Set<string>();
   for (const n of byId.values()) {
     if (n.kind !== 'instance') continue;
-    const todo = [n.of];
+    const todo = n.random ? [...n.random.targets] : [n.of];
     const visited = new Set<string>();
     while (todo.length) {
       const id = todo.pop()!;
@@ -920,7 +930,7 @@ export function brokenInstances(byId: Map<string, SceneNode>): Set<string> {
       if (visited.has(id)) continue;
       visited.add(id);
       const t = byId.get(id);
-      if (t?.kind === 'instance') todo.push(t.of);
+      if (t?.kind === 'instance') todo.push(...(t.random?.targets ?? [t.of]));
       else if (t?.children?.length) for (const c of t.children) todo.push(c.id);
     }
   }

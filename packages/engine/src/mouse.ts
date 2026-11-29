@@ -45,7 +45,7 @@ function dependenciesOf(scene: SceneV1, source: SceneNode): Set<string> {
     for (const { node } of walkNodes([todo.pop()!])) {
       const out: string[] = [];
       refs(node.stack, out);
-      if (node.kind === 'instance') out.push(node.of);
+      if (node.kind === 'instance') out.push(...(node.random?.targets ?? [node.of]));
       out.push(...(effectorsOf.get(node.id) ?? []));
       for (const id of out) if (!needed.has(id) && byId.has(id)) { needed.add(id); todo.push(byId.get(id)!); }
     }

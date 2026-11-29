@@ -1,3 +1,4 @@
+import { rng } from './random';
 import { expandCompositions } from './composition';
 import type { GroupNode, SceneNode } from './scene';
 // The scene (what is saved and exported as JSON) and the engine that evaluates it.
@@ -149,12 +150,13 @@ export function createEngine(modifiers: readonly ModifierDef<any>[]): Engine {
    * effects haven't changed, they are reused (animating the last of the stack doesn't redo the ones above).
    * A step that looks at another object is not reused (the other may have changed).
    */
-  function runStack(geo: Geometry, stack: ModifierInstance[], ref: Bounds, resolution: number, target?: TargetLookup, memo?: StepMemo, refs?: StackRefs, trail?: TrailLookup, history?: (inst: ModifierInstance) => HistoryLookup | undefined, rebuild?: (params: Record<string, number>) => Geometry | null): Geometry {
+  function runStack(geo: Geometry, stack: ModifierInstance[], ref: Bounds, resolution: number, target?: TargetLookup, memo?: StepMemo, refs?: StackRefs, trail?: TrailLookup, history?: (inst: ModifierInstance) => HistoryLookup | undefined, rebuild?: (params: Record<string, number>) => Geometry | null, alternatives?: { sources: Geometry[]; seed: number }): Geometry {
     // Subdivision follows the reference box, which changes after an effect that reframes (a Clone grid): a
     // deformer after it bends at the scale of the whole grid, so tiny copies must not be cut at the source's scale.
     let res = Math.max(ref.width, ref.height) * resolution || 1;
     let reuse = !!memo && memo.base === geo && memo.resolution === resolution;
     if (memo && !reuse) Object.assign(memo, { base: geo, resolution, steps: [] });
+    const firstClone = stack.findIndex(inst => inst.type === 'clone' && inst.enabled !== false);
     stack.forEach((inst, i) => {
       if (refs) refs[inst.id] = ref;
       const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachContext ?? 0]);
@@ -184,7 +186,18 @@ export function createEngine(modifiers: readonly ModifierDef<any>[]): Engine {
           // What depends on its past is redone every time (the past can change without its input changing).
           const own = def.history ? history?.(inst) : undefined;
           if (own) dynamic = true, deps = undefined;
-          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.type === 'each' ? { expressions: inst.eachContext, ...(rebuild ? { rebuild } : {}) } : {}) }));
+          const copySource = alternatives && i === firstClone ? (() => {
+            const prepared = new Map<number, Geometry>();
+            return (index: number) => {
+              const pick = Math.floor(rng(alternatives.seed + index * 7919)() * alternatives.sources.length);
+              if (!prepared.has(pick)) {
+                const source = alternatives.sources[pick]!;
+                prepared.set(pick, runStack(source, stack.slice(0, i), bounds(source), resolution, target, undefined, undefined, trail, history));
+              }
+              return prepared.get(pick)!;
+            };
+          })() : undefined;
+          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.type === 'each' ? { expressions: inst.eachContext, ...(rebuild ? { rebuild } : {}) } : {}) }));
           if (def.reframe) {
             const b = bounds(geo);
             if (b.width > 0 || b.height > 0) {

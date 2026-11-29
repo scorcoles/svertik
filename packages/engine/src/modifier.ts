@@ -110,6 +110,8 @@ export interface ModifierContext {
    * Each › Shape: the shape this stack starts from, rebuilt with other values for its own parameters (Inner,
    * Outer…), in the stack's source coordinates. Only on shape objects; null when the values build nothing.
    */
+  /** Alternative input for a generated copy (Random Instance). */
+  copySource?: (index: number) => Geometry;
   rebuild?: (params: Record<string, number>) => Geometry | null;
 }
 

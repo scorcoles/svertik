@@ -50,7 +50,10 @@ import { Decoration, EditorView, highlightActiveLine, keymap, lineNumbers, drawS
       '.cm-activeLine': { backgroundColor: 'transparent' },
       '&.cm-focused .cm-activeLine': { backgroundColor: v('surface-panel') },
       '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: `${v('text-primary')} !important` },
-      '.cm-selected-text': { color: `${v('surface-field')} !important` },
+      '.cm-selected-text, .cm-selected-text *': {
+        backgroundColor: `${v('text-primary')} !important`,
+        color: `${v('surface-field')} !important`,
+      },
       '.cm-content ::selection': { backgroundColor: `${v('text-primary')} !important`, color: `${v('surface-field')} !important` },
       '&.cm-focused .cm-cursor': { borderLeftColor: v('accent-fill') },
       '&.cm-focused': { outline: 'none' },

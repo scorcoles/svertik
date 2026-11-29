@@ -430,7 +430,7 @@ export class Editor {
       const ids = new Set([...walkNodes(objects)].map(({ node }) => node.id));
       // A composition is an isolated scope: never silently break references at its boundary.
       for (const { node: n } of walkNodes(parent.objects)) {
-        const refs: string[] = n.kind === 'instance' ? [n.of, ...(typeof n.mouse?.target === 'string' && n.mouse.target ? [n.mouse.target] : [])] : n.kind === 'effector' ? n.targets : [];
+        const refs: string[] = n.kind === 'instance' ? [...(n.random?.targets ?? [n.of]), ...(typeof n.mouse?.target === 'string' && n.mouse.target ? [n.mouse.target] : [])] : n.kind === 'effector' ? n.targets : [];
         const scan = (stack: ModifierInstance[]) => { for (const m of stack) {
           const schema = registry.get(m.type)?.params ?? {};
           for (const [key, value] of Object.entries(m.params ?? {})) {
@@ -562,6 +562,7 @@ export class Editor {
       updateStack(node.stack);
       if (node.kind === 'instance') {
         node.of = remap.get(node.of) ?? node.of;
+        if (node.random) node.random.targets = node.random.targets.map(id => remap.get(id) ?? id);
         if (typeof node.mouse?.target === 'string') node.mouse.target = remap.get(node.mouse.target) ?? node.mouse.target;
       }
       if (node.kind === 'effector') node.targets = node.targets.map((target) => remap.get(target) ?? target);
@@ -1311,6 +1312,27 @@ export class Editor {
     };
     at.list.splice(at.index, 0, node);
     this.selected = node.id;
+    this.record(true);
+  }
+
+  addRandomInstance() {
+    if (!this.scene) return;
+    const targets = this.selectedNodes.filter(n => n.kind !== 'effector' && !(n.kind === 'instance' && n.mouse)).map(n => n.id);
+    const taken = new Set([...walkNodes(this.scene.objects)].map(({ node }) => node.name));
+    let name = 'Random Instance';
+    for (let i = 2; taken.has(name); i++) name = `Random Instance ${i}`;
+    const node: InstanceNode = { kind: 'instance', id: `random-${uid()}`, name, of: '', random: { targets, seed: 1 }, stack: [] };
+    if (!this.addToRoot(node)) return;
+    this.selected = node.id;
+    this.record(true);
+  }
+
+  setRandomInstance(id: string, key: 'targets' | 'seed', value: unknown) {
+    if (this.isLocked(id)) return;
+    const at = this.scene ? locateNode(this.scene.objects, id) : null;
+    if (!at || at.node.kind !== 'instance' || !at.node.random) return;
+    if (key === 'targets') at.node.random.targets = [...new Set((value as string[]).filter(target => target !== id))];
+    else at.node.random.seed = value as NonNullable<InstanceNode['random']>['seed'];
     this.record(true);
   }
 
@@ -2868,6 +2890,7 @@ export class Editor {
       mapModifiers(node.stack, after[i]!.node.stack);
     });
     for (const { node } of after) {
+      if (node.kind === 'instance' && node.random) node.random.targets = node.random.targets.map(id => nodeIds.get(id) ?? id);
       if (node.kind === 'instance' && typeof node.mouse?.target === 'string') node.mouse.target = nodeIds.get(node.mouse.target) ?? node.mouse.target;
     }
     const roots = new Set((data.items as SceneNode[]).map(n => n.id));

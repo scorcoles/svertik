@@ -14,7 +14,6 @@
     onselect?: (id: string) => void;
   }
   let { value, nodes, label = '', onadd, onremove, onselect }: Props = $props();
-  const ADD = t('+ Add target');
   const free = $derived(nodes.filter((node) => !value.includes(node.id)));
 </script>
 
@@ -26,7 +25,9 @@
   </ParamRow>
 {/each}
 <ParamRow label={value.length ? '' : label || t('Add')}>
-  <Select value="" options={[{ value: '', label: ADD }, ...groupOptions(free)]} label={t('Add target')} onchange={(id) => { if (id) onadd(id); }} />
+  {#key JSON.stringify(value)}
+    <Select value="" options={[{ value: '', label: t('+ Add target') }, ...groupOptions(free)]} label={t('Add target')} onchange={(id) => { if (id) onadd(id); }} />
+  {/key}
 </ParamRow>
 
 <style>

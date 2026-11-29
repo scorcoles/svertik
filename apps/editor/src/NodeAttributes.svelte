@@ -96,7 +96,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   }
   // The slider widens by octaves so it stays useful at large scales.
   const scaleSliderMax = $derived(p.scale <= 16 ? 16 : 2 ** (Math.floor(Math.log2(p.scale)) + 1));
-  const kindLabel = $derived(node.kind === 'group' ? node.composition ? 'composition' : `group · ${node.children.length}` : node.kind === 'shape' ? `${node.shape}` : node.kind === 'instance' ? node.mouse ? 'mouse instance' : 'instance' : node.kind === 'effector' ? `effector · ${node.targets.length}` : node.packed ? 'pack' : 'object');
+  const kindLabel = $derived(node.kind === 'group' ? node.composition ? 'composition' : `group · ${node.children.length}` : node.kind === 'shape' ? `${node.shape}` : node.kind === 'instance' ? node.mouse ? 'mouse instance' : node.random ? 'random instance' : 'instance' : node.kind === 'effector' ? `effector · ${node.targets.length}` : node.packed ? 'pack' : 'object');
   // Imported objects: how many shapes their SVG has (to expand it into one object per shape).
   const shapes = $derived(node.kind === 'object' && !node.packed ? editor.shapeCount(node.source) : 0);
   // Instance: of which object (any but itself).
@@ -200,7 +200,12 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
     </Section>
   {/if}
   {#if node.kind === 'instance'}
-    <Section title={node.mouse ? "Mouse Instance" : "Instance"}>
+    <Section title={node.mouse ? "Mouse Instance" : node.random ? t('Random Instance') : "Instance"}>
+      {#if node.random}
+        <NodeTargets value={node.random.targets} nodes={sources} onadd={(id) => editor.setRandomInstance(node.id, 'targets', [...node.random!.targets, id])} onremove={(id) => editor.setRandomInstance(node.id, 'targets', node.random!.targets.filter(target => target !== id))} onselect={(id) => (editor.selected = id)} />
+        <ParamList params={[["seed", { type: 'seed', default: 1, label: 'Seed' }]]} values={{ seed: node.random.seed ?? 1 }} onchange={(_key, value) => editor.setRandomInstance(node.id, 'seed', value)} />
+        <p class="note random-help">{t('Each Clone copy chooses a target. Seed keeps the choices reproducible.')}</p>
+      {:else}
       <ParamRow label={t('Of')} info={node.of && !original ? t('The original no longer exists. Pick another one.') : undefined} showInfo={editor.showInfo}>
         <Select
           value={original ? original.id : ''}
@@ -209,6 +214,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
           onchange={(id) => editor.setInstanceOf(node.id, id)}
         />
       </ParamRow>
+      {/if}
       {#if node.mouse}
         <ParamList params={mouseFields} values={mouseValues} nodes={sources} onselectnode={(id) => (editor.selected = id)} onchange={setMouseField} />
         <p class="note mouse-help">{t('Generate copies on the canvas in Play. Target restricts input to its closed shape, even when hidden. Each copy starts its animation at zero. Life 0 keeps copies until the limit replaces the oldest.')}</p>
@@ -524,6 +530,13 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   }
   .name:hover { border-bottom-color: var(--sv-rule-strong); }
   .name:focus { border-bottom-color: var(--sv-accent-text); }
+  .random-help {
+    margin: var(--sv-space-8) 0;
+    padding: 0 var(--sv-space-8);
+    color: var(--sv-text-secondary);
+    font-size: var(--sv-font-size-10);
+    line-height: 1.5;
+  }
   .meta { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .mini { display: flex; }
   .dim { color: var(--sv-text-muted); }

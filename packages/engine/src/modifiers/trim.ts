@@ -15,14 +15,21 @@ export const trim = defineModifier({
     // whole stroke to these values by its weight: with End at 0, the lines draw one after another.
     start: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Start' },
     end: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'End', neutral: 1 },
+    close: { type: 'boolean', default: false, label: 'Close', animatable: false, random: false },
     offset: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Offset' },
   },
   apply(geo, p) {
     // Stagger's back and elastic curves can go beyond 0–1: the stretch, kept inside.
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
     const a = clamp(Math.min(p.start, p.end)), b = clamp(Math.max(p.start, p.end));
-    if (a <= 0 && b >= 1 && p.offset === 0) return geo;
-    const out = mapSubPaths(geo, (sp) => cut(sp, a + p.offset, b + p.offset) ?? empty(sp));
+    const whole = a <= 0 && b >= 1 && p.offset === 0;
+    if (whole && !p.close) return geo;
+    const out = mapSubPaths(geo, (sp) => {
+      const trimmed = whole ? sp : cut(sp, a + p.offset, b + p.offset) ?? empty(sp);
+      if (!p.close || trimmed.closed || !trimmed.segs.length) return trimmed;
+      const end = trimmed.segs[trimmed.segs.length - 1]!.p;
+      return { ...trimmed, closed: true, segs: dist(end, trimmed.start) > 1e-9 ? [...trimmed.segs, line(end, trimmed.start)] : trimmed.segs };
+    });
     return { ...out, shapes: out.shapes.map((s) => ({ ...s, subpaths: s.subpaths.filter((x) => x.segs.length) })) };
   },
 });

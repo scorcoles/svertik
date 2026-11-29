@@ -64,7 +64,7 @@ export function expandCompositions(scene: SceneV1, registry: Map<string, Modifie
     }, { randomSalt: localRandomSalt });
     const byId = new Map([...walkNodes(local.objects)].map(({ node }) => [node.id, node]));
     const extra = effectorStacks(local, byId);
-    const bake = (items: SceneNode[]): SceneNode[] => items.map(n => ({ ...n, stack: seedMouseColors([...(n.stack ?? []), ...(extra.get(n.id) ?? [])], localEventSalt, local.seedGenerator, localRandomSalt), ...(n.children ? { children: bake(n.children) } : {}), ...(n.kind === 'effector' ? { visible: false } : {}) } as SceneNode));
+    const bake = (items: SceneNode[]): SceneNode[] => items.map(n => ({ ...n, ...(n.kind === 'instance' && n.random && localRandomSalt ? { random: { ...n.random, seed: (typeof n.random.seed === 'number' ? n.random.seed : 1) + localRandomSalt * 7919 } } : {}), stack: seedMouseColors([...(n.stack ?? []), ...(extra.get(n.id) ?? [])], localEventSalt, local.seedGenerator, localRandomSalt), ...(n.children ? { children: bake(n.children) } : {}), ...(n.kind === 'effector' ? { visible: false } : {}) } as SceneNode));
     const resolved = expandCompositions({ ...local, objects: bake(local.objects) }, registry, depth + 1, chain, localRandomSalt, localEventSalt);
     // Length-delimited prefixes are distinct even for IDs containing our separators.
     let prefix = `${node.id.length}:${node.id}::`;
@@ -78,7 +78,7 @@ export function expandCompositions(scene: SceneV1, registry: Map<string, Modifie
     });
     const namespace = (items: SceneNode[]): SceneNode[] => items.map(n => ({
       ...n, id: prefix + n.id, stack: stack(n.stack),
-      ...(n.kind === 'instance' ? { of: prefix + n.of, ...(n.mouse?.target ? { mouse: { ...n.mouse, target: prefix + n.mouse.target } } : {}) } : {}),
+      ...(n.kind === 'instance' ? { of: prefix + n.of, ...(n.random ? { random: { ...n.random, targets: n.random.targets.map(id => prefix + id) } } : {}), ...(n.mouse?.target ? { mouse: { ...n.mouse, target: prefix + n.mouse.target } } : {}) } : {}),
       ...(n.kind === 'effector' ? { targets: n.targets.map(id => prefix + id) } : {}),
       ...(n.children ? { children: namespace(n.children) } : {}),
     } as SceneNode));

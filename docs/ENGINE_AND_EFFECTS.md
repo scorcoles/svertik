@@ -200,7 +200,7 @@ Every node in `objects` includes:
 | `shape` | `shape: string`, `params: Record<string, unknown>` | Parametric vector primitive (`rectangle`, `ellipse`, `polygon`, `star`, `line`, `spiral`, `text`, `cross`, `pawn`). |
 | `object` | `source: string`, `href?: string` | Raw SVG string imported directly (`<svg viewBox="...">...</svg>`). With `href` and an empty `source`, the SVG lives outside the project (see below). |
 | `group` | `children: SceneNode[]`, `layer?: boolean` | Container for child nodes. The group's `stack` acts upon all children as individual elements. With `layer: true` it is a layer (see Layers). |
-| `instance` | `of: string` | Dynamic live copy of another node (`of` specifies the target node `id`). Inherits source effects while adding its own independent transform and stacked modifiers. |
+| `instance` | `of: string` | Dynamic live copy of another node (`of` specifies the target node `id`). Inherits source effects while adding its own independent transform and stacked modifiers. With `random: { targets, seed? }` (and `of: ""`) it is a **Random Instance**: each Clone copy draws one of the targets at random (see Random Instance). |
 | `effector` | `targets: string[]`, `delay?: number` | Invisible utility node. Injects its own `stack` into each target node separately. `delay` (seconds) staggers the animation timing per target. A `field` in its stack measures in the scene instead: `center`, `width`, `height` and `distance` are fractions of the document (1000 × 1000 at the origin without one), shared by all targets, so objects outside the field are left alone. Targets inside transformed groups are measured in their group's coordinates. |
 
 ### Project files and external SVGs
@@ -490,9 +490,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `points`: number, default `200`, 16..1000
    - `colors` (**Blend colors**): boolean, default `true`, not animatable
    - `steps`: number, default `0`, 0..100
-27. **`trim`** (Trim, menu Deform): Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself.
+27. **`trim`** (Trim, menu Deform): Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects.
    - `start`: number, default `0`, 0..1
    - `end`: number, default `0.5`, 0..1
+   - `close`: boolean, default `false`, not animatable
    - `offset`: number, default `0`, -1..1
 28. **`shapevalues`** (Shape, menu Effect): Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style.
 29. **`softbody`** (Soft Body, menu Motion): Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; fibres may be free or pinned. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only.
@@ -1604,3 +1605,34 @@ The Edit points tool uses its own cursor. Drag empty canvas to marquee-select so
 **Alt/Option-click an anchor** adds or replaces its position keyframe at the current timeline time. It does not drag the point or remove an existing key. Change time, move a point, then Alt-click again to author another position; moving a point at an existing key updates that key. Keyed anchors are marked on the canvas and their tracks are named Point N → Position. Position keys interpolate as `[x, y]` pairs before the procedural effect stack.
 
 Animated points have an optional stable `id` (unique within their Path). A normal shape track targets `param: "point:<id>:point"`; `:in` and `:out` address handle offsets for headless authoring. Inserting a point does not retarget existing animation. Removing a keyed anchor removes its tracks in the editor; Undo restores geometry and keys together.
+
+
+## Random Instance
+
+**Utils → Random Instance** creates a live instance with several source objects. The current selection
+becomes its initial Targets; use the inspector target picker to add or remove sources, including hidden
+masters. Each source keeps its geometry, paint and effect stack. Its placement is omitted, as for Instance.
+
+Add **Clone → Grid** (or Radial, Linear or Object) to distribute independently selected sources.
+Selection has equal probability, allows repetitions, and stays stable across animation frames. **Seed**
+reshuffles it and accepts numeric expressions. Without Clone, the utility draws one selected source.
+The first enabled Clone selects sources; later Clone effects duplicate that resulting collection.
+Effects before that Clone process each selected source; effects afterwards process the collection.
+Grid spacing uses the initially selected source's bounds; sources keep their own sizes and are centred
+on their cells. Missing sources are skipped; no valid sources, or a cyclic dependency, draws nothing.
+
+The JSON representation extends the existing instance node:
+
+```json
+{
+  "kind": "instance", "id": "mix", "name": "Random Instance", "of": "",
+  "random": { "targets": ["star", "circle", "letter"], "seed": 7 },
+  "stack": [
+    { "id": "mix-grid", "type": "clone", "params": { "columns": 8, "rows": 6 } }
+  ]
+}
+```
+
+All targets belong to the same scene scope. Duplicating or creating a composition preserves/remaps
+these references. A Mouse Instance can use Random Instance as its source: each birth chooses a stable,
+independent source (and, with Clone, a new distribution). Authored JSON remains unchanged.

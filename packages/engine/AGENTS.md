@@ -98,7 +98,7 @@ Every node: `id` (unique), `name`, `stack` (effects, applied top to bottom), and
 | `shape` | `shape`, `params` | A primitive (rectangle, ellipse, donut, polygon, star, line, spiral, text, cross, arrow, pawn). See `docs/reference/shapes/`. |
 | `object` | `source` | An imported SVG (its markup as a string). |
 | `group` | `children`, optional `composition: { scene, params }` | Children drawn together; the group's stack applies to all of them at once (each child is an element). |
-| `instance` | `of` | A live copy of another node's result (with its effects), with its own transform and effects on top. |
+| `instance` | `of` | A live copy of another node's result (with its effects), with its own transform and effects on top. With `random: { targets: [ids], seed? }` and `of: ""` it is a Random Instance: its first Clone gives each copy one of the targets, chosen at random (reproducible by `seed`, which takes expressions). |
 | `effector` | `targets`, `delay?` | Draws nothing: its stack is appended to each target's stack, separately. `delay` (s) staggers its animation per target. |
 
 ### Effects (`stack` items)

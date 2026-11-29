@@ -46,6 +46,9 @@
         <Icon name="instance" />
         {t('Instance')}
       </DropdownMenu.Item>
+      <DropdownMenu.Item class="sv-menu-item" onSelect={() => editor.addRandomInstance()}>
+        <Icon name="instance" /> {t('Random Instance')}
+      </DropdownMenu.Item>
       <DropdownMenu.Item class="sv-menu-item" title={t('Generate copies at the cursor during Play')} onSelect={() => editor.addMouseInstance()}>
         <Icon name="mouse-instance" /> {t('Mouse Instance')}
       </DropdownMenu.Item>

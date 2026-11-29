@@ -115,6 +115,8 @@ export interface GroupNode extends NodeBase {
 export interface InstanceNode extends NodeBase {
   kind: 'instance';
   of: string;
+  /** Random source selection, independently for each Clone copy. */
+  random?: { targets: string[]; seed?: number | { $expr: string; fallback: number } };
   /** Generates copies from canvas input during playback; draws nothing at rest. */
   mouse?: Record<string, unknown>;
 }

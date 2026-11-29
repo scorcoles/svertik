@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { boxSelection } from './box-selection';
   import { t } from '@svertik/ui';
   import type { DemoName } from './demo-catalog';
   import { untrack } from 'svelte';
@@ -552,6 +553,7 @@
   let guideDrag = $state<GuideDrag | null>(null);
   let rulerTicks = $state<{ x: RulerTick[]; y: RulerTick[] }>({ x: [], y: [] });
   let selection = $state<Rect | null>(null);
+  let marquee = $state<Rect | null>(null);
   /** Individual frames for every node in a multi-selection, including the active one. */
   let others = $state<Rect[]>([]);
   const rectOf = (id: string): Rect | null => {
@@ -1128,6 +1130,49 @@
     placeAtCenter = centerShape;
   });
 
+  function selectByDragging(e: PointerEvent) {
+    if (!stage || editor.playing || editor.tool || editor.editingPath || editor.editingText) return;
+    const start = clientToDoc(e.clientX, e.clientY);
+    if (!start) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    const rect = stage.getBoundingClientRect();
+    const previous = editor.selectedNodes.map(n => n.id);
+    const additive = e.shiftKey;
+    el.setPointerCapture(e.pointerId);
+    let dragged = false;
+    let hits: string[] = [];
+    const move = (ev: PointerEvent) => {
+      if (!dragged && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 3) return;
+      const end = clientToDoc(ev.clientX, ev.clientY);
+      if (!end) return;
+      dragged = true;
+      marquee = { x: Math.min(e.clientX, ev.clientX) - rect.left, y: Math.min(e.clientY, ev.clientY) - rect.top, w: Math.abs(ev.clientX - e.clientX), h: Math.abs(ev.clientY - e.clientY) };
+      const layer = editor.activeLayer;
+      hits = layer && (layer.visible === false || editor.isLocked(layer.id)) ? [] : boxSelection(editor.root,
+        { x: Math.min(start[0], end[0]), y: Math.min(start[1], end[1]), width: Math.abs(end[0] - start[0]), height: Math.abs(end[1] - start[1]) },
+        id => nodes.get(id)?.box, id => editor.isLocked(id));
+    };
+    const finish = (ev: PointerEvent) => {
+      if (ev.type === 'pointerup') {
+        move(ev);
+        if (dragged || !additive) {
+          const ids = [...new Set([...(additive ? previous : []), ...hits])];
+          editor.selected = ids[0] ?? null;
+          ids.slice(1).forEach(id => editor.toggleSelect(id));
+        }
+      }
+      marquee = null;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', finish);
+      el.removeEventListener('pointercancel', finish);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+  }
+
   function pick(e: PointerEvent) {
     if (space || e.button !== 0 || !editor.scene) return;
     if (editor.tool === 'pen') return drawPen(e);
@@ -1184,7 +1229,7 @@
     if (id && editor.isLocked(id)) return;
     if (!id) {
       lastCanvasClick = null;
-      if (!e.shiftKey) editor.selected = null;
+      selectByDragging(e);
       return;
     }
     e.preventDefault();
@@ -1702,6 +1747,9 @@
           {#each guides.points as [cx, cy, root], i (i)}<circle {cx} {cy} r={root ? 5 : 4} data-root={root || undefined} />{/each}
         </svg>
       {/if}
+      {#if marquee}
+        <span class="marquee" style:left="{marquee.x}px" style:top="{marquee.y}px" style:width="{marquee.w}px" style:height="{marquee.h}px" aria-hidden="true"></span>
+      {/if}
       {#if selection && !editor.tool && !editor.playing && !editor.editingPath}
         {#if editor.currentNode?.kind === 'shape' && editor.currentNode.shape === 'text' && hasTextExpressions(editor.currentNode.params.text)}
           <button class="text-fx-badge" type="button" style:left="{selection.x + selection.w + 10}px" style:top="{selection.y - 22}px" title={t('Edit text expressions')} onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (editor.currentNode) editor.openTextFx(editor.currentNode.id); }}>ƒx</button>
@@ -2006,6 +2054,7 @@
   .stage[data-space] .handle { pointer-events: none; }
   .result :global(path[data-node]), .result :global(image[data-node]) { cursor: default; }
   /* Frame of the selected object or group. */
+  .marquee { position: absolute; pointer-events: none; border: 1px solid var(--sv-accent-fill); background: color-mix(in srgb, var(--sv-accent-fill) 10%, transparent); box-sizing: border-box; }
   .selection { position: absolute; pointer-events: none; outline: 1px solid var(--sv-accent-fill); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.4); }
   .selection.other { outline-style: dashed; }
   /* Transform centre: a circle with a cross. */

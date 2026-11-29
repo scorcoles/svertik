@@ -813,6 +813,29 @@ describe('trim', () => {
   it('on a closed path, the offset wraps around without losing length', () => {
     expect(length(run({ start: 0, end: 0.5, offset: 0.75 }))).toBeCloseTo(120, 0);
   });
+  it('Close adds an explicit closing segment, including offset contours', () => {
+    for (const offset of [0, 0.75]) {
+      const open = run({ end: 0.5, offset }).shapes[0]!.subpaths[0]!;
+      const closed = run({ end: 0.5, offset, close: true }).shapes[0]!.subpaths[0]!;
+      expect(open.closed).toBe(false);
+      expect(closed.closed).toBe(true);
+      expect(closed.segs).toHaveLength(open.segs.length + 1);
+      expect(closed.segs.at(-1)!.p).toEqual(closed.start);
+      expect(closed.segs.slice(0, -1)).toEqual(open.segs);
+    }
+  });
+  it('Close preserves complete closed paths and leaves empty trims empty', () => {
+    expect(run({ end: 1, close: true })).toEqual(run({ end: 1 }));
+    expect(run({ end: 0, close: true }).shapes.flatMap(s => s.subpaths)).toHaveLength(0);
+  });
+  it('Close also closes an originally open path without trimming it', () => {
+    const source = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 C0 10 10 10 10 0" fill="none" stroke="black"/></svg>';
+    const draw = (close: boolean) => createEngine(builtins).evaluateStack({ source, stack: [{ id: 't', type: 'trim', params: { end: 1, close } }] }).shapes[0]!.subpaths[0]!;
+    const open = draw(false), closed = draw(true);
+    expect(closed.closed).toBe(true);
+    expect(closed.segs.slice(0, -1)).toEqual(open.segs);
+    expect(closed.segs.at(-1)!.p).toEqual(closed.start);
+  });
   it('end 0: nothing remains', () => {
     expect(run({ start: 0, end: 0 }).shapes.flatMap((s) => s.subpaths)).toHaveLength(0);
   });

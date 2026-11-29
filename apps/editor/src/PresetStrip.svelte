@@ -2,8 +2,9 @@
   // Presets of the selected effect (or, with `shape`, of the selected generator primitive) as live thumbnails:
   // the selected object with each preset applied. Hover one to see it move; click to apply it. The one the
   // effect or primitive matches now is marked.
+  import { presetScene } from './preset-scene';
   import { t } from '@svertik/ui';
-  import { bounds, builtins, createEngine, renderInto, sampleScene, shapeRegistry, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
+  import { bounds, builtins, createEngine, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
   import { DEFAULT_CANVAS, registry, stageBackground, type Editor } from './editor.svelte';
   import { EFFECT_PRESETS, PRESET_ZOOM, SHAPE_PRESETS, keptByShapes, matchesPreset, presetValues, type EffectPreset } from './effect-presets';
 
@@ -42,7 +43,7 @@
     node.stack = swap(node.stack) ?? [];
     node.transform = { ...node.transform, x: 0, y: 0 };
     node.visible = true;
-    return { version: 1, objects: [node], ...(sampled.custom ? { custom: sampled.custom } : {}), ...(sampled.seedGenerator !== undefined ? { seedGenerator: sampled.seedGenerator } : {}), at } as SceneV1;
+    return presetScene(sampled, node);
   }
 
   function draw(i: number, at: number) {
@@ -74,7 +75,7 @@
     const blank = (list: ModifierInstance[] | undefined): unknown => list?.map((inst) => inst.id === effect?.id ? { id: inst.id } : { ...inst, children: blank(inst.children) });
     // A primitive's presets replace its own values (its style aside, which they keep).
     const params = primitive ? Object.fromEntries(Object.entries(copy.kind === 'shape' ? copy.params : {}).filter(([name]) => keptByShapes(name, schema[name] ?? ({} as ParamSpec)))) : undefined;
-    return JSON.stringify([effect?.type ?? primitive?.shape, { ...copy, transform: undefined, stack: blank(copy.stack), ...(params ? { params } : {}) }, editor.fontsTick]);
+    return JSON.stringify([effect?.type ?? primitive?.shape, { ...copy, transform: undefined, stack: blank(copy.stack), ...(params ? { params } : {}) }, editor.scene ? onlyFor($state.snapshot(editor.scene) as SceneV1, owner.id).objects : [], editor.fontsTick]);
   });
   $effect(() => {
     void objectKey; void presets;

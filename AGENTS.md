@@ -130,6 +130,10 @@ Store a composition as a `kind: "group"` with `children: []` and `composition: {
 
 Composition clock fields support tracks with `on: "composition"`. Numeric time keys can freeze/reverse a scene; a Time expression replaces those keys. `frameRate: 0` means free playback, positive values quantize local time. Clock modulation accepts Oscillate/Wiggle/Pulse/Shake signals in seconds. Named local timeline markers are stored as `animation.markers: [{ id, name, t }]`.
 
+## Random Instance
+
+An instance with `of: ""` and `random: { targets: ["star", "circle", "letter"], seed?: 7 }` (editor: **Utils → Random Instance**, made from the selection) draws one of its targets per copy: add a Clone (Grid, Radial, Linear or Object) to its `stack` and each copy of that first enabled Clone picks a target at random, with repetitions, stable over time. `seed` (default 1, numbers or `{ "$expr", fallback }`) reshuffles the choice. Without a Clone it draws one target. Targets keep their own geometry, paint and effects (not their placement), may be hidden, and belong to the same scene scope; missing ones are skipped, none or a cycle draws nothing. Effects before that Clone apply to each chosen source; effects after it, to the whole collection. Grid spacing follows the first chosen source's bounds; each copy keeps its own size, centred on its cell. As a Mouse Instance's source, each birth picks its own target. See Random Instance in `docs/ENGINE_AND_EFFECTS.md`.
+
 ## Mouse Instance
 
 An instance with `mouse: { event, rate?, distance?, button?, count?, lifetime?, limit?, offset?, scale?, rotation?, scatter?, scaleVariation?, rotationVariation? }` generates temporary copies from canvas input in `createPlayer`. Events: `click`, `double-click`, `right-click`, `middle-click`, `move`, `wheel-up`, `wheel-down`. `of` links its source (may be hidden). Each copy starts the source animation at zero. `lifetime: 0` retains copies up to `limit`; headless exports have no input/copies. Generators belong to the outer scene; compositions can be sources. See Mouse Instance in `docs/ENGINE_AND_EFFECTS.md`.

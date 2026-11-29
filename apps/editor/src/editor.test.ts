@@ -1552,3 +1552,30 @@ describe('swap fill and stroke', () => {
     expect([e.fillColor, e.strokeColor, e.fillOn, e.strokeOn]).toEqual(['#0000ff', '#ff0000', false, true]);
   });
 });
+
+
+describe('Utils: Random Instance', () => {
+  it('creates from selection, edits with undo, and remaps targets on duplication', () => {
+    const e = fresh();
+    const a = e.scene!.objects[0]!.id;
+    e.addShape('star');
+    const b = e.scene!.objects[0]!.id;
+    e.selected = a;
+    e.toggleSelect(b);
+    e.addRandomInstance();
+    const id = e.selected!;
+    expect(e.activeNode).toMatchObject({ kind: 'instance', random: { targets: [b, a], seed: 1 } });
+    e.setRandomInstance(id, 'seed', 9);
+    e.undo();
+    expect(e.activeNode).toMatchObject({ random: { seed: 1 } });
+    e.setRandomInstance(id, 'targets', [a, id, a]);
+    expect(e.activeNode).toMatchObject({ random: { targets: [a] } });
+    e.toggleSelect(a);
+    e.duplicate();
+    const nodes = e.selectedNodes;
+    const random = nodes.find(n => n.kind === 'instance');
+    const source = nodes.find(n => n.kind !== 'instance');
+    expect(random).toMatchObject({ random: { targets: [source!.id] } });
+    expect(validateScene(e.scene as SceneV1).errors).toEqual([]);
+  });
+});

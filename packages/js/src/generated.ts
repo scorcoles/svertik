@@ -1181,11 +1181,13 @@ export interface TrimParams {
   start?: Num;
   /** End. Default 0.5. 0 to 1. */
   end?: Num;
+  /** Close. Default false. */
+  close?: boolean;
   /** Offset. Default 0. -1 to 1. */
   offset?: Num;
 }
 
-/** Trim. Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. */
+/** Trim. Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects. */
 export function trim(params?: TrimParams, ...rest: EffectRest<TrimParams>): Effect<TrimParams>;
 export function trim(name: string, params?: TrimParams, ...rest: EffectRest<TrimParams>): Effect<TrimParams>;
 export function trim(...args: unknown[]): Effect<TrimParams> { return effect<TrimParams>("trim", ...(args as [])); }
@@ -2603,7 +2605,7 @@ declare module './core' {
     /** Morph. Morphs this drawing into another object's shape. Paths are paired (largest with largest), resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements. */
     morph(params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
     morph(name: string, params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
-    /** Trim. Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. */
+    /** Trim. Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects. */
     trim(params?: TrimParams, ...rest: EffectRest<TrimParams>): this;
     trim(name: string, params?: TrimParams, ...rest: EffectRest<TrimParams>): this;
     /** Crack. Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. */

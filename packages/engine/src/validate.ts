@@ -139,8 +139,13 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
             if (spec.type === 'point' && (!Array.isArray(v) || v.length !== 2 || v.some(c => !numeric(c)))) errors.push(`${name(n)}: mouse ${key} must be a numeric point`);
           }
         }
-        if (typeof n.of !== 'string' || !n.of) warnings.push(`${name(n)}: is an instance of nothing ("of" is empty)`);
-        else nodeRefs.push({ from: name(n), param: 'of', id: n.of });
+        if (n.random) {
+          if (!Array.isArray(n.random.targets) || n.random.targets.some(id => typeof id !== 'string')) errors.push(`${name(n)}: random targets must be an array of node IDs`);
+          else for (const id of n.random.targets) nodeRefs.push({ from: name(n), param: 'random.targets', id });
+          if (n.random.seed !== undefined && !(typeof n.random.seed === 'number' && Number.isFinite(n.random.seed)) && !(isNumericExpression(n.random.seed) && Number.isFinite(n.random.seed.fallback))) errors.push(`${name(n)}: random seed must be finite or a numeric expression`);
+        }
+        if (!n.random && (typeof n.of !== 'string' || !n.of)) warnings.push(`${name(n)}: is an instance of nothing ("of" is empty)`);
+        else if (!n.random) nodeRefs.push({ from: name(n), param: 'of', id: n.of });
       }
       if (n.kind === 'effector') {
         if (!Array.isArray(n.targets)) n.targets = [];
