@@ -90,6 +90,7 @@ export const effectDescriptions: Record<string, string> = {
   opacity: 'Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.',
   // Filters (SVG filters, computed by the browser)
   shadow: 'Drop shadow: a blurred, shifted copy behind the drawing, in one colour.',
+  innershadow: 'Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides.',
   blur: 'Blur in both directions or only one (motion blur), on the whole drawing or only in an area.',
   glow: 'A coloured halo around the drawing, behind it.',
   grain: 'Fine noise over the drawing (only inside it), like film or print grain.',

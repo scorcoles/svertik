@@ -125,6 +125,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | Effect | Type | What it does |
 | --- | --- | --- |
 | [Shadow](effects/shadow.md) | `shadow` | Drop shadow: a blurred, shifted copy behind the drawing, in one colour. |
+| [Inner Shadow](effects/innershadow.md) | `innershadow` | Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. |
 | [Blur](effects/blur.md) | `blur` | Blur in both directions or only one (motion blur), on the whole drawing or only in an area. |
 | [Glow](effects/glow.md) | `glow` | A coloured halo around the drawing, behind it. |
 | [Grain](effects/grain.md) | `grain` | Fine noise over the drawing (only inside it), like film or print grain. |

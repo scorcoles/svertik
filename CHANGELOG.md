@@ -2,6 +2,17 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.33
+
+### Added
+
+- Inner Shadow (Filters): a blurred, shifted shadow cast inwards from the edges, kept inside the drawing. It follows the contour, so the neck of a Metaball, dents and the crease between two touching shapes shade too, which a gradient (relative to the box) cannot do. Offset, Blur, Color and Opacity; stack several for volume and coloured rims lit from different sides. Presets Soft, Rim and Inset, and its own icon.
+
+### Fixed
+
+- The side panel's resize band now shows above the stack's object rows while dragging.
+- A scene whose objects leave out an empty `stack` no longer fails to render when it uses formulas ("items is not iterable").
+
 ## 0.0.32
 
 ### Added

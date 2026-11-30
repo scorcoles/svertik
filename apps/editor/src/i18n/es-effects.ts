@@ -248,6 +248,9 @@ export const ES_EFFECTS: Record<string, string> = {
   // shadow
   'Drop shadow: a blurred, shifted copy behind the drawing, in one colour.':
     'Sombra paralela: una copia desenfocada y desplazada detrás del dibujo, de un solo color.',
+  // innershadow
+  'Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides.':
+    'Sombra interior: una sombra desenfocada y desplazada que entra desde los bordes, solo dentro del dibujo. Sigue el contorno, así que también sombrea cuellos y entrantes. Apila varias para bordes de color iluminados desde distintos lados.',
   // blur
   'Blur in both directions or only one (motion blur), on the whole drawing or only in an area.':
     'Desenfoque en las dos direcciones o solo en una (desenfoque de movimiento), en todo el dibujo o solo en una zona.',

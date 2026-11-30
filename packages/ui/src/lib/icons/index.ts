@@ -15,8 +15,10 @@ export const icons = {
   unlock: 'M3.5 7h9v7h-9z M5.5 7V5a2.5 2.5 0 0 1 5 0 M8 10v1.5',
   group: 'M1.5 3.5h5l1.5 2h6.5v8h-13z',
   ungroup: 'M1.5 3.5h5l1.5 2h6.5v8h-13z M5 9.5h5.5 M8.5 7.5l2 2-2 2',
-  // Filters: shadow (a shape with another behind), blur, glow, grain and displacement.
+  // Filters: shadow (a shape with another behind), inner shadow, blur, glow, grain and displacement.
   shadow: 'M2.5 2.5h8v8h-8z M5.5 13.5h8v-8',
+  // Inner shadow: a square with the shadow's edge inside it, along the top and left.
+  innershadow: 'M2.5 2.5h11v11h-11z M5 13.5V5h8.5',
   blur: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11 M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5 M8 1v1 M8 14v1 M1 8h1 M14 8h1',
   feather: 'M2.5 13.5l9-9 M5 11c-1-3 1-7.5 8.5-8.5c-0.5 7.5-5 9.5-8.5 8.5z M8.5 7.5l3 0.5 M7 9l2.5 0.5',
   glow: 'M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5 M8 1v2 M8 13v2 M1 8h2 M13 8h2 M3 3l1.5 1.5 M11.5 11.5L13 13 M13 3l-1.5 1.5 M4.5 11.5L3 13',

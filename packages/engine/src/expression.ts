@@ -654,8 +654,9 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
     }
     return out;
   };
-  const stack = (items: SceneNode['stack'], inherited: Record<string, number>, exposedChildren: Record<string, Record<string, number>> = {}) => {
-    for (const item of items) {
+  const stack = (items: SceneNode['stack'] | undefined, inherited: Record<string, number>, exposedChildren: Record<string, Record<string, number>> = {}) => {
+    // Hand-written scenes may leave out an empty `stack`.
+    for (const item of items ?? []) {
       const children: Record<string, Record<string, number>> = {};
       for (const child of item.children ?? []) children[child.id] = numericValues(child.params);
       const ctx: ExpressionContext = { ...context, props: inherited, children: { ...exposedChildren, ...children } };

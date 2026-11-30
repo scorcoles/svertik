@@ -2345,6 +2345,22 @@ export function shadow(params?: ShadowParams, ...rest: EffectRest<ShadowParams>)
 export function shadow(name: string, params?: ShadowParams, ...rest: EffectRest<ShadowParams>): Effect<ShadowParams>;
 export function shadow(...args: unknown[]): Effect<ShadowParams> { return effect<ShadowParams>("shadow", ...(args as [])); }
 
+export interface InnerShadowParams {
+  /** Offset. Default [4,6]. In px. */
+  offset?: [Num, Num];
+  /** Blur. Default 10. 0 to 200. In px. */
+  blur?: Num;
+  /** Color. Default "#000000". */
+  color?: string;
+  /** Opacity. Default 0.6. 0 to 1. */
+  opacity?: Num;
+}
+
+/** Inner Shadow. Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides. */
+export function innerShadow(params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): Effect<InnerShadowParams>;
+export function innerShadow(name: string, params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): Effect<InnerShadowParams>;
+export function innerShadow(...args: unknown[]): Effect<InnerShadowParams> { return effect<InnerShadowParams>("innershadow", ...(args as [])); }
+
 export interface BlurParams {
   /** Amount. Default 4. 0 to 100. In px. */
   amount?: Num;
@@ -2749,6 +2765,9 @@ declare module './core' {
     /** Shadow. Drop shadow: a blurred, shifted copy behind the drawing, in one colour. */
     shadow(params?: ShadowParams, ...rest: EffectRest<ShadowParams>): this;
     shadow(name: string, params?: ShadowParams, ...rest: EffectRest<ShadowParams>): this;
+    /** Inner Shadow. Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides. */
+    innerShadow(params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): this;
+    innerShadow(name: string, params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): this;
     /** Blur. Blur in both directions or only one (motion blur), on the whole drawing or only in an area. */
     blur(params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
     blur(name: string, params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
@@ -2857,6 +2876,7 @@ export const EFFECT_METHODS = {
   mask: "mask",
   opacity: "opacity",
   shadow: "shadow",
+  innerShadow: "innershadow",
   blur: "blur",
   glow: "glow",
   grain: "grain",

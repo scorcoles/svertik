@@ -138,6 +138,11 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Floating'), params: { offset: [0, 30], blur: 30, opacity: 0.3 } },
     { name: t('Retro'), params: { offset: [8, 8], blur: 0, color: '#ff2bd6', opacity: 1 } },
   ],
+  innershadow: [
+    { name: t('Soft'), params: { offset: [0, 8], blur: 20, opacity: 0.45 } },
+    { name: t('Rim'), params: { offset: [0, 0], blur: 40, color: '#1e6466', opacity: 0.9 } },
+    { name: t('Inset'), params: { offset: [4, 4], blur: 4, opacity: 0.7 } },
+  ],
   grain: [
     { name: t('Film'), params: { amount: 0.25, size: 1 } },
     { name: t('Heavy'), params: { amount: 0.6, size: 2 } },

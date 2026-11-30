@@ -978,7 +978,8 @@
   }
   .resize:focus-visible { outline: 1px solid var(--sv-accent-text); outline-offset: -1px; }
   .resize:hover { background: var(--sv-accent-selection); }
-  .resize-inspector { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 5; width: 6px; padding: 0; cursor: ew-resize; touch-action: none; background: none; border: 0; }
+  /* Above the stack's sticky object rows (z-index up to 10). */
+  .resize-inspector { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 20; width: 6px; padding: 0; cursor: ew-resize; touch-action: none; background: none; border: 0; }
   .resize-inspector:hover, .resize-inspector:active { background: var(--sv-accent-selection); }
   .inspector {
     position: relative;

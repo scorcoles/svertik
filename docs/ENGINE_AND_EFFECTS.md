@@ -998,7 +998,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `blur`: number, default `6`, 0..100, px
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.5`, 0..1
-2. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur), on the whole drawing or only in an area.
+2. **`innershadow`** (Inner Shadow, menu Filters): Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides.
+   - `offset`: point, default `[4,6]`, px
+   - `blur`: number, default `10`, 0..200, px
+   - `color`: color, default `"#000000"`
+   - `opacity`: number, default `0.6`, 0..1
+3. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur), on the whole drawing or only in an area.
    - `amount`: number, default `4`, 0..100, px
    - `direction`: "both" | "horizontal" | "vertical", default `"both"`, not animatable
    - `area`: "all" | "radial" | "band", default `"all"`, not animatable
@@ -1007,11 +1012,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-3. **`glow`** (Glow, menu Filters): A coloured halo around the drawing, behind it.
+4. **`glow`** (Glow, menu Filters): A coloured halo around the drawing, behind it.
    - `size`: number, default `10`, 0..100, px
    - `color`: color, default `"#09fdd1"`
    - `strength`: number, default `0.8`, 0..3
-4. **`grain`** (Grain, menu Filters): Fine noise over the drawing (only inside it), like film or print grain.
+5. **`grain`** (Grain, menu Filters): Fine noise over the drawing (only inside it), like film or print grain.
    - `amount`: number, default `0.35`, 0..1
    - `size`: number, default `1`, 0.25..10, px
    - `seed`: seed, default `1`
@@ -1021,7 +1026,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-5. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed.
+6. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed.
    - `amount`: number, default `12`, 0..200, px
    - `scale`: number, default `40`, 2..500, px
    - `detail`: number, default `2`, 1..6
@@ -1032,7 +1037,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-6. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
+7. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
    - `height`: number, default `3`, 0..20
    - `angle` (**Light**): angle, default `-135`
@@ -1040,11 +1045,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `strength`: number, default `0.8`, 0..1
    - `shine`: number, default `0.5`, 0..2
    - `shininess`: number, default `20`, 1..128
-7. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
+8. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
    - `mode`: "grow" | "outline", default `"grow"`, not animatable
    - `amount`: number, default `3`, -40..40, px
    - `color`: color, default `"#ffffff"`, only when `mode` is `outline`
-8. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
+9. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
    - `mode`: "posterize" | "duotone" | "invert", default `"posterize"`, not animatable
    - `levels`: number, default `4`, 2..16, only when `mode` is `posterize`
    - `dark` (**Shadows**): color, default `"#1b1464"`, only when `mode` is `duotone`

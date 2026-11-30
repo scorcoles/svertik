@@ -115,6 +115,34 @@ export const glow = defineModifier({
   filterPad: (p) => p.size * 1.5 + 2,
 });
 
+/**
+ * Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It
+ * follows the contour (necks, dents), unlike a gradient, which follows the box.
+ */
+export const innershadow = defineModifier({
+  type: 'innershadow',
+  label: 'Inner Shadow',
+  kind: 'filter',
+  params: {
+    offset: { type: 'point', default: [4, 6], unit: 'px', step: 0.5, label: 'Offset', handle: false, random: [-20, 20] },
+    blur: { type: 'number', default: 10, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Blur' },
+    color: { type: 'color', default: '#000000', label: 'Color' },
+    opacity: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Opacity' },
+  },
+  apply: same,
+  filter: (p, { input, out, id }) =>
+    // Outside of the drawing (inverted alpha), shifted and blurred, tinted, then kept only inside it.
+    `<feComponentTransfer in="${input}" result="${id}-i"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer>` +
+    `<feOffset in="${id}-i" dx="${n(p.offset[0])}" dy="${n(p.offset[1])}" result="${id}-o"/>` +
+    `<feGaussianBlur in="${id}-o" stdDeviation="${n(Math.max(0, p.blur) / 2)}" result="${id}-b"/>` +
+    `<feFlood flood-color="${esc(p.color)}" flood-opacity="${n(p.opacity)}"/>` +
+    `<feComposite in2="${id}-b" operator="in" result="${id}-c"/>` +
+    `<feComposite in="${id}-c" in2="${input}" operator="in" result="${id}-s"/>` +
+    `<feMerge result="${out}"><feMergeNode in="${input}"/><feMergeNode in="${id}-s"/></feMerge>`,
+  // The region must reach past the shifted, blurred edge, or the outside it reads would be cut short.
+  filterPad: (p) => Math.max(Math.abs(p.offset[0]), Math.abs(p.offset[1])) + p.blur * 1.5 + 2,
+});
+
 /** Grain: fine noise over the drawing (only inside it), like film or print. */
 export const grain = defineModifier({
   type: 'grain',

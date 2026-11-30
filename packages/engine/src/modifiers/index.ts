@@ -14,7 +14,7 @@ import { field } from './field';
 import { followpath } from './followpath';
 import { flowfield } from './flowfield';
 import { wavelines } from './wavelines';
-import { bevel, blur, displace, glow, grain, shadow, thicken, tone } from './filters';
+import { bevel, blur, displace, glow, grain, innershadow, shadow, thicken, tone } from './filters';
 import { fractal } from './fractal';
 import { blocks, rgbsplit, scanlines, slices, streaks } from './glitch';
 import { gradient } from './gradient';
@@ -76,7 +76,7 @@ import { transform } from './transform';
 import { twist } from './twist';
 import { wave } from './wave';
 
-export { bevel, blocks, blur, displace, glow, grain, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
+export { bevel, blocks, blur, displace, glow, grain, innershadow, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
 export { pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, contour, cylinder, damage, dithering, envelope, explosion, feather, gravity, softbody, physics, rigidbody, rigidpieces, field, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, mask, melt, metaball, mirror, morph, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, taper, tint, trace, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
 
 /** Every built-in modifier. For a lighter bundle, import only the ones you need. */
@@ -163,6 +163,7 @@ export const builtins = [
   mask,
   opacity,
   shadow,
+  innershadow,
   blur,
   glow,
   grain,
