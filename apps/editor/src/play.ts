@@ -66,7 +66,10 @@ async function start(m: typeof import('@svertik/engine/player')) {
   stage.classList.toggle('full-viewport', !!m.viewportFit(scene));
   sceneName = state.name;
   document.title = `${state.name} · svertik`;
-  if (state.canvas) document.body.style.background = state.canvas;
+  // The scene's background fills the whole page, not only the stage (no grey frame around it);
+  // older links without one keep their editor canvas colour.
+  const pageBackground = scene.background ?? state.canvas;
+  if (pageBackground) document.body.style.background = pageBackground;
   // The effects the scene asks for (and only those). Unknown ones are reported in the console.
   const unknown = sceneEffectTypes(scene).filter((t) => !effectTypes.includes(t));
   if (unknown.length) console.warn(`svertik: effects that don't exist: ${unknown.join(', ')}`);

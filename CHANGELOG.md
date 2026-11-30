@@ -10,6 +10,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- Play page (`play.html`): the scene's background fills the whole page, so a dark scene no longer sits in a grey frame (0.0.33-fix1).
 - The side panel's resize band now shows above the stack's object rows while dragging.
 - A scene whose objects leave out an empty `stack` no longer fails to render when it uses formulas ("items is not iterable").
 
