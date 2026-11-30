@@ -148,6 +148,10 @@ An instance with `mouse: { event, rate?, distance?, button?, count?, lifetime?, 
 
 `background: "#rrggbb"` on SceneV1 (or `#rrggbbaa`, translucent; absent = transparent; editor: **Document → Background**) is the scene's background colour. Exports (SVG, PNG, frames, video, animated SVG, Lottie) draw it over the whole viewBox; both Play hosts paint it on the whole stage, Contain's bands included (Clip clips it too). Use it instead of a full-size background rectangle. The CLI's `--background` replaces it. Colours anywhere may be `#rrggbbaa` (opacity); palette entries stay `#rrggbb`.
 
+## Position tracks (curved motion paths)
+
+Animate an object's position with one track `{ "on": "node", "param": "position", "keys": [{ "t": 0, "value": [x, y] }, …] }`: between keys it follows a cubic Bézier (automatic, smooth tangents by default), timed by each key's easing along the curve's length. A key may set `"in"` / `"out"` tangents (`[dx, dy]` px from its point, parent axes; `[0, 0]` on both = corner). `"orient": true` on the track turns the object along its path (auto-orient; its own rotation adds on top). Prefer it to separate `x`/`y` tracks, which still work (each axis on its own) and lose to `position` when both exist. The editor draws the selected object's motion path on the canvas with draggable keys and handles. See Animation in `docs/ENGINE_AND_EFFECTS.md`.
+
 ## Infinite time and cycle
 
 Set `animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] }` for procedural or interactive scenes that must keep running. In the editor, **Document → Time → Infinite** and **Timeline → Infinite** control the same flag. Off/absent is the existing finite mode. Infinite disables scene Loop; the clock never wraps or stops at `duration`, in editor playback and both Play hosts. The timeline remains editable within its configured duration, and its playhead stays at the end while the elapsed-time counter continues. Pause/resume keeps elapsed time; Go to start resets it.

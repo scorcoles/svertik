@@ -142,6 +142,12 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   const toggleNode = (...params: string[]) => {
     for (const param of params) editor.toggleKey({ node: node.id, on: 'node', param });
   };
+  // Position: one track for x and y (its keys draw a curved path); an older scene's separate x/y tracks still work.
+  const separate = () => nodeKey('x') !== 'none' || nodeKey('y') !== 'none';
+  const positionKey = () => (separate() && nodeKey('position') === 'none' ? (nodeKey('x') === 'key' || nodeKey('y') === 'key' ? 'key' : 'animated') : nodeKey('position'));
+  /** How the position is animated: one curved path, separate x/y tracks, or not at all. */
+  const positionPath = () => (nodeKey('position') !== 'none' ? 'curve' : separate() ? 'separate' : 'none');
+  const togglePosition = () => (separate() && nodeKey('position') === 'none' ? toggleNode('x', 'y') : toggleNode('position'));
   // Fill and stroke are edited on the rail (bottom left); the rest of the style here.
   const shapeStyle = $derived(Object.entries(shapeDef?.params ?? {}).filter(([n, s]) => s.group === 'Style' && n !== 'fillColor' && n !== 'strokeColor' && !(shapeDef?.timeDriven && n === 'fill')));
   // Typography first, followed by layout; text playback is the final advanced section.
@@ -268,7 +274,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
         <Segmented value={positionSpace} label={t('Position space')} options={[{ value: 'local', label: t('Local') }, { value: 'world', label: t('Canvas') }]} onchange={(value) => (positionSpace = value as 'local' | 'world')} />
       </ParamRow>
     {/if}
-    <ParamRow label={t('Position')} for="node-x" keyState={nodeKey('x')} onkey={() => toggleNode('x', 'y')}>
+    <ParamRow label={t('Position')} for="node-x" keyState={positionKey()} onkey={togglePosition}>
       {#if formulaOf('x') || formulaOf('y')}
         <!-- One axis or both hold a formula: each shows its own (a plain one stays a number). -->
         <span class="axis">X</span>
@@ -282,6 +288,17 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
         <IconButton icon="center" label={t('Center in document')} disabled={!editor.infos.has(node.id)} onclick={() => editor.centerNode(node.id)} />
       </span>
     </ParamRow>
+    {#if positionPath() !== 'none'}
+      <ParamRow label={t('Motion path')} for="node-orient">
+        {#if positionPath() === 'curve'}
+          <Checkbox id="node-orient" checked={!!editor.track({ node: node.id, on: 'node', param: 'position' })?.orient} label={t('Orient along path')} onchange={(v) => editor.setPositionOrient(node.id, v)} />
+          <span class="path-label">{t('Orient')}</span>
+          <Button label={t('Separate X and Y')} title={t('One track per axis, each with its own easing; the path’s curves are lost')} onclick={() => editor.separatePosition(node.id)} />
+        {:else}
+          <Button label={t('Join X and Y')} title={t('One position track: a path you can curve on the canvas')} onclick={() => editor.joinPosition(node.id)} />
+        {/if}
+      </ParamRow>
+    {/if}
     <ParamRow label={t('Scale')} for="node-scale" keyState={nodeKey('scale')} onkey={() => toggleNode('scale')} scrub={formulaOf('scale') ? undefined : { value: p.scale, step: 0.01, min: 0, onchange: changeScale }}>
       {#if formulaOf('scale')}<NodeFormula label={t('Scale')} value={formulaOf('scale')!} onchange={setFormula('scale')} />{:else}
       <NumberField id="node-scale" value={p.scale} step={0.01} min={0} onchange={changeScale} />
@@ -539,6 +556,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   }
   .meta { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .mini { display: flex; }
+  .path-label { margin-right: auto; color: var(--sv-text-secondary); }
   .dim { color: var(--sv-text-muted); }
   .interaction { margin: 0 0 var(--sv-space-6); padding-bottom: var(--sv-space-4); border-bottom: var(--sv-border-1) solid var(--sv-rule-default); }
   .presets { display: flex; flex-wrap: wrap; gap: var(--sv-space-4); padding: var(--sv-space-4) var(--sv-space-8) 0 100px; }

@@ -8,7 +8,7 @@
   let { editor }: { editor: Editor } = $props();
   let open = $state(false);
 
-  type Key = 'lightTheme' | 'showOriginal' | 'showWire' | 'onionSkin' | 'showBounds' | 'hideOutside' | 'showGrid' | 'showRulers' | 'showGuides' | 'smartGuides' | 'animationDisabled' | 'showInfo' | 'showPresets' | 'showLayers';
+  type Key = 'lightTheme' | 'showOriginal' | 'showWire' | 'onionSkin' | 'motionPath' | 'showBounds' | 'hideOutside' | 'showGrid' | 'showRulers' | 'showGuides' | 'smartGuides' | 'animationDisabled' | 'showInfo' | 'showPresets' | 'showLayers';
   const groups: { heading: string; options: { key: Key; label: string; hint?: string }[] }[] = [
     { heading: t('Display'), options: [
       { key: 'showOriginal', label: t('Original'), hint: t('The drawing before the stack') },
@@ -20,6 +20,7 @@
     ] },
     { heading: t('Animation'), options: [
       { key: 'onionSkin', label: t('Onion skin'), hint: t('Frames before (blue) and after (green)') },
+      { key: 'motionPath', label: t('Motion path'), hint: t('The selected object’s trajectory; drag its keys') },
       { key: 'animationDisabled', label: t('Disable animation'), hint: t('Freeze scene time and hide the timeline') },
     ] },
     { heading: t('Workspace'), options: [

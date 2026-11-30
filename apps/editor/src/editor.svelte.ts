@@ -46,6 +46,7 @@ import {
   type BlendMode,
   type Ease,
   type Track,
+  valueAt,
   type Geometry,
   type GroupNode,
   type Interaction,
@@ -71,6 +72,7 @@ import {
 } from '@svertik/engine';
 import { DEFAULT_SCRIPT } from './code';
 import { compactJSON } from './exporters';
+import { positionKeyTimes, positionTracks } from './motion-path';
 import { browserStore, remember, type Recent, type RecentStore } from './recents';
 import { decodeState, encodeState, MAX_HASH, shortenState, shortLink, stateFromHash, uploadPreview, type ShareTarget } from './share';
 
@@ -209,6 +211,7 @@ function writeTrackTarget(scene: SceneV1, tr: TrackTarget, value: unknown) {
   const n = at.node;
   if (tr.on === 'node') {
     if (tr.param === 'opacity') n.opacity = value as number;
+    else if (tr.param === 'position') { if (Array.isArray(value)) n.transform = { ...n.transform, x: Number(value[0]), y: Number(value[1]) }; }
     else n.transform = { ...n.transform, [tr.param]: value as number };
   } else if (tr.on === 'composition') {
     if (n.kind === 'group' && n.composition) n.composition.params = { ...n.composition.params, [tr.param]: value };
@@ -950,6 +953,13 @@ export class Editor {
     this.#onionSkin = on;
     writePref('svertik.onion', on ? 'on' : 'off');
   }
+  /** Motion path: the selected object's trajectory on the canvas (on by default; remembered in this browser). */
+  #motionPath = $state(readPref('svertik.motionPath') !== 'off');
+  get motionPath() { return this.#motionPath; }
+  set motionPath(on: boolean) {
+    this.#motionPath = on;
+    writePref('svertik.motionPath', on ? '' : 'off');
+  }
   /** Smart alignment guides are on by default; manual ruler guides remain available when disabled. */
   #smartGuides = $state(readPref('svertik.smartGuides') !== 'off');
   get smartGuides() { return this.#smartGuides; }
@@ -1083,7 +1093,7 @@ export class Editor {
       for (const n of this.selectedNodes) {
         if (this.isLocked(n.id)) continue;
         const own = tracks.filter((t) => t.node === n.id && t.on !== 'modifier');
-        targets.push(...(own.length ? own : (['x', 'y', 'rotation', 'scale'] as const).map((param) => ({ node: n.id, on: 'node' as const, param }))));
+        targets.push(...(own.length ? own : (['position', 'rotation', 'scale'] as const).map((param) => ({ node: n.id, on: 'node' as const, param }))));
       }
     }
     const missing = targets.filter((t) => this.keyState(t) !== 'key');
@@ -1929,6 +1939,10 @@ export class Editor {
       const d = tr.param === 'x' ? c.x : c.y;
       tr.keys = tr.keys.map((k) => (typeof k.value === 'number' ? { ...k, value: k.value - d } : k));
     }
+    for (const tr of anim?.tracks ?? []) {
+      if (tr.node !== id || tr.on !== 'node' || tr.param !== 'position') continue;
+      tr.keys = tr.keys.map((k) => (Array.isArray(k.value) ? { ...k, value: [Number(k.value[0]) - c.x, Number(k.value[1]) - c.y] } : k));
+    }
     for (const it of this.scene.interactions ?? []) {
       if (it.target.node !== id || it.target.on !== 'node' || (it.target.param !== 'x' && it.target.param !== 'y')) continue;
       if (typeof it.to === 'number') it.to = it.to - (it.target.param === 'x' ? c.x : c.y);
@@ -2452,9 +2466,115 @@ export class Editor {
   #autoKey(t: TrackTarget, value: unknown) {
     // While playing, changes come from the animation itself: never new keys.
     if (this.playing) return;
+    // x or y of an object whose position is one track: a key of the pair, the other axis as it is now.
+    const position = t.on === 'node' && (t.param === 'x' || t.param === 'y') && typeof value === 'number' ? this.track({ node: t.node, on: 'node', param: 'position' }) : undefined;
+    if (position && this.scene) {
+      const n = locateNode(this.scene.objects, t.node)?.node;
+      const p = n ? placementOf(n) : { x: 0, y: 0 };
+      position.keys = setKey(position.keys, this.time, t.param === 'x' ? [value, p.y] : [p.x, value], this.animation?.fps ?? 30);
+    }
     const tr = this.track(t);
     if (!tr) return;
     tr.keys = setKey(tr.keys, this.time, $state.snapshot(value as object) ?? value, this.animation?.fps ?? 30);
+  }
+  /**
+   * Motion path: puts the position key at `t` at (x, y), on both axes. An axis that wasn't animated gets
+   * a track with its current value at every position key, so it stays as it was except at this one.
+   */
+  setPositionKey(id: string, t: number, x: number, y: number, now = false) {
+    if (!this.scene || this.isLocked(id)) return;
+    const node = locateNode(this.scene.objects, id)?.node;
+    const tracks = positionTracks(this.animation, id);
+    if (!node || !tracks) return;
+    const anim = this.#ensureAnimation();
+    const fps = anim.fps ?? 30;
+    const times = positionKeyTimes(tracks, fps);
+    const r = (v: number) => Math.round(v * 100) / 100;
+    if (tracks.position) {
+      tracks.position.keys = setKey(tracks.position.keys, t, [r(x), r(y)], fps);
+      this.#applyTime();
+      this.record(now);
+      return;
+    }
+    for (const [param, value] of [['x', x], ['y', y]] as const) {
+      let tr = tracks[param];
+      if (!tr) {
+        const still = placementOf(node)[param];
+        tr = { id: `track-${uid()}`, node: id, on: 'node', param, keys: times.map((k) => ({ t: k, value: still })) };
+        anim.tracks.push(tr);
+        tr = anim.tracks.at(-1)!;
+      }
+      tr.keys = setKey(tr.keys, t, r(value), fps);
+    }
+    this.#applyTime();
+    this.record(now);
+  }
+  /**
+   * Motion path: the Bézier handles of the position key at `t` (px from its point, in the parent's axes).
+   * `null` takes them back to automatic (smooth).
+   */
+  setPositionTangents(id: string, t: number, tangents: { in: readonly [number, number]; out: readonly [number, number] } | null, now = false) {
+    if (!this.scene || this.isLocked(id)) return;
+    const tr = this.track({ node: id, on: 'node', param: 'position' });
+    const eps = 0.5 / (this.animation?.fps ?? 30);
+    const i = tr?.keys.findIndex((k) => Math.abs(k.t - t) <= eps) ?? -1;
+    if (!tr || i < 0) return;
+    const r = (v: number) => Math.round(v * 100) / 100;
+    const { in: _in, out: _out, ...key } = tr.keys[i]!;
+    tr.keys[i] = tangents ? { ...key, in: [r(tangents.in[0]), r(tangents.in[1])], out: [r(tangents.out[0]), r(tangents.out[1])] } : key;
+    this.#applyTime();
+    this.record(now);
+  }
+  /** Auto-orient: the object turns to face along its position track's path. */
+  setPositionOrient(id: string, on: boolean) {
+    if (!this.scene || this.isLocked(id)) return;
+    const tr = this.track({ node: id, on: 'node', param: 'position' });
+    if (!tr) return;
+    if (on) tr.orient = true;
+    else delete tr.orient;
+    this.record(true);
+  }
+  /**
+   * Separate x and y tracks → one position track (a path), with a key wherever either axis had one. Its keys
+   * are corners, so the path keeps the straight segments it had; Alt-click one on the canvas to curve it.
+   */
+  joinPosition(id: string) {
+    if (!this.scene || this.isLocked(id)) return;
+    const node = locateNode(this.scene.objects, id)?.node;
+    const tracks = positionTracks(this.animation, id);
+    if (!node || !tracks || tracks.position || (!tracks.x && !tracks.y)) return;
+    const anim = this.#ensureAnimation();
+    const fps = anim.fps ?? 30, eps = 0.5 / fps;
+    const still = placementOf(node);
+    const keys = positionKeyTimes(tracks, fps).map((t) => {
+      const near = (tr?: Track) => tr?.keys.find((k) => Math.abs(k.t - t) <= eps);
+      const ease = near(tracks.x)?.ease ?? near(tracks.y)?.ease;
+      const at = (tr: Track | undefined, fallback: number) => (tr ? Number(valueAt(tr.keys, t)) : fallback);
+      return { t, value: [at(tracks.x, still.x), at(tracks.y, still.y)], ...(ease ? { ease } : {}), in: [0, 0] as [number, number], out: [0, 0] as [number, number] };
+    });
+    const same = (a: number | undefined, b: number | undefined) => !tracks.x || !tracks.y || a === b;
+    const repeat = same(tracks.x?.repeat, tracks.y?.repeat) ? (tracks.x ?? tracks.y)!.repeat : undefined;
+    const every = same(tracks.x?.every, tracks.y?.every) ? (tracks.x ?? tracks.y)!.every : undefined;
+    anim.tracks = anim.tracks.filter((tr) => tr !== tracks.x && tr !== tracks.y);
+    anim.tracks.push({ id: `track-${uid()}`, node: id, on: 'node', param: 'position', keys, ...(repeat !== undefined ? { repeat } : {}), ...(every !== undefined ? { every } : {}) });
+    this.#applyTime();
+    this.record(true);
+  }
+  /** A position track → separate x and y tracks (each axis with its own keys; the path's curves are lost). */
+  separatePosition(id: string) {
+    if (!this.scene || this.isLocked(id)) return;
+    const pos = this.track({ node: id, on: 'node', param: 'position' });
+    if (!pos) return;
+    const anim = this.#ensureAnimation();
+    const { repeat, every } = pos;
+    const axis = (param: 'x' | 'y', i: 0 | 1): Track => ({
+      id: `track-${uid()}`, node: id, on: 'node', param,
+      keys: pos.keys.map((k) => ({ t: k.t, value: Array.isArray(k.value) ? Number(k.value[i]) : 0, ...(k.ease ? { ease: k.ease } : {}) })),
+      ...(repeat !== undefined ? { repeat } : {}), ...(every !== undefined ? { every } : {}),
+    });
+    anim.tracks = [...anim.tracks.filter((tr) => tr !== pos && !(tr.node === id && tr.on === 'node' && (tr.param === 'x' || tr.param === 'y'))), axis('x', 0), axis('y', 1)];
+    this.#applyTime();
+    this.record(true);
   }
   /** Go to a time: writes every track's value into the scene (without history). */
   setTime(t: number) {
@@ -2902,7 +3022,9 @@ export class Editor {
       return [{
         ...tr, id: `track-${uid()}`, node, ...(modifier ? { modifier } : {}),
         keys: tr.keys.map(key => ({ ...key, value: tr.on === 'node' && roots.has(tr.node) &&
-          (tr.param === 'x' || tr.param === 'y') && typeof key.value === 'number' ? key.value + offset : key.value })),
+          (tr.param === 'x' || tr.param === 'y') && typeof key.value === 'number' ? key.value + offset
+          : tr.on === 'node' && roots.has(tr.node) && tr.param === 'position' && Array.isArray(key.value) ? key.value.map((v) => Number(v) + offset)
+          : key.value })),
       }];
     }) : [];
     if (tracks.length && source) {

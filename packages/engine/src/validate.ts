@@ -23,7 +23,7 @@ export interface SceneReport {
 }
 
 /** What an `on: 'node'` track can animate. */
-const NODE_PARAMS = new Set(['x', 'y', 'scale', 'rotation', 'opacity', 'pivot']);
+const NODE_PARAMS = new Set(['x', 'y', 'position', 'scale', 'rotation', 'opacity', 'pivot']);
 
 /**
  * Checks a scene. Doesn't change it (except filling in empty `stack` and `params`, as the engine would).
@@ -210,9 +210,16 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
     }
     if (!Array.isArray(tr.keys) || !tr.keys.length) warnings.push(`${label}: has no keyframes`);
     if (tr.repeat !== undefined && (!Number.isInteger(tr.repeat) || tr.repeat < 0)) warnings.push(`${label}: repeat must be a whole number (0 = forever)`);
+    if (tr.orient !== undefined && (typeof tr.orient !== 'boolean' || tr.on !== 'node' || tr.param !== 'position')) warnings.push(`${label}: orient is a true/false option of a position track`);
     if (tr.every !== undefined && !(tr.every > 0)) warnings.push(`${label}: every must be a positive number of seconds`);
     if (tr.on === 'node') {
       if (!NODE_PARAMS.has(tr.param)) warnings.push(`${label}: objects cannot animate "${tr.param}" (only ${[...NODE_PARAMS].join(', ')})`);
+      if (tr.param === 'position' && Array.isArray(tr.keys)) {
+        const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+        if (tr.keys.some((k) => !pair(k.value))) errors.push(`${label}: position keys must be [x, y] pairs`);
+        if (tr.keys.some((k) => (k.in !== undefined && !pair(k.in)) || (k.out !== undefined && !pair(k.out)))) errors.push(`${label}: position tangents (in, out) must be [x, y] pairs`);
+        if ((scene.animation?.tracks ?? []).some((o) => o.node === tr.node && o.on === 'node' && (o.param === 'x' || o.param === 'y'))) warnings.push(`${label}: ${name(n)} animates position and also x or y; position wins where they overlap`);
+      }
     } else if (tr.on === 'shape') {
       const def = n.kind === 'shape' ? shapeRegistry.get(n.shape) : undefined;
       if (!def) warnings.push(`${label}: ${name(n)} is not a shape`);

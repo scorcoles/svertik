@@ -10,6 +10,7 @@
   import { hatchObjectAt } from './hit-regions';
   import { CORNER_BOX, CORNER_SIZE, cornerTypes, gizmoFor, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
+  import MotionPath from './MotionPath.svelte';
   import TextEdit from './TextEdit.svelte';
   import DropArea from './DropArea.svelte';
     import { actualSize, FIT, fitScale, wheelFactor, wheelIntent, zoomAt, type View } from './viewport';
@@ -1746,6 +1747,12 @@
           {#each guides.lines as l, i (i)}<polyline class="under" points={l} /><polyline points={l} />{/each}
           {#each guides.points as [cx, cy, root], i (i)}<circle {cx} {cy} r={root ? 5 : 4} data-root={root || undefined} />{/each}
         </svg>
+      {/if}
+      {#if editor.motionPath && editor.animation && editor.scene && pathStageMatrix && !editor.preview && !editor.editingPath && !editor.tool && editor.currentNode && editor.currentNode.kind !== 'effector' && editor.selectedNodes.length < 2}
+        {@const mn = editor.currentNode}
+        {@const mi = nodes.get(mn.id)}
+        {@const mp = locateNode(editor.scene.objects, mn.id)?.parent}
+        {#if mi}<MotionPath {editor} node={mn} info={mi} parent={(mp && nodes.get(mp.id)?.matrix) || [1, 0, 0, 1, 0, 0]} stageMatrix={pathStageMatrix} {clientToDoc} />{/if}
       {/if}
       {#if marquee}
         <span class="marquee" style:left="{marquee.x}px" style:top="{marquee.y}px" style:width="{marquee.w}px" style:height="{marquee.h}px" aria-hidden="true"></span>

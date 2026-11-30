@@ -7,7 +7,7 @@ import { importSVG } from './importer';
 import { fontsOf, fontsVersion, hasFont, loadFont } from './fonts';
 import { buildShape, shapeRegistry } from './shapes';
 import { apply, IDENTITY, invert, multiply, rotateScale, translate, type Mat } from './matrix';
-import { findModifier, sampleScene, trackValue } from './animation';
+import { findModifier, orientAngles, sampleScene, trackValue } from './animation';
 import type { FilterChain, ModifierInstance, StackRefs, StepMemo } from './engine';
 import type { HistoryLookup, SceneSpace, TrailLookup } from './modifier';
 import { gradientDefs, styleAttrs, toPathData } from './render';
@@ -264,9 +264,15 @@ export function createDocumentEvaluator(
     const seen = new Set<string>();
     const byId = new Map<string, SceneNode>();
     const ancestorLinear = new Map<string, Mat>();
+    // Auto-orient (a position track's `orient`): extra rotation along the path, at this time.
+    const orients = orientAngles(scene);
+    const placed = (n: SceneNode) => {
+      const p = placementOf(n), turn = orients.get(n.id);
+      return turn === undefined ? p : { ...p, rotation: p.rotation + turn };
+    };
     for (const { node, parent } of walkNodes(scene.objects)) {
       byId.set(node.id, node);
-      ancestorLinear.set(node.id, parent ? multiply(ancestorLinear.get(parent.id) ?? IDENTITY, linearOf(placementOf(parent))) : IDENTITY);
+      ancestorLinear.set(node.id, parent ? multiply(ancestorLinear.get(parent.id) ?? IDENTITY, linearOf(placed(parent))) : IDENTITY);
     }
     const broken = brokenInstances(byId);
     // For trails: the scene without the time (animated values at their value at 0), as the cache key.
@@ -478,7 +484,7 @@ export function createDocumentEvaluator(
           const handOver = (m: ModifierInstance): ModifierInstance => m.type === 'gravity' ? { ...m, inWorld: true } : m.children?.length ? { ...m, children: m.children.map(handOver) } : m;
           stack = stack.map(handOver);
         }
-        const p = placementOf(node);
+        const p = placed(node);
         // Effects from an Effector node measure in the scene: they get this node's place in it.
         // A node inside a group only knows its place in the group (the group's own placement comes later).
         const inScene = (world: Mat) => {
