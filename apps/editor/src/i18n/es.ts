@@ -732,6 +732,8 @@ export const ES: Record<string, string> = {
   'Onion skin': 'Papel cebolla',
   'Frames before (blue) and after (green)': 'Fotogramas anteriores (azul) y posteriores (verde)',
   'Motion path': 'Trayectoria',
+  '{name}: drag to move all its keys': '{name}: arrastra para mover todas sus claves',
+  'Select {name} and all its keys': 'Seleccionar {name} y todas sus claves',
   'Orient along path': 'Orientar según la trayectoria',
   'Orient': 'Orientar',
   'Separate X and Y': 'Separar X e Y',

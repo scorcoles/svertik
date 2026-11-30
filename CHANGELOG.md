@@ -2,9 +2,19 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.32
 
 ### Added
+
+- Motion path: the selected object's trajectory on the canvas (View → Motion path, on by default), a dot per frame (their spacing shows the speed) and a square per key. Drag a key to change where the object is at that time (⇧ keeps one axis); click it to take the playhead there.
+- Curved paths: position is one track, `"param": "position"` with `[x, y]` keys, whose path between keys is a Bézier as in After Effects. The easing says how far along the curve it is, by length (linear = constant speed along it). Each key has handles on the canvas: dragged they stay opposite, with Alt each one goes its own way; Alt-click a key for a corner or back to a smooth curve. Stored as `in`/`out` tangents on the key (absent = automatic). The Position ◇ and Key here create it; separate x/y tracks still work.
+- Orient along path: `"orient": true` on a position track turns the object to face where it is going, its own rotation added on top (inspector → Motion path → Orient).
+- Join X and Y / Separate X and Y in the inspector: an older animation with separate x/y tracks becomes one path (keys as corners, so it moves the same), or a path goes back to one track per axis with its own easing.
+- Timeline: each object has a colour (a palette of five that repeats) for its keys, the line between them, its bar and the edge of its name; an object is a header band with its tracks under it, names as in the inspector (Position, Rotation…). The easing curve of a segment shows on hover; hold segments are dotted, and after the last key a faint line shows the value staying. Click an object's row to select it; its bar selects all its keys and moves them together when dragged. The ruler has short ticks.
+- Random Instance (Utils → Random Instance): an instance with several targets; its first Clone gives each copy one of them at random, reproducible by the seed. As a Mouse Instance source, each birth picks its own.
+- Trim: Close joins each trimmed path's end back to its start.
+- Canvas: dragging on empty canvas selects the whole visible objects inside the box.
+- Player: `hold()` freezes the frame on screen (clock, physics and pointer) and `resume()` goes on from the same time; `held()` tells whether it is frozen.
 
 - Custom animation curves: the curve popover of a timeline segment has a box at the top with the curve and its two Bézier handles to drag (value may overshoot); it starts from the named curve and becomes Custom, one undo step per drag. Stored as in CSS, `"ease": "cubic-bezier(x1, y1, x2, y2)"`, also for agents and hand-written scenes.
 - Opacity in the colour picker: an opacity bar under the hue and a percentage beside the hex, in every colour field and Paint's solid colour. A translucent colour is stored as `#rrggbbaa` (opaque ones stay `#rrggbb`); swatches keep the opacity and change only the hue, and palette swaps keep it too. Palette entries and gradient stops (they have their own Opacity) stay opaque.
@@ -12,6 +22,10 @@ svertik is alpha software. Save project files regularly.
 - svertikJS (`@svertik/js`): scenes written in JavaScript instead of JSON. Objects chain their effects (`ellipse('dots').clone({…}).spherize({…})`), tweens use `.to()`, `.from()` and `.fromTo()` with duration, delay, ease names like `power2.out`, repeat and yoyo, `fx` writes formulas and `expose` adds a variable with a label and a range. Factories, chain methods and parameter types come from the engine's effects and shapes. `pnpm svertik render scene.ts` (also `.js`, `.mjs`) runs a script and renders the scene it exports.
 - The code panel's JS tab shows the scene in svertikJS and applies what you write there, as the JSON tab does (warnings included). Objects keep their names; ids nothing points at become readable, taken from the names. Copy JS still gives the self-contained snippet for a web page.
 - Prettier button in the JS tab: shows the code formatted by Prettier (loaded the first time it is used; remembered in this browser).
+
+### Fixed
+
+- Effect preset thumbnails keep the objects the previewed one references (hidden masters, targets).
 
 ## 0.0.31
 

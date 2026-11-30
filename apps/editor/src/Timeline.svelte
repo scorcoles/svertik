@@ -143,6 +143,16 @@
     surface.addEventListener('pointercancel', finish);
   }
 
+  /** The object's bar: selects the object and all its keys; dragged, they move together (a layer in time). */
+  function dragLayer(e: PointerEvent, g: { id: string; tracks: Track[]; times: number[] }) {
+    if (e.button !== 0) return;
+    editor.selected = g.id;
+    const keys = g.tracks.flatMap((tr) => tr.keys.map((k) => ({ track: tr.id, t: k.t })));
+    const first = keys.reduce((a, b) => (b.t < a.t ? b : a), keys[0]!);
+    setSelectedKeys(keys, first);
+    dragKey(e, first.track, first.t);
+  }
+
   function dragKey(e: PointerEvent, track: string, t0: number) {
     e.stopPropagation();
     e.preventDefault();
@@ -262,6 +272,7 @@
 
   // ── Repeats: how long a track's keys last and where their copies fall (faint diamonds).
   const span = (tr: Track) => (tr.keys.length ? Math.max(...tr.keys.map((k) => k.t)) - Math.min(...tr.keys.map((k) => k.t)) : 0);
+  const lastKey = (tr: Track) => Math.max(...tr.keys.map((k) => k.t));
   function ghosts(tr: Track): number[] {
     const repeat = tr.repeat ?? 1;
     const s = span(tr);
@@ -279,11 +290,13 @@
   }
 
   // ── Track names: "Object · Effect · parameter"
+  /** Placement values by their inspector names. */
+  const NODE_PARAMS: Record<string, string> = { position: t('Position'), x: 'X', y: 'Y', scale: t('Scale'), rotation: t('Rotation'), opacity: t('Opacity'), pivot: t('Pivot') };
   function labelOf(tr: { node: string; on: string; modifier?: string; param: string }) {
     const n = editor.scene ? locateNode(editor.scene.objects, tr.node)?.node : undefined;
     const node = n?.name ?? '?';
     if (tr.on === 'composition') return { node, what: 'Time Remap', param: compositionParams[tr.param as keyof typeof compositionParams]?.label ?? tr.param };
-    if (tr.on === 'node') return { node, what: '', param: tr.param };
+    if (tr.on === 'node') return { node, what: '', param: NODE_PARAMS[tr.param] ?? tr.param };
     if (tr.on === 'shape') {
       const target = parsePathPointParam(tr.param);
       if (target && n?.kind === 'shape' && isPathContours(n.params.contours)) {
@@ -298,6 +311,8 @@
     return { node, what: m?.name || (def?.label ?? '?'), param: tr.param === 'enabled' ? 'On' : (def?.params[tr.param]?.label ?? tr.param) };
   }
   // ── Tracks grouped by object, in Stack panel order; each group collapses.
+  /** Each object's colour in the timeline (its keys, their line, its bar), repeating every five objects. */
+  const LAYER_COLORS = ['var(--tl-layer-1)', 'var(--tl-layer-2)', 'var(--tl-layer-3)', 'var(--tl-layer-4)', 'var(--tl-layer-5)'];
   let folded = $state<string[]>([]);
   const groups = $derived.by(() => {
     const tracks = anim?.tracks ?? [];
@@ -307,11 +322,11 @@
     for (const tr of tracks) byNode.set(tr.node, [...(byNode.get(tr.node) ?? []), tr]);
     return order
       .filter((n) => byNode.has(n.id))
-      .map((n) => {
+      .map((n, index) => {
         const list = byNode.get(n.id)!;
         // Times with any key of the object: its summary diamonds.
         const times = [...new Set(list.flatMap((tr) => tr.keys.map((k) => k.t)))].sort((a, b) => a - b);
-        return { id: n.id, name: n.name, tracks: list, times, open: !folded.includes(n.id) };
+        return { id: n.id, name: n.name, tracks: list, times, open: !folded.includes(n.id), color: LAYER_COLORS[index % LAYER_COLORS.length]! };
       });
   });
   const toggleFold = (id: string) => (folded = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
@@ -387,15 +402,17 @@
         {/if}
       </div>
       {#each groups as g (g.id)}
-        <div class="label group" data-selected={editor.activeNode?.id === g.id || undefined}>
-          <button type="button" class="fold" aria-expanded={g.open} aria-label={g.open ? t('Fold {name}', { name: g.name }) : t('Unfold {name}', { name: g.name })} onclick={() => toggleFold(g.id)}>{g.open ? '▾' : '▸'}</button>
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the name button inside is the keyboard target. -->
+        <div class="label group" style:--layer={g.color} data-first={g === groups[0] || undefined} data-selected={editor.activeNode?.id === g.id || undefined} onclick={() => (editor.selected = g.id)}>
+          <button type="button" class="fold" aria-expanded={g.open} aria-label={g.open ? t('Fold {name}', { name: g.name }) : t('Unfold {name}', { name: g.name })} onclick={(e) => { e.stopPropagation(); toggleFold(g.id); }}>{g.open ? '▾' : '▸'}</button>
           <button type="button" class="name" title={t('Select {name}', { name: g.name })} onclick={() => (editor.selected = g.id)}>{g.name}</button>
           <span class="dim count">{g.tracks.length}</span>
         </div>
         {#if g.open}
           {#each g.tracks as tr (tr.id)}
             {@const l = labelOf(tr)}
-            <div class="label track" title={`${l.node}${l.what ? ` · ${l.what}` : ''} · ${l.param}`}>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: a shortcut to select the object; the keys are the keyboard targets. -->
+            <div class="label track" style:--layer={g.color} data-selected={editor.activeNode?.id === g.id || undefined} onclick={() => (editor.selected = g.id)} title={`${l.node}${l.what ? ` · ${l.what}` : ''} · ${l.param}`}>
               {#if l.what}<span class="dim">{l.what} · </span>{/if}<span class="param">{l.param}</span>{#if (tr.repeat ?? 1) !== 1}<span class="dim" title={t('Repeats')}>&nbsp;↻{tr.repeat === 0 ? '' : tr.repeat}</span>{/if}
               <span class="key-nav" aria-label={t('Navigate keyframes')}>
                 <button type="button" title={t('Previous keyframe')} aria-label={t('Previous keyframe on {track}', { track: `${l.node} · ${l.param}` })} disabled={!tr.keys.some((k) => k.t < editor.time - 1e-6)} onclick={() => adjacentKey(tr, -1)}>‹</button>
@@ -422,7 +439,12 @@
       {#each groups as g (g.id)}
         <!-- Object row: a small diamond wherever it has a key (takes the playhead to that time). -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="lane group">
+        <div class="lane group" style:--layer={g.color} data-first={g === groups[0] || undefined} data-selected={editor.activeNode?.id === g.id || undefined}>
+          {#if g.times.length > 1}
+            <button type="button" class="span" style:left="{x(g.times[0]!)}px" style:width="{x(g.times.at(-1)!) - x(g.times[0]!)}px"
+              title={t('{name}: drag to move all its keys', { name: g.name })} aria-label={t('Select {name} and all its keys', { name: g.name })}
+              onpointerdown={(e) => dragLayer(e, g)}></button>
+          {/if}
           {#each g.times as time (time)}
             <button
               type="button"
@@ -438,7 +460,7 @@
         {#if g.open}
           {#each g.tracks as tr (tr.id)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="lane">
+        <div class="lane" style:--layer={g.color} data-selected={editor.activeNode?.id === g.id || undefined}>
           {#each tr.keys.slice(0, -1) as a, i (a.t)}
             {@const b = tr.keys[i + 1]!}
             {@const w = Math.max(1, x(b.t) - x(a.t))}
@@ -450,9 +472,11 @@
                 title={t('{ease} — click to change the ease', { ease: a.ease ?? 'ease-in-out' })}
                 aria-label={t('Ease from {from} to {to} s: {ease}', { from: a.t.toFixed(2), to: b.t.toFixed(2), ease: a.ease ?? 'ease-in-out' })}
                 data-on={easeOpen === id || (selected?.track === tr.id && selected.t === a.t) || undefined}
+                data-hold={a.ease === 'hold' || undefined}
                 onpointerdown={(e: PointerEvent) => { if (!e.shiftKey) e.stopPropagation(); }}
               >
-                <svg width={w} height="22" aria-hidden="true"><path d={curve(a.ease, w, 22, 5)} /></svg>
+                <span class="band" aria-hidden="true"></span>
+                <svg width={w} height="24" aria-hidden="true"><path d={curve(a.ease, w, 24, 5)} /></svg>
               </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content class="sv-menu ease-menu" sideOffset={4}>
@@ -476,6 +500,8 @@
               </Popover.Portal>
             </Popover.Root>
           {/each}
+          <!-- After the last key the value stays: a faint line to the end. -->
+          {#if (tr.repeat ?? 1) === 1 && lastKey(tr) < duration}<span class="rest" style:left="{x(lastKey(tr))}px" style:width="{x(duration) - x(lastKey(tr))}px" aria-hidden="true"></span>{/if}
           {#each ghosts(tr) as t, i (i)}
             <span class="key ghost" style:left="{x(t)}px" aria-hidden="true"></span>
           {/each}
@@ -530,32 +556,45 @@
   .marker { position: absolute; bottom: 0; z-index: 2; width: 8px; height: 9px; padding: 0; translate: -50% 0; background: var(--sv-accent-fill); border: 0; clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); cursor: pointer; }
   .marker:focus-visible { outline: 2px solid var(--sv-text-primary); clip-path: none; }
   .body { display: grid; grid-template-columns: 220px 1fr; flex: 1; min-height: 0; overflow-y: auto; }
-  .labels { border-right: var(--sv-border-1) solid var(--sv-rule-strong); }
-  .ruler-gap, .ruler { height: 20px; border-bottom: var(--sv-border-1) solid var(--sv-rule-strong); }
+  .labels { border-right: var(--sv-border-1) solid var(--sv-rule-default); }
+  .ruler-gap, .ruler { height: 20px; border-bottom: var(--sv-border-1) solid var(--sv-rule-default); }
   .ruler-gap { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0 var(--sv-space-4); }
   .ruler-gap :global(.sv-icon-button) { width: 16px; height: 16px; }
   .ruler-gap :global(.sv-icon) { width: 12px; height: 12px; }
-  .label, .lane { height: 22px; border-bottom: var(--sv-border-1) solid var(--sv-rule-strong); }
+  /* Layer colours: a palette that repeats every five objects (mid tones, readable on light and dark). */
+  .timeline { --tl-layer-1: #22b394; --tl-layer-2: #4a86e8; --tl-layer-3: #e0962a; --tl-layer-4: #d2559c; --tl-layer-5: #8c6ce0; }
+  /* An object is a header band with its colour on the left; its tracks hang under it, separated by a hairline. */
+  .label, .lane { height: 24px; border-bottom: var(--sv-border-1) solid color-mix(in srgb, var(--sv-rule-default) 55%, transparent); }
+  .label.group, .lane.group { background: color-mix(in srgb, var(--layer) 10%, var(--sv-surface-raised)); border-bottom-color: var(--sv-rule-default); }
+  .label.group { cursor: pointer; box-shadow: inset 3px 0 0 var(--layer); }
+  /* The selected object: its band and tracks take more of its colour. */
+  .label.group[data-selected], .lane.group[data-selected] { background: color-mix(in srgb, var(--layer) 26%, var(--sv-surface-raised)); }
+  .label.track[data-selected], .lane[data-selected]:not(.group) { background: color-mix(in srgb, var(--layer) 7%, transparent); }
+  .label.track { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--layer) 35%, transparent); }
   .label { position: relative; display: flex; align-items: center; padding: 0 var(--sv-space-8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--sv-font-size-11); }
-  .label.group { gap: var(--sv-space-4); padding-left: var(--sv-space-4); background: var(--sv-surface-raised); }
-  .label.group[data-selected] .name { color: var(--sv-accent-text); }
+  .label.group { gap: var(--sv-space-4); padding-left: var(--sv-space-8); }
   .label.group button { padding: 0; font: inherit; color: var(--sv-text-primary); background: none; border: 0; cursor: pointer; }
   .label.group .fold { width: 14px; color: var(--sv-text-muted); }
   .label.group .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--sv-font-weight-bold); }
   .label.group .count { margin-left: auto; font-size: var(--sv-font-size-10); }
-  .label.track { padding-left: 26px; padding-right: 48px; }
+  .label.track { padding-left: 26px; padding-right: 48px; color: var(--sv-text-secondary); cursor: pointer; }
   .label.track .param { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .key-nav { position: absolute; right: 22px; display: flex; align-items: center; opacity: 0.55; }
   .key-nav button { width: 13px; height: 16px; padding: 0; color: var(--sv-text-secondary); background: none; border: 0; font: 14px/1 var(--sv-font-mono, monospace); cursor: pointer; }
   .key-nav button:hover:not(:disabled), .key-nav button:focus-visible { color: var(--sv-accent-text); opacity: 1; }
   .key-nav button:disabled { opacity: 0.25; cursor: default; }
   .label.track:hover .key-nav { opacity: 1; }
-  .lane.group { background: rgb(255 255 255 / 0.025); }
-  .key.summary { width: 7px; height: 7px; background: var(--sv-text-secondary); cursor: pointer; }
-  .label .param { color: var(--sv-text-primary); }
+  /* The object's span: from its first key to its last, like a layer bar. */
+  .lane.group .span { position: absolute; top: 9px; height: 6px; padding: 0; background: color-mix(in srgb, var(--layer) 30%, transparent); border: 0; cursor: grab; }
+  .lane.group .span:hover, .lane.group[data-selected] .span { background: color-mix(in srgb, var(--layer) 50%, transparent); }
+  .key.summary { z-index: 1; }
+  .key.summary { width: 7px; height: 7px; background: var(--layer); border-color: transparent; cursor: pointer; }
+  .label .param { color: var(--sv-text-secondary); }
+  .label.track:hover .param { color: var(--sv-text-primary); }
   .label .x { position: absolute; right: 4px; padding: 0 4px; font: inherit; color: var(--sv-text-muted); background: var(--sv-surface-panel); border: 0; cursor: pointer; visibility: hidden; }
   .label:hover .x { visibility: visible; }
   .key.ghost { opacity: 0.3; pointer-events: none; }
+  .rest { position: absolute; top: 11px; height: 0; border-top: 1px dashed color-mix(in srgb, var(--layer) 45%, transparent); pointer-events: none; }
   .label .x:hover { color: var(--sv-signal-error); }
   .lanes { position: relative; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; user-select: none; }
   .inner { position: relative; margin: 0 12px; }
@@ -563,7 +602,9 @@
   .zoom { display: flex; align-items: center; gap: 2px; }
   .zoom .pct { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .ruler { position: relative; cursor: ew-resize; }
-  .tick { position: absolute; top: 0; bottom: 0; padding-left: 3px; border-left: 1px solid var(--sv-rule-strong); font-size: var(--sv-font-size-10); color: var(--sv-text-muted); line-height: 20px; }
+  /* Ticks: a short mark at the bottom of the ruler and its time beside it. */
+  .tick { position: absolute; top: 0; bottom: 0; padding-left: 4px; font-size: var(--sv-font-size-10); color: var(--sv-text-muted); line-height: 18px; }
+  .tick::before { content: ''; position: absolute; left: 0; bottom: 0; width: 1px; height: 5px; background: var(--sv-rule-strong); }
   .lane { position: relative; cursor: ew-resize; }
   .key {
     position: absolute;
@@ -573,17 +614,22 @@
     padding: 0;
     translate: -50% -50%;
     rotate: 45deg;
-    /* At rest in gray: phosphor only marks the selected keyframe (One Phosphor Rule). */
-    background: var(--sv-text-secondary);
-    border: 1px solid var(--sv-overlay-ink);
+    /* In its object's colour; the selected keyframe is marked with an outline. */
+    background: var(--layer, var(--sv-text-secondary));
+    border: 1px solid color-mix(in srgb, var(--sv-overlay-ink) 60%, transparent);
     cursor: grab;
   }
-  .key:hover { background: var(--sv-text-primary); }
+  .key:hover { background: color-mix(in srgb, var(--layer, var(--sv-text-secondary)) 70%, var(--sv-text-primary)); }
   :global(.segment) { position: absolute; top: 0; height: 100%; padding: 0; background: none; border: 0; cursor: pointer; overflow: visible; }
-  :global(.segment svg) { display: block; overflow: visible; }
-  :global(.segment path) { fill: none; stroke: var(--sv-text-muted); stroke-width: 1; opacity: 0.55; }
-  :global(.segment:hover path), :global(.segment[data-on] path) { stroke: var(--sv-accent-text); opacity: 1; }
-  :global(.segment:hover) { background: rgb(255 255 255 / 0.03); }
+  /* Between two keys: a 2 px line on whole pixels (centred in the 23 px row it fell on half a pixel and
+     blurred differently from row to row); its easing curve shows on hover or when the segment is chosen. */
+  :global(.segment .band) { position: absolute; left: 0; right: 0; top: 11px; height: 2px; background: var(--layer); opacity: 0.75; }
+  :global(.segment svg) { position: absolute; inset: 0; display: block; overflow: visible; opacity: 0; }
+  :global(.segment path) { fill: none; stroke: var(--layer); stroke-width: 1.5; }
+  :global(.segment:hover svg), :global(.segment[data-on] svg) { opacity: 1; }
+  :global(.segment:hover .band), :global(.segment[data-on] .band) { opacity: 0.25; }
+  /* Hold: the value doesn't travel, it jumps at the next key. */
+  :global(.segment[data-hold] .band) { height: 0; background: none; border-top: 2px dotted var(--layer); }
   /* The hand-drawn curve on the left, the named ones on the right. */
   :global(.sv-menu.ease-menu) { display: flex; align-items: flex-start; width: max-content; max-width: calc(100vw - 16px); }
   :global(.ease-menu .ease-list) { flex: none; width: 160px; }
@@ -594,9 +640,9 @@
   :global(.ease-item path) { fill: none; stroke: var(--sv-text-secondary); stroke-width: 1.25; }
   :global(.ease-item[data-current]) { color: var(--sv-accent-text); }
   :global(.ease-item[data-current] path) { stroke: var(--sv-accent-text); }
-  .key[data-hold] { border-radius: 0; background: var(--sv-surface-panel); border-color: var(--sv-text-secondary); }
+  .key[data-hold] { border-radius: 0; background: var(--sv-surface-panel); border-color: var(--layer, var(--sv-text-secondary)); }
   .key[data-hold]:hover { border-color: var(--sv-text-primary); }
-  .key[data-selected] { background: var(--sv-accent-fill); border-color: var(--sv-accent-fill); outline: 1px solid var(--sv-text-primary); outline-offset: 2px; }
+  .key[data-selected] { background: var(--sv-text-primary); border-color: var(--layer, var(--sv-accent-fill)); outline: 1.5px solid var(--layer, var(--sv-accent-fill)); outline-offset: 1.5px; }
   .key[data-scale-handle] { cursor: ew-resize; box-shadow: 0 0 0 2px var(--sv-text-primary); }
   .head { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--sv-timeline-playhead); pointer-events: none; }
   .head::before { content: ''; position: absolute; top: 0; left: -4px; width: 9px; height: 8px; background: var(--sv-timeline-playhead); clip-path: polygon(0 0, 100% 0, 50% 100%); }
