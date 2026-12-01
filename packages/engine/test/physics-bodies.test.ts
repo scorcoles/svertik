@@ -41,3 +41,25 @@ describe('gestures on one letter', () => {
     expect(centreOf(shapes.filter((s) => s.body === b))).toEqual(centreOf(rest.filter((s) => s.body === b)));
   });
 });
+
+describe('a body with its own filter', () => {
+  it('keeps the filter region where the body fell, not where it started', () => {
+    const scene: SceneV1 = {
+      version: 1, animation: { duration: 2, fps: 30, tracks: [] },
+      objects: [{
+        kind: 'group', id: 'g', name: 'World',
+        stack: [{ id: 'ph', type: 'physics', params: { time: { $expr: 'scene.time', fallback: 0 }, acceleration: [0, 900] } }],
+        children: [{ kind: 'shape', id: 'ball', name: 'Ball', shape: 'ellipse', params: { width: 60, height: 60 }, stack: [
+          { id: 'inner', type: 'innershadow', params: { offset: [4, 6], blur: 8 } },
+        ] }],
+      }],
+    };
+    const geo = createEngine(builtins).evaluateDocument({ ...sampleScene(scene, 1), at: 1 }).geometry;
+    const ball = bounds({ viewBox: [0, 0, 0, 0], shapes: geo.shapes.filter((s) => s.wrap?.length) });
+    // It fell about 450 px: well out of its starting box.
+    expect(ball.y).toBeGreaterThan(300);
+    const region = Object.values(geo.filters ?? {})[0]!.region;
+    expect(region[1]).toBeLessThanOrEqual(ball.y);
+    expect(region[1] + region[3]).toBeGreaterThanOrEqual(ball.y + ball.height);
+  });
+});

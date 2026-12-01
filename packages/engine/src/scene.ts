@@ -205,7 +205,7 @@ export interface SceneV1 {
   /**
    * Clip to the document in Play: whatever lies outside it is not shown (by default the stage lets it
    * overflow, and Contain shows it in the bands). Exports already stop at the document; the editor has its
-   * own View → Hide outside.
+   * own svertik → View → Hide outside.
    */
   clipToDocument?: boolean;
   /**

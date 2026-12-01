@@ -69,6 +69,7 @@ import {
   renameReferences,
   sceneNames,
   type SceneNames,
+  menuOf,
 } from '@svertik/engine';
 import { DEFAULT_SCRIPT } from './code';
 import { compactJSON } from './exporters';
@@ -80,6 +81,8 @@ export const registry = new Map<string, ModifierDef>(builtins.map((m) => [m.type
 /** Effects that only live inside another one (Each › Shape): left out of the menus and the command line. */
 export const nestedOnly = new Set(['shapevalues']);
 export const modifierTypes = builtins.map((m) => m.type).filter((type) => !nestedOnly.has(type));
+/** How many effects the editor offers as finished: the Experimental ones are left out of the count. */
+export const effectCount = modifierTypes.filter((type) => menuOf(registry.get(type)!) !== 'Experimental').length;
 
 /** What the editor shows behind a scene without a background (exports stay transparent). */
 export const DEFAULT_CANVAS = '#ffffff';
@@ -883,6 +886,10 @@ export class Editor {
   #showPresets = $state(readPref('svertik.showPresets') !== 'off');
   get showPresets() { return this.#showPresets; }
   set showPresets(on: boolean) { this.#showPresets = on; writePref('svertik.showPresets', on ? '' : 'off'); }
+  /** The Experimental effects menu (and those effects in the command line): off by default, remembered in this browser. */
+  #showExperimental = $state(readPref('svertik.showExperimental') === 'on');
+  get showExperimental() { return this.#showExperimental; }
+  set showExperimental(on: boolean) { this.#showExperimental = on; writePref('svertik.showExperimental', on ? 'on' : ''); }
   /** Temporarily freeze scene time without removing animation data from the document. */
   #animationDisabled = $state(readPref('svertik.animation-disabled') === 'on');
   get animationDisabled() { return this.#animationDisabled; }

@@ -14,7 +14,9 @@
   let { editor, compact = false }: { editor: Editor; compact?: boolean } = $props();
 
   // Descriptions in the interface's language (searching matches their words too).
-  const catalog = buildCatalog(builtins as never, autonomousGenerators as never, Object.fromEntries(Object.entries({ ...effectDescriptions, ...shapeDescriptions }).map(([type, text]) => [type, t(text)])));
+  const everything = buildCatalog(builtins as never, autonomousGenerators as never, Object.fromEntries(Object.entries({ ...effectDescriptions, ...shapeDescriptions }).map(([type, text]) => [type, t(text)])));
+  // Experimental effects only when svertik → View → Experimental effects is on (scenes that use them still work).
+  const catalog = $derived(editor.showExperimental ? everything : everything.filter((entry) => entry.category !== 'Experimental'));
   const listId = 'command-results';
 
   let input: HTMLInputElement;

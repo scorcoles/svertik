@@ -2,6 +2,24 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.35
+
+### Added
+
+- Experimental effects menu: Cloth, Wind, Rope, Spirograph, Flow Field and Vector Grain, effects still being tried (a frame can take tens of ms, or they can behave oddly). Hidden unless svertik → View → Experimental effects is on (off by default, remembered in this browser), in the top bar and in the command line; scenes that use them render as ever. `menuOf` and the reference say Experimental. The effect count (svertik menu, README, website) leaves them out: 86.
+- Icons for Cloth and Wind, and for the Experimental menu; a test checks that every effect has one.
+
+### Changed
+
+- View is now a submenu of the svertik menu (it was a button in the status bar).
+- The time scrubber's handle is bigger (8 px, 10 px while in use).
+- The effect menus no longer end with "Search all effects…": the command line (/) is still there.
+
+### Fixed
+
+- Cloth over a Solid left of the origin no longer fails ("Invalid typed array length"), and drapes over one that lies wholly left of and above it.
+- A body with its own filter (an Inner Shadow on a bone, say) moved by Physics keeps the filter where it is now: it was left where the body started and clipped it away.
+
 ## 0.0.34
 
 ### Added

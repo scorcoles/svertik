@@ -376,7 +376,7 @@ function solidsOf(targets: Geometry[], detail: number): Solid[] {
  * outline's distance d and the deepest distance R (its inner radius): √(2Rd − d²). A circle gives a sphere.
  */
 function pillowOf(s: Solid): Pillow | null {
-  const [bx, by, bw, bh] = s.box, step = Math.max(bw, bh) / 96;
+  const [bx, by, bx1, by1] = s.box, bw = bx1 - bx, bh = by1 - by, step = Math.max(bw, bh) / 96;
   if (!(step > 0)) return null;
   const cols = Math.ceil(bw / step) + 1, rows = Math.ceil(bh / step) + 1, distance = new Float32Array(cols * rows);
   let deepest = 0;

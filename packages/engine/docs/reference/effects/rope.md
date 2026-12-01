@@ -1,6 +1,6 @@
 # Rope
 
-`type: "rope"` · Deformer: moves the points of the drawing. · Editor menu: **Motion**.
+`type: "rope"` · Deformer: moves the points of the drawing. · Editor menu: **Experimental**.
 
 Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone.
 

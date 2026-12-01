@@ -53,16 +53,13 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
-| [Flow Field](effects/flowfield.md) | `flowfield` | Seeds smooth vector streamlines inside the input silhouette and integrates them through a deterministic noise-driven direction field. |
 | [Wave Lines](effects/wavelines.md) | `wavelines` | Turns sampled tone into horizontal vector lines. |
 | [Connect](effects/connect.md) | `connect` | Joins two objects with a line that follows them: the drawing becomes the stretch from `from` to `to` (their anchors, fractions of their box), keeping its style. |
 | [Network](effects/network.md) | `network` | Draws elastic links between each shape and its nearest neighbours while leaving the source shapes in place. |
 | [Weave](effects/weave.md) | `weave` | At every crossing between open stroked paths, alternates which path passes over and cuts a small gap into the path underneath. |
 | [String Art](effects/stringart.md) | `stringart` | Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. |
-| [Spirograph](effects/spirograph.md) | `spirograph` | Draws a closed rolling-gear curve inside the input bounds. |
 | [Trace](effects/trace.md) | `trace` | A trail: the drawing becomes the path another object's center followed during the last `length` seconds of the animation, keeping its style. |
 | [Halftone](effects/halftone.md) | `halftone` | A halftone screen: the drawing sampled on a rotated grid where each cell becomes a mark (circle, square, diamond, line or ring) sized by the tone. |
-| [Vector Grain](effects/vectorgrain.md) | `vectorgrain` | Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). |
 | [Crosshatch](effects/crosshatch.md) | `crosshatch` | Pen-drawing shading with parallel lines: up to four layers of hatching (at Angle, then +90°, +45° and −45°), each drawn only where the tone is darker than its threshold, so dark areas get denser cross-hatching. |
 | [Dithering](effects/dithering.md) | `dithering` | Converts sampled tone into a binary grid of vector cells. |
 | [Contour](effects/contour.md) | `contour` | Draws vector isolines through equal tones in the input, like elevation lines on a map. |
@@ -88,15 +85,12 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
-| [Rope](effects/rope.md) | `rope` | Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. |
 | [Follow Path](effects/followpath.md) | `followpath` | Moves the whole object, without bending it, to a point on another object's path: `position` is the fraction of the way (0 start, 1 end; closed paths loop). |
 | [Look At](effects/lookat.md) | `lookat` | Turns the object so that it faces another one (its center), around `pivot`. |
 | [Explosion](effects/explosion.md) | `explosion` | Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. |
 | [Gravity](effects/gravity.md) | `gravity` | Drops each element onto a virtual floor, rigid by default or elastic when it carries Soft Body material, inheriting velocity and spin from Explosion or Rigid Body. |
 | [Soft Body](effects/softbody.md) | `softbody` | Elastic material for open fibres and closed bodies. |
-| [Cloth](effects/cloth.md) | `cloth` | The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. |
 | [Pin](effects/pin.md) | `pin` | Holds points of the drawing while the next simulation moves the rest: a following Gravity, or the Physics of an enclosing group. |
-| [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. |
 | [Physics](effects/physics.md) | `physics` | A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. |
 | [Rigid Body](effects/rigidbody.md) | `rigidbody` | How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). |
 
@@ -136,6 +130,17 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Bevel](effects/bevel.md) | `bevel` | Relief: light and shade on the edges, as if the drawing had volume. |
 | [Thicken](effects/thicken.md) | `thicken` | Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). |
 | [Tone](effects/tone.md) | `tone` | Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. |
+
+### Experimental
+
+| Effect | Type | What it does |
+| --- | --- | --- |
+| [Rope](effects/rope.md) | `rope` | Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. |
+| [Flow Field](effects/flowfield.md) | `flowfield` | Seeds smooth vector streamlines inside the input silhouette and integrates them through a deterministic noise-driven direction field. |
+| [Spirograph](effects/spirograph.md) | `spirograph` | Draws a closed rolling-gear curve inside the input bounds. |
+| [Vector Grain](effects/vectorgrain.md) | `vectorgrain` | Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). |
+| [Cloth](effects/cloth.md) | `cloth` | The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. |
+| [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. |
 
 ## Primitives
 

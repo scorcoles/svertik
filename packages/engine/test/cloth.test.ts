@@ -126,4 +126,20 @@ describe('Cloth', () => {
     expect(shade.x).toBeGreaterThanOrEqual(sheet.x - 1);
     expect(shade.x + shade.width).toBeLessThanOrEqual(sheet.x + sheet.width + 1);
   });
+
+  it('drapes over a Solid that lies left of the origin (its volume reads the box as corners, not a size)', () => {
+    const ball = '<svg viewBox="-100 -100 200 200"><circle cx="0" cy="0" r="80" fill="#111111"/></svg>';
+    const scene: SceneV1 = { version: 1, animation: { duration: 2, tracks: [] }, objects: [
+      { kind: 'group', id: 'world', name: 'World', stack: [
+        { id: 'physics', type: 'physics', params: { time: { $expr: 'scene.time', fallback: 0 }, acceleration: [0, 600], solids: ['ball'] } },
+      ], children: [{ kind: 'object', id: 'sheet', name: 'Sheet', source: square, transform: { x: -300, y: -180 }, stack: [{ id: 'c', type: 'cloth', params: { cells: 10 } }] }] },
+      { kind: 'object', id: 'ball', name: 'Ball', source: ball, transform: { x: -300 }, stack: [] },
+    ] };
+    const engine = createEngine(builtins);
+    let geo = engine.evaluateDocument({ ...sampleScene(scene, 0), at: 0 }).geometry;
+    for (let f = 1; f <= 30; f++) geo = engine.evaluateDocument({ ...sampleScene(scene, f / 30), at: f / 30 }).geometry;
+    const pts = geo.shapes.flatMap((s) => s.subpaths.flatMap((sp) => [sp.start, ...sp.segs.map((g) => g.p)]));
+    expect(pts.length).toBeGreaterThan(0);
+    for (const q of pts) expect(q.every(Number.isFinite)).toBe(true);
+  });
 });

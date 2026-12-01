@@ -331,7 +331,7 @@ export const fromFraction = (b: Bounds, [fx, fy]: readonly [number, number]): [n
 export const deg = (a: number) => (a * Math.PI) / 180;
 
 /** The editor menus effects are grouped in, in the order the top bar shows them. */
-export const EFFECT_MENUS = ['Deform', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'Glitch', 'Filters'] as const;
+export const EFFECT_MENUS = ['Deform', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'Glitch', 'Filters', 'Experimental'] as const;
 export type EffectMenu = (typeof EFFECT_MENUS)[number];
 
 /** Effects whose menu is not their kind's: what they are for, not how the engine runs them. */
@@ -339,14 +339,17 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Copies of the drawing.
   clone: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
   // New marks and lines drawn from the drawing (tone, links, curves).
-  wavelines: 'Draw', halftone: 'Draw', vectorgrain: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
-  flowfield: 'Draw', network: 'Draw', weave: 'Draw', stringart: 'Draw', spirograph: 'Draw', connect: 'Draw', trace: 'Draw',
+  wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
+  network: 'Draw', weave: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',
   // Breaking and combining the drawing's own shape.
   crack: 'Deform', radialcut: 'Deform', damage: 'Deform', mosaic: 'Deform', voronoi: 'Deform', boolean: 'Deform', metaball: 'Deform',
   // Movement, simulation and following other objects.
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect',
-  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', cloth: 'Motion', pin: 'Motion', wind: 'Motion', rope: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion',
+  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion',
+  // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
+  // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
+  cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', flowfield: 'Experimental', vectorgrain: 'Experimental',
 };
 const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator: 'Repeat', effector: 'Effect', style: 'Style', filter: 'Filters' };
 

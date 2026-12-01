@@ -66,7 +66,7 @@
     <IconButton icon="collapse-all" label={t('Collapse all document sections')} onclick={() => setAllSections(false)} />
   </header>
   <Section title={t('Size')} bind:open={sectionOpen.size}>
-    <ParamRow label={t('Size')} info={doc ? t('This is the exported frame and the document boundary. Play can show overflow unless Clip is on; turn on Bounds in View to see the edge.') : t('Auto fits whatever is drawn, with a small margin. Fixed sets an export frame for video or posts.')} showInfo={editor.showInfo}>
+    <ParamRow label={t('Size')} info={doc ? t('This is the exported frame and the document boundary. Play can show overflow unless Clip is on; turn on Bounds in svertik → View to see the edge.') : t('Auto fits whatever is drawn, with a small margin. Fixed sets an export frame for video or posts.')} showInfo={editor.showInfo}>
       <Segmented value={doc ? 'fixed' : 'auto'} label={t('Document size')} options={[{ value: 'auto', label: t('Auto') }, { value: 'fixed', label: t('Fixed') }]} onchange={setMode} />
     </ParamRow>
     {#if doc}

@@ -741,7 +741,9 @@ export function createDocumentEvaluator(
         region,
       });
       if (!filtered.length || !hasMirrorBranches) {
-        const b = info.box;
+        // Where its shapes ended up: an ancestor's simulation (Physics, a Cloth sheet) may have carried them
+        // far from the node's own box, and a region left behind would clip them away.
+        const b = filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;
         const region: [number, number, number, number] = [b.x - f.pad, b.y - f.pad, b.width + 2 * f.pad, b.height + 2 * f.pad];
         (filters ??= {})[id] = { markup: f.markup(id, placeFor(region)), region };
         continue;

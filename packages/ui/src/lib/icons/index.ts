@@ -140,6 +140,12 @@ export const icons = {
   softbody: 'M3 3Q8 1 13 4Q15 8 12 13Q7 15 3 12Q1 7 3 3Z M3 7l3-2 2 5 2-5 3 3 M5 13l1-4 M10 13l-1-4',
   physics: 'M4 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M12 8a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M4 4l3-2 M10 7l-2 1 M6 11l1 2 M13 3v2 M11 4h4',
   rigidbody: 'M8 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M8 1v2 M8 9v2 M3 13h10 M11 11l2 2-2 2 M1.5 5.5h2 M2.5 4.5v2',
+  // Cloth: a sheet hanging from a rod, its free edge rippling.
+  cloth: 'M1.5 2.5h13 M3 2.5v9.5c2 1.5 3.5-1.5 5 0s3 1.5 5 0v-9.5 M6.5 2.5v8 M10 2.5v8.5',
+  // Wind: gusts, two of them curling at the end.
+  wind: 'M1.5 5.5h9a2 2 0 1 0-2-2 M1.5 8.5h11a2 2 0 1 1-2 2 M1.5 11.5h5',
+  // Experimental: a lab flask (the menu of effects still being tried).
+  experimental: 'M5.5 1.5h5 M6.5 1.5v4.5l-4.5 7.5v1h12v-1l-4.5-7.5v-4.5 M4 11h8',
   rigidpieces: 'M1.5 4.5l2-2 3 1v3l-2 2-3-1z M9.5 2.5l3-1 2 2-1 3-3 1-2-2z M5.5 9.5l3-1 2 2-1 3-3 1-2-2z',
   mosaic: 'M1.5 1.5h3.5v3.5h-3.5z M6.25 1.5h3.5v3.5h-3.5z M11 1.5h3.5v3.5h-3.5z M1.5 6.25h3.5v3.5h-3.5z M6.25 6.25h3.5v3.5h-3.5z M11 6.25h3.5v3.5h-3.5z M1.5 11h3.5v3.5h-3.5z M6.25 11h3.5v3.5h-3.5z M11 11h3.5v3.5h-3.5z',
   voronoi: 'M1.5 2.5l3.5-1 2 2-1 3-3 1-2-2z M7 3.5l3.5-2 3 1.5.5 3.5-3 1-3-1.5z M2 7.5l3-1 2.5 2-1 3.5-3 1.5-2.5-2z M7.5 8l3.5-1 3 1.5-.5 4-3 2-3-2z M5.5 12l1-3 3 2 .5 3-3 1z',

@@ -72,6 +72,7 @@
   --sv-family-glitch: var(--sv-orange-400);
   --sv-family-filters: var(--sv-ochre-400);
   --sv-family-utils: var(--sv-gray-300);
+  --sv-family-experimental: var(--sv-gray-100);
   --sv-timeline-playhead: var(--sv-gray-100);
   --sv-code-keyword: var(--sv-turquesa-500);
   --sv-code-string: var(--sv-gray-300);
@@ -116,6 +117,7 @@
   --sv-family-glitch: #a64c14;
   --sv-family-filters: #786414;
   --sv-family-utils: #505950;
+  --sv-family-experimental: #202522;
   --sv-timeline-playhead: #202522;
   --sv-code-keyword: #007d66;
   --sv-code-string: #526d2c;

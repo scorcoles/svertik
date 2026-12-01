@@ -20,6 +20,8 @@
     { label: 'Glitch', icon: 'glitch', types: of('Glitch') },
     { label: 'Filters', icon: 'shadow', types: of('Filters') },
   ] as const;
+  // Effects still being tried (slow or odd at times): only with svertik → View → Experimental effects.
+  const experimental = of('Experimental');
 </script>
 
 <nav class="effects" aria-label="Effects">
@@ -29,6 +31,7 @@
       <GroupMenu {editor} label={group.label} icon={group.icon} types={[...group.types]} />
     {/each}
     <UtilsMenu {editor} />
+    {#if editor.showExperimental}<GroupMenu {editor} label="Experimental" icon="experimental" types={experimental} />{/if}
   {/if}
 </nav>
 

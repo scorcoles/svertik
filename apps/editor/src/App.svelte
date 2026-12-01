@@ -32,7 +32,6 @@
   import Toolbar from './Toolbar.svelte';
   import ModifierRail from './ModifierRail.svelte';
   import CommandLine from './CommandLine.svelte';
-  import ViewMenu from './ViewMenu.svelte';
   import Tour from './Tour.svelte';
   import { markTourSeen, tourSeen } from './tour';
   import './menu.css';
@@ -911,7 +910,6 @@
       {/if}
       <div class="status-actions status-group" role="group" aria-label={t('Panels')}>
         <button type="button" class="fx" aria-pressed={editor.fxOpen} onclick={() => (editor.fxOpen = !editor.fxOpen)} title={t('Formula reference: variables and functions')} disabled={!editor.scene}>ƒx {editor.fxOpen ? '▾' : '▴'}</button>
-        <ViewMenu {editor} />
         <button type="button" aria-pressed={editor.notesOpen} onclick={() => (editor.notesOpen = !editor.notesOpen)} title={t('Scene notes')} disabled={!editor.scene}>{t('Notes')} {editor.notesOpen ? '▾' : '▴'}</button>
         <button type="button" aria-pressed={editor.codeOpen} onclick={() => (editor.codeOpen = !editor.codeOpen)} title={t('Code')}>{t('Code')} {editor.codeOpen ? '▾' : '▴'}</button>
         {#if !editor.animationDisabled}

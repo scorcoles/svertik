@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The «svertik» menu: new, open, save, share, the demos and the language. Exporting lives only in the Export button.
+  // The «svertik» menu: new, open, save, share, the demos, the view options and the language. Exporting lives only in the Export button.
   import { DropdownMenu } from 'bits-ui';
   import DemoItems from './DemoItems.svelte';
+  import ViewItems from './ViewItems.svelte';
   import { Icon, t, type IconName } from '@svertik/ui';
   import { chooseLocale, locale, LOCALES } from './i18n';
   import { ago, type Recent } from './recents';
-  import { modifierTypes, type Editor } from './editor.svelte';
+  import { effectCount, type Editor } from './editor.svelte';
   import { version } from '../package.json';
   import type { DemoName } from './demo-catalog';
 
@@ -100,6 +101,17 @@
           <DemoItems {ondemo} />
         </DropdownMenu.SubContent>
       </DropdownMenu.Sub>
+      <!-- Workspace and canvas view options (never exported), ticked without closing the menu. -->
+      <DropdownMenu.Sub>
+        <DropdownMenu.SubTrigger class="sv-menu-item">
+          <Icon name="eye" />
+          <span class="label">{t('View')}</span>
+          <span class="key" aria-hidden="true">▸</span>
+        </DropdownMenu.SubTrigger>
+        <DropdownMenu.SubContent class="sv-menu sv-view-menu" style="--sv-menu-width: 280px" side="right" align="start" sideOffset={4} collisionPadding={8}>
+          <ViewItems {editor} />
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Sub>
       <!-- Each language by its own name, so anyone can find theirs. Choosing one reloads in it. -->
       <DropdownMenu.Sub>
         <DropdownMenu.SubTrigger class="sv-menu-item">
@@ -117,8 +129,8 @@
         </DropdownMenu.SubContent>
       </DropdownMenu.Sub>
       <DropdownMenu.Separator class="sv-menu-sep" />
-      <!-- Information, not an action: the version and how many modifiers there are. -->
-      <div class="about">{t('svertik {version} alpha · {count} modifiers', { version, count: modifierTypes.length })}</div>
+      <!-- Information, not an action: the version and how many modifiers there are (not counting Experimental ones). -->
+      <div class="about">{t('svertik {version} alpha · {count} modifiers', { version, count: effectCount })}</div>
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>

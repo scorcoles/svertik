@@ -34,7 +34,7 @@
     <IconButton icon="up" label={t('Move layer to the front')} disabled={index <= 0} onclick={() => active && editor.moveLayer(active.id, -1)} />
     <IconButton icon="down" label={t('Move layer to the back')} disabled={index < 0 || index >= layers.length - 1} onclick={() => active && editor.moveLayer(active.id, 1)} />
     <IconButton icon="plus" label={t('New layer')} disabled={!editor.scene} onclick={() => editor.addLayer()} />
-    <IconButton icon="close" label={t('Close the Layers panel (View menu opens it again)')} onclick={() => (editor.showLayers = false)} />
+    <IconButton icon="close" label={t('Close the Layers panel (svertik → View opens it again)')} onclick={() => (editor.showLayers = false)} />
   </PanelHeader>
   {#if editor.scene && editor.layersOpen}
     <div id="layer-rows" class="rows" role="tree" aria-label={t('Layers')}>
