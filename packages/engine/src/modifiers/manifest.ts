@@ -52,6 +52,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   connect: one(() => import('./connect'), 'connect'),
   crack: one(() => import('./crack'), 'crack'),
   radialcut: one(() => import('./radialcut'), 'radialcut'),
+  partition: one(() => import('./partition'), 'partition'),
   damage: one(() => import('./damage'), 'damage'),
   explosion: one(() => import('./explosion'), 'explosion'),
   fractal: one(() => import('./fractal'), 'fractal'),

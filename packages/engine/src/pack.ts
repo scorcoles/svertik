@@ -7,6 +7,7 @@ import { toSVG } from './render';
 import { invert, type Mat } from './matrix';
 import { walkNodes, type DocumentResult, type GroupNode, type ObjectNode, type SceneNode, type SceneV1 } from './document';
 import type { ModifierInstance } from './engine';
+import { DEFAULT_DURATION } from './scene';
 
 /** Where a node is: its list and position, and the group containing it. */
 function locate(list: SceneNode[], id: string, parent: SceneNode | null = null): { list: SceneNode[]; index: number; parent: SceneNode | null } | null {
@@ -134,7 +135,7 @@ export function unpackNode(scene: SceneV1, id: string, freshId: (old: string) =>
   at.list[at.index] = node;
 
   if (data.tracks?.length) {
-    scene.animation ??= { duration: 3, tracks: [] };
+    scene.animation ??= { duration: DEFAULT_DURATION, tracks: [] };
     scene.animation.tracks.push(...data.tracks);
   }
   if (data.interactions?.length) {

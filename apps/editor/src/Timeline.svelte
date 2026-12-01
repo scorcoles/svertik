@@ -3,7 +3,7 @@
   // Timeline: playback, a ruler with the playhead and one track per animated parameter with its keys.
   // Keys are dragged (they snap to frames); the selected one is deleted with Delete.
   // Between two keys, the segment's curve is drawn (the first key's easing); clicking it picks another.
-  import { parsePathPointParam, isPathContours } from '@svertik/engine';
+  import { parsePathPointParam, isPathContours, DEFAULT_DURATION } from '@svertik/engine';
   import { Popover } from 'bits-ui';
   import { tick } from 'svelte';
   import { EASES, bezierEase, bezierOf, ease, parseBezier, compositionParams, shapeRegistry, walkNodes, type Ease, type Track } from '@svertik/engine';
@@ -14,7 +14,7 @@
   let { editor }: { editor: Editor } = $props();
 
   const anim = $derived(editor.animation);
-  const duration = $derived(anim?.duration ?? 3);
+  const duration = $derived(anim?.duration ?? DEFAULT_DURATION);
   const fps = $derived(anim?.fps ?? 30);
   const lastFrame = $derived(Math.floor(duration * fps + 1e-6));
   let area = $state<HTMLDivElement>();

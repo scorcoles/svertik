@@ -1,7 +1,7 @@
 <script lang="ts">
   import PresetStrip from './PresetStrip.svelte';
   import { setFormulaWhere, t } from '@svertik/ui';
-import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, placementOf, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode } from '@svertik/engine';
+import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, placementOf, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode, DEFAULT_DURATION } from '@svertik/engine';
   import FontField from './FontField.svelte';
   import VariableList from './VariableList.svelte';
   import InfoTip from './InfoTip.svelte';
@@ -440,7 +440,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
             <Select value={it.ease ?? 'ease-out'} options={EASES.filter((e) => e !== 'hold')} label={t('Ease')} width="104px" onchange={(v) => editor.updateInteraction(it.id, { ease: v as Ease })} />
           </ParamRow>
         {:else if act === 'play'}
-          {@const seg = it.segment ?? [0, editor.animation?.duration ?? 3]}
+          {@const seg = it.segment ?? [0, editor.animation?.duration ?? DEFAULT_DURATION]}
           <ParamRow label={t('From')}>
             <NumberField value={seg[0]} min={0} step={0.05} unit="s" onchange={(v) => editor.updateInteraction(it.id, { segment: [v, seg[1]] })} />
             <span class="dim">{t('to')}</span>

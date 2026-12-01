@@ -34,6 +34,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Trim](effects/trim.md) | `trim` | Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. |
 | [Crack](effects/crack.md) | `crack` | Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. |
 | [Radial Cut](effects/radialcut.md) | `radialcut` | Cuts filled shapes into radial sectors like slices of a cake. |
+| [Partition](effects/partition.md) | `partition` | Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a time: every cut splits the largest piece across its longer side, near the middle (Balance: how far from it it may fall), turned up to Tilt degrees. |
 | [Damage](effects/damage.md) | `damage` | Wear: cracks coming in from the edges, chips on the edge and specks, cut as holes. |
 | [Mosaic](effects/mosaic.md) | `mosaic` | Cuts the drawing into tiles on a grid of columns × rows, with a gutter and a rotated grid: rectangles, triangles, hexagons, or one shape per cell (circle, polygon, star or another object). |
 | [Voronoi](effects/voronoi.md) | `voronoi` | Turns filled artwork into jittered Voronoi cells, clipped to its silhouette. |

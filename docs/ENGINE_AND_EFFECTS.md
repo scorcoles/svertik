@@ -627,7 +627,13 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `spin`: angle, default `0`
    - `separation`: number, default `0`, 0..100, px
    - `center`: point, default `[0.5,0.5]`, fraction
-11. **`damage`** (Damage, menu Deform): Wear: cracks coming in from the edges, chips on the edge and specks, cut as holes. Everything comes from a seed; `growth` makes the cracks advance. Surfaces only.
+11. **`partition`** (Partition, menu Deform): Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a time: every cut splits the largest piece across its longer side, near the middle (Balance: how far from it it may fall), turned up to Tilt degrees. Gap is the space between neighbouring pieces; the outer edge stays where it was. Each piece is an element (for Each, Color, Step, a Clone placed Inside per piece…). Seed varies the cuts; with the scene seed and Seed on load, every visit gets another composition.
+   - `pieces`: number, default `9`, 2..64
+   - `tilt`: angle, default `14`
+   - `gap`: number, default `16`, 0..200, px
+   - `balance`: number, default `0.6`, 0..1
+   - `seed`: seed, default `1`
+12. **`damage`** (Damage, menu Deform): Wear: cracks coming in from the edges, chips on the edge and specks, cut as holes. Everything comes from a seed; `growth` makes the cracks advance. Surfaces only.
    - `seed`: seed, default `1`
    - `growth`: number, default `1`, 0..1
    - `roughness`: number, default `0.5`, 0..1
@@ -642,7 +648,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `specks` (**Count**): number, default `30`, 0..300
    - `speckSize` (**Size**): number, default `0.006`, 0.001..0.03, fraction
    - `edgeBias` (**Near edges**): number, default `0.7`, 0..1
-12. **`clone`** (Clone, menu Repeat): Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it.
+13. **`clone`** (Clone, menu Repeat): Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked at random (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty.
    - `mode`: "grid" | "radial" | "linear" | "object", default `"grid"`, not animatable
    - `count`: number, default `6`, 1..256, only when `mode` is `radial` or `linear` or `object`
    - `columns`: number, default `3`, 1..256
@@ -668,12 +674,18 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `target` (**Object**): node, default `""`
    - `place`: "contour" | "vertices" | "inside", default `"contour"`, not animatable
    - `seed`: seed, default `1`
+   - `perPiece` (**Per piece**): boolean, default `false`, not animatable, only when `place` is `inside`
+   - `anchor`: "center" | "edge", default `"center"`, not animatable, only when `place` is `inside` and `perPiece` is `true`
+   - `orient`: "upright" | "random" | "side", default `"upright"`, not animatable, only when `place` is `inside` and `anchor` is `center`
+   - `fit`: boolean, default `false`, not animatable, only when `place` is `inside`
+   - `margin`: number, default `12`, 0..400, px, only when `place` is `inside`
+   - `share`: number, default `1`, 0..1, only when `place` is `inside` and `perPiece` is `true`
    - `jitter` (**Position jitter**): point, default `[0,0]`, fraction
    - `scaleMin` (**Scale min**): number, default `1`, 0.05..4
    - `scaleMax` (**Scale max**): number, default `1`, 0.05..4
    - `rotateJitter` (**Rotation jitter**): angle, default `0`
    - `variationSeed` (**Variation seed**): seed, default `1`
-13. **`particles`** (Particles, menu Repeat): Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area, direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources.
+14. **`particles`** (Particles, menu Repeat): Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area, direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `1` as fallback), 0..∞
    - `emission`: "burst" | "stream", default `"burst"`, not animatable
    - `count`: number, default `64`, 1..512
@@ -707,12 +719,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `fadeIn` (**Fade in**): number, default `0`, 0..1
    - `sizeEnd` (**End size ×**): number, default `1`, 0..5
    - `keepSource` (**Keep source**): boolean, default `false`, not animatable
-14. **`mirror`** (Mirror, menu Repeat): Reflects the drawing on an axis at a fraction of its box. `keep` keeps the original and adds the reflection (symmetry); `transform` replaces it with its reflection. Reference optionally measures another node (even hidden), allowing a fixed axis for generated collections.
+15. **`mirror`** (Mirror, menu Repeat): Reflects the drawing on an axis at a fraction of its box. `keep` keeps the original and adds the reflection (symmetry); `transform` replaces it with its reflection. Reference optionally measures another node (even hidden), allowing a fixed axis for generated collections.
    - `reference`: node, default `""`, not animatable
    - `axis`: "horizontal" | "vertical", default `"horizontal"`, not animatable
    - `position` (**Axis at**): number, default `1`, -1..2, fraction
    - `original`: "keep" | "transform", default `"keep"`, not animatable
-15. **`mosaic`** (Mosaic, menu Deform): Cuts the drawing into tiles on a grid of columns × rows, with a gutter and a rotated grid: rectangles, triangles, hexagons, or one shape per cell (circle, polygon, star or another object). `cut` clips the drawing with each tile; `whole` places whole tiles where the drawing covers at least half.
+16. **`mosaic`** (Mosaic, menu Deform): Cuts the drawing into tiles on a grid of columns × rows, with a gutter and a rotated grid: rectangles, triangles, hexagons, or one shape per cell (circle, polygon, star or another object). `cut` clips the drawing with each tile; `whole` places whole tiles where the drawing covers at least half.
    - `columns`: number, default `8`, 1..60
    - `rows`: number, default `8`, 1..60
    - `tile`: "rect" | "triangle" | "hexagon" | "circle" | "polygon" | "star" | "shape", default `"rect"`, not animatable
@@ -721,7 +733,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `fit`: "cut" | "whole", default `"cut"`, not animatable
    - `gutter`: point, default `[4,4]`, px
    - `angle`: angle, default `0`
-16. **`voronoi`** (Voronoi, menu Deform): Turns filled artwork into jittered Voronoi cells, clipped to its silhouette. Cell size controls density; Jitter and Seed shape the tessellation. Gap (2 px by default) leaves an even space between neighbouring cells, so they read even on a flat fill; set it to 0 for a closed tessellation. Cells sample and preserve source colour; use Color or Tint after Voronoi to style them. Optional Drift moves the sites smoothly and recomputes all cells together, keeping their shared borders aligned. Cells remain separate elements for effects such as Step, Color and Physics. Large grids coarsen automatically above about 1,000 sites.
+17. **`voronoi`** (Voronoi, menu Deform): Turns filled artwork into jittered Voronoi cells, clipped to its silhouette. Cell size controls density; Jitter and Seed shape the tessellation. Gap (2 px by default) leaves an even space between neighbouring cells, so they read even on a flat fill; set it to 0 for a closed tessellation. Cells sample and preserve source colour; use Color or Tint after Voronoi to style them. Optional Drift moves the sites smoothly and recomputes all cells together, keeping their shared borders aligned. Cells remain separate elements for effects such as Step, Color and Physics. Large grids coarsen automatically above about 1,000 sites.
    - `spacing` (**Cell size**): number, default `32`, 8..200, px
    - `jitter`: number, default `0.8`, 0..1
    - `gap`: number, default `2`, 0..60, px
@@ -729,13 +741,13 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `drift`: number, default `0`, 0..0.5, fraction
    - `speed`: number, default `0.5`, 0..3
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
-17. **`fractal`** (Fractal, menu Repeat): Repeats the drawing inside itself, smaller each time (an iterated function system): Sierpinski triangle, Sierpinski carpet, a branching tree or a spiral. Capped at 4,096 copies.
+18. **`fractal`** (Fractal, menu Repeat): Repeats the drawing inside itself, smaller each time (an iterated function system): Sierpinski triangle, Sierpinski carpet, a branching tree or a spiral. Capped at 4,096 copies.
    - `preset`: "sierpinski" | "carpet" | "tree" | "spiral", default `"sierpinski"`, not animatable
    - `depth`: number, default `4`, 1..12
    - `ratio` (**Scale**): number, default `0.7`, 0.2..0.95
    - `angle`: angle, default `25`
    - `fit`: boolean, default `true`, not animatable
-18. **`halftone`** (Halftone, menu Draw): A halftone screen: the drawing sampled on a rotated grid where each cell becomes a mark (circle, square, diamond, line or ring) sized by the tone. Spacing, angle, min/max size, gamma, invert and jitter control the geometry. Marks retain sampled source colour; use Color or Tint after Halftone to style them.
+19. **`halftone`** (Halftone, menu Draw): A halftone screen: the drawing sampled on a rotated grid where each cell becomes a mark (circle, square, diamond, line or ring) sized by the tone. Spacing, angle, min/max size, gamma, invert and jitter control the geometry. Marks retain sampled source colour; use Color or Tint after Halftone to style them.
    - `spacing`: number, default `10`, 1..200, px
    - `angle`: angle, default `45`
    - `min`: number, default `0`, 0..1.5
@@ -747,7 +759,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `seed`: seed, default `1`
    - `offset`: point, default `[0,0]`, fraction
    - `merge` (**Merge marks**): boolean, default `false`, not animatable
-19. **`vectorgrain`** (Vector Grain, menu Experimental): Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their base colour comes from the source fill; use Color or Tint after Vector Grain to style the output. Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded.
+20. **`vectorgrain`** (Vector Grain, menu Experimental): Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their base colour comes from the source fill; use Color or Tint after Vector Grain to style the output. Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded.
    - `edge`: "inside" | "outside" | "both", default `"inside"`, not animatable
    - `density`: number, default `2000`, 0..5000
    - `falloff`: number, default `40`, 0.5..2000, px
@@ -766,7 +778,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `opacityJitter` (**Opacity jitter**): number, default `0`, 0..1
    - `source`: "keep" | "replace", default `"keep"`, not animatable
    - `seed`: seed, default `1`
-20. **`crosshatch`** (Crosshatch, menu Draw): Pen-drawing shading with parallel lines: up to four layers of hatching (at Angle, then +90°, +45° and −45°), each drawn only where the tone is darker than its threshold, so dark areas get denser cross-hatching. Spacing, line width, gamma, invert and offset control the look; Fix lines anchors the screen to the scene as the object moves, rotates or scales; off, the lines follow the object. Lines retain sampled source colour; use Color or Tint after Crosshatch to style them. Merge joins lines into one path per sampled source style and keeps the whole drawing as one physics body (Gravity or Physics), on both Solids and the Floor; off, each line is a separate body. Canvas handles adjust Offset, Angle and Spacing. Add Roughen after it for a hand-drawn line.
+21. **`crosshatch`** (Crosshatch, menu Draw): Pen-drawing shading with parallel lines: up to four layers of hatching (at Angle, then +90°, +45° and −45°), each drawn only where the tone is darker than its threshold, so dark areas get denser cross-hatching. Spacing, line width, gamma, invert and offset control the look; Fix lines anchors the screen to the scene as the object moves, rotates or scales; off, the lines follow the object. Lines retain sampled source colour; use Color or Tint after Crosshatch to style them. Merge joins lines into one path per sampled source style and keeps the whole drawing as one physics body (Gravity or Physics), on both Solids and the Floor; off, each line is a separate body. Canvas handles adjust Offset, Angle and Spacing. Add Roughen after it for a hand-drawn line.
    - `spacing`: number, default `6`, 1..100, px
    - `angle`: angle, default `45`
    - `layers`: number, default `3`, 1..4
@@ -776,7 +788,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `offset`: point, default `[0,0]`, fraction
    - `fixLines` (**Fix lines**): boolean, default `false`, not animatable
    - `merge` (**Merge lines**): boolean, default `false`, not animatable
-21. **`dithering`** (Dithering, menu Draw): Converts sampled tone into a binary grid of vector cells. Bayer uses an ordered 2×2 to 16×16 threshold matrix; Floyd–Steinberg and Atkinson diffuse quantization error for smoother tonal patterns; Noise uses a repeatable seeded random threshold. Cell size, angle, threshold, gamma and invert control the pattern. Cells retain sampled source colour; use Color or Tint after Dithering to style them. Merge combines contiguous cells into larger rectangles and same-colour paths. Large grids increase cell size automatically to keep sampling bounded.
+22. **`dithering`** (Dithering, menu Draw): Converts sampled tone into a binary grid of vector cells. Bayer uses an ordered 2×2 to 16×16 threshold matrix; Floyd–Steinberg and Atkinson diffuse quantization error for smoother tonal patterns; Noise uses a repeatable seeded random threshold. Cell size, angle, threshold, gamma and invert control the pattern. Cells retain sampled source colour; use Color or Tint after Dithering to style them. Merge combines contiguous cells into larger rectangles and same-colour paths. Large grids increase cell size automatically to keep sampling bounded.
    - `spacing` (**Cell size**): number, default `6`, 1..100, px
    - `angle`: angle, default `0`
    - `algorithm`: "bayer" | "floyd-steinberg" | "atkinson" | "noise", default `"bayer"`, not animatable
@@ -787,33 +799,33 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `seed`: seed, default `1`
    - `offset`: point, default `[0,0]`, fraction
    - `merge` (**Merge cells**): boolean, default `true`, not animatable
-22. **`contour`** (Contour, menu Draw): Draws vector isolines through equal tones in the input, like elevation lines on a map. Sample spacing controls detail; Levels sets how many tone bands are outlined. Gamma and Invert reshape the tonal map; line width and Merge control the paths. Lines retain sampled source colour; use Color or Tint after Contour to style them. Large grids adapt their spacing to bound work.
+23. **`contour`** (Contour, menu Draw): Draws vector isolines through equal tones in the input, like elevation lines on a map. Sample spacing controls detail; Levels sets how many tone bands are outlined. Gamma and Invert reshape the tonal map; line width and Merge control the paths. Lines retain sampled source colour; use Color or Tint after Contour to style them. Large grids adapt their spacing to bound work.
    - `spacing` (**Sample spacing**): number, default `6`, 1..100, px
    - `levels`: number, default `6`, 1..16
    - `width` (**Line width**): number, default `1`, 0.1..20, px
    - `gamma`: number, default `1`, 0.1..4
    - `invert`: boolean, default `false`
    - `merge` (**Merge contours**): boolean, default `true`, not animatable
-23. **`slices`** (Slices, menu Glitch): Glitch: horizontal bands of the drawing shifted sideways, each one an element.
+24. **`slices`** (Slices, menu Glitch): Glitch: horizontal bands of the drawing shifted sideways, each one an element.
    - `count`: number, default `14`, 1..60
    - `chance` (**Shifted**): number, default `0.45`, 0..1
    - `shift`: number, default `0.05`, 0..0.4, fraction
    - `seed`: seed, default `1`
-24. **`blocks`** (Blocks, menu Glitch): Glitch: rectangular blocks cut out and shown displaced, leaving their gap.
+25. **`blocks`** (Blocks, menu Glitch): Glitch: rectangular blocks cut out and shown displaced, leaving their gap.
    - `count`: number, default `8`, 1..80
    - `size`: number, default `0.07`, 0.01..0.4, fraction
    - `shift`: number, default `0.05`, 0..0.4, fraction
    - `seed`: seed, default `1`
-25. **`scanlines`** (Scanlines, menu Glitch): Glitch: scan lines across the drawing, clipped to it.
+26. **`scanlines`** (Scanlines, menu Glitch): Glitch: scan lines across the drawing, clipped to it.
    - `count`: number, default `60`, 1..300
    - `width`: number, default `0.75`, 0.1..6, px
-26. **`streaks`** (Streaks, menu Glitch): Glitch: streaks escaping sideways from the real edge of the shape. With Bite, the band looks shifted: what sticks out on one side is missing on the other.
+27. **`streaks`** (Streaks, menu Glitch): Glitch: streaks escaping sideways from the real edge of the shape. With Bite, the band looks shifted: what sticks out on one side is missing on the other.
    - `count`: number, default `6`, 1..40
    - `length`: number, default `0.15`, 0.01..1, fraction
    - `width`: number, default `1.5`, 0.25..10, px
    - `bite`: number, default `1`, 0..2
    - `seed`: seed, default `1`
-27. **`rgbsplit`** (RGB Split, menu Glitch): Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.
+28. **`rgbsplit`** (RGB Split, menu Glitch): Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.
    - `mode`: "channels" | "duo", default `"channels"`, not animatable
    - `distance`: number, default `3`, 0..60, px
    - `angle`: angle, default `0`
@@ -823,13 +835,13 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `layer`: "behind" | "front", default `"behind"`, not animatable, only when `mode` is `duo`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `mode` is `duo`
    - `original`: boolean, default `true`, only when `mode` is `duo`
-28. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments.
+29. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments.
    - `mode`: "union" | "subtract" | "intersect" | "exclude", default `"union"`, not animatable
-29. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach controls the blend width; negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
+30. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach controls the blend width; negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
    - `reach`: number, default `30`, 0..400, px
    - `grow`: number, default `0`, -100..100, px
    - `quality`: number, default `100`, 30..400, not animatable
-30. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
+31. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
    - `size`: number, default `8`, 0..200, px
    - `gap`: number, default `0`, 0..50, px
    - `shape`: "square" | "dot", default `"square"`, not animatable

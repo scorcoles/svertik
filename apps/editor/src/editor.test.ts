@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, placementOf, bounds, builtins, createEngine, validateScene, stripPackGeometry, type SceneV1 } from '@svertik/engine';
+import { apply, placementOf, bounds, builtins, createEngine, validateScene, stripPackGeometry, DEFAULT_DURATION, type SceneV1 } from '@svertik/engine';
 import { Editor, locateNode } from './editor.svelte';
 import { samples } from './samples';
 
@@ -740,7 +740,7 @@ describe('Interacciones', () => {
     expect(it0).toMatchObject({ node, trigger: 'hover' });
 
     e.setInteractionAction(it0.id, 'play');
-    expect(e.scene!.interactions![0]!.segment).toEqual([0, e.animation?.duration ?? 3]);
+    expect(e.scene!.interactions![0]!.segment).toEqual([0, e.animation?.duration ?? DEFAULT_DURATION]);
 
     e.setInteractionAction(it0.id, 'seed');
     const fx = stack(e)[0]!;
@@ -1114,8 +1114,9 @@ describe('Playback without the timeline', () => {
     expect(e.timelineOpen).toBe(false);
     e.advancePlayback(1.5);
     expect(e.time).toBe(1.5);
-    e.advancePlayback(2);
-    expect(e.time).toBe(0.5);
+    // Past the end it loops: 1.5 + (DEFAULT_DURATION − 1) wraps to 0.5.
+    e.advancePlayback(DEFAULT_DURATION - 1);
+    expect(e.time).toBeCloseTo(0.5);
     expect(e.playing).toBe(true);
     expect(JSON.stringify(e.scene)).toBe(before);
   });
@@ -1154,9 +1155,9 @@ describe('Playback without the timeline', () => {
     e.stepFrame(-1);
     expect(e.time).toBe(0);
     e.setTime(99);
-    expect(e.time).toBe(3);
+    expect(e.time).toBe(DEFAULT_DURATION);
     e.stepFrame(1);
-    expect(e.time).toBe(3);
+    expect(e.time).toBe(DEFAULT_DURATION);
   });
   it('the compact clock applies the animated tracks', () => {
     const e = fresh();
@@ -1228,7 +1229,7 @@ it('Particles follows the scene clock without opening the timeline and undoes in
   const e = fresh();
   e.add('particles');
   expect(e.current!.params!.time).toEqual({ $expr: 'scene.time', fallback: 1 });
-  expect(e.animation?.duration).toBe(3);
+  expect(e.animation?.duration).toBe(DEFAULT_DURATION);
   expect(e.timelineOpen).toBe(false);
   e.undo();
   expect(stack(e).some((m) => m.type === 'particles')).toBe(false);

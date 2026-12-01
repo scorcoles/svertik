@@ -1,6 +1,7 @@
 // Editor state: the scene (objects and groups), the selection, the history and the URL.
 import { t } from '@svertik/ui/i18n';
 import {
+  DEFAULT_DURATION,
   bounds,
   apply,
   invert,
@@ -465,11 +466,11 @@ export class Editor {
     const custom = parent.custom && Object.keys(parent.custom).length ? structuredClone($state.snapshot(parent.custom)) : undefined;
     const scene: SceneV1 = imported ?? { version: 1, document: { ...(parent.document ?? DEFAULT_DOCUMENT) }, ...(custom ? { custom } : {}), objects,
       // From an Infinite scene, an Infinite one: its clock keeps running past the duration (Hold doesn't stop it).
-      animation: { duration: parent.animation?.duration ?? 3, fps: parent.animation?.fps ?? 30, ...(parent.animation?.infinite ? { loop: false, infinite: true } : { loop: true }), tracks }, ...(interactions?.length ? { interactions } : {}) };
+      animation: { duration: parent.animation?.duration ?? DEFAULT_DURATION, fps: parent.animation?.fps ?? 30, ...(parent.animation?.infinite ? { loop: false, infinite: true } : { loop: true }), tracks }, ...(interactions?.length ? { interactions } : {}) };
     const node: GroupNode = { kind: 'group', id: `composition-${uid()}`, name, stack: [], children: [], composition: { scene,
       params: { time: { $expr: 'scene.time', fallback: 0 }, speed: 1, loop: 'hold' } } };
     target.splice(index, 0, node);
-    this.#ensureAnimation().duration = Math.max(this.animation?.duration ?? 3, scene.animation?.duration ?? 3);
+    this.#ensureAnimation().duration = Math.max(this.animation?.duration ?? DEFAULT_DURATION, scene.animation?.duration ?? DEFAULT_DURATION);
     this.selected = node.id; this.record(true);
     return node.id;
   }
@@ -2614,19 +2615,19 @@ export class Editor {
   setTime(t: number) {
     if (this.animationDisabled) return;
     const anim = this.animation;
-    const d = anim?.duration ?? 3;
+    const d = anim?.duration ?? DEFAULT_DURATION;
     this.time = Math.max(0, Math.min(anim?.infinite ? Infinity : d, t));
     this.#applyTime();
   }
   /** Playback belongs to the editor, independently of which panels are open. */
   togglePlayback() {
     if (!this.scene) return;
-    if (!this.playing && !this.animation?.infinite && this.time >= (this.animation?.duration ?? 3) - 1e-6) this.setTime(0);
+    if (!this.playing && !this.animation?.infinite && this.time >= (this.animation?.duration ?? DEFAULT_DURATION) - 1e-6) this.setTime(0);
     this.playing = !this.playing;
   }
   advancePlayback(seconds: number) {
     if (!this.playing || !this.scene || seconds <= 0) return;
-    const duration = this.animation?.duration ?? 3;
+    const duration = this.animation?.duration ?? DEFAULT_DURATION;
     let time = this.time + seconds;
     if (!this.animation?.infinite && time >= duration) {
       if (this.animation?.loop !== false) time %= duration;
@@ -2637,7 +2638,7 @@ export class Editor {
   stepFrame(direction: -1 | 1) {
     this.playing = false;
     const fps = this.animation?.fps ?? 30;
-    const last = this.animation?.infinite ? Infinity : Math.floor((this.animation?.duration ?? 3) * fps + 1e-6);
+    const last = this.animation?.infinite ? Infinity : Math.floor((this.animation?.duration ?? DEFAULT_DURATION) * fps + 1e-6);
     this.setTime(Math.max(0, Math.min(last, Math.round(this.time * fps) + direction)) / fps);
   }
   #applyTime() {
@@ -2933,7 +2934,7 @@ export class Editor {
     const it = this.scene?.interactions?.find((x) => x.id === id);
     if (!it) return;
     it.action = action;
-    if (action === 'play') it.segment = it.segment ?? [0, this.animation?.duration ?? 3];
+    if (action === 'play') it.segment = it.segment ?? [0, this.animation?.duration ?? DEFAULT_DURATION];
     if (action === 'seed' || action === 'toggle') {
       const fx = this.interactionEffects(it.node);
       const pick = action === 'seed' ? fx.find((x) => x.hasSeed) : fx[0];

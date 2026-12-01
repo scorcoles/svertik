@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { DEFAULT_DURATION } from '@svertik/engine';
   import { t } from '@svertik/ui';
   import { IconButton, NumberField } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
 
   let { editor }: { editor: Editor } = $props();
-  const duration = $derived(editor.animation?.duration ?? 3);
+  const duration = $derived(editor.animation?.duration ?? DEFAULT_DURATION);
   const fps = $derived(editor.animation?.fps ?? 30);
   function seek(time: number) {
     editor.playing = false;

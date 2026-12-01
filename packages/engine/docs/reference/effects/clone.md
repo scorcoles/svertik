@@ -2,7 +2,7 @@
 
 `type: "clone"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Repeat**.
 
-Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it.
+Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked at random (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty.
 
 ## Parameters
 
@@ -33,6 +33,12 @@ Duplicates the drawing in a grid, concentric rings or a line, around the origina
 | `target` | node | `""` | id of another node | group: Object; label: Object |
 | `place` | enum | `"contour"` | `contour`, `vertices`, `inside` | not animatable; group: Object |
 | `seed` | seed | `1` | integer | group: Object |
+| `perPiece` | boolean | `false` |  | not animatable; only when `place` is `inside`; group: Object; label: Per piece |
+| `anchor` | enum | `"center"` | `center`, `edge` | not animatable; only when `place` is `inside` and `perPiece` is `true`; group: Object |
+| `orient` | enum | `"upright"` | `upright`, `random`, `side` | not animatable; only when `place` is `inside` and `anchor` is `center`; group: Object |
+| `fit` | boolean | `false` |  | not animatable; only when `place` is `inside`; group: Object |
+| `margin` | number | `12` | min 0, max 400, step 0.5 | unit: px; only when `place` is `inside`; group: Object |
+| `share` | number | `1` | min 0, max 1, step 0.01 | only when `place` is `inside` and `perPiece` is `true`; group: Object |
 | `jitter` | point | `[0,0]` | [x, y], fractions of the box (0–1) | group: Variation; label: Position jitter |
 | `scaleMin` | number | `1` | min 0.05, max 4, step 0.01 | group: Variation; label: Scale min |
 | `scaleMax` | number | `1` | min 0.05, max 4, step 0.01 | group: Variation; label: Scale max |
@@ -81,6 +87,12 @@ Inside a node's `stack` (effects run top to bottom):
     "target": "",
     "place": "contour",
     "seed": 1,
+    "perPiece": false,
+    "anchor": "center",
+    "orient": "upright",
+    "fit": false,
+    "margin": 12,
+    "share": 1,
     "jitter": [
       0,
       0

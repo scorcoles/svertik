@@ -1250,6 +1250,24 @@ export function radialCut(params?: RadialCutParams, ...rest: EffectRest<RadialCu
 export function radialCut(name: string, params?: RadialCutParams, ...rest: EffectRest<RadialCutParams>): Effect<RadialCutParams>;
 export function radialCut(...args: unknown[]): Effect<RadialCutParams> { return effect<RadialCutParams>("radialcut", ...(args as [])); }
 
+export interface PartitionParams {
+  /** Pieces. Default 9. 2 to 64. */
+  pieces?: Num;
+  /** Tilt. Default 14. */
+  tilt?: Num;
+  /** Gap. Default 16. 0 to 200. In px. */
+  gap?: Num;
+  /** Balance. Default 0.6. 0 to 1. */
+  balance?: Num;
+  /** Seed. Default 1. */
+  seed?: Num;
+}
+
+/** Partition. Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a time: every cut splits the largest piece across its longer side, near the middle (Balance: how far from it it may fall), turned up to Tilt degrees. Gap is the space between neighbouring pieces; the outer edge stays where it was. Each piece is an element (for Each, Color, Step, a Clone placed Inside per piece…). Seed varies the cuts; with the scene seed and Seed on load, every visit gets another composition. */
+export function partition(params?: PartitionParams, ...rest: EffectRest<PartitionParams>): Effect<PartitionParams>;
+export function partition(name: string, params?: PartitionParams, ...rest: EffectRest<PartitionParams>): Effect<PartitionParams>;
+export function partition(...args: unknown[]): Effect<PartitionParams> { return effect<PartitionParams>("partition", ...(args as [])); }
+
 export interface DamageParams {
   /** Default 1. */
   seed?: Num;
@@ -1337,6 +1355,18 @@ export interface CloneParams {
   place?: "contour" | "vertices" | "inside";
   /** Default 1. */
   seed?: Num;
+  /** Per piece. Default false. Only when place is inside. */
+  perPiece?: boolean;
+  /** Anchor. Default "center". Only when place is inside, perPiece is true. */
+  anchor?: "center" | "edge";
+  /** Orient. Default "upright". Only when place is inside, anchor is center. */
+  orient?: "upright" | "random" | "side";
+  /** Fit. Default false. Only when place is inside. */
+  fit?: boolean;
+  /** Margin. Default 12. 0 to 400. In px. Only when place is inside. */
+  margin?: Num;
+  /** Share. Default 1. 0 to 1. Only when place is inside, perPiece is true. */
+  share?: Num;
   /** Position jitter. Default [0,0]. In fractions of the size. */
   jitter?: [Num, Num];
   /** Scale min. Default 1. 0.05 to 4. */
@@ -1349,7 +1379,7 @@ export interface CloneParams {
   variationSeed?: Num;
 }
 
-/** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. */
+/** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked at random (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. */
 export function clone(params?: CloneParams, ...rest: EffectRest<CloneParams>): Effect<CloneParams>;
 export function clone(name: string, params?: CloneParams, ...rest: EffectRest<CloneParams>): Effect<CloneParams>;
 export function clone(...args: unknown[]): Effect<CloneParams> { return effect<CloneParams>("clone", ...(args as [])); }
@@ -2702,10 +2732,13 @@ declare module './core' {
     /** Radial Cut. Cuts filled shapes into radial sectors like slices of a cake. Count controls the number of pieces. Offset rotates the whole cut. Spin progressively rotates each sector around its own centre to create a pinwheel or spiral. Drag Center to move the pivot. Separation pulls each sector outward from that point. */
     radialCut(params?: RadialCutParams, ...rest: EffectRest<RadialCutParams>): this;
     radialCut(name: string, params?: RadialCutParams, ...rest: EffectRest<RadialCutParams>): this;
+    /** Partition. Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a time: every cut splits the largest piece across its longer side, near the middle (Balance: how far from it it may fall), turned up to Tilt degrees. Gap is the space between neighbouring pieces; the outer edge stays where it was. Each piece is an element (for Each, Color, Step, a Clone placed Inside per piece…). Seed varies the cuts; with the scene seed and Seed on load, every visit gets another composition. */
+    partition(params?: PartitionParams, ...rest: EffectRest<PartitionParams>): this;
+    partition(name: string, params?: PartitionParams, ...rest: EffectRest<PartitionParams>): this;
     /** Damage. Wear: cracks coming in from the edges, chips on the edge and specks, cut as holes. Everything comes from a seed; `growth` makes the cracks advance. Surfaces only. */
     damage(params?: DamageParams, ...rest: EffectRest<DamageParams>): this;
     damage(name: string, params?: DamageParams, ...rest: EffectRest<DamageParams>): this;
-    /** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. */
+    /** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked at random (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. */
     clone(params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
     clone(name: string, params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
     /** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area, direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources. */
@@ -2912,6 +2945,7 @@ export const EFFECT_METHODS = {
   trim: "trim",
   crack: "crack",
   radialCut: "radialcut",
+  partition: "partition",
   damage: "damage",
   clone: "clone",
   particles: "particles",

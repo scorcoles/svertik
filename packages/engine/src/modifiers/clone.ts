@@ -41,6 +41,14 @@ export const clone = defineModifier({
     target: { type: 'node', default: '', group: 'Object', label: 'Object' },
     place: { type: 'enum', default: 'contour', options: ['contour', 'vertices', 'inside'] as const, group: 'Object', label: 'Place', animatable: false },
     seed: { type: 'seed', default: 1, group: 'Object' },
+    // Inside, one copy per piece of the object (its elements: Partition, Voronoi, Mosaic, Crack pieces, Clone copies…).
+    perPiece: { type: 'boolean', default: false, group: 'Object', label: 'Per piece', animatable: false, showIf: { place: ['inside'] } },
+    anchor: { type: 'enum', default: 'center', options: ['center', 'edge'] as const, group: 'Object', label: 'Anchor', animatable: false, showIf: { place: ['inside'], perPiece: ['true'] } },
+    // How each copy is turned before it is fitted: upright, at random, or parallel to one of its piece's sides.
+    orient: { type: 'enum', default: 'upright', options: ['upright', 'random', 'side'] as const, group: 'Object', label: 'Orient', animatable: false, showIf: { place: ['inside'], anchor: ['center'] } },
+    fit: { type: 'boolean', default: false, group: 'Object', label: 'Fit', animatable: false, showIf: { place: ['inside'] } },
+    margin: { type: 'number', default: 12, min: 0, max: 400, step: 0.5, unit: 'px', group: 'Object', label: 'Margin', ramp: false, showIf: { place: ['inside'] } },
+    share: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, group: 'Object', label: 'Share', ramp: false, showIf: { place: ['inside'], perPiece: ['true'] } },
     // Per-copy variation, for every mode: fixed (not animated) random values from their own seed.
     jitter: { type: 'point', default: [0, 0], unit: 'fraction', group: 'Variation', label: 'Position jitter', handle: false, linkable: true },
     scaleMin: { type: 'number', default: 1, min: 0.05, max: 4, step: 0.01, group: 'Variation', label: 'Scale min', ramp: false, neutral: 1, random: [0.5, 1] },
@@ -126,12 +134,31 @@ export const clone = defineModifier({
           sp.segs.forEach((g, i) => (!sp.closed || i < sp.segs.length - 1) && at(g.p));
         }
       } else if (p.place === 'inside') {
-        const polys = target.shapes.flatMap((s) => s.subpaths.filter((sp) => sp.closed).map((sp) => flatten(sp, 8)));
-        const tb = bounds(target);
-        const rand = rng(p.seed);
-        for (let tries = 0; copies.length < n && tries < n * 200; tries++) {
-          const q: Vec2 = [tb.x + rand() * tb.width, tb.y + rand() * tb.height];
-          if (insidePolygons(polys, q)) at(q);
+        // The copy's outline (its points around its box's centre), to fit it: the source of the next copy.
+        const outline = () => outlineOf(ctx.copySource?.(copies.length) ?? geo);
+        if (p.perPiece) {
+          // One copy per piece, at its centre or resting on one of its sides; Share leaves some empty. Three
+          // numbers per piece in a fixed order, so changing Share or Anchor doesn't reshuffle the rest.
+          const rand = rng(p.seed * 7919 + 5);
+          for (const piece of piecesOf(target)) {
+            const keep = rand(), pick = rand(), turn = rand();
+            if (keep >= p.share) continue;
+            const placed = p.anchor === 'edge' ? onEdge(piece, outline(), pick, p.margin, p.fit) : atCentre(piece, outline(), p.margin, p.fit, orientOf(piece, p.orient, pick, turn));
+            if (placed) copies.push({ dx: placed.at[0] - cx, dy: placed.at[1] - cy, rot: placed.rot, scale: placed.scale });
+          }
+        } else {
+          const polys = target.shapes.flatMap((s) => s.subpaths.filter((sp) => sp.closed).map((sp) => flatten(sp, 8)));
+          const whole: Piece = { rings: polys, outer: polys[0] ?? [] };
+          const tb = bounds(target);
+          const rand = rng(p.seed);
+          for (let tries = 0; copies.length < n && tries < n * 200; tries++) {
+            const q: Vec2 = [tb.x + rand() * tb.width, tb.y + rand() * tb.height];
+            if (!insidePolygons(polys, q)) continue;
+            // Fit: as large as it fits there (with Margin to every edge); a point with no room is skipped.
+            const rot = orientOf(whole, p.orient, rand(), rand());
+            const scale = p.fit ? fitScale(whole, outline(), () => q, rot, p.margin) : 1;
+            if (scale > 1e-3) copies.push({ dx: q[0] - cx, dy: q[1] - cy, rot, scale });
+          }
         }
       } else {
         // Outline: spread at equal distances along all its paths, as if they were one.
@@ -261,3 +288,251 @@ function fillGrid(copies: Copy[], fill: number, direction: number, angle: number
   copies.length = 0;
   copies.push(...kept);
 }
+
+/** A drawing's outline as points around its box's centre, and the box's size (to fit and to rest copies). */
+interface Outline { pts: Vec2[]; w: number; h: number }
+// One outline per source drawing (a Clone with Fit asks for it once per copy).
+const outlines = new WeakMap<Geometry, Outline>();
+function outlineOf(g: Geometry): Outline {
+  let cached = outlines.get(g);
+  if (!cached) outlines.set(g, cached = measureOutline(g));
+  return cached;
+}
+function measureOutline(g: Geometry): Outline {
+  const b = bounds(g), ox = b.x + b.width / 2, oy = b.y + b.height / 2;
+  const all = g.shapes.flatMap((s) => s.subpaths.flatMap((sp) => flatten(sp, 6))).map(([x, y]): Vec2 => [x - ox, y - oy]);
+  // Its convex hull is enough to fit it (exact in convex pieces, a little cautious in others) and far fewer points.
+  return { pts: hull(all), w: b.width, h: b.height };
+}
+/** Convex hull (monotone chain). */
+function hull(points: Vec2[]): Vec2[] {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Vec2[] = [], upper: Vec2[] = [];
+  for (const q of pts) { while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= 0) lower.pop(); lower.push(q); }
+  for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]!; while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= 0) upper.pop(); upper.push(q); }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+/**
+ * A piece of the target: its closed outlines (even-odd) and the largest of them. `planes`, when the piece is one
+ * convex outline: each side as an inward normal `n` and `c` (inside: n·q ≥ c), so a fit is solved exactly.
+ */
+interface Piece { rings: Vec2[][]; outer: Vec2[]; planes?: { n: Vec2; c: number }[] }
+/** The target's pieces: by copy number when it has them (Partition, Voronoi, Clone…), else one per shape. */
+function piecesOf(target: Geometry): Piece[] {
+  const tagged = target.shapes.some((s) => s.clone !== undefined);
+  const groups = new Map<number, Vec2[][]>();
+  target.shapes.forEach((s, i) => {
+    const key = tagged ? (s.clone ?? -1 - i) : i;
+    const rings = s.subpaths.filter((sp) => sp.closed).map((sp) => flatten(sp, 8));
+    if (rings.length) groups.set(key, [...(groups.get(key) ?? []), ...rings]);
+  });
+  return [...groups.values()].map((rings) => {
+    const outer = rings.reduce((a, b) => (Math.abs(areaOf(b)) > Math.abs(areaOf(a)) ? b : a));
+    return { rings, outer, ...(rings.length === 1 ? { planes: planesOf(outer) } : {}) };
+  });
+}
+/** The sides of a convex outline as half-planes (inward normals); undefined when it isn't convex. */
+function planesOf(ring: Vec2[]): { n: Vec2; c: number }[] | undefined {
+  const pts: Vec2[] = [];
+  for (const q of ring) { const last = pts[pts.length - 1]; if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 1e-6) pts.push(q); }
+  if (pts.length > 1 && Math.hypot(pts[0]![0] - pts[pts.length - 1]![0], pts[0]![1] - pts[pts.length - 1]![1]) <= 1e-6) pts.pop();
+  if (pts.length < 3) return undefined;
+  const sign = Math.sign(areaOf(pts));
+  const planes: { n: Vec2; c: number }[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % pts.length]!, after = pts[(i + 2) % pts.length]!;
+    // A turn the other way: not convex.
+    const turn = (b[0] - a[0]) * (after[1] - b[1]) - (b[1] - a[1]) * (after[0] - b[0]);
+    if (turn * sign < -1e-6 * Math.hypot(b[0] - a[0], b[1] - a[1])) return undefined;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-9) continue;
+    // Inward normal: left of the direction for a counter-clockwise outline (positive area), right otherwise.
+    const n: Vec2 = sign > 0 ? [-(b[1] - a[1]) / len, (b[0] - a[0]) / len] : [(b[1] - a[1]) / len, -(b[0] - a[0]) / len];
+    planes.push({ n, c: n[0] * a[0] + n[1] * a[1] });
+  }
+  return planes;
+}
+/** For a convex piece, the fitted scale at any centre q, in one step per side (null if the piece isn't convex). */
+function convexFit(piece: Piece, src: Outline, rot: number, margin: number): ((q: Vec2, from: number) => number) | null {
+  const planes = piece.planes;
+  if (!planes) return null;
+  const c = Math.cos(rot), s = Math.sin(rot);
+  // reach: min over the copy's outline of n·(R p); negative when the copy extends towards that side.
+  const reach = planes.map(({ n }) => src.pts.reduce((m, [x, y]) => Math.min(m, n[0] * (x * c - y * s) + n[1] * (x * s + y * c)), 0));
+  return (q, from) => {
+    let best = Infinity;
+    for (let i = 0; i < planes.length; i++) {
+      const { n, c: k } = planes[i]!;
+      const room = n[0] * q[0] + n[1] * q[1] - k - margin;
+      if (room < 0) return 0;
+      if (reach[i]! < -1e-9) best = Math.min(best, room / -reach[i]!);
+    }
+    const scale = Number.isFinite(best) ? best : 0;
+    return scale > from ? scale : from > 0 ? 0 : scale;
+  };
+}
+
+/**
+ * In a convex piece, the largest scale s at which every point base + s·v (one v per outline point) keeps `margin`
+ * from every side: each side and point give s ≤ (n·base − c − margin) / −(n·v) when n·v < 0. 0 if base itself
+ * is too close.
+ */
+function convexScale(planes: { n: Vec2; c: number }[], base: Vec2, vs: Vec2[], margin: number): number {
+  let best = Infinity;
+  for (const { n, c } of planes) {
+    const room = n[0] * base[0] + n[1] * base[1] - c - margin;
+    if (room < -1e-6) return 0;
+    for (const v of vs) {
+      const toward = n[0] * v[0] + n[1] * v[1];
+      // Points that slide along a side (the base of a copy resting on it) don't approach it: rounding aside.
+      if (toward < -1e-9) best = Math.min(best, Math.max(0, room) / -toward);
+    }
+  }
+  return Number.isFinite(best) ? best : 0;
+}
+function areaOf(ring: Vec2[]): number {
+  let a = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += ring[j]![0] * ring[i]![1] - ring[i]![0] * ring[j]![1];
+  return a / 2;
+}
+/** Distance from q to the piece's nearest edge. */
+function edgeDistance(piece: Piece, [x, y]: Vec2): number {
+  let best = Infinity;
+  for (const ring of piece.rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[j]!, [bx, by] = ring[i]!;
+    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+  }
+  return best;
+}
+/**
+ * The largest scale at which the outline, turned by `rot` and centred where `at(scale)` says, lies inside the
+ * piece with `margin` to every edge (a bisection; 0 when it doesn't fit at all).
+ */
+function fitScale(piece: Piece, src: Outline, at: (scale: number) => Vec2, rot: number, margin: number, from = 0): number {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  if (piece.planes) {
+    // Exact, with no search: `at` is linear in the scale (a fixed centre, or one that moves out with the size).
+    const base = at(0), one = at(1), slope: Vec2 = [one[0] - base[0], one[1] - base[1]];
+    const scale = convexScale(piece.planes, base, src.pts.map(([x, y]): Vec2 => [x * c - y * s + slope[0], x * s + y * c + slope[1]]), margin);
+    return scale > from ? scale : from > 0 ? 0 : scale;
+  }
+  const fits = (k: number) => {
+    const [ox, oy] = at(k);
+    return src.pts.every(([x, y]) => {
+      const q: Vec2 = [ox + (x * c - y * s) * k, oy + (x * s + y * c) * k];
+      return insidePolygons(piece.rings, q) && edgeDistance(piece, q) >= margin - 1e-3 - margin * 1e-3;
+    });
+  };
+  let lo = 0, hi = 1;
+  // The piece's size over the copy's: no scale above it can fit.
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of piece.outer) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  hi = Math.max(x1 - x0, y1 - y0) / Math.max(1e-6, Math.min(src.w || Infinity, src.h || Infinity) || 1);
+  if (!Number.isFinite(hi) || hi <= 0) return 0;
+  // `from`: a scale to beat (the best spot so far); a spot where even that doesn't fit is given up at once.
+  if (from > 0) { if (from >= hi || !fits(from)) return 0; lo = from; }
+  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+  return lo;
+}
+
+/**
+ * The turn of a copy (Orient): 0 upright, any angle at random, or parallel to one of the piece's sides (picked
+ * by `pick`, longer ones likelier), its bottom facing that side, as Anchor Edge turns it.
+ */
+function orientOf(piece: Piece, orient: string, pick: number, turn: number): number {
+  if (orient === 'random') return turn * Math.PI * 2;
+  if (orient !== 'side') return 0;
+  const side = pickSide(piece, pick, 0);
+  return side ? Math.atan2(side.n[0], -side.n[1]) : 0;
+}
+
+/**
+ * Anchor Center: the copy turned by `rot` at the piece's centre; with Fit, at the point of the piece where it
+ * fits largest (a coarse grid over the piece, then a finer one around the best spot), as large as fits there.
+ */
+function atCentre(piece: Piece, src: Outline, margin: number, fit: boolean, rot: number): { at: Vec2; rot: number; scale: number } | null {
+  const ring = piece.outer;
+  let a = 0, x = 0, y = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const f = ring[j]![0] * ring[i]![1] - ring[i]![0] * ring[j]![1];
+    a += f; x += (ring[j]![0] + ring[i]![0]) * f; y += (ring[j]![1] + ring[i]![1]) * f;
+  }
+  if (Math.abs(a) < 1e-9) return null;
+  const centre: Vec2 = [x / (3 * a), y / (3 * a)];
+  if (!fit) return { at: centre, rot, scale: 1 };
+  // A convex piece: the scale that fits at q is min over its sides of (n·q − c − margin) / −reach, where reach
+  // (the copy's nearest approach to that side, turned by `rot`) doesn't depend on q: computed once, each spot
+  // costs one step per side.
+  const scaleAt = convexFit(piece, src, rot, margin) ?? ((q: Vec2, from: number) => fitScale(piece, src, () => q, rot, margin, from));
+  let best = { at: centre, scale: insidePolygons(piece.rings, centre) ? scaleAt(centre, 0) : 0 };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [px, py] of ring) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
+  let half: Vec2 = [(x1 - x0) / 2, (y1 - y0) / 2], around: Vec2 = [(x0 + x1) / 2, (y0 + y1) / 2];
+  for (const steps of [7, 5, 5]) {
+    for (let i = 0; i < steps; i++) for (let j = 0; j < steps; j++) {
+      const q: Vec2 = [around[0] + half[0] * ((2 * i) / (steps - 1) - 1), around[1] + half[1] * ((2 * j) / (steps - 1) - 1)];
+      if (!insidePolygons(piece.rings, q)) continue;
+      const scale = scaleAt(q, best.scale);
+      if (scale > best.scale) best = { at: q, scale };
+    }
+    around = best.at;
+    half = [half[0] / (steps - 1), half[1] / (steps - 1)];
+  }
+  return best.scale > 1e-3 ? { at: best.at, rot, scale: best.scale } : null;
+}
+
+/** A side of the piece picked by `pick` (longer sides likelier), with its unit direction and inward normal. */
+function pickSide(piece: Piece, pick: number, margin: number): { a: Vec2; b: Vec2; length: number; u: Vec2; n: Vec2 } | null {
+  const sides = sidesOf(piece.outer).filter((e) => e.length > margin * 2 + 1);
+  if (!sides.length) return null;
+  const total = sides.reduce((sum, e) => sum + e.length, 0);
+  let k = pick * total, side = sides[sides.length - 1]!;
+  for (const e of sides) { if (k < e.length) { side = e; break; } k -= e.length; }
+  const [ax, ay] = side.a, [bx, by] = side.b;
+  const u: Vec2 = [(bx - ax) / side.length, (by - ay) / side.length];
+  const mid: Vec2 = [(ax + bx) / 2, (ay + by) / 2];
+  // Inward: the side of the edge the piece is on.
+  let n: Vec2 = [-u[1], u[0]];
+  const probe = Math.max(0.5, Math.min(side.length * 0.01, 2));
+  if (!insidePolygons(piece.rings, [mid[0] + n[0] * probe, mid[1] + n[1] * probe])) n = [-n[0], -n[1]];
+  return { ...side, u, n };
+}
+
+/**
+ * Anchor Edge: the copy resting on one of the piece's sides (picked by `pick`, longer sides likelier), turned so
+ * its top points into the piece and the bottom of its box sits `margin` px from that side, centred on it.
+ */
+function onEdge(piece: Piece, src: Outline, pick: number, margin: number, fit: boolean): { at: Vec2; rot: number; scale: number } | null {
+  const side = pickSide(piece, pick, margin);
+  if (!side) return null;
+  const mid: Vec2 = [(side.a[0] + side.b[0]) / 2, (side.a[1] + side.b[1]) / 2];
+  const [nx, ny] = side.n;
+  // The copy's down (+y) points out of the piece.
+  const rot = Math.atan2(nx, -ny);
+  const at = (scale: number): Vec2 => [mid[0] + nx * (margin + (scale * src.h) / 2), mid[1] + ny * (margin + (scale * src.h) / 2)];
+  const scale = fit ? fitScale(piece, src, at, rot, margin) : 1;
+  return scale > 1e-3 ? { at: at(scale), rot, scale } : null;
+}
+/** The straight sides of an outline: runs of nearly collinear segments joined (under 3° of turn). */
+function sidesOf(ring: Vec2[]): { a: Vec2; b: Vec2; length: number }[] {
+  const pts = ring.length > 1 && ring[0]![0] === ring[ring.length - 1]![0] && ring[0]![1] === ring[ring.length - 1]![1] ? ring.slice(0, -1) : ring;
+  if (pts.length < 3) return [];
+  const corner = (i: number) => {
+    const p = pts[(i - 1 + pts.length) % pts.length]!, q = pts[i]!, r = pts[(i + 1) % pts.length]!;
+    const a1 = Math.atan2(q[1] - p[1], q[0] - p[0]), a2 = Math.atan2(r[1] - q[1], r[0] - q[0]);
+    let d = Math.abs(a2 - a1); if (d > Math.PI) d = 2 * Math.PI - d;
+    return d > (3 * Math.PI) / 180;
+  };
+  const corners = pts.map((_, i) => i).filter(corner);
+  if (corners.length < 2) return [];
+  return corners.map((c, i) => {
+    const a = pts[c]!, b = pts[corners[(i + 1) % corners.length]!]!;
+    return { a, b, length: Math.hypot(b[0] - a[0], b[1] - a[1]) };
+  });
+}
+

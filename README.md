@@ -1,14 +1,14 @@
 # svertik
 
-**Alpha 0.0.37 — Non-destructive SVG design and motion.** Non-destructive SVG editor: an SVG (or a primitive, or text) and a stack of effects recalculated live by a JS engine. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
+**Alpha 0.0.38 — Non-destructive SVG design and motion.** Non-destructive SVG editor: an SVG (or a primitive, or text) and a stack of effects recalculated live by a JS engine. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
 
 An experiment by [VERTIK](https://www.vertik.net).  
 **For AI Agents & Headless Engine Use:** [AGENTS.md](AGENTS.md) · [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md) · [Scene Recipes](docs/SCENE_RECIPES.md).
 
 ## Features
 
-- **Effects** (86, plus 6 experimental), in the editor's menus:
-  - **Deform:** Transform, Rotate 3D, Spherize, Twist, Bend, Bones, Taper, Gather, Compress, Shear, Wave, Ripple, Noise, Roughen, Round Corners, Blob, Spikes, Melt, Cylinder, Perspective, Envelope, Path Wrap, Morph, Trim, and breaking or combining the shape: Crack, Radial Cut, Damage, Mosaic, Voronoi, Boolean, Metaball.
+- **Effects** (87, plus 6 experimental), in the editor's menus:
+  - **Deform:** Transform, Rotate 3D, Spherize, Twist, Bend, Bones, Taper, Gather, Compress, Shear, Wave, Ripple, Noise, Roughen, Round Corners, Blob, Spikes, Melt, Cylinder, Perspective, Envelope, Path Wrap, Morph, Trim, and breaking or combining the shape: Crack, Radial Cut, Partition, Damage, Mosaic, Voronoi, Boolean, Metaball.
   - **Repeat:** Clone, Mirror, Fractal, Particles.
   - **Draw** (new marks and lines from the drawing): Halftone, Wave Lines, Crosshatch, Dithering, Contour, Pixelate, Network, Weave, String Art, Connect, Trace.
   - **Effect** (per element): Step, Each (formulas per element, and per-copy shape values), Stagger, Range, Field, Oscillate, Wiggle, Pulse, Shake, Rigid Pieces.

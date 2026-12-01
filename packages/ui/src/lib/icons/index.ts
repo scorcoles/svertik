@@ -170,6 +170,7 @@ export const icons = {
   gradient: 'M2.5 2.5h11v11h-11z M5.5 2.5v11 M8.5 2.5v11 M11 2.5v11',
   paint: 'M2.5 2.5h8v8h-8z M5.5 5.5h8v8h-8z',
   crack: 'M8 1.5l-1 4 2 2-2.5 3 1 4 M7 5.5l-4-1 M9 7.5l4 1.5 M6.5 10.5l-3 2',
+  partition: 'M1.5 1.5h5l-1 6h-4z M8 1.5h6.5v4.5l-7.5 1z M1.5 9h4l-.8 5.5h-3.2z M6.6 8.6l7.9-1.1v7h-8.8z',
   radialcut: 'M8 8L8 1.5 M8 8l6.2-4 M8 8l6.2 4 M8 8v6.5 M8 8L1.8 12 M8 8L1.8 4 M8 8m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   // Organizar
   'align-left': 'M1.5 1.5v13 M3.5 3.5h9v3h-9z M3.5 9.5h5v3h-5z',

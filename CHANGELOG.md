@@ -2,6 +2,17 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.38
+
+### Added
+
+- Partition (Deform): cuts each filled shape into pieces with straight, slightly tilted cuts (Pieces, Tilt, Gap, Balance, Seed); each piece is an element.
+- Clone › Object › Inside: Per piece (one copy per piece of the object: Partition, Voronoi, Mosaic pieces…), Anchor Center or Edge (resting on a side picked at random, its top pointing into the piece), Orient for centred copies (Upright, Random, or Side: parallel to a side of the piece), Fit (each copy as large as its outline fits, Margin from every edge; a centred one moves to where it fits largest) and Share (some pieces left empty). Fit and Margin also work for the usual random points.
+
+### Changed
+
+- A scene without its own length (no timeline yet) lasts 10 seconds instead of 3: new scenes, the timeline, playback and exports (`DEFAULT_DURATION` in the engine).
+
 ## 0.0.37
 
 ### Added

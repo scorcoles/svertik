@@ -2,7 +2,7 @@
   import { t } from '@svertik/ui';
   import { tick } from 'svelte';
   import { DropdownMenu } from 'bits-ui';
-  import { autonomousGenerators, builtins, effectDescriptions, shapeDescriptions, EFFECT_MENUS } from '@svertik/engine';
+  import { autonomousGenerators, builtins, effectDescriptions, shapeDescriptions, EFFECT_MENUS, DEFAULT_DURATION } from '@svertik/engine';
   import { Icon, IconButton, type IconName } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
   import { buildCatalog, compile, complete, describeParam, familyColor, parse, pushRecent, recentEntries, resolve, search, tokenize, typable, type CommandEntry } from './command';
@@ -109,7 +109,7 @@
   const verbTyping = $derived(call && !/\s$/.test(value) ? (verbTokens[verbTokens.length - 1] ?? '').toLowerCase() : '');
   // select/goto/export: a list to choose from, filtered by what is typed.
   const fps = $derived(editor.animation?.fps ?? 30);
-  const duration = $derived(editor.animation?.duration ?? 3);
+  const duration = $derived(editor.animation?.duration ?? DEFAULT_DURATION);
   const markers = $derived(editor.animation?.markers ?? []);
   const choices = $derived.by((): { value: string; label: string; detail: string }[] => {
     if (!call) return [];

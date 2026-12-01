@@ -343,9 +343,12 @@ export function isScene(value: unknown): value is SceneV1 {
 }
 
 /** Duration for scenes driven only by nested compositions (no parent timeline required). */
+/** A scene's length when it says none (no `animation`): ten seconds. */
+export const DEFAULT_DURATION = 10;
+
 export function sceneDuration(scene: SceneV1, depth = 0): number {
   if (scene.animation) return scene.animation.duration;
-  if (depth > 32) return 3;
+  if (depth > 32) return DEFAULT_DURATION;
   let duration = 0;
   const visit = (nodes: SceneNode[]) => { for (const n of nodes) {
     if (n.kind === 'group' && n.composition) {
@@ -355,7 +358,7 @@ export function sceneDuration(scene: SceneV1, depth = 0): number {
     } else if (n.children?.length) visit(n.children);
   } };
   visit(scene.objects);
-  return duration || 3;
+  return duration || DEFAULT_DURATION;
 }
 
 /**

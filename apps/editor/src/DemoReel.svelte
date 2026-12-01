@@ -4,7 +4,7 @@
   // Each tile renders its own scene; slow ones lower their frame rate, and with "reduce motion" they hold
   // a single frame. Clicking a tile opens the demo.
   import { onMount } from 'svelte';
-  import { builtins, createEngine, renderInto, sampleScene, type SceneV1 } from '@svertik/engine';
+  import { builtins, createEngine, renderInto, sampleScene, type SceneV1, DEFAULT_DURATION } from '@svertik/engine';
   import { DEMOS, type DemoName } from './demo-catalog';
 
   let { ondemo }: { ondemo: (which: DemoName) => void } = $props();
@@ -30,7 +30,7 @@
       const tile = tiles[i]!;
       const svg = svgs[i];
       if (!svg) return;
-      const duration = tile.scene.animation?.duration ?? 3;
+      const duration = tile.scene.animation?.duration ?? DEFAULT_DURATION;
       const t = reduce ? Math.min(1, duration / 2) : (((now - start) / 1000) % duration);
       const t0 = performance.now();
       try {
