@@ -2,6 +2,17 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.36
+
+### Added
+
+- Clone copies drawn as `<use>`: a copy that is only moved, turned or scaled as a whole after the Clone (Each › Transform, placement) is drawn in Play and on the editor canvas as a `<use>` of its source outline with its matrix, the outline once in `<defs>`. Per frame only the matrices change (a grid of 112 patterned halves: 781 KB of SVG per frame down to 50 KB). Copies bent afterwards, painted with gradients or images, or stroked and scaled, stay paths; the drawing is the same. `toSVG(…, { instances: true })` writes it too; files keep paths by default.
+- Transform: Scale X and Scale Y, along the drawing's own axes before Rotation (−1 mirrors; animated 1 → −1 it turns over like a card).
+
+### Changed
+
+- Faster frames: the scene copy each frame shares the points of Path shapes instead of copying them twice (they were a fifth of the frame in a scene with patterns).
+
 ## 0.0.35
 
 ### Added

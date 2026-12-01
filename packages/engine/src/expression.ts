@@ -1,4 +1,5 @@
 import { noise2D, rng } from './random';
+import { copyScene } from './scene-copy';
 import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, neutralPointer, neutralRuntime, POINTER_FIELDS, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
 import { objectValues, readsObjects, sceneNames } from './object-names';
@@ -627,7 +628,8 @@ export function evaluateSceneExpressions(scene: SceneV1, options: FormulaOptions
 
 function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Record<string, number> }): SceneV1 {
   if (!sceneHasExpressions(scene)) return scene;
-  const out = structuredClone(scene) as SceneV1;
+  // Formulas never write into path contours: they are shared with the scene (see copyScene).
+  const out = copyScene(scene);
   const time = out.at ?? 0;
   const fps = out.animation?.fps ?? 30;
   const duration = sceneDuration(out);

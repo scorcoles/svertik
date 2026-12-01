@@ -115,7 +115,8 @@
         viewBox = docViewBox;
         framed = true;
       }
-      renderInto(result, doc.geometry);
+      // Clone copies as <use>, except in Wire (its CSS styles paths); reading showWire repaints on toggle.
+      renderInto(result, doc.geometry, { instances: !editor.showWire });
       paintedGeometry = doc.geometry;
       const colors = wireColors(scene);
       const bodyKinds = wireBodyKinds(scene);

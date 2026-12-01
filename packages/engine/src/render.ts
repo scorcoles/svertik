@@ -1,6 +1,7 @@
 // Geometry → SVG: as text (a plain SVG) or by updating a live <svg>.
 
-import type { Geometry, Gradient, Shape, Style } from './geometry';
+import type { Mat } from './matrix';
+import { instanceOf, type Geometry, type Gradient, type InstanceRef, type Shape, type Style, type SubPath } from './geometry';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -56,6 +57,59 @@ export function toPathData(shape: Shape, precision = 2, lines = false): string {
     if (sp.closed) d += 'Z';
   }
   return d;
+}
+
+// Copies drawn as <use>: a Clone copy (moved, turned or scaled as a whole afterwards) is its source outline
+// through a matrix, so the outline goes once in <defs> and each copy is a <use> with its matrix and its own
+// paint. Per frame only the matrices change, instead of every point of every copy.
+
+/** Each source outline's path data and id, worked out once per outline (copies share the array). */
+const outlines = new WeakMap<SubPath[], { id: string; d: string }>();
+function outlineOf(source: SubPath[]): { id: string; d: string } {
+  let o = outlines.get(source);
+  if (!o) {
+    const d = toPathData({ subpaths: source, style: {} }, 3, true);
+    // FNV-1a of the path data: the same outline gets the same id in every frame.
+    let h = 0x811c9dc5;
+    for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 0x01000193);
+    o = { id: (h >>> 0).toString(36) + d.length.toString(36), d };
+    outlines.set(source, o);
+  }
+  return o;
+}
+
+/**
+ * The copy, if it can be a <use>: still exactly its source through its matrix, painted with plain colours
+ * (a gradient is relative to the shape's box, which a turned <use> would not keep) and, with a stroke, not
+ * scaled (a <use> would scale the stroke's width too).
+ */
+function usableInstance(shape: Shape): InstanceRef | null {
+  if (!shape.instance || shape.image || shape.imageFill || shape.gradients?.length) return null;
+  const { fill, stroke } = shape.style;
+  if (fill?.startsWith('url(') || stroke?.startsWith('url(')) return null;
+  const ref = instanceOf(shape);
+  if (!ref) return null;
+  if (stroke && stroke !== 'none') {
+    const [a, b, c, d] = ref.matrix;
+    if (Math.abs(a * a + b * b - 1) > 1e-6 || Math.abs(c * c + d * d - 1) > 1e-6 || Math.abs(a * c + b * d) > 1e-6) return null;
+  }
+  return ref;
+}
+
+const matrixAttr = ([a, b, c, d, e, f]: Mat, precision: number) =>
+  `matrix(${fmt(a, 6)} ${fmt(b, 6)} ${fmt(c, 6)} ${fmt(d, 6)} ${fmt(e, precision)} ${fmt(f, precision)})`;
+
+/** For each shape, the outline its <use> draws (or null: a path), and the <defs> those outlines take. */
+function instancesOf(geo: Geometry, prefix: string): { uses: ({ id: string; ref: InstanceRef } | null)[]; defs: string } {
+  const seen = new Map<string, string>();
+  const uses = geo.shapes.map((shape) => {
+    const ref = usableInstance(shape);
+    if (!ref) return null;
+    const o = outlineOf(ref.source);
+    if (!seen.has(o.id)) seen.set(o.id, `<path id="${prefix}sv-u-${o.id}" d="${o.d}"/>`);
+    return { id: `${prefix}sv-u-${o.id}`, ref };
+  });
+  return { uses, defs: [...seen.values()].join('') };
 }
 
 /** Whether a cubic is an exact straight segment from `p0` (control points on the chord at 1/3 and 2/3). */
@@ -214,12 +268,19 @@ function drawnStyle(geo: Geometry, shape: Shape, blends: Map<string, string | nu
 
 export interface ToSVGOptions {
   precision?: number;
+  /**
+   * Clone copies as `<use>` of one outline in `<defs>` (see `Shape.instance`): far less to write and to parse
+   * per frame. Off by default in `toSVG` (files keep plain paths); on in `renderInto` unless the <svg> has the
+   * `wire` class (the editor's outline view styles paths).
+   */
+  instances?: boolean;
 }
 
 /** SVG plano, autocontenido. */
-export function toSVG(geo: Geometry, { precision = 2 }: ToSVGOptions = {}): string {
+export function toSVG(geo: Geometry, { precision = 2, instances = false }: ToSVGOptions = {}): string {
   const [x, y, w, h] = geo.viewBox;
   const blends = filterBlends(geo);
+  const used = instances ? instancesOf(geo, '') : null;
   // The shapes of an object with filters go inside its <g filter> (nested if needed).
   const lines: string[] = [];
   let open: string[] = [];
@@ -239,6 +300,9 @@ export function toSVG(geo: Geometry, { precision = 2 }: ToSVGOptions = {}): stri
       lines.push(`${'  '.repeat(wrap.length + 1)}<image href="${escapeAttr(shape.image.href)}" x="0" y="0" width="${shape.image.width}" height="${shape.image.height}" transform="${image}" preserveAspectRatio="${escapeAttr(shape.image.preserveAspectRatio)}"${styleAttrs(drawnStyle(geo, shape, blends))}/>`);
     } else if (shape.imageFill) {
       lines.push(`${'  '.repeat(wrap.length + 1)}${imageFillMarkup(shape, i, '', precision)}`);
+    } else if (used?.uses[i]) {
+      const use = used.uses[i]!;
+      lines.push(`${'  '.repeat(wrap.length + 1)}<use href="#${use.id}" transform="${matrixAttr(use.ref.matrix, precision)}"${styleAttrs(drawnStyle(geo, shape, blends))}/>`);
     } else {
       const baseStyle = drawnStyle(geo, shape, blends);
       lines.push(`${'  '.repeat(wrap.length + 1)}<path d="${toPathData(shape, precision, true)}"${styleAttrs(baseStyle)}/>`);
@@ -246,7 +310,7 @@ export function toSVG(geo: Geometry, { precision = 2 }: ToSVGOptions = {}): stri
   }
   for (let i = open.length - 1; i >= 0; i--) lines.push(`${'  '.repeat(i + 1)}</g>`);
   const paths = lines.join('\n');
-  const defs = imageFillDefs(geo) + gradientDefs(geo) + filterDefs(geo);
+  const defs = imageFillDefs(geo) + gradientDefs(geo) + filterDefs(geo) + (used?.defs ?? '');
   return `<svg xmlns="${SVG_NS}" viewBox="${x} ${y} ${w} ${h}">\n${defs ? `  <defs>${defs}</defs>\n` : ''}${backgroundRect(geo.viewBox, geo.background)}${paths}\n</svg>\n`;
 }
 
@@ -269,13 +333,14 @@ function imagePlacement(shape: Shape): string {
  * Paints the geometry into an existing <svg>, reusing the <path> elements
  * between calls so the animation doesn't create nodes every frame.
  */
-export function renderInto(svg: SVGSVGElement, geo: Geometry, { precision = 2 }: ToSVGOptions = {}): void {
+export function renderInto(svg: SVGSVGElement, geo: Geometry, { precision = 2, instances }: ToSVGOptions = {}): void {
   svg.setAttribute('viewBox', geo.viewBox.join(' '));
   const blends = filterBlends(geo);
   // Filter ids of this <svg>: the same page may have others with the same objects.
   const prefix = prefixOf(svg);
-  // Gradients and filters: a <defs> of its own, only rewritten when it changes.
-  const defs = imageFillDefs(geo, prefix) + gradientDefs(geo) + filterDefs(geo, prefix);
+  const copies = (instances ?? !svg.classList.contains('wire')) ? instancesOf(geo, prefix) : null;
+  // Gradients, filters and the outlines of copies: a <defs> of its own, only rewritten when it changes.
+  const defs = imageFillDefs(geo, prefix) + gradientDefs(geo) + filterDefs(geo, prefix) + (copies?.defs ?? '');
   let defsEl = svg.querySelector(':scope > defs[data-svertik]');
   if (defs && !defsEl) {
     defsEl = svg.ownerDocument.createElementNS(SVG_NS, 'defs');
@@ -297,7 +362,8 @@ export function renderInto(svg: SVGSVGElement, geo: Geometry, { precision = 2 }:
     lastIn.set(parent, el);
   };
   geo.shapes.forEach((shape, i) => {
-    const tag = shape.image ? 'image' : shape.imageFill ? 'g' : 'path';
+    const use = copies?.uses[i] ?? null;
+    const tag = shape.image ? 'image' : shape.imageFill ? 'g' : use ? 'use' : 'path';
     let path = shapes[i];
     if (path?.localName !== tag) {
       path?.remove();
@@ -368,6 +434,10 @@ export function renderInto(svg: SVGSVGElement, geo: Geometry, { precision = 2 }:
       const placement = imagePlacement(shape);
       const attrs: Record<string, string> = { href: shape.image.href, x: '0', y: '0', width: String(shape.image.width), height: String(shape.image.height), transform: placement, preserveAspectRatio: shape.image.preserveAspectRatio };
       for (const [k, v] of Object.entries(attrs)) if (path.getAttribute(k) !== v) path.setAttribute(k, v);
+    } else if (use) {
+      const href = `#${use.id}`, transform = matrixAttr(use.ref.matrix, precision);
+      if (path.getAttribute('href') !== href) path.setAttribute('href', href);
+      if (path.getAttribute('transform') !== transform) path.setAttribute('transform', transform);
     } else {
       // Rewriting an unchanged `d` still makes the browser parse and repaint the path: only set what changed.
       const d = toPathData(shape, precision, true);

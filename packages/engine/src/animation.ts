@@ -1,5 +1,6 @@
 import { parsePathPointParam, readPathPointTarget, writePathPointTarget } from './manual-path';
 import { formatPercent, parsePercent } from './units';
+import { copyScene } from './scene-copy';
 // Animation: keyframe tracks on any parameter (of an effect, of a primitive or of a node's
 // placement). `sampleScene` gives the scene at a time: the rest of the engine doesn't change.
 import { mixColor, parseColor, toHex } from './color';
@@ -390,7 +391,9 @@ export function writeTarget(scene: SceneV1, tr: Pick<Track, 'node' | 'on' | 'mod
 export function sampleScene(scene: SceneV1, t: number): SceneV1 {
   const anim = scene.animation;
   if (!anim && !sceneHasExpressions(scene)) return scene;
-  const out = structuredClone(scene) as SceneV1;
+  // Path points with tracks get values written into their contours: only those are copied.
+  const animatedPaths = new Set((anim?.tracks ?? []).filter((tr) => tr.on === 'shape' && parsePathPointParam(tr.param)).map((tr) => tr.node));
+  const out = copyScene(scene, animatedPaths);
   // A position track goes after x and y, so it wins where they overlap.
   for (const tr of [...(anim?.tracks ?? [])].sort((a, b) => Number(isPositionTrack(a)) - Number(isPositionTrack(b)))) {
     const target = readTarget(out, tr);

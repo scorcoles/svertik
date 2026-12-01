@@ -237,6 +237,8 @@ The **Effector** modifiers (`step`, `stagger`, `range`, `field`, `explosion`, `c
 - `field`: Attenuates child modifier strength according to where each element is relative to a geometric field (ellipse, plane, box). `contain` picks the test: `center` (default), `full` (entirely inside) or `partial` (touching).
 - `explosion`: Propels elements outward from a blast centre with spin, displacement, and scaling.
 
+**Clone copies as `<use>`.** Each Clone copy (Grid, Radial, Linear, Object, and Random Instance's copies) remembers its source outline and the matrix that places it (runtime `Shape.instance`). Whatever afterwards moves, turns or scales the copy as a whole (Each › Transform, including Scale X/Y, the object's and its groups' placement) carries that matrix along. When the copy is drawn and its points still are exactly its source through its matrix, `renderInto` (the player, Play and the editor canvas outside Wire) writes the outline once in `<defs>` and the copy as `<use href transform="matrix(…)">` with its own paint, so per frame only the matrices change: a grid of 112 patterned halves goes from about 800 KB of path data per frame to 50 KB. A copy bent afterwards (Twist, Noise, Rotate 3D's perspective, physics), one painted with a gradient or an image, or a stroked one that is scaled, is drawn as a path as before: the result is the same either way. `toSVG` keeps plain paths unless `{ instances: true }`. To flip copies and keep this, use Transform's Scale X or Scale Y (−1 mirrors; 1 → 0 → −1 is a card turning over) instead of Rotate 3D.
+
 > [!WARNING]
 > Container effectors (`step`, `stagger`, `range`, `field`, `rgbsplit`) hold nested modifiers inside their `children` array. Selector effectors Range and Field can also contain the time-signal effectors Oscillate, Wiggle, Pulse and Shake, limiting those signals to the selected elements. Other effector nesting is not supported.
 
@@ -338,6 +340,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `y`: number, default `0`, px
    - `rotation`: angle, default `0`
    - `scale`: number, default `1`, 0..∞
+   - `scaleX` (**Scale X**): number, default `1`
+   - `scaleY` (**Scale Y**): number, default `1`
    - `pivot`: point, default `[0.5,0.5]`, fraction
 2. **`rotate3d`** (Transform 3D, menu Deform): Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing.
    - `rotateX` (**Tilt X**): angle, default `30`

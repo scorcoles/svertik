@@ -1,7 +1,7 @@
 // Scene: several objects and groups, each with its own effect stack and placement.
 
 import { rng } from './random';
-import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, type Bounds, type FilterDef, type Geometry, type Shape, type Vec2 } from './geometry';
+import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, placeInstance, type Bounds, type FilterDef, type Geometry, type Shape, type Vec2 } from './geometry';
 import { hasPercent } from './units';
 import { importSVG } from './importer';
 import { fontsOf, fontsVersion, hasFont, loadFont } from './fonts';
@@ -109,7 +109,7 @@ const transformGeo = (geo: Geometry, m: Mat): Geometry => {
   if (m.every((v, i) => v === IDENTITY[i])) return geo;
   const moved = mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
   moved.shapes = moved.shapes.map((shape) => {
-    let out = shape;
+    let out = placeInstance(shape, m);
     if (shape.imageFill) out = { ...out, patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) };
     else if (shape.materialTransform) out = { ...out, materialTransform: multiply(m, shape.materialTransform) };
     if (shape.force) out = { ...out, force: transformForce(shape.force, m) };

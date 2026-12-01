@@ -478,6 +478,8 @@ export const ES: Record<string, string> = {
   'Position': 'Posición',
   'Center in document': 'Centrar en el documento',
   'Scale': 'Escala',
+  'Scale X': 'Escala X',
+  'Scale Y': 'Escala Y',
   'Stretch': 'Estirar',
   'Rotation': 'Rotación',
   'Pivot': 'Pivote',

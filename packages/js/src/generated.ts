@@ -555,6 +555,10 @@ export interface TransformParams {
   rotation?: Num;
   /** Default 1. 0 to …. */
   scale?: Num;
+  /** Scale X. Default 1. */
+  scaleX?: Num;
+  /** Scale Y. Default 1. */
+  scaleY?: Num;
   /** Default [0.5,0.5]. In fractions of the size. */
   pivot?: [Num, Num];
 }

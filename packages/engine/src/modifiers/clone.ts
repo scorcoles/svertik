@@ -197,8 +197,12 @@ export const clone = defineModifier({
         return [cx + ux * c - uy * s + k.dx, cy + ux * s + uy * c + k.dy];
       });
       const matrix: Mat = [sx * c, sx * s, -sy * s, sy * c, cx - sx * c * sourceX + sy * s * sourceY + k.dx, cy - sx * s * sourceX - sy * c * sourceY + k.dy];
-      shapes.push(...moved.shapes.map((shape) => ({
+      shapes.push(...moved.shapes.map((shape, j) => ({
         ...shape,
+        // A placed copy of its source shape (or of what that one already was a copy of): drawn as a <use>.
+        instance: source.shapes[j]!.instance
+          ? { source: source.shapes[j]!.instance!.source, matrix: multiply(matrix, source.shapes[j]!.instance!.matrix) }
+          : { source: source.shapes[j]!.subpaths, matrix },
         ...(shape.imageFill
           ? { patternTransform: multiply(matrix, shape.patternTransform ?? IDENTITY) }
           : { materialTransform: multiply(matrix, shape.materialTransform ?? IDENTITY) }),

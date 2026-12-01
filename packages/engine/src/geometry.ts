@@ -1,5 +1,5 @@
 import type { FilterChain } from './chain';
-import type { Mat } from './matrix';
+import { multiply, type Mat } from './matrix';
 // Internal geometry: everything is a cubic curve. A shape has subpaths and a style.
 
 export type Vec2 = readonly [number, number];
@@ -177,6 +177,19 @@ export interface Shape {
   gradients?: Gradient[];
   /** Filter groups wrapping it, from outside in (ids of `Geometry.filters`). */
   wrap?: string[];
+  /**
+   * Runtime: this shape is `source` placed by `matrix` (a Clone copy, then moved, turned or scaled as a whole).
+   * The renderer can then draw the source once and each copy as a `<use>` with its matrix. Only a hint: it is
+   * used only while the points still are exactly the source through the matrix (see `instanceOf`), so an effect
+   * that bends the copy afterwards needn't know about it.
+   */
+  instance?: InstanceRef;
+}
+
+/** A shape drawn as a placed copy of another's outline (see `Shape.instance`). */
+export interface InstanceRef {
+  source: SubPath[];
+  matrix: Mat;
 }
 
 /** An SVG filter for a group of shapes: its primitives and the area it covers (in the document). */
@@ -603,4 +616,31 @@ export function transformPins(pins: PinSpec[], m: readonly number[]): PinSpec[] 
 export function transformWinds(winds: WindSpec[], m: readonly number[]): WindSpec[] {
   const scale = Math.sqrt(Math.abs(m[0]! * m[3]! - m[1]! * m[2]!));
   return winds.map((wind) => ({ ...wind, velocity: [m[0]! * wind.velocity[0] + m[2]! * wind.velocity[1], m[1]! * wind.velocity[0] + m[3]! * wind.velocity[1]], scale: wind.scale * scale }));
+}
+
+/** The shape moved by `m` as a whole: if it is a placed copy, its matrix follows (its points are moved apart). */
+export function placeInstance(shape: Shape, m: Mat): Shape {
+  return shape.instance ? { ...shape, instance: { source: shape.instance.source, matrix: multiply(m, shape.instance.matrix) } } : shape;
+}
+
+/**
+ * The copy `shape.instance` describes, if its points still are its source through its matrix (within a
+ * hundredth of a pixel): an effect after the Clone may have bent it, and then it is drawn as a path.
+ */
+export function instanceOf(shape: Shape): InstanceRef | null {
+  const ref = shape.instance;
+  if (!ref) return null;
+  const { source, matrix: [a, b, c, d, e, f] } = ref;
+  const subpaths = shape.subpaths;
+  if (subpaths.length !== source.length) return null;
+  const near = (p: Vec2, q: Vec2) => Math.abs(a * q[0] + c * q[1] + e - p[0]) < 0.01 && Math.abs(b * q[0] + d * q[1] + f - p[1]) < 0.01;
+  for (let i = 0; i < subpaths.length; i++) {
+    const sp = subpaths[i]!, src = source[i]!;
+    if (sp.segs.length !== src.segs.length || sp.closed !== src.closed || !near(sp.start, src.start)) return null;
+    for (let j = 0; j < sp.segs.length; j++) {
+      const s = sp.segs[j]!, t = src.segs[j]!;
+      if (!near(s.p, t.p) || !near(s.c1, t.c1) || !near(s.c2, t.c2)) return null;
+    }
+  }
+  return ref;
 }
