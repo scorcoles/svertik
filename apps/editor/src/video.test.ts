@@ -62,6 +62,19 @@ describe('single-cycle MP4 export', () => {
     expect(encoder.close).toHaveBeenCalledOnce();
   });
 
+  it('an Infinite scene exports the length asked, never less than its duration; a finite one ignores it', async () => {
+    const infinite = makeScene(false, false);
+    infinite.animation = { ...infinite.animation!, infinite: true, loop: false };
+    await downloadMP4({ toSVG: render() } as unknown as Engine, infinite, { background: '#ffffff', name: 'Scene', duration: 3 });
+    expect(encoder.add.mock.calls.map(call => call[0])).toEqual([0, 0.5, 1, 1.5, 2, 2.5]);
+    encoder.add.mockClear();
+    await downloadMP4({ toSVG: render() } as unknown as Engine, infinite, { background: '#ffffff', name: 'Scene', duration: 0.5 });
+    expect(encoder.add.mock.calls.length).toBe(5);
+    encoder.add.mockClear();
+    await downloadMP4({ toSVG: render() } as unknown as Engine, makeScene(false, false), { background: '#ffffff', name: 'Scene', duration: 3 });
+    expect(encoder.add.mock.calls.length).toBe(5);
+  });
+
   it('frames mobile video as the screen, with the scene at its visible size and position', async () => {
     await downloadMP4({ toSVG: render() } as unknown as Engine, makeScene(true, true), {
       background: '#fff', name: 'Mobile',

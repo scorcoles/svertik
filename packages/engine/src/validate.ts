@@ -66,6 +66,7 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
         if (parsePercent(v) === null) warnings.push(`${where}: "${k}" must be a number or a percentage like "50%", not "${v}"`);
         else if (!spec.percentOf) warnings.push(`${where}: "${k}" does not accept percentages ("${v}")`);
       } else if (spec.type === 'palette' && (!Array.isArray(v) || !v.length || v.some(c => typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c)))) errors.push(`${where}: "${k}" must be a non-empty array of #rrggbb colors`);
+      else if (spec.type === 'points' && (!Array.isArray(v) || v.some((q) => !Array.isArray(q) || q.length !== 2 || !q.every((c) => typeof c === 'number' && Number.isFinite(c))))) errors.push(`${where}: "${k}" must be an array of [x, y] points`);
       else if (spec.type === 'path' && !isPathContours(v)) errors.push(`${where}: "${k}" must contain valid path contours with finite point and handle coordinates`);
       else if (spec.type === 'path' && isPathContours(v)) { const ids = v.flatMap(c => c.points.flatMap(p => p.id ? [p.id] : [])); if (new Set(ids).size !== ids.length) errors.push(`${where}: path point ids must be unique within the shape`); }
       else if (spec.type === 'node' && typeof v === 'string' && v) nodeRefs.push({ from: where, param: k, id: v });
@@ -107,7 +108,8 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
     }
   };
 
-  const containsSoft = (stack: ModifierInstance[]): boolean => stack.some((m) => m.enabled !== false && (m.type === 'softbody' || containsSoft(m.children ?? [])));
+  const contains = (type: string) => { const has = (stack: ModifierInstance[]): boolean => stack.some((m) => m.enabled !== false && (m.type === type || has(m.children ?? []))); return has; };
+  const containsSoft = contains('softbody'), containsPin = contains('pin'), containsWind = contains('wind'), containsCloth = contains('cloth');
   const isSimulation = (m: ModifierInstance) => m.enabled !== false && ['gravity', 'physics'].includes(m.type);
   const checkNodes = (list: SceneNode[], root = false, ancestorSimulation = false) => {
     if (root && list.some((n) => n?.kind === 'group' && n.layer)) {
@@ -165,6 +167,9 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       let lastSimulation = -1;
       n.stack.forEach((m, i) => { if (isSimulation(m)) lastSimulation = i; });
       if (!ancestorSimulation && lastSimulation >= 0 && containsSoft(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Soft Body is after the last simulation; move the material before Gravity/Physics so it can affect the motion`);
+      if (!ancestorSimulation && lastSimulation >= 0 && containsPin(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Pin is after the last simulation; move it before Gravity/Physics so it can hold points`);
+      if (!ancestorSimulation && lastSimulation >= 0 && containsCloth(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Cloth is after the last simulation; move the material before Gravity/Physics so it can affect the motion`);
+      if (!ancestorSimulation && lastSimulation >= 0 && containsWind(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Wind is after the last simulation; move it before Gravity/Physics so it can blow`);
       if (n.kind === 'group' && n.layer) {
         if (!root) errors.push(`${name(n)}: a layer must be a top-level object of its scene, not nested`);
         if (n.composition) errors.push(`${name(n)}: a layer cannot be a composition`);

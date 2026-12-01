@@ -45,12 +45,68 @@ export interface Impulse {
 }
 
 export interface SoftMaterial {
-  mode: string; body: string; stiffness: number; bending: number; volume: number; damping: number; recovery: number; pins: string; segments: number;
+  mode: string; body: string; stiffness: number; bending: number; volume: number; damping: number; recovery: number; segments: number;
+}
+
+/**
+ * Pin: which points of a shape a simulation (Gravity, Physics) holds, and where. Points and regions are in the
+ * shape's coordinates and are carried with it as it is placed.
+ */
+export interface PinSpec {
+  /** Which points (all of them add up): those within `radius` of each of `centres` (each one the nearest if none), those inside `region` (closed contours of other objects) and the `ends` of open paths. */
+  centres?: Vec2[];
+  radius?: number;
+  region?: { polys: Vec2[][]; evenodd: boolean }[];
+  ends?: 'start' | 'end' | 'both';
+  /** 0–1: 1 holds them still; less, a spring towards their anchor. */
+  strength: number;
+  /** Relative pin: the centre of the object they follow now. The pinned points keep their arrangement with their centre there. Absent: they stay where they started, in the scene. */
+  follow?: Vec2;
+}
+
+/**
+ * Wind: air moving through the scene, in the shape's coordinates (carried with it as it is placed). The next
+ * simulation drags what it moves towards the air's speed there, `catch` per second.
+ */
+export interface WindSpec {
+  /** The air's mean velocity (px/s). */
+  velocity: Vec2;
+  /** 0–1: how much the speed rises and drops over time, about `gustRate` times per second. */
+  gust: number;
+  gustRate: number;
+  /** 0–1: how much the air's speed and direction vary from place to place; `scale` is the size of those eddies (px). They travel with the wind. */
+  turbulence: number;
+  scale: number;
+  /** How fast what it carries takes the air's speed (1/s). */
+  catch: number;
+  seed: number;
+}
+
+/** Cloth: a sheet with a mesh inside (see the Cloth effect). Wins over Soft Body on the same shape. */
+export interface ClothMaterial {
+  /** Mesh cells along the element's longer side. */
+  cells: number;
+  /** 0–1: resistance to stretching and to bending; internal damping. */
+  stiffness: number; bending: number; damping: number;
+  /** 0–1: how much folds towards the viewer grow (perspective). */
+  depth: number;
+  /** 0–1: how much its folds are shaded (0: off, nothing is worked out). */
+  shade: number;
+  /** 0.05–1: how heavy each mesh node is against what it touches (1: as a node of any other body). */
+  weight: number;
+  /** Which Cloth made it: what one Cloth effect receives is one sheet (each Clone copy apart). */
+  sheet: string;
 }
 
 export interface Shape {
   /** Material properties only; motion is evaluated by Gravity or Physics. */
   softBody?: SoftMaterial;
+  /** Cloth material (motion by Gravity or Physics). */
+  cloth?: ClothMaterial;
+  /** Points held by the next simulation (Pin effects, in stack order). */
+  pins?: PinSpec[];
+  /** Air that the next simulation moves this shape through (Wind effects; they add up). */
+  wind?: WindSpec[];
   /** Clicks on this body in Play (scene time; direction in document coordinates). A Physics with Poke consumes them. */
   pokes?: { at: number; dir: Vec2; body?: string }[];
   /** Runtime: a body of a Physics with Poke (the player pushes it on a click instead of generating Mouse copies). */
@@ -528,4 +584,23 @@ export function transformForce(force: NonNullable<Shape['force']>, m: readonly n
   const [px, py] = plane.point;
   out.plane = { point: [m[0]! * px + m[2]! * py + m[4]!, m[1]! * px + m[3]! * py + m[5]!], normal: [nx / length, ny / length] };
   return out;
+}
+
+/** Pins placed with `m` (an affine matrix): their points and regions go with the shape. */
+export function transformPins(pins: PinSpec[], m: readonly number[]): PinSpec[] {
+  const point = (q: Vec2): Vec2 => [m[0]! * q[0] + m[2]! * q[1] + m[4]!, m[1]! * q[0] + m[3]! * q[1] + m[5]!];
+  const scale = Math.sqrt(Math.abs(m[0]! * m[3]! - m[1]! * m[2]!));
+  return pins.map((pin) => ({
+    ...pin,
+    ...(pin.centres ? { centres: pin.centres.map(point) } : {}),
+    ...(pin.radius !== undefined ? { radius: pin.radius * scale } : {}),
+    ...(pin.region ? { region: pin.region.map((area) => ({ ...area, polys: area.polys.map((poly) => poly.map(point)) })) } : {}),
+    ...(pin.follow ? { follow: point(pin.follow) } : {}),
+  }));
+}
+
+/** Winds placed with `m`: velocities turn and scale with the shape, eddies scale. */
+export function transformWinds(winds: WindSpec[], m: readonly number[]): WindSpec[] {
+  const scale = Math.sqrt(Math.abs(m[0]! * m[3]! - m[1]! * m[2]!));
+  return winds.map((wind) => ({ ...wind, velocity: [m[0]! * wind.velocity[0] + m[2]! * wind.velocity[1], m[1]! * wind.velocity[0] + m[3]! * wind.velocity[1]], scale: wind.scale * scale }));
 }

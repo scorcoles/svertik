@@ -389,10 +389,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `start`: number, default `0.5`, 0..1, fraction
    - `end`: number, default `0.5`, 0..1, fraction
    - `strength`: number, default `0.7`, -1..1
-10. **`rope`** (Rope, menu Motion): Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity, Wind and Damping, that settles and swings. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack, as it keeps its state between frames. Closed paths are left alone.
+10. **`rope`** (Rope, menu Motion): Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..100000
    - `gravity`: number, default `1`, 0..10, fraction
-   - `wind`: number, default `0`, 0..5
    - `damping`: number, default `0.8`, 0..20
    - `stiffness`: number, default `14`, 1..60, not animatable
    - `segments`: number, default `24`, 4..120, not animatable
@@ -400,7 +399,6 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `space` (**Pointer in**): "box" | "scene", default `"box"`, not animatable
    - `radius`: number, default `0`, 0..1, fraction
    - `settle` (**Settle (s)**): number, default `0`, 0..10, s, not animatable
-   - `seed`: seed, default `1`
 11. **`shear`** (Shear, menu Deform): Slants the drawing: X shifts with the height and Y with the width, around the center.
    - `x` (**Shear X**): angle, default `20`
    - `y` (**Shear Y**): angle, default `0`
@@ -496,7 +494,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `close`: boolean, default `false`, not animatable
    - `offset`: number, default `0`, -1..1
 28. **`shapevalues`** (Shape, menu Effect): Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style.
-29. **`softbody`** (Soft Body, menu Motion): Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; fibres may be free or pinned. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only.
+29. **`softbody`** (Soft Body, menu Motion): Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; Pin holds points of it. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only.
    - `mode` (**Apply to**): "auto" | "fibers" | "bodies", default `"auto"`, not animatable
    - `body` (**Body model**): "outline" | "beam", default `"outline"`, not animatable
    - `stiffness`: number, default `0.8`, 0..1
@@ -504,9 +502,33 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `volume` (**Keep area**): number, default `0.9`, 0..1
    - `damping`: number, default `0.4`, 0..1
    - `recovery`: number, default `10`, 0..100
-   - `pins` (**Pin fibers**): "free" | "start" | "ends", default `"free"`, not animatable
    - `segments` (**Resolution**): number, default `24`, 4..64, not animatable
-30. **`rigidbody`** (Rigid Body, menu Motion): How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). Attractor pulls the other rigid bodies towards the nearest point of its solid geometry with an inverse-square field (holes kept): Strength and Range are relative to the largest body, moving or fixed; the reaction moves the attractor unless it is Immovable. Absorption reduces bounce and damps motion on impact while keeping the approach speed, and Settle zeroes residual motion below a speed, so bodies rebound a few times and come to rest. Pin holds one point of the body (Point, fractions of its box; the left middle, where Bones' chain starts, by default) where it is: the body turns about it, as a hinge, and contacts turn it instead of shifting it.
+30. **`cloth`** (Cloth, menu Motion): The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. A mesh of about Resolution cells along its longer side fills each sheet; it resists stretching (Stiffness) and bending (Bending) and folds in depth, towards and away from the viewer, so it hangs, sways and flaps instead of keeping its shape like Soft Body. Everything drawn on it (fills, strokes, text, several shapes) is carried by the mesh. The shapes it receives that touch each other are one sheet (put it on a group of stripes for a striped flag); Clone copies apart are separate sheets. Depth makes the folds that come towards the viewer grow a little (perspective). Shade (off by default) darkens the folds that turn away from a light at the top left and lightens those that face it, in translucent black and white over the sheet. Pin holds it (its Points and Regions catch the mesh, inside too); Wind blows it across its surface and, with Turbulence, in depth, which is what makes a flag flap. Drag & throw grabs it and Click push pushes it. It collides with floors and the other bodies of its world, which collide with it too (in the plane; it doesn't collide with itself), and drapes over Solids as volumes (a circle is a sphere): it rides up their front and slides off under its own weight; Weight is how heavy it is against them: light cloth gives way to what hits it. Changes no geometry by itself. On a shape with Soft Body too, Cloth wins.
+   - `cells` (**Resolution**): number, default `16`, 4..48, not animatable
+   - `stiffness`: number, default `0.9`, 0..1
+   - `bending`: number, default `0.02`, 0..1
+   - `damping`: number, default `0.02`, 0..1
+   - `depth`: number, default `0.4`, 0..1
+   - `shade`: number, default `0`, 0..1
+   - `weight`: number, default `0.25`, 0.05..1
+31. **`pin`** (Pin, menu Motion): Holds points of the drawing while the next simulation moves the rest: a following Gravity, or the Physics of an enclosing group. One Pin can hold several at once, all added up: those within Radius of each of its Points (each Point at least the nearest one; add and remove them in the inspector, move them on the canvas), those inside the closed contours of its Regions (other objects, hidden or not; the material only has particles on the outline, so a Region must cover part of it), and the Start, End or both Path ends of open paths. The points are chosen when the element starts: a Region that moves later doesn't change them. Anchor: Scene keeps them where they were when the simulation started, even if the object is animated; Object makes them follow another object (To), which can be animated: they move as far as it moves (not its rotation). Strength 1 holds them still; less, they hang from their anchor on a spring that softens towards 0. For other points with another strength or anchor, add another Pin; a point held by more than one takes the strongest. A shape without Soft Body is held as a rigid body (one point is a hinge, two fix it). Changes no geometry by itself. Object anchors need Physics: a standalone Gravity holds them like Scene.
+   - `points`: points, default `[[0.5,0]]`, fraction, not animatable
+   - `radius`: number, default `0.05`, 0..1, fraction
+   - `regions`: nodes, default `[]`, not animatable
+   - `ends` (**Path ends**): "none" | "start" | "end" | "both", default `"none"`, not animatable
+   - `anchor`: "scene" | "object", default `"scene"`, not animatable
+   - `to`: node, default `""`, not animatable, only when `anchor` is `object`
+   - `strength`: number, default `1`, 0..1
+32. **`wind`** (Wind, menu Motion): Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports.
+   - `direction`: angle, default `0`
+   - `speed`: number, default `300`, 0..3000, px/s
+   - `gust` (**Gusts**): number, default `0.4`, 0..1
+   - `gustRate` (**Gust rate**): number, default `0.4`, 0..5, Hz
+   - `turbulence`: number, default `0.3`, 0..1
+   - `scale` (**Eddy size**): number, default `200`, 1..4000, px
+   - `catch`: number, default `3`, 0..30, 1/s
+   - `seed`: seed, default `1`
+33. **`rigidbody`** (Rigid Body, menu Motion): How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). Attractor pulls the other rigid bodies towards the nearest point of its solid geometry with an inverse-square field (holes kept): Strength and Range are relative to the largest body, moving or fixed; the reaction moves the attractor unless it is Immovable. Absorption reduces bounce and damps motion on impact while keeping the approach speed, and Settle zeroes residual motion below a speed, so bodies rebound a few times and come to rest. Pin holds one point of the body (Point, fractions of its box; the left middle, where Bones' chain starts, by default) where it is: the body turns about it, as a hinge, and contacts turn it instead of shifting it.
    - `velocity`: point, default `[0,0]`, px
    - `spin`: number, default `0`, °/s
    - `immovable`: boolean, default `false`
@@ -1143,14 +1165,79 @@ Physics integrates fixed 120 Hz steps, with a fractional final step. Mass proper
 - `volume`: 0–1, default `0.9`; **Keep area** for closed contours, including holes.
 - `damping`: 0–1, default `0.4`. Damps internal deformation relative to the body's translation and rigid spin. It is not air drag and does not slow the fall of the whole body.
 - `recovery`: 0–100, default `10`. For **Body model → Beam**, controls the return toward the original rigid shape as internal motion dies down. `0` leaves the beam deformed; `100` restores the full rest shape when it has settled. It does not replace Gravity/Physics Bounce.
-- `pins`: `"free"` (default), `"start"` or `"ends"`, for fibre attachment. Rigid Body's Immovable still pins a complete body; its velocity and spin provide initial motion.
 - `segments`: 4–64, default `24`; **Resolution**, approximate material samples per contour. Physics uses a coarse material cage based on contour length, retains authored vertices, and adapts subdivision for dense inputs. Rest-pose cubics, paint and gradients remain intact.
+
+### Cloth (`cloth`)
+
+**Effect → Cloth** (menu Motion) turns the drawing into a sheet of cloth for the next simulation: a following **Gravity**, or **Physics** on an ancestor group. Like Soft Body it is a material (metadata); validation warns when it is after the last simulation. On a shape with Soft Body too, Cloth wins.
+
+Where Soft Body is an outline that keeps its shape (rubber), Cloth fills each sheet with a mesh of nearly square cells that fits its box exactly, and simulates it in **2.5D**: every mesh node also has a depth (towards the viewer), and the links are 3D, so the sheet resists stretching but folds and buckles in depth instead of shrinking. Everything drawn on it (fills, strokes, text, several shapes) is carried point by point by its cell's four nodes.
+
+- `cells` (**Resolution**): 4–48, default `16`, cells along the sheet's longer side. Cost grows with its square.
+- `stiffness`: 0–1, default `0.9`, resistance to stretching (shear links at 60%).
+- `bending`: 0–1, default `0.02`; low drapes and flaps, high is card-like.
+- `damping`: 0–1, default `0.02`, internal damping (Physics' Air drag still applies).
+- `depth`: 0–1, default `0.4`, how much folds that come towards the viewer grow (a bounded perspective; `0` is flat orthographic).
+- `shade`: 0–1, default `0` (off: nothing is worked out). Lights the folds from the top left: the parts that turn away darken (translucent black, up to 60%), those that face the light lighten (translucent white, up to 35%); a flat sheet is unchanged. The sheet is cut once, at rest, into triangles (two per inner cell; the edge cells clipped to the fill and triangulated) that the mesh carries every frame; each triangle is cut along the light's level lines into bands (24 levels each way), grouped by level into a few shapes drawn right over the sheet's last shape. The bands follow the folds, not the grid, and the light is smoothed a little across neighbouring nodes. It needs a filled shape; strokes-only sheets get no shading.
+- `weight`: 0.05–1, default `0.25`, how heavy each mesh node is against what it touches (`1`: as heavy as a node of any other body). Light cloth gives way to a ball thrown at it; heavy cloth stops it like a wall.
+
+A sheet is the shapes one Cloth received that touch each other: Cloth on a group of stripes makes one striped flag; Clone copies apart (before or after Cloth) are separate sheets; each Mouse copy is its own. **Pin** holds it (Points and Regions catch mesh nodes anywhere on the sheet, inside too; Path ends don't apply). **Wind** pushes each node along the sheet's 3D normal (15% along it), and Turbulence also blows in depth: that is what starts a flag flapping; steady air on a flat sheet only drags it. It meets the floor, the document's Walls and the other bodies of its world in the plane, through its outline (they collide with it too; the mesh doesn't collide with itself). **Solids** are volumes for it: a circle is a sphere, any other outline a cushion as deep as a sphere through it, and a sheet that falls onto one rides up its front, towards the viewer, and drapes over it (friction slows it; under its own weight it slides off and falls on, since it is always drawn in front and can't fall behind). Drag & throw grabs it and Click push pushes the whole sheet, through any of its shapes. For a cloth seen edge-on (a tablecloth from the side), use a Soft Body fibre.
+
+```json
+{ "kind": "group", "id": "flag", "name": "Flag", "stack": [
+  { "id": "flag-cloth", "type": "cloth", "params": { "cells": 20, "bending": 0.02, "depth": 0.5 } },
+  { "id": "flag-pin", "type": "pin", "params": { "points": [[0, 0], [0, 0.5], [0, 1]], "radius": 0.02 } }
+], "children": [ "…three stripe rectangles…" ] }
+```
+
+Put it inside a Physics group with a Wind before Physics (see Wind).
+
+### Pin (`pin`)
+
+**Effect → Pin** (menu Motion) holds points of the drawing while the next simulation moves the rest: a following **Gravity**, or **Physics on an ancestor group**. Like Soft Body it only adds metadata; without a simulation after it nothing moves, and validation warns when it is after the last one.
+
+One Pin holds several selections at once, all added up:
+
+- `points` (**Points**): a list of fraction points, default `[[0.5, 0]]` (top centre); each holds the particles within `radius` of it, and at least the nearest one. In the editor each point has its own handle on the canvas; the inspector adds and removes them. `[]` for none.
+- `radius`: fraction of the drawing's size, default `0.05`, shared by all the points.
+- `regions` (**Regions**): node ids; the particles inside their closed contours (hidden or not; paint doesn't matter). The material only has particles on the outline: a Region must cover part of the outline, not only cross the inside.
+- `ends` (**Path ends**): `"none"` (default), `"start"`, `"end"` or `"both"` ends of open paths.
+- `anchor`: `"scene"` (default, absolute) keeps the points where they were when the simulation started, even if the object itself is animated; `"object"` (relative) makes them follow the `to` object, which can be animated: they move as far as it moves (translation; the target's rotation is not followed), keeping their offset to it.
+- `strength`: 0–1, default `1`. `1` holds the points still; less, they hang from their anchor on a spring that softens towards 0 (weighted pin).
+
+The points are chosen when the element starts (the simulation's start, or its birth for a Mouse copy) and travel with it: a Region or Point that moves later doesn't change them. For points with another strength or anchor, add another Pin; a point held by more than one takes the strongest. A shape without Soft Body that carries a Pin is simulated with the particle solver as a rigid body held by those points: one point is a hinge, two or more fix it. Relative pins to a moving object need **Physics** (its live world steps forward from the previous frame); a standalone Gravity holds them like Scene pins.
+
+```json
+{ "kind": "shape", "id": "pole", "name": "Pole", "shape": "rectangle", "params": { "width": 8, "height": 220, "fill": true }, "transform": { "x": -76, "y": 60 }, "stack": [] },
+{ "kind": "group", "id": "world", "name": "World", "stack": [{ "id": "physics", "type": "physics", "params": { "acceleration": [0, 300] } }], "children": [
+  { "kind": "shape", "id": "flag", "name": "Flag", "shape": "rectangle", "params": { "width": 160, "height": 100, "fill": true }, "stack": [
+    { "id": "flag-soft", "type": "softbody", "params": { "stiffness": 0.5, "bending": 0.1 } },
+    { "id": "flag-pin", "type": "pin", "params": { "points": [], "regions": ["pole"], "anchor": "object", "to": "pole" } }
+  ] }
+] }
+```
 
 For selected copies, use **Clone → Range (Transform + Soft Body) → Gravity**. Putting Range/Soft Body after Gravity assigns a material after the simulation has already run; it cannot affect that earlier motion. Validation warns about this order. In a Physics group, put Soft Body on the child; keep Time, Acceleration, Solids, Friction and Bounce on the group's Physics effect. Gravity's Physics toggle must remain enabled to simulate elastic material.
 
 The internal deformable solver uses fixed 120 Hz steps and cached checkpoints, using the Gravity/Physics Time up to 3600 seconds. In a Physics group it runs in Physics' live world (see Physics), so a soft body born at runtime joins the running simulation instead of replaying it. Forces, material values and targets are held at their current values throughout replay, as with the rigid simulation. It handles the floor, filled static solids and optional body contacts; no self-collision is applied within one material body. Contacts are sampled, rather than exact analytic curve intersections. A particle inside another body leaves by the side its own body is on (the other's edge nearest its body's centre), so a body pushed deep into another or into a thin wall comes back out the way it went in, and one born inside another (a click on a pile) gets out by its side; only open fibres born crossed (a hatching screen) ignore each other until they separate. Keep input topology stable during a simulation: changing cuts or tessellation rebuilds the material cage and replays that input from rest. Use fewer samples for complex imported paths. Run `node scripts/bench-softbody.mjs` for a CPU-only benchmark of nine crosses, four with the material; the sample scene is `apps/editor/public/demos/softbody-material.json`. Merge on Crosshatch keeps its marks in one elastic structure; off leaves separate fibres. Merely assigning Soft Body does not turn on a simulation or Wire's body diagnostics.
 
 **Performance.** The material plan and its replay checkpoints are cached by the input's content (outlines and material), so sequential playback only advances the few solver steps since the previous frame: per-frame cost stays flat over time. As a reference, 26 soft circles piling up in a Physics group take about 16 ms per frame on average (6 circles: about 3 ms). Seeking to a far, uncached time still simulates up to it. The editor's **Soft Cells** demo is that scene: soft donuts (a pin-hole as the white mark) falling into a pile against hidden floor and wall solids.
+
+### Wind (`wind`)
+
+**Effect → Wind** (menu Motion) is air blowing through the drawing, for the next simulation: a following **Gravity**, **Physics** on an ancestor group (put Wind on a child, or on the group itself before Physics) or a **Rope**. Like Pin it only adds metadata (`shape.wind`, carried with the shape as it is placed); validation warns when it is after the last Gravity/Physics. Several Winds add up.
+
+- `direction` (angle, default `0`: towards the right; y grows downwards, so `90` blows down) and `speed` (px/s, default `300`): the mean air velocity.
+- `gust` (0–1, default `0.4`) and `gustRate` (Hz, default `0.4`): the speed rises and drops over time following smooth noise; it never blows backwards.
+- `turbulence` (0–1, default `0.3`) and `scale` (**Eddy size**, px, default `200`): the speed and direction vary from place to place in eddies that travel with the mean wind (turbulence is relative to the speed: with speed 0 there is no air).
+- `catch` (1/s, default `3`): how fast what it carries takes the air's speed. It is a drag towards the air: bodies tend to the wind's speed instead of accelerating for ever (`v = speed · (1 − e^(−catch·t))` for a free body in steady air).
+- `seed`: the noise of gusts and eddies.
+
+How each simulator feels it: Soft Body particles on an outline or fibre (and Pinned rigid shapes, simulated as particles) catch the air **across** their contour (15% along it), so a flag, a cloth or a cord waves and a pinned fibre streams out downwind; Rope links do the same. Rigid bodies (Physics, Gravity) are dragged by the air at their centre (no torque from eddies). Gusts follow the simulation's own clock (it starts at 0 with the simulation), so frame-by-frame Play and a direct render of the same time agree. Particles keeps its own analytic `wind` drift and `turbulence`.
+
+```json
+{ "id": "breeze", "type": "wind", "params": { "direction": -10, "speed": 500, "gust": 0.6, "gustRate": 0.5, "turbulence": 0.5, "scale": 260, "catch": 4 } }
+```
 
 ### Physics (`physics`)
 
@@ -1183,8 +1270,8 @@ Every **open** path becomes a hanging rope pinned at its first and last point (c
 
 - `time`: seconds; left out, it follows `scene.time`.
 
-The editor's **Wires** demo is a stress test: one Path with 48 slack open contours between two poles, Rope at 120 segments (about 5,800 particles), wind gusts from a `noise(scene.time)` formula and the Pointer bound to `scene.mouse` (Pointer in: Scene, Radius `0.055 * scene.mouse.inside`) so it parts the wires as it moves through them.
-- `gravity`: fraction of the drawing size per s², default `1`. `wind`: sideways sway (same unit, default `0`), phased per rope and `seed`.
+The editor's **Wires** demo is a stress test: one Path with 48 slack open contours between two poles, Rope at 120 segments (about 5,800 particles), a Wind before it (gusts and travelling eddies) and the Pointer bound to `scene.mouse` (Pointer in: Scene, Radius `0.055 * scene.mouse.inside`) so it parts the wires as it moves through them.
+- `gravity`: fraction of the drawing size per s², default `1`. Wind comes from a **Wind** effect before Rope (see Wind), which drags each link towards the air's speed across the rope.
 - `damping` (1/s), `stiffness` (constraint iterations, higher = less stretch; default 14), `segments` (chain links per path, 4–120; default 24). The cost grows with paths × segments × stiffness: 16 segments and stiffness 8 look the same on smooth threads and cost about a third.
 - `pointer` and `radius` (fraction of the size, `0` = off): a round obstacle that pushes the ropes out of its way. `space: "box"` (default) reads `pointer` as fractions of the rope's box; `space: "scene"` reads it in px of the rope's own coordinates, which is what `scene.mouse.posX`/`posY` give: `pointer: [{ "$expr": "scene.mouse.posX", "fallback": 0 }, { "$expr": "scene.mouse.posY", "fallback": 0 }]`, `radius: { "$expr": "scene.mouse.inside * 0.07", "fallback": 0 }`. That replaces the follow + hover pair below, which still works. Bind `pointer` with a `follow` interaction (`stay: true`) and tween `radius` on `hover` so it only exists while the cursor is over the drawing.
 
@@ -1436,7 +1523,7 @@ To loop authored motion, use a composition with `params: { time: { "$expr": "sce
 
 The timeline ruler, key editing range and scrubber retain the configured duration. The playhead stays at the end after that window, while the elapsed counter continues. Pause/resume preserves elapsed time; Go to start resets it. Editing duration in Infinite mode preserves elapsed time and updates the cycle calculation. Turning Infinite off clamps editor time to duration and leaves Loop off. Enabling it stores `loop: false`; imported scenes with both flags set prefer Infinite and receive a validation warning.
 
-For headless use, `sampleScene(scene, 180)` sets elapsed `at: 180`, holds timeline tracks at duration, and allows the engine to resolve expressions at 180 seconds. Exporting SVG animations, PNG sequences or video still renders the finite interval specified by duration; Infinite neither starts an endless export nor captures live input. Reduced-motion playback retains the player's existing non-animating behavior.
+For headless use, `sampleScene(scene, 180)` sets elapsed `at: 180`, holds timeline tracks at duration, and allows the engine to resolve expressions at 180 seconds. Exporting SVG animations or PNG sequences still renders the finite interval specified by duration; Infinite neither starts an endless export nor captures live input. The editor's MP4 export of an Infinite scene asks first how many seconds the video has (a slider up to ten cycles or two minutes, and a field for any length), never less than the duration; a finite scene exports one cycle. The shared-link Play page still exports one duration. Reduced-motion playback retains the player's existing non-animating behavior.
 
 ## A new seed on every load (`seedOnLoad`)
 

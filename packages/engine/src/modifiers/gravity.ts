@@ -1,4 +1,4 @@
-import { bounds, mapPoints, networkLinkShape, transformForce, type Geometry, type Shape, type Vec2 } from '../geometry';
+import { bounds, mapPoints, networkLinkShape, transformForce, transformPins, transformWinds, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { collisionBody, fallWorld, type CollisionBody, type CollisionWorld } from './gravity-collisions';
 import { fallBody, gravityBody, type FallPose } from './gravity-physics';
 import { defineModifier, deg, fromFraction } from '../modifier';
@@ -17,9 +17,10 @@ function inSpace(geo: Geometry, matrix: Mat): Geometry {
   moved.shapes = moved.shapes.map((shape) => {
     const patternTransform = multiply(matrix, shape.patternTransform ?? IDENTITY);
     const style = shape.bodyGroup !== undefined && shape.style['stroke-width'] ? { ...shape.style, 'stroke-width': String(Number(shape.style['stroke-width']) * Math.hypot(matrix[0], matrix[1])) } : shape.style;
-    if (!shape.impulse) return { ...shape, style, patternTransform };
+    const pins = { ...(shape.pins ? { pins: transformPins(shape.pins, matrix) } : {}), ...(shape.wind ? { wind: transformWinds(shape.wind, matrix) } : {}) };
+    if (!shape.impulse) return { ...shape, style, patternTransform, ...pins };
     const [x, y] = shape.impulse.velocity;
-    return { ...shape, style, patternTransform, impulse: { ...shape.impulse,
+    return { ...shape, style, patternTransform, ...pins, impulse: { ...shape.impulse,
       velocity: [matrix[0] * x + matrix[2] * y, matrix[1] * x + matrix[3] * y],
       spin: shape.impulse.spin * (matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0 ? -1 : 1),
     } };
@@ -97,7 +98,8 @@ export const gravity = defineModifier({
       return { ...geo, shapes: geo.shapes.map((shape) => ({ ...shape, force })) };
     }
     const time = Math.min(MAX_TIME, Math.max(0, p.time));
-    if (!time || (!p.gravity && !(p.physics && geo.shapes.some((s) => s.impulse))) || !geo.shapes.length) return geo;
+    const windy = geo.shapes.some((s) => s.wind?.length);
+    if (!time || (!p.gravity && !windy && !(p.physics && geo.shapes.some((s) => s.impulse))) || !geo.shapes.length) return geo;
     const movingShapes = geo.shapes.filter((shape) => !shape.networkLink);
     const pathCount = movingShapes.reduce((count, shape) => count + shape.subpaths.length, 0);
     const overloaded = p.physics && pathCount > GRAVITY_COLLISION_PATH_LIMIT;
@@ -149,7 +151,8 @@ export const gravity = defineModifier({
       bodyPlans.set(geo, parts);
     }
     let coupled: Map<Shape[], FallPose> | null = null;
-    if (p.physics && (collisions || activeSolids.length)) {
+    // Wind needs the stepped world too (the closed-form fall has no air).
+    if (p.physics && (collisions || activeSolids.length || windy)) {
       const solids = activeSolids.flatMap((id) => { const target = ctx.target?.(id); return target ? [target] : []; });
       const key = JSON.stringify(solids.map((g) => g.shapes.map((s) => [s.subpaths, s.style.fill])));
       let cache = collisionWorlds.get(geo);
@@ -163,7 +166,8 @@ export const gravity = defineModifier({
           const partBounds = bounds(part);
           const detail = Math.max(Math.max(partBounds.width, partBounds.height) * 0.006, 0.25);
           const collider = entry.collider === undefined ? (entry.collider = collisionBody(part, body, !!entry.shapes[0]?.impulse?.immovable, detail)) : entry.collider;
-          if (collider) { indices.set(entry.shapes, bodies.length); bodies.push(collider); }
+          const air = entry.shapes.find((shape) => shape.wind?.length)?.wind;
+          if (collider) { indices.set(entry.shapes, bodies.length); bodies.push(air ? { ...collider, wind: air } : collider); }
         }
         for (const solid of solids) {
           const solidBounds = bounds(solid);

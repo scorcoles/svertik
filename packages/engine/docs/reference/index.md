@@ -88,12 +88,15 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
-| [Rope](effects/rope.md) | `rope` | Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity, Wind and Damping, that settles and swings. |
+| [Rope](effects/rope.md) | `rope` | Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. |
 | [Follow Path](effects/followpath.md) | `followpath` | Moves the whole object, without bending it, to a point on another object's path: `position` is the fraction of the way (0 start, 1 end; closed paths loop). |
 | [Look At](effects/lookat.md) | `lookat` | Turns the object so that it faces another one (its center), around `pivot`. |
 | [Explosion](effects/explosion.md) | `explosion` | Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. |
 | [Gravity](effects/gravity.md) | `gravity` | Drops each element onto a virtual floor, rigid by default or elastic when it carries Soft Body material, inheriting velocity and spin from Explosion or Rigid Body. |
 | [Soft Body](effects/softbody.md) | `softbody` | Elastic material for open fibres and closed bodies. |
+| [Cloth](effects/cloth.md) | `cloth` | The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. |
+| [Pin](effects/pin.md) | `pin` | Holds points of the drawing while the next simulation moves the rest: a following Gravity, or the Physics of an enclosing group. |
+| [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. |
 | [Physics](effects/physics.md) | `physics` | A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. |
 | [Rigid Body](effects/rigidbody.md) | `rigidbody` | How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). |
 

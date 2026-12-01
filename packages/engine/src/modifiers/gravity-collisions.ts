@@ -2,7 +2,8 @@
 // Coupled rigid bodies: exterior contours are triangulated, then merged into convex parts.
 import earcut from 'earcut';
 import { regionOf, simplify } from '../clip';
-import { bounds, type Geometry, type Impulse, type Vec2 } from '../geometry';
+import { bounds, type Geometry, type Impulse, type Vec2, type WindSpec } from '../geometry';
+import { airAt, catchOf } from './wind-field';
 import { gravityBody, type Body, type FallPose } from './gravity-physics';
 
 export interface CollisionBody {
@@ -15,6 +16,8 @@ export interface CollisionBody {
   /** Its own forces (a Gravity under Physics): acceleration added to the world's, and its floors. */
   acceleration?: Vec2;
   planes?: Plane[];
+  /** The air it moves through (Wind): it is dragged towards the air's speed at its centre. */
+  wind?: WindSpec[];
 }
 /** A body's state: where its centre is, its angle, and how fast both change. */
 export interface State { x: number; y: number; angle: number; vx: number; vy: number; omega: number }
@@ -222,7 +225,8 @@ export interface Stepper {
   initial(start?: (State | undefined)[]): State[];
   /** Pairs of line bodies born overlapping (hatching strokes): ignored until they separate. `fresh`: only pairs with one of these. */
   pendingOf(states: State[], fresh?: Set<number>): Set<number>;
-  advance(states: State[], pending: Set<number>, dt: number): { states: State[]; pending: Set<number> };
+  /** `t`: the simulation's time at the start of the step (the wind's gusts); 0 if absent. */
+  advance(states: State[], pending: Set<number>, dt: number, t?: number): { states: State[]; pending: Set<number> };
 }
 
 function place(collider: CollisionBody, state: State, index: number): Placed {
@@ -326,7 +330,7 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     return pending;
   };
 
-  const advance = (before: State[], pending: Set<number>, dt: number) => {
+  const advance = (before: State[], pending: Set<number>, dt: number, t = 0) => {
     const index = staticIndex(before);
     const stillPending = new Set<number>();
     const attractors = bodies.flatMap((collider, i) => {
@@ -336,6 +340,11 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
       return [{ index: i, strength: Math.max(0, impulse.attractionStrength ?? 1), absorption: Math.max(0, Math.min(1, impulse.attractionAbsorption ?? 0.5)), range: Math.max(0, impulse.attractionRange ?? 0) * attractionSize, polygons: placed.polygons(), hull: placed.hull }];
     });
     const bodyAccelerations = before.map((_, i): [number, number] => [accelerationOf[i]![0], accelerationOf[i]![1]]);
+    bodies.forEach((collider, i) => {
+      if (!collider.wind?.length || collider.fixed || !before[i]) return;
+      const s = before[i]!, air = airAt(collider.wind, s.x, s.y, t, [0, 0]), k = catchOf(collider.wind);
+      bodyAccelerations[i]![0] += (air[0] - s.vx) * k; bodyAccelerations[i]![1] += (air[1] - s.vy) * k;
+    });
     for (const source of attractors) {
       const sourceBody = bodies[source.index]!;
       for (let i = 0; i < before.length; i++) {
@@ -552,12 +561,12 @@ function simulateWorld(world: CollisionWorld, settings: StepSettings, time: numb
   let step = at * INTERVAL, { states, pending } = replay.checkpoints[at]!;
   if (replay.latest.step <= whole && replay.latest.step > step) ({ step, states, pending } = replay.latest);
   for (; step < whole; step++) {
-    ({ states, pending } = replay.stepper.advance(states, pending, 1 / HZ));
+    ({ states, pending } = replay.stepper.advance(states, pending, 1 / HZ, step / HZ));
     if ((step + 1) % INTERVAL === 0 && (step + 1) / INTERVAL === replay.checkpoints.length) replay.checkpoints.push({ states, pending });
   }
   replay.latest = { step: whole, states, pending };
   const fraction = time - whole / HZ;
-  if (fraction > 1e-12) states = replay.stepper.advance(states, pending, fraction).states;
+  if (fraction > 1e-12) states = replay.stepper.advance(states, pending, fraction, whole / HZ).states;
   return states;
 }
 

@@ -19,6 +19,7 @@
   import Timeline from './Timeline.svelte';
   import TimeControls from './TimeControls.svelte';
   import UnsavedDialog from './UnsavedDialog.svelte';
+  import VideoLengthDialog from './VideoLengthDialog.svelte';
   import MissingSvgsDialog from './MissingSvgsDialog.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import ExportReport from './ExportReport.svelte';
@@ -445,9 +446,20 @@
     }
   }
   let videoExport = $state<{ progress: number; controller: AbortController } | null>(null);
+  // An Infinite scene asks how long the video is first (at least its duration).
+  let videoLength = $state<{ min: number; fps: number; resolve: (seconds: number | null) => void } | null>(null);
   async function exportMP4() {
-    if (!editor.scene || videoExport) return;
+    if (!editor.scene || videoExport || videoLength) return;
     const scene = snapshot();
+    let duration: number | undefined;
+    if (scene.animation?.infinite) {
+      const asked = await new Promise<number | null>((resolve) => {
+        videoLength = { min: sceneDuration(scene), fps: scene.animation?.fps ?? 30, resolve };
+      });
+      videoLength = null;
+      if (asked === null) return;
+      duration = asked;
+    }
     const name = editor.name;
     // Under the scene's background (which the frames draw): opaque white, as video has no alpha.
     const background = DEFAULT_CANVAS;
@@ -456,7 +468,7 @@
     try {
       const { downloadMP4 } = await import('./video');
       await downloadMP4(createEngine(builtins), scene, {
-        background, name, signal: controller.signal,
+        background, name, signal: controller.signal, ...(duration !== undefined ? { duration } : {}),
         onProgress: progress => { if (videoExport) videoExport.progress = progress; },
       });
       recordActivity('Exported MP4');
@@ -939,6 +951,7 @@
   {#if touring && editor.scene}<Tour onclose={() => (touring = false)} />{/if}
   {#if editor.showShortcuts}<ShortcutsDialog onclose={() => (editor.showShortcuts = false)} />{/if}
   {#if editor.missingSvgs.length && !missingDismissed && !pending}<MissingSvgsDialog files={editor.missingSvgs} onfiles={(files) => void attachSvgs(files)} onclose={() => (missingDismissed = true)} />{/if}
+  {#if videoLength}<VideoLengthDialog min={videoLength.min} fps={videoLength.fps} onexport={(seconds) => videoLength?.resolve(seconds)} oncancel={() => videoLength?.resolve(null)} />{/if}
   {#if pending}<UnsavedDialog name={editor.name} onsave={() => resolvePending(true)} ondiscard={() => resolvePending(false)} oncancel={() => (pending = null)} />{/if}
   {#if videoExport}
     <div class="video-export">

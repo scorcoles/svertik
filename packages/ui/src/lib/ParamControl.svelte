@@ -106,7 +106,7 @@
 {#if spec.type === 'nodes'}
   <NodeTargets value={value as string[]} {nodes} {label} onselect={onselectnode} onadd={(id) => onchange([...new Set([...(value as string[]), id])])} onremove={(id) => onchange((value as string[]).filter((node) => node !== id))} />
 {:else}
-<ParamRow {label} for={id} tall={spec.type === 'text' || spec.type === 'palette' || pivotSelector} keyState={expression ? undefined : keyState} onkey={expression || spec.animatable === false ? undefined : onkey} scrub={spec.type === 'number' && !expression ? { value: shown as number, step: spec.step ?? 0.01, min: spec.min, max: spec.max, onchange: emit } : spec.type === 'angle' ? { value: value as number, step: 1, onchange: (v) => onchange(v) } : spec.type === 'seed' && !expression ? { value: value as number, step: 1, min: 0, onchange: (v) => onchange(v) } : undefined}>
+<ParamRow {label} for={id} tall={spec.type === 'text' || spec.type === 'palette' || spec.type === 'points' || pivotSelector} keyState={expression ? undefined : keyState} onkey={expression || spec.animatable === false ? undefined : onkey} scrub={spec.type === 'number' && !expression ? { value: shown as number, step: spec.step ?? 0.01, min: spec.min, max: spec.max, onchange: emit } : spec.type === 'angle' ? { value: value as number, step: 1, onchange: (v) => onchange(v) } : spec.type === 'seed' && !expression ? { value: value as number, step: 1, min: 0, onchange: (v) => onchange(v) } : undefined}>
   {#if spec.type === 'number' || spec.type === 'seed'}
     {#if expression}
       <div class="expression-control" style={`--sv-field-width: ${numericFieldWidth}`}>
@@ -168,6 +168,18 @@
     <Segmented value={value as string} {label} options={spec.options.map((o) => ({ value: o, label: o, icon: icons[o] }))} {onchange} />
   {:else if spec.type === 'enum'}
     <Select value={value as string} options={spec.options} {label} {onchange} />
+  {:else if spec.type === 'points'}
+    {@const points = Array.isArray(value) ? value as [number, number][] : spec.default}
+    <!-- A list of places: each one its own row (and its own handle on the canvas); a new one goes in the middle. -->
+    <div class="palette-editor">
+      {#each points as point, i (i)}
+        <div class="palette-entry">
+          <PointField value={point} label={t('Point {number}', { number: i + 1 })} step={spec.step ?? 0.01} onchange={(v) => onchange(points.map((q, j) => j === i ? v : q))} />
+          <IconButton icon="close" label={t('Remove point {number}', { number: i + 1 })} onclick={() => onchange(points.filter((_, j) => j !== i))} />
+        </div>
+      {/each}
+      <IconButton icon="plus" label={t('Add point')} onclick={() => onchange([...points, spec.unit === 'fraction' ? [0.5, 0.5] : [0, 0]])} />
+    </div>
   {:else if spec.type === 'palette'}
     {@const colors = Array.isArray(value) ? value as string[] : spec.default}
     <div class="palette-editor">

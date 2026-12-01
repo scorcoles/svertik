@@ -53,6 +53,8 @@ export type ParamSpec =
     })
   | (ParamBase & { type: 'angle'; default: number })
   | (ParamBase & { type: 'point'; default: [number, number]; unit?: 'fraction' | 'px'; step?: number; min?: number })
+  /** A list of places (fractions of the box by default), each with its own handle; added and removed in the inspector. */
+  | (ParamBase & { type: 'points'; default: [number, number][]; unit?: 'fraction' | 'px'; step?: number })
   | (ParamBase & { type: 'seed'; default: number })
   | (ParamBase & { type: 'boolean'; default: boolean })
   | (ParamBase & { type: 'color'; default: string; solid?: boolean })
@@ -309,6 +311,7 @@ export function randomizeParams(schema: ParamSchema, current: Record<string, unk
       case 'boolean':
       case 'color':
       case 'palette':
+      case 'points':
       case 'node':
       case 'nodes':
       case 'text':
@@ -343,7 +346,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Movement, simulation and following other objects.
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect',
-  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', rope: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion',
+  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', cloth: 'Motion', pin: 'Motion', wind: 'Motion', rope: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion',
 };
 const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator: 'Repeat', effector: 'Effect', style: 'Style', filter: 'Filters' };
 

@@ -3,6 +3,12 @@ import { sampleScene, type Engine, type SceneV1 } from '@svertik/engine/player';
 import { sceneDuration } from '@svertik/engine/scene';
 import { t } from '@svertik/ui/i18n';
 
+/** How long the video of a scene is: one cycle, or for an Infinite scene the length asked, never less. */
+export function videoDuration(scene: SceneV1, asked?: number): number {
+  const cycle = sceneDuration(scene);
+  return scene.animation?.infinite && asked !== undefined && Number.isFinite(asked) ? Math.max(cycle, asked) : cycle;
+}
+
 interface VideoOptions {
   background: string;
   name: string;
@@ -13,12 +19,20 @@ interface VideoOptions {
   };
   signal?: AbortSignal;
   onProgress?: (progress: number) => void;
+  /**
+   * Seconds of video for an Infinite scene (its clock runs on past the timeline): never less than the
+   * scene's duration. Ignored for a finite scene, which exports one cycle.
+   */
+  duration?: number;
 }
 
-/** Render a single timeline cycle, independently of autoplay, loop and live interactions. */
+/**
+ * Render a single timeline cycle (an Infinite scene: `duration` seconds, at least one cycle), independently of
+ * autoplay, loop and live interactions.
+ */
 export async function downloadMP4(engine: Engine, original: SceneV1, options: VideoOptions): Promise<void> {
   const scene = structuredClone(original);
-  const duration = sceneDuration(scene);
+  const duration = videoDuration(scene, options.duration);
   const fps = scene.animation?.fps ?? 30;
   if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(fps) || fps <= 0) {
     throw new Error(t('The scene needs a positive duration and frame rate.'));

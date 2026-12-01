@@ -18,6 +18,7 @@ function typeOf(spec: ParamSpec): string {
     case 'number': return spec.percentOf ? 'Num | `${number}%`' : 'Num';
     case 'angle': case 'seed': return 'Num';
     case 'point': return '[Num, Num]';
+    case 'points': return '[number, number][]';
     case 'boolean': return 'boolean';
     case 'enum': return spec.options.map((o) => JSON.stringify(o)).join(' | ');
     case 'color': return 'string';

@@ -12,7 +12,6 @@ export const softbody = defineModifier({
     volume: { type: 'number', default: 0.9, min: 0, max: 1, step: 0.01, label: 'Keep area', ramp: false },
     damping: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Damping', ramp: false },
     recovery: { type: 'number', default: 10, min: 0, max: 100, step: 1, label: 'Recovery', ramp: false },
-    pins: { type: 'enum', default: 'free', options: ['free', 'start', 'ends'] as const, label: 'Pin fibers', animatable: false },
     segments: { type: 'number', default: 24, min: 4, max: 64, step: 1, label: 'Resolution', animatable: false, ramp: false },
   },
   apply(geo, p) {

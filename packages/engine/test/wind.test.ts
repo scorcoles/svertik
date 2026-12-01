@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { bounds, builtins, createEngine, sampleScene, validateScene, type SceneV1 } from '../src';
+import { airAt } from '../src/modifiers/wind-field';
+
+const line = '<svg viewBox="-80 -80 160 160"><path d="M-80 0H80" fill="none" stroke="#111111" stroke-width="2"/></svg>';
+const square = '<svg viewBox="-40 -40 80 80"><rect x="-40" y="-40" width="80" height="80" fill="#09fdd1"/></svg>';
+const steady = { speed: 300, gust: 0, turbulence: 0, catch: 3 };
+
+describe('Wind', () => {
+  it('only adds metadata: the air as a velocity', () => {
+    const engine = createEngine(builtins);
+    const original = engine.evaluateStack({ source: square, stack: [] });
+    const blown = engine.evaluateStack({ source: square, stack: [{ id: 'w', type: 'wind', params: { direction: 90, speed: 200 } }] });
+    expect(blown.shapes[0]!.subpaths).toEqual(original.shapes[0]!.subpaths);
+    const [vx, vy] = blown.shapes[0]!.wind![0]!.velocity;
+    expect(vx).toBeCloseTo(0, 6);
+    expect(vy).toBeCloseTo(200, 6);
+  });
+
+  it('gusts change the speed over time, never backwards; eddies bend it from place to place', () => {
+    const spec = { velocity: [100, 0] as [number, number], gust: 1, gustRate: 1, turbulence: 0, scale: 100, catch: 3, seed: 3 };
+    const speeds = Array.from({ length: 40 }, (_, i) => airAt([spec], 0, 0, i * 0.25, [0, 0])[0]);
+    expect(Math.min(...speeds)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...speeds) - Math.min(...speeds)).toBeGreaterThan(50);
+    const eddies = { ...spec, gust: 0, turbulence: 1 };
+    const ys = Array.from({ length: 20 }, (_, i) => airAt([eddies], i * 37, i * 53, 0, [0, 0])[1]);
+    expect(Math.max(...ys.map(Math.abs))).toBeGreaterThan(5);
+    // Deterministic.
+    expect(airAt([eddies], 12, 34, 1.5, [0, 0])).toEqual(airAt([eddies], 12, 34, 1.5, [0, 0]));
+  });
+
+  it('carries a rigid body under Gravity towards the air speed', () => {
+    const geo = createEngine(builtins).evaluateStack({ source: square, stack: [
+      { id: 'w', type: 'wind', params: steady },
+      { id: 'g', type: 'gravity', params: { time: 1, gravity: 0, floor: [0.5, 50] } },
+    ] });
+    // v = 300 (1 − e^(−3t)): about 205 px in a second.
+    expect(bounds(geo).x + 40).toBeGreaterThan(180);
+    expect(bounds(geo).x + 40).toBeLessThan(230);
+  });
+
+  it('blows a fibre pinned at one end out to the side', () => {
+    const run = (speed: number) => createEngine(builtins).evaluateStack({ source: line, stack: [
+      { id: 's', type: 'softbody', params: { stiffness: 0.9, bending: 0.05 } },
+      { id: 'p', type: 'pin', params: { points: [], ends: 'start' } },
+      ...(speed ? [{ id: 'w', type: 'wind', params: { ...steady, speed, direction: 0 } }] : []),
+      { id: 'g', type: 'gravity', params: { time: 2, gravity: 1, floor: [0.5, 20] } },
+    ] }).shapes[0]!.subpaths[0]!.segs.at(-1)!.p;
+    const calm = run(0), blown = run(800);
+    expect(calm[1]).toBeGreaterThan(100);
+    // It streams out with the wind instead of hanging straight down.
+    expect(blown[0]).toBeGreaterThan(calm[0] + 60);
+    expect(blown[1]).toBeLessThan(calm[1] - 30);
+  });
+
+  it('blows the bodies of a Physics group when it is on the group, before Physics', () => {
+    const scene: SceneV1 = { version: 1, objects: [{ kind: 'group', id: 'world', name: 'World', stack: [
+      { id: 'w', type: 'wind', params: steady },
+      { id: 'physics', type: 'physics', params: { time: 1 } },
+    ], children: [{ kind: 'object', id: 'box', name: 'Box', source: square, stack: [] }] }] };
+    expect(validateScene(scene).warnings).toEqual([]);
+    const box = bounds(createEngine(builtins).evaluateDocument(scene).geometry);
+    expect(box.x + 40).toBeGreaterThan(180);
+  });
+
+  it('keeps gusts on the clock of a live Physics world', () => {
+    const scene: SceneV1 = { version: 1, animation: { duration: 2, tracks: [] }, objects: [{ kind: 'group', id: 'world', name: 'World', stack: [
+      { id: 'w', type: 'wind', params: { speed: 300, gust: 1, gustRate: 2, turbulence: 0, catch: 3 } },
+      { id: 'physics', type: 'physics', params: { time: { $expr: 'scene.time', fallback: 0 } } },
+    ], children: [{ kind: 'object', id: 'box', name: 'Box', source: square, stack: [] }] }] };
+    const stepwise = createEngine(builtins), once = createEngine(builtins);
+    let x = 0;
+    for (let f = 0; f <= 30; f++) x = bounds(stepwise.evaluateDocument({ ...sampleScene(scene, f / 30), at: f / 30 }).geometry).x;
+    // Frame by frame and straight to 1 s give the same world.
+    expect(x).toBeCloseTo(bounds(once.evaluateDocument({ ...sampleScene(scene, 1), at: 1 }).geometry).x, 3);
+  });
+
+  it('blows a Rope sideways', () => {
+    const sp = createEngine(builtins).evaluateStack({ source: line, stack: [
+      { id: 'w', type: 'wind', params: { ...steady, direction: 0, speed: 600 } },
+      { id: 'r', type: 'rope', params: { time: 3 } },
+    ] }).shapes[0]!.subpaths[0]!;
+    // Calm, it hangs symmetric (its middle at x = 0); the wind pushes the middle downwind.
+    expect(sp.segs[Math.floor(sp.segs.length / 2)]!.p[0]).toBeGreaterThan(5);
+  });
+
+  it('warns when it is after the last simulation', () => {
+    const scene: SceneV1 = { version: 1, objects: [{ kind: 'object', id: 'o', name: 'O', source: square, stack: [{ id: 'g', type: 'gravity', params: {} }, { id: 'w', type: 'wind', params: {} }] }] };
+    expect(validateScene(scene).warnings.some((w) => w.includes('Wind is after'))).toBe(true);
+  });
+});

@@ -159,6 +159,25 @@ const builders: Record<string, (p: Params, b: Bounds) => Gizmo> = {
       ],
     };
   },
+  pin(p, b) {
+    // Each Point: the circle whose particles it holds, with a handle to move it; the first one also changes
+    // the Radius (shared). Dashed under full Strength.
+    const points = Array.isArray(p.points) ? (p.points as Vec2[]) : [[0.5, 0] as Vec2];
+    const R = Number(p.radius ?? 0.05) * sizeOf(b), dashed = Number(p.strength ?? 1) < 1;
+    const w = b.width || 1, h = b.height || 1;
+    const move = (i: number): Drag => (p0, from, to) => {
+      const list = (Array.isArray(p0.points) ? p0.points : points) as Vec2[];
+      return { points: list.map((q, j) => j === i ? [round(q[0] + (to[0] - from[0]) / w), round(q[1] + (to[1] - from[1]) / h)] : q) };
+    };
+    return {
+      lines: points.map((q) => ({ pts: ellipse(at(b, q), R, R), closed: true, dashed })),
+      handles: [
+        ...points.map((q, i) => ({ at: at(b, q), label: `Point ${i + 1}`, drag: move(i) })),
+        ...(points.length ? [radiusHandle(b, at(b, points[0]), R)] : []),
+      ],
+    };
+  },
+
   spherize(p, b) {
     const c = at(b, p.center);
     const R = Number(p.radius) * sizeOf(b);

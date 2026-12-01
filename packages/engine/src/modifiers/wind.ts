@@ -1,0 +1,34 @@
+import type { WindSpec } from '../geometry';
+import { defineModifier, deg } from '../modifier';
+
+/**
+ * Wind: air blowing through the drawing, for the next simulation (a following Gravity, a Physics group, a
+ * Rope). Direction and Speed (px/s) are its mean velocity; Gusts and Gust rate make it rise and drop over
+ * time; Turbulence and Eddy size make it vary from place to place, in eddies that travel with it. Catch is
+ * how fast what it carries takes the air's speed. Fibres and outlines catch it across their surface, so a
+ * cloth or a flag waves. It only adds metadata: without a simulation after it, nothing moves.
+ */
+export const wind = defineModifier({
+  type: 'wind',
+  label: 'Wind',
+  kind: 'deformer',
+  params: {
+    direction: { type: 'angle', default: 0, label: 'Direction' },
+    speed: { type: 'number', default: 300, min: 0, max: 3000, step: 1, unit: 'px/s', label: 'Speed', sliderCurve: 'quadratic' },
+    gust: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Gusts', ramp: false },
+    gustRate: { type: 'number', default: 0.4, min: 0, max: 5, step: 0.05, unit: 'Hz', label: 'Gust rate', ramp: false },
+    turbulence: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Turbulence', ramp: false },
+    scale: { type: 'number', default: 200, min: 1, max: 4000, step: 1, unit: 'px', label: 'Eddy size', sliderCurve: 'quadratic', ramp: false },
+    catch: { type: 'number', default: 3, min: 0, max: 30, step: 0.1, unit: '1/s', label: 'Catch', ramp: false },
+    seed: { type: 'seed', default: 1, label: 'Seed' },
+  },
+  apply(geo, p) {
+    if (!geo.shapes.length || !(p.speed > 0) || !(p.catch > 0)) return geo;
+    const a = deg(p.direction);
+    const spec: WindSpec = {
+      velocity: [Math.cos(a) * p.speed, Math.sin(a) * p.speed], gust: Math.max(0, Math.min(1, p.gust)), gustRate: Math.max(0, p.gustRate),
+      turbulence: Math.max(0, Math.min(1, p.turbulence)), scale: Math.max(1, p.scale), catch: Math.max(0, p.catch), seed: p.seed,
+    };
+    return { ...geo, shapes: geo.shapes.map((shape) => ({ ...shape, wind: [...(shape.wind ?? []), spec] })) };
+  },
+});

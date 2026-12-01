@@ -3,9 +3,10 @@ import { bounds, builtins, createEngine, validateScene, type SceneV1 } from '../
 
 const line = '<svg viewBox="-80 -80 160 160"><path d="M-80 0H80" fill="none" stroke="#111111" stroke-width="2"/></svg>';
 const square = '<svg viewBox="-40 -40 80 80"><rect x="-40" y="-40" width="80" height="80" fill="#09fdd1"/></svg>';
-const materialKeys = new Set(['mode', 'stiffness', 'bending', 'volume', 'damping', 'pins', 'segments']);
-const run = (source: string, params: Record<string, unknown>) => createEngine(builtins).evaluateStack({ source, stack: [
+const materialKeys = new Set(['mode', 'stiffness', 'bending', 'volume', 'damping', 'segments']);
+const run = (source: string, params: Record<string, unknown>, pins: Record<string, unknown>[] = []) => createEngine(builtins).evaluateStack({ source, stack: [
   { id: 's', type: 'softbody', params: Object.fromEntries(Object.entries(params).filter(([k]) => materialKeys.has(k))) },
+  ...pins.map((params, i) => ({ id: `pin-${i}`, type: 'pin', params })),
   { id: 'g', type: 'gravity', params: Object.fromEntries(Object.entries(params).filter(([k]) => !materialKeys.has(k))) },
 ] });
 
@@ -44,7 +45,7 @@ describe('Soft Body', () => {
   });
 
   it('bends a fibre between fixed ends and preserves its paint', () => {
-    const geo = run(line, { time: 1, pins: 'ends', stiffness: 0.8, bending: 0.05, gravity: 1, floor: [0.5, 10] });
+    const geo = run(line, { time: 1, stiffness: 0.8, bending: 0.05, gravity: 1, floor: [0.5, 10] }, [{ points: [], ends: 'both' }]);
     const path = geo.shapes[0]!.subpaths[0]!;
     expect(path.start).toEqual([-80, 0]);
     expect(path.segs.at(-1)!.p).toEqual([80, 0]);

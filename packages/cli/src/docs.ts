@@ -32,6 +32,7 @@ function range(s: ParamSpec): string {
   if (s.type === 'number') return [s.min !== undefined ? `min ${s.min}` : '', s.max !== undefined ? `max ${s.max}` : '', s.step !== undefined ? `step ${s.step}` : ''].filter(Boolean).join(', ');
   if (s.type === 'node') return 'id of another node';
   if (s.type === 'nodes') return 'array of node ids';
+  if (s.type === 'points') return s.unit === 'fraction' ? 'array of [x, y], fractions of the box (0–1)' : 'array of [x, y], px';
   if (s.type === 'point') return s.unit === 'fraction' ? '[x, y], fractions of the box (0–1)' : '[x, y], px';
   if (s.type === 'angle') return 'degrees';
   if (s.type === 'seed') return 'integer';

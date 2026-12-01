@@ -140,6 +140,15 @@ function withoutOffCanvasOpacity(svg: string): string {
   const vb = /viewBox="([^"]+)"/.exec(svg)?.[1]?.split(/[\s,]+/).map(Number);
   if (!vb || vb.length !== 4 || vb.some((n) => !Number.isFinite(n))) return svg;
   const [x0, y0, w, h] = vb as [number, number, number, number];
+  // The same with a filter whose whole region is off the canvas (cloth fallen far below the page): its group
+  // is invisible in the PNG, so the filter goes (resvg would abort on it).
+  const offRegions = new Set<string>();
+  for (const m of svg.matchAll(/<filter\b[^>]*\bid="([^"]+)"[^>]*>/g)) {
+    const attr = (name: string) => Number(new RegExp(`\\b${name}="([^"]+)"`).exec(m[0])?.[1]);
+    const [fx, fy, fw, fh] = ['x', 'y', 'width', 'height'].map(attr) as [number, number, number, number];
+    if (/userSpaceOnUse/.test(m[0]) && [fx, fy, fw, fh].every(Number.isFinite) && (fx + fw < x0 || fx > x0 + w || fy + fh < y0 || fy > y0 + h)) offRegions.add(m[1]!);
+  }
+  if (offRegions.size) svg = svg.replace(/\sfilter="url\(#([^)]+)\)"/g, (all, id: string) => offRegions.has(id) ? '' : all);
   return svg.replace(/<path\b[^>]*\bopacity="[^"]*"[^>]*\/>/g, (tag) => {
     const d = / d="([^"]*)"/.exec(tag)?.[1];
     if (!d || /\btransform=/.test(tag)) return tag;

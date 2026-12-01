@@ -717,8 +717,6 @@ export interface RopeParams {
   time?: Num;
   /** Gravity. Default 1. 0 to 10. In fractions of the size. */
   gravity?: Num;
-  /** Wind. Default 0. 0 to 5. */
-  wind?: Num;
   /** Damping. Default 0.8. 0 to 20. */
   damping?: Num;
   /** Stiffness. Default 14. 1 to 60. */
@@ -733,11 +731,9 @@ export interface RopeParams {
   radius?: Num;
   /** Settle (s). Default 0. 0 to 10. In s. */
   settle?: Num;
-  /** Seed. Default 1. */
-  seed?: Num;
 }
 
-/** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity, Wind and Damping, that settles and swings. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack, as it keeps its state between frames. Closed paths are left alone. */
+/** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
 export function rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): Effect<RopeParams>;
 export function rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): Effect<RopeParams>;
 export function rope(...args: unknown[]): Effect<RopeParams> { return effect<RopeParams>("rope", ...(args as [])); }
@@ -2062,16 +2058,82 @@ export interface SoftBodyParams {
   damping?: Num;
   /** Recovery. Default 10. 0 to 100. */
   recovery?: Num;
-  /** Pin fibers. Default "free". */
-  pins?: "free" | "start" | "ends";
   /** Resolution. Default 24. 4 to 64. */
   segments?: Num;
 }
 
-/** Soft Body. Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; fibres may be free or pinned. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only. */
+/** Soft Body. Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; Pin holds points of it. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only. */
 export function softBody(params?: SoftBodyParams, ...rest: EffectRest<SoftBodyParams>): Effect<SoftBodyParams>;
 export function softBody(name: string, params?: SoftBodyParams, ...rest: EffectRest<SoftBodyParams>): Effect<SoftBodyParams>;
 export function softBody(...args: unknown[]): Effect<SoftBodyParams> { return effect<SoftBodyParams>("softbody", ...(args as [])); }
+
+export interface ClothParams {
+  /** Resolution. Default 16. 4 to 48. */
+  cells?: Num;
+  /** Stiffness. Default 0.9. 0 to 1. */
+  stiffness?: Num;
+  /** Bending. Default 0.02. 0 to 1. */
+  bending?: Num;
+  /** Damping. Default 0.02. 0 to 1. */
+  damping?: Num;
+  /** Depth. Default 0.4. 0 to 1. */
+  depth?: Num;
+  /** Shade. Default 0. 0 to 1. */
+  shade?: Num;
+  /** Weight. Default 0.25. 0.05 to 1. */
+  weight?: Num;
+}
+
+/** Cloth. The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. A mesh of about Resolution cells along its longer side fills each sheet; it resists stretching (Stiffness) and bending (Bending) and folds in depth, towards and away from the viewer, so it hangs, sways and flaps instead of keeping its shape like Soft Body. Everything drawn on it (fills, strokes, text, several shapes) is carried by the mesh. The shapes it receives that touch each other are one sheet (put it on a group of stripes for a striped flag); Clone copies apart are separate sheets. Depth makes the folds that come towards the viewer grow a little (perspective). Shade (off by default) darkens the folds that turn away from a light at the top left and lightens those that face it, in translucent black and white over the sheet. Pin holds it (its Points and Regions catch the mesh, inside too); Wind blows it across its surface and, with Turbulence, in depth, which is what makes a flag flap. Drag & throw grabs it and Click push pushes it. It collides with floors and the other bodies of its world, which collide with it too (in the plane; it doesn't collide with itself), and drapes over Solids as volumes (a circle is a sphere): it rides up their front and slides off under its own weight; Weight is how heavy it is against them: light cloth gives way to what hits it. Changes no geometry by itself. On a shape with Soft Body too, Cloth wins. */
+export function cloth(params?: ClothParams, ...rest: EffectRest<ClothParams>): Effect<ClothParams>;
+export function cloth(name: string, params?: ClothParams, ...rest: EffectRest<ClothParams>): Effect<ClothParams>;
+export function cloth(...args: unknown[]): Effect<ClothParams> { return effect<ClothParams>("cloth", ...(args as [])); }
+
+export interface PinParams {
+  /** Points. Default [[0.5,0]]. In fractions of the size. */
+  points?: [number, number][];
+  /** Radius. Default 0.05. 0 to 1. In fractions of the size. */
+  radius?: Num;
+  /** Regions. Default []. */
+  regions?: Ref[];
+  /** Path ends. Default "none". */
+  ends?: "none" | "start" | "end" | "both";
+  /** Anchor. Default "scene". */
+  anchor?: "scene" | "object";
+  /** To. Default "". Only when anchor is object. */
+  to?: Ref;
+  /** Strength. Default 1. 0 to 1. */
+  strength?: Num;
+}
+
+/** Pin. Holds points of the drawing while the next simulation moves the rest: a following Gravity, or the Physics of an enclosing group. One Pin can hold several at once, all added up: those within Radius of each of its Points (each Point at least the nearest one; add and remove them in the inspector, move them on the canvas), those inside the closed contours of its Regions (other objects, hidden or not; the material only has particles on the outline, so a Region must cover part of it), and the Start, End or both Path ends of open paths. The points are chosen when the element starts: a Region that moves later doesn't change them. Anchor: Scene keeps them where they were when the simulation started, even if the object is animated; Object makes them follow another object (To), which can be animated: they move as far as it moves (not its rotation). Strength 1 holds them still; less, they hang from their anchor on a spring that softens towards 0. For other points with another strength or anchor, add another Pin; a point held by more than one takes the strongest. A shape without Soft Body is held as a rigid body (one point is a hinge, two fix it). Changes no geometry by itself. Object anchors need Physics: a standalone Gravity holds them like Scene. */
+export function pin(params?: PinParams, ...rest: EffectRest<PinParams>): Effect<PinParams>;
+export function pin(name: string, params?: PinParams, ...rest: EffectRest<PinParams>): Effect<PinParams>;
+export function pin(...args: unknown[]): Effect<PinParams> { return effect<PinParams>("pin", ...(args as [])); }
+
+export interface WindParams {
+  /** Direction. Default 0. */
+  direction?: Num;
+  /** Speed. Default 300. 0 to 3000. In px/s. */
+  speed?: Num;
+  /** Gusts. Default 0.4. 0 to 1. */
+  gust?: Num;
+  /** Gust rate. Default 0.4. 0 to 5. In Hz. */
+  gustRate?: Num;
+  /** Turbulence. Default 0.3. 0 to 1. */
+  turbulence?: Num;
+  /** Eddy size. Default 200. 1 to 4000. In px. */
+  scale?: Num;
+  /** Catch. Default 3. 0 to 30. In 1/s. */
+  catch?: Num;
+  /** Seed. Default 1. */
+  seed?: Num;
+}
+
+/** Wind. Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports. */
+export function wind(params?: WindParams, ...rest: EffectRest<WindParams>): Effect<WindParams>;
+export function wind(name: string, params?: WindParams, ...rest: EffectRest<WindParams>): Effect<WindParams>;
+export function wind(...args: unknown[]): Effect<WindParams> { return effect<WindParams>("wind", ...(args as [])); }
 
 export interface PhysicsParams {
   /** Time (s). Default 0. 0 to 3600. */
@@ -2546,7 +2608,7 @@ declare module './core' {
     /** Compress. Crowds the drawing towards a center line along one axis (Strength > 0) or spreads it away from it (Strength < 0); both ends of the box stay put and the order of points is kept. The center goes from Start at one edge (top for axis x, left for axis y) to End at the other (fractions across the axis). With Rigid Pieces first, evenly spaced marks keep their shape and pile into a solid bar at the center, so a Clone grid gets a dense band that can sweep diagonally row by row. */
     compress(params?: CompressParams, ...rest: EffectRest<CompressParams>): this;
     compress(name: string, params?: CompressParams, ...rest: EffectRest<CompressParams>): this;
-    /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity, Wind and Damping, that settles and swings. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack, as it keeps its state between frames. Closed paths are left alone. */
+    /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
     rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     /** Shear. Slants the drawing: X shifts with the height and Y with the width, around the center. */
@@ -2726,9 +2788,18 @@ declare module './core' {
     /** Gravity (effector: nested effects go after the parameters). Drops each element onto a virtual floor, rigid by default or elastic when it carries Soft Body material, inheriting velocity and spin from Explosion or Rigid Body. Enable Collisions for piece-to-piece contacts; select Solids to collide with other objects as fixed obstacles. If the input exceeds 512 paths, Gravity combines it into one simplified body and disables body and Solid collisions, reporting a diagnostic so playback stays responsive. Friction and Bounce apply to all contacts. Only the exterior of each shape collides (letter counters and holes are solid), while gaps between disconnected filled shapes stay open. For hollow obstacles that contain bodies, use Physics. Targets use their current-frame geometry throughout the replay, not their past movement. Floor rotation is measured from the scene horizon, independently of the object or parent rotation. Crosshatch lines collide with Solids and the Floor consistently: Merge on keeps one body across colours; off, each stroke is independent. Initially crossed line pairs start colliding only after separating, so playback does not eject the screen at startup. Other ordinary open paths retain floor-only dynamics. Cached deterministic simulation, up to 3600 seconds. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on. */
     gravity(params?: GravityParams, ...rest: EffectRest<GravityParams>): this;
     gravity(name: string, params?: GravityParams, ...rest: EffectRest<GravityParams>): this;
-    /** Soft Body. Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; fibres may be free or pinned. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only. */
+    /** Soft Body. Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; Pin holds points of it. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only. */
     softBody(params?: SoftBodyParams, ...rest: EffectRest<SoftBodyParams>): this;
     softBody(name: string, params?: SoftBodyParams, ...rest: EffectRest<SoftBodyParams>): this;
+    /** Cloth. The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. A mesh of about Resolution cells along its longer side fills each sheet; it resists stretching (Stiffness) and bending (Bending) and folds in depth, towards and away from the viewer, so it hangs, sways and flaps instead of keeping its shape like Soft Body. Everything drawn on it (fills, strokes, text, several shapes) is carried by the mesh. The shapes it receives that touch each other are one sheet (put it on a group of stripes for a striped flag); Clone copies apart are separate sheets. Depth makes the folds that come towards the viewer grow a little (perspective). Shade (off by default) darkens the folds that turn away from a light at the top left and lightens those that face it, in translucent black and white over the sheet. Pin holds it (its Points and Regions catch the mesh, inside too); Wind blows it across its surface and, with Turbulence, in depth, which is what makes a flag flap. Drag & throw grabs it and Click push pushes it. It collides with floors and the other bodies of its world, which collide with it too (in the plane; it doesn't collide with itself), and drapes over Solids as volumes (a circle is a sphere): it rides up their front and slides off under its own weight; Weight is how heavy it is against them: light cloth gives way to what hits it. Changes no geometry by itself. On a shape with Soft Body too, Cloth wins. */
+    cloth(params?: ClothParams, ...rest: EffectRest<ClothParams>): this;
+    cloth(name: string, params?: ClothParams, ...rest: EffectRest<ClothParams>): this;
+    /** Pin. Holds points of the drawing while the next simulation moves the rest: a following Gravity, or the Physics of an enclosing group. One Pin can hold several at once, all added up: those within Radius of each of its Points (each Point at least the nearest one; add and remove them in the inspector, move them on the canvas), those inside the closed contours of its Regions (other objects, hidden or not; the material only has particles on the outline, so a Region must cover part of it), and the Start, End or both Path ends of open paths. The points are chosen when the element starts: a Region that moves later doesn't change them. Anchor: Scene keeps them where they were when the simulation started, even if the object is animated; Object makes them follow another object (To), which can be animated: they move as far as it moves (not its rotation). Strength 1 holds them still; less, they hang from their anchor on a spring that softens towards 0. For other points with another strength or anchor, add another Pin; a point held by more than one takes the strongest. A shape without Soft Body is held as a rigid body (one point is a hinge, two fix it). Changes no geometry by itself. Object anchors need Physics: a standalone Gravity holds them like Scene. */
+    pin(params?: PinParams, ...rest: EffectRest<PinParams>): this;
+    pin(name: string, params?: PinParams, ...rest: EffectRest<PinParams>): this;
+    /** Wind. Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports. */
+    wind(params?: WindParams, ...rest: EffectRest<WindParams>): this;
+    wind(name: string, params?: WindParams, ...rest: EffectRest<WindParams>): this;
     /** Physics (effector: nested effects go after the parameters). A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. */
     physics(params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
     physics(name: string, params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
@@ -2864,6 +2935,9 @@ export const EFFECT_METHODS = {
   explosion: "explosion",
   gravity: "gravity",
   softBody: "softbody",
+  cloth: "cloth",
+  pin: "pin",
+  wind: "wind",
   physics: "physics",
   rigidBody: "rigidbody",
   rigidPieces: "rigidpieces",

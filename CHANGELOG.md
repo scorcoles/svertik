@@ -2,6 +2,25 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.34
+
+### Added
+
+- Cloth (Motion): the drawing becomes a sheet of cloth for the next Gravity or Physics. A 2.5D mesh (Resolution cells along its longer side, each node with a depth) that resists stretching (Stiffness) and bending (Bending) and folds towards and away from the viewer, so it hangs, sways and flaps. Everything drawn on it is carried by the mesh; touching shapes are one sheet (a group of stripes makes a striped flag). Depth adds perspective to the folds; optional Shade darkens and lightens them. It collides with floors, Walls and the other bodies of its world, drapes over Solids as volumes (a circle is a sphere), and Weight sets how heavy it is against them. Drag & throw and Click push work on it.
+- Pin (Motion): holds points of the drawing while the simulation moves the rest. Several Points (added, removed and moved on the canvas), Regions (closed contours of other objects) and Path ends, all at once. Anchor Scene keeps them where they started; Object makes them follow another, animated object. Strength below 1 hangs them on a spring. Works on Soft Body, Cloth and rigid bodies (one point is a hinge, two fix it).
+- Wind (Motion): a shared air field for Gravity, Physics and Rope: Direction and Speed, Gusts (Gust rate), Turbulence in travelling eddies of Eddy size, and Catch (how fast things take the air's speed). Fibres, outlines, ropes and cloth catch it across their surface; rigid bodies are dragged at their centre. Several Winds add up; deterministic by Seed.
+- New parameter type `points` (a list of `[x, y]`), edited in the inspector and on the canvas.
+- MP4 export of an Infinite scene asks first how long the video is (slider and seconds, never less than the duration), so a simulation can run on past the timeline.
+
+### Changed
+
+- Rope no longer has its own `wind` and `seed`: put a Wind before it. The Wires demo does.
+- Soft Body no longer has `pins` (Pin fibers): use a Pin with Path ends.
+
+### Fixed
+
+- PNG renders no longer abort on a filter whose whole region lies off the canvas (cloth fallen far below the page).
+
 ## 0.0.33
 
 ### Added

@@ -67,4 +67,10 @@ describe('svertikJS scripts', () => {
     expect(scene.animation?.tracks[0]).toMatchObject({ node: 's', param: 'rotation' });
     expect(renderSVG(scene, 0.5)).toContain('fill="#101010"');
   });
+
+  it('renders a PNG when a filtered group lies wholly off the canvas (cloth fallen below the page)', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs><filter id="f" filterUnits="userSpaceOnUse" x="-40" y="5000" width="80" height="80"><feGaussianBlur stdDeviation="4"/></filter></defs>'
+      + '<g filter="url(#f)"><path d="M-30 5010L30 5010L30 5070Z" fill="#ffffff" opacity="0.5"/></g><path d="M-10 -10L10 -10L10 10Z" fill="#ff0000"/></svg>';
+    expect(renderPNG(svg, 1).length).toBeGreaterThan(0);
+  });
 });

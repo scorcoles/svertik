@@ -160,7 +160,7 @@ export function describeParam(spec: ParamSpec): string {
 }
 
 /** Can it be typed on the line? Colors, points and object references are set in the inspector. */
-export const typable = (spec: ParamSpec) => !['color', 'point', 'node', 'nodes'].includes(spec.type);
+export const typable = (spec: ParamSpec) => !['color', 'point', 'points', 'node', 'nodes'].includes(spec.type);
 
 export function value(name: string, spec: ParamSpec, raw: string): { ok: true; value: unknown } | { ok: false; error: string } {
   const text = unquote(raw);

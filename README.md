@@ -1,6 +1,6 @@
 # svertik
 
-**Alpha 0.0.33 — Non-destructive SVG design and motion.** Non-destructive SVG editor: an SVG (or a primitive, or text) and a stack of effects recalculated live by a JS engine. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
+**Alpha 0.0.34 — Non-destructive SVG design and motion.** Non-destructive SVG editor: an SVG (or a primitive, or text) and a stack of effects recalculated live by a JS engine. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
 
 An experiment by [VERTIK](https://www.vertik.net).  
 **For AI Agents & Headless Engine Use:** [AGENTS.md](AGENTS.md) · [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md) · [Scene Recipes](docs/SCENE_RECIPES.md).
@@ -12,7 +12,7 @@ An experiment by [VERTIK](https://www.vertik.net).
   - **Repeat:** Clone, Mirror, Fractal, Particles.
   - **Draw** (new marks and lines from the drawing): Halftone, Wave Lines, Vector Grain, Crosshatch, Dithering, Contour, Pixelate, Flow Field, Network, Weave, String Art, Spirograph, Connect, Trace.
   - **Effect** (per element): Step, Each (formulas per element, and per-copy shape values), Stagger, Range, Field, Oscillate, Wiggle, Pulse, Shake, Rigid Pieces.
-  - **Motion:** Gravity, Physics, Rigid Body, Soft Body, Rope, Explosion, Follow Path, Look At.
+  - **Motion:** Gravity, Physics, Rigid Body, Soft Body, Cloth, Pin, Wind, Rope, Explosion, Follow Path, Look At.
   - **Style:** Color, Tint, Paint, Gradient, Image Fill, Feather, Mask, Opacity.
   - **Glitch:** Slices, Blocks, Scanlines, Streaks, RGB Split.
   - **Filters:** Shadow, Blur, Glow, Grain, Displace, Bevel, Thicken, Tone.
