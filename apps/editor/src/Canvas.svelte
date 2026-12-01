@@ -105,9 +105,17 @@
       const t0 = performance.now();
       const doc = engine.evaluateDocument(scene);
       evaluatedDocument = doc;
-      const heavyGravity = doc.diagnostics?.find((diagnostic) => diagnostic.code === 'gravity-collision-path-limit');
-      const diagnosticKey = heavyGravity ? `${heavyGravity.effectId ?? ''}:${heavyGravity.message}` : '';
-      if (diagnosticKey && diagnosticKey !== lastSceneDiagnostic) editor.notice = heavyGravity!.message;
+      // The limits effects hit, on their own rows (it stays while it lasts; the notice says it once).
+      const warnings: Record<string, string> = {};
+      for (const diagnostic of doc.diagnostics ?? []) {
+        if (diagnostic.code === 'gravity-collision-path-limit' && diagnostic.effectId) warnings[diagnostic.effectId] = t('{count} paths (over 512): each body is its box, and body and Solid collisions are off. Turn Simplify heavy input off to keep them (slower), or use fewer paths.', { count: diagnostic.count ?? 0 });
+      }
+      const diagnosticKey = JSON.stringify(warnings);
+      if (diagnosticKey !== lastSceneDiagnostic) {
+        const first = Object.values(warnings)[0];
+        if (first) editor.notice = first;
+        editor.effectWarnings = warnings;
+      }
       lastSceneDiagnostic = diagnosticKey;
       docViewBox = doc.geometry.viewBox;
       editor.contentBox = bounds(doc.geometry);
@@ -1403,7 +1411,9 @@
     // Inside Step each copy uses its own centre; the actuator is drawn over the whole object
     // and changes the values just the same (the first copy's; the others multiply them).
     if (!m || !info || cornerTypes.has(m.type)) return null;
-    return gizmoFor(m.type, liveParams(m), refBox(info), info.matrix);
+    const doc = editor.scene?.document;
+    const frame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : undefined;
+    return gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
   });
   /** The actuator in the corner box (Rotate 3D), in its own pixels. */
   const cornerGizmo = $derived.by(() => {

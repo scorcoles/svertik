@@ -28,6 +28,8 @@ interface Placed { index: number; state: State; polygons: () => Polygon[]; hull:
 interface Contact { a: Placed; b?: Placed; nx: number; ny: number; x: number; y: number; depth: number; normal: number; tangent: number; target: number }
 const HZ = 120;
 const INTERVAL = 30;
+/** Share of a contact's overlap corrected per step. */
+const CORRECTION = 0.2;
 const cross = (a: Vec2, b: Vec2, c: Vec2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const area = (ids: number[], points: Vec2[]) => Math.abs(ids.reduce((sum, id, i) => {
   const a = points[id]!, b = points[ids[(i + 1) % ids.length]!]!;
@@ -392,7 +394,9 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
       if (!total) return;
       const absorption = Math.max(absorptionOf(a.index), b ? absorptionOf(b.index) : 0);
       const restitution = bounce * (1 - Math.max(0, Math.min(1, absorption)));
-      const correction = Math.max(0, depth - slop) * 0.8 / total;
+      // A fifth of the overlap per step (120 Hz): enough to separate bodies within a few frames, gentle enough that
+      // a tall pile doesn't boil (at 0.8 every correction pushed the neighbours into new overlaps).
+      const correction = Math.max(0, depth - slop) * CORRECTION / total;
       // A pinned body can't be shifted: it turns about its pin, so that the contact moves out by as much.
       const push = (body: Placed, amount: number) => {
         const pin = pins[body.index];

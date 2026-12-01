@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The «svertik» menu: new, open, save, share, the demos, the view options and the language. Exporting lives only in the Export button.
+  // The «svertik» menu: new, open, save, export, share, the demos, the view options and the language. The only place to export from.
   import { DropdownMenu } from 'bits-ui';
   import DemoItems from './DemoItems.svelte';
   import ViewItems from './ViewItems.svelte';
+  import ExportItems from './ExportItems.svelte';
   import { Icon, t, type IconName } from '@svertik/ui';
   import { chooseLocale, locale, LOCALES } from './i18n';
   import { ago, type Recent } from './recents';
@@ -21,8 +22,14 @@
     ondemo: (which: DemoName) => void;
     /** Opens a recent scene (after asking about unsaved changes). */
     onrecent: (recent: Recent) => void;
+    onexportsvg: () => void;
+    onexportpng: () => void;
+    onexportmp4: () => void;
+    onexportanimsvg: () => void;
+    onexportlottie: () => void;
+    oncopyjson: () => void;
   }
-  let { editor, onnew, onopen, onsave, onsaveas, onshare, ontour, ondemo, onrecent }: Props = $props();
+  let { editor, onnew, onopen, onsave, onsaveas, onshare, ontour, ondemo, onrecent, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, oncopyjson }: Props = $props();
   // The recent scenes, read when the menu opens (other tabs may have written since); not the one open here.
   let recents = $state<Recent[]>([]);
   async function refresh(open: boolean) {
@@ -44,12 +51,13 @@
       editor.notice = t('Could not copy to the clipboard.');
     }
   }
-  type Item = { label: string; icon: IconName; key?: string; run: () => void; needs?: boolean } | 'sep';
+  type Item = { label: string; icon: IconName; key?: string; run: () => void; needs?: boolean } | 'sep' | 'export';
   const items: Item[] = $derived([
     { label: t('New scene'), icon: 'plus', run: onnew, needs: true },
     { label: t('Open project or import SVG…'), icon: 'import', key: '⌘O', run: onopen },
     { label: t('Save project'), icon: 'save', key: '⌘S', run: onsave, needs: true },
     ...(onsaveas ? [{ label: t('Save as…'), icon: 'save' as const, key: '⇧⌘S', run: onsaveas, needs: true }] : []),
+    'export',
     { label: t('Share link'), icon: 'share', run: onshare, needs: true },
     { label: t('Copy for AI agent'), icon: 'copy', run: copyForAgent, needs: true },
     'sep',
@@ -67,6 +75,18 @@
       {#each items as it, i (i)}
         {#if it === 'sep'}
           <DropdownMenu.Separator class="sv-menu-sep" />
+        {:else if it === 'export'}
+          <!-- Export, right after saving: every format, and the JSON. -->
+          <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger class="sv-menu-item sv-export-trigger" disabled={!editor.scene}>
+              <Icon name="export" />
+              <span class="label">{t('Export')}</span>
+              <span class="key" aria-hidden="true">▸</span>
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.SubContent class="sv-menu sv-export-menu" side="right" align="start" sideOffset={4} collisionPadding={8}>
+              <ExportItems {editor} {onexportsvg} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {oncopyjson} />
+            </DropdownMenu.SubContent>
+          </DropdownMenu.Sub>
         {:else}
           <DropdownMenu.Item class="sv-menu-item" disabled={it.needs && !editor.scene} onSelect={it.run}>
             <Icon name={it.icon} />

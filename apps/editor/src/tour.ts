@@ -56,14 +56,9 @@ export const TOUR: TourStep[] = [
     body: t('Full screen and interactive: the mouse, clicks and physics come alive here.'),
   },
   {
-    target: '.sv-export-trigger',
-    title: t('Export and share'),
-    body: t('SVG, PNG, MP4, animated SVG or Lottie. Share link gives a short link that opens the scene.'),
-  },
-  {
     target: '.sv-app-trigger',
     title: t('The svertik menu'),
-    body: t('New, open, save, the demos, keyboard shortcuts, and this tour whenever you want it again.'),
+    body: t('New, open, save, export (SVG, PNG, MP4, animated SVG, Lottie), share links, the demos, keyboard shortcuts, and this tour whenever you want it again.'),
   },
 ];
 

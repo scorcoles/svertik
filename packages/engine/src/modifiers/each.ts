@@ -5,7 +5,7 @@ import { rng } from '../random';
 
 /**
  * Each: applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with
- * formulas that read the element: `element.index`, `count`, `row`, `column`, `u`, `v`, `distance` and `random`.
+ * formulas that read the element: `element.index`, `count`, `row`, `column`, `u`, `v`, `distance`, `random` and `span`.
  * Like Step, but the per-element value comes from a formula instead of the element's order. A Shape inside it
  * rebuilds each copy of a shape object with other values for its own parameters (Inner, Outer…).
  */
@@ -36,6 +36,7 @@ export const each = defineModifier({
     const far = centres.reduce((m, c) => Math.max(m, Math.hypot(c[0] - mx, c[1] - my)), 0);
     const rowOf = (shapes: Shape[]) => shapes.find((s) => s.gridRow !== undefined)?.gridRow;
     const columnOf = (shapes: Shape[]) => shapes.find((s) => s.gridColumn !== undefined)?.gridColumn;
+    const spanOf = (shapes: Shape[]) => shapes.find((s) => s.gridSpan !== undefined)?.gridSpan ?? 1;
     const rows = parts.reduce((n, x) => Math.max(n, (rowOf(x.shapes) ?? -1) + 1), 0);
     const cols = parts.reduce((n, x) => Math.max(n, (columnOf(x.shapes) ?? -1) + 1), 0);
 
@@ -55,6 +56,7 @@ export const each = defineModifier({
         v: grid ? (rows > 1 ? row! / (rows - 1) : 0.5) : along,
         distance: far > 0 ? Math.hypot(cx - mx, cy - my) / far : 0,
         random: rng(p.seed * 7919 + index + 1)(),
+        span: spanOf(shapes),
       };
       let part: Geometry = { viewBox: geo.viewBox, shapes };
       const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [] };

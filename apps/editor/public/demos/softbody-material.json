@@ -80,7 +80,8 @@
             "solids": [],
             "physics": true,
             "friction": 0.7,
-            "bounce": 0.37
+            "bounce": 0.37,
+            "floorAt": "object"
           }
         }
       ]

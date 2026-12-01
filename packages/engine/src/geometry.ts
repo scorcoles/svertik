@@ -162,6 +162,8 @@ export interface Shape {
   /** Original zero-based cell of a Clone grid (a packed tile uses its top-left cell). */
   gridRow?: number;
   gridColumn?: number;
+  /** Grid cells a packed tile covers along each side (2 for a 2×2 copy); absent = 1. */
+  gridSpan?: number;
   /** Mirror branch path, used to keep generated filters' raster regions local. */
   filterRegion?: string;
   /** Runtime input emission, shared by copies from one Mouse event. */
@@ -235,7 +237,7 @@ export interface Gradient {
 export interface Geometry {
   shapes: Shape[];
   /** Runtime diagnostics from effects, collected by the document evaluator for editor feedback. */
-  diagnostics?: { code: string; effectId?: string; message: string }[];
+  diagnostics?: { code: string; effectId?: string; message: string; count?: number }[];
   /** viewBox of the source SVG: [x, y, width, height]. */
   viewBox: [number, number, number, number];
   /** SVG filters (shadow, blur…) of the objects that have them, by id. See `Shape.wrap`. */

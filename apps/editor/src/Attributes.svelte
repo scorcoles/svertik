@@ -169,6 +169,7 @@
       {#snippet children(tab)}
         {#if tab === 'Params'}
           <div class="params">
+            {#if editor.effectWarnings[m.id]}<p class="warning-note" role="status">{editor.effectWarnings[m.id]}</p>{/if}
             {#if editor.showPresets}<PresetStrip {editor} />{/if}
             {#if m.type === 'shapevalues'}
               {@const owner = editor.activeNode}
@@ -256,4 +257,6 @@
   .actions { display: flex; gap: var(--sv-space-8); padding: 0 var(--sv-space-8) var(--sv-space-12) 100px; }
   .boolean-path-actions { margin-top: var(--sv-space-12); }
   .empty { margin: 0; padding: var(--sv-space-12); color: var(--sv-text-muted); font-size: var(--sv-font-size-11); line-height: 1.5; }
+  /* A limit the effect hit (the same text as the mark on its row). */
+  .warning-note { margin: var(--sv-space-8); padding: var(--sv-space-6) var(--sv-space-8); background: color-mix(in srgb, var(--sv-signal-warning) 12%, transparent); color: var(--sv-text-primary); font-size: var(--sv-font-size-11); line-height: 1.4; }
 </style>

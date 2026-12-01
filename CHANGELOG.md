@@ -2,6 +2,32 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.37
+
+### Added
+
+- Each: `element.span`, the grid cells a Clone copy covers along each side (2 for a copy packed 2×2, 1 otherwise), so a formula can treat big copies apart, e.g. keep a gap the same width in big and small ones.
+- Gravity: Floor, on the document's bottom edge by default (inside a composition, its own document's); Floor Object is the old Floor position, in fractions of the object's box. The canvas guide sits there too; dragging it switches to Object.
+- Gravity: Simplify heavy input (on by default). Off, Gravity keeps full detail and collisions over 512 paths, however slow it gets.
+- Effects that hit a limit show it on their row in the stack (an amber "!" with the reason) and at the top of their inspector, for as long as it lasts: Gravity over 512 paths.
+- Physics: Rest after (seconds, off by default). Once nothing has pushed the world for that long (a click, a drag, a sweep or a new body wakes it), it is held as it is: a pile that never quite stops shaking comes to rest and costs nothing per frame. Over its last second the whole world slows down to that stop (no freeze mid-motion). The same after a seek.
+- Stack: below the last row of a list, moving the pointer left takes a dragged effect out level by level: out of its container, then out of the last object of a group, to the end of the group's stack.
+
+### Changed
+
+- Export moved into the svertik menu (Export ▸, right after saving: SVG, PNG, MP4, animated SVG, Lottie and Copy JSON, with the hidden-layers note); the top bar has room for the effect menus. Play keeps only its icon when the bar runs out of room, instead of dropping to a second row.
+- Calmer piles in Physics and Gravity's collisions: each step corrects a fifth of a contact's overlap instead of four fifths, so a tall stack no longer boils (in a pile of 84 halves the typical piece moved 2.8 px per frame at rest; now 0.5).
+- Gravity on a group drops every object in it as its own body (and every Clone copy, as in Physics): copies of two Clones no longer pair up, and objects without a Clone no longer fall together. Over 512 paths each body is simplified to its box, instead of everything becoming one block. Demos keep the old floor (Floor Object).
+- Dragging effects in the stack: the drop line is drawn at the level the effect will have, starting with a small ring; the dragged row dims; an effect that can't take children only splits in a top and a bottom half (no red outline in the middle); under an open container the line means first inside it, where it is drawn; a drop that changes nothing draws no line.
+- A composition whose scene is Infinite no longer stops at its duration with Playback Hold: it has no last frame, so its clock keeps running (Loop and Ping-pong still wrap). A composition made from an Infinite scene is Infinite too.
+- Release composition keeps everything as it is when the composition's clock is the scene's (Time = scene.time, nothing remapped, and it never wraps or stops before the scene does): its formulas, tracks and scene variables move out unchanged. Only a remapped clock is still baked into keys, and the notice says when formulas became keys.
+- The composition's buttons sit in the field column, one line each; Follow scene time is greyed out while it already follows it.
+
+### Fixed
+
+- Release composition failed (the composition's scene couldn't be copied) and did nothing.
+- Creating a composition gives its scene a copy of the scene variables (`custom`): formulas inside that read `scene.custom.*` used to fall back to their fallbacks (a procedural scene went still).
+
 ## 0.0.36
 
 ### Added

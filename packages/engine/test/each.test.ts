@@ -37,6 +37,17 @@ describe('Each', () => {
     expect(r.map((c) => c.x)).toEqual(plain.map((c) => c.x));
   });
 
+  it('element.span is 2 for a packed 2×2 copy and 1 for the rest', () => {
+    const packed = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 4, rows: 4, packLarge: '2x2', largeRatio: 0.5, gridSeed: 2, gap: 0 } };
+    /** The outer width of every copy, rounded. */
+    const widths = (children: unknown[]) => [...createEngine(builtins).toSVG(grid(children, [packed, { id: 'e', type: 'each', params: {}, children }])).matchAll(/ d="([^"]+)"/g)]
+      .map((m) => { const xs = (m[1]!.split('M')[1]!.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).filter((_, i) => i % 2 === 0); return Math.round(Math.max(...xs) - Math.min(...xs)); });
+    const plain = widths([]);
+    expect(new Set(plain)).toEqual(new Set([40, 80]));
+    // Shrunk by its span, a big copy comes out the size of a small one.
+    expect(new Set(widths([{ id: 't', type: 'transform', params: { scale: { $expr: '1 / element.span', fallback: 1 } } }]))).toEqual(new Set([40]));
+  });
+
   it('gives row, column, u, v, index and count per element', () => {
     const r = copies(grid([shape({ innerRadius: { $expr: '2 + element.column * 3 + element.row * 4 + element.u + element.v * 2 + element.index * 0 + element.count * 0', fallback: 0 } })]));
     expect(r[5]!.hole).toBe(14);

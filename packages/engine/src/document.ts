@@ -57,7 +57,7 @@ export interface NodeInfo {
 
 export interface DocumentResult {
   geometry: Geometry;
-  diagnostics?: { code: string; effectId?: string; message: string }[];
+  diagnostics?: { code: string; effectId?: string; message: string; count?: number }[];
   /** The result of a node (with its effects), in the document; without its opacity or blend. */
   geometryOf(id: string): Geometry | null;
   /** What a node's stack produced, in the node's own coordinates (before its placement). */
@@ -266,6 +266,9 @@ export function createDocumentEvaluator(
     const seen = new Set<string>();
     const byId = new Map<string, SceneNode>();
     const ancestorLinear = new Map<string, Mat>();
+    // The composition each node is drawn in (its nearest composition group), for what measures its document.
+    const compositionOf = new Map<string, SceneNode>();
+    const parentOf = new Map<string, SceneNode>();
     // Auto-orient (a position track's `orient`): extra rotation along the path, at this time.
     const orients = orientAngles(scene);
     const placed = (n: SceneNode) => {
@@ -275,6 +278,9 @@ export function createDocumentEvaluator(
     for (const { node, parent } of walkNodes(scene.objects)) {
       byId.set(node.id, node);
       ancestorLinear.set(node.id, parent ? multiply(ancestorLinear.get(parent.id) ?? IDENTITY, linearOf(placed(parent))) : IDENTITY);
+      const composition = parent && (parent.kind === 'group' && parent.composition ? parent : compositionOf.get(parent.id));
+      if (composition) compositionOf.set(node.id, composition);
+      if (parent) parentOf.set(node.id, parent);
     }
     const broken = brokenInstances(byId);
     // For trails: the scene without the time (animated values at their value at 0), as the cache key.
@@ -500,6 +506,21 @@ export function createDocumentEvaluator(
           // (the previous pass knows it for nested groups; at the top level `world` is already all of it).
           const toStack = doc && scene.physicsBounds || scene.sweeps?.length ? invert(known.get(node.id)?.world ?? world) : null;
           if (doc && scene.physicsBounds) gravitySpace.edges = toStack!;
+          // Its document: the scene's, or inside a composition that composition's, whose coordinates are the
+          // composition group's own. A composition group's stack is in them; a direct child's `world` (its place
+          // in its parent) leads into them; deeper down, the previous pass knows the way (none before it: no floor).
+          const composition = compositionOf.get(node.id);
+          const ownDoc = node.kind === 'group' && node.composition ? node.composition.scene.document : composition?.kind === 'group' ? composition.composition?.scene.document : undefined;
+          if (ownDoc && (node.kind === 'group' && node.composition || composition)) {
+            const outer = composition ? known.get(composition.id)?.world : undefined;
+            const toDoc = node.kind === 'group' && node.composition ? IDENTITY
+              : parentOf.get(node.id) === composition ? invert(world)
+              : outer && known.get(node.id) ? multiply(invert(known.get(node.id)!.world), outer) : null;
+            if (toDoc) {
+              gravitySpace.documentFrame = { x: (ownDoc.x ?? 0) - ownDoc.width / 2, y: (ownDoc.y ?? 0) - ownDoc.height / 2, width: ownDoc.width, height: ownDoc.height };
+              gravitySpace.document = toDoc;
+            }
+          } else if (doc && !composition) gravitySpace.document = toStack ?? invert(known.get(node.id)?.world ?? world);
           // The pointer's path (Hover push), in this stack's coordinates.
           if (scene.sweeps?.length) gravitySpace.sweeps = scene.sweeps.map((s) => ({ at: s.at, point: apply(toStack!, [s.x, s.y]) as [number, number] }));
           // Physics too: it turns a click's direction (in the document) into its own axes.
@@ -561,7 +582,7 @@ export function createDocumentEvaluator(
           const m = placementMatrix(originPivot ? { ...p, pivot: originPivot } : p, ref, [0, 0], origin);
           const world = multiply(parentMatrix, m);
           inScene(world);
-          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
+          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
           // Each › Shape: the shape rebuilt with other values for its own parameters (one per element).
           const rebuild = node.kind === 'shape' && !childShapes.length
             ? (over: Record<string, number>) => (Object.keys(over).length ? buildShape(node.shape, { ...node.params, ...over }, { document: scene.document }) : null)
@@ -630,7 +651,7 @@ export function createDocumentEvaluator(
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.
-          const gkey = JSON.stringify([resolution, stack]) + '|' + hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background], s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
+          const gkey = JSON.stringify([resolution, stack]) + '|' + hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background], s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
           const hit = groupCache.get(node.id);
           if (hit && hit.key === gkey) {
             result = hit.result;

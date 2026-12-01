@@ -135,40 +135,103 @@
     queueMicrotask(() => rows?.querySelector('[data-insert]')?.scrollIntoView({ block: 'nearest' }));
   });
 
-  // Dragging: before or after a row, or inside (the middle third of a Step or a group).
-  type Where = 'before' | 'after' | 'inside';
+  // Dragging: before or after a row, inside (the middle half of a row that takes children: at the end), or first
+  // (the lower part of an open container with children: the line sits under the row, where the effect will go).
+  type Where = 'before' | 'after' | 'inside' | 'first';
   let drag = $state<{ id: string; kind: 'node' | 'modifier' } | null>(null);
-  let drop = $state<{ id: string; where: Where } | null>(null);
+  /** `out`: an "after" that lands further out than the row (moved left at the bottom of a last row): after a
+   * container (`after`), or at the end of an object's stack (`end`); `depth` is the level its line is drawn at. */
+  type Out = { kind: 'after'; id: string } | { kind: 'end'; node: string };
+  let drop = $state<{ id: string; where: Where; out?: Out; depth?: number } | null>(null);
   let invalidDrop = $state<string | null>(null);
 
-  const zone = (e: DragEvent): Where => {
+  /** Where in the row the pointer is: a row that can't take the dragged one inside only has a top and a bottom half. */
+  const zone = (e: DragEvent, nestable = true): Where => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const y = (e.clientY - r.top) / r.height;
+    if (!nestable) return y < 0.5 ? 'before' : 'after';
     return y > 0.25 && y < 0.75 ? 'inside' : y < 0.5 ? 'before' : 'after';
   };
+  const refuse = (e: DragEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    drop = null;
+    invalidDrop = id;
+  };
 
-  function overModifier(e: DragEvent, m: ModifierInstance) {
-    if (!drag || drag.kind !== 'modifier' || drag.id === m.id || !editor.scene) return;
+  function overModifier(e: DragEvent, m: ModifierInstance, depth: number) {
+    if (!drag || drag.kind !== 'modifier' || !editor.scene) return;
+    // Over itself: nowhere to go (and no mark left over from the row before).
+    if (drag.id === m.id) { e.preventDefault(); e.stopPropagation(); drop = null; invalidDrop = null; return; }
     // Effects move to any stack, also another object's; with ⇧, they are copied.
     const from = locateModifier(editor.scene, drag.id);
     const to = locateModifier(editor.scene, m.id);
     if (!from || !to) return;
+    const nestable = canNest(m.type, from.inst.type);
     // Selector → time-signal nesting is the useful drop action across the whole row;
     // reserving a tiny central strip made the valid destination hard to discover.
-    const where = selectors.has(m.type) && signalEffectors.has(from.inst.type) ? 'inside' : zone(e);
-    if (where === 'inside' && !canNest(m.type, from.inst.type)) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
-      drop = null;
-      invalidDrop = m.id;
-      return;
-    }
+    let where: Where = nestable && selectors.has(m.type) && signalEffectors.has(from.inst.type) ? 'inside' : zone(e, nestable);
+    // Under an open container with children, "after" would land past its whole block, far from the line:
+    // there it means first inside, right where the line is drawn.
+    if (where === 'after' && nestable && (m.children?.length ?? 0) > 0 && !editor.isCollapsed(m.id)) where = 'first';
+    // Beside a row inside a container that doesn't take it (an effector inside an effector…): refused.
+    if ((where === 'before' || where === 'after') && to.parent && !canNest(to.parent.type, from.inst.type)) return refuse(e, m.id);
     e.preventDefault();
     e.stopPropagation();
     if (e.dataTransfer) e.dataTransfer.dropEffect = e.shiftKey ? 'copy' : 'move';
     invalidDrop = null;
-    drop = { id: m.id, where };
+    // A move that leaves it where it is (right before or after itself) draws no line.
+    const same = !e.shiftKey && (where === 'before' || where === 'after') && from.parent?.id === to.parent?.id && from.owner.id === to.owner.id
+      && [from.index, from.index + 1].includes(to.index + (where === 'after' ? 1 : 0));
+    if (where === 'after') {
+      const out = outdent(e, to, depth);
+      if (out) {
+        const outTo = out.out.kind === 'after' ? locateModifier(editor.scene, out.out.id) : null;
+        if (out.out.kind === 'after' && outTo?.parent && !canNest(outTo.parent.type, from.inst.type)) return refuse(e, m.id);
+        drop = { id: m.id, where, ...out };
+        return;
+      }
+    }
+    drop = same ? null : { id: m.id, where };
+  }
+
+  /**
+   * Below the last row of a list, the pointer's x picks how far out it goes (like any outliner): each level to the
+   * left takes it out of a container (after it), then out of an object that is the last in its group (to the
+   * end of the group's stack, after the group's own effects). Over the row's own text it stays where it is.
+   */
+  function outdent(e: DragEvent, at: NonNullable<ReturnType<typeof locateModifier>>, depth: number): { out: Out; depth: number } | null {
+    if (!editor.scene) return null;
+    const levels: { out: Out; depth: number }[] = [];
+    let here = at, d = depth;
+    // Out of containers, while it is the last thing in each.
+    while (here.parent && here.index === here.list.length - 1) {
+      const parent = locateModifier(editor.scene, here.parent.id);
+      if (!parent) break;
+      d -= 1;
+      levels.push({ out: { kind: 'after', id: parent.inst.id }, depth: d });
+      here = parent;
+    }
+    // Out of objects: only from the very last row of the object (its stack's last effect, no children below).
+    let owner = at.owner;
+    if (!here.parent && here.index === here.list.length - 1 && !(owner.children?.length && !editor.isCollapsed(owner.id))) {
+      let ownerAt = locateNode(editor.scene.objects, owner.id);
+      d -= 1;
+      while (ownerAt?.parent && ownerAt.index === ownerAt.list.length - 1 && !(ownerAt.parent.kind === 'group' && ownerAt.parent.composition) && !editor.isLocked(ownerAt.parent.id)) {
+        // The parent's effects sit at the level of its children.
+        levels.push({ out: { kind: 'end', node: ownerAt.parent.id }, depth: d });
+        owner = ownerAt.parent;
+        ownerAt = locateNode(editor.scene.objects, owner.id);
+        d -= 1;
+      }
+    }
+    if (!levels.length) return null;
+    const x = e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left;
+    const indent = (level: number) => 4 + level * 12;
+    // Right of the row's own indent: it stays. Each 12 px further left: one level out.
+    if (x >= indent(depth)) return null;
+    return levels.find((level) => x >= indent(level.depth)) ?? levels.at(-1)!;
   }
 
   function overNode(e: DragEvent, n: SceneNode) {
@@ -203,10 +266,20 @@
   function dropHere(e?: DragEvent) {
     if (!editor.scene || !drag || !drop) return;
     const copy = !!e?.shiftKey;
-    if (drag.kind === 'modifier') {
+    if (drag.kind === 'modifier' && drop.out) {
+      const out = drop.out;
+      if (out.kind === 'end') {
+        const node = locateNode(editor.scene.objects, out.node)?.node;
+        if (node) editor.moveTo(drag.id, null, node.stack.length, node.id, copy);
+      } else {
+        const container = locateModifier(editor.scene, out.id);
+        if (container) editor.moveTo(drag.id, container.parent?.id ?? null, container.index + 1, container.owner.id, copy);
+      }
+    } else if (drag.kind === 'modifier') {
       const target = locateModifier(editor.scene, drop.id);
       if (target) {
         if (drop.where === 'inside') editor.moveTo(drag.id, target.inst.id, target.inst.children?.length ?? 0, target.owner.id, copy);
+        else if (drop.where === 'first') editor.moveTo(drag.id, target.inst.id, 0, target.owner.id, copy);
         else editor.moveTo(drag.id, target.parent?.id ?? null, target.index + (drop.where === 'after' ? 1 : 0), target.owner.id, copy);
       } else {
         // On an object: at the end of its stack.
@@ -237,10 +310,13 @@
     {@const open = !editor.isCollapsed(m.id)}
     <div
       class="drag"
+      style:--depth={depth}
+      data-dragging={drag?.id === m.id ? true : undefined}
+      style:--drop-depth={drop?.id === m.id ? drop.depth : undefined}
       data-drop={drop?.id === m.id ? drop.where : undefined}
       data-drop-invalid={invalidDrop === m.id ? true : undefined}
       data-insert={insert?.id === m.id ? insert.where : undefined}
-      ondragover={(e) => overModifier(e, m)}
+      ondragover={(e) => overModifier(e, m, depth)}
       ondrop={(e) => { e.stopPropagation(); dropHere(e); }}
       ondragend={end}
       role="none"
@@ -259,6 +335,7 @@
         ontoggle={(v) => editor.setEnabled(m.id, v)}
         onremove={() => editor.remove(m.id)}
         onrename={(name) => editor.renameModifier(m.id, name)}
+        warning={editor.effectWarnings[m.id]}
         ondragstart={(e) => { drag = { id: m.id, kind: 'modifier' }; e.dataTransfer?.setData('text/plain', m.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove'; }}
       />
     </div>
@@ -361,10 +438,23 @@
   /* Dim what the row shows, not the row: it sticks to the top, and a translucent background would let
      the rows scrolling under it show through. The eye stays clear, to turn it back on. */
   .hidden-node :global(.sv-stack-item > :not(.eye)) { opacity: 0.45; }
+  /* Where a dragged row will land: a line at the level it will have (indented like that row's content), starting
+     with a small ring, so it reads whether it goes into a container or stays out. */
   .drag[data-drop='before']::after,
-  .drag[data-drop='after']::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: var(--sv-accent-fill); z-index: 1; }
-  .drag[data-drop='before']::after { top: -1px; }
-  .drag[data-drop='after']::after { bottom: -1px; }
+  .drag[data-drop='after']::after,
+  .drag[data-drop='first']::after {
+    --line-depth: var(--drop-depth, var(--depth));
+    content: ''; position: absolute; z-index: 2; pointer-events: none;
+    left: calc(var(--sv-space-4) + var(--line-depth) * var(--sv-space-12)); right: 0; height: 6px;
+    background:
+      radial-gradient(circle at 3px 3px, transparent 1.5px, var(--sv-accent-fill) 1.5px 3px, transparent 3px) 0 0 / 6px 6px no-repeat,
+      linear-gradient(var(--sv-accent-fill), var(--sv-accent-fill)) 6px 2px / 100% 2px no-repeat;
+  }
+  .drag[data-drop='before']::after { top: -3px; }
+  .drag[data-drop='after']::after, .drag[data-drop='first']::after { bottom: -3px; }
+  .drag[data-drop='first']::after { --line-depth: calc(var(--depth) + 1); }
+  /* The row being dragged stays in place, dimmed, so the line reads against where it was. */
+  .drag[data-dragging] { opacity: 0.4; }
   /* Command line preview: same marks as a drop, on ::before so a drag in progress still shows its own. */
   .drag[data-insert='after']::before { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--sv-accent-fill); z-index: 1; pointer-events: none; }
   .drag[data-insert='inside'] { outline: 1px dashed var(--sv-accent-text); outline-offset: -1px; }

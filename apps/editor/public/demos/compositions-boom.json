@@ -108,7 +108,8 @@
                       "rotation": 0,
                       "physics": true,
                       "friction": 0.55,
-                      "bounce": 0.35
+                      "bounce": 0.35,
+                      "floorAt": "object"
                     }
                   }
                 ]
@@ -368,7 +369,8 @@
                       "rotation": 0,
                       "physics": true,
                       "friction": 0.55,
-                      "bounce": 0.35
+                      "bounce": 0.35,
+                      "floorAt": "object"
                     }
                   }
                 ]

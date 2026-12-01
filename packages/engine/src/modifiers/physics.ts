@@ -155,6 +155,9 @@ function inherit(before: Layout, states: State[], after: Layout): { start: (Stat
 // the new steps; a click that adds a body joins the running simulation at that moment; going back restores a
 // snapshot and replays what was recorded. Changing anything in the scene starts a new world from 0.
 const HZ = 120;
+/** Rest after slows the world to a stop over its last FADE steps (a second). */
+const FADE = 120;
+
 /** Coarse sampling of the past when looking for changes, in simulation steps (a quarter of a second). */
 const COARSE = 30;
 /** Steps between snapshots, and how many are kept (older ones are thinned, never the first). */
@@ -170,6 +173,11 @@ interface Run<S> {
   /** Starts from the previous run's state: kept bodies go on as they were, new ones from where they come from (or at rest). */
   from(before: Run<S>, state: S): S;
   advance(state: S, dt: number): S;
+  /**
+   * Only `share` (0–1) of the step from `before` to `after`: positions, angles and speeds. Rest after slows the
+   * whole world down this way before holding it, so it comes to a stop instead of freezing mid-motion.
+   */
+  ease?(before: S, after: S, share: number): S;
   copy(state: S): S;
   /** A click's push (Poke): adds `dv` to the speed of the body `identity` (node and element key), if it has one here. */
   kick(state: S, identity: string, dv: Vec2): S;
@@ -190,7 +198,8 @@ const SPRING = 2 * Math.PI * 4;
 /** From `step` on, this run (a new one when a body is born, gone or cut). */
 interface Epoch<S> { step: number; run: Run<S> }
 /** Where the world is: at `step`, in epoch `epoch`; `scene`, the scene time it corresponds to. */
-interface Cursor<S> { step: number; epoch: number; state: S; scene: number }
+/** `quiet`: steps in a row nothing has pushed the world (Rest after); kept in snapshots so a seek replays the same. */
+interface Cursor<S> { step: number; epoch: number; state: S; scene: number; quiet?: number }
 interface Live<S> {
   key: string; epochs: Epoch<S>[]; snapshots: Cursor<S>[]; cursor: Cursor<S>;
   /** The step each click (Poke) was given when first seen, so replaying puts it at the same step. */
@@ -208,6 +217,11 @@ interface Live<S> {
    */
   sweepSteps: Map<string, number>;
   sweeps: Map<number, { a: Vec2; b: Vec2; velocity: Vec2 }[]>;
+  /**
+   * Rest after, in steps: once nothing has pushed the world (a click, a sweep, a drag, a new input) for that long,
+   * its state is held and it stops stepping (0: never). A pile that never quite settles stops there.
+   */
+  restAfter?: number;
   radius: number;
 }
 interface LiveDrag { id: number; node: string; body?: string; steps: number[]; points: Vec2[]; end?: number }
@@ -230,7 +244,7 @@ const copyOf = <S>(live: Live<S>, c: Cursor<S>): Cursor<S> => ({ ...c, state: li
 /** Into the next epoch. */
 function enter<S>(live: Live<S>, index: number) {
   const { cursor } = live, before = live.epochs[cursor.epoch]!.run, after = live.epochs[index]!.run;
-  live.cursor = { ...cursor, epoch: index, state: after.from(before, cursor.state) };
+  live.cursor = { ...cursor, epoch: index, state: after.from(before, cursor.state), quiet: 0 };
 }
 
 /** Steps forward to `target` through the recorded epochs, taking snapshots on the way. */
@@ -242,7 +256,16 @@ function advanceTo<S>(live: Live<S>, target: number, sceneAt: (step: number) => 
     const stop = Math.min(target, next?.step ?? Infinity);
     const { run } = live.epochs[live.cursor.epoch]!;
     let { step, state } = live.cursor;
+    let quiet = live.cursor.quiet ?? 0;
     for (; step < stop; step++) {
+      // Resting (Rest after): nothing has pushed it for that long, so its state is held and a pile costs nothing
+      // per frame. A click, a sweep, a drag or a change of input wakes it and the count starts again.
+      const pushed = live.kicks.has(step) || live.sweeps.has(step) || live.drags.some((d) => step >= d.steps[0]! && (d.end === undefined || step < d.end));
+      if (pushed) quiet = 0;
+      else if (live.restAfter && quiet >= live.restAfter) {
+        if ((step + 1) % SNAPSHOT === 0 && (step + 1) > live.snapshots[live.snapshots.length - 1]!.step) live.snapshots.push({ step: step + 1, epoch: live.cursor.epoch, state: run.copy(state), scene: sceneAt(step + 1), quiet });
+        continue;
+      }
       for (const kick of live.kicks.get(step) ?? []) state = run.kick(state, kick.identity, kick.dv);
       if (run.sweep) for (const stroke of live.sweeps.get(step) ?? []) state = run.sweep(state, stroke.a, stroke.b, stroke.velocity, live.radius);
       for (const drag of live.drags) {
@@ -251,13 +274,20 @@ function advanceTo<S>(live: Live<S>, target: number, sceneAt: (step: number) => 
         if (grip === undefined) live.grips.set(drag.id, grip = run.grab(state, drag.node, drag.points[0]!, drag.body));
         if (grip) state = run.pull(state, grip, targetOf(drag, step), 1 / HZ);
       }
+      // The last stretch before resting (up to a second): each step goes only part of the way, less and less,
+      // so the whole world slows down to a stop instead of freezing mid-motion.
+      const fade = Math.min(FADE, live.restAfter ?? 0);
+      const u = fade && run.ease && !pushed ? (quiet + 1 - (live.restAfter! - fade)) / fade : 0;
+      const before = u > 0 ? run.copy(state) : null;
       state = run.advance(state, 1 / HZ);
+      if (before) state = run.ease!(before, state, (1 - Math.min(1, u)) ** 2);
+      quiet = pushed ? 0 : quiet + 1;
       if ((step + 1) % SNAPSHOT === 0 && (step + 1) > live.snapshots[live.snapshots.length - 1]!.step) {
-        live.snapshots.push({ step: step + 1, epoch: live.cursor.epoch, state: run.copy(state), scene: sceneAt(step + 1) });
+        live.snapshots.push({ step: step + 1, epoch: live.cursor.epoch, state: run.copy(state), scene: sceneAt(step + 1), quiet });
         if (live.snapshots.length > MAX_SNAPSHOTS) live.snapshots = live.snapshots.filter((_, i) => i === 0 || i >= MAX_SNAPSHOTS / 2 || i % 2 === 0);
       }
     }
-    live.cursor = { ...live.cursor, step, state };
+    live.cursor = { ...live.cursor, step, state, quiet };
   }
 }
 
@@ -279,7 +309,7 @@ function swap<S>(live: Live<S>, run: Run<S>) {
  * The world of this Physics at its Time now: the run in force (the input now) and its bodies' state.
  * `runOf` makes the run of an input; `key`, the settings that, when changed, start the world again.
  */
-function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undefined, scope: string, key: string, runOf: (geo: Geometry) => Run<S>, kicks: Kick[] = [], drags: DragIn[] = [], sweep?: { samples: { at: number; point: Vec2 }[]; radius: number }): { run: Run<S>; state: S } {
+function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undefined, scope: string, key: string, runOf: (geo: Geometry) => Run<S>, kicks: Kick[] = [], drags: DragIn[] = [], sweep?: { samples: { at: number; point: Vec2 }[]; radius: number }, restAfter = 0): { run: Run<S>; state: S } {
   const now = runOf(geo);
   const target = Math.floor(time * HZ + 1e-9);
   const sceneNow = history?.now ?? 0;
@@ -294,6 +324,7 @@ function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undef
   }
   lives.delete(scope);
   lives.set(scope, live as Live<unknown>);
+  live.restAfter = Math.round(Math.max(0, restAfter) * HZ);
 
   // Clicks (Poke): a new one goes at the step of its scene time, never before where the world already is
   // (it pushes from this frame on); then it keeps that step.
@@ -437,6 +468,10 @@ function makeRigidRun(layout: Layout, settings: StepSettings): RigidRun {
       return { states, pending, ...(state.t !== undefined ? { t: state.t } : {}) };
     },
     advance: (state, dt) => { const t = state.t ?? 0; return { ...stepper.advance(state.states, state.pending, dt, t), t: t + dt }; },
+    ease: (before, after, k) => ({ ...after, states: after.states.map((b, i) => {
+      const a = before.states[i];
+      return a ? { ...b, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, angle: a.angle + (b.angle - a.angle) * k, vx: b.vx * k, vy: b.vy * k, omega: b.omega * k } : b;
+    }) }),
     copy: (state) => ({ states: state.states.map((s) => ({ ...s })), pending: new Set(state.pending), ...(state.t !== undefined ? { t: state.t } : {}) }),
     kick(state, identity, dv) {
       const part = layout.parts.findIndex((p) => `${p.node ?? ''}#${p.key}` === identity);
@@ -634,6 +669,8 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
       return { pos, vel, pending, pins, ...(frame.t !== undefined ? { t: frame.t } : {}), ...(z && vz ? { z, vz } : {}) };
     },
     advance: (frame, dt) => stepper.advance(frame, dt),
+    ease: (before, after, k) => before.pos.length !== after.pos.length ? after
+      : { ...after, pos: after.pos.map((p, i) => before.pos[i]! + (p - before.pos[i]!) * k), vel: after.vel.map((v) => v * k) },
     copy: (frame) => ({ pos: frame.pos.slice(), vel: frame.vel.slice(), pending: new Set(frame.pending), ...(frame.pins ? { pins: frame.pins } : {}), ...(frame.t !== undefined ? { t: frame.t } : {}), ...(frame.z ? { z: frame.z.slice(), vz: frame.vz?.slice() ?? new Float64Array(frame.z.length) } : {}) }),
     kick(frame, identity, dv) {
       // A Cloth sheet is pushed through any of its nodes (the click names the shape's node).
@@ -889,6 +926,7 @@ export const physics = defineModifier({
     burst: { type: 'number', default: 0, min: 0, max: 16, step: 1, label: 'Double-click burst', group: 'Pointer', ramp: false, animatable: false },
     drag: { type: 'boolean', default: false, label: 'Drag & throw', group: 'Pointer', animatable: false },
     push: { type: 'number', default: 0, min: 0, max: 600, step: 1, unit: 'px', label: 'Hover push', group: 'Pointer', sliderCurve: 'quadratic' },
+    settle: { type: 'number', default: 0, min: 0, max: 120, step: 0.5, unit: 's', label: 'Rest after', group: 'Contacts', animatable: false },
     burstSpeed: { type: 'number', default: 250, min: 0, max: 3000, step: 10, unit: 'px/s', label: 'Burst speed', group: 'Pointer', sliderCurve: 'quadratic' },
   },
   apply(input, p, ctx) {
@@ -917,7 +955,7 @@ export const physics = defineModifier({
     if (hasSoftMaterial(geo)) {
       // As with rigid bodies below, the world's key leaves out what follows the input's size.
       const settings: SoftSettings = { acceleration: p.acceleration, floor: null, rotation: 0, friction, bounce, collisions: p.collisions, ...(p.damping > 0 ? { damping: p.damping } : {}) };
-      const { run, state } = simulate(geo, time, history, scope + '|soft', JSON.stringify([settings, solidsKey]), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags);
+      const { run, state } = simulate(geo, time, history, scope + '|soft', JSON.stringify([settings, solidsKey, p.settle]), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags, undefined, p.settle);
       const plan = (run as SoftRun).plan;
       return pokeable(plan.paths.length || plan.cloths.length ? softGeometry(plan, state) : geo);
     }
@@ -928,7 +966,7 @@ export const physics = defineModifier({
     // The world's key leaves out Detail: it follows the input's size, which an animated input (Bones, a Wave…)
     // changes every frame, and a new key would restart the world from the first frame's shapes each time.
     // Shapes and detail are the run's (a change swaps the bodies and goes on).
-    const { run, state } = simulate(geo, time, history, scope, JSON.stringify([settings, solidsKey]), (input) => rigidRun(layoutOf(input, solids, detail), settings), kicks, drags, sweep);
+    const { run, state } = simulate(geo, time, history, scope, JSON.stringify([settings, solidsKey, p.settle]), (input) => rigidRun(layoutOf(input, solids, detail), settings), kicks, drags, sweep, p.settle);
     const now = (run as RigidRun).layout, states = state.states;
 
     const transforms = new Map<Shape, (point: readonly [number, number]) => [number, number]>();

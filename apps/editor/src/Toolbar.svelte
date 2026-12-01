@@ -5,7 +5,6 @@
   import type { Editor } from './editor.svelte';
   import type { DemoName } from './demo-catalog';
   import AppMenu from './AppMenu.svelte';
-  import ExportMenu from './ExportMenu.svelte';
   import EffectsToolbar from './EffectsToolbar.svelte';
   import CommandLine from './CommandLine.svelte';
   import type { Recent } from './recents';
@@ -48,15 +47,41 @@
     renaming = false;
     nameButton?.focus();
   }
+  // Play keeps only its icon when the bar runs out of room, before it would drop to a second row; its word
+  // comes back once there is room for it again (its width with the word, measured when it was dropped).
+  let header = $state<HTMLElement>();
+  let spacer = $state<HTMLElement>();
+  let playButton = $state<HTMLButtonElement>();
+  let compactPlay = $state(false);
+  let playWidth = 0;
+  function fitPlay() {
+    if (!header || !playButton || !spacer) return;
+    const first = header.firstElementChild as HTMLElement | null;
+    const wrapped = !!first && playButton.offsetTop > first.offsetTop + first.offsetHeight / 2;
+    if (!compactPlay) {
+      if (wrapped) { playWidth = playButton.offsetWidth; compactPlay = true; }
+      return;
+    }
+    const right = header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+    const free = spacer.offsetWidth + Math.max(0, right - playButton.getBoundingClientRect().right - parseFloat(getComputedStyle(playButton).marginRight));
+    if (!wrapped && free > playWidth - playButton.offsetWidth + 8) compactPlay = false;
+  }
+  $effect(() => {
+    if (!header) return;
+    const watch = new ResizeObserver(() => fitPlay());
+    watch.observe(header);
+    for (const child of header.children) watch.observe(child);
+    return () => watch.disconnect();
+  });
   const toggleFullscreen = () => fullscreen ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.();
 </script>
 
 <svelte:window onfullscreenchange={() => (fullscreen = !!document.fullscreenElement)} />
 
 <div class="toolbar-area">
-<header class="toolbar" class:command-in-slot={editor.commandInEffectsSlot}>
+<header class="toolbar" class:command-in-slot={editor.commandInEffectsSlot} bind:this={header}>
   <div class="doc">
-    <AppMenu {editor} {onnew} onopen={onimport} {onsave} {onsaveas} {onshare} {ontour} {ondemo} {onrecent} />
+    <AppMenu {editor} {onnew} onopen={onimport} {onsave} {onsaveas} {onshare} {ontour} {ondemo} {onrecent} onexportsvg={onexport} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {oncopyjson} />
     {#if editor.scene}
       <span class="slash">/</span>
       <button
@@ -88,22 +113,11 @@
   {:else if editor.scene}
     <EffectsToolbar {editor} />
   {/if}
-  <span class="spacer"></span>
+  <span class="spacer" bind:this={spacer}></span>
   <IconButton icon={fullscreen ? 'restore' : 'maximize'} label={fullscreen ? t('Exit full screen') : t('Enter full screen')} onclick={toggleFullscreen} />
-  <button class="play-button" type="button" disabled={!editor.scene} onclick={() => { editor.playing = false; editor.presenting = true; }} title={t('Play full screen (Esc to exit)')}>
-    <Icon name="play" /> {t('Play')}
+  <button class="play-button" class:compact={compactPlay} type="button" bind:this={playButton} disabled={!editor.scene} onclick={() => { editor.playing = false; editor.presenting = true; }} title={t('Play full screen (Esc to exit)')} aria-label={t('Play')}>
+    <Icon name="play" />{#if !compactPlay}<span>{t('Play')}</span>{/if}
   </button>
-  <ExportMenu
-    {editor}
-    disabled={!editor.scene}
-    onexportsvg={onexport}
-    {onexportpng}
-    {onexportmp4}
-    {onexportanimsvg}
-    {onexportlottie}
-    {oncopyjson}
-    {onshare}
-  />
 </header>
 {#if renaming && editor.scene}
   <form id="scene-name-strip" class="rename-strip" onsubmit={(event) => { event.preventDefault(); closeRename(true); }}>
@@ -210,5 +224,7 @@
   }
   .play-button:hover { color: var(--sv-text-primary); border-color: var(--sv-text-muted); }
   .play-button:disabled { opacity: 0.4; cursor: default; }
+  /* Icon only: square, the same height. */
+  .play-button.compact { justify-content: center; width: var(--sv-size-row); padding: 0; }
   .play-button :global(svg) { width: 12px; height: 12px; }
 </style>

@@ -460,8 +460,12 @@ export class Editor {
       }
       for (const l of [...locations].reverse()) target.splice(l.index, 1);
     }
-    const scene: SceneV1 = imported ?? { version: 1, document: { ...(parent.document ?? DEFAULT_DOCUMENT) }, objects,
-      animation: { duration: parent.animation?.duration ?? 3, fps: parent.animation?.fps ?? 30, loop: true, tracks }, ...(interactions?.length ? { interactions } : {}) };
+    // A composition is its own scope for scene.custom too: the objects take a copy of the variables they may read
+    // (the parent keeps its own), or every formula that reads one would fall back to its fallback inside.
+    const custom = parent.custom && Object.keys(parent.custom).length ? structuredClone($state.snapshot(parent.custom)) : undefined;
+    const scene: SceneV1 = imported ?? { version: 1, document: { ...(parent.document ?? DEFAULT_DOCUMENT) }, ...(custom ? { custom } : {}), objects,
+      // From an Infinite scene, an Infinite one: its clock keeps running past the duration (Hold doesn't stop it).
+      animation: { duration: parent.animation?.duration ?? 3, fps: parent.animation?.fps ?? 30, ...(parent.animation?.infinite ? { loop: false, infinite: true } : { loop: true }), tracks }, ...(interactions?.length ? { interactions } : {}) };
     const node: GroupNode = { kind: 'group', id: `composition-${uid()}`, name, stack: [], children: [], composition: { scene,
       params: { time: { $expr: 'scene.time', fallback: 0 }, speed: 1, loop: 'hold' } } };
     target.splice(index, 0, node);
@@ -475,11 +479,29 @@ export class Editor {
     const at = locateNode(this.scene.objects, id);
     if (!at || at.node.kind !== 'group' || !at.node.composition) return;
     const compositionNode = at.node;
-    const inner = structuredClone(at.node.composition.scene);
+    const inner = $state.snapshot(at.node.composition.scene) as SceneV1;
     const timelineSource = structuredClone(inner);
     const parentClockScene = $state.snapshot(this.scene) as SceneV1;
     const parentDuration = Math.max(0, parentClockScene.animation?.duration ?? sceneDuration(parentClockScene));
     const sourceTracks = timelineSource.animation?.tracks ?? [];
+    // A composition whose clock is the parent's as it is (Time = scene.time, nothing remapped, never wrapping or
+    // stopping before the parent does) has nothing to bake: its objects, tracks and variables move out as they
+    // are, formulas included. Otherwise its clock is baked into keys (and so are its formulas).
+    const composition = compositionNode.composition!;
+    const clockParams: Record<string, unknown> = composition.params ?? {};
+    const clockTime = clockParams.time;
+    const follows = (clockTime === undefined || (isNumericExpression(clockTime) && clockTime.$expr.trim() === 'scene.time'))
+      && (clockParams.start ?? 0) === 0 && (clockParams.speed ?? 1) === 1 && (clockParams.offset ?? 0) === 0
+      && !clockParams.reverse && !clockParams.frameRate
+      && !(composition.modulation && composition.modulation.enabled !== false)
+      && !(parentClockScene.animation?.tracks ?? []).some((track) => track.node === id && track.on === 'composition');
+    const neverWraps = timelineSource.animation?.infinite === true
+      ? (clockParams.loop ?? 'hold') === 'hold'
+      : parentClockScene.animation?.infinite !== true && sceneDuration(timelineSource) >= parentDuration;
+    // The same variable with another value outside can't be merged without changing one side's formulas.
+    const parentCustom = parentClockScene.custom ?? {};
+    const clash = Object.entries(timelineSource.custom ?? {}).some(([name, value]) => name in parentCustom && JSON.stringify(parentCustom[name]) !== JSON.stringify(value));
+    const passthrough = follows && neverWraps && !clash;
     const expressionTracks: Track[] = [];
     const hasExpressionTarget = new Set<string>();
     const targetKey = (node: string, on: Track['on'], param: string, modifier = '') => `${node}\n${on}\n${modifier}\n${param}`;
@@ -496,12 +518,12 @@ export class Editor {
       registerExpressions(node, 'modifier', modifier.params ?? {}, modifier.id);
       scanStack(node, modifier.children ?? []);
     });
-    for (const { node } of walkNodes(inner.objects)) {
+    if (!passthrough) for (const { node } of walkNodes(inner.objects)) {
       if (node.kind === 'shape') registerExpressions(node, 'shape', node.params);
       if (node.kind === 'group' && node.composition) registerExpressions(node, 'composition', node.composition.params ?? {});
       scanStack(node, node.stack);
     }
-    const timelineTracks = [
+    const timelineTracks = passthrough ? [] : [
       ...sourceTracks.filter((track) => !hasExpressionTarget.has(targetKey(track.node, track.on, track.param, track.modifier))),
       ...expressionTracks,
     ];
@@ -518,7 +540,7 @@ export class Editor {
         const parentAt = evaluateSceneExpressions(sampleScene(parentClockScene, t));
         const clock = locateNode(parentAt.objects, id)?.node;
         if (clock?.kind !== 'group' || !clock.composition) continue;
-        const localTime = compositionTime(t, localDuration, clock.composition.params, clock.composition.modulation);
+        const localTime = compositionTime(t, localDuration, clock.composition.params, clock.composition.modulation, timelineSource.animation?.infinite === true);
         const innerAt = evaluateSceneExpressions(sampleScene(timelineSource, localTime));
         for (const track of timelineTracks) {
           const value = readTarget(innerAt, track);
@@ -575,7 +597,8 @@ export class Editor {
       if (node.children) cloneRefs(node.children);
     });
     cloneRefs(inner.objects);
-    const tracks = timelineTracks.flatMap((track) => {
+    const tracks = passthrough ? sourceTracks.map((track) => ({ ...track, id: fresh(track.id), node: remap.get(track.node) ?? track.node,
+      ...(track.modifier ? { modifier: remap.get(track.modifier) ?? track.modifier } : {}) })) : timelineTracks.flatMap((track) => {
       const keys = bakedKeys.get(track.id) ?? [];
       if (!keys.length) return [];
       const { repeat: _repeat, every: _every, ...baseTrack } = track;
@@ -602,9 +625,11 @@ export class Editor {
     animation.tracks = [...animation.tracks.filter((track) => !(track.node === id && track.on === 'composition')), ...tracks];
     animation.duration = Math.max(animation.duration, parentDuration, inner.animation?.duration ?? 0);
     if (interactions.length) this.scene.interactions = [...(this.scene.interactions ?? []), ...interactions];
+    if (passthrough && inner.custom && Object.keys(inner.custom).length) this.scene.custom = { ...(this.scene.custom ?? {}), ...inner.custom };
     this.selected = released.id;
     this.also = [];
-    if (timelineTracks.length) this.notice = t('Composition clock baked into the parent timeline at {fps} fps.', { fps: Math.round(bakeRate) });
+    if (expressionTracks.length) this.notice = t('Composition clock baked into the parent timeline at {fps} fps: its formulas became keyframes.', { fps: Math.round(bakeRate) });
+    else if (timelineTracks.length) this.notice = t('Composition clock baked into the parent timeline at {fps} fps.', { fps: Math.round(bakeRate) });
     this.record(true);
   }
   importComposition(text: string, filename = 'Composition'): boolean {
@@ -1032,6 +1057,8 @@ export class Editor {
   fontsTick = $state(0);
   /** A message for the user (the app shows it for a moment). */
   notice = $state<string | null>(null);
+  /** Limits the effects hit in the last evaluation (Gravity over its path limit…), by effect id: shown on their rows. */
+  effectWarnings = $state<Record<string, string>>({});
   /** Request to open the command line with some text (the stack's +, "/", ⌘K). `n` tells identical requests apart. */
   commandRequest = $state<{ text: string; n: number } | null>(null);
   /** The demo this document was opened from, while it is still that demo (null: the person's own work). */

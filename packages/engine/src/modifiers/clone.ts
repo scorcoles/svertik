@@ -79,7 +79,7 @@ export const clone = defineModifier({
           // 2 cells across are 2·W + gap wide (not 2·W).
           const sx = (cellWidth * W + (cellWidth - 1) * p.gap) / (W || 1);
           const sy = (cellHeight * H + (cellHeight - 1) * p.gap) / (H || 1);
-          copies.push({ dx: (gx - (cols - 1) / 2) * (W + p.gap), dy: (gy - (rows - 1) / 2) * (H + p.gap), rot: 0, scale: sx, sy, cells: cellWidth * cellHeight, row: r, column: c });
+          copies.push({ dx: (gx - (cols - 1) / 2) * (W + p.gap), dy: (gy - (rows - 1) / 2) * (H + p.gap), rot: 0, scale: sx, sy, cells: cellWidth * cellHeight, span: cellWidth, row: r, column: c });
         };
         const targetLarge = Math.round((cols * rows * p.largeRatio) / (1 + 3 * p.largeRatio));
         let largeCount = 0;
@@ -209,6 +209,7 @@ export const clone = defineModifier({
         clone: index,
         gridRow: k.row,
         gridColumn: k.column,
+        ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
       })));
     }
 
@@ -217,8 +218,8 @@ export const clone = defineModifier({
   },
 });
 
-/** A copy: its offset, rotation and scale around the drawing's centre (`sy`: a different vertical scale; `cells`: grid cells it covers). */
-interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; row?: number; column?: number }
+/** A copy: its offset, rotation and scale around the drawing's centre (`sy`: a different vertical scale; `cells`: grid cells it covers; `span`: cells along each side). */
+interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number }
 
 /** Grows the viewBox just enough to fit everything, with a 5 % margin. */
 export function fitViewBox([x, y, w, h]: [number, number, number, number], b: { x: number; y: number; width: number; height: number }): [number, number, number, number] {

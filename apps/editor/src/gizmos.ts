@@ -695,10 +695,20 @@ export function bonesPose(p: Params, b: Bounds): Vec2[] | null {
   return pts && pts.length > 1 ? pts.map((q) => [q[0], q[1]] as Vec2) : null;
 }
 
-export function gizmoFor(type: string, params: Params, bounds: Bounds, world: Mat = IDENTITY): Gizmo | null {
+/** `frame`: the document box (document coordinates), for Gravity's floor on its bottom edge. */
+export function gizmoFor(type: string, params: Params, bounds: Bounds, world: Mat = IDENTITY, frame?: Bounds): Gizmo | null {
   if (type === 'crosshatch') return crosshatchGizmo(params, bounds, world);
   if (type === 'gravity') {
-    const g = builders.gravity!(params, uprightBounds(bounds, world));
+    const upright = uprightBounds(bounds, world);
+    // Floor on the document (the default): the guide sits on its bottom edge. Dragging the floor moves it off the
+    // document, so it becomes the object's Floor position from there.
+    const onDocument = params.floorAt !== 'object' && frame;
+    const shown = onDocument ? { ...params, floor: [(frame.x + frame.width / 2 - upright.x) / (upright.width || 1), (frame.y + frame.height - upright.y) / (upright.height || 1)] } : params;
+    const built = builders.gravity!(shown, upright);
+    const g = onDocument ? {
+      lines: built.lines.map((l) => (l.drag ? { ...l, drag: ((p0, from, to, snap) => ({ floorAt: 'object', ...l.drag!({ ...p0, floor: shown.floor }, from, to, snap) })) as Drag } : l)),
+      handles: built.handles.map((h) => (h.label === 'Floor position' ? { ...h, drag: ((p0, from, to, snap) => ({ floorAt: 'object', ...h.drag({ ...p0, floor: shown.floor }, from, to, snap) })) as Drag } : h)),
+    } : built;
     const inverse = invert(world);
     const drag = (f: Drag): Drag => (p0, from, to, snap) => f(p0, apply(world, from), apply(world, to), snap);
     return {

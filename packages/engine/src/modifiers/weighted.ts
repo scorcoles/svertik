@@ -30,7 +30,7 @@ export function applyWeighted(
       // What comes out keeps its element (and its word and line tags).
       const tag = own[0]!;
       const commonSelections = (tag.rangeSelections ?? []).filter((id) => own.every((s) => s.rangeSelections?.includes(id)));
-      out.push(...part.shapes.map((s) => ({ ...s, clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn,
+      out.push(...part.shapes.map((s) => ({ ...s, clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn, gridSpan: s.gridSpan ?? tag.gridSpan,
         ...(selectionId ? { rangeSelections: [...new Set([...(s.rangeSelections ?? commonSelections), selectionId])] } : {}),
       })));
       if (part.inner) inner = { ...inner, ...part.inner };

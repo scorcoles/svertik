@@ -37,6 +37,10 @@ describe('Compositions', () => {
     expect(compositionTime(5, 4, { loop: 'pingpong' })).toBe(3);
     expect(compositionTime(100, 4, { speed: 0, offset: 2 })).toBe(2);
     expect(compositionTime(1, 4, { speed: -1, offset: 4 })).toBe(3);
+    // An Infinite scene has no last frame: Hold lets its clock run on; Loop still wraps.
+    expect(compositionTime(100, 4, {}, undefined, true)).toBe(100);
+    expect(compositionTime(10, 4, { loop: 'loop' }, undefined, true)).toBe(2);
+    expect(compositionTime(10, 4, { reverse: true }, undefined, true)).toBe(0);
   });
   it('uses the local clock for expressions, nested compositions and time effects', () => {
     const local = inner(); local.animation!.tracks = [];

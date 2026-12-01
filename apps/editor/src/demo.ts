@@ -818,7 +818,7 @@ export function liftSinkProject() {
     stack: [
       { id: `${id}-soft`, type: 'softbody', params: { stiffness: 0.4, bending: 0.05, volume: 0.95, damping: 0.5, recovery: 4, segments: 22 } },
       // Its own pull, handed to the group's Physics (the floor is the world's: far away here).
-      { id: `${id}-gravity`, type: 'gravity', params: { gravity: gravityFor(r), floor: [0.5, 60] } },
+      { id: `${id}-gravity`, type: 'gravity', params: { gravity: gravityFor(r), floorAt: 'object', floor: [0.5, 60] } },
     ],
   });
   const balloon = (id: string, name: string, r: number, x: number, y: number, color: string, visible = true, colorStack: object[] = []) => ({

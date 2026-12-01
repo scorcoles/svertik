@@ -126,6 +126,10 @@ export interface SceneSpace {
    * in the scene), so Physics can raise walls at the document's edges (`frame`). Absent when off.
    */
   edges?: Mat;
+  /** From the document into this stack (the inverse of its full place in the scene), when the scene has one: Gravity's floor on the document's bottom edge. */
+  document?: Mat;
+  /** That document's box, when it isn't `frame` (inside a composition, its own document). */
+  documentFrame?: Bounds;
   /** The pointer's recent path in Play (Hover push): scene times and points in this stack's coordinates. */
   sweeps?: { at: number; point: [number, number] }[];
 }

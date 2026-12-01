@@ -1316,6 +1316,55 @@ describe('Composition editing', () => {
     e.leaveComposition(0); e.undo();
     expect(JSON.parse(e.projectFile()!).scene.objects.find((n: any) => n.id === id).composition.scene.objects[0].name).not.toBe('Inside');
   });
+  it('releases a composition that follows the scene clock as it is: formulas, tracks and variables kept', () => {
+    const e = fresh();
+    const originalId = e.scene!.objects[0]!.id;
+    e.scene!.custom = { turn: 30 };
+    e.setNode(originalId, 'rotation', { $expr: 'scene.custom.turn + scene.time', fallback: 0 }, true);
+    e.scene!.animation = { duration: 2, tracks: [{ id: 'move-rel', node: originalId, on: 'node', param: 'x', keys: [{ t: 0, value: 0 }, { t: 2, value: 50 }] }] };
+    const id = e.createComposition(true)!;
+    delete e.scene!.custom;
+    e.releaseComposition(id);
+    const group = e.scene!.objects.find((n) => n.id === id)!;
+    const child = group.kind === 'group' ? group.children[0]! : undefined;
+    expect(child?.transform?.rotation).toEqual({ $expr: 'scene.custom.turn + scene.time', fallback: 0 });
+    expect(e.scene!.custom).toEqual({ turn: 30 });
+    expect(e.scene!.animation!.tracks).toHaveLength(1);
+    expect(e.scene!.animation!.tracks[0]).toMatchObject({ node: child!.id, param: 'x', keys: [{ t: 0, value: 0 }, { t: 2, value: 50 }] });
+  });
+  it('bakes the clock of a composition whose clock is remapped', () => {
+    const e = fresh();
+    const originalId = e.scene!.objects[0]!.id;
+    e.scene!.animation = { duration: 2, tracks: [{ id: 'move-bake', node: originalId, on: 'node', param: 'x', keys: [{ t: 0, value: 0, ease: 'linear' }, { t: 2, value: 50 }] }] };
+    const id = e.createComposition(true)!;
+    e.setCompositionParam(id, 'speed', 2);
+    e.releaseComposition(id);
+    const group = e.scene!.objects.find((n) => n.id === id)!;
+    const child = group.kind === 'group' ? group.children[0]! : undefined;
+    const baked = e.scene!.animation!.tracks.find((track) => track.node === child!.id && track.param === 'x')!;
+    // At double speed the move ends at 1 s, not 2.
+    expect(baked.keys.find((key) => Math.abs(key.t - 1) < 1e-6)?.value).toBeCloseTo(50);
+  });
+  it('makes a composition of an Infinite scene Infinite too', () => {
+    const e = fresh();
+    e.scene!.animation = { duration: 2, infinite: true, loop: false, tracks: [] };
+    e.createComposition(true);
+    const inner = e.currentNode?.kind === 'group' ? e.currentNode.composition?.scene : undefined;
+    expect(inner?.animation).toMatchObject({ infinite: true, loop: false });
+  });
+  it('gives a composition a copy of the scene variables, so formulas inside still read them', () => {
+    const e = fresh();
+    const originalId = e.scene!.objects[0]!.id;
+    e.scene!.custom = { turn: 30 };
+    e.setNode(originalId, 'rotation', { $expr: 'scene.custom.turn', fallback: 0 }, true);
+    const before = box(e);
+    const id = e.createComposition(true)!;
+    const inner = e.currentNode?.kind === 'group' ? e.currentNode.composition?.scene : undefined;
+    expect(inner?.custom).toEqual({ turn: 30 });
+    expect(e.scene!.custom).toEqual({ turn: 30 });
+    expect(id).toBeTruthy();
+    expect(bounds(createEngine(builtins).evaluateDocument(JSON.parse(JSON.stringify(e.scene))).geometry)).toEqual(before);
+  });
   it('imports a project as an isolated scene and opens another project from inside it', () => {
     const e = fresh();
     expect(e.importComposition(JSON.stringify({ svertik: 'project', name: 'Imported', scene: { version: 1, notes: 'Keep these notes', objects: [], document: { width: 800, height: 600 } } }))).toBe(true);

@@ -39,6 +39,8 @@
     tabbable?: boolean;
     /** Optional dedicated drag handle; keeps normal row interaction from starting a drag. */
     ondragstart?: (e: DragEvent) => void;
+    /** Something about it the user should know (a limit it hit): an amber mark after the label, the text on hover. */
+    warning?: string;
   }
   let {
     label,
@@ -62,11 +64,12 @@
     onlock,
     tabbable,
     ondragstart,
+    warning,
   }: Props = $props();
 
   // Accessible name: the row's label plus its state, without the names of the buttons inside it.
   const name = $derived(
-    [label, kind === 'object' ? null : kind, enabled ? null : 'off', visible === false ? 'hidden' : null, locked ? 'locked' : null]
+    [label, kind === 'object' ? null : kind, warning ? t('warning: {message}', { message: warning }) : null, enabled ? null : 'off', visible === false ? 'hidden' : null, locked ? 'locked' : null]
       .filter(Boolean)
       .join(', '),
   );
@@ -182,6 +185,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <span class="label" ondblclick={(e) => { e.stopPropagation(); startRename(); }}>{label}</span>
   {/if}
+  {#if warning && !editing}<span class="warning" title={warning} aria-hidden="true">!</span>{/if}
   {#if !active && !editing && slotsBefore + (eyeSlot ? 1 : 0)}
     <span class="slots" aria-hidden="true" style:--slots={slotsBefore + (eyeSlot ? 1 : 0)}></span>
   {/if}
@@ -232,6 +236,8 @@
 </div>
 
 <style>
+  /* A limit it hit: a small amber square with "!", its text on hover (and in the row's accessible name). */
+  .warning { flex: none; display: inline-grid; place-items: center; width: 12px; height: 12px; margin-left: var(--sv-space-4); background: var(--sv-signal-warning); color: var(--sv-surface-panel); font-size: 9px; font-weight: var(--sv-font-weight-bold); line-height: 1; cursor: help; }
   .sv-stack-item {
     position: relative;
     display: flex;

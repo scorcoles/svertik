@@ -180,11 +180,18 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   {#if editor.selectedNodes.length > 1}<InfoTip text={t('{count} selected. Scale applies to all around their shared center.', { count: editor.selectedNodes.length })} visible={editor.showInfo} />{/if}
   {#if node.kind === 'group' && node.composition}
     <Section title={t('Composition')}>
-      <div class="actions"><Button label={t('Open composition')} onclick={() => editor.openComposition(node.id)} /></div>
-      <div class="actions">
-        <Button label={editor.keyState({ node: node.id, on: 'composition', param: 'time' }) === 'key' ? t('Remove time key') : editor.track({ node: node.id, on: 'composition', param: 'time' }) ? t('Add time key') : t('Animate time')} onclick={() => editor.toggleCompositionKey(node.id, 'time')} />
-        <Button label={t('Follow scene time')} onclick={() => editor.setCompositionParam(node.id, 'time', { $expr: 'scene.time', fallback: 0 })} />
-      </div>
+      {@const clock = node.composition.params?.time}
+      {@const timeKey = editor.keyState({ node: node.id, on: 'composition', param: 'time' }) === 'key' ? t('Remove time key') : editor.track({ node: node.id, on: 'composition', param: 'time' }) ? t('Add time key') : t('Animate time')}
+      <!-- In the field column, one line each: they never wrap, and a label too long for a narrow panel ends in "…". -->
+      <ParamRow label="">
+        <div class="row-buttons">
+          <Button class="row-button" label={t('Open composition')} title={t('Open composition')} onclick={() => editor.openComposition(node.id)} />
+          <div class="row-buttons-pair">
+            <Button class="row-button" label={timeKey} title={timeKey} onclick={() => editor.toggleCompositionKey(node.id, 'time')} />
+            <Button class="row-button" label={t('Follow scene time')} title={t('Follow scene time')} disabled={clock === undefined || (isNumericExpression(clock) && clock.$expr.trim() === 'scene.time')} onclick={() => editor.setCompositionParam(node.id, 'time', { $expr: 'scene.time', fallback: 0 })} />
+          </div>
+        </div>
+      </ParamRow>
       <ParamList params={Object.entries(compositionParams)} values={{ time: { $expr: 'scene.time', fallback: 0 }, ...node.composition.params }} keyOf={(param) => (void editor.time, void editor.animation?.tracks.length, editor.keyState({ node: node.id, on: 'composition', param }))} onkey={(param) => editor.toggleCompositionKey(node.id, param)} onchange={(name, value) => editor.setCompositionParam(node.id, name, value)} />
       <ParamRow label={t('Clock signal')}>
         <Select value={node.composition.modulation?.type ?? 'none'} options={['none', 'oscillate', 'wiggle', 'pulse', 'shake']} label={t('Clock signal')} onchange={(type) => editor.setClockModulator(node.id, type)} />
@@ -569,5 +576,13 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   .props-list { padding: 0 var(--sv-space-8) var(--sv-space-4) 100px; }
   .prop-row { display: flex; justify-content: space-between; gap: var(--sv-space-8); padding: 2px 0; color: var(--sv-text-secondary); font-size: var(--sv-font-size-10); }
   .prop-row code { color: var(--sv-accent-text); }
+  /* The composition's buttons: the top one as wide as the pair below, space between them and before the fields. */
+  .row-buttons { flex: 1; display: flex; flex-direction: column; gap: var(--sv-space-8); max-width: 320px; min-width: 0; padding: var(--sv-space-4) 0 var(--sv-space-12); }
+  .row-buttons-pair { display: flex; gap: var(--sv-space-8); min-width: 0; }
+  /* Every button keeps Button's own height: flex only shares out the width, and only in the pair (in the column,
+     flex would size the height and squash the top one). */
+  .params :global(.row-button) { flex: none; min-width: 0; height: var(--sv-size-row); }
+  .row-buttons-pair :global(.row-button) { flex: 1 1 0; }
+  .params :global(.row-button > span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); padding: var(--sv-space-8) var(--sv-space-8) 0 100px; }
 </style>

@@ -17,7 +17,11 @@ export const compositionParams = {
   loop: { type: 'enum', default: 'hold', options: ['hold', 'loop', 'pingpong'], label: 'Playback', animatable: false },
 } satisfies ParamSchema;
 
-export function compositionTime(parentTime: number, duration: number, given: Record<string, unknown> = {}, modulation?: ClockModulation): number {
+/**
+ * The local clock of a composition. `infinite`: its scene is Infinite (it has no last frame), so Hold doesn't stop
+ * it at the duration: the clock keeps running, as the scene would on its own. Loop and Ping-pong still wrap.
+ */
+export function compositionTime(parentTime: number, duration: number, given: Record<string, unknown> = {}, modulation?: ClockModulation, infinite = false): number {
   const p = resolveParams(compositionParams, given);
   const clock = given.time === undefined ? parentTime : p.time;
   let raw = Math.max(0, clock - p.start) * p.speed + p.offset;
@@ -32,6 +36,11 @@ export function compositionTime(parentTime: number, duration: number, given: Rec
     raw += (m.offset ?? 0) + m.amplitude * signal;
   }
   const d = Math.max(0, duration);
+  if (infinite && p.loop === 'hold') {
+    // Reverse runs back from the duration and stops at 0 (an endless clock has no end to start from).
+    const local = p.reverse ? Math.max(0, d - Math.max(0, raw)) : Math.max(0, raw);
+    return p.frameRate > 0 ? Math.floor((local + 1e-9) * p.frameRate) / p.frameRate : local;
+  }
   if (!d) return 0;
   let t = Math.max(0, Math.min(d, raw));
   if (p.loop === 'loop') t = ((raw % d) + d) % d;
@@ -53,7 +62,7 @@ export function expandCompositions(scene: SceneV1, registry: Map<string, Modifie
     const source = node.composition.scene;
     const localEventSalt = node.composition.eventSalt ?? eventSalt;
     const localRandomSalt = node.composition.randomSalt ?? randomSalt;
-    const localTime = compositionTime(scene.at ?? 0, sceneDuration(source), node.composition.params, node.composition.modulation);
+    const localTime = compositionTime(scene.at ?? 0, sceneDuration(source), node.composition.params, node.composition.modulation, source.animation?.infinite === true);
     const local = evaluateSceneExpressions({
       ...sampleScene(source, localTime),
       // Without its own seed, a composition takes the parent's live one (it follows a re-seeding parent).

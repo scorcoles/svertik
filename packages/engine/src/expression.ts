@@ -57,8 +57,10 @@ export interface ElementValues {
   distance: number;
   /** A fixed random number from 0 to 1 for this copy. */
   random: number;
+  /** Grid cells the copy covers along each side: 2 for a packed 2×2 copy, 1 otherwise. */
+  span: number;
 }
-export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random'] as const;
+export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span'] as const;
 
 /** What smooth() / spring() remember of the last frame: when, the value, and (spring) its speed. */
 interface FollowState { t: number; v: number; vel: number }
@@ -756,6 +758,7 @@ const ELEMENT_ABOUT: Record<(typeof ELEMENT_FIELDS)[number], string> = {
   v: 'Each only: place down the grid, from 0 to 1',
   distance: 'Each only: distance from the centre of the copies, 0 at the centre to 1 at the furthest',
   random: 'Each only: a fixed random number from 0 to 1 for the copy',
+  span: 'Each only: grid cells the copy covers along each side, 2 for a packed 2×2 copy and 1 otherwise',
 };
 
 /** What each `scene.*` variable means, keyed like `describeSceneVariables` (`time`, `mouse.posX`…). */

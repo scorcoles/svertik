@@ -17,6 +17,42 @@ describe('gravity', () => {
     }
   });
 
+  it.each([[2, 'detailed'], [17, 'over the path limit']])('on a group, every object and every Clone copy falls as its own body (%s per side, %s)', (n) => {
+    // Two Clone grids and a plain box, at different heights: merged into one body only the lowest would land.
+    const grid = (id: string, x: number, y: number) => ({ kind: 'shape', id, name: id, shape: 'rectangle', params: { width: 4, height: 4, fill: true }, transform: { x, y },
+      stack: [{ id: `${id}-c`, type: 'clone', params: { mode: 'grid', columns: n, rows: n, spacing: [2, 2] } }] });
+    const scene: SceneV1 = { version: 1, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [{ id: 'fall', type: 'gravity', params: { time: 20, floor: [0.5, 3], bounce: 0 } }], children: [
+      grid('a', 0, 0), grid('b', 400, 300),
+      { kind: 'shape', id: 'c', name: 'c', shape: 'rectangle', params: { width: 30, height: 30, fill: true }, transform: { x: 800, y: 150 }, stack: [] },
+    ] }] } as unknown as SceneV1;
+    const shapes = createEngine(builtins).evaluateDocument(scene).geometry.shapes;
+    const bottoms = shapes.map((shape) => { const b = bounds({ viewBox: [0, 0, 1, 1], shapes: [shape] }); return b.y + b.height; });
+    expect(bottoms.length).toBe(2 * n * n + 1);
+    const floor = Math.max(...bottoms);
+    for (const bottom of bottoms) expect(bottom).toBeGreaterThan(floor - 1);
+  }, 20000);
+
+  it('keeps full detail and collisions over the path limit with Simplify heavy input off', () => {
+    const scene = (simplify: boolean): SceneV1 => ({ version: 1, objects: [{ kind: 'shape', id: 'a', name: 'a', shape: 'rectangle', params: { width: 4, height: 4, fill: true },
+      stack: [{ id: 'c', type: 'clone', params: { mode: 'grid', columns: 23, rows: 23, spacing: [2, 2] } }, { id: 'fall', type: 'gravity', params: { time: 0.2, collisions: true, simplify } }] }] } as unknown as SceneV1);
+    expect(createEngine(builtins).evaluateDocument(scene(true)).diagnostics?.[0]?.code).toBe('gravity-collision-path-limit');
+    expect(createEngine(builtins).evaluateDocument(scene(false)).diagnostics).toBeUndefined();
+  });
+
+  it('lands on the bottom edge of the document by default, and of its own document inside a composition', () => {
+    const box = (stack: unknown[]) => ({ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 40, height: 40, fill: true }, transform: { x: 30, y: -80 }, stack });
+    const fall = [{ id: 'fall', type: 'gravity', params: { time: 10, bounce: 0 } }];
+    const plain = { version: 1, document: { width: 400, height: 300 }, objects: [box(fall)] } as unknown as SceneV1;
+    const bottom = (scene: SceneV1) => { const b = bounds(createEngine(builtins).evaluateDocument(scene).geometry); return b.y + b.height; };
+    expect(bottom(plain)).toBeCloseTo(150, 3);
+    // Object: the old Floor position, half a box below the object (its box: -100 to -60).
+    expect(bottom({ ...plain, objects: [box([{ id: 'fall', type: 'gravity', params: { time: 10, bounce: 0, floorAt: 'object' } }])] } as unknown as SceneV1)).toBeCloseTo(-40, 3);
+    // In a composition (its own 200 × 100 document), moved down 50 by its group: its bottom edge lands at 50 + 50.
+    const nested = { version: 1, document: { width: 200, height: 100 }, objects: [box(fall)] };
+    const outer = { version: 1, document: { width: 400, height: 300 }, objects: [{ kind: 'group', id: 'comp', name: 'Comp', transform: { y: 50 }, children: [], stack: [], composition: { scene: nested, params: {} } }] } as unknown as SceneV1;
+    expect(bottom(outer)).toBeCloseTo(100, 3);
+  });
+
   it('keeps the floor on the scene horizon for a rotated and scaled group', () => {
     const scene: SceneV1 = { version: 1, objects: [{ kind: 'group', id: 'parent', name: 'Parent', transform: { rotation: 55, scale: 2 }, stack: [{ id: 'fall', type: 'gravity', params: { time: 10, physics: false, floor: [0.5, 2], rotation: 0 } }], children: [{ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 100, height: 40, fill: true }, stack: [] }] }] };
     // The upright reference has height 80 and floor Y = -40 + 2 * 80 = 120.

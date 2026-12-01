@@ -77,10 +77,14 @@ export const gravity = defineModifier({
   params: {
     time: { type: 'number', default: 1, defaultExpr: 'scene.time', min: 0, max: MAX_TIME, step: 0.01, label: 'Time (s)', sliderCurve: 'quadratic' },
     gravity: { type: 'number', default: 1, min: 0, max: 10, step: 0.01, label: 'Gravity', unit: 'fraction' },
-    floor: { type: 'point', default: [0.5, 1.5], unit: 'fraction', label: 'Floor position', handle: false },
+    // Document: on the document's bottom edge (its centre), wherever the object is; Object: Floor position, in fractions of the object's box.
+    floorAt: { type: 'enum', default: 'document', options: ['document', 'object'] as const, label: 'Floor', animatable: false },
+    floor: { type: 'point', default: [0.5, 1.5], unit: 'fraction', label: 'Floor position', handle: false, showIf: { floorAt: ['object'] } },
     rotation: { type: 'angle', default: 0, label: 'Floor rotation', ramp: false },
     collisions: { type: 'boolean', default: false, label: 'Body collisions', animatable: false, group: 'Contacts' },
     solids: { type: 'nodes', default: [], label: 'Solids', animatable: false, random: false, group: 'Contacts' },
+    // Over 512 paths, coarse bodies without collisions so the scene stays responsive; off: full detail, however slow.
+    simplify: { type: 'boolean', default: true, label: 'Simplify heavy input', animatable: false, group: 'Contacts' },
     physics: { type: 'boolean', default: true, label: 'Rigid bodies', animatable: false },
     friction: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Friction', ramp: false },
     bounce: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Bounce', ramp: false },
@@ -88,12 +92,16 @@ export const gravity = defineModifier({
   apply(geo, p, ctx): Geometry {
     // Inside a group with Physics, that Physics owns the clock, the contacts and the bodies: Gravity only
     // hands it its pull (straight down the page) and its floor, on the shapes it was applied to.
+    // The floor on the document's bottom edge, in this stack's coordinates (none without a document).
+    const frame = ctx.scene?.documentFrame ?? ctx.scene?.frame;
+    const onDocument: Vec2 | null = p.floorAt === 'document' && ctx.scene?.document && frame
+      ? apply(ctx.scene.document, [frame.x + frame.width / 2, frame.y + frame.height]) as Vec2 : null;
     if (ctx.inWorld) {
       const world = ctx.scene?.world;
       const turned = !!world && !world.every((v, i) => v === IDENTITY[i]) && Math.abs(world[0] * world[3] - world[1] * world[2]) > 1e-12;
       const box = uprightBounds(ctx.bounds, turned ? world! : IDENTITY);
       const size = Math.max(box.width, box.height) || 1, angle = deg(p.rotation);
-      const inScene = { acceleration: [0, Math.max(0, p.gravity) * size] as Vec2, plane: { point: fromFraction(box, p.floor), normal: [-Math.sin(angle), Math.cos(angle)] as Vec2 } };
+      const inScene = { acceleration: [0, Math.max(0, p.gravity) * size] as Vec2, plane: { point: onDocument ? (turned ? apply(world!, onDocument) as Vec2 : onDocument) : fromFraction(box, p.floor), normal: [-Math.sin(angle), Math.cos(angle)] as Vec2 } };
       const force = turned ? transformForce(inScene, invert(world!)) : inScene;
       return { ...geo, shapes: geo.shapes.map((shape) => ({ ...shape, force })) };
     }
@@ -102,11 +110,11 @@ export const gravity = defineModifier({
     if (!time || (!p.gravity && !windy && !(p.physics && geo.shapes.some((s) => s.impulse))) || !geo.shapes.length) return geo;
     const movingShapes = geo.shapes.filter((shape) => !shape.networkLink);
     const pathCount = movingShapes.reduce((count, shape) => count + shape.subpaths.length, 0);
-    const overloaded = p.physics && pathCount > GRAVITY_COLLISION_PATH_LIMIT;
+    const overloaded = p.physics && p.simplify && pathCount > GRAVITY_COLLISION_PATH_LIMIT;
     const collisions = p.collisions && !overloaded;
     const diagnostics = overloaded ? [
       ...(geo.diagnostics ?? []),
-      { code: 'gravity-collision-path-limit', ...(ctx.id ? { effectId: ctx.id } : {}), message: `Gravity is using a simplified body for its ${pathCount} input paths and has disabled body and Solid collisions to keep the scene responsive. The floor still works. Reduce the path count to restore detailed collisions.` },
+      { code: 'gravity-collision-path-limit', ...(ctx.id ? { effectId: ctx.id } : {}), count: pathCount, message: `Gravity is using simplified bodies (each element's box) for its ${pathCount} input paths and has disabled body and Solid collisions to keep the scene responsive. The floor still works. Reduce the path count, or turn Simplify heavy input off (slower), to restore detailed collisions.` },
     ] : geo.diagnostics;
     const activeSolids = overloaded ? [] : [...new Set(p.solids)];
     const world = ctx.scene?.world;
@@ -118,13 +126,15 @@ export const gravity = defineModifier({
         entry = { key, geo: inSpace(geo, world) };
         sceneInputs.set(geo, entry);
       }
-      const result = gravity.apply(entry.geo, p, { ...ctx, scene: undefined, bounds: uprightBounds(ctx.bounds, world),
+      // In the scene's frame: the document floor goes with it (the stack's coordinates seen through `world`).
+      const inner = onDocument && frame ? { world: IDENTITY, frame, documentFrame: frame, document: multiply(world, ctx.scene!.document!) } : undefined;
+      const result = gravity.apply(entry.geo, p, { ...ctx, scene: inner, bounds: uprightBounds(ctx.bounds, world),
         target: ctx.target ? (id) => { const g = ctx.target!(id); return g ? inSpace(g, world) : null; } : undefined,
       });
       const output = inSpace(result, invert(world));
       return diagnostics ? { ...output, diagnostics } : output;
     }
-    const floor = fromFraction(uprightBounds(ctx.bounds, IDENTITY), p.floor);
+    const floor = onDocument ?? fromFraction(uprightBounds(ctx.bounds, IDENTITY), p.floor);
     const angle = deg(p.rotation);
     if (p.physics && hasSoftMaterial(geo)) {
       const targets = activeSolids.flatMap((id) => { const target = ctx.target?.(id); return target ? [target] : []; });
@@ -136,18 +146,18 @@ export const gravity = defineModifier({
     const fall = 0.5 * Math.max(0, p.gravity) * (Math.max(ctx.bounds.width, ctx.bounds.height) || 1) * time * time;
     let parts = bodyPlans.get(geo);
     if (!parts) {
-      if (overloaded) parts = movingShapes.length ? [{ shapes: movingShapes }] : [];
-      else {
-        const tagged = movingShapes.some((s) => s.clone !== undefined);
-        const groups = new Map<number, Shape[]>();
-        movingShapes.forEach((shape, i) => {
-          const key = shape.bodyGroup ?? (tagged ? (shape.clone ?? -1) : i);
-          const group = groups.get(key) ?? [];
-          group.push(shape);
-          groups.set(key, group);
-        });
-        parts = [...groups.values()].map((shapes) => ({ shapes }));
-      }
+      // One body per element, as in Physics: the object it comes from and its piece or copy (so copy 3 of one
+      // Clone and copy 3 of another in the same group are two bodies, and objects without a Clone stay apart).
+      // Over the path limit each element is still its own body, only coarse (its box) and without collisions:
+      // a group of detailed objects still falls object by object, not as one block.
+      const groups = new Map<string, Shape[]>();
+      movingShapes.forEach((shape, i) => {
+        const key = `${shape.node ?? ''}#${shape.bodyGroup ?? shape.clone ?? `s${i}`}`;
+        const group = groups.get(key) ?? [];
+        group.push(shape);
+        groups.set(key, group);
+      });
+      parts = [...groups.values()].map((shapes) => ({ shapes }));
       bodyPlans.set(geo, parts);
     }
     let coupled: Map<Shape[], FallPose> | null = null;
