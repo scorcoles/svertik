@@ -1,6 +1,6 @@
 {
   "name": "@svertik/js",
-  "version": "0.0.38",
+  "version": "0.0.39",
   "type": "module",
   "description": "svertikJS: write svertik scenes in JavaScript, chaining effects and tweens. Builds a SceneV1.",
   "license": "MIT",
