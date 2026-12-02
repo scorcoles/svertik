@@ -25,7 +25,6 @@
     </select>
   {/if}
   <IconButton icon="to-start" label={t('Go to start')} onclick={() => seek(0)} />
-  {#if editor.hasSound}<IconButton icon={editor.soundMuted ? 'mute' : 'sound'} label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} active={!editor.soundMuted} aria-pressed={!editor.soundMuted} onclick={() => editor.setSoundMuted(!editor.soundMuted)} />{/if}
   <IconButton icon={editor.playing ? 'pause' : 'play'} label={editor.playing ? t('Pause animation (Space)') : t('Play animation (Space)')} active={editor.playing} onclick={() => editor.togglePlayback()} />
   <input
     class="scrubber"
@@ -41,10 +40,16 @@
   <NumberField decimals={2} label={t('Current time')} value={editor.time} min={0} max={editor.animation?.infinite ? undefined : duration} step={1 / fps} unit="s" width="64px" onchange={seek} />
   <span class="separator" aria-hidden="true">/</span>
   <NumberField decimals={2} label={t('Animation duration')} value={duration} min={0.1} step={0.1} unit="s" width="58px" onchange={(value) => editor.setDuration(value)} />
+  {#if editor.hasSound}
+    <!-- Not part of the clock: at the end, apart, as a player's volume. -->
+    <span class="rule" aria-hidden="true"></span>
+    <IconButton icon={editor.soundMuted ? 'mute' : 'sound'} label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} aria-pressed={!editor.soundMuted} onclick={() => editor.setSoundMuted(!editor.soundMuted)} />
+  {/if}
 </div>
 
 <style>
   .time-controls { display: flex; align-items: center; gap: var(--sv-space-4); color: var(--sv-text-secondary); }
+  .rule { width: 1px; height: 16px; margin: 0 var(--sv-space-4); background: var(--sv-rule-default); }
   .time-controls :global(.sv-icon-button) { width: 20px; height: 20px; }
   .time-controls :global(.sv-icon) { width: 13px; height: 13px; }
   .scrubber { appearance: none; width: clamp(64px, 9vw, 140px); height: 22px; margin: 0 var(--sv-space-4); padding: 0; background: transparent; cursor: ew-resize; }

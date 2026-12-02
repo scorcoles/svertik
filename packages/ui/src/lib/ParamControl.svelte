@@ -73,7 +73,9 @@
   $effect(() => { if (!isNumericExpression(value)) openFormula = false; });
   const advanced = $derived((spec.type === 'number' || spec.type === 'seed') && spec.expression !== false);
   const expression = $derived(advanced && isNumericExpression(value) ? value : null);
-  const numericFieldWidth = $derived(fieldWidth ?? (expression ? '132px' : '80px'));
+  // A long unit (px/s) takes room from the number: the field grows by what it needs beyond a two-letter one.
+  const unitExtra = $derived(Math.max(0, ((spec as { unit?: string }).unit?.length ?? 0) - 2) * 7);
+  const numericFieldWidth = $derived(fieldWidth ?? (expression ? `${132 + unitExtra}px` : `${80 + unitExtra}px`));
   const expressionError = $derived(expression ? validateExpression(expression.$expr) : null);
   const NONE = '— none —';
   const id = $derived(`param-${name}`);

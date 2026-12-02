@@ -2,6 +2,13 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Fixed
+
+- Number fields with a long unit (px/s) grow to fit it, so the value isn't cut (Event's Threshold and Full).
+- The sound button sits at the end of the time controls, apart from them, and no longer looks lit all the time.
+
 ## 0.0.40
 
 ### Added
