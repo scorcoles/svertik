@@ -182,7 +182,6 @@
         {:else}
           <CodeEditor value={svgDoc} lang="svg" label={t('Flat SVG')} readonly oncursor={(l, c) => (cursor = [l, c])} />
         {/if}
-        <CopyButton label={t('Copy {what}', { what: tab })} onclick={copy} />
       </div>
     {/snippet}
   </Tabs>
@@ -191,6 +190,7 @@
     <span class="spacer"></span>
     {#if tab === 'JS'}<button type="button" class="pretty" aria-pressed={pretty} title={t('Format the code with Prettier')} onclick={togglePretty}>Prettier</button>{/if}
     <TextZoom value={editor.textZoom} onchange={(v) => editor.setTextZoom(v)} />
+    <CopyButton label={t('Copy {what}', { what: tab })} onclick={copy} />
     <IconButton
       icon={maximized ? 'restore' : 'maximize'}
       label={maximized ? t('Restore editor layout') : t('Use all available space for code')}

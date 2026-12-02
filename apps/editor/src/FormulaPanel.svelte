@@ -55,6 +55,7 @@
 <section class="formula" aria-label={t('Formula editor')}>
   <header><strong>ƒx</strong><span class="where">{#each open.where as part}{part}<i>›</i>{/each}<b>{open.label}</b></span>
     <TextZoom value={editor.textZoom} onchange={(v) => editor.setTextZoom(v)} />
+    <CopyButton label={t('Copy formula')} disabled={!open.value || !oncopy} onclick={() => oncopy?.(open.value, t('Formula'))} />
     <button type="button" aria-pressed={editor.fxOpen} title={t('Variables and functions; a click inserts them here')} onclick={() => (editor.fxOpen = !editor.fxOpen)}>{t('Reference')}</button>
     {#if onmaximize}<IconButton icon={maximized ? 'restore' : 'maximize'} label={maximized ? t('Restore editor layout') : t('Use all available space for the formula')} aria-pressed={maximized} onclick={onmaximize} />{/if}
     <IconButton icon="down" label={t('Close the formula editor')} onclick={close} />
@@ -73,7 +74,6 @@
         use:formulaField={{ label: open.label, template: open.template, value: open.value, noExpand: true, commit: (next) => open.commit(next) }}
         onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}
       ></textarea>
-      <CopyButton label={t('Copy formula')} disabled={!open.value || !oncopy} onclick={() => oncopy?.(open.value, t('Formula'))} />
     </div>
     <aside>
       <Autocomplete {field} label={open.label} scope={completionScope} />

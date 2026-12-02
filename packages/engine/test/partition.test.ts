@@ -35,6 +35,22 @@ describe('Partition', () => {
   });
 });
 
+describe('Partition Drift', () => {
+  const at = (time: number, drift = 0.6) => pieces({ version: 1, objects: [sheet({ drift, speed: 0.5, time })] } as unknown as SceneV1);
+  const centres = (out: Shape[]) => out.map((s) => { const b = bounds({ viewBox: [0, 0, 1, 1], shapes: [s] }); return [b.x + b.width / 2, b.y + b.height / 2]; });
+  it('keeps the same pieces, in the same order, while the cuts move a little from frame to frame', () => {
+    const a = at(2), b = at(2 + 1 / 30);
+    expect(a).toHaveLength(7);
+    expect(b).toHaveLength(7);
+    const ca = centres(a), cb = centres(b);
+    for (let i = 0; i < 7; i++) expect(Math.hypot(ca[i]![0]! - cb[i]![0]!, ca[i]![1]! - cb[i]![1]!)).toBeLessThan(6);
+  });
+  it('moves the cuts over time, and is still at 0', () => {
+    expect(JSON.stringify(at(0).map((s) => s.subpaths))).not.toBe(JSON.stringify(at(4).map((s) => s.subpaths)));
+    expect(JSON.stringify(at(4, 0).map((s) => s.subpaths))).toBe(JSON.stringify(at(0, 0).map((s) => s.subpaths)));
+  });
+});
+
 describe('Clone › Object › Inside per piece', () => {
   const scene = (clone: Record<string, unknown>): SceneV1 => ({ version: 1, objects: [
     { kind: 'shape', id: 'disc', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100, fill: true, fillColor: '#000000', stroke: false },

@@ -31,6 +31,7 @@
 <section class="text-fx" aria-label={t('Text expressions')}>
   <header><strong>{t('Text ƒx')}</strong><span>{node.name}</span>
     <TextZoom value={editor.textZoom} onchange={(v) => editor.setTextZoom(v)} />
+    <CopyButton label={t('Copy text template')} disabled={!node.params.text || !oncopy} onclick={() => oncopy?.(String(node.params.text ?? ''), t('Text template'))} />
     <button type="button" disabled={!hasTextExpressions(node.params.text) || editor.isLocked(node.id)} title={t('Keep the evaluated text at the current time; Undo restores the expressions')} onclick={() => { if (editor.convertTextToPlain(node.id)) close(); }}>{t('Convert to plain text')}</button>
     {#if onmaximize}<IconButton icon={maximized ? 'restore' : 'maximize'} label={maximized ? t('Restore editor layout') : t('Use all available space for text expressions')} aria-pressed={maximized} onclick={onmaximize} />{/if}
     <IconButton icon="down" label={t('Close text expressions')} onclick={close} />
@@ -38,7 +39,6 @@
   <div class="body">
     <div class="template-editor">
     <textarea bind:this={field} style:font-size={`${11 * editor.textZoom / 100}px`} class="sv-writing-theme" data-sv-theme="dark" aria-label={t('Text expression template')} spellcheck="false" value={String(node.params.text ?? '')} oninput={(e) => editor.setShapeParam(node.id, 'text', e.currentTarget.value)} onblur={() => editor.flush()} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') { close(); } }}></textarea>
-    <CopyButton label={t('Copy text template')} disabled={!node.params.text || !oncopy} onclick={() => oncopy?.(String(node.params.text ?? ''), t('Text template'))} />
     </div>
     <aside>
       <div class="presets" role="group" aria-label={t('Insert a text preset')}>{#each presets as preset}<button type="button" title={preset.tip} onpointerdown={(e) => e.preventDefault()} onclick={() => insert(preset.text)}>{preset.label}</button>{/each}</div>

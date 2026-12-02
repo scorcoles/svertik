@@ -2,6 +2,18 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+
+- Partition: Drift, Speed and Time. The cuts are laid out once and each slides and turns a little with smooth noise, so the pieces breathe without reorganising and keep their element numbers (a frame of the poster study: 3 ms, at most 3 px of movement per frame).
+
+### Changed
+
+- Clone › Inside per piece follows animated pieces smoothly: the side is picked as a random direction (the side facing it), and in convex pieces the size and place of a fitted copy are solved exactly (the centre nearest the piece's when several fit), so copies no longer jump between frames. Partition's cuts at rest differ from 0.0.38 for the same seed.
+- The recent scenes submenu lines up in columns (name, when, unsaved), names ending in "…" when long.
+- Copy is an icon in the bar of the notes, code, formula and text ƒx panels, instead of a button over the text.
+
 ## 0.0.38
 
 ### Added

@@ -355,24 +355,55 @@ function planesOf(ring: Vec2[]): { n: Vec2; c: number }[] | undefined {
   }
   return planes;
 }
-/** For a convex piece, the fitted scale at any centre q, in one step per side (null if the piece isn't convex). */
-function convexFit(piece: Piece, src: Outline, rot: number, margin: number): ((q: Vec2, from: number) => number) | null {
-  const planes = piece.planes;
-  if (!planes) return null;
+/**
+ * In a convex piece, the largest scale s and a centre q for the copy turned by `rot`: every side asks
+ * n·q + s·reach ≥ c + margin (reach: how close the copy's outline gets to that side, per unit of scale). A small
+ * linear programme in (q, s), solved at its corners; when several centres give the same scale (a piece longer than
+ * the copy), the one nearest the piece's centre. Both change smoothly as the piece moves, so animated pieces
+ * carry their copies without jumps.
+ */
+function convexBest(planes: { n: Vec2; c: number }[], src: Outline, rot: number, margin: number, centre: Vec2): { at: Vec2; scale: number } | null {
   const c = Math.cos(rot), s = Math.sin(rot);
-  // reach: min over the copy's outline of n·(R p); negative when the copy extends towards that side.
   const reach = planes.map(({ n }) => src.pts.reduce((m, [x, y]) => Math.min(m, n[0] * (x * c - y * s) + n[1] * (x * s + y * c)), 0));
-  return (q, from) => {
-    let best = Infinity;
-    for (let i = 0; i < planes.length; i++) {
-      const { n, c: k } = planes[i]!;
-      const room = n[0] * q[0] + n[1] * q[1] - k - margin;
-      if (room < 0) return 0;
-      if (reach[i]! < -1e-9) best = Math.min(best, room / -reach[i]!);
+  const rows = planes.map(({ n, c: k }, i) => [n[0], n[1], reach[i]!, k + margin] as const);
+  const feasible = (qx: number, qy: number, sc: number) => rows.every(([a, b, r, k]) => a * qx + b * qy + r * sc >= k - 1e-6 * (1 + Math.abs(k)));
+  let best = -Infinity;
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) for (let k = j + 1; k < rows.length; k++) {
+    const [a1, b1, r1, k1] = rows[i]!, [a2, b2, r2, k2] = rows[j]!, [a3, b3, r3, k3] = rows[k]!;
+    const det = a1 * (b2 * r3 - r2 * b3) - b1 * (a2 * r3 - r2 * a3) + r1 * (a2 * b3 - b2 * a3);
+    if (Math.abs(det) < 1e-12) continue;
+    const sc = (a1 * (b2 * k3 - k2 * b3) - b1 * (a2 * k3 - k2 * a3) + k1 * (a2 * b3 - b2 * a3)) / det;
+    if (sc <= best) continue;
+    const qx = (k1 * (b2 * r3 - r2 * b3) - b1 * (k2 * r3 - r2 * k3) + r1 * (k2 * b3 - b2 * k3)) / det;
+    const qy = (a1 * (k2 * r3 - r2 * k3) - k1 * (a2 * r3 - r2 * a3) + r1 * (a2 * k3 - k2 * a3)) / det;
+    if (feasible(qx, qy, sc)) best = sc;
+  }
+  if (!(best > 0) || !Number.isFinite(best)) return null;
+  // Every centre where that scale fits (a hair smaller, so it has some room): the piece's sides moved in. Take the
+  // point of it nearest the piece's centre.
+  const scale = best * (1 - 1e-4);
+  let poly: Vec2[] = [[centre[0] - 1e6, centre[1] - 1e6], [centre[0] + 1e6, centre[1] - 1e6], [centre[0] + 1e6, centre[1] + 1e6], [centre[0] - 1e6, centre[1] + 1e6]];
+  for (const [a, b, r, k] of rows) {
+    const limit = k - r * scale, side = (q: Vec2) => a * q[0] + b * q[1] - limit;
+    const next: Vec2[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i]!, q = poly[(i + 1) % poly.length]!, sp = side(p), sq = side(q);
+      if (sp >= 0) next.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
     }
-    const scale = Number.isFinite(best) ? best : 0;
-    return scale > from ? scale : from > 0 ? 0 : scale;
-  };
+    poly = next;
+    if (!poly.length) break;
+  }
+  if (!poly.length) return null;
+  if (insidePolygons([poly], centre)) return { at: centre, scale };
+  let at = poly[0]!, d = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!, q = poly[(i + 1) % poly.length]!, dx = q[0] - p[0], dy = q[1] - p[1], len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((centre[0] - p[0]) * dx + (centre[1] - p[1]) * dy) / len)) : 0;
+    const x = p[0] + dx * t, y = p[1] + dy * t, e = Math.hypot(centre[0] - x, centre[1] - y);
+    if (e < d) { d = e; at = [x, y]; }
+  }
+  return { at, scale };
 }
 
 /**
@@ -465,10 +496,12 @@ function atCentre(piece: Piece, src: Outline, margin: number, fit: boolean, rot:
   if (Math.abs(a) < 1e-9) return null;
   const centre: Vec2 = [x / (3 * a), y / (3 * a)];
   if (!fit) return { at: centre, rot, scale: 1 };
-  // A convex piece: the scale that fits at q is min over its sides of (n·q − c − margin) / −reach, where reach
-  // (the copy's nearest approach to that side, turned by `rot`) doesn't depend on q: computed once, each spot
-  // costs one step per side.
-  const scaleAt = convexFit(piece, src, rot, margin) ?? ((q: Vec2, from: number) => fitScale(piece, src, () => q, rot, margin, from));
+  // A convex piece: solved exactly (the largest scale and where), so it changes smoothly when the piece moves.
+  if (piece.planes) {
+    const exact = convexBest(piece.planes, src, rot, margin, centre);
+    return exact && exact.scale > 1e-3 ? { at: exact.at, rot, scale: exact.scale } : null;
+  }
+  const scaleAt = (q: Vec2, from: number) => fitScale(piece, src, () => q, rot, margin, from);
   let best = { at: centre, scale: insidePolygons(piece.rings, centre) ? scaleAt(centre, 0) : 0 };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [px, py] of ring) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
@@ -486,21 +519,26 @@ function atCentre(piece: Piece, src: Outline, margin: number, fit: boolean, rot:
   return best.scale > 1e-3 ? { at: best.at, rot, scale: best.scale } : null;
 }
 
-/** A side of the piece picked by `pick` (longer sides likelier), with its unit direction and inward normal. */
+/**
+ * A side of the piece, picked by `pick` as a direction (0–1 of a turn): the side that faces it most. A moving
+ * piece keeps facing that way with the same side, so an animated piece doesn't swap sides from frame to frame.
+ * With its unit direction and inward normal.
+ */
 function pickSide(piece: Piece, pick: number, margin: number): { a: Vec2; b: Vec2; length: number; u: Vec2; n: Vec2 } | null {
-  const sides = sidesOf(piece.outer).filter((e) => e.length > margin * 2 + 1);
+  const sides = sidesOf(piece.outer).filter((e) => e.length > margin * 2 + 1).map((side) => {
+    const [ax, ay] = side.a, [bx, by] = side.b;
+    const u: Vec2 = [(bx - ax) / side.length, (by - ay) / side.length];
+    const mid: Vec2 = [(ax + bx) / 2, (ay + by) / 2];
+    // Inward: the side of the edge the piece is on.
+    let n: Vec2 = [-u[1], u[0]];
+    const probe = Math.max(0.5, Math.min(side.length * 0.01, 2));
+    if (!insidePolygons(piece.rings, [mid[0] + n[0] * probe, mid[1] + n[1] * probe])) n = [-n[0], -n[1]];
+    return { ...side, u, n };
+  });
   if (!sides.length) return null;
-  const total = sides.reduce((sum, e) => sum + e.length, 0);
-  let k = pick * total, side = sides[sides.length - 1]!;
-  for (const e of sides) { if (k < e.length) { side = e; break; } k -= e.length; }
-  const [ax, ay] = side.a, [bx, by] = side.b;
-  const u: Vec2 = [(bx - ax) / side.length, (by - ay) / side.length];
-  const mid: Vec2 = [(ax + bx) / 2, (ay + by) / 2];
-  // Inward: the side of the edge the piece is on.
-  let n: Vec2 = [-u[1], u[0]];
-  const probe = Math.max(0.5, Math.min(side.length * 0.01, 2));
-  if (!insidePolygons(piece.rings, [mid[0] + n[0] * probe, mid[1] + n[1] * probe])) n = [-n[0], -n[1]];
-  return { ...side, u, n };
+  // Outward towards the picked direction: the largest dot product of the outward normal with it.
+  const want: Vec2 = [Math.cos(pick * Math.PI * 2), Math.sin(pick * Math.PI * 2)];
+  return sides.reduce((best, e) => (-(e.n[0] * want[0] + e.n[1] * want[1]) > -(best.n[0] * want[0] + best.n[1] * want[1]) ? e : best));
 }
 
 /**

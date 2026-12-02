@@ -102,11 +102,13 @@
           <span class="label">{t('Open recent')}</span>
           <span class="key" aria-hidden="true">▸</span>
         </DropdownMenu.SubTrigger>
-        <DropdownMenu.SubContent class="sv-menu" side="right" align="start" sideOffset={4}>
+        <DropdownMenu.SubContent class="sv-menu sv-recent-menu" side="right" align="start" sideOffset={4} collisionPadding={8}>
           {#each recents as recent (recent.id)}
-            <DropdownMenu.Item class="sv-menu-item" onSelect={() => onrecent(recent)}>
-              <span class="label">{recent.name}</span>
-              <span class="key">{ago(recent.updated)}{recent.saved ? '' : ` · ${t('unsaved')}`}</span>
+            <!-- One line each: the name ends in "…" if it doesn't fit; when and whether it is saved, in a column. -->
+            <DropdownMenu.Item class="sv-menu-item sv-recent-item" title={recent.name} onSelect={() => onrecent(recent)}>
+              <span class="recent-name">{recent.name}</span>
+              <span class="recent-when">{ago(recent.updated)}</span>
+              <span class="recent-saved">{recent.saved ? '' : t('unsaved')}</span>
             </DropdownMenu.Item>
           {/each}
         </DropdownMenu.SubContent>
@@ -182,5 +184,11 @@
   :global(.sv-app-trigger + * .sv-menu), :global(.sv-menu:has(.key)) { min-width: 300px; }
   :global(.sv-menu-sep) { height: 1px; margin: var(--sv-space-4) 0; background: var(--sv-rule-default); }
   :global(.sv-menu-item[data-disabled]) { opacity: 0.35; }
+  /* Recent scenes: the name, when, and "unsaved", in three aligned columns. */
+  :global(.sv-recent-menu) { width: 400px; max-width: calc(100vw - 16px); }
+  :global(.sv-recent-item.sv-menu-item) { display: grid; grid-template-columns: minmax(0, 1fr) 12ch 11ch; gap: var(--sv-space-12); align-items: center; }
+  .recent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent-when, .recent-saved { color: var(--sv-text-secondary); font-size: var(--sv-font-size-10); white-space: nowrap; }
+  .recent-when { text-align: right; }
   .about { padding: var(--sv-space-4) var(--sv-space-8); color: var(--sv-text-muted); font-size: var(--sv-font-size-10); white-space: nowrap; cursor: default; user-select: text; }
 </style>

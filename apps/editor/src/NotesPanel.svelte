@@ -16,6 +16,7 @@
   <header>
     <h2 id="notes-title">{t('Scene notes')}</h2>
     <TextZoom value={editor.textZoom} onchange={(v) => editor.setTextZoom(v)} />
+    <CopyButton label={t('Copy notes')} disabled={!editor.scene?.notes} onclick={() => oncopy(editor.scene?.notes ?? '', t('Notes'))} />
     {#if ondock}<IconButton icon={dock === 'right' ? 'dock-bottom' : 'dock-right'} label={dock === 'right' ? t('Move the notes below the canvas') : t('Move the notes to the right')} onclick={() => ondock(dock === 'right' ? 'bottom' : 'right')} />{/if}
     {#if dock === 'bottom'}<IconButton icon={maximized ? 'restore' : 'maximize'} label={maximized ? t('Restore editor layout') : t('Use all available space for notes')} aria-pressed={maximized} onclick={onmaximize} />{/if}
     <IconButton icon={dock === 'right' ? 'close' : 'down'} label={t('Close notes panel')} onclick={onclose} />
@@ -28,7 +29,6 @@
       style:font-size={`${11 * editor.textZoom / 100}px`}
       oninput={(e) => editor.setNotes(e.currentTarget.value)}
     ></textarea>
-    <CopyButton label={t('Copy notes')} disabled={!editor.scene?.notes} onclick={() => oncopy(editor.scene?.notes ?? '', t('Notes'))} />
   </div>
   <p>{t('Notes for an agent working on this scene. They are saved with the project and do not appear in the artwork.')}</p>
 </section>
@@ -49,7 +49,6 @@
   header { display: flex; align-items: center; gap: var(--sv-space-8); }
   h2 { flex: 1; margin: 0; font-size: var(--sv-font-size-11); }
   .note-editor { position: relative; flex: 1; min-height: 40px; }
-  .note-editor:hover :global(.copy) { opacity: 1; }
   textarea {
     flex: 1;
     min-height: 40px;
