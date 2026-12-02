@@ -112,8 +112,9 @@ export function collisionBody(geo: Geometry, body = gravityBody(geo), fixed = fa
   }
   // A merged line drawing is an explicit body, even though its paint contains no filled area.
   // Use the envelope of its marks; ordinary independent open strokes retain floor-only dynamics.
-  if (!holes && !parts.length && !filled.length && geo.shapes.some((s) => s.bodyGroup !== undefined) && body.points.length >= 3) parts.push(body.points);
-  return { body, parts, fixed, impulse: geo.shapes[0]?.impulse, lineBody: !holes && geo.shapes.every((s) => s.bodyGroup !== undefined && s.style.fill === 'none') };
+  // (Physics, which keeps holes, gets them too: its Gravity drops hatching just as it always fell.)
+  if (!parts.length && !filled.length && geo.shapes.some((s) => s.bodyGroup !== undefined) && body.points.length >= 3) parts.push(body.points);
+  return { body, parts, fixed, impulse: geo.shapes[0]?.impulse, lineBody: geo.shapes.every((s) => s.bodyGroup !== undefined && s.style.fill === 'none') };
 }
 
 const boxOf = (points: Vec2[]): Box => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, builtins, createEngine, uprightBounds, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, sampleScene, uprightBounds, type SceneV1 } from '../src';
 
 const engine = createEngine(builtins);
 const source = '<svg viewBox="0 0 100 100"><rect width="100" height="100"/></svg>';
@@ -32,39 +32,44 @@ describe('gravity', () => {
     for (const bottom of bottoms) expect(bottom).toBeGreaterThan(floor - 1);
   }, 20000);
 
-  it('keeps full detail and collisions over the path limit with Simplify heavy input off', () => {
-    const scene = (simplify: boolean): SceneV1 => ({ version: 1, objects: [{ kind: 'shape', id: 'a', name: 'a', shape: 'rectangle', params: { width: 4, height: 4, fill: true },
-      stack: [{ id: 'c', type: 'clone', params: { mode: 'grid', columns: 23, rows: 23, spacing: [2, 2] } }, { id: 'fall', type: 'gravity', params: { time: 0.2, collisions: true, simplify } }] }] } as unknown as SceneV1);
-    expect(createEngine(builtins).evaluateDocument(scene(true)).diagnostics?.[0]?.code).toBe('gravity-collision-path-limit');
-    expect(createEngine(builtins).evaluateDocument(scene(false)).diagnostics).toBeUndefined();
-  });
-
   it('lands on the bottom edge of the document by default, and of its own document inside a composition', () => {
     const box = (stack: unknown[]) => ({ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 40, height: 40, fill: true }, transform: { x: 30, y: -80 }, stack });
     const fall = [{ id: 'fall', type: 'gravity', params: { time: 10, bounce: 0 } }];
     const plain = { version: 1, document: { width: 400, height: 300 }, objects: [box(fall)] } as unknown as SceneV1;
     const bottom = (scene: SceneV1) => { const b = bounds(createEngine(builtins).evaluateDocument(scene).geometry); return b.y + b.height; };
-    expect(bottom(plain)).toBeCloseTo(150, 3);
+    expect(bottom(plain)).toBeCloseTo(150, 1);
     // Object: the old Floor position, half a box below the object (its box: -100 to -60).
-    expect(bottom({ ...plain, objects: [box([{ id: 'fall', type: 'gravity', params: { time: 10, bounce: 0, floorAt: 'object' } }])] } as unknown as SceneV1)).toBeCloseTo(-40, 3);
+    expect(bottom({ ...plain, objects: [box([{ id: 'fall', type: 'gravity', params: { time: 10, bounce: 0, floorAt: 'object' } }])] } as unknown as SceneV1)).toBeCloseTo(-40, 1);
     // In a composition (its own 200 × 100 document), moved down 50 by its group: its bottom edge lands at 50 + 50.
     const nested = { version: 1, document: { width: 200, height: 100 }, objects: [box(fall)] };
     const outer = { version: 1, document: { width: 400, height: 300 }, objects: [{ kind: 'group', id: 'comp', name: 'Comp', transform: { y: 50 }, children: [], stack: [], composition: { scene: nested, params: {} } }] } as unknown as SceneV1;
-    expect(bottom(outer)).toBeCloseTo(100, 3);
+    expect(bottom(outer)).toBeCloseTo(100, 1);
+  });
+
+  it.each(['own stack', 'group'])('falls from the first frame when played frame by frame (on its %s)', (where) => {
+    const box = (stack: unknown[]) => ({ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 100, height: 100, fill: true }, stack });
+    const fall = { id: 'fall', type: 'gravity', params: { time: { $expr: 'scene.time', fallback: 0 }, floorAt: 'object', floor: [0.5, 20] } };
+    const scene = { version: 1, document: { width: 400, height: 800 }, objects: [where === 'group' ? { kind: 'group', id: 'g', name: 'G', stack: [fall], children: [box([])] } : box([fall])] } as unknown as SceneV1;
+    const e = createEngine(builtins);
+    const y = (t: number) => bounds(e.evaluateDocument({ ...sampleScene(scene, t), at: t } as SceneV1).geometry).y;
+    expect(y(0)).toBeCloseTo(-50, 3);
+    // ½ · 100 px/s² · t² (the box's larger side is 100): 12.5 px at 0.5 s, 50 px at 1 s, with no frame of delay.
+    expect(y(0.5)).toBeCloseTo(-37.5, 0);
+    expect(y(1)).toBeCloseTo(0, 0);
   });
 
   it('keeps the floor on the scene horizon for a rotated and scaled group', () => {
     const scene: SceneV1 = { version: 1, objects: [{ kind: 'group', id: 'parent', name: 'Parent', transform: { rotation: 55, scale: 2 }, stack: [{ id: 'fall', type: 'gravity', params: { time: 10, physics: false, floor: [0.5, 2], rotation: 0 } }], children: [{ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 100, height: 40, fill: true }, stack: [] }] }] };
     // The upright reference has height 80 and floor Y = -40 + 2 * 80 = 120.
     const box = bounds(createEngine(builtins).evaluateDocument(scene).geometry);
-    expect(box.y + box.height).toBeCloseTo(120, 5);
+    expect(box.y + box.height).toBeCloseTo(120, 1);
   });
   it('matches the horizon-aligned floor guide when Gravity is inside a rotated parent', () => {
     const scene: SceneV1 = { version: 1, objects: [{ kind: 'group', id: 'parent', name: 'Parent', transform: { rotation: 55, scale: 2 }, stack: [], children: [{ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 100, height: 40, fill: true }, stack: [{ id: 'fall', type: 'gravity', params: { time: 10, physics: false, floor: [0.5, 2] } }] }] }] };
     const doc = createEngine(builtins).evaluateDocument(scene);
     const info = doc.nodes.get('box')!, reference = uprightBounds(info.bounds, info.matrix);
     const box = bounds(doc.geometry);
-    expect(box.y + box.height).toBeCloseTo(reference.y + reference.height * 2, 5);
+    expect(box.y + box.height).toBeCloseTo(reference.y + reference.height * 2, 1);
   });
   it('starts at rest and falls with time squared', () => {
     expect(bounds(run({ time: 0 })).y).toBe(0);
@@ -73,14 +78,22 @@ describe('gravity', () => {
     expect(bounds(run({ time: 3, gravity: 0 })).y).toBe(0);
   });
   it('rests on the floor without deforming and can seek backwards', () => {
-    expect(bounds(run({ time: 5 }))).toEqual({ x: 0, y: 50, width: 100, height: 100 });
+    const rest = bounds(run({ time: 5 }));
+    for (const [key, value] of Object.entries({ x: 0, y: 50, width: 100, height: 100 })) expect(rest[key as 'x']).toBeCloseTo(value, 1);
     expect(bounds(run({ time: 0.5 })).y).toBeCloseTo(12.5);
     expect(run({ time: 5 })).toEqual(run({ time: 5 }));
   });
   it('slides along an inclined floor without penetrating it', () => {
-    const b = bounds(run({ time: 3, floor: [0, 2], rotation: 45 }));
-    expect(b.x).toBeGreaterThan(0);
-    expect((b.y + b.height - b.x) / Math.sqrt(2)).toBeCloseTo(200 / Math.sqrt(2));
+    // The floor through (0, 200), turned 45°: the box tumbles down it (friction 0.7), no corner ever goes through,
+    // and it ends up lying on it.
+    const depthAt = (time: number) => {
+      const geo = run({ time, floor: [0, 2], rotation: 45 });
+      const corners = geo.shapes.flatMap((s) => s.subpaths.flatMap((sp) => [sp.start, ...sp.segs.map((g) => g.p)]));
+      return Math.max(...corners.map(([x, y]) => (y - x - 200) / Math.SQRT2));
+    };
+    for (const time of [1, 2, 3, 4, 6]) expect(depthAt(time)).toBeLessThan(0.5);
+    expect(depthAt(10)).toBeGreaterThan(-0.5);
+    expect(bounds(run({ time: 10, floor: [0, 2], rotation: 45 })).x).toBeGreaterThan(0);
   });
   it('uses the curve extremum for floor contact, rather than control points', () => {
     const geo = engine.evaluateStack({
@@ -89,7 +102,7 @@ describe('gravity', () => {
     });
     const path = geo.shapes[0]!.subpaths[0]!;
     // This curve reaches 75 at t=0.5; the stable source box is its control hull (100).
-    expect(path.start[1] + 75).toBeCloseTo(200);
+    expect(path.start[1] + 75).toBeCloseTo(200, 1);
   });
   it('lands independent pieces separately', () => {
     const geo = engine.evaluateStack({

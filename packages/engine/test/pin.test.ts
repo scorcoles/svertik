@@ -134,4 +134,20 @@ describe('Pin', () => {
     expect(validateScene(scene([[0, 0], [1, 1]])).errors).toEqual([]);
     expect(validateScene(scene([[0]])).errors.length).toBe(1);
   });
+  it('holds rigid shapes fixed until each Pin lets go, then they fall from that moment (Each › Pin, no particles)', () => {
+    const box = (id: string, x: number, release: number) => ({ kind: 'shape', id, name: id, shape: 'rectangle', params: { width: 40, height: 40, fill: true }, transform: { x, y: 0 }, stack: [
+      { id: `${id}-pin`, type: 'pin', params: { points: [[0.25, 0.5], [0.75, 0.5]], radius: 0.05, strength: { $expr: `1 - step(${release}, scene.time)`, fallback: 1 } } },
+    ] });
+    const scene = { version: 1, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [{ id: 'fall', type: 'gravity', params: { time: { $expr: 'scene.time', fallback: 0 }, floorAt: 'object', floor: [0.5, 30] } }],
+      children: [box('early', -60, 0.5), box('late', 60, 1.5)] }] } as unknown as SceneV1;
+    const e = createEngine(builtins);
+    const y = (t: number, node: string) => { const shapes = e.evaluateDocument({ ...sampleScene(scene, t), at: t } as SceneV1).geometry.shapes.filter((x) => x.node === node); const ys = shapes.flatMap((x) => x.subpaths.flatMap((sp) => [sp.start[1]])); return Math.min(...ys); };
+    const track: Record<number, [number, number]> = {};
+    for (let f = 0; f <= 60; f++) { const t = f / 30; track[f] = [y(t, 'early'), y(t, 'late')]; }
+    // Before 0.5 s both are still; at 1 s the early one has fallen and the late one hasn't; by 2 s both have.
+    expect(track[12]![0]).toBeCloseTo(track[0]![0], 3);
+    expect(track[30]![0]).toBeGreaterThan(track[0]![0] + 5);
+    expect(track[30]![1]).toBeCloseTo(track[0]![1], 3);
+    expect(track[60]![1]).toBeGreaterThan(track[0]![1] + 5);
+  });
 });

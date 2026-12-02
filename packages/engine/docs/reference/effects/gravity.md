@@ -2,7 +2,7 @@
 
 `type: "gravity"` · Effector: acts per element (letters, copies, pieces…), usually through nested effects. · Editor menu: **Motion**.
 
-Drops each element onto a virtual floor, rigid by default or elastic when it carries Soft Body material, inheriting velocity and spin from Explosion or Rigid Body. Enable Collisions for piece-to-piece contacts; select Solids to collide with other objects as fixed obstacles. On a group, every object in it is its own body (and every copy of a Clone, every letter). If the input exceeds 512 paths, each body is simplified to its box and body and Solid collisions are disabled, with a diagnostic, so playback stays responsive; turn Simplify heavy input off to keep full detail and collisions however slow it gets. Friction and Bounce apply to all contacts. Only the exterior of each shape collides (letter counters and holes are solid), while gaps between disconnected filled shapes stay open. For hollow obstacles that contain bodies, use Physics. Targets use their current-frame geometry throughout the replay, not their past movement. Floor rotation is measured from the scene horizon, independently of the object or parent rotation. The floor is the document's bottom edge by default (inside a composition, that composition's document); Floor Object places it with Floor position instead, in fractions of the object's box. Crosshatch lines collide with Solids and the Floor consistently: Merge on keeps one body across colours; off, each stroke is independent. Initially crossed line pairs start colliding only after separating, so playback does not eject the screen at startup. Other ordinary open paths retain floor-only dynamics. Cached deterministic simulation, up to 3600 seconds. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on.
+Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body or Cloth; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once nothing has pushed it for that long, slowing it down over its last second. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on.
 
 ## Parameters
 
@@ -15,10 +15,9 @@ Drops each element onto a virtual floor, rigid by default or elastic when it car
 | `rotation` | angle | `0` | degrees | label: Floor rotation |
 | `collisions` | boolean | `false` |  | not animatable; group: Contacts; label: Body collisions |
 | `solids` | nodes | `[]` | array of node ids | not animatable; group: Contacts |
-| `simplify` | boolean | `true` |  | not animatable; group: Contacts; label: Simplify heavy input |
-| `physics` | boolean | `true` |  | not animatable; label: Rigid bodies |
 | `friction` | number | `0.7` | min 0, max 1, step 0.01 |  |
 | `bounce` | number | `0.15` | min 0, max 1, step 0.01 |  |
+| `settle` | number | `0` | min 0, max 120, step 0.5 | unit: s; not animatable; group: Contacts; label: Rest after |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -44,10 +43,9 @@ Inside a node's `stack` (effects run top to bottom):
     "rotation": 0,
     "collisions": false,
     "solids": [],
-    "simplify": true,
-    "physics": true,
     "friction": 0.7,
-    "bounce": 0.15
+    "bounce": 0.15,
+    "settle": 0
   }
 }
 ```

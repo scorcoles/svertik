@@ -108,7 +108,8 @@
       // The limits effects hit, on their own rows (it stays while it lasts; the notice says it once).
       const warnings: Record<string, string> = {};
       for (const diagnostic of doc.diagnostics ?? []) {
-        if (diagnostic.code === 'gravity-collision-path-limit' && diagnostic.effectId) warnings[diagnostic.effectId] = t('{count} paths (over 512): each body is its box, and body and Solid collisions are off. Turn Simplify heavy input off to keep them (slower), or use fewer paths.', { count: diagnostic.count ?? 0 });
+        // An effect that reports a limit it hit: its message, on its row (none does today).
+        if (diagnostic.effectId) warnings[diagnostic.effectId] = diagnostic.message;
       }
       const diagnosticKey = JSON.stringify(warnings);
       if (diagnosticKey !== lastSceneDiagnostic) {

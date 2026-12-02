@@ -81,7 +81,20 @@ function inputKey(geo: Geometry, size: number): string {
 }
 
 // Pinned points need the particle solver too: a Pin on a shape without Soft Body holds a rigid body by them.
-export const hasSoftMaterial = (geo: Geometry) => geo.shapes.some((s) => s.pins?.length || s.cloth || (s.softBody && s.subpaths.some((path) => s.softBody!.mode === 'auto' || (s.softBody!.mode === 'fibers' ? !path.closed : path.closed))));
+/**
+ * A Pin on a rigid shape (no Soft Body, no Cloth) that holds it fully at Strength 1 in place (two or more
+ * Points, or a Region) or by one Point: the rigid simulation does it itself, a fixed body or a hinge, without
+ * turning the world into particles. Anything else (a spring below Strength 1, Path ends, Anchor Object) is
+ * material. Null when the shape has no such Pin.
+ */
+export function rigidPin(shape: Shape): { fixed: true } | { hinge: Vec2 } | null {
+  if (!shape.pins?.length || shape.softBody || shape.cloth) return null;
+  if (shape.pins.some((pin) => pin.strength < 1 || pin.follow || pin.ends)) return null;
+  const centres = shape.pins.flatMap((pin) => pin.centres ?? []);
+  if (shape.pins.some((pin) => pin.region?.length) || centres.length >= 2) return { fixed: true };
+  return centres.length === 1 ? { hinge: centres[0]! } : null;
+}
+export const hasSoftMaterial = (geo: Geometry) => geo.shapes.some((s) => (s.pins?.length && !rigidPin(s)) || s.cloth || (s.softBody && s.subpaths.some((path) => s.softBody!.mode === 'auto' || (s.softBody!.mode === 'fibers' ? !path.closed : path.closed))));
 
 /** Internal constitutive solver. Gravity/Physics supply every force, clock and contact setting. */
 export function materialDynamics(geo: Geometry, time: number, settings: SoftSettings, targets: Geometry[], size: number): Geometry {

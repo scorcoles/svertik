@@ -786,7 +786,6 @@ export const ES: Record<string, string> = {
   'Include all linked objects and targets in the selection before creating a composition.': 'Incluye en la selección todos los objetos vinculados y sus destinos antes de crear una composición.',
   'Include the linked interaction targets in the composition.': 'Incluye en la composición los destinos de las interacciones vinculadas.',
   'Composition clock baked into the parent timeline at {fps} fps.': 'El reloj de la composición se ha fijado en la línea de tiempo del padre a {fps} fps.',
-  '{count} paths (over 512): each body is its box, and body and Solid collisions are off. Turn Simplify heavy input off to keep them (slower), or use fewer paths.': '{count} trazados (más de 512): cada cuerpo es su caja y los choques entre cuerpos y con Solids están desactivados. Apaga Simplify heavy input para mantenerlos (más lento) o usa menos trazados.',
   'warning: {message}': 'aviso: {message}',
   'Composition clock baked into the parent timeline at {fps} fps: its formulas became keyframes.': 'El reloj de la composición se ha fijado en la línea de tiempo del padre a {fps} fps: sus fórmulas son ahora claves.',
   'Choose a project or scene JSON.': 'Elige un JSON de proyecto o de escena.',

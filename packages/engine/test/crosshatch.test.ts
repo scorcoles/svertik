@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, builtins, createEngine, invert, type Mat, type SceneV1, type StackInput } from '../src';
+import { apply, bounds, builtins, createEngine, invert, type Mat, type SceneV1, type StackInput } from '../src';
 
 // Left half black, right half light grey: the black side should get every layer, the grey side none.
 const halves =
@@ -98,13 +98,17 @@ describe('crosshatch', () => {
   });
   it.each([false, true])('tracks Gravity inside the stack only when Fix lines is off (%s)', (fixLines) => {
     const scene: SceneV1 = { version: 1, objects: [{ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 100, height: 100, fill: true, fillColor: '#000000' }, stack: [
-      { id: 'fall', type: 'gravity', params: { time: 0.2, physics: false } },
+      { id: 'fall', type: 'gravity', params: { time: 0.2 } },
       { id: 'h', type: 'crosshatch', params: { angle: 0, spacing: 10, layers: 1, fixLines } },
     ] }] };
     const shapes = createEngine(builtins).evaluateDocument(scene).geometry.shapes;
     expect(shapes.length).toBeGreaterThan(5);
+    // How far the box fell (its top), measured without the hatching: the lines follow it unless they are fixed.
+    const box = createEngine(builtins).evaluateDocument({ ...scene, objects: [{ ...scene.objects[0]!, stack: [scene.objects[0]!.stack[0]!] }] } as SceneV1).geometry;
+    const fell = bounds(box).y + 50;
+    expect(fell).toBeGreaterThan(1);
     for (const shape of shapes) {
-      const y = shape.subpaths[0]!.start[1] - (fixLines ? 0 : 2);
+      const y = shape.subpaths[0]!.start[1] - (fixLines ? 0 : fell);
       expect(y / 10).toBeCloseTo(Math.round(y / 10), 6);
     }
   });

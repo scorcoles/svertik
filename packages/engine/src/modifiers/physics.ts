@@ -2,9 +2,9 @@ import { bounds, flatten, line, mapPoints, networkLinkShape, type Bounds, type G
 import { collisionBody, createStepper, type CollisionBody, type State, type StepSettings } from './gravity-collisions';
 import { gravityBody, type Body } from './gravity-physics';
 import { defineModifier, resolveParams, type HistoryLookup, type SceneSpace } from '../modifier';
-import { apply as applyMat } from '../matrix';
+import { apply as applyMat, IDENTITY, multiply } from '../matrix';
 import { crack } from './crack';
-import { hasSoftMaterial, softGeometry, softPlanOf, softStepper, WALL, type Frame, type PinState, type SoftPlan, type SoftSettings } from './softbody-physics';
+import { hasSoftMaterial, rigidPin, softGeometry, softPlanOf, softStepper, WALL, type Frame, type PinState, type SoftPlan, type SoftSettings } from './softbody-physics';
 
 /** One element of the input (a child, a copy, a tile): the shapes that move together as one body. */
 interface Part {
@@ -86,8 +86,11 @@ function layoutOf(geo: Geometry, solids: Geometry[], detail: number): Layout {
       const shapes = shapeIndices.map((i) => geo.shapes[i]!);
       const part = { ...geo, shapes };
       const body = gravityBody(part);
-      const fixed = !!shapes[0]?.impulse?.immovable;
+      // A Pin that holds this rigid body: fixed in place, or hanging from one point (a hinge).
+      const held = shapes.map(rigidPin).find(Boolean) ?? null;
+      const fixed = !!shapes[0]?.impulse?.immovable || (!!held && 'fixed' in held);
       let collider = body ? collisionBody(part, body, fixed, detail, true) : null;
+      if (collider && held && 'hinge' in held) collider = { ...collider, impulse: { ...(collider.impulse ?? { velocity: [0, 0], spin: 0 }), pin: held.hinge } };
       // A Gravity inside this group adds its pull and its floor to the bodies it was on.
       const force = shapes[0]?.force;
       if (collider && force) collider = { ...collider, acceleration: force.acceleration, ...(force.plane ? { planes: [force.plane] } : {}) };
@@ -222,6 +225,8 @@ interface Live<S> {
    * its state is held and it stops stepping (0: never). A pile that never quite settles stops there.
    */
   restAfter?: number;
+  /** When it was created: the scene time, the step asked for and its input (see simulate). */
+  born?: { now: number; target: number; input: string };
   radius: number;
 }
 interface LiveDrag { id: number; node: string; body?: string; steps: number[]; points: Vec2[]; end?: number }
@@ -314,11 +319,16 @@ function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undef
   const target = Math.floor(time * HZ + 1e-9);
   const sceneNow = history?.now ?? 0;
   let live = lives.get(scope) as Live<S> | undefined;
+  // A world born in this same evaluation (same scene time, same step) that now gets another input: an earlier pass
+  // of the document didn't know everything yet (a Pin Region's object, a Solid), so start it again from this one
+  // instead of treating it as a change from now on (the first input would have run alone until here).
+  if (live && live.key === key && live.born && live.born.now === sceneNow && live.born.target === target && live.born.input !== now.key) live = undefined;
   if (!live || live.key !== key) {
     const then = history && history.now > 0 ? history.at(0) : null;
     const first = then ? runOf(then.geo) : now;
     live = { key, epochs: [{ step: 0, run: first }], snapshots: [], cursor: { step: 0, epoch: 0, state: first.initial(), scene: 0 }, pokeSteps: new Map(), kicks: new Map(), drags: [], grips: new Map(), events: new Map(), sweepSteps: new Map(), sweeps: new Map(), radius: 0 };
     live.snapshots.push(copyOf(live, live.cursor));
+    live.born = { now: sceneNow, target, input: now.key };
     lives.set(scope, live as Live<unknown>);
     if (lives.size > 64) lives.delete(lives.keys().next().value!);
   }
@@ -584,6 +594,7 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
         const j = groups.get(group.identity), was = j === undefined ? undefined : old.groups[j]!;
         if (!was) return;
         const same = was.ids.length === group.ids.length;
+        const pinnedNow = group.ids.some((id) => base.hold[id]! > 0);
         group.ids.forEach((id, k) => {
           let o = was.ids[k]!;
           if (!same) {
@@ -597,7 +608,9 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
           pos[id * 2] = plan.rest[id * 2]! + frame.pos[o * 2]! - old.rest[o * 2]!;
           pos[id * 2 + 1] = plan.rest[id * 2 + 1]! + frame.pos[o * 2 + 1]! - old.rest[o * 2 + 1]!;
           vel[id * 2] = frame.vel[o * 2]!; vel[id * 2 + 1] = frame.vel[o * 2 + 1]!;
-          carryPin(pins, id, held, o, plan.follows, plan.lightness[id]!);
+          // The points a Pin chose when the element started stay held (even if its Region moved away) while the
+          // element still has a Pin; once it has none (it let go, or went to Strength 0), they are free.
+          if (pinnedNow) carryPin(pins, id, held, o, plan.follows, plan.lightness[id]!);
           if (z && vz) { z[id] = (frame.z ?? old.z0)[o] ?? 0; vz[id] = frame.vz?.[o] ?? 0; }
         });
         carried.set(j!, i);
@@ -952,10 +965,11 @@ export const physics = defineModifier({
     // The bodies the pointer can act on, each with its identity (as gestures name it: an enclosing group or
     // layer renumbers element keys, so the player can't rebuild it from what is drawn).
     const pokeable = (out: Geometry): Geometry => p.poke > 0 || pieceCount >= 2 || p.drag ? { ...out, shapes: out.shapes.map((shape, i) => ({ ...shape, body: `${shape.node ?? ''}#${shape.bodyGroup ?? shape.clone ?? i}`, ...(p.poke > 0 ? { pokeable: true } : {}), ...(pieceCount >= 2 && !shape.burstSpeed ? { burstable: true } : {}), ...(p.drag ? { draggable: true } : {}) })) } : out;
+    const softScope = scope + '|soft';
     if (hasSoftMaterial(geo)) {
       // As with rigid bodies below, the world's key leaves out what follows the input's size.
       const settings: SoftSettings = { acceleration: p.acceleration, floor: null, rotation: 0, friction, bounce, collisions: p.collisions, ...(p.damping > 0 ? { damping: p.damping } : {}) };
-      const { run, state } = simulate(geo, time, history, scope + '|soft', JSON.stringify([settings, solidsKey, p.settle]), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags, undefined, p.settle);
+      const { run, state } = simulate(geo, time, history, softScope, JSON.stringify([settings, solidsKey, p.settle]), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags, undefined, p.settle);
       const plan = (run as SoftRun).plan;
       return pokeable(plan.paths.length || plan.cloths.length ? softGeometry(plan, state) : geo);
     }
@@ -1003,7 +1017,13 @@ export const physics = defineModifier({
           const updated = networkLinkShape(shape, from(path.start), to(path.segs.at(-1)?.p ?? path.start));
           return updated ? [updated] : [];
         }
-        const moved = mapPoints({ ...geo, shapes: [shape] }, transforms.get(shape) ?? (([x, y]) => [x, y])).shapes[0]!;
+        const move = transforms.get(shape);
+        const moved = mapPoints({ ...geo, shapes: [shape] }, move ?? (([x, y]) => [x, y])).shapes[0]!;
+        // What is drawn relative to the body (Crosshatch lines, an Image Fill) goes with it: its move as a matrix.
+        if (move) {
+          const o = move([0, 0]), x = move([1, 0]), y = move([0, 1]);
+          moved.patternTransform = multiply([x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]], shape.patternTransform ?? IDENTITY);
+        }
         const { impulse: _consumed, force: _applied, pokes: _pushed, bursts: _burst, drags: _dragged, ...result } = moved;
         return [result];
       }),
