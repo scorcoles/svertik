@@ -25,6 +25,7 @@
     </select>
   {/if}
   <IconButton icon="to-start" label={t('Go to start')} onclick={() => seek(0)} />
+  {#if editor.hasSound}<IconButton icon={editor.soundMuted ? 'mute' : 'sound'} label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} active={!editor.soundMuted} aria-pressed={!editor.soundMuted} onclick={() => editor.setSoundMuted(!editor.soundMuted)} />{/if}
   <IconButton icon={editor.playing ? 'pause' : 'play'} label={editor.playing ? t('Pause animation (Space)') : t('Play animation (Space)')} active={editor.playing} onclick={() => editor.togglePlayback()} />
   <input
     class="scrubber"

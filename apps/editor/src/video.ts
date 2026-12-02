@@ -1,5 +1,5 @@
-import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, canEncodeVideo } from 'mediabunny';
-import { sampleScene, type Engine, type SceneV1 } from '@svertik/engine/player';
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, canEncodeAudio, canEncodeVideo } from 'mediabunny';
+import { hasSound, renderImpactAudio, sampleScene, type Engine, type SceneV1 } from '@svertik/engine/player';
 import { sceneDuration } from '@svertik/engine/scene';
 import { t } from '@svertik/ui/i18n';
 
@@ -38,8 +38,12 @@ export async function downloadMP4(engine: Engine, original: SceneV1, options: Vi
     throw new Error(t('The scene needs a positive duration and frame rate.'));
   }
   options.signal?.throwIfAborted();
+  // Event › Sound: the notes of every frame, rendered as the clip's audio at the end (whatever the mute button says).
+  const sounding = hasSound(scene);
+  const cues: NonNullable<ReturnType<Engine['evaluateDocument']>['geometry']['shapes'][number]['sounds']> = [];
   const frameAt = (t: number) => {
     const frame = sampleScene(scene, t);
+    if (sounding) for (const shape of engine.evaluateDocument({ ...frame, at: t }).geometry.shapes) cues.push(...(shape.sounds ?? []));
     return engine.toSVG({ ...frame, at: t });
   };
   const first = frameAt(0);
@@ -62,6 +66,9 @@ export async function downloadMP4(engine: Engine, original: SceneV1, options: Vi
   const source = new CanvasSource(canvas, { codec: 'avc', quality: QUALITY_HIGH });
   // Explicit durations allow the last frame to end exactly at the scene's duration.
   output.addVideoTrack(source);
+  // A sound track when the scene makes sounds and the browser can encode AAC (else the video goes without it).
+  const audio = sounding && await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000 }) ? new AudioBufferSource({ codec: 'aac', bitrate: QUALITY_HIGH }) : null;
+  if (audio) output.addAudioTrack(audio);
   try {
     await output.start();
     const count = Math.ceil(duration * fps);
@@ -94,6 +101,12 @@ export async function downloadMP4(engine: Engine, original: SceneV1, options: Vi
       await new Promise(resolve => setTimeout(resolve, 0));
     }
     options.signal?.throwIfAborted();
+    if (audio) {
+      // The notes heard over the clip, or silence when nothing hit.
+      const rendered = await renderImpactAudio(cues, duration, scene.volume ?? 1, 48000);
+      await audio.add(rendered ?? new AudioBuffer({ length: Math.max(1, Math.ceil(duration * 48000)), numberOfChannels: 2, sampleRate: 48000 }));
+    }
+    options.signal?.throwIfAborted();
     await output.finalize();
     options.signal?.throwIfAborted();
     if (!output.target.buffer) throw new Error(t('Could not encode the MP4.'));
@@ -111,5 +124,6 @@ export async function downloadMP4(engine: Engine, original: SceneV1, options: Vi
     throw error;
   } finally {
     source.close();
+    audio?.close();
   }
 }

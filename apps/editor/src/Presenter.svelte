@@ -26,7 +26,7 @@
     // As the editor counts them: every object but groups (and layers).
     const objectCount = [...walkNodes(scene.objects)].filter((x) => x.node.kind !== 'group').length;
     meter = createFpsMeter(document.body, false, { onRenderer: (r) => livePlayer?.setRenderer(r), onWire: () => wire?.toggle() });
-    livePlayer = svg ? createPlayer(createEngine(builtins), svg, scene, { renderer: 'auto', pointer: () => meter?.visible() ?? false, onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
+    livePlayer = svg ? createPlayer(createEngine(builtins), svg, scene, { renderer: 'auto', muted: editor.soundMuted, pointer: () => meter?.visible() ?? false, onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
       meter?.frame(ms);
       meter?.counts(objectCount, shapes);
 meter?.renderer(painted, livePlayer?.renderer() ?? 'auto');
@@ -126,6 +126,10 @@ meter?.renderer(painted, livePlayer?.renderer() ?? 'auto');
     <button type="button" onclick={share} aria-label={t('Share a link to this scene')} title={t('Share a link to this scene')}>
       <Icon name="share" />
     </button>
+    {#if editor.hasSound}
+      <!-- The scene's sounds (Event › Sound): the same setting as the editor's, remembered. -->
+      <button type="button" onclick={() => { editor.setSoundMuted(!editor.soundMuted); livePlayer?.setMuted(editor.soundMuted); }} aria-pressed={!editor.soundMuted} aria-label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} title={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')}><Icon name={editor.soundMuted ? 'mute' : 'sound'} /></button>
+    {/if}
     <button type="button" onclick={close} aria-label={t('Back to the editor (Esc)')} title={t('Back to the editor (Esc)')}><Icon name="close" /></button>
   </div>
   <p class="hint" data-hidden={(!hint && !said) || undefined} aria-live="polite">{said ?? t('Esc to go back to the editor · D for debug · W for wire')}</p>

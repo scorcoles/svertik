@@ -164,6 +164,10 @@ export interface Shape {
   gridColumn?: number;
   /** Grid cells a packed tile covers along each side (2 for a 2×2 copy); absent = 1. */
   gridSpan?: number;
+  /** Runtime: the hits of the body this shape belongs to in the last seconds (Physics, Gravity), for Event › Impact. */
+  impacts?: { at: number; speed: number; point: Vec2 }[];
+  /** Runtime: notes to play (Event › Sound), each once when its time comes; the player reads them, nothing draws them. */
+  sounds?: SoundCue[];
   /** Mirror branch path, used to keep generated filters' raster regions local. */
   filterRegion?: string;
   /** Runtime input emission, shared by copies from one Mouse event. */
@@ -645,4 +649,13 @@ export function instanceOf(shape: Shape): InstanceRef | null {
     }
   }
   return ref;
+}
+
+/**
+ * A note left by Sound for the player: a stable key (play it once), when (scene seconds), how hard (0–1), the
+ * element's size (px), where across the document (−1…1), its Tone.js patch (text, read as data) and Sound's levels.
+ */
+export interface SoundCue {
+  key: string; at: number; strength: number; size: number; x: number; patch: string;
+  volume: number; pitch: number; sizePitch: number; pan: number;
 }

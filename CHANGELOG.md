@@ -2,6 +2,15 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.40
+
+### Added
+
+- Event (Effect): applies its nested effects to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it hits something at Threshold px/s or more; nested formulas read event.strength, event.age and event.speed (a Color that flashes, a Transform that squashes).
+- Sound (Effect, inside an Event): a note per event with Tone.js, loaded only by scenes that have one. Materials Wood, Metal, Paper, Glass and Drum, or Custom: a patch describing a Tone.js instrument and its effects as data (never run as code), edited in the formula editor, which checks it and lists what it accepts. Louder for harder hits, lower for larger elements, panned where it happened. Plays in the editor while playing and in Play, with a mute button in the time controls and in Play (remembered); the MP4 export carries it as an AAC sound track, rendered offline with the same instruments (whatever the mute button says).
+- Physics records its hits (when, how hard, where) per body, for Event.
+- Document › Sound › Volume (`volume`, 0–1): the scene's master volume for its sounds; a composition's multiplies the Sounds inside it.
+
 ## 0.0.39
 
 ### Added

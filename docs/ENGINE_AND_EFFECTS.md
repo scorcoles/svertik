@@ -852,12 +852,19 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
 
-1. **`step`** (Step, menu Effect): Incremental effector: applies the modifiers nested in it to each element separately, with their numbers multiplied by the element's position. A 10° Twist under Step turns the first copy 10°, the second 20°… Takes nested effects (`children`): applies them to each element with their numbers multiplied by the element position. Nested effectors (Step, Stagger, Range, Field) are not allowed.
+1. **`event`** (Event, menu Effect): Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. Takes nested effects (`children`): applies them to an element for Decay seconds after its event (an Impact of the Gravity or Physics before it), evaluating their formulas with `event.*` (strength, age, speed) and `element.*`. A `sound` (Sound) child plays a note per event. Nested effectors are not allowed.
+   - `trigger`: "impact", default `"impact"`, not animatable
+   - `threshold`: number, default `120`, 0..5000, px/s
+   - `full`: number, default `1200`, 10..10000, px/s
+   - `decay`: number, default `0.5`, 0..10, s
+   - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
+   - `seed` (**Random seed**): seed, default `1`
+2. **`step`** (Step, menu Effect): Incremental effector: applies the modifiers nested in it to each element separately, with their numbers multiplied by the element's position. A 10° Twist under Step turns the first copy 10°, the second 20°… Takes nested effects (`children`): applies them to each element with their numbers multiplied by the element position. Nested effectors (Step, Stagger, Range, Field) are not allowed.
    - `strength`: number, default `1`, 0..2
    - `reverse`: boolean, default `false`, not animatable
-2. **`each`** (Each, menu Effect): Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) and element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Takes nested effects (`children`): applies them to each element separately, evaluating their formulas with `element.*` for that element. A `shapevalues` (Shape) child rebuilds each copy of a shape object with other values for its own parameters. Nested effectors are not allowed.
+3. **`each`** (Each, menu Effect): Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) and element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Takes nested effects (`children`): applies them to each element separately, evaluating their formulas with `element.*` for that element. A `shapevalues` (Shape) child rebuilds each copy of a shape object with other values for its own parameters. Nested effectors are not allowed.
    - `seed` (**Random seed**): seed, default `1`
-3. **`oscillate`** (Oscillate, menu Effect): Periodic modulation of nested effects: sine, triangle, square or saw. Frequency is cycles per second; amplitude and offset control signal strength. Phase and Element phase are degrees. Disable Per element to move the whole object together. Time follows scene.time unless it is set; numeric child parameters move around their neutral values (scale around 1).
+4. **`oscillate`** (Oscillate, menu Effect): Periodic modulation of nested effects: sine, triangle, square or saw. Frequency is cycles per second; amplitude and offset control signal strength. Phase and Element phase are degrees. Disable Per element to move the whole object together. Time follows scene.time unless it is set; numeric child parameters move around their neutral values (scale around 1).
    - `wave`: "sine" | "triangle" | "square" | "saw", default `"sine"`, not animatable
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), s
    - `frequency`: number, default `1`, 0..20, Hz
@@ -866,7 +873,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `phase`: angle, default `0`
    - `perElement` (**Per element**): boolean, default `true`, not animatable
    - `elementPhase` (**Element phase**): angle, default `20`, only when `perElement` is `true`
-4. **`wiggle`** (Wiggle, menu Effect): Smooth seeded random modulation of nested effects. Frequency controls the rate of change, amplitude its strength, offset its centre. Per element gives each clone or glyph an independent reproducible signal. Time follows scene.time unless it is set; seeking backwards gives the same result.
+5. **`wiggle`** (Wiggle, menu Effect): Smooth seeded random modulation of nested effects. Frequency controls the rate of change, amplitude its strength, offset its centre. Per element gives each clone or glyph an independent reproducible signal. Time follows scene.time unless it is set; seeking backwards gives the same result.
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), s
    - `frequency`: number, default `1`, 0..20, Hz
    - `amplitude`: number, default `1`, 0..2
@@ -875,7 +882,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `perElement` (**Per element**): boolean, default `true`, not animatable
    - `elementPhase` (**Element phase**): angle, default `20`, only when `perElement` is `true`
    - `seed`: seed, default `1`
-5. **`pulse`** (Pulse, menu Effect): Repeated pulses of nested effects, from neutral to full strength and back. Attack and Decay are fractions of one cycle; any remaining time is rest. If their sum exceeds 1 they are fitted to one cycle. Frequency, amplitude, offset and per-element phase work as in Oscillate. Time follows scene.time unless it is set.
+6. **`pulse`** (Pulse, menu Effect): Repeated pulses of nested effects, from neutral to full strength and back. Attack and Decay are fractions of one cycle; any remaining time is rest. If their sum exceeds 1 they are fitted to one cycle. Frequency, amplitude, offset and per-element phase work as in Oscillate. Time follows scene.time unless it is set.
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), s
    - `frequency`: number, default `1`, 0..20, Hz
    - `amplitude`: number, default `1`, 0..2
@@ -885,7 +892,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `elementPhase` (**Element phase**): angle, default `20`, only when `perElement` is `true`
    - `attack` (**Attack / cycle**): number, default `0.1`, 0..1, fraction
    - `decay` (**Decay / cycle**): number, default `0.4`, 0..1, fraction
-6. **`shake`** (Shake, menu Effect): A seeded one-shot impact that loses strength and returns exactly to neutral at Duration. Start schedules the hit; Frequency sets its vibration rate and Decay how quickly it settles. Per element adds independent signals and an Element delay. The default Transform child shakes position and rotation; seeking is deterministic.
+7. **`shake`** (Shake, menu Effect): A seeded one-shot impact that loses strength and returns exactly to neutral at Duration. Start schedules the hit; Frequency sets its vibration rate and Decay how quickly it settles. Per element adds independent signals and an Element delay. The default Transform child shakes position and rotation; seeking is deterministic.
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), s
    - `start`: number, default `0`, s
    - `duration`: number, default `1`, 0.01..10, s
@@ -895,7 +902,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `perElement` (**Per element**): boolean, default `false`, not animatable
    - `elementDelay` (**Element delay**): number, default `0.04`, 0..1, s, only when `perElement` is `true`
    - `seed`: seed, default `1`
-7. **`stagger`** (Stagger, menu Effect): Each element makes its own transition, with its curve, a little after the previous one. Progress (0–1) is the whole animation: animate it with two keys. `in` brings elements in, `out` takes them away. Takes nested effects (`children`): each element goes from them to its rest (in) or the other way (out), one after another. Nested effectors are not allowed.
+8. **`stagger`** (Stagger, menu Effect): Each element makes its own transition, with its curve, a little after the previous one. Progress (0–1) is the whole animation: animate it with two keys. `in` brings elements in, `out` takes them away. Takes nested effects (`children`): each element goes from them to its rest (in) or the other way (out), one after another. Nested effectors are not allowed.
    - `progress`: number, default `1`, 0..1
    - `direction`: "in" | "out", default `"in"`, not animatable
    - `stagger`: number, default `0.5`, 0..1
@@ -904,7 +911,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `order`: "forward" | "reverse" | "center" | "edges" | "random", default `"forward"`, not animatable
    - `unit`: "elements" | "words" | "lines", default `"elements"`, not animatable
    - `seed`: seed, default `1`
-8. **`range`** (Range, menu Effect): Selects elements, text words/lines or Clone grid rows/columns for nested effects. Select: All, Even, Odd or CSS-style An+B (one-based). Start/End/Offset limit the selection; Falloff (stored as shape) controls strength, with Square applying a uniform amount. Odd grid rows are 1, 3, 5… and keep their original indices through partial grids. In Wire, only the Range selected in the stack highlights its affected elements, using a stable five-colour palette. Takes nested effects (`children`), weighted per element by its order. Nested effectors are not allowed.
+9. **`range`** (Range, menu Effect): Selects elements, text words/lines or Clone grid rows/columns for nested effects. Select: All, Even, Odd or CSS-style An+B (one-based). Start/End/Offset limit the selection; Falloff (stored as shape) controls strength, with Square applying a uniform amount. Odd grid rows are 1, 3, 5… and keep their original indices through partial grids. In Wire, only the Range selected in the stack highlights its affected elements, using a stable five-colour palette. Takes nested effects (`children`), weighted per element by its order. Nested effectors are not allowed.
    - `selector` (**Select**): "all" | "even" | "odd" | "nth", default `"all"`, not animatable
    - `nth` (**An+B**): text, default `"2n"`, not animatable, only when `selector` is `nth`
    - `start`: number, default `0`, 0..1
@@ -915,7 +922,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `amount`: number, default `1`, 0..1
    - `random` (**Random order**): boolean, default `false`, not animatable
    - `seed`: seed, default `1`
-9. **`field`** (Field, menu Effect): Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane or box). Circle and Box take Width and Height; Linear fades over Distance. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition. In an Effector node the field is one place in the scene (fractions of the document) for all its targets. Takes nested effects (`children`), weighted per element by its position. Nested effectors are not allowed.
+10. **`field`** (Field, menu Effect): Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane or box). Circle and Box take Width and Height; Linear fades over Distance. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition. In an Effector node the field is one place in the scene (fractions of the document) for all its targets. Takes nested effects (`children`), weighted per element by its position. Nested effectors are not allowed.
    - `shape`: "circle" | "linear" | "box", default `"circle"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction
    - `width`: number, default `0.7`, 0.01..4, fraction, only when `shape` is `circle` or `box`
@@ -927,7 +934,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `invert`: boolean, default `false`, not animatable
    - `amount`: number, default `1`, 0..1
    - `unit`: "elements" | "words" | "lines", default `"elements"`, not animatable
-10. **`explosion`** (Explosion, menu Motion): Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode.
+11. **`explosion`** (Explosion, menu Motion): Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode.
    - `motion`: "offset" | "impulse", default `"offset"`, not animatable
    - `amount`: number, default `0.5`, 0..1
    - `force`: number, default `0.5`, 0..3, fraction
@@ -936,7 +943,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `chaos`: number, default `0.5`, 0..1
    - `center`: point, default `[0.5,0.5]`, fraction
    - `seed`: seed, default `1`
-11. **`gravity`** (Gravity, menu Motion): Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body or Cloth; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once nothing has pushed it for that long, slowing it down over its last second. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on.
+12. **`gravity`** (Gravity, menu Motion): Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body or Cloth; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once nothing has pushed it for that long, slowing it down over its last second. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `1` as fallback), 0..3600
    - `gravity`: number, default `1`, 0..10, fraction
    - `floorAt` (**Floor**): "document" | "object", default `"document"`, not animatable
@@ -947,7 +954,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `friction`: number, default `0.7`, 0..1
    - `bounce`: number, default `0.15`, 0..1
    - `settle` (**Rest after**): number, default `0`, 0..120, s, not animatable
-12. **`physics`** (Physics, menu Motion): A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. Rest after (seconds, 0 = off) holds the world still once nothing has pushed it for that long (a click, a drag, a sweep or a new body wakes it): a pile that never quite stops shaking slows down over its last second, comes to rest and costs nothing per frame.
+13. **`physics`** (Physics, menu Motion): A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. Rest after (seconds, 0 = off) holds the world still once nothing has pushed it for that long (a click, a drag, a sweep or a new body wakes it): a pile that never quite stops shaking slows down over its last second, comes to rest and costs nothing per frame.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..3600
    - `acceleration`: point, default `[0,0]`, px
    - `damping` (**Air drag**): number, default `0`, 0..20, 1/s
@@ -961,13 +968,20 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `push` (**Hover push**): number, default `0`, 0..600, px
    - `settle` (**Rest after**): number, default `0`, 0..120, s, not animatable
    - `burstSpeed` (**Burst speed**): number, default `250`, 0..3000, px/s
-13. **`rigidpieces`** (Rigid Pieces, menu Effect): Marks each current element as a rigid piece. Amount blends normal pointwise deformation with whole-piece motion: 0 bends normally, 1 preserves the piece shape. Nested Transform and Transform 3D wait until a downstream deformer actually moves the piece. Transform 3D also moves each piece along camera Z, projecting that depth into scale. Nest Color, Tint, Opacity, Paint, Gradient or Feather to style pieces individually; Pivot sets the shared rotation anchor. Takes nested deformers and per-piece style effects (`color`, `tint`, `opacity`, `paint`, `gradient`, `feather`). Transform and Rotate 3D are deferred until a downstream deformer moves the piece. Nested effectors are not allowed.
+14. **`rigidpieces`** (Rigid Pieces, menu Effect): Marks each current element as a rigid piece. Amount blends normal pointwise deformation with whole-piece motion: 0 bends normally, 1 preserves the piece shape. Nested Transform and Transform 3D wait until a downstream deformer actually moves the piece. Transform 3D also moves each piece along camera Z, projecting that depth into scale. Nest Color, Tint, Opacity, Paint, Gradient or Feather to style pieces individually; Pivot sets the shared rotation anchor. Takes nested deformers and per-piece style effects (`color`, `tint`, `opacity`, `paint`, `gradient`, `feather`). Transform and Rotate 3D are deferred until a downstream deformer moves the piece. Nested effectors are not allowed.
    - `amount`: number, default `1`, 0..1
    - `pivot`: "center" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw", default `"center"`, not animatable
 
 ### 7.4 Style (`kind: "style"`): colour and paint, not geometry
 
-1. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice.
+1. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
+   - `preset` (**Material**): "wood" | "metal" | "paper" | "glass" | "drum" | "custom", default `"wood"`, not animatable
+   - `patch`: text, default `"{\n  instrument: 'MembraneSynth',\n  options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },\n  note: 'G4',\n  duration: 0.08,\n  effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],\n}"`, not animatable, only when `preset` is `custom`
+   - `volume`: number, default `0.8`, 0..1
+   - `pitch`: number, default `0`, -36..36, st
+   - `sizePitch` (**Size pitch**): number, default `0.5`, 0..1
+   - `pan`: number, default `0.6`, 0..1
+2. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice.
    - `mode`: "solid" | "shift" | "gradient" | "random" | "palette", default `"shift"`, not animatable
    - `palette` (**Colors**): palette, default `["#ff6b5e","#ffc857","#09fdd1","#4d8dff","#b894f6"]`, not animatable, only when `mode` is `palette`
    - `paletteMode` (**Choose**): "random" | "index", default `"random"`, not animatable, only when `mode` is `palette`
@@ -981,11 +995,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `variation`: number, default `0.3`, 0..1
    - `seed`: seed, default `1`
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-2. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
+3. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
    - `color`: color, default `"#ffffff"`
    - `amount`: number, default `0.3`, 0..1
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-3. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
+4. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
    - `fill`: boolean, default `true`, not animatable
    - `fillColor` (**Color**): color, default `"#09fdd1"`
    - `fillAmount` (**Amount**): number, default `1`, 0..1
@@ -1001,7 +1015,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gap`: number, default `0`, 0..400, px, only when `stroke` is `true`
    - `dashOffset` (**Dash offset**): number, default `0`, -10000..10000, px, only when `stroke` is `true`
    - `behind` (**Behind fill**): boolean, default `false`, not animatable, only when `stroke` is `true`
-4. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
+5. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
    - `kind`: "linear" | "radial", default `"linear"`, not animatable
    - `from`: color, default `"#09fdd1"`
    - `to`: color, default `"#5c3cff"`
@@ -1018,20 +1032,20 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `spread`: "pad" | "reflect" | "repeat", default `"pad"`, not animatable
    - `transform`: text, default `""`
    - `apply` (**Apply to**): "fill" | "stroke", default `"fill"`, not animatable
-5. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Uses the original stack bounds as one shared image frame; Crack shards, Clone copies and Voronoi cells preserve that image material through generation, and it moves with Gravity.
+6. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Uses the original stack bounds as one shared image frame; Crack shards, Clone copies and Voronoi cells preserve that image material through generation, and it moves with Gravity.
    - `source`: node, default `""`, not animatable
    - `hideSource` (**Hide source**): boolean, default `true`, not animatable
    - `fit`: "cover" | "contain" | "stretch", default `"cover"`, not animatable
    - `scale`: number, default `1`, 0.1..5
    - `position`: point, default `[0.5,0.5]`, fraction
-6. **`feather`** (Feather, menu Style): Softens a solid fill with a radial fade and slightly expands the shape to preserve its opaque centre. Uses a native SVG gradient instead of a raster blur filter, so it is lighter for many small copies.
+7. **`feather`** (Feather, menu Style): Softens a solid fill with a radial fade and slightly expands the shape to preserve its opaque centre. Uses a native SVG gradient instead of a raster blur filter, so it is lighter for many small copies.
    - `softness`: number, default `0.2`, 0..0.6, fraction
-7. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
+8. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
    - `source` (**Mask**): node, default `""`
    - `mode`: "shape" | "luminance", default `"shape"`, not animatable
    - `whole` (**Whole elements**): boolean, default `false`, not animatable, only when `mode` is `shape`
    - `invert`: boolean, default `false`, not animatable, only when `mode` is `shape`
-8. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
+9. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
    - `opacity`: number, default `0.5`, 0..1
 
 ### 7.5 SVG filters (`kind: "filter"`): applied by the browser after the whole stack

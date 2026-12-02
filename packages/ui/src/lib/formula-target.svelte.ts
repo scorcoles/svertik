@@ -24,6 +24,8 @@ export interface FormulaFieldOptions {
   noExpand?: boolean;
   /** Where the field is (object, effect…), read when it opens: the editor shows it before the label. */
   where?: () => string[];
+  /** Not a formula: a Sound patch (data read as a Tone.js instrument), checked as one in the larger editor. */
+  kind?: 'patch';
 }
 
 const WHERE = Symbol('sv-formula-where');
@@ -45,6 +47,8 @@ export interface FormulaEditing {
   owner: FormulaElement;
   /** Where that field is (Object › Effect), before its label. */
   where: string[];
+  /** A Sound patch instead of a formula. */
+  kind?: 'patch';
 }
 
 const state = $state<{ el: Field | null; options: FormulaFieldOptions | null }>({ el: null, options: null });
@@ -62,7 +66,7 @@ export function expandFormula(el: FormulaElement | null | undefined): boolean {
   const options = el ? fields.get(el) : undefined;
   if (!el || !options || options.disabled || options.noExpand) return false;
   const where = untrack(() => (options.where?.() ?? []).filter(Boolean));
-  editing.current = { label: options.label, value: options.value ?? (isText(el) ? el.value : ''), template: !!options.template, commit: options.commit, owner: el, where };
+  editing.current = { label: options.label, value: options.value ?? (isText(el) ? el.value : ''), template: !!options.template, commit: options.commit, owner: el, where, ...(options.kind ? { kind: options.kind } : {}) };
   return true;
 }
 

@@ -35,3 +35,5 @@ export { compositionParams, compositionTime } from './composition';
 export { mouseParams, createMouseInstances, type MouseEventKind } from './mouse';
 
 export * from './manual-path';
+export { parsePatch, SOUND_PRESETS, PATCH_INSTRUMENTS, PATCH_EFFECTS, type SoundPatch } from './tone-patch';
+export { createImpactAudio, renderImpactAudio, type ImpactAudio } from './impact-audio';

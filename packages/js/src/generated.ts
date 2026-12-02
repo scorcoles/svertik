@@ -1274,6 +1274,46 @@ export function partition(params?: PartitionParams, ...rest: EffectRest<Partitio
 export function partition(name: string, params?: PartitionParams, ...rest: EffectRest<PartitionParams>): Effect<PartitionParams>;
 export function partition(...args: unknown[]): Effect<PartitionParams> { return effect<PartitionParams>("partition", ...(args as [])); }
 
+export interface EventParams {
+  /** Trigger. Default "impact". */
+  trigger?: "impact";
+  /** Threshold. Default 120. 0 to 5000. In px/s. */
+  threshold?: Num;
+  /** Full. Default 1200. 10 to 10000. In px/s. */
+  full?: Num;
+  /** Decay. Default 0.5. 0 to 10. In s. */
+  decay?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+  /** Random seed. Default 1. */
+  seed?: Num;
+}
+
+/** Event (effector: nested effects go after the parameters). Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. */
+export function event(params?: EventParams, ...rest: EffectRest<EventParams>): Effect<EventParams>;
+export function event(name: string, params?: EventParams, ...rest: EffectRest<EventParams>): Effect<EventParams>;
+export function event(...args: unknown[]): Effect<EventParams> { return effect<EventParams>("event", ...(args as [])); }
+
+export interface SoundParams {
+  /** Material. Default "wood". */
+  preset?: "wood" | "metal" | "paper" | "glass" | "drum" | "custom";
+  /** Patch. Default "{\n  instrument: 'MembraneSynth',\n  options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },\n  note: 'G4',\n  duration: 0.08,\n  effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],\n}". Only when preset is custom. */
+  patch?: string;
+  /** Volume. Default 0.8. 0 to 1. */
+  volume?: Num;
+  /** Pitch. Default 0. -36 to 36. In st. */
+  pitch?: Num;
+  /** Size pitch. Default 0.5. 0 to 1. */
+  sizePitch?: Num;
+  /** Pan. Default 0.6. 0 to 1. */
+  pan?: Num;
+}
+
+/** Sound. Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track. */
+export function sound(params?: SoundParams, ...rest: EffectRest<SoundParams>): Effect<SoundParams>;
+export function sound(name: string, params?: SoundParams, ...rest: EffectRest<SoundParams>): Effect<SoundParams>;
+export function sound(...args: unknown[]): Effect<SoundParams> { return effect<SoundParams>("sound", ...(args as [])); }
+
 export interface DamageParams {
   /** Default 1. */
   seed?: Num;
@@ -2739,6 +2779,12 @@ declare module './core' {
     /** Partition. Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a time: every cut splits the largest piece across its longer side, near the middle (Balance: how far from it it may fall), turned up to Tilt degrees. Gap is the space between neighbouring pieces; the outer edge stays where it was. Each piece is an element (for Each, Color, Step, a Clone placed Inside per piece…). Seed varies the cuts; with the scene seed and Seed on load, every visit gets another composition. Drift (with Speed and Time) moves the cuts without reorganising them: the cuts are laid out once and each slides and turns a little with smooth noise, so the pieces breathe and keep their element numbers. */
     partition(params?: PartitionParams, ...rest: EffectRest<PartitionParams>): this;
     partition(name: string, params?: PartitionParams, ...rest: EffectRest<PartitionParams>): this;
+    /** Event (effector: nested effects go after the parameters). Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. */
+    event(params?: EventParams, ...rest: EffectRest<EventParams>): this;
+    event(name: string, params?: EventParams, ...rest: EffectRest<EventParams>): this;
+    /** Sound. Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track. */
+    sound(params?: SoundParams, ...rest: EffectRest<SoundParams>): this;
+    sound(name: string, params?: SoundParams, ...rest: EffectRest<SoundParams>): this;
     /** Damage. Wear: cracks coming in from the edges, chips on the edge and specks, cut as holes. Everything comes from a seed; `growth` makes the cracks advance. Surfaces only. */
     damage(params?: DamageParams, ...rest: EffectRest<DamageParams>): this;
     damage(name: string, params?: DamageParams, ...rest: EffectRest<DamageParams>): this;
@@ -2950,6 +2996,8 @@ export const EFFECT_METHODS = {
   crack: "crack",
   radialCut: "radialcut",
   partition: "partition",
+  event: "event",
+  sound: "sound",
   damage: "damage",
   clone: "clone",
   particles: "particles",

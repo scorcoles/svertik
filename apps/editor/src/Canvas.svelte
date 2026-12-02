@@ -2,8 +2,8 @@
   import { boxSelection } from './box-selection';
   import { t } from '@svertik/ui';
   import type { DemoName } from './demo-catalog';
-  import { untrack } from 'svelte';
-  import { apply, bounds, builtins, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION } from '@svertik/engine';
+  import { onDestroy, untrack } from 'svelte';
+  import { apply, bounds, builtins, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { IconButton, type IconName } from '@svertik/ui';
   import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
@@ -60,6 +60,8 @@
   let smoothCost: number | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let slowReported = false;
+  let impactAudio: ImpactAudio | null = null;
+  onDestroy(() => impactAudio?.dispose());
   let lastSceneDiagnostic = '';
 
   function slowCandidates(items: SceneNode[]): string[] {
@@ -105,6 +107,13 @@
       const t0 = performance.now();
       const doc = engine.evaluateDocument(scene);
       evaluatedDocument = doc;
+      // Event › Sound: while playing, the notes whose time came (muted or paused, none).
+      if (editor.hasSound) {
+        impactAudio ??= createImpactAudio();
+        impactAudio.muted = editor.soundMuted;
+        impactAudio.volume = editor.volume;
+        if (editor.playing) impactAudio.update(doc.geometry, editor.time);
+      }
       // The limits effects hit, on their own rows (it stays while it lasts; the notice says it once).
       const warnings: Record<string, string> = {};
       for (const diagnostic of doc.diagnostics ?? []) {

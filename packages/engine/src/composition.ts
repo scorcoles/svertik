@@ -2,7 +2,7 @@ import { seedMouseColors } from './mouse-color-seeds';
 import { signalSchemas } from './modifiers/signal-schemas';
 import { waveform, wiggleSignal, pulseSignal, shakeSignal } from './modifiers/time-signal';
 import { sampleScene } from './animation';
-import { evaluateSceneExpressions, liveSeed } from './expression';
+import { evaluateSceneExpressions, isNumericExpression, liveSeed } from './expression';
 import { effectorStacks, walkNodes } from './document';
 import { resolveParams, type ModifierDef, type ParamSchema } from './modifier';
 import { sceneDuration, type ClockModulation, type SceneNode, type SceneV1 } from './scene';
@@ -78,9 +78,15 @@ export function expandCompositions(scene: SceneV1, registry: Map<string, Modifie
     // Length-delimited prefixes are distinct even for IDs containing our separators.
     let prefix = `${node.id.length}:${node.id}::`;
     while ([...occupied].some(id => id.startsWith(prefix))) prefix = '@' + prefix;
+    // The composition's own volume (its scene's `volume`) scales its Sounds, on top of the outer scene's.
+    const loudness = Math.max(0, Math.min(1, source.volume ?? 1));
+    const quieter = (v: unknown) => loudness === 1 ? v
+      : typeof v === 'number' ? v * loudness
+      : isNumericExpression(v) ? { $expr: `(${v.$expr}) * ${loudness}`, fallback: v.fallback * loudness } : v;
     const stack = (items?: SceneNode['stack']): SceneNode['stack'] => (items ?? []).map(m => {
       const schema = registry.get(m.type)?.params ?? {};
-      const params = Object.fromEntries(Object.entries(m.params ?? {}).map(([k, v]) => [k,
+      const given = m.type === 'sound' && loudness !== 1 ? { ...m.params, volume: quieter(m.params?.volume ?? 0.8) } : m.params;
+      const params = Object.fromEntries(Object.entries(given ?? {}).map(([k, v]) => [k,
         schema[k]?.type === 'node' && typeof v === 'string' && v ? prefix + v
           : schema[k]?.type === 'nodes' && Array.isArray(v) ? v.map(id => prefix + id) : v]));
       return { ...m, id: prefix + m.id, params, ...(m.children ? { children: stack(m.children) } : {}) };

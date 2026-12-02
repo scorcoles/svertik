@@ -1,6 +1,6 @@
 import { bounds, mapPoints, type Geometry, type Shape } from '../geometry';
 import { defineModifier, type ModifierContext, type ResolvedModifier } from '../modifier';
-import { evaluateForElement, type ElementValues } from '../expression';
+import { evaluateForElement, type ElementValues, type EventValues } from '../expression';
 import { rng } from '../random';
 
 /**
@@ -19,7 +19,20 @@ export const each = defineModifier({
   apply(geo, p, ctx) {
     const children = ctx.children.filter((c) => c.enabled);
     if (!children.length) return geo;
+    return perElement(geo, p.seed, (part, element) => {
+      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [] };
+      for (const c of children) part = applyFor(c, part, element, local, ctx.expressions);
+      return part;
+    });
+  },
+});
 
+/**
+ * Runs `visit` on every element of the drawing (Clone copies, letters, tiles…; by copy number when there are any,
+ * else one shape each), with what formulas read of it (`element.*`), and puts the results back in order, each
+ * keeping its element number. Shared by Each and Event.
+ */
+export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number) => Geometry): Geometry {
     // Elements: by copy number if there are any; otherwise one shape = one element (as in Step).
     const tagged = geo.shapes.some((s) => s.clone !== undefined);
     const keyOf = (s: Shape, i: number) => (tagged ? (s.clone ?? -1) : i);
@@ -55,24 +68,21 @@ export const each = defineModifier({
         u: grid ? (cols > 1 ? column! / (cols - 1) : 0.5) : along,
         v: grid ? (rows > 1 ? row! / (rows - 1) : 0.5) : along,
         distance: far > 0 ? Math.hypot(cx - mx, cy - my) / far : 0,
-        random: rng(p.seed * 7919 + index + 1)(),
+        random: rng(seed * 7919 + index + 1)(),
         span: spanOf(shapes),
       };
-      let part: Geometry = { viewBox: geo.viewBox, shapes };
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [] };
-      for (const c of children) part = applyFor(c, part, element, local, ctx.expressions);
+      const part = visit({ viewBox: geo.viewBox, shapes }, element, key);
       out.push(...part.shapes.map((s) => (tagged ? { ...s, clone: key } : s)));
       if (part.inner) inner = { ...inner, ...part.inner };
     });
     const untouched = geo.shapes.filter((s, i) => keyOf(s, i) < 0);
     return { viewBox: geo.viewBox, shapes: [...out, ...untouched], ...(inner ? { inner } : {}) };
-  },
-});
+}
 
 /** One nested effect on one element: its formulas evaluated for that element (and its own children's too). */
-function applyFor(c: ResolvedModifier, part: Geometry, element: ElementValues, ctx: ModifierContext, expressions: unknown): Geometry {
-  const params = evaluateForElement(c.params, element, expressions);
-  const children = c.children.map((k) => ({ ...k, params: evaluateForElement(k.params, element, expressions) }));
+export function applyFor(c: ResolvedModifier, part: Geometry, element: ElementValues, ctx: ModifierContext, expressions: unknown, event?: EventValues): Geometry {
+  const params = evaluateForElement(c.params, element, expressions, event);
+  const children = c.children.map((k) => ({ ...k, params: evaluateForElement(k.params, element, expressions, event) }));
   return c.def.apply(part, params, { ...ctx, children });
 }
 

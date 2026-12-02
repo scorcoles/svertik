@@ -66,7 +66,7 @@ export type ParamSpec =
   /** Several scene objects, selected as a set of node ids. */
   | (ParamBase & { type: 'nodes'; default: string[] })
   /** Free text (several lines). */
-  | (ParamBase & { type: 'text'; default: string })
+  | (ParamBase & { type: 'text'; default: string; /** Edited as code (data, never run): a Sound patch. */ code?: 'patch' })
   /** Name of a registered font (see fonts.ts). */
   | (ParamBase & { type: 'font'; default: string });
 
@@ -102,6 +102,11 @@ export interface ModifierContext {
   trail?: TrailLookup;
   /** This effect's own input at other scene times: only for those that ask for it (`history`). */
   history?: HistoryLookup;
+  /**
+   * Inside an Event, the event that fired on this element: a stable key (to play it once), when (scene seconds),
+   * how hard (0–1 and px/s), where, and the element's size. Sound turns it into a note.
+   */
+  event?: { key: string; at: number; strength: number; speed: number; point: [number, number]; size: number };
   /** Only for effects an Effector node adds: where this stack sits in the scene, to measure there (Field). */
   scene?: SceneSpace;
   /** Inside a group with Physics: that Physics owns the simulation (Gravity hands it its forces). */
@@ -349,7 +354,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   crack: 'Deform', radialcut: 'Deform', partition: 'Deform', damage: 'Deform', mosaic: 'Deform', voronoi: 'Deform', boolean: 'Deform', metaball: 'Deform',
   // Movement, simulation and following other objects.
   // Lives inside Each, with the effectors.
-  shapevalues: 'Effect',
+  shapevalues: 'Effect', sound: 'Effect',
   gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.

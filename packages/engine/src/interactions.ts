@@ -1,3 +1,4 @@
+import { createImpactAudio } from './impact-audio';
 import { createMouseInstances, type MouseEventKind } from './mouse';
 import { adaptedDocument, neutralPointer, neutralRuntime, sceneDuration, VIEWPORT_ASPECT, viewportFit, type SceneBurst, type SceneDrag, type ScenePoke, type SceneSweep, type ScenePointer, type SceneRuntime } from './scene';
 // Interactions: something happens (the pointer enters or leaves an object, a click, the drawing scrolls
@@ -311,11 +312,23 @@ export interface PlayerOptions {
    * filters or masks still go to SVG) or `auto` (canvas only for frames with many shapes).
    */
   renderer?: Renderer;
+  /** Starts silent (Event › Sound); `setMuted` changes it. */
+  muted?: boolean;
+}
+
+/** Whether a scene (or a composition in it) has a Sound anywhere: only then is the audio set up. */
+export function hasSound(scene: SceneV1): boolean {
+  const inStack = (stack: { type: string; children?: unknown[] }[] | undefined): boolean => (stack ?? []).some((m) => m.type === 'sound' || inStack(m.children as never));
+  const inNodes = (nodes: SceneNode[]): boolean => nodes.some((n) => inStack(n.stack as never) || inNodes(n.children ?? []) || (n.kind === 'group' && !!n.composition && hasSound(n.composition.scene)));
+  return inNodes(scene.objects);
 }
 
 export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1, options: PlayerOptions = {}) {
   // Seed on load: this visit's own seed, before anything reads the scene.
   if (scene.seedOnLoad) scene = { ...scene, seedGenerator: Math.floor(Math.random() * 1_000_000) };
+  // Sound (Event › Sound): set up only for scenes that make some.
+  const audio = hasSound(scene) ? createImpactAudio() : null;
+  if (audio) { audio.muted = !!options.muted; audio.volume = Math.max(0, Math.min(1, scene.volume ?? 1)); }
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Packs saved without their geometry get it back once, here, instead of on every frame.
   restorePacks(scene, (s) => engine.evaluateDocument(s));
@@ -478,6 +491,8 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       const withPokes = pokes.length || bursts.length || drags.length || sweeps.length ? { ...stepped, ...(pokes.length ? { pokes } : {}), ...(bursts.length ? { bursts } : {}), ...(drags.length ? { drags: drags.map((d) => ({ ...d, points: d.points.slice() })) } : {}), ...(sweeps.length ? { sweeps: sweeps.slice() } : {}) } : stepped;
       const framed = mouse.apply(usesPointer || usesRuntime ? { ...withPokes, ...(usesPointer ? { pointer: { ...pointerNow } } : {}), ...(usesRuntime ? { runtime: { ...runtimeNow } } : {}) } : withPokes, now / 1000);
       live.update(withDocument(framed));
+      // Event › Sound: the notes whose time came.
+      if (audio) { const played = live.doc(); if (played) audio.update(played.geometry, t); }
       if (wireOn) guides();
       if (scene.clipToDocument && svg.getAttribute('viewBox') !== lastViewBox) { lastViewBox = svg.getAttribute('viewBox'); clipToDocument(); }
       mouseDirty = false;
@@ -916,7 +931,13 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       wake();
       return true;
     },
+    /** Silences (or not) the scene's sounds (Event › Sound). */
+    setMuted(next: boolean) { if (audio) audio.muted = next; },
+    muted: () => audio?.muted ?? true,
+    /** Whether the scene makes any sound (has a Sound): a host shows its mute button only then. */
+    sounds: () => !!audio,
     stop() {
+      audio?.dispose();
       cancelAnimationFrame(frame);
       io?.disconnect();
       resized?.disconnect();

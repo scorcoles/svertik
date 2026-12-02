@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
   import { IconButton, formulaEditor, formulaField } from '@svertik/ui';
-  import { validateExpression } from '@svertik/engine';
+  import { parsePatch, PATCH_EFFECTS, PATCH_INSTRUMENTS, validateExpression } from '@svertik/engine';
   import TextZoom from './TextZoom.svelte';
   import CopyButton from './CopyButton.svelte';
   import type { Editor } from './editor.svelte';
@@ -24,8 +24,11 @@
   };
   // What the field shows, coloured in a layer under it (the field's own text is transparent; its caret is not).
   let shown = $state('');
-  const coloured = $derived(open?.template ? null : highlightFormula(shown));
-  const error = $derived(open && !open.template ? validateExpression(open.value) : null);
+  // A Sound patch is data, not a formula: no formula colours, and it is checked as a patch.
+  const patch = $derived(open?.kind === 'patch');
+  const coloured = $derived(open?.template || patch ? null : highlightFormula(shown));
+  const patchError = (text: string) => { try { parsePatch(text); return null; } catch (e) { return e instanceof Error ? e.message : String(e); } };
+  const error = $derived(open && !open.template ? (patch ? patchError(open.value) : validateExpression(open.value)) : null);
 
   // A change from elsewhere (undo, the field itself) shows here; what is being typed here is left alone.
   $effect(() => {
@@ -53,10 +56,10 @@
 
 {#if open}
 <section class="formula" aria-label={t('Formula editor')}>
-  <header><strong>ƒx</strong><span class="where">{#each open.where as part}{part}<i>›</i>{/each}<b>{open.label}</b></span>
+  <header><strong>{patch ? '♪' : 'ƒx'}</strong><span class="where">{#each open.where as part}{part}<i>›</i>{/each}<b>{open.label}</b></span>
     <TextZoom value={editor.textZoom} onchange={(v) => editor.setTextZoom(v)} />
     <CopyButton label={t('Copy formula')} disabled={!open.value || !oncopy} onclick={() => oncopy?.(open.value, t('Formula'))} />
-    <button type="button" aria-pressed={editor.fxOpen} title={t('Variables and functions; a click inserts them here')} onclick={() => (editor.fxOpen = !editor.fxOpen)}>{t('Reference')}</button>
+    {#if !patch}<button type="button" aria-pressed={editor.fxOpen} title={t('Variables and functions; a click inserts them here')} onclick={() => (editor.fxOpen = !editor.fxOpen)}>{t('Reference')}</button>{/if}
     {#if onmaximize}<IconButton icon={maximized ? 'restore' : 'maximize'} label={maximized ? t('Restore editor layout') : t('Use all available space for the formula')} aria-pressed={maximized} onclick={onmaximize} />{/if}
     <IconButton icon="down" label={t('Close the formula editor')} onclick={close} />
   </header>
@@ -71,14 +74,23 @@
         oninput={(e) => { shown = e.currentTarget.value; open.commit(e.currentTarget.value); follow(); }}
         onscroll={follow}
         onblur={() => editor.flush()}
-        use:formulaField={{ label: open.label, template: open.template, value: open.value, noExpand: true, commit: (next) => open.commit(next) }}
+        use:formulaField={{ label: open.label, template: open.template, value: open.value, noExpand: true, ...(patch ? { kind: 'patch' as const } : {}), commit: (next) => open.commit(next) }}
         onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}
       ></textarea>
     </div>
     <aside>
-      <Autocomplete {field} label={open.label} scope={completionScope} />
-      {#if error}<p class="error" role="status">{error}</p>{:else}<p class="ok">{t('Valid formula.')}</p>{/if}
-      <p>{t('Break lines and indent as you like: spaces and line breaks don’t change the result.')}</p>
+      {#if patch}
+        {#if error}<p class="error" role="status">{error}</p>{:else}<p class="ok">{t('Valid patch.')}</p>{/if}
+        <p>{t('A Tone.js instrument and its effects, written as data: nothing in it runs as code.')}</p>
+        <p><b>instrument</b>: {PATCH_INSTRUMENTS.join(', ')}</p>
+        <p><b>options</b>: {t('the instrument’s Tone.js options (envelope, oscillator, harmonicity…)')}</p>
+        <p><b>note</b>: {t('the base note, e.g. \'C3\' (lower for larger elements)')} · <b>duration</b>: {t('seconds')}</p>
+        <p><b>effects</b>: [{'{'} effect: …, {t('its options')} {'}'}] — {PATCH_EFFECTS.join(', ')}</p>
+      {:else}
+        <Autocomplete {field} label={open.label} scope={completionScope} />
+        {#if error}<p class="error" role="status">{error}</p>{:else}<p class="ok">{t('Valid formula.')}</p>{/if}
+        <p>{t('Break lines and indent as you like: spaces and line breaks don’t change the result.')}</p>
+      {/if}
       <p>{t('Changes apply as you type. Escape closes and goes back to the field.')}</p>
     </aside>
   </div>

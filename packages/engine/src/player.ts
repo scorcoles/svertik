@@ -5,7 +5,8 @@
 // need (the importer of SVG, the fonts): those are loaded on demand by `prepareScene`.
 
 export { createEngine, type Engine, type StackInput } from './engine';
-export { createPlayer, type PlayerOptions } from './interactions';
+export { createPlayer, hasSound, type PlayerOptions } from './interactions';
+export { renderImpactAudio } from './impact-audio';
 export { type Renderer } from './canvas';
 export { prepareScene, sceneEffectTypes, sceneHasText, sceneNeedsImporter } from './prepare';
 export { resolveSources, missingSources } from './sources';

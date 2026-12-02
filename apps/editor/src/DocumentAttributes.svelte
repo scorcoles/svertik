@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setFormulaWhere, t } from '@svertik/ui';
   // With nothing selected: the document. Its size is what is exported and what Play mode shows.
-  import { Button, Checkbox, ColorField, IconButton, NumberField, ParamRow, Section, Segmented, Select } from '@svertik/ui';
+  import { Button, Checkbox, ColorField, IconButton, NumberField, ParamRow, Section, Segmented, Select, Slider } from '@svertik/ui';
   import { DOCUMENT_PALETTE, PALETTES, type CustomVariable, type ViewportFit } from '@svertik/engine';
   import { DEFAULT_CANVAS, type Editor } from './editor.svelte';
   import VariableList from './VariableList.svelte';
@@ -37,7 +37,7 @@
   const chips = $derived(current?.colors ?? editor.docColors);
   const own = $derived(!!current && !PALETTES.some((p) => p.name === current.name));
   let saving = $state('');
-  let sectionOpen = $state({ size: true, time: true, seed: true, canvas: true, palette: true, variables: true });
+  let sectionOpen = $state({ size: true, time: true, seed: true, canvas: true, sound: true, palette: true, variables: true });
   const custom = $derived(editor.scene?.custom ?? {});
   function save() {
     if (editor.savePalette(saving)) saving = '';
@@ -55,7 +55,7 @@
     editor.setCustomVariables(Object.fromEntries(Object.entries(custom).map(([key, value]) => [key === from ? to : key, value])));
   }
   function setAllSections(open: boolean) {
-    sectionOpen = { size: open, time: open, seed: open, canvas: open, palette: open, variables: open };
+    sectionOpen = { size: open, time: open, seed: open, canvas: open, sound: open, palette: open, variables: open };
   }
 </script>
 
@@ -158,6 +158,14 @@
       </span>
     </ParamRow>
   </Section>
+  {#if editor.hasSound}
+    <Section title={t('Sound')} bind:open={sectionOpen.sound}>
+      <ParamRow label={t('Volume')} info={t('Master volume for the scene’s sounds (Event › Sound), here and in Play.')} showInfo={editor.showInfo}>
+        <NumberField value={Math.round(editor.volume * 100)} min={0} max={100} step={1} unit="%" width="64px" label={t('Volume')} onchange={(v) => editor.setVolume(v / 100)} />
+        <Slider value={editor.volume} min={0} max={1} step={0.01} label={t('Volume')} onchange={(v) => editor.setVolume(v)} />
+      </ParamRow>
+    </Section>
+  {/if}
   <Section title={t('Palette')} bind:open={sectionOpen.palette}>
     <ParamRow label={t('Palette')} info={t('The chosen palette appears in every color picker. Save keeps this document\'s colors as a palette in this browser.')} showInfo={editor.showInfo}>
       <Select

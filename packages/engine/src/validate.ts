@@ -1,3 +1,4 @@
+import { parsePatch } from './tone-patch';
 import { isPathContours, parsePathPointParam, readPathPointTarget } from './manual-path';
 import { mouseParams } from './mouse';
 import { isRangedVariable } from './scene';
@@ -47,6 +48,7 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   if (scene.fullViewport === 'adapt' && !scene.document) warnings.push('fullViewport "adapt" needs a document size: without one it behaves as "contain"');
   if (scene.physicsBounds && !scene.document) warnings.push('physicsBounds needs a document size: without one there are no walls');
   if (scene.seedOnLoad !== undefined && typeof scene.seedOnLoad !== 'boolean') errors.push('seedOnLoad must be true or false');
+  if (scene.volume !== undefined && !(typeof scene.volume === 'number' && scene.volume >= 0 && scene.volume <= 1)) warnings.push('volume must be a number from 0 to 1');
   if (scene.seedEvery !== undefined && !(typeof scene.seedEvery === 'number' && Number.isFinite(scene.seedEvery) && scene.seedEvery >= 0)) errors.push('seedEvery must be a number of seconds, 0 or more');
   const registry = new Map(modifiers.map((m) => [m.type, m]));
 
@@ -93,6 +95,13 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       mods.set(m.id, { inst: m, node });
       const where = `${path} › ${def.label} (${m.id})`;
       if (parentType === 'rigidpieces' && def.kind !== 'deformer' && !['color', 'tint', 'opacity', 'paint', 'gradient', 'imagefill', 'feather'].includes(m.type)) warnings.push(`${where}: Rigid Pieces accepts deformers and per-piece style effects only`);
+      // Sound plays when an Event fires: alone it does nothing; and its Custom patch must read as one.
+      if (m.type === 'sound') {
+        if (parentType !== 'event') warnings.push(`${where}: Sound only plays inside an Event`);
+        if (m.params?.preset === 'custom') {
+          try { parsePatch(String(m.params?.patch ?? '')); } catch (e) { warnings.push(`${where}: the patch doesn't read (${e instanceof Error ? e.message : String(e)}); it stays silent`); }
+        }
+      }
       if (def.freeParams) {
         // Each › Shape: the shape's own numeric parameters, by name.
         const shape = node && node.kind === 'shape' ? shapeRegistry.get(node.shape) : undefined;

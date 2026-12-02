@@ -14,6 +14,7 @@ const CONTAINERS: Record<string, string> = {
   field: 'Takes nested effects (`children`), weighted per element by its position. Nested effectors are not allowed.',
   rigidpieces: 'Takes nested deformers and per-piece style effects (`color`, `tint`, `opacity`, `paint`, `gradient`, `feather`). Transform and Rotate 3D are deferred until a downstream deformer moves the piece. Nested effectors are not allowed.',
   rgbsplit: 'Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.',
+  event: 'Takes nested effects (`children`): applies them to an element for Decay seconds after its event (an Impact of the Gravity or Physics before it), evaluating their formulas with `event.*` (strength, age, speed) and `element.*`. A `sound` (Sound) child plays a note per event. Nested effectors are not allowed.',
 };
 
 const KIND_NOTE: Record<string, string> = {
@@ -64,8 +65,14 @@ const defaults = (params: Record<string, ParamSpec>) => Object.fromEntries(Objec
 function effectPage(m: ModifierDef, pkg: string): string {
   // Shape lives inside Each: its example is an Each holding it; Each's own example uses a formula per element.
   const perCopy = { id: 'shapevalues-1', type: 'shapevalues', params: { inner: { $expr: '0.2 + 0.6 * element.distance', fallback: 0.45 } } };
+  // Sound plays inside an Event: its example is an Event holding it; Event's own, a Sound and a formula per event.
+  const note = { id: 'sound-1', type: 'sound', params: defaults(builtins.find((d) => d.type === 'sound')?.params ?? {}) };
   const example = m.type === 'shapevalues'
     ? { id: 'each-1', type: 'each', params: { seed: 1 }, children: [perCopy] }
+    : m.type === 'sound'
+      ? { id: 'event-1', type: 'event', params: defaults(builtins.find((d) => d.type === 'event')?.params ?? {}), children: [note] }
+    : m.type === 'event'
+      ? { id: 'event-1', type: 'event', params: defaults(m.params), children: [note, { id: 'opacity-1', type: 'opacity', params: { opacity: { $expr: '1 - 0.5 * event.strength', fallback: 1 } } }] }
     : m.type === 'each'
       ? { id: `${m.type}-1`, type: m.type, params: defaults(m.params), children: [{ id: 'twist-1', type: 'twist', params: { angle: { $expr: '90 * element.u', fallback: 30 } } }, perCopy] }
       : { id: `${m.type}-1`, type: m.type, params: defaults(m.params), ...(CONTAINERS[m.type] ? { children: [{ id: 'twist-1', type: 'twist', params: { angle: 30 } }] } : {}) };

@@ -86,13 +86,33 @@ async function start(m: typeof import('@svertik/engine/player')) {
   addEventListener('keydown', (e) => e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey && meter.toggle());
   // Wire (W, or ?wire in the URL): outlines only, as in the editor's canvas.
   const wire = m.installWire(stage, scene, { initial: query.has('wire'), onChange: (on) => { document.body.classList.toggle('wire', on); meter.wire(on); } });
-  player = createPlayer(createEngine(effects), stage, scene, { renderer: initial, pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
+  player = createPlayer(createEngine(effects), stage, scene, { renderer: initial, muted: (() => { try { return localStorage.getItem('svertik.soundMuted') === '1'; } catch { return false; } })(), pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
     meter.frame(ms);
     meter.counts(objectCount, shapes);
 meter.renderer(painted, player?.renderer() ?? initial);
     const values = evaluateSceneVariables(scene, t);
     meter.variables(describeSceneVariables(values, pointer, runtime), values.custom);
   } });
+  // The scene's sounds (Event › Sound): a button only when it has some; the editor's setting, remembered.
+  if (player.sounds()) {
+    const soundButton = document.getElementById('sound') as HTMLButtonElement;
+    const paths = { on: 'M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5z M11 5.5a3.5 3.5 0 0 1 0 5 M12.8 3.8a6 6 0 0 1 0 8.4', off: 'M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5z M11 6l3.5 4 M14.5 6l-3.5 4' };
+    const show = () => {
+      const muted = player!.muted(), label = muted ? t('Sound off: turn it on') : t('Sound on: mute it');
+      soundButton.setAttribute('aria-label', label);
+      soundButton.title = label;
+      soundButton.setAttribute('aria-pressed', String(!muted));
+      soundButton.querySelector('path')?.setAttribute('d', muted ? paths.off : paths.on);
+    };
+    soundButton.hidden = false;
+    show();
+    soundButton.addEventListener('click', () => {
+      const muted = !player!.muted();
+      player!.setMuted(muted);
+      try { localStorage.setItem('svertik.soundMuted', muted ? '1' : '0'); } catch { /* no storage */ }
+      show();
+    });
+  }
   capture.disabled = false;
   video.disabled = false;
   let exportController: AbortController | null = null;

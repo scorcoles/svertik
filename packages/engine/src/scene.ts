@@ -214,6 +214,11 @@ export interface SceneV1 {
    * (`createPlayer`, the editor canvas) paint it on the stage behind the <svg>, Contain's bands included.
    */
   background?: string;
+  /**
+   * Master volume for the scene's sounds (Event › Sound), 0–1 (absent: 1). A composition's multiplies the Sounds
+   * inside it, on top of the scene's.
+   */
+  volume?: number;
   /** Global seed for effect expressions; nested compositions inherit it unless they override it. */
   seedGenerator?: number;
   /**

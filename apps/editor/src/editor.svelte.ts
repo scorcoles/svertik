@@ -1,6 +1,8 @@
 // Editor state: the scene (objects and groups), the selection, the history and the URL.
 import { t } from '@svertik/ui/i18n';
 import {
+  SOUND_PRESETS,
+  hasSound,
   DEFAULT_DURATION,
   bounds,
   apply,
@@ -653,6 +655,15 @@ export class Editor {
     this.textZoom = zoom;
     writePref('svertik.textZoom', String(zoom));
   }
+  /** The scene's master volume for its sounds (Event › Sound), 0–1. */
+  get volume() { return this.#rootScene?.volume ?? 1; }
+  setVolume(volume: number) {
+    const root = this.#rootScene;
+    const next = Math.max(0, Math.min(1, volume));
+    if (!root || next === (root.volume ?? 1)) return;
+    if (next === 1) delete root.volume; else root.volume = next;
+    this.record();
+  }
   setBackground(color: string) {
     const root = this.#rootScene;
     if (!root || color === (root.background ?? '')) return;
@@ -1058,6 +1069,11 @@ export class Editor {
   fontsTick = $state(0);
   /** A message for the user (the app shows it for a moment). */
   notice = $state<string | null>(null);
+  /** The scene's sounds (Event › Sound) muted, here and in Play; remembered in this browser. */
+  soundMuted = $state(readPref('svertik.soundMuted') === '1');
+  setSoundMuted(muted: boolean) { this.soundMuted = muted; writePref('svertik.soundMuted', muted ? '1' : '0'); }
+  /** Whether the scene makes any sound (has a Sound): the mute button shows only then. */
+  get hasSound() { return !!this.scene && hasSound(this.scene); }
   /** Limits the effects hit in the last evaluation (Gravity over its path limit…), by effect id: shown on their rows. */
   effectWarnings = $state<Record<string, string>>({});
   /** Request to open the command line with some text (the stack's +, "/", ⌘K). `n` tells identical requests apart. */
@@ -3263,6 +3279,11 @@ export class Editor {
   setParam(name: string, value: unknown) {
     if (this.activeNode && this.isLocked(this.activeNode.id)) return;
     if (!this.current?.params) return;
+    // Sound › Material to Custom: its patch starts as the material it was (to tweak from there).
+    if (this.current.type === 'sound' && name === 'preset' && value === 'custom') {
+      const was = (this.current.params.preset as string | undefined) ?? 'wood';
+      if (was in SOUND_PRESETS) this.current.params.patch = SOUND_PRESETS[was as keyof typeof SOUND_PRESETS];
+    }
     this.current.params[name] = value;
     const owner = this.activeNode;
     if (owner) this.#parameterChanged({ node: owner.id, on: 'modifier', modifier: this.current.id, param: name }, value);

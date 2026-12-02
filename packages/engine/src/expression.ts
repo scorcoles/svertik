@@ -24,6 +24,8 @@ export interface ExpressionContext {
   props?: Record<string, number>;
   /** The copy being built, inside a shape's Each (`element.*`); absent elsewhere. */
   element?: Partial<ElementValues>;
+  /** The event that fired, inside an Event (`event.*`); absent elsewhere. */
+  event?: Partial<EventValues>;
   /** The other numeric values of the object or effect the formula belongs to (`this.name`). */
   self?: Record<string, number>;
   /** Values of the scene's objects and effects by path (`esfera.x`, `esfera.grid.each.rotation`): `scene.object.*`. */
@@ -61,6 +63,16 @@ export interface ElementValues {
   span: number;
 }
 export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span'] as const;
+/** What `event.*` gives inside an Event, for the event that fired on this element. */
+export interface EventValues {
+  /** 0–1: how hard (an Impact's speed over the Event's Full). */
+  strength: number;
+  /** Seconds since it fired. */
+  age: number;
+  /** An Impact's closing speed, px/s. */
+  speed: number;
+}
+export const EVENT_FIELDS = ['strength', 'age', 'speed'] as const;
 
 /** What smooth() / spring() remember of the last frame: when, the value, and (spring) its speed. */
 interface FollowState { t: number; v: number; vel: number }
@@ -169,6 +181,12 @@ function parse(source: string): Expr {
         } else throw new Error('Use children["child-id"].property to read a child value.');
         if (!id || !property || !/^[A-Za-z_][A-Za-z_0-9]*$/.test(property)) throw new Error('Use children["child-id"].property to read a child value.');
         return { kind: 'child', id, property };
+      }
+      if (token === 'event') {
+        expect('.');
+        const key = take();
+        if (!key || !(EVENT_FIELDS as readonly string[]).includes(key)) throw new Error(`Use a supported event value: ${EVENT_FIELDS.join(', ')}.`);
+        return { kind: 'variable', name: `event.${key}` };
       }
       if (token === 'element') {
         expect('.');
@@ -289,6 +307,11 @@ function run(tree: Expr, context: ExpressionContext): number {
     return value!;
   }
   if (tree.kind === 'variable') {
+    if (tree.name.startsWith('event.')) {
+      const value = context.event?.[tree.name.slice('event.'.length) as keyof EventValues];
+      if (!Number.isFinite(value)) throw new Error('event.* is only available in an Event.');
+      return value!;
+    }
     if (tree.name.startsWith('element.')) {
       const value = context.element?.[tree.name.slice('element.'.length) as keyof ElementValues];
       if (!Number.isFinite(value)) throw new Error('element.* is only available in Each.');
@@ -553,8 +576,8 @@ const BARE_CONTEXT: ExpressionContext = { time: 0, frame: 0, fps: 30, duration: 
  * Parameters with formulas evaluated for one element (Each): numbers stay, formulas (also inside points) run with
  * `element` in `context` (the Each's own context from the scene's formula pass); one that fails gives its fallback.
  */
-export function evaluateForElement(params: Record<string, unknown>, element: ElementValues, context?: unknown): Record<string, unknown> {
-  const ctx: ExpressionContext = { ...((context as ExpressionContext | undefined) ?? BARE_CONTEXT), element };
+export function evaluateForElement(params: Record<string, unknown>, element: ElementValues, context?: unknown, event?: EventValues): Record<string, unknown> {
+  const ctx: ExpressionContext = { ...((context as ExpressionContext | undefined) ?? BARE_CONTEXT), element, ...(event ? { event } : {}) };
   const out: Record<string, unknown> = { ...params };
   resolveTogether([out], ctx);
   return out;
@@ -665,8 +688,9 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
       for (const child of item.children ?? []) children[child.id] = numericValues(child.params);
       const ctx: ExpressionContext = { ...context, props: inherited, children: { ...exposedChildren, ...children } };
       resolveTogether([item.params], ctx, options.defaults?.('effect', item.type));
-      if (item.type === 'each') {
-        // Each evaluates its children's formulas per element (element.*): keep them, with the context they run in.
+      if (item.type === 'each' || item.type === 'event') {
+        // Each and Event evaluate their children's formulas per element (element.*, event.*): keep them, with the
+        // context they run in.
         const { memory: _memory, ...plain } = ctx;
         item.eachContext = plain;
         continue;
@@ -748,6 +772,12 @@ export interface ExpressionReferenceEntry {
   name: string;
   about: string;
 }
+
+const EVENT_ABOUT: Record<(typeof EVENT_FIELDS)[number], string> = {
+  strength: 'Event only: how hard the event was, 0 to 1 (an Impact\'s speed over the Event\'s Full)',
+  age: 'Event only: seconds since the event fired',
+  speed: 'Event only: an Impact\'s closing speed, px/s',
+};
 
 const ELEMENT_ABOUT: Record<(typeof ELEMENT_FIELDS)[number], string> = {
   index: 'Each only: order of the copy, from 0',
@@ -845,6 +875,7 @@ export function expressionReference(): { variables: (ExpressionReferenceEntry & 
       { key: 'this.*', name: 'this.name', about: VARIABLE_ABOUT['this.*']! },
       { key: 'props.*', name: 'props.name', about: VARIABLE_ABOUT['props.*']! },
       ...ELEMENT_FIELDS.map((key) => ({ key: `element.${key}`, name: `element.${key}`, about: ELEMENT_ABOUT[key] })),
+      ...EVENT_FIELDS.map((key) => ({ key: `event.${key}`, name: `event.${key}`, about: EVENT_ABOUT[key] })),
       { key: 'children["id"].property', name: 'children["id"].property', about: VARIABLE_ABOUT['children["id"].property']! },
     ],
     functions: Object.keys(ARITY).map((fn) => FUNCTION_ABOUT[fn] ?? { name: fn, about: '' }),

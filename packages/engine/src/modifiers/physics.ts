@@ -1,5 +1,5 @@
 import { bounds, flatten, line, mapPoints, networkLinkShape, type Bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
-import { collisionBody, createStepper, type CollisionBody, type State, type StepSettings } from './gravity-collisions';
+import { collisionBody, createStepper, type CollisionBody, type Impact, type State, type StepSettings } from './gravity-collisions';
 import { gravityBody, type Body } from './gravity-physics';
 import { defineModifier, resolveParams, type HistoryLookup, type SceneSpace } from '../modifier';
 import { apply as applyMat, IDENTITY, multiply } from '../matrix';
@@ -176,6 +176,8 @@ interface Run<S> {
   /** Starts from the previous run's state: kept bodies go on as they were, new ones from where they come from (or at rest). */
   from(before: Run<S>, state: S): S;
   advance(state: S, dt: number): S;
+  /** The hits of the step that led to this state (Event › Impact), by body identity (node and element key). */
+  impactsOf?(state: S): BodyImpact[];
   /**
    * Only `share` (0–1) of the step from `before` to `after`: positions, angles and speeds. Rest after slows the
    * whole world down this way before holding it, so it comes to a stop instead of freezing mid-motion.
@@ -201,6 +203,11 @@ const SPRING = 2 * Math.PI * 4;
 /** From `step` on, this run (a new one when a body is born, gone or cut). */
 interface Epoch<S> { step: number; run: Run<S> }
 /** Where the world is: at `step`, in epoch `epoch`; `scene`, the scene time it corresponds to. */
+/** A hit recorded by the live world: which body (`node#key`), how fast the surfaces closed (px/s), and where. */
+interface BodyImpact { identity: string; speed: number; point: Vec2 }
+/** How long the recent hits are kept on the bodies (for an Event's Decay): steps. */
+const IMPACT_WINDOW = 4 * 120;
+
 /** `quiet`: steps in a row nothing has pushed the world (Rest after); kept in snapshots so a seek replays the same. */
 interface Cursor<S> { step: number; epoch: number; state: S; scene: number; quiet?: number }
 interface Live<S> {
@@ -227,6 +234,8 @@ interface Live<S> {
   restAfter?: number;
   /** When it was created: the scene time, the step asked for and its input (see simulate). */
   born?: { now: number; target: number; input: string };
+  /** The hits of each step simulated (rewritten when a step is simulated again). */
+  impacts?: Map<number, BodyImpact[]>;
   radius: number;
 }
 interface LiveDrag { id: number; node: string; body?: string; steps: number[]; points: Vec2[]; end?: number }
@@ -268,6 +277,7 @@ function advanceTo<S>(live: Live<S>, target: number, sceneAt: (step: number) => 
       const pushed = live.kicks.has(step) || live.sweeps.has(step) || live.drags.some((d) => step >= d.steps[0]! && (d.end === undefined || step < d.end));
       if (pushed) quiet = 0;
       else if (live.restAfter && quiet >= live.restAfter) {
+        live.impacts?.delete(step);
         if ((step + 1) % SNAPSHOT === 0 && (step + 1) > live.snapshots[live.snapshots.length - 1]!.step) live.snapshots.push({ step: step + 1, epoch: live.cursor.epoch, state: run.copy(state), scene: sceneAt(step + 1), quiet });
         continue;
       }
@@ -286,6 +296,11 @@ function advanceTo<S>(live: Live<S>, target: number, sceneAt: (step: number) => 
       const before = u > 0 ? run.copy(state) : null;
       state = run.advance(state, 1 / HZ);
       if (before) state = run.ease!(before, state, (1 - Math.min(1, u)) ** 2);
+      if (run.impactsOf) {
+        const hits = run.impactsOf(state);
+        live.impacts ??= new Map();
+        if (hits.length) live.impacts.set(step, hits); else live.impacts.delete(step);
+      }
       quiet = pushed ? 0 : quiet + 1;
       if ((step + 1) % SNAPSHOT === 0 && (step + 1) > live.snapshots[live.snapshots.length - 1]!.step) {
         live.snapshots.push({ step: step + 1, epoch: live.cursor.epoch, state: run.copy(state), scene: sceneAt(step + 1), quiet });
@@ -314,7 +329,7 @@ function swap<S>(live: Live<S>, run: Run<S>) {
  * The world of this Physics at its Time now: the run in force (the input now) and its bodies' state.
  * `runOf` makes the run of an input; `key`, the settings that, when changed, start the world again.
  */
-function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undefined, scope: string, key: string, runOf: (geo: Geometry) => Run<S>, kicks: Kick[] = [], drags: DragIn[] = [], sweep?: { samples: { at: number; point: Vec2 }[]; radius: number }, restAfter = 0): { run: Run<S>; state: S } {
+function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undefined, scope: string, key: string, runOf: (geo: Geometry) => Run<S>, kicks: Kick[] = [], drags: DragIn[] = [], sweep?: { samples: { at: number; point: Vec2 }[]; radius: number }, restAfter = 0): { run: Run<S>; state: S; recent: RecentImpact[] } {
   const now = runOf(geo);
   const target = Math.floor(time * HZ + 1e-9);
   const sceneNow = history?.now ?? 0;
@@ -428,8 +443,14 @@ function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undef
   live.cursor.scene = sceneNow;
   const run = live.epochs[live.cursor.epoch]!.run;
   const fraction = time - target / HZ;
-  return { run, state: fraction > 1e-12 ? run.advance(live.cursor.state, fraction) : live.cursor.state };
+  // The hits of the last IMPACT_WINDOW steps, at their scene time.
+  const recent: RecentImpact[] = [];
+  if (live.impacts?.size) for (let step = Math.max(0, target - IMPACT_WINDOW); step <= target; step++) {
+    for (const hit of live.impacts.get(step) ?? []) recent.push({ ...hit, at: sceneNow - (target - step) / HZ });
+  }
+  return { run, state: fraction > 1e-12 ? run.advance(live.cursor.state, fraction) : live.cursor.state, recent };
 }
+type RecentImpact = BodyImpact & { at: number };
 
 /** `t`: the simulation's time (s), for the wind's gusts; absent, 0. */
 interface Rigid { states: State[]; pending: Set<number>; t?: number }
@@ -446,7 +467,14 @@ function rigidRun(layout: Layout, settings: StepSettings): RigidRun {
 }
 function makeRigidRun(layout: Layout, settings: StepSettings): RigidRun {
   const stepper = createStepper(layout.bodies, settings);
+  // Body index → the identity of its part (node and element key), for the hits.
+  const identityOfBody = new Map<number, string>();
+  layout.indices.forEach((body, part) => identityOfBody.set(body, `${layout.parts[part]!.node ?? ''}#${layout.parts[part]!.key}`));
   return {
+    impactsOf: (state) => ((state as Rigid & { impacts?: Impact[] }).impacts ?? []).flatMap((hit) => {
+      const identity = identityOfBody.get(hit.body);
+      return identity === undefined ? [] : [{ identity, speed: hit.speed, point: [hit.x, hit.y] as Vec2 }];
+    }),
     key: layout.key, pieces: layout.pieces, layout,
     initial: () => { const states = stepper.initial(); return { states, pending: stepper.pendingOf(states) }; },
     from(before, state) {
@@ -980,12 +1008,18 @@ export const physics = defineModifier({
     // The world's key leaves out Detail: it follows the input's size, which an animated input (Bones, a Wave…)
     // changes every frame, and a new key would restart the world from the first frame's shapes each time.
     // Shapes and detail are the run's (a change swaps the bodies and goes on).
-    const { run, state } = simulate(geo, time, history, scope, JSON.stringify([settings, solidsKey, p.settle]), (input) => rigidRun(layoutOf(input, solids, detail), settings), kicks, drags, sweep, p.settle);
+    const { run, state, recent } = simulate(geo, time, history, scope, JSON.stringify([settings, solidsKey, p.settle]), (input) => rigidRun(layoutOf(input, solids, detail), settings), kicks, drags, sweep, p.settle);
     const now = (run as RigidRun).layout, states = state.states;
 
     const transforms = new Map<Shape, (point: readonly [number, number]) => [number, number]>();
+    // Each body's recent hits (Event › Impact reads them).
+    const hitsOf = new Map<string, NonNullable<Shape['impacts']>>();
+    for (const hit of recent) hitsOf.set(hit.identity, [...(hitsOf.get(hit.identity) ?? []), { at: hit.at, speed: hit.speed, point: hit.point }]);
+    const impactsByShape = new Map<Shape, NonNullable<Shape['impacts']>>();
     now.parts.forEach((part, partIndex) => {
       const shapes = part.shapeIndices.map((i) => geo.shapes[i]!);
+      const hits = hitsOf.get(`${part.node ?? ''}#${part.key}`);
+      if (hits) for (const shape of shapes) impactsByShape.set(shape, hits);
       const index = now.indices.get(partIndex);
       const pose = index === undefined ? undefined : states[index];
       if (!part.body || !pose) return shapes.forEach((shape) => transforms.set(shape, ([x, y]) => [x, y]));
@@ -1025,7 +1059,8 @@ export const physics = defineModifier({
           moved.patternTransform = multiply([x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]], shape.patternTransform ?? IDENTITY);
         }
         const { impulse: _consumed, force: _applied, pokes: _pushed, bursts: _burst, drags: _dragged, ...result } = moved;
-        return [result];
+        const hits = impactsByShape.get(shape);
+        return [hits ? { ...result, impacts: hits } : result];
       }),
     });
   },

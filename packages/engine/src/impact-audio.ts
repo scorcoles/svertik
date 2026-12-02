@@ -1,0 +1,137 @@
+import type { Geometry, SoundCue } from './geometry';
+import { parsePatch, type SoundPatch } from './tone-patch';
+
+/**
+ * Plays the notes Sound leaves in an evaluated scene (Event › Sound), with Tone.js, loaded the first time there is
+ * one to play. Each note plays once, when its time comes; a step back in time (a seek, a loop) arms them again.
+ * Browsers only let a page make sound after a click or a key on it: before that, notes pass in silence.
+ */
+export interface ImpactAudio {
+  /** Plays the notes of `geo` whose time came since the last call. `time`: the scene's, seconds. */
+  update(geo: Geometry, time: number): void;
+  /** Muted: notes pass without sounding (and don't pile up for later). */
+  muted: boolean;
+  /** Master volume, 0–1 (the scene's `volume`): multiplies every note. */
+  volume: number;
+  /** Arms every note again (a restart). */
+  reset(): void;
+  dispose(): void;
+}
+
+/** Notes older than this when first seen (a jump forward) are skipped, not played late. */
+const LATE = 0.25;
+/** At most this many notes start in one frame (the strongest). */
+const PER_FRAME = 8;
+/** Voices per patch: notes of one material overlap up to this many. */
+const VOICES = 6;
+
+type Tone = typeof import('tone');
+interface Voice { synth: any; panner: any }
+interface Instrument { patch: SoundPatch; voices: Voice[]; next: number; base: number; nodes: any[] }
+
+/** A patch built as Tone.js nodes, in the current Tone context (live, or an offline one): null if it doesn't read. */
+function buildInstrument(T: any, text: string): Instrument | null {
+  try {
+    const patch = parsePatch(text);
+    // The effects, in order, to the speakers; each voice goes through its own panner into the first.
+    const effects = patch.effects.map((e) => new T[e.effect](e.options));
+    const chain = [...effects, T.getDestination()];
+    for (let i = 0; i < chain.length - 1; i++) chain[i].connect(chain[i + 1]);
+    const voices: Voice[] = Array.from({ length: VOICES }, () => {
+      const panner = new T.Panner(0), synth = new T[patch.instrument](patch.options);
+      synth.connect(panner);
+      panner.connect(chain[0]);
+      return { synth, panner };
+    });
+    const base = patch.note === undefined ? (typeof patch.options.frequency === 'number' ? patch.options.frequency : 200) : T.Frequency(patch.note).toFrequency();
+    return { patch, voices, next: 0, base, nodes: [...effects, ...voices.flatMap((v) => [v.synth, v.panner])] };
+  } catch {
+    return null;
+  }
+}
+
+/** One note on the next voice of `made`, at `time` (Tone's clock): pitch from the element's size, level from the hit. */
+function strike(made: Instrument, cue: SoundCue, time: number, master: number) {
+  const voice = made.voices[made.next]!;
+  made.next = (made.next + 1) % made.voices.length;
+  voice.panner.pan.setValueAtTime(Math.max(-1, Math.min(1, cue.x * cue.pan)), time);
+  // Larger elements sound lower: an octave down per doubling of size from 100 px, scaled by Size pitch.
+  const semitones = cue.pitch - cue.sizePitch * 12 * Math.log2(Math.max(4, cue.size) / 100);
+  const frequency = made.base * 2 ** (semitones / 12);
+  const velocity = Math.max(0, Math.min(1, master * cue.volume * (0.25 + 0.75 * cue.strength)));
+  const length = made.patch.duration;
+  try {
+    if (made.patch.instrument === 'NoiseSynth') voice.synth.triggerAttackRelease(length, time, velocity);
+    else if (made.patch.instrument === 'MetalSynth') { voice.synth.frequency.setValueAtTime(frequency, time); voice.synth.triggerAttackRelease(length, time, velocity); }
+    else voice.synth.triggerAttackRelease(frequency, length, time, velocity);
+  } catch { /* a voice still busy: skip this note */ }
+}
+
+/**
+ * The notes of a clip as audio (the MP4 export): each cue once, at its own time, rendered offline by Tone.js with
+ * the same instruments as live. `duration`: seconds; `volume`: the scene's master volume. Null when there's none.
+ */
+export async function renderImpactAudio(cues: SoundCue[], duration: number, volume = 1, sampleRate = 48000): Promise<AudioBuffer | null> {
+  const once = new Map<string, SoundCue>();
+  for (const cue of cues) if (!once.has(cue.key) && cue.at >= 0 && cue.at < duration) once.set(cue.key, cue);
+  if (!once.size || !(duration > 0)) return null;
+  const T = await import('tone') as any;
+  const rendered = await T.Offline(() => {
+    const instruments = new Map<string, Instrument | null>();
+    for (const cue of [...once.values()].sort((a, b) => a.at - b.at)) {
+      if (!instruments.has(cue.patch)) instruments.set(cue.patch, buildInstrument(T, cue.patch));
+      const made = instruments.get(cue.patch);
+      if (made) strike(made, cue, cue.at, volume);
+    }
+  }, duration, 2, sampleRate);
+  return rendered.get() as AudioBuffer;
+}
+
+export function createImpactAudio(): ImpactAudio {
+  let tone: Tone | null = null;
+  let loading: Promise<void> | null = null;
+  let started = false;
+  const played = new Set<string>();
+  const instruments = new Map<string, Instrument | null>();
+  let last = -Infinity;
+
+  const load = () => loading ??= import('tone').then((module) => { tone = module; }).catch(() => { loading = null; });
+  const instrument = (text: string): Instrument | null => {
+    if (!instruments.has(text)) instruments.set(text, buildInstrument(tone, text));
+    return instruments.get(text)!;
+  };
+  const play = (cue: SoundCue) => {
+    const made = instrument(cue.patch);
+    if (made && tone) strike(made, cue, (tone as any).now(), audio.volume);
+  };
+
+  const audio: ImpactAudio = {
+    muted: false,
+    volume: 1,
+    update(geo, time) {
+      if (time < last - 1e-6) played.clear();
+      last = time;
+      const cues = geo.shapes.flatMap((s) => s.sounds ?? []);
+      if (!cues.length) return;
+      const due: SoundCue[] = [];
+      for (const cue of cues) {
+        if (played.has(cue.key) || cue.at > time + 1e-6) continue;
+        // Too late (a jump forward) or muted: it passes without sounding.
+        if (audio.muted || time - cue.at > LATE) { played.add(cue.key); continue; }
+        due.push(cue);
+      }
+      if (!due.length) return;
+      // The first notes wait (up to LATE) while Tone.js loads.
+      if (!tone) { void load(); return; }
+      for (const cue of due) played.add(cue.key);
+      if (!started) { started = true; void (tone as any).start().catch(() => { started = false; }); }
+      due.sort((a, b) => b.strength - a.strength).slice(0, PER_FRAME).forEach(play);
+    },
+    reset() { played.clear(); last = -Infinity; },
+    dispose() {
+      for (const made of instruments.values()) for (const node of made?.nodes ?? []) node.dispose?.();
+      instruments.clear();
+    },
+  };
+  return audio;
+}

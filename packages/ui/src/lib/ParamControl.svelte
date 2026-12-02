@@ -101,6 +101,12 @@
   // Buttons instead of a dropdown: with few options, or if all of them have an icon.
   const segmented = $derived(spec.type === 'enum' && (spec.options.length <= 3 || spec.options.every((o) => icons[o])));
   const pivotSelector = $derived(spec.type === 'enum' && name === 'pivot' && spec.options.length === 9 && spec.options.includes('center') && spec.options.includes('nw') && spec.options.includes('se'));
+  // A Sound patch in one line: its instrument and the effects after it ("MembraneSynth · Filter").
+  const patchSummary = (text: string) => {
+    const instrument = /instrument\s*:\s*['"]([A-Za-z]+)/.exec(text)?.[1];
+    const effects = [...text.matchAll(/effect\s*:\s*['"]([A-Za-z0-9]+)/g)].map((m) => m[1]);
+    return instrument ? [instrument, ...effects].join(' · ') : t('Patch');
+  };
 </script>
 
 {#if spec.type === 'nodes'}
@@ -204,6 +210,9 @@
       {label}
       onchange={(v) => onchange(v)}
     />
+  {:else if spec.type === 'text' && spec.code}
+    <!-- A Sound patch: one line here (its instrument and effects), written in the formula editor, as a formula is. -->
+    <FormulaButton {label} value={value as string} kind={spec.code} summary={patchSummary(value as string)} commit={(next) => onchange(next)} />
   {:else if spec.type === 'text'}
     <!-- Applied after a short pause in typing (every keystroke rebuilds the letters). -->
     <div class="text-control">
@@ -211,12 +220,12 @@
         bind:this={textArea}
         {id}
         class="sv-text"
-        rows="2"
         spellcheck="false"
         value={value as string}
         aria-label={label}
         oninput={(e) => onchange(e.currentTarget.value)}
         onkeydown={(e) => e.stopPropagation()}
+        rows="2"
         use:formulaField={{ label, template: true, disabled: !spec.expression, commit: (next) => onchange(next) }}
       ></textarea>
       {#if spec.expression}

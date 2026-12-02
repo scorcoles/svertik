@@ -1,0 +1,71 @@
+// Event (Impact) and Sound: hits recorded by the live world, nested effects per element, notes keyed once.
+import { describe, expect, it } from 'vitest';
+import { bounds, builtins, createEngine, parsePatch, sampleScene, SOUND_PRESETS, validateScene, type SceneV1 } from '../src';
+
+describe('Sound patches', () => {
+  it('reads every material, and JavaScript-like literals (unquoted keys, single quotes, trailing commas, comments)', () => {
+    for (const text of Object.values(SOUND_PRESETS)) expect(parsePatch(text).instrument).toBeTruthy();
+    const patch = parsePatch(`{ // a drum
+      instrument: 'MembraneSynth', options: { octaves: 4, }, note: "C2", duration: 0.3,
+      effects: [{ effect: 'Reverb', decay: 2, wet: .3 }], }`);
+    expect(patch).toEqual({ instrument: 'MembraneSynth', options: { octaves: 4 }, note: 'C2', duration: 0.3, effects: [{ effect: 'Reverb', options: { decay: 2, wet: 0.3 } }] });
+  });
+  it('refuses anything that is not data, or not listed', () => {
+    expect(() => parsePatch(`{ instrument: 'Sampler' }`)).toThrow(/instrument must be one of/);
+    expect(() => parsePatch(`{ instrument: 'Synth', options: { onload: () => fetch('x') } }`)).toThrow(/Line 1/);
+    expect(() => parsePatch(`{ instrument: 'Synth', __proto__: { polluted: true } }`)).toThrow(/can't be a key/);
+    expect(() => parsePatch(`{ instrument: 'Synth', effects: [{ effect: 'Player' }] }`)).toThrow(/effect must be one of/);
+    expect(() => parsePatch(`{ instrument: 'Synth' } alert(1)`)).toThrow();
+  });
+});
+
+describe('Event › Impact', () => {
+  const scene = (children: unknown[]): SceneV1 => ({ version: 1, document: { width: 400, height: 800 }, objects: [{
+    kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 100, height: 100, fill: true }, transform: { y: -200 },
+    stack: [
+      { id: 'fall', type: 'gravity', params: { time: { $expr: 'scene.time', fallback: 0 }, gravity: 8, bounce: 0.3 } },
+      { id: 'hit', type: 'event', params: { trigger: 'impact', threshold: 120, full: 1000, decay: 0.3, time: { $expr: 'scene.time', fallback: 0 } }, children },
+    ],
+  }] } as unknown as SceneV1);
+  const play = (s: SceneV1, until: number) => {
+    const e = createEngine(builtins), frames: { t: number; geo: ReturnType<typeof e.evaluateDocument>['geometry'] }[] = [];
+    for (let f = 0; f <= until * 30; f++) { const t = f / 30; frames.push({ t, geo: e.evaluateDocument({ ...sampleScene(s, t), at: t } as SceneV1).geometry }); }
+    return frames;
+  };
+
+  it('leaves one note per hit, keyed, at the hit\'s time, only once it hit', () => {
+    const s = scene([{ id: 'tock', type: 'sound', params: { preset: 'wood' } }]);
+    expect(validateScene(s).warnings).toEqual([]);
+    const frames = play(s, 2);
+    const cues = frames.flatMap(({ t, geo }) => geo.shapes.flatMap((x) => (x.sounds ?? []).map((cue) => ({ t, cue }))));
+    expect(cues.length).toBeGreaterThan(0);
+    // Nothing before the box reaches the floor (≈1.17 s), and every note is at a hit's time, never ahead of the frame.
+    for (const { t, cue } of cues) { expect(cue.at).toBeGreaterThan(1); expect(cue.at).toBeLessThanOrEqual(t + 1e-6); }
+    const first = cues[0]!.cue;
+    expect(first.strength).toBeGreaterThan(0.5);
+    expect(first.patch).toBe(SOUND_PRESETS.wood);
+    // The same hit keeps its key from frame to frame (the player plays it once); the bounce is another key.
+    const keys = [...new Set(cues.map(({ cue }) => cue.key))];
+    expect(keys.length).toBeGreaterThanOrEqual(1);
+    expect(keys.length).toBeLessThanOrEqual(4);
+  });
+
+  it('applies its nested effects only for Decay seconds after a hit, reading event.strength', () => {
+    const s = scene([{ id: 'squash', type: 'transform', params: { scaleY: { $expr: '1 - 0.5 * event.strength', fallback: 1 }, pivot: [0.5, 1] } }]);
+    const frames = play(s, 2);
+    const height = (i: number) => bounds(frames[i]!.geo).height;
+    expect(height(15)).toBeCloseTo(100, 3);
+    const hitFrame = frames.findIndex(({ geo }) => bounds(geo).height < 99);
+    expect(hitFrame).toBeGreaterThan(30);
+    // Squashed right after the hit, back to 100 once Decay (0.3 s) has passed with no other hit.
+    expect(height(hitFrame)).toBeLessThan(90);
+    expect(frames.some(({ geo }, i) => i > hitFrame + 10 && Math.abs(bounds(geo).height - 100) < 0.5)).toBe(true);
+  });
+
+  it('warns about a Sound outside an Event, and about a Custom patch that does not read', () => {
+    const s = { version: 1, objects: [{ kind: 'shape', id: 'b', name: 'B', shape: 'rectangle', params: {}, stack: [{ id: 'snd', type: 'sound', params: { preset: 'custom', patch: '{ instrument: 1 }' } }] }] } as unknown as SceneV1;
+    const { warnings } = validateScene(s);
+    expect(warnings.some((w) => w.includes('only plays inside an Event'))).toBe(true);
+    expect(warnings.some((w) => w.includes('patch doesn'))).toBe(true);
+  });
+});

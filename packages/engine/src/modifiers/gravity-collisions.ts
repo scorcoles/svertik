@@ -222,6 +222,9 @@ export interface StepSettings {
  * One fixed set of bodies, stepped forward. A world whose bodies change (a click adds one, a fracture
  * replaces one) swaps steppers and carries the states over; the stepper itself never looks at time.
  */
+/** A body hitting something in a step: the speed at which the two surfaces closed (px/s), and where. */
+export interface Impact { body: number; speed: number; x: number; y: number }
+
 export interface Stepper {
   bodies: CollisionBody[];
   /** The state each body starts in: the given one, or at rest where it is with its impulse. */
@@ -229,7 +232,7 @@ export interface Stepper {
   /** Pairs of line bodies born overlapping (hatching strokes): ignored until they separate. `fresh`: only pairs with one of these. */
   pendingOf(states: State[], fresh?: Set<number>): Set<number>;
   /** `t`: the simulation's time at the start of the step (the wind's gusts); 0 if absent. */
-  advance(states: State[], pending: Set<number>, dt: number, t?: number): { states: State[]; pending: Set<number> };
+  advance(states: State[], pending: Set<number>, dt: number, t?: number): { states: State[]; pending: Set<number>; impacts?: Impact[] };
 }
 
 function place(collider: CollisionBody, state: State, index: number): Placed {
@@ -388,6 +391,9 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     const solid = index.parts.length > 0;
     const placed = bodies.flatMap((collider, i) => collider.fixed || !(collide || solid || planesOf[i]!.length) ? [] : [place(collider, states[i]!, i)]);
     const contacts: Contact[] = [];
+    // The hardest hit of each body this step (for Event › Impact): the closing speed where it touched.
+    const hits = new Map<number, Impact>();
+    const hit = (body: number, speed: number, x: number, y: number) => { if (speed > (hits.get(body)?.speed ?? 0)) hits.set(body, { body, speed, x, y }); };
     const absorptionOf = (i: number) => bodies[i]?.impulse?.attractor ? Math.max(0, Math.min(1, bodies[i]?.impulse?.attractionAbsorption ?? 0)) : 0;
     const add = (a: Placed, b: Placed | undefined, nx: number, ny: number, depth: number, points: Vec2[]) => {
       // Correct penetration once per manifold, independent of the number of contact points.
@@ -415,6 +421,7 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
         const avx = a.state.vx - a.state.omega * (y - a.state.y), avy = a.state.vy + a.state.omega * (x - a.state.x);
         const bvx = b ? b.state.vx - b.state.omega * (y - b.state.y) : 0, bvy = b ? b.state.vy + b.state.omega * (x - b.state.x) : 0;
         const closing = (bvx - avx) * nx + (bvy - avy) * ny;
+        if (closing < 0) { if (a.im) hit(a.index, -closing, x, y); if (b?.im) hit(b.index, -closing, x, y); }
         contacts.push({ a, b, nx, ny, x, y, depth, normal: 0, tangent: 0, target: closing < -restitutionThreshold ? -closing * restitution : 0 });
       }
     };
@@ -544,7 +551,7 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     }
     // Contacts may have pushed a pinned body off its pin: back onto it.
     holdPins(states);
-    return { states, pending: stillPending };
+    return { states, pending: stillPending, ...(hits.size ? { impacts: [...hits.values()] } : {}) };
   };
   return { bodies, initial, pendingOf, advance };
 }
