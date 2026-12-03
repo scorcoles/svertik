@@ -435,7 +435,7 @@ export interface PathParams {
   behind?: boolean;
 }
 
-/** An editable source path with open or closed cubic Bézier contours. Anchors have independent, smooth or symmetric handles. Coordinates stay in local pixels, so moving points preserves the source origin and the procedural effect stack. */
+/** An editable source path with open or closed cubic Bézier contours. Each point’s `mode`: `corner` (no handles: its `in` and `out` are ignored, straight segments), `free` (independent handles), `smooth` (aligned handles, each with its own length) or `symmetric` (aligned, same length). Handles (`in`, `out`) are offsets in px from the point. Coordinates stay in local pixels, so moving points preserves the source origin and the procedural effect stack. */
 export function path(params?: PathParams): Shape;
 export function path(name: string, params?: PathParams): Shape;
 export function path(a?: string | PathParams, b?: PathParams): Shape {
@@ -1276,10 +1276,10 @@ export function partition(...args: unknown[]): Effect<PartitionParams> { return 
 
 export interface EventParams {
   /** Trigger. Default "impact". */
-  trigger?: "impact";
-  /** Threshold. Default 120. 0 to 5000. In px/s. */
+  trigger?: "impact" | "appear" | "disappear" | "color";
+  /** Threshold. Default 120. 0 to 5000. In px/s. Only when trigger is impact. */
   threshold?: Num;
-  /** Full. Default 1200. 10 to 10000. In px/s. */
+  /** Full. Default 1200. 10 to 10000. In px/s. Only when trigger is impact. */
   full?: Num;
   /** Decay. Default 0.5. 0 to 10. In s. */
   decay?: Num;
@@ -1289,7 +1289,7 @@ export interface EventParams {
   seed?: Num;
 }
 
-/** Event (effector: nested effects go after the parameters). Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. */
+/** Event (effector: nested effects go after the parameters). Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. Trigger Appear, Disappear or Color: the element becomes visible, stops being visible or changes its fill colour (its stroke, for a line with no fill), as the effects before it leave it (a dot a tide reaches, a cell a wave lights up); event.strength is 1. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. */
 export function event(params?: EventParams, ...rest: EffectRest<EventParams>): Effect<EventParams>;
 export function event(name: string, params?: EventParams, ...rest: EffectRest<EventParams>): Effect<EventParams>;
 export function event(...args: unknown[]): Effect<EventParams> { return effect<EventParams>("event", ...(args as [])); }
@@ -1839,10 +1839,22 @@ export interface MetaballParams {
   quality?: Num;
 }
 
-/** Metaball. The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach controls the blend width; negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive. */
+/** Metaball. The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive. */
 export function metaball(params?: MetaballParams, ...rest: EffectRest<MetaballParams>): Effect<MetaballParams>;
 export function metaball(name: string, params?: MetaballParams, ...rest: EffectRest<MetaballParams>): Effect<MetaballParams>;
 export function metaball(...args: unknown[]): Effect<MetaballParams> { return effect<MetaballParams>("metaball", ...(args as [])); }
+
+export interface ExpandParams {
+  /** Amount. Default 12. -200 to 200. In px. */
+  amount?: Num;
+  /** Quality. Default 100. 30 to 300. */
+  quality?: Num;
+}
+
+/** Expand. Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result. */
+export function expand(params?: ExpandParams, ...rest: EffectRest<ExpandParams>): Effect<ExpandParams>;
+export function expand(name: string, params?: ExpandParams, ...rest: EffectRest<ExpandParams>): Effect<ExpandParams>;
+export function expand(...args: unknown[]): Effect<ExpandParams> { return effect<ExpandParams>("expand", ...(args as [])); }
 
 export interface PixelateParams {
   /** Size. Default 8. 0 to 200. In px. */
@@ -2440,11 +2452,15 @@ export function imageFill(name: string, params?: ImageFillParams, ...rest: Effec
 export function imageFill(...args: unknown[]): Effect<ImageFillParams> { return effect<ImageFillParams>("imagefill", ...(args as [])); }
 
 export interface FeatherParams {
+  /** Mode. Default "contour". */
+  mode?: "contour" | "radial";
   /** Softness. Default 0.2. 0 to 0.6. In fractions of the size. */
   softness?: Num;
+  /** Bands. Default 12. 3 to 32. Only when mode is contour. */
+  bands?: Num;
 }
 
-/** Feather. Softens a solid fill with a radial fade and slightly expands the shape to preserve its opaque centre. Uses a native SVG gradient instead of a raster blur filter, so it is lighter for many small copies. */
+/** Feather. Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles). */
 export function feather(params?: FeatherParams, ...rest: EffectRest<FeatherParams>): Effect<FeatherParams>;
 export function feather(name: string, params?: FeatherParams, ...rest: EffectRest<FeatherParams>): Effect<FeatherParams>;
 export function feather(...args: unknown[]): Effect<FeatherParams> { return effect<FeatherParams>("feather", ...(args as [])); }
@@ -2783,7 +2799,7 @@ declare module './core' {
     /** Partition. Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a time: every cut splits the largest piece across its longer side, near the middle (Balance: how far from it it may fall), turned up to Tilt degrees. Gap is the space between neighbouring pieces; the outer edge stays where it was. Each piece is an element (for Each, Color, Step, a Clone placed Inside per piece…). Seed varies the cuts; with the scene seed and Seed on load, every visit gets another composition. Drift (with Speed and Time) moves the cuts without reorganising them: the cuts are laid out once and each slides and turns a little with smooth noise, so the pieces breathe and keep their element numbers. */
     partition(params?: PartitionParams, ...rest: EffectRest<PartitionParams>): this;
     partition(name: string, params?: PartitionParams, ...rest: EffectRest<PartitionParams>): this;
-    /** Event (effector: nested effects go after the parameters). Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. */
+    /** Event (effector: nested effects go after the parameters). Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. Trigger Appear, Disappear or Color: the element becomes visible, stops being visible or changes its fill colour (its stroke, for a line with no fill), as the effects before it leave it (a dot a tide reaches, a cell a wave lights up); event.strength is 1. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. */
     event(params?: EventParams, ...rest: EffectRest<EventParams>): this;
     event(name: string, params?: EventParams, ...rest: EffectRest<EventParams>): this;
     /** Sound. Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track. */
@@ -2843,9 +2859,12 @@ declare module './core' {
     /** Boolean. Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. */
     boolean(params?: BooleanParams, ...rest: EffectRest<BooleanParams>): this;
     boolean(name: string, params?: BooleanParams, ...rest: EffectRest<BooleanParams>): this;
-    /** Metaball. The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach controls the blend width; negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive. */
+    /** Metaball. The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive. */
     metaball(params?: MetaballParams, ...rest: EffectRest<MetaballParams>): this;
     metaball(name: string, params?: MetaballParams, ...rest: EffectRest<MetaballParams>): this;
+    /** Expand. Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result. */
+    expand(params?: ExpandParams, ...rest: EffectRest<ExpandParams>): this;
+    expand(name: string, params?: ExpandParams, ...rest: EffectRest<ExpandParams>): this;
     /** Pixelate. Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size. */
     pixelate(params?: PixelateParams, ...rest: EffectRest<PixelateParams>): this;
     pixelate(name: string, params?: PixelateParams, ...rest: EffectRest<PixelateParams>): this;
@@ -2921,7 +2940,7 @@ declare module './core' {
     /** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Uses the original stack bounds as one shared image frame; Crack shards, Clone copies and Voronoi cells preserve that image material through generation, and it moves with Gravity. */
     imageFill(params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): this;
     imageFill(name: string, params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): this;
-    /** Feather. Softens a solid fill with a radial fade and slightly expands the shape to preserve its opaque centre. Uses a native SVG gradient instead of a raster blur filter, so it is lighter for many small copies. */
+    /** Feather. Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles). */
     feather(params?: FeatherParams, ...rest: EffectRest<FeatherParams>): this;
     feather(name: string, params?: FeatherParams, ...rest: EffectRest<FeatherParams>): this;
     /** Mask. Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works. */
@@ -3021,6 +3040,7 @@ export const EFFECT_METHODS = {
   rgbSplit: "rgbsplit",
   boolean: "boolean",
   metaball: "metaball",
+  expand: "expand",
   pixelate: "pixelate",
   step: "step",
   each: "each",
