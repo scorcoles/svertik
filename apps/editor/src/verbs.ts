@@ -18,7 +18,7 @@ export const VERBS: readonly { verb: Verb; usage: string; description: string }[
 
 export const EXPORT_FORMATS = [
   { format: 'svg', label: 'SVG', detail: t('Vector, the current frame') },
-  { format: 'png', label: 'PNG (2×)', detail: t('Pixels at twice the size, the current frame') },
+  { format: 'png', label: 'PNG', detail: t('Pixels at the last scale chosen (1×, 2× or 4×), the current frame') },
   { format: 'mp4', label: 'MP4', detail: t('Video of one cycle') },
   { format: 'animsvg', label: t('Animated SVG'), detail: t('One .svg that plays by itself') },
   { format: 'lottie', label: 'Lottie (.json)', detail: t('For Lottie players') },

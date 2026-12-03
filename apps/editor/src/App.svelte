@@ -21,6 +21,7 @@
   import TimeControls from './TimeControls.svelte';
   import UnsavedDialog from './UnsavedDialog.svelte';
   import VideoLengthDialog from './VideoLengthDialog.svelte';
+  import PngScaleDialog from './PngScaleDialog.svelte';
   import MissingSvgsDialog from './MissingSvgsDialog.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import ExportReport from './ExportReport.svelte';
@@ -479,8 +480,23 @@
       videoExport = null;
     }
   }
-  /** PNG of the current frame, at double resolution with a transparent background (the browser draws it). */
-  async function exportPNG(scale = 2) {
+  // The PNG's scale, asked each time from the menu; the last one chosen is offered next (and used by verbs).
+  const PNG_SCALE_KEY = 'svertik.pngScale';
+  let pngScale = $state([1, 2, 4].includes(Number(localStorage.getItem(PNG_SCALE_KEY))) ? Number(localStorage.getItem(PNG_SCALE_KEY)) : 2);
+  let pngAsk = $state<{ width: number; height: number } | null>(null);
+  function askPNG() {
+    if (!editor.scene || pngAsk) return;
+    const vb = /viewBox="([^"]+)"/.exec(engine.toSVG(frame()))?.[1]?.split(/\s+/).map(Number) ?? [0, 0, 100, 100];
+    pngAsk = { width: vb[2]!, height: vb[3]! };
+  }
+  function choosePNG(scale: number) {
+    pngAsk = null;
+    pngScale = scale;
+    localStorage.setItem(PNG_SCALE_KEY, String(scale));
+    void exportPNG(scale);
+  }
+  /** PNG of the current frame at `scale` (the browser draws it). */
+  async function exportPNG(scale = pngScale) {
     recordActivity('Exported PNG');
     const svg = engine.toSVG(frame());
     const vb = /viewBox="([^"]+)"/.exec(svg)?.[1]?.split(/\s+/).map(Number) ?? [0, 0, 100, 100];
@@ -573,7 +589,7 @@
   // The command line's "export <format>" goes through the same functions as the Export menu.
   editor.exporter = (format) => ({
     svg: exportSVG,
-    png: () => exportPNG(2),
+    png: () => exportPNG(),
     mp4: exportMP4,
     animsvg: exportAnimatedSVG,
     lottie: exportLottie,
@@ -820,7 +836,7 @@
     oncopyjson={() => copy(sceneJSON(snapshot()), 'JSON')}
     onshare={() => shareScene(editor, { say: (text, ms = 2400) => say(text, ms), clear: unsay }, 'edit', () => previewCard(svgForCard(engine.toSVG(frame())), editor.background || DEFAULT_CANVAS))}
     onexport={exportSVG}
-    onexportpng={() => exportPNG(2)}
+    onexportpng={askPNG}
     onexportmp4={exportMP4}
     onexportlottie={exportLottie}
     onexportanimsvg={exportAnimatedSVG}
@@ -954,6 +970,7 @@
   {#if touring && editor.scene}<Tour onclose={() => (touring = false)} />{/if}
   {#if editor.showShortcuts}<ShortcutsDialog onclose={() => (editor.showShortcuts = false)} />{/if}
   {#if editor.missingSvgs.length && !missingDismissed && !pending}<MissingSvgsDialog files={editor.missingSvgs} onfiles={(files) => void attachSvgs(files)} onclose={() => (missingDismissed = true)} />{/if}
+  {#if pngAsk}<PngScaleDialog width={pngAsk.width} height={pngAsk.height} scale={pngScale} onexport={choosePNG} oncancel={() => (pngAsk = null)} />{/if}
   {#if videoLength}<VideoLengthDialog min={videoLength.min} fps={videoLength.fps} onexport={(seconds) => videoLength?.resolve(seconds)} oncancel={() => videoLength?.resolve(null)} />{/if}
   {#if pending}<UnsavedDialog name={editor.name} onsave={() => resolvePending(true)} ondiscard={() => resolvePending(false)} oncancel={() => (pending = null)} />{/if}
   {#if videoExport}

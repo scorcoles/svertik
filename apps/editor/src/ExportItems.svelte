@@ -21,7 +21,7 @@
   type Item = { label: string; icon: IconName; hint: string; run: () => void } | 'sep';
   const items: Item[] = $derived([
     { label: t('SVG'), icon: 'export', hint: t('Vector, the current frame'), run: onexportsvg },
-    { label: t('PNG (2×)'), icon: 'image', hint: t('Pixels at twice the size, the current frame'), run: onexportpng },
+    { label: t('PNG…'), icon: 'image', hint: t('Pixels at 1×, 2× or 4×, the current frame'), run: onexportpng },
     { label: t('MP4'), icon: 'play', hint: editor.animation?.infinite ? t('Video of the length you choose, on the canvas colour') : t('Video of one cycle, on the canvas colour'), run: onexportmp4 },
     { label: t('Animated SVG'), icon: 'wave', hint: t('One .svg that plays by itself, no JavaScript'), run: onexportanimsvg },
     { label: t('Lottie (.json)'), icon: 'timeline', hint: t('For Lottie players; lists what does not fit'), run: onexportlottie },
