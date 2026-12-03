@@ -125,7 +125,10 @@
       {/if}
     {/if}
     {#if doc}
-      <div class="actions"><Button label={t('Fit to drawing')} onclick={() => editor.fitDocument()} /></div>
+      <div class="actions">
+        <Button label={t('Resize document')} title={t('Drag the document\'s corners and edges on the canvas; click elsewhere to finish')} kind={editor.resizingDocument ? 'primary' : undefined} onclick={() => { editor.selected = null; editor.also = []; editor.resizingDocument = !editor.resizingDocument; }} />
+        <Button label={t('Fit to drawing')} onclick={() => editor.fitDocument()} />
+      </div>
     {/if}
   </Section>
   <Section title={t('Time')} bind:open={sectionOpen.time}>

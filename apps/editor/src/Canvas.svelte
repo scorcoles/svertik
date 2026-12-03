@@ -378,7 +378,8 @@
   }
   function keydown(e: KeyboardEvent) {
     if (typing(e) || !editor.scene || editor.presenting) return;
-    if (e.key === 'Escape' && donutPicking) { donutPicking(); e.preventDefault(); }
+    if (e.key === 'Escape' && editor.resizingDocument) { editor.resizingDocument = false; e.preventDefault(); }
+    else if (e.key === 'Escape' && donutPicking) { donutPicking(); e.preventDefault(); }
     else if (e.key === 'Escape' && editor.tool) { penPoints = []; editor.tool = null; e.preventDefault(); }
     else if (e.key === 'Enter' && editor.tool === 'pen' && penPoints.length >= 2) { e.preventDefault(); finishPen(); }
     else if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !shortcutBlocked(e)) { e.preventDefault(); editor.startPointEditing(); }
@@ -470,6 +471,8 @@
   /** The canvas takes keyboard focus (arrows, shortcuts), leaving any inspector field it was in. */
   const takeFocus = () => stage?.focus({ preventScroll: true });
   function pointerdown(e: PointerEvent) {
+    // Resize document ends with a click anywhere on the canvas but its handles (which stop the event).
+    if (editor.resizingDocument && e.button === 0 && !space) editor.resizingDocument = false;
     if (e.button === 0 && !shortcutBlocked(e)) { e.preventDefault(); takeFocus(); }
     if (!(space || e.button === 1)) return pick(e);
     e.preventDefault();
@@ -837,7 +840,8 @@
     x: edge === 'w' ? b.x : edge === 'e' ? b.x + b.w : b.x + b.w / 2,
     y: edge === 'n' ? b.y : edge === 's' ? b.y + b.h : b.y + b.h / 2,
   });
-  // ── The document's own frame: with nothing selected, its corners and edges resize it. An edge moves alone
+  // ── The document's own frame: after Document › Resize document, its corners and edges resize it (a click
+  // anywhere else on the canvas, Escape, a selection or a tool ends it). An edge moves alone
   // (the opposite one stays, and so does the drawing: the document's centre follows); ⌥ grows it around its
   // centre; ⇧ on a corner keeps its proportions.
   let docFrame = $state<Rect | null>(null);
@@ -850,6 +854,9 @@
       docFrame = p && q ? { x: p[0], y: p[1], w: q[0] - p[0], h: q[1] - p[1] } : null;
     });
     return () => cancelAnimationFrame(frame);
+  });
+  $effect(() => {
+    if (editor.resizingDocument && (editor.selectedNodes.length || editor.tool || editor.playing || !editor.scene?.document)) editor.resizingDocument = false;
   });
   function resizeDocument(e: PointerEvent, handle: Corner | Edge) {
     const d = editor.scene?.document;
@@ -1852,7 +1859,7 @@
       {#if marquee}
         <span class="marquee" style:left="{marquee.x}px" style:top="{marquee.y}px" style:width="{marquee.w}px" style:height="{marquee.h}px" aria-hidden="true"></span>
       {/if}
-      {#if docFrame && !selection && editor.showBounds && !editor.tool && !editor.playing && !editor.editingPath && !editor.selectedNodes.length}
+      {#if docFrame && editor.resizingDocument && !editor.tool && !editor.playing && !editor.editingPath}
         {#each edges as edge (edge)}
           {@const p = edgeAt(edge, docFrame)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->

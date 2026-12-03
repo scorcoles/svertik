@@ -939,6 +939,8 @@ export class Editor {
     }
   }
   /** Show the document border (what is exported). Remembered in this browser. */
+  /** Document › Resize document: the document's frame shows handles on the canvas until a click elsewhere. */
+  resizingDocument = $state(false);
   #showBounds = $state(readPref('svertik.bounds') !== 'off');
   get showBounds() {
     return this.#showBounds;
