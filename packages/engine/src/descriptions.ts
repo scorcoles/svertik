@@ -99,7 +99,7 @@ export const effectDescriptions: Record<string, string> = {
   innershadow: 'Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides.',
   blur: 'Blur in both directions or only one (motion blur), on the whole drawing or only in an area.',
   glow: 'A coloured halo around the drawing, behind it.',
-  grain: 'Fine noise over the drawing (only inside it), like film or print grain.',
+  grain: 'Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.',
   displace: 'The edges tremble or ripple with organic noise. Animate Amount or the seed.',
   bevel: 'Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.',
   thicken: 'Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.',

@@ -14,6 +14,8 @@
     tone?: string;
     /** Optional double-click action on the icon, separate from renaming the label. */
     oniconactivate?: () => void;
+    /** What that double-click does, for its button's name and tooltip (by default, "Open {label}"). */
+    iconAction?: string;
     /** Level in the tree: 0 for the object, 1 for its modifiers… */
     depth?: number;
     /** Whether it has children: collapsed or expanded. Without a value, no arrow. */
@@ -48,6 +50,7 @@
     icon = kind === 'object' ? 'object' : kind === 'generator' ? 'crack' : 'transform',
     tone,
     oniconactivate,
+    iconAction,
     depth = kind === 'object' ? 0 : 1,
     expanded,
     selected = false,
@@ -161,7 +164,7 @@
     <span class="chevron" aria-hidden="true"></span>
   {/if}
   {#if oniconactivate}
-    <button class="icon icon-action" type="button" tabindex="-1" aria-label={t('Open {name}', { name: label })} title={t('Double-click to open {name}', { name: label })} onclick={(e) => { e.stopPropagation(); onselect?.(e); }} ondblclick={(e) => { e.stopPropagation(); oniconactivate?.(); }}><Icon name={icon} /></button>
+    <button class="icon icon-action" type="button" tabindex="-1" aria-label={iconAction ?? t('Open {name}', { name: label })} title={iconAction ? t('Double-click: {action}', { action: iconAction }) : t('Double-click to open {name}', { name: label })} onclick={(e) => { e.stopPropagation(); onselect?.(e); }} ondblclick={(e) => { e.stopPropagation(); oniconactivate?.(); }}><Icon name={icon} /></button>
   {:else}
     <span class="icon"><Icon name={icon} /></span>
   {/if}

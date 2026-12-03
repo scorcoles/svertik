@@ -1629,3 +1629,59 @@ describe('Utils: Random Instance', () => {
     expect(validateScene(e.scene as SceneV1).errors).toEqual([]);
   });
 });
+
+describe('Editing a text', () => {
+  it('starts typing into a text, with the caret point when given, and refuses other objects', () => {
+    const e = new Editor();
+    e.addShape('rectangle');
+    const box = e.selected!;
+    e.addShape('text', { text: 'hola' });
+    const text = e.selected!;
+    e.tool = 'text';
+    expect(e.editText(box)).toBe(false);
+    expect(e.editText(text, [10, 20])).toBe(true);
+    expect(e.editingText).toBe(text);
+    expect(e.textCaret).toEqual([10, 20]);
+    expect(e.selected).toBe(text);
+    expect(e.tool).toBe(null);
+  });
+  it('opens the live values of a text that has them instead', () => {
+    const e = new Editor();
+    e.addShape('text', { text: 'T {{scene.time}}' });
+    expect(e.editText(e.selected!)).toBe(true);
+    expect(e.editingText).toBe(null);
+    expect(e.textFxNode).toBe(e.selected);
+  });
+});
+
+describe('Tool letters', () => {
+  it('maps T, P, R, O and L to their tools, in either case, and nothing else', async () => {
+    const { toolForKey } = await import('./tool-keys');
+    expect(['t', 'P', 'r', 'o', 'L'].map(toolForKey)).toEqual(['text', 'pen', 'rectangle', 'ellipse', 'line']);
+    expect(toolForKey('x')).toBe(null);
+  });
+  it('arms a tool on a scene, or creates the primitive without one', () => {
+    const e = new Editor();
+    e.armTool('text');
+    expect(e.scene?.objects.length).toBe(1);
+    expect(e.tool).toBe(null);
+    e.armTool('text');
+    expect(e.tool).toBe('text');
+  });
+});
+
+describe('A new text', () => {
+  it('starts empty, left-aligned, being typed into; a given text is kept as it is', () => {
+    const e = new Editor();
+    e.addShape('text', {}, { x: 40, y: 50 });
+    const n = e.currentNode as { params: Record<string, unknown> };
+    expect(n.params.text).toBe('');
+    expect(n.params.align).toBe('left');
+    expect(n.params.anchor).toBe('left');
+    expect(e.editingText).toBe(e.selected);
+    e.editingText = null;
+    e.addShape('text', { text: 'hola' });
+    expect((e.currentNode as { params: Record<string, unknown> }).params.text).toBe('hola');
+    expect(e.editingText).toBe(null);
+  });
+});

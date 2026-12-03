@@ -1073,9 +1073,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `size`: number, default `10`, 0..100, px
    - `color`: color, default `"#09fdd1"`
    - `strength`: number, default `0.8`, 0..3
-5. **`grain`** (Grain, menu Filters): Fine noise over the drawing (only inside it), like film or print grain.
+5. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.
+   - `mode`: "tone" | "stipple", default `"tone"`, not animatable
    - `amount`: number, default `0.35`, 0..1
    - `size`: number, default `1`, 0.25..10, px
+   - `curve`: number, default `2`, 0.5..6, only when `mode` is `stipple`
    - `seed`: seed, default `1`
    - `area`: "all" | "radial" | "band", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`

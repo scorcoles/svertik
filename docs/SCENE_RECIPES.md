@@ -592,7 +592,7 @@ A chess pawn shape rasterized into an ink halftone dot screen with tactile 3D be
           "id": "paper-grain",
           "type": "grain",
           "params": {
-            "amount": 0.22,
+            "amount": 0.1,
             "size": 1.2,
             "seed": 14
           }

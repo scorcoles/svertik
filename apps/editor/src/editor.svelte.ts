@@ -1181,6 +1181,20 @@ export class Editor {
   infos = $state.raw<Map<string, NodeInfo>>(new Map());
   /** Armed primitive tool (drawn by dragging on the canvas). */
   tool = $state<string | null>(null);
+  /**
+   * Arms a drawing tool (`pen` or a primitive), from its button or its letter. Without a scene there is nowhere to
+   * drag: the primitive is created at the centre instead, at its default size (a Path starts in point editing).
+   */
+  armTool(type: string) {
+    this.editingText = null;
+    this.editingPath = null;
+    if (!this.scene) {
+      if (type === 'pen') { this.addShape('path', { fill: false, stroke: true, strokeWidth: 2 }); this.editingPath = this.selected; }
+      else this.addShape(type);
+      return;
+    }
+    this.tool = type;
+  }
   /** Point being moved (fraction of the source box); cleared when it stops. */
   marker = $state<[number, number] | null>(null);
   #markerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1314,6 +1328,10 @@ export class Editor {
   addShape(type: string, params: Record<string, unknown> = {}, at: { x: number; y: number } = { x: 0, y: 0 }, options: { keepTool?: boolean } = {}) {
     const def = shapeRegistry.get(type);
     if (!def) return;
+    // A new text starts empty, left-aligned and anchored at its left (it grows to the right of where it was
+    // placed), and is typed into right away.
+    const typing = type === 'text' && !('text' in params);
+    if (typing) params = { text: '', align: 'left', anchor: 'left', ...params };
     const taken = new Set(this.scene ? [...walkNodes(this.scene.objects)].map((x) => x.node.name) : []);
     let name = def.label;
     for (let i = 2; taken.has(name); i++) name = `${def.label} ${i}`;
@@ -1346,6 +1364,7 @@ export class Editor {
     this.selected = node.id;
     if (!options.keepTool) this.tool = null;
     this.record(true);
+    if (typing) this.editText(node.id);
   }
 
   // ── Utils
@@ -1529,6 +1548,24 @@ export class Editor {
   }
   /** Text being edited on the canvas (node id), or null. */
   editingText = $state<string | null>(null);
+  /** Where the caret goes when that editing starts (a document point, from a click with the Text tool); null selects all. */
+  textCaret = $state<[number, number] | null>(null);
+  /**
+   * Starts typing into a text object, on the canvas (one with live values opens their editor instead). `caret`: the
+   * document point where the caret goes. False when it isn't an editable text.
+   */
+  editText(id: string, caret: [number, number] | null = null): boolean {
+    const n = this.scene ? locateNode(this.scene.objects, id)?.node : null;
+    if (n?.kind !== 'shape' || n.shape !== 'text' || this.isLocked(id)) return false;
+    this.playing = false;
+    this.tool = null;
+    this.editingPath = null;
+    this.selected = id;
+    if (hasTextExpressions(n.params.text)) { this.openTextFx(id); return true; }
+    this.textCaret = caret;
+    this.editingText = id;
+    return true;
+  }
   editingPath = $state<string | null>(null);
   startPointEditing(id = this.selected) {
     this.playing = false;

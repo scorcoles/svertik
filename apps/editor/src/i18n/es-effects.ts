@@ -267,8 +267,8 @@ export const ES_EFFECTS: Record<string, string> = {
   'A coloured halo around the drawing, behind it.':
     'Un halo de color alrededor del dibujo, detrás de él.',
   // grain
-  'Fine noise over the drawing (only inside it), like film or print grain.':
-    'Un ruido fino sobre el dibujo (solo dentro de él), como el grano de la película o de la impresión.',
+  'Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.':
+    'Grano sobre el dibujo. Tono: un ruido fino que lo aclara y oscurece (solo dentro), como el grano de la película o de la impresión. Punteado: polvo de puntos, cada píxel encendido o apagado con el color del dibujo, más a menudo donde es más opaco: lo sólido sigue sólido y los puntos aparecen donde se desvanece, así que pon Blur (o la opacidad de un Gradient) antes para un borde que se deshace en polvo. Amount fija la fuerza del ruido (Tono) o hasta dónde llegan los puntos (Punteado), Curve lo rápido que se aclaran (más deja más negro entre ellos); Size, el tamaño del grano o de los puntos; anima Seed con scene.frame para que el grano hierva.',
   // displace
   'The edges tremble or ripple with organic noise. Animate Amount or the seed.':
     'Los bordes tiemblan u ondulan con un ruido orgánico. Anima Amount o la semilla.',

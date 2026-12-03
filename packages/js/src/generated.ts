@@ -2546,10 +2546,14 @@ export function glow(name: string, params?: GlowParams, ...rest: EffectRest<Glow
 export function glow(...args: unknown[]): Effect<GlowParams> { return effect<GlowParams>("glow", ...(args as [])); }
 
 export interface GrainParams {
+  /** Default "tone". */
+  mode?: "tone" | "stipple";
   /** Amount. Default 0.35. 0 to 1. */
   amount?: Num;
   /** Size. Default 1. 0.25 to 10. In px. */
   size?: Num;
+  /** Default 2. 0.5 to 6. Only when mode is stipple. */
+  curve?: Num;
   /** Default 1. */
   seed?: Num;
   /** Area. Default "all". */
@@ -2566,7 +2570,7 @@ export interface GrainParams {
   invert?: boolean;
 }
 
-/** Grain. Fine noise over the drawing (only inside it), like film or print grain. */
+/** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
 export function grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): Effect<GrainParams>;
 export function grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): Effect<GrainParams>;
 export function grain(...args: unknown[]): Effect<GrainParams> { return effect<GrainParams>("grain", ...(args as [])); }
@@ -2938,7 +2942,7 @@ declare module './core' {
     /** Glow. A coloured halo around the drawing, behind it. */
     glow(params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
     glow(name: string, params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
-    /** Grain. Fine noise over the drawing (only inside it), like film or print grain. */
+    /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
     grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
     grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
     /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */

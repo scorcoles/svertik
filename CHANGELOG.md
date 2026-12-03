@@ -2,6 +2,17 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Changed
+
+- Stack: what you drag goes along under the pointer, whole and opaque: an object with its effects and children, an effect with the ones nested in it. It stays dimmed in its place meanwhile, and the rows open room for it where it would land, before you let go.
+- Text: double-click a text's T icon in the Stack to type into it. With the Text tool, the pointer over a text turns into the text cursor, and a click edits it with the caret right there (instead of drawing a new text on top).
+- A new text starts empty, left-aligned at the point where it was clicked, and you type into it right away (no more "svertik" placeholder); left empty, it goes away. Clicking with the Text tool on an empty spot does it.
+- Grain › Mode Stipple: dotted dust, clean dots of Size in the drawing's colour, denser where it is more opaque; Curve sets how quickly they thin out. With Blur before it, an edge turns into dust that thins out; animate Seed with scene.frame for grain that boils. A filter, so it stays light however dense.
+- Grain's Tone mode is visible now: its noise reaches its full range (the same Amount gives much more grain than before; the risograph recipe and the demo use less).
+- Tool letters: T text, P path, O ellipse, L line, R rectangle (with nothing selected; with a selection R still randomizes). They show in the tools' tooltips and in the shortcuts list.
+
 ## 0.0.41
 
 ### Added

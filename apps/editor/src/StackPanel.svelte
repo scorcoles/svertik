@@ -2,7 +2,7 @@
   import { t } from '@svertik/ui';
   import type { ModifierInstance, SceneNode } from '@svertik/engine';
   import { IconButton, StackItem, type IconName } from '@svertik/ui';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { canNest, locateModifier, locateNode, registry, selectors, signalEffectors, type Editor } from './editor.svelte';
   import PanelHeader from './PanelHeader.svelte';
   import { categoryOf, familyColor } from './command';
@@ -146,8 +146,13 @@
   let invalidDrop = $state<string | null>(null);
 
   /** Where in the row the pointer is: a row that can't take the dragged one inside only has a top and a bottom half. */
+  // Measured on the row itself, not its wrapper: the gap opened for the drop is part of the wrapper, and must not
+  // move the zones (in the gap above it stays "before", below it "after").
   const zone = (e: DragEvent, nestable = true): Where => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const target = e.currentTarget as HTMLElement;
+    const r = (target.firstElementChild ?? target).getBoundingClientRect();
+    if (e.clientY < r.top) return 'before';
+    if (e.clientY > r.bottom) return 'after';
     const y = (e.clientY - r.top) / r.height;
     if (!nestable) return y < 0.5 ? 'before' : 'after';
     return y > 0.25 && y < 0.75 ? 'inside' : y < 0.5 ? 'before' : 'after';
@@ -296,22 +301,78 @@
     drag = null;
     drop = null;
     invalidDrop = null;
+    dropGhost();
   }
 
   const end = () => {
     drag = null;
     drop = null;
     invalidDrop = null;
+    dropGhost();
   };
+
+  // What is dragged goes along under the pointer, whole: the row and everything in it (an object with its effects
+  // and children, an effector with its nested effects), opaque, held where it was grabbed. The browser's own drag
+  // image (a faint copy of the row alone) is hidden.
+  const blank = new Image();
+  blank.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  let ghost: { el: HTMLElement; dx: number; dy: number } | null = null;
+  let gap = $state(0);
+  function follow(e: DragEvent) {
+    // Some browsers send a last event at 0, 0 as the drag ends: not a place.
+    if (!ghost || (e.clientX === 0 && e.clientY === 0)) return;
+    ghost.el.style.transform = `translate(${e.clientX - ghost.dx}px, ${e.clientY - ghost.dy}px)`;
+  }
+  function dropGhost() {
+    if (!ghost) return;
+    ghost.el.remove();
+    ghost = null;
+    gap = 0;
+    window.removeEventListener('dragover', follow, true);
+    window.removeEventListener('drop', dropGhost, true);
+    window.removeEventListener('dragend', dropGhost, true);
+  }
+  function startDrag(e: DragEvent, id: string, kind: 'node' | 'modifier') {
+    drag = { id, kind };
+    if (!e.dataTransfer) return;
+    e.dataTransfer.setData('text/plain', id);
+    e.dataTransfer.effectAllowed = kind === 'node' ? 'move' : 'copyMove';
+    const branch = (e.target as Element | null)?.closest<HTMLElement>(kind === 'node' ? '.branch' : '.modifier-branch');
+    if (!branch) return;
+    dropGhost();
+    const r = branch.getBoundingClientRect();
+    const copy = branch.cloneNode(true) as HTMLElement;
+    for (const el of [copy, ...copy.querySelectorAll<HTMLElement>('[id]')]) el.removeAttribute('id');
+    const el = document.createElement('div');
+    el.className = 'sv-stack-ghost';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.width = `${r.width}px`;
+    // What the panel gives its rows by inheritance (type, colour), which the body doesn't.
+    const look = getComputedStyle(branch);
+    el.style.font = look.font;
+    el.style.color = look.color;
+    el.style.transform = `translate(${r.left}px, ${r.top}px)`;
+    el.append(copy);
+    document.body.append(el);
+    ghost = { el, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    // The rows open this much room where it would land, as tall as the copy shows.
+    gap = Math.min(r.height, 240);
+    e.dataTransfer.setDragImage(blank, 0, 0);
+    window.addEventListener('dragover', follow, true);
+    window.addEventListener('drop', dropGhost, true);
+    window.addEventListener('dragend', dropGhost, true);
+  }
+  onDestroy(dropGhost);
 </script>
 
 {#snippet modifiers(list: ModifierInstance[], depth: number)}
   {#each list as m (m.id)}
     {@const open = !editor.isCollapsed(m.id)}
+    <!-- The effect and its nested effects, together: dragged (and dimmed while dragged) as one. -->
+    <div class="modifier-branch" role="none" data-dragging={drag?.id === m.id ? true : undefined}>
     <div
       class="drag"
       style:--depth={depth}
-      data-dragging={drag?.id === m.id ? true : undefined}
       style:--drop-depth={drop?.id === m.id ? drop.depth : undefined}
       data-drop={drop?.id === m.id ? drop.where : undefined}
       data-drop-invalid={invalidDrop === m.id ? true : undefined}
@@ -336,7 +397,7 @@
         onremove={() => editor.remove(m.id)}
         onrename={(name) => editor.renameModifier(m.id, name)}
         warning={editor.effectWarnings[m.id]}
-        ondragstart={(e) => { drag = { id: m.id, kind: 'modifier' }; e.dataTransfer?.setData('text/plain', m.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove'; }}
+        ondragstart={(e) => startDrag(e, m.id, 'modifier')}
       />
     </div>
     {#if m.children && open}
@@ -345,6 +406,7 @@
         <p class="empty" style:--depth={depth + 1}>{t('Drop or add a modifier here')}</p>
       {/if}
     {/if}
+    </div>
   {/each}
 {/snippet}
 
@@ -355,7 +417,7 @@
     {@const locked = lockedAbove || !!n.locked}
     <!-- A branch holds an object and everything under it, so the object's row can stick to the top while
          its modifiers scroll (the context isn't lost in a long stack). Nested objects stick below. -->
-    <div class="branch" role="none" style:--depth={depth}>
+    <div class="branch" role="none" style:--depth={depth} data-dragging={drag?.id === n.id ? true : undefined}>
     <div
       class="drag node"
       class:hidden-node={n.visible === false}
@@ -371,7 +433,8 @@
         label={n.name}
         kind="object"
         icon={(n.kind === 'group' ? n.composition ? 'composition' : 'group' : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.packed ? 'pack' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
-        oniconactivate={!n.locked && n.kind === 'group' && n.composition ? () => editor.openComposition(n.id) : undefined}
+        oniconactivate={n.locked ? undefined : n.kind === 'group' && n.composition ? () => editor.openComposition(n.id) : n.kind === 'shape' && n.shape === 'text' ? () => editor.editText(n.id) : undefined}
+        iconAction={n.kind === 'shape' && n.shape === 'text' ? t('Edit the text of {name}', { name: n.name }) : undefined}
         {depth}
         expanded={!n.locked && (n.stack.length || n.kind === 'group' || n.children?.length) ? open : undefined}
         selected={editor.isSelected(n.id)}
@@ -385,7 +448,7 @@
         locked={!!n.locked}
         onlock={() => editor.toggleLock(n.id)}
         tabbable={editor.isSelected(n.id) || (!editor.selected && n.id === editor.root[0]?.id)}
-        ondragstart={locked ? undefined : (e) => { drag = { id: n.id, kind: 'node' }; e.dataTransfer?.setData('text/plain', n.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
+        ondragstart={locked ? undefined : (e) => startDrag(e, n.id, 'node')}
       />
     </div>
     {#if open}
@@ -413,7 +476,7 @@
   {#if !editor.stackOpen}
     <!-- Folded: only the header. -->
   {:else if editor.scene}
-    <div id="stack-rows" class="rows" role="tree" aria-label={t('Objects and modifiers')} tabindex="-1" bind:this={rows} onkeydown={treeKey}>
+    <div id="stack-rows" class="rows" role="tree" aria-label={t('Objects and modifiers')} tabindex="-1" bind:this={rows} onkeydown={treeKey} style:--drop-gap="{gap}px">
       {@render nodes(top, 0)}
       {#if more}
         <p class="more" bind:this={sentinel}>{more === 1 ? t('1 more object…') : t('{count} more objects…', { count: more })}</p>
@@ -438,23 +501,38 @@
   /* Dim what the row shows, not the row: it sticks to the top, and a translucent background would let
      the rows scrolling under it show through. The eye stays clear, to turn it back on. */
   .hidden-node :global(.sv-stack-item > :not(.eye)) { opacity: 0.45; }
-  /* Where a dragged row will land: a line at the level it will have (indented like that row's content), starting
-     with a small ring, so it reads whether it goes into a container or stays out. */
+  /* Where a dragged row will land: the rows open room for it there (as tall as what is dragged), and the room
+     shows as a tinted place at the level it will have (indented like that row's content), so it reads whether it
+     goes into a container or stays out. The room is padding of the target row, so the pointer stays over it. */
+  .drag { transition: padding 120ms ease-out; }
+  .drag[data-drop='before'] { padding-top: var(--drop-gap, 0px); }
+  .drag[data-drop='after'], .drag[data-drop='first'] { padding-bottom: var(--drop-gap, 0px); }
   .drag[data-drop='before']::after,
   .drag[data-drop='after']::after,
   .drag[data-drop='first']::after {
     --line-depth: var(--drop-depth, var(--depth));
     content: ''; position: absolute; z-index: 2; pointer-events: none;
-    left: calc(var(--sv-space-4) + var(--line-depth) * var(--sv-space-12)); right: 0; height: 6px;
-    background:
-      radial-gradient(circle at 3px 3px, transparent 1.5px, var(--sv-accent-fill) 1.5px 3px, transparent 3px) 0 0 / 6px 6px no-repeat,
-      linear-gradient(var(--sv-accent-fill), var(--sv-accent-fill)) 6px 2px / 100% 2px no-repeat;
+    left: calc(var(--sv-space-4) + var(--line-depth) * var(--sv-space-12)); right: var(--sv-space-4);
+    height: max(2px, calc(var(--drop-gap, 0px) - 4px));
+    box-sizing: border-box;
+    background: color-mix(in srgb, var(--sv-accent-fill) 12%, transparent);
+    border: 1px dashed var(--sv-accent-fill);
   }
-  .drag[data-drop='before']::after { top: -3px; }
-  .drag[data-drop='after']::after, .drag[data-drop='first']::after { bottom: -3px; }
+  .drag[data-drop='before']::after { top: 2px; }
+  .drag[data-drop='after']::after, .drag[data-drop='first']::after { bottom: 2px; }
   .drag[data-drop='first']::after { --line-depth: calc(var(--depth) + 1); }
-  /* The row being dragged stays in place, dimmed, so the line reads against where it was. */
-  .drag[data-dragging] { opacity: 0.4; }
+  /* What is being dragged stays in place, dimmed, so the line reads against where it was; its copy follows the
+     pointer. */
+  .branch[data-dragging], .modifier-branch[data-dragging] { opacity: 0.4; }
+  /* The copy under the pointer: on the body, outside this panel (its rows keep their own styles, which travel with
+     the elements). Opaque, lifted, clipped when it is very long. */
+  :global(.sv-stack-ghost) {
+    position: fixed; z-index: 10000; left: 0; top: 0; max-height: 240px; overflow: hidden; pointer-events: none;
+    background: var(--sv-surface-panel); outline: 1px solid var(--sv-accent-fill);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 35%);
+    mask-image: linear-gradient(to bottom, black 200px, transparent 240px);
+  }
+  :global(.sv-stack-ghost .drag.node) { position: relative; top: 0; }
   /* Command line preview: same marks as a drop, on ::before so a drag in progress still shows its own. */
   .drag[data-insert='after']::before { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--sv-accent-fill); z-index: 1; pointer-events: none; }
   .drag[data-insert='inside'] { outline: 1px dashed var(--sv-accent-text); outline-offset: -1px; }

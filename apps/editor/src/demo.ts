@@ -493,7 +493,7 @@ export function printLabProject() {
       {
         kind: 'shape', id: 'sheet', name: 'Paper', shape: 'rectangle',
         params: { width: 1280, height: 720, fillColor: paper },
-        stack: [{ id: 'paper-grain', type: 'grain', params: { amount: 0.18, size: 1, seed: 4 } }],
+        stack: [{ id: 'paper-grain', type: 'grain', params: { amount: 0.08, size: 1, seed: 4 } }],
       },
     ],
     animation: { duration: 10, loop: false, infinite: true, fps: 30, tracks: [] },

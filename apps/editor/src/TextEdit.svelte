@@ -4,7 +4,7 @@
   // alignment. Below, the result (with its effects) shows dimmed, instantly. Esc or click outside: done
   // (everything typed counts as a single undo step).
   import { onMount } from 'svelte';
-  import { buildShape, fontFor, fontKey, type NodeInfo, type ShapeNode } from '@svertik/engine';
+  import { apply, buildShape, fontFor, fontKey, invert, type NodeInfo, type ShapeNode } from '@svertik/engine';
   import { previewFamily } from './fonts';
   import type { Editor } from './editor.svelte';
 
@@ -14,9 +14,11 @@
     info: NodeInfo;
     /** Document → stage pixels. */
     docToStage: (x: number, y: number) => [number, number] | null;
+    /** A document point to put the caret at (the nearest letter boundary); without it, all the text is selected. */
+    caret?: [number, number] | null;
     onclose: () => void;
   }
-  let { editor, node, info, docToStage, onclose }: Props = $props();
+  let { editor, node, info, docToStage, caret = null, onclose }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const before = String(node.params.text ?? '');
@@ -44,14 +46,41 @@
   });
   const family = $derived(previewFamily(String(p.font ?? 'Commit Mono'), Number(p.weight ?? 400), !!p.italic));
 
+  /** Index in the text nearest to a document point, measured as the field lays it out (same font, lines, alignment). */
+  function indexAt(point: [number, number]): number {
+    const size = Number(p.size ?? 72);
+    const lineHeight = size * Number(p.lineHeight ?? 1.2);
+    const origin = buildShape('text', { ...p, text: value, anchor: 'left' }).origin ?? [0, 0];
+    const font = fontFor(fontKey(String(p.font ?? 'Commit Mono'), Number(p.weight ?? 400), !!p.italic), String(p.font ?? 'Commit Mono'))?.font;
+    const lines = value.split('\n');
+    const tracking = Number(p.tracking ?? 0);
+    const advance = (text: string) => (font ? font.getAdvanceWidth(text, size, { kerning: true, tracking }) : text.length * size * 0.6);
+    const [x, y] = apply(invert(info.matrix), point);
+    const top = origin[1] - lines.length * lineHeight / 2;
+    const row = Math.max(0, Math.min(lines.length - 1, Math.floor((y - top) / lineHeight)));
+    const line = lines[row]!;
+    const box = Math.max(0, ...lines.map(advance));
+    const align = String(p.align ?? 'center');
+    const start = origin[0] + (align === 'center' ? (box - advance(line)) / 2 : align === 'right' ? box - advance(line) : 0);
+    let best = 0, gap = Infinity;
+    for (let k = 0; k <= line.length; k++) {
+      const d = Math.abs(start + advance(line.slice(0, k)) - x);
+      if (d < gap) { gap = d; best = k; }
+    }
+    return lines.slice(0, row).reduce((n, l) => n + l.length + 1, 0) + best;
+  }
+
   onMount(() => {
     field?.focus({ preventScroll: true });
-    field?.select();
+    if (caret) { const at = indexAt(caret); field?.setSelectionRange(at, at); }
+    else field?.select();
   });
   function input() {
     editor.previewShapeParam(node.id, 'text', value);
   }
   function done() {
+    // Left empty (a new text nothing was typed into, or one emptied): it would draw nothing and could not be picked.
+    if (!value) { editor.previewShapeParam(node.id, 'text', before); editor.remove(node.id); editor.flush(); onclose(); return; }
     // A single undo step: the history still has the previous text.
     if (value !== before) editor.setShapeParam(node.id, 'text', value);
     editor.flush();

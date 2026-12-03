@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toolForKey } from './tool-keys';
   import { t } from '@svertik/ui';
   import { shareScene } from './share-action';
   import { previewCard, svgForCard } from './preview';
@@ -626,6 +627,10 @@
     } else if (e.key.toLowerCase() === 'r' && !mod && !e.altKey && editor.selected && !typing(e)) {
       e.preventDefault();
       editor.randomize();
+    } else if (!mod && !e.altKey && !e.shiftKey && !e.repeat && !typing(e) && !editor.presenting && !editor.playing && toolForKey(e.key)) {
+      // A tool's letter (T, P, R with nothing selected, O, L): arms it.
+      e.preventDefault();
+      editor.armTool(toolForKey(e.key)!);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && editor.selected && !typing(e)) {
       e.preventDefault();
       editor.removeSelection();

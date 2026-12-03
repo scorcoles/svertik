@@ -143,24 +143,73 @@ export const innershadow = defineModifier({
   filterPad: (p) => Math.max(Math.abs(p.offset[0]), Math.abs(p.offset[1])) + p.blur * 1.5 + 2,
 });
 
-/** Grain: fine noise over the drawing (only inside it), like film or print. */
+/** feTurbulence's fractal noise (close to normal: mean ½, sd 0.106) → uniform over 0–1: its distribution at 21 points. */
+const UNIFORM = '0 0 0.0001 0.0005 0.0023 0.0092 0.0296 0.0785 0.1727 0.3186 0.5 0.6814 0.8273 0.9215 0.9704 0.9908 0.9977 0.9995 0.9999 1 1';
+
+/**
+ * Grain, in two modes. Tone: fine noise that lightens and darkens the drawing (only inside it), like film or print.
+ * Stipple: every pixel is on or off, more often where the drawing is more opaque, in its colour at full strength:
+ * the dotted dust of risograph and print. Where the drawing is solid there are no gaps; the dots appear where it
+ * fades (after Blur, a Gradient's opacity, Opacity…), so a blurred edge becomes dust that thins out.
+ */
 export const grain = defineModifier({
   type: 'grain',
   label: 'Grain',
   kind: 'filter',
   params: {
+    mode: { type: 'enum', options: ['tone', 'stipple'], default: 'tone', animatable: false },
     amount: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Amount' },
     size: { type: 'number', default: 1, min: 0.25, max: 10, step: 0.05, unit: 'px', label: 'Size' },
+    // How quickly the dots thin out as the drawing fades: 1 follows its opacity, higher leaves more black between them.
+    curve: { type: 'number', default: 2, min: 0.5, max: 6, step: 0.05, showIf: { mode: ['stipple'] } },
     seed: { type: 'seed', default: 1 },
     ...AREA,
   },
   apply: same,
   filter: (p, io, place) => {
     const { input, id } = io;
-    return withArea(p, place, io, (out) =>
+    const stipple = p.mode === 'stipple';
+    // Noise, grey and opaque, stretched to the whole 0–1 range: turbulence crowds around the middle grey, so
+    // unstretched it barely changes anything.
+    const noise =
       `<feTurbulence type="fractalNoise" baseFrequency="${n(0.9 / Math.max(0.25, p.size))}" numOctaves="2" seed="${Math.round(p.seed)}" result="${id}-n"/>` +
-      // Grey and opaque (the noise brings its own transparency, which would darken the blend).
-      `<feColorMatrix in="${id}-n" type="matrix" values="0.33 0.33 0.33 0 0 0.33 0.33 0.33 0 0 0.33 0.33 0.33 0 0 0 0 0 0 1" result="${id}-g"/>` +
+      `<feColorMatrix in="${id}-n" type="matrix" values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1" result="${id}-r"/>` +
+      `<feComponentTransfer in="${id}-r" result="${id}-g"><feFuncR type="linear" slope="4" intercept="-1.5"/><feFuncG type="linear" slope="4" intercept="-1.5"/><feFuncB type="linear" slope="4" intercept="-1.5"/></feComponentTransfer>`;
+    if (stipple) {
+      // Dots, not static: single pixels are seeds (near-white noise, so each pixel decides alone), each grown to
+      // Size and rounded off; seeds that land close merge into an irregular speck. A seed is as likely as the
+      // coverage asks for, shared out over the dot's area, so Size changes the dots and not how much is covered.
+      const r = Math.max(0, Math.round((p.size - 1) / 2));
+      const area = (2 * r + 1) ** 2;
+      // Amount sets how far the dots reach: the opacity counts double at 100 %, as it is at 50 %.
+      const gain = (2 * p.amount) / area;
+      const grow = r > 0
+        ? `<feMorphology in="${id}-m" operator="dilate" radius="${r}" result="${id}-x"/>` +
+          `<feGaussianBlur in="${id}-x" stdDeviation="${n(r * 0.5)}" result="${id}-b"/>` +
+          `<feComponentTransfer in="${id}-b" result="${id}-o"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>`
+        : '';
+      return withArea(p, place, io, (out) =>
+        // Near-white noise: a frequency that isn't a whole number (at 1 or 2 per px it samples the lattice, where
+        // the noise is 0, and comes out flat).
+        `<feTurbulence type="fractalNoise" baseFrequency="1.37" numOctaves="1" seed="${Math.round(p.seed)}" result="${id}-n"/>` +
+        // As transparency (and nothing else), made uniform: the noise is close to normal (mean ½, sd 0.106), so
+        // its distribution, as a table, spreads it evenly over 0–1 without clipping either end.
+        `<feColorMatrix in="${id}-n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-r"/>` +
+        `<feComponentTransfer in="${id}-r" result="${id}-na"><feFuncA type="table" tableValues="${UNIFORM}"/></feComponentTransfer>` +
+        // The opacity through Curve: dots thin out sooner, with black between them.
+        `<feComponentTransfer in="${input}" result="${id}-a"><feFuncA type="gamma" amplitude="1" exponent="${n(Math.max(0.5, p.curve))}" offset="0"/></feComponentTransfer>` +
+        // A seed where opacity × gain beats the noise (and a hair more, so the faintest haze lights nothing):
+        // a − noise + ½, then everything from ½ up is on, the rest off.
+        `<feComposite in="${id}-a" in2="${id}-na" operator="arithmetic" k1="0" k2="${n(gain)}" k3="-1" k4="0.4995" result="${id}-d"/>` +
+        `<feComponentTransfer in="${id}-d" result="${id}-m"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>` +
+        grow +
+        // The drawing's own colour at full strength, kept only on the dots.
+        `<feColorMatrix in="${input}" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1" result="${id}-c"/>` +
+        `<feComposite in="${id}-c" in2="${r > 0 ? `${id}-o` : `${id}-m`}" operator="in" result="${out}"/>`,
+      );
+    }
+    return withArea(p, place, io, (out) =>
+      noise +
       // The noise's grey centred on 0: lightens and darkens equally.
       `<feComposite in="${input}" in2="${id}-g" operator="arithmetic" k1="0" k2="1" k3="${n(p.amount)}" k4="${n(-p.amount / 2)}" result="${id}-m"/>` +
       `<feComposite in="${id}-m" in2="${input}" operator="in" result="${out}"/>`,

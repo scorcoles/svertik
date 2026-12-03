@@ -436,12 +436,21 @@
       return true;
     }
     if (n.kind === 'shape' && n.shape === 'path') { editor.selected = n.id; editor.startPointEditing(n.id); return true; }
-    if (!isText(n)) return false;
-    editor.tool = null; editor.editingPath = null;
-    editor.selected = n.id;
-    if (hasTextExpressions(n.params.text)) editor.openTextFx(n.id);
-    else editor.editingText = n.id;
-    return true;
+    return editor.editText(n.id);
+  }
+  /** The text object under a client point (with the Text tool: it is edited, not drawn over), or null. */
+  function textAt(x: number, y: number): string | null {
+    if (!editor.scene) return null;
+    for (const el of document.elementsFromPoint(x, y)) {
+      const id = el.matches('path[data-node], image[data-node]') ? el.getAttribute('data-node') : null;
+      if (id && isText(locateNode(editor.scene.objects, id)?.node) && !editor.isLocked(id)) return id;
+    }
+    return null;
+  }
+  // With the Text tool over a text: the text cursor, to click where the caret goes.
+  let overText = $state(false);
+  function hoverText(e: PointerEvent) {
+    overText = editor.tool === 'text' && !editor.editingText && e.buttons === 0 && !!textAt(e.clientX, e.clientY);
   }
   /** Double-click on a text: type into it, on the canvas. */
   function dblclick(e: MouseEvent) {
@@ -1196,6 +1205,11 @@
   function pick(e: PointerEvent) {
     if (space || e.button !== 0 || !editor.scene) return;
     if (editor.tool === 'pen') return drawPen(e);
+    // The Text tool on a text edits it, with the caret where it was clicked.
+    if (editor.tool === 'text') {
+      const id = textAt(e.clientX, e.clientY), at = id ? clientToDoc(e.clientX, e.clientY) : null;
+      if (id && at) { e.preventDefault(); overText = false; editor.editText(id, [at[0], at[1]]); return; }
+    }
     if (editor.tool && editor.tool !== 'nodes') return drawShape(e);
     let id = (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node');
     if (!id && paintedGeometry) {
@@ -1649,7 +1663,7 @@
   {#if editor.scene}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the canvas takes focus for its keyboard shortcuts. -->
-    <div class="stage" bind:this={stage} tabindex="0" aria-label={t('Canvas workspace. Press W to toggle Wire view.')} data-space={space || undefined} data-panning={panning || undefined} data-tool={editor.tool || undefined} onpointerdown={pointerdown} onkeydown={canvasKeydown} ondblclick={dblclick}>
+    <div class="stage" bind:this={stage} tabindex="0" aria-label={t('Canvas workspace. Press W to toggle Wire view.')} data-space={space || undefined} data-panning={panning || undefined} data-tool={editor.tool || undefined} data-over-text={overText || undefined} onpointerdown={pointerdown} onpointermove={hoverText} onpointerleave={() => (overText = false)} onkeydown={canvasKeydown} ondblclick={dblclick}>
       <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
         {#if editor.showOriginal}<svg class="ghost" bind:this={ghost} aria-hidden="true"></svg>{/if}
         {#if editor.onionSkin && editor.animation && !editor.playing}
@@ -1758,7 +1772,7 @@
         {@const tn = locateNode(editor.scene.objects, editor.editingText)?.node}
         {@const ti = nodes.get(editor.editingText)}
         {#if tn && tn.kind === 'shape' && ti}
-          {#key tn.id}<TextEdit {editor} node={tn} info={ti} {docToStage} onclose={() => (editor.editingText = null)} />{/key}
+          {#key tn.id}<TextEdit {editor} node={tn} info={ti} {docToStage} caret={editor.textCaret} onclose={() => { editor.editingText = null; editor.textCaret = null; }} />{/key}
         {/if}
       {/if}
       {#if guides && !editor.tool}
@@ -2013,6 +2027,8 @@
   .stage[data-tool] { cursor: crosshair; }
   .stage[data-tool] :global(path[data-node]), .stage[data-tool] :global(image[data-node]) { cursor: crosshair; }
   .stage { --sv-point-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 2v16l4-4 3 7 3-1-3-7h6z' fill='white' stroke='%23202522' stroke-width='1.5'/%3E%3Crect x='17' y='3' width='5' height='5' fill='%236fe4c7' stroke='%23202522'/%3E%3C/svg%3E") 3 2, crosshair; }
+  /* The Text tool over a text: it edits it there, so the text cursor. */
+  .stage[data-tool='text'][data-over-text], .stage[data-tool='text'][data-over-text] :global(path[data-node]) { cursor: text; }
   .stage[data-tool='nodes'], .stage[data-tool='nodes'] :global(path[data-node]), .stage[data-tool='nodes'] :global(image[data-node]) { cursor: var(--sv-point-cursor); }
   .draft { pointer-events: none; }
   .finish-pen { position: absolute; right: var(--sv-space-12); bottom: var(--sv-space-12); z-index: 12; display: flex; align-items: center; gap: var(--sv-space-8); height: 32px; padding: 0 var(--sv-space-8); color: var(--sv-text-primary); background: color-mix(in srgb, var(--sv-surface-panel) 90%, transparent); border: var(--sv-border-1) solid var(--sv-rule-strong); font: inherit; cursor: pointer; backdrop-filter: blur(8px); }
