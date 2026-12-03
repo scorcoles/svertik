@@ -85,7 +85,8 @@ function looksOf(geo: Geometry): Map<number, Look> {
     const alpha = Number(s.style.opacity ?? 1) * (s.style.fill === 'none' ? Number(s.style['stroke-opacity'] ?? 1) : Number(s.style['fill-opacity'] ?? 1));
     const visible = s.subpaths.length > 0 && alpha >= 0.5;
     const was = out.get(key);
-    out.set(key, { visible: (was?.visible ?? false) || visible, fill: was?.fill ?? String(s.style.fill ?? '') });
+    // Its colour: the fill, or the stroke for a line with no fill.
+    out.set(key, { visible: (was?.visible ?? false) || visible, fill: was?.fill ?? String((s.style.fill === 'none' ? s.style.stroke : s.style.fill) ?? '') });
   });
   return out;
 }

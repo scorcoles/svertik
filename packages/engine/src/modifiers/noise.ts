@@ -25,6 +25,8 @@ export const noise = defineModifier({
       const u = (x - b.x) * f + p.evolution;
       const v = (y - b.y) * f;
       return [x + nx(u, v) * A, y + ny(u, v + p.evolution) * A];
-    }, ctx.resolution);
+    // About 8 segments per wave of the noise (its size / Frequency), never finer than the usual resolution: Noise
+    // moves the control points too, so each segment stays a smooth curve, and a slow noise needs far fewer points.
+    }, Math.max(ctx.resolution, size / (Math.max(0.1, p.scale) * 8)));
   },
 });

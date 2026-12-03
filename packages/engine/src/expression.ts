@@ -126,11 +126,14 @@ const FUNCTIONS: Record<string, (args: number[]) => number> = {
   round: ([x]) => Math.round(x!),
   sin: ([x]) => Math.sin(x!),
   sqrt: ([x]) => Math.sqrt(x!),
+  exp: ([x]) => Math.exp(x!),
+  // The length of (x, y, …): the distance from the origin, hypot(dx, dy) the one between two points.
+  hypot: (xs) => Math.hypot(...xs),
   tan: ([x]) => Math.tan(x!),
 };
 const ARITY: Record<string, [number, number]> = {
   abs: [1, 1], atan: [1, 1], atan2: [2, 2], deg: [1, 1], ceil: [1, 1], clamp: [3, 3], cos: [1, 1], floor: [1, 1], lerp: [3, 3], 'scene.countDown': [1, 1],
-  random: [2, 3], max: [1, Infinity], min: [1, Infinity], pow: [2, 2], round: [1, 1], sin: [1, 1], sqrt: [1, 1], tan: [1, 1],
+  random: [2, 3], max: [1, Infinity], min: [1, Infinity], pow: [2, 2], round: [1, 1], sin: [1, 1], sqrt: [1, 1], tan: [1, 1], exp: [1, 1], hypot: [2, Infinity],
   map: [5, 5], mod: [2, 2], step: [2, 2], smoothstep: [3, 3], easeIn: [1, 1], easeOut: [1, 1], easeInOut: [1, 1], pick: [2, Infinity],
   noise: [1, 2], smooth: [1, 2], spring: [1, 3],
 };
@@ -836,6 +839,8 @@ const VARIABLE_ABOUT: Record<string, string> = {
   'mouse.middleDown': '1 while the middle button is pressed',
   'mouse.clicks': 'Primary clicks so far',
   'mouse.clickMs': 'Milliseconds since the last click (0 before any)',
+  'mouse.rightClicks': 'Right clicks so far',
+  'mouse.rightDownMs': 'Milliseconds the right button has been held (the last press after release)',
   'mouse.wheel': 'Accumulated wheel, 1 per 100 px (positive = down)',
 };
 
@@ -849,6 +854,8 @@ const FUNCTION_ABOUT: Record<string, ExpressionReferenceEntry> = {
   floor: { name: 'floor(x)', about: 'Integer below' },
   ceil: { name: 'ceil(x)', about: 'Integer above' },
   sqrt: { name: 'sqrt(x)', about: 'Square root' },
+  hypot: { name: 'hypot(x, y)', about: 'Length of (x, y): the distance between two points as hypot(dx, dy)' },
+  exp: { name: 'exp(x)', about: 'e to the power of x; exp(-x * x) is a bell, 1 at 0 fading to 0' },
   pow: { name: 'pow(a, b)', about: 'a to the power of b (also a ^ b)' },
   sin: { name: 'sin(x)', about: 'Sine, x in radians' },
   cos: { name: 'cos(x)', about: 'Cosine, x in radians' },

@@ -303,6 +303,8 @@ export interface ScenePointer {
   rightDown: number; middleDown: number;
   /** Primary clicks since the player started, and ms since the last one (0 before any). */
   clicks: number; clickMs: number;
+  /** Right clicks since the player started; ms the right button has been held (after release, the last press). */
+  rightClicks: number; rightDownMs: number;
   /** The wheel, accumulated: 1 per 100 px of deltaY (positive = down, as the browser reports it). */
   wheel: number;
   /** Pointer speed, px per second in scene coordinates (smoothed; it decays to 0 when the pointer stops). */
@@ -310,11 +312,11 @@ export interface ScenePointer {
   /** Milliseconds the primary button has been held; after release, how long the last press lasted (0 before any). */
   downMs: number;
 }
-export const POINTER_FIELDS = ['posX', 'posY', 'fracX', 'fracY', 'down', 'inside', 'velX', 'velY', 'downMs', 'rightDown', 'middleDown', 'clicks', 'clickMs', 'wheel'] as const;
+export const POINTER_FIELDS = ['posX', 'posY', 'fracX', 'fracY', 'down', 'inside', 'velX', 'velY', 'downMs', 'rightDown', 'middleDown', 'clicks', 'clickMs', 'rightClicks', 'rightDownMs', 'wheel'] as const;
 
 /** The pointer before it has moved: the centre of the document, not pressed, not inside. */
 export const neutralPointer = (scene: Pick<SceneV1, 'document'>): ScenePointer => ({
-  posX: scene.document?.x ?? 0, posY: scene.document?.y ?? 0, fracX: 0.5, fracY: 0.5, down: 0, inside: 0, velX: 0, velY: 0, downMs: 0, rightDown: 0, middleDown: 0, clicks: 0, clickMs: 0, wheel: 0,
+  posX: scene.document?.x ?? 0, posY: scene.document?.y ?? 0, fracX: 0.5, fracY: 0.5, down: 0, inside: 0, velX: 0, velY: 0, downMs: 0, rightDown: 0, middleDown: 0, clicks: 0, clickMs: 0, rightClicks: 0, rightDownMs: 0, wheel: 0,
 });
 
 /** Live values supplied by a player: frame time, page scroll, screen density and the real clock. */

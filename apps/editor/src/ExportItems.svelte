@@ -13,9 +13,10 @@
     onexportmp4: () => void;
     onexportanimsvg: () => void;
     onexportlottie: () => void;
+    onexportweb: () => void;
     oncopyjson: () => void;
   }
-  let { editor, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, oncopyjson }: Props = $props();
+  let { editor, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, onexportweb, oncopyjson }: Props = $props();
   const hidden = $derived(editor.layers.filter((l) => l.visible === false).map((l) => l.name));
 
   type Item = { label: string; icon: IconName; hint: string; run: () => void } | 'sep';
@@ -25,6 +26,7 @@
     { label: t('MP4'), icon: 'play', hint: editor.animation?.infinite ? t('Video of the length you choose, on the canvas colour') : t('Video of one cycle, on the canvas colour'), run: onexportmp4 },
     { label: t('Animated SVG'), icon: 'wave', hint: t('One .svg that plays by itself, no JavaScript'), run: onexportanimsvg },
     { label: t('Lottie (.json)'), icon: 'timeline', hint: t('For Lottie players; lists what does not fit'), run: onexportlottie },
+    { label: t('Web (.zip)'), icon: 'pack', hint: t('A folder for any web server: the scene plays in a page, with sound'), run: onexportweb },
     'sep',
     { label: t('Copy JSON'), icon: 'object', hint: t('The scene, to paste into code or a file'), run: oncopyjson },
   ]);

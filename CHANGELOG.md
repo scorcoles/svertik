@@ -2,20 +2,29 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.43
 
 ### Changed
 
+- Noise keeps its tables by seed instead of rebuilding them every frame: a Clone of many noisy copies evaluates about 40 % faster.
+- Noise uses half as many points (about 8 segments per wave; it moves the control points too, so curves stay smooth): lighter scenes with many noisy copies.
+- Event › Color hears the stroke of a line with no fill.
+- Faster Noise and Spherize: Noise cuts the drawing according to its Frequency (a slow noise needs far fewer points), and Spherize only cuts what falls inside its circle. Lighter to compute and to paint; a hand-drawn ring of 90 noisy loops goes from 33,000 to 6,000 segments.
 - Metaball › Reach is now the gap at which two elements start to touch (before, they touched only across half of it, so it fell short). Saved scenes with Metaball look more melted: halve their Reach to keep the previous look. Presets and demos keep their look.
 
 ### Added
 
+- Export › Web (.zip) (`export web`): the scene as a folder for any web server (the Play page as index.html, scene.json and the engine chunks, sound included).
+- Formulas: `exp(x)` and `hypot(x, y, …)` (a distance: `hypot(dx, dy)`).
+- `scene.mouse.rightClicks` and `scene.mouse.rightDownMs`: the right button counts its clicks and how long it is held, like the primary one (`clicks`, `downMs`). A scene that reads them keeps the browser's menu away in Play.
 - Expand (Deform): moves the outline of each filled shape outwards (round corners) or inwards with a positive or negative Amount, following its real outline, holes included.
 - Feather › Mode Contour, the new default: the soft edge follows the real outline (a Metaball's necks, any blob), in Bands outlines more and more transparent; still vectors, no raster filter. Radial is the previous one, lighter for hundreds of round copies. Either way each separate piece fades on its own, so Feather no longer zooms a Metaball.
 - Event › Trigger Appear, Disappear and Color: fires for an element when it shows up, goes away or changes colour, as the effects before it leave it. No formula: a dot that a tide reaches, or a cell a wave lights up, plays a Sound or pops, without any physics.
 
 ### Fixed
 
+- Play: the sound button no longer shows for scenes without sound.
+- ƒx on angles and on the object's own values: an effect's angle (Transform › Rotation, Clone's angles, Fill angle…) and the object's Rotation, Scale and Opacity can be turned into a formula from their field, e.g. Rotation `scene.time * 90` spins a quarter turn per second. The engine took them already; the inspector had no ƒx button for them.
 - Filters (Blur, Glow, Shadow…) and masks on an object whose id has a space work: the reference to them broke and they were left off.
 - Mask › Luminance keeps the filters of the shapes it is made of: a blurred shape gives a soft mask (a fade to transparent), instead of a hard edge.
 - A filter on a thick stroke no longer cuts its blur or glow straight: its area now counts the stroke's width.

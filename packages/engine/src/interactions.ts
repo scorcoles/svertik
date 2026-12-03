@@ -364,10 +364,11 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   const pointerNow: ScenePointer = neutralPointer(scene);
   let pointerDirty = false;
   let downAt = 0;
+  let rightAt = 0;
   let lastMoveAt = 0;
   let lastPos: [number, number] | null = null;
   /** Velocity or a held button keep changing without events: the loop must keep painting. */
-  const pointerBusy = () => wantsPointer() && (pointerNow.down === 1 || Math.abs(pointerNow.velX) > 0 || Math.abs(pointerNow.velY) > 0 || (pointerNow.clicks > 0 && (usesClickMs || hostWants())));
+  const pointerBusy = () => wantsPointer() && (pointerNow.down === 1 || pointerNow.rightDown === 1 || Math.abs(pointerNow.velX) > 0 || Math.abs(pointerNow.velY) > 0 || (pointerNow.clicks > 0 && (usesClickMs || hostWants())));
   /** Values that change every frame by themselves: the real clock. */
   const runtimeBusy = () => usesClock || (hostWants() && wantsRuntime());
   const anim = scene.animation?.infinite || scene.animation?.tracks.length || sceneHasExpressions(scene)
@@ -471,6 +472,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       if (pointerNow.clicks > 0) pointerNow.clickMs = now - clickAt;
       // The button held, the pointer coasting to a stop: values that change between events.
       if (pointerNow.down) pointerNow.downMs = now - downAt;
+      if (pointerNow.rightDown) pointerNow.rightDownMs = now - rightAt;
       if (now - lastMoveAt > 50) {
         const decay = Math.exp(-dt / 0.1);
         pointerNow.velX = Math.abs(pointerNow.velX * decay) < 1 ? 0 : pointerNow.velX * decay;
@@ -595,7 +597,10 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     if (down && !pointerNow.down) downAt = now;
     if (down || pointerNow.down) pointerNow.downMs = now - downAt;
     pointerNow.down = down;
-    pointerNow.rightDown = e.buttons & 2 ? 1 : 0;
+    const right = e.buttons & 2 ? 1 : 0;
+    if (right && !pointerNow.rightDown) rightAt = now;
+    if (right || pointerNow.rightDown) pointerNow.rightDownMs = now - rightAt;
+    pointerNow.rightDown = right;
     pointerNow.middleDown = e.buttons & 4 ? 1 : 0;
     pointerNow.inside = 1;
     if (wantsPointer()) pointerDirty = true;
@@ -603,6 +608,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   const trackPointer = (e: PointerEvent) => { updatePointer(e); if (wantsPointer()) wake(); };
   const leavePointer = () => {
     if (pointerNow.down) pointerNow.downMs = performance.now() - downAt;
+    if (pointerNow.rightDown) pointerNow.rightDownMs = performance.now() - rightAt;
     pointerNow.inside = 0;
     pointerNow.down = 0;
     pointerNow.rightDown = 0;
@@ -614,6 +620,13 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     pointerNow.clicks++;
     pointerNow.clickMs = 0;
     clickAt = performance.now();
+    if (wantsPointer()) { pointerDirty = true; wake(); }
+  };
+  // A right click: counted, and (when the scene reads the right button) the browser's menu is kept away.
+  const readsRight = /scene\.mouse\.right/.test(sceneText);
+  const countRight = (e: MouseEvent) => {
+    pointerNow.rightClicks++;
+    if (readsRight) e.preventDefault();
     if (wantsPointer()) { pointerDirty = true; wake(); }
   };
   const countWheel = (e: WheelEvent) => {
@@ -852,6 +865,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     svg.addEventListener('pointerup', trackPointer);
     svg.addEventListener('pointerleave', leavePointer);
     svg.addEventListener('click', countClick);
+    svg.addEventListener('contextmenu', countRight);
     svg.addEventListener('wheel', countWheel, { passive: true });
   }
   // "enter": when the drawing scrolls into view (every time it comes back).
@@ -960,6 +974,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       svg.removeEventListener('pointerup', trackPointer);
       svg.removeEventListener('pointerleave', leavePointer);
       svg.removeEventListener('click', countClick);
+      svg.removeEventListener('contextmenu', countRight);
       svg.removeEventListener('wheel', countWheel);
       if (typeof window !== 'undefined') {
         window.removeEventListener('scroll', scrolled);

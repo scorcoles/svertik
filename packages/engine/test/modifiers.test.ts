@@ -229,7 +229,7 @@ describe('step', () => {
   it('inside each copy, centre 0.5 is the copy centre', () => {
     const geo = run([
       { id: 'c', type: 'clone', params: { mode: 'linear', count: 2 } },
-      { id: 's', type: 'step', children: [{ id: 'sp', type: 'spherize', params: { strength: 0.5, radius: 0.4 } }] },
+      { id: 's', type: 'step', children: [{ id: 'sp', type: 'spherize', params: { strength: 0.5, radius: 0.8 } }] },
     ]);
     // Both copies deform (with a global centre, the second would be outside the radius).
     expect(geo.shapes[0]!.subpaths[0]!.segs.length).toBeGreaterThan(4);

@@ -27,9 +27,10 @@
     onexportmp4: () => void;
     onexportanimsvg: () => void;
     onexportlottie: () => void;
+    onexportweb: () => void;
     oncopyjson: () => void;
   }
-  let { editor, onnew, onopen, onsave, onsaveas, onshare, ontour, ondemo, onrecent, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, oncopyjson }: Props = $props();
+  let { editor, onnew, onopen, onsave, onsaveas, onshare, ontour, ondemo, onrecent, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, onexportweb, oncopyjson }: Props = $props();
   // The recent scenes, read when the menu opens (other tabs may have written since); not the one open here.
   let recents = $state<Recent[]>([]);
   async function refresh(open: boolean) {
@@ -84,7 +85,7 @@
               <span class="key" aria-hidden="true">▸</span>
             </DropdownMenu.SubTrigger>
             <DropdownMenu.SubContent class="sv-menu sv-export-menu" side="right" align="start" sideOffset={4} collisionPadding={8}>
-              <ExportItems {editor} {onexportsvg} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {oncopyjson} />
+              <ExportItems {editor} {onexportsvg} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {onexportweb} {oncopyjson} />
             </DropdownMenu.SubContent>
           </DropdownMenu.Sub>
         {:else}

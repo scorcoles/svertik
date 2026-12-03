@@ -71,7 +71,8 @@
   // Set when the user turns this field into a formula: its editor opens, ready to type.
   let openFormula = $state(false);
   $effect(() => { if (!isNumericExpression(value)) openFormula = false; });
-  const advanced = $derived((spec.type === 'number' || spec.type === 'seed') && spec.expression !== false);
+  // Numbers, seeds and angles can be formulas (the engine resolves all three).
+  const advanced = $derived((spec.type === 'number' || spec.type === 'seed' || spec.type === 'angle') && (spec as { expression?: boolean }).expression !== false);
   const expression = $derived(advanced && isNumericExpression(value) ? value : null);
   // A long unit (px/s) takes room from the number: the field grows by what it needs beyond a two-letter one.
   const unitExtra = $derived(Math.max(0, ((spec as { unit?: string }).unit?.length ?? 0) - 2) * 7);
@@ -114,13 +115,13 @@
 {#if spec.type === 'nodes'}
   <NodeTargets value={value as string[]} {nodes} {label} onselect={onselectnode} onadd={(id) => onchange([...new Set([...(value as string[]), id])])} onremove={(id) => onchange((value as string[]).filter((node) => node !== id))} />
 {:else}
-<ParamRow {label} for={id} tall={spec.type === 'text' || spec.type === 'palette' || spec.type === 'points' || pivotSelector} keyState={expression ? undefined : keyState} onkey={expression || spec.animatable === false ? undefined : onkey} scrub={spec.type === 'number' && !expression ? { value: shown as number, step: spec.step ?? 0.01, min: spec.min, max: spec.max, onchange: emit } : spec.type === 'angle' ? { value: value as number, step: 1, onchange: (v) => onchange(v) } : spec.type === 'seed' && !expression ? { value: value as number, step: 1, min: 0, onchange: (v) => onchange(v) } : undefined}>
-  {#if spec.type === 'number' || spec.type === 'seed'}
+<ParamRow {label} for={id} tall={spec.type === 'text' || spec.type === 'palette' || spec.type === 'points' || pivotSelector} keyState={expression ? undefined : keyState} onkey={expression || spec.animatable === false ? undefined : onkey} scrub={spec.type === 'number' && !expression ? { value: shown as number, step: spec.step ?? 0.01, min: spec.min, max: spec.max, onchange: emit } : spec.type === 'angle' && !expression ? { value: value as number, step: 1, onchange: (v) => onchange(v) } : spec.type === 'seed' && !expression ? { value: value as number, step: 1, min: 0, onchange: (v) => onchange(v) } : undefined}>
+  {#if spec.type === 'number' || spec.type === 'seed' || spec.type === 'angle'}
     {#if expression}
       <div class="expression-control" style={`--sv-field-width: ${numericFieldWidth}`}>
         <div class="expression-field" data-invalid={expressionError || undefined}>
           <FormulaButton {label} value={expression.$expr} error={expressionError} open={openFormula} commit={(next) => onchange({ ...expression, $expr: next })} />
-          {#if spec.type === 'number' && spec.unit && spec.unit !== 'fraction'}<span class="expression-unit">{spec.unit}</span>{/if}
+          {#if spec.type === 'number' && spec.unit && spec.unit !== 'fraction'}<span class="expression-unit">{spec.unit}</span>{:else if spec.type === 'angle'}<span class="expression-unit">°</span>{/if}
           <button
             class="expression-toggle"
             type="button"
@@ -136,11 +137,11 @@
       <NumberField
         {id}
         value={shown as number}
-        step={spec.type === 'seed' ? 1 : spec.step ?? 0.01}
-        min={spec.type === 'seed' ? 0 : spec.min}
-        max={spec.type === 'seed' ? undefined : spec.max}
+        step={spec.type === 'seed' || spec.type === 'angle' ? 1 : spec.step ?? 0.01}
+        min={spec.type === 'seed' ? 0 : spec.type === 'angle' ? undefined : spec.min}
+        max={spec.type === 'seed' || spec.type === 'angle' ? undefined : spec.max}
         width={advanced ? numericFieldWidth : '72px'}
-        unit={percent !== null ? '%' : spec.type === 'number' ? (spec.unit === 'fraction' ? '' : spec.unit) : ''}
+        unit={percent !== null ? '%' : spec.type === 'number' ? (spec.unit === 'fraction' ? '' : spec.unit) : spec.type === 'angle' ? '°' : ''}
         percent={spec.type === 'number' && spec.display === 'percent' && percent === null}
         {unitAction}
         trailingAction={advanced && percent === null ? {
@@ -155,8 +156,6 @@
         <Slider value={value as number} min={spec.min} max={spec.max} step={spec.step ?? 0.01} curve={spec.sliderCurve} label={label} width={advanced ? '72px' : '100px'} {onchange} />
       {/if}
     {/if}
-  {:else if spec.type === 'angle'}
-    <NumberField {id} value={value as number} step={1} unit="°" {onchange} />
   {:else if spec.type === 'point'}
     <PointField {id} {label} value={value as [number, number]} step={spec.step ?? 0.01} min={spec.min} percent={spec.unit === 'fraction'} linkable={spec.linkable} startLinked={spec.linked} {onchange} />
     {#if spec.unit === 'fraction' && spec.handle !== false}

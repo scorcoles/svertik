@@ -1093,7 +1093,7 @@ export class Editor {
   /** The keyboard shortcut sheet ("?" or the svertik menu). */
   showShortcuts = $state(false);
   /** Set by the app: runs an export by format (the command line's "export png"). */
-  exporter: ((format: 'svg' | 'png' | 'mp4' | 'animsvg' | 'lottie' | 'json') => void) | null = null;
+  exporter: ((format: 'svg' | 'png' | 'mp4' | 'animsvg' | 'lottie' | 'web' | 'json') => void) | null = null;
 
   /** The selected effect, or else the selected object (its transform, opacity and shape parameters). */
   paramTarget(): ParamTarget | null {

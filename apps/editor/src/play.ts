@@ -8,7 +8,7 @@ import { loadLocale } from './i18n';
 import { runStages, type BootStage } from './stages';
 import { createFpsMeter } from './fpsmeter';
 import { downloadFrame } from './capture';
-import { stateFromHash } from './share';
+import { stateFromHash, type SharedState } from './share';
 
 /**
  * Play mode stages: the engine (runtime) and, with the scene, its effects (each its own chunk).
@@ -54,12 +54,28 @@ const say = (text: string, ms = 2400) => {
   if (ms) timer = setTimeout(() => (msg.hidden = true), ms);
 };
 
+async function sceneFile(): Promise<{ state: SharedState } | null> {
+  try {
+    const res = await fetch('scene.json');
+    if (!res.ok) return null;
+    const data = await res.json() as Partial<SharedState> & { version?: number };
+    // A SharedState (as exported), a project file or a bare scene.
+    const scene = data.scene ?? (data.version === 1 ? data as unknown as SharedState['scene'] : undefined);
+    return scene ? { state: { scene, name: data.name ?? 'svertik', canvas: data.canvas } } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function start(m: typeof import('@svertik/engine/player')) {
   const { createEngine, createPlayer, prepareScene, effectTypes, sceneEffectTypes, evaluateSceneVariables, describeSceneVariables } = m;
   // #p=…: the scene itself; #l=…: a short link's scene, fetched from the link service.
   if (location.hash.startsWith('#l=')) say('Loading scene…', 0);
-  const found = await stateFromHash(location.hash);
+  // No scene in the address: a web export (Export › Web), whose scene is the scene.json next to the page.
+  const found = location.hash ? await stateFromHash(location.hash) : await sceneFile();
   if (!found) return say('No scene in this link.', 0);
+  // A web export is a published page: no download buttons (the sound button stays).
+  if (!location.hash) { capture.hidden = true; video.hidden = true; }
   msg.hidden = true;
   const { state } = found;
   const scene = state.scene;

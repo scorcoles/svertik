@@ -8,6 +8,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: false,
+    // The list of this page's files: Export › Web (.zip) packs them with the scene.
+    manifest: 'play-manifest.json',
     rollupOptions: {
       output: {
         entryFileNames: 'assets/[name]-[hash].js',

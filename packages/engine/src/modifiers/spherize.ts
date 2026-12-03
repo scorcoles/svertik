@@ -31,6 +31,11 @@ export const spherize = defineModifier({
       if (r === 0 || r >= R) return [x, y];
       const f = (profile(r / R) * R) / r;
       return [cx + dx * f, cy + dy * f];
-    }, ctx.resolution);
+    }, ctx.resolution, (p0, s) => {
+      // A segment whose hull's box misses the circle doesn't move: no need to cut it.
+      const xs = [p0[0], s.c1[0], s.c2[0], s.p[0]], ys = [p0[1], s.c1[1], s.c2[1], s.p[1]];
+      const nx = Math.max(Math.min(...xs), Math.min(cx, Math.max(...xs))), ny = Math.max(Math.min(...ys), Math.min(cy, Math.max(...ys)));
+      return Math.hypot(nx - cx, ny - cy) < R;
+    });
   },
 });

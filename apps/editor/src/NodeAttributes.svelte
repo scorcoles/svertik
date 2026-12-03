@@ -23,6 +23,12 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   const raw = $derived({ x: node.transform?.x, y: node.transform?.y, scale: node.transform?.scale, rotation: node.transform?.rotation, opacity: node.opacity } as Record<string, unknown>);
   const formulaOf = (key: string) => (isNumericExpression(raw[key]) ? (raw[key] as { $expr: string; fallback: number }) : null);
   const setFormula = (key: 'x' | 'y' | 'scale' | 'rotation' | 'opacity') => (next: unknown) => editor.setNodeFormula(node.id, key, next);
+  // ƒx on a plain number: turns it into a formula that starts as that number (scene.time * 90 makes it spin).
+  const toFormula = (key: 'scale' | 'rotation' | 'opacity', label: string, value: number) => ({
+    label: t('Use an expression for {name}', { name: label }),
+    title: t('Use an expression with scene variables'),
+    onclick: () => editor.setNodeFormula(node.id, key, { $expr: String(value), fallback: value }),
+  });
   let positionSpace = $state<'local' | 'world'>('local');
   const parentInfo = $derived.by(() => {
     const parent = editor.scene ? locateNode(editor.scene.objects, node.id)?.parent : null;
@@ -308,7 +314,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
     {/if}
     <ParamRow label={t('Scale')} for="node-scale" keyState={nodeKey('scale')} onkey={() => toggleNode('scale')} scrub={formulaOf('scale') ? undefined : { value: p.scale, step: 0.01, min: 0, onchange: changeScale }}>
       {#if formulaOf('scale')}<NodeFormula label={t('Scale')} value={formulaOf('scale')!} onchange={setFormula('scale')} />{:else}
-      <NumberField id="node-scale" value={p.scale} step={0.01} min={0} onchange={changeScale} />
+      <NumberField id="node-scale" value={p.scale} step={0.01} min={0} trailingAction={toFormula('scale', t('Scale'), p.scale)} onchange={changeScale} />
       <Slider value={p.scale} min={0} max={scaleSliderMax} step={0.01} curve="quadratic" label={t('Scale')} onchange={changeScale} />{/if}
     </ParamRow>
     <ParamRow label={t('Stretch')} for="node-stretch">
@@ -316,7 +322,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
     </ParamRow>
     <ParamRow label={t('Rotation')} for="node-rot" keyState={nodeKey('rotation')} onkey={() => toggleNode('rotation')} scrub={formulaOf('rotation') ? undefined : { value: p.rotation, step: 1, onchange: (v) => editor.setNode(node.id, 'rotation', v) }}>
       {#if formulaOf('rotation')}<NodeFormula label={t('Rotation')} value={formulaOf('rotation')!} onchange={setFormula('rotation')} />{:else}
-      <NumberField id="node-rot" value={p.rotation} step={1} unit="°" onchange={(v) => editor.setNode(node.id, 'rotation', v)} />{/if}
+      <NumberField id="node-rot" value={p.rotation} step={1} unit="°" trailingAction={toFormula('rotation', t('Rotation'), p.rotation)} onchange={(v) => editor.setNode(node.id, 'rotation', v)} />{/if}
     </ParamRow>
     <ParamRow label={t('Pivot')} for="node-pivot">
       <PointField id="node-pivot" label={t('Pivot')} step={0.01} value={p.pivot ?? [0.5, 0.5]} onchange={(v) => editor.setPivot(node.id, v)} />
@@ -338,7 +344,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   <Section title={t('Display')}>
     <ParamRow label={t('Opacity')} for="node-op" keyState={nodeKey('opacity')} onkey={() => toggleNode('opacity')}>
       {#if formulaOf('opacity')}<NodeFormula label={t('Opacity')} value={formulaOf('opacity')!} onchange={setFormula('opacity')} />{:else}
-      <NumberField id="node-op" value={node.opacity ?? 1} step={0.01} min={0} max={1} percent onchange={(v) => editor.setNode(node.id, 'opacity', v)} />
+      <NumberField id="node-op" value={node.opacity ?? 1} step={0.01} min={0} max={1} percent trailingAction={toFormula('opacity', t('Opacity'), node.opacity ?? 1)} onchange={(v) => editor.setNode(node.id, 'opacity', v)} />
       <Slider value={node.opacity ?? 1} min={0} max={1} step={0.01} label={t('Opacity')} onchange={(v) => editor.setNode(node.id, 'opacity', v)} />{/if}
     </ParamRow>
     <ParamRow label={t('Blend')} for="node-blend">

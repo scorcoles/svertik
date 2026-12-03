@@ -5,7 +5,7 @@
   import { previewCard, svgForCard } from './preview';
   import { onMount, tick } from 'svelte';
   import type { Component } from 'svelte';
-  import { builtins, createEngine, hasFont, sceneDuration, sceneFonts, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
+  import { builtins, createEngine, hasFont, sceneDuration, sceneFonts, stripPackGeometry, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
   import { BUNDLED, ensureFont, loadBundled } from './fonts';
   // The version, from one place: the editor's package.json.
   import { version } from '../package.json';
@@ -586,6 +586,27 @@
     const kb = Math.max(1, Math.round(new Blob([svg]).size / 1024));
     report = { title: t('Saved {name}', { name }), summary: `${t(frames === 1 ? '1 frame, {kb} KB.' : '{count} frames, {kb} KB.', { count: frames, kb })} ${t('Plays on its own in any browser (also as an <img>).')}${warnings.length ? ` ${t('Notes:')}` : ''}`, warnings };
   }
+  // Web (.zip): the Play page, its engine chunks and the scene, as a folder for any web server.
+  async function exportWeb() {
+    recordActivity('Exported web');
+    say(t('Packing the web folder…'), 0);
+    try {
+      const { webZip } = await import('./web-export');
+      const blob = await webZip({ scene: stripPackGeometry(snapshot()), name: editor.name, canvas: editor.background || undefined });
+      const name = `${editor.name}.web.zip`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const kb = Math.max(1, Math.round(blob.size / 1024));
+      report = { title: t('Saved {name}', { name }), summary: t('{kb} KB. Unzip it into a folder of your web server and open its index.html there (not from the disk: browsers block that).', { kb }), warnings: [] };
+      unsay();
+    } catch (error) {
+      say(t(error instanceof Error ? error.message : 'Could not export the web folder.'));
+    }
+  }
   function exportSVG() {
     recordActivity('Exported SVG');
     const name = `${editor.name}.svertik.svg`;
@@ -599,6 +620,7 @@
     mp4: exportMP4,
     animsvg: exportAnimatedSVG,
     lottie: exportLottie,
+    web: exportWeb,
     json: () => copy(sceneJSON(snapshot()), 'JSON'),
   })[format]();
 
@@ -846,6 +868,7 @@
     onexportpng={askPNG}
     onexportmp4={exportMP4}
     onexportlottie={exportLottie}
+    onexportweb={exportWeb}
     onexportanimsvg={exportAnimatedSVG}
     ondemo={openDemo}
     ontour={startTour}

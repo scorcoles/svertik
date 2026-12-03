@@ -302,12 +302,13 @@ const hullLength = (p0: Vec2, s: Cubic) => dist(p0, s.c1) + dist(s.c1, s.c2) + d
  * Subdivides every segment until none is longer than `maxLength`.
  * Needed before deforming: a long curve with only two controls doesn't bend.
  */
-export function subdivide(geo: Geometry, maxLength: number): Geometry {
+export function subdivide(geo: Geometry, maxLength: number, near?: (p0: Vec2, s: Cubic) => boolean): Geometry {
   return mapSubPaths(geo, (sp) => {
     const segs: Cubic[] = [];
     let p0 = sp.start;
     for (const s of sp.segs) {
-      const n = Math.max(1, Math.ceil(hullLength(p0, s) / maxLength));
+      // Only where the deformation acts (`near`): the rest keeps its segments, it won't move.
+      const n = near && !near(p0, s) ? 1 : Math.max(1, Math.ceil(hullLength(p0, s) / maxLength));
       let rest = s;
       let from = p0;
       for (let i = n; i > 1; i--) {
@@ -367,13 +368,13 @@ export function networkLinkShape(shape: Shape, start: Vec2, end: Vec2): Shape | 
 }
 
 /** Maps geometry while preserving marked pieces as rigid translations and rotations. */
-export function mapDeformer(geo: Geometry, fn: (p: Vec2) => Vec2, maxLength = 0): Geometry {
+export function mapDeformer(geo: Geometry, fn: (p: Vec2) => Vec2, maxLength = 0, near?: (p0: Vec2, s: Cubic) => boolean): Geometry {
   if (!geo.shapes.some((shape) => shape.rigidGroup !== undefined)) {
-    return mapPoints(maxLength > 0 ? subdivide(geo, maxLength) : geo, fn);
+    return mapPoints(maxLength > 0 ? subdivide(geo, maxLength, near) : geo, fn);
   }
   const flexible = geo.shapes.filter((shape) => shape.rigidGroup === undefined);
   const refined = maxLength > 0 && flexible.length
-    ? subdivide({ viewBox: geo.viewBox, shapes: flexible }, maxLength).shapes
+    ? subdivide({ viewBox: geo.viewBox, shapes: flexible }, maxLength, near).shapes
     : flexible;
   let flexibleIndex = 0;
   const shapes = geo.shapes.map((shape) => shape.rigidGroup === undefined ? refined[flexibleIndex++]! : shape);

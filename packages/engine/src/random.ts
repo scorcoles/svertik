@@ -13,7 +13,20 @@ export function rng(seed: number): () => number {
 }
 
 /** 2D gradient noise (Perlin-like), in about [-1, 1]. */
+// Built noise functions by seed: a permutation table is 256 shuffles, and Noise asks for the same seeds every
+// frame (two per Clone copy). Bounded so a seed animated over time can't grow it without end.
+const noiseCache = new Map<number, (x: number, y: number) => number>();
+
 export function noise2D(seed: number): (x: number, y: number) => number {
+  const hit = noiseCache.get(seed);
+  if (hit) return hit;
+  const fn = buildNoise2D(seed);
+  if (noiseCache.size >= 4096) noiseCache.delete(noiseCache.keys().next().value!);
+  noiseCache.set(seed, fn);
+  return fn;
+}
+
+function buildNoise2D(seed: number): (x: number, y: number) => number {
   const rand = rng(seed);
   const perm = new Uint8Array(512);
   const p = Array.from({ length: 256 }, (_, i) => i);
