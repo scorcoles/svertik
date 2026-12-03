@@ -310,104 +310,150 @@ function treeOf(source: string): Expr {
   return tree;
 }
 
+// Each tree compiled once into closures: a formula runs per frame and, in Each, per element (hundreds of times a
+// frame), so the names are resolved here and not on every read. Same results and errors as walking the tree.
+type Compiled = (context: ExpressionContext) => number;
+const compiledTrees = new WeakMap<Expr, Compiled>();
+
 function run(tree: Expr, context: ExpressionContext): number {
-  if (tree.kind === 'number') return tree.value;
-  if (tree.kind === 'child') {
-    const value = context.children?.[tree.id]?.[tree.property];
-    if (!Number.isFinite(value)) throw new Error(`Unknown child value “${tree.id}.${tree.property}”.`);
-    return value!;
+  let fn = compiledTrees.get(tree);
+  if (!fn) compiledTrees.set(tree, (fn = compile(tree)));
+  return fn(context);
+}
+
+/** A value that must be finite, or the error the formula reports (and falls back on). */
+function finite(value: number | undefined, message: string): number {
+  if (!Number.isFinite(value)) throw new Error(message);
+  return value!;
+}
+
+function compileVariable(name: string): Compiled {
+  if (name.startsWith('event.')) {
+    const key = name.slice('event.'.length) as keyof EventValues;
+    return (c) => finite(c.event?.[key], 'event.* is only available in an Event.');
   }
-  if (tree.kind === 'variable') {
-    if (tree.name.startsWith('event.')) {
-      const value = context.event?.[tree.name.slice('event.'.length) as keyof EventValues];
-      if (!Number.isFinite(value)) throw new Error('event.* is only available in an Event.');
-      return value!;
-    }
-    if (tree.name.startsWith('element.')) {
-      const value = context.element?.[tree.name.slice('element.'.length) as keyof ElementValues];
-      if (!Number.isFinite(value)) throw new Error('element.* is only available in Each.');
-      return value!;
-    }
-    if (tree.name.startsWith('this.')) {
-      const key = tree.name.slice('this.'.length);
-      const value = context.self?.[key];
-      if (!Number.isFinite(value)) throw new Error(`Unknown value “this.${key}”.`);
-      return value!;
-    }
-    if (tree.name.startsWith('props.')) {
-      const key = tree.name.slice('props.'.length);
-      const value = context.props?.[key];
-      if (!Number.isFinite(value)) throw new Error(`Unknown prop “${key}”.`);
-      return value!;
-    }
-    if (tree.name.startsWith('scene.custom.')) {
-      const key = tree.name.slice('scene.custom.'.length);
-      if (!Object.hasOwn(context.custom, key)) throw new Error(`Unknown custom variable “${key}”.`);
-      return context.custom[key]!;
-    }
-    if (tree.name.startsWith('scene.mouse.')) {
-      const key = tree.name.slice('scene.mouse.'.length) as keyof ScenePointer;
-      const value = context.mouse?.[key];
+  if (name.startsWith('element.')) {
+    const key = name.slice('element.'.length) as keyof ElementValues;
+    return (c) => finite(c.element?.[key], 'element.* is only available in Each.');
+  }
+  if (name.startsWith('this.')) {
+    const key = name.slice('this.'.length);
+    return (c) => finite(c.self?.[key], `Unknown value “this.${key}”.`);
+  }
+  if (name.startsWith('props.')) {
+    const key = name.slice('props.'.length);
+    return (c) => finite(c.props?.[key], `Unknown prop “${key}”.`);
+  }
+  if (name.startsWith('scene.custom.')) {
+    const key = name.slice('scene.custom.'.length);
+    return (c) => {
+      if (!Object.hasOwn(c.custom, key)) throw new Error(`Unknown custom variable “${key}”.`);
+      return c.custom[key]!;
+    };
+  }
+  if (name.startsWith('scene.mouse.')) {
+    const key = name.slice('scene.mouse.'.length) as keyof ScenePointer;
+    return (c) => {
+      const value = c.mouse?.[key];
       return Number.isFinite(value) ? value! : neutralPointer({})[key];
-    }
-    if (tree.name === 'scene.aspect') return context.height && context.width ? context.width / context.height : 0;
-    if (tree.name.startsWith('scene.object.')) {
-      const path = tree.name.slice('scene.object.'.length);
-      const value = context.objects?.[path];
-      if (!Number.isFinite(value)) throw new Error(`Unknown object value “${path}”.`);
-      return value!;
-    }
-    if (tree.name.startsWith('scene.device.')) {
-      const key = DEVICE_FIELDS[tree.name.slice('scene.device.'.length) as keyof typeof DEVICE_FIELDS];
-      const value = context.runtime?.[key];
+    };
+  }
+  if (name === 'scene.aspect') return (c) => (c.height && c.width ? c.width / c.height : 0);
+  if (name.startsWith('scene.object.')) {
+    const path = name.slice('scene.object.'.length);
+    return (c) => finite(c.objects?.[path], `Unknown object value “${path}”.`);
+  }
+  if (name.startsWith('scene.device.')) {
+    const key = DEVICE_FIELDS[name.slice('scene.device.'.length) as keyof typeof DEVICE_FIELDS];
+    return (c) => {
+      const value = c.runtime?.[key];
       return Number.isFinite(value) ? value! : 0;
-    }
-    if (tree.name === 'scene.dt' || tree.name === 'scene.scroll' || tree.name === 'scene.pixelRatio' || tree.name.startsWith('scene.clock.')) {
-      const key = (tree.name.startsWith('scene.clock.') ? tree.name.slice('scene.clock.'.length) : tree.name.slice('scene.'.length)) as keyof SceneRuntime;
-      const value = context.runtime?.[key];
+    };
+  }
+  if (name === 'scene.dt' || name === 'scene.scroll' || name === 'scene.pixelRatio' || name.startsWith('scene.clock.')) {
+    const key = (name.startsWith('scene.clock.') ? name.slice('scene.clock.'.length) : name.slice('scene.'.length)) as keyof SceneRuntime;
+    return (c) => {
+      const value = c.runtime?.[key];
       return Number.isFinite(value) ? value! : neutralRuntime({})[key];
-    }
-    if (tree.name === 'scene.width' || tree.name === 'scene.height') {
-      const size = context[tree.name === 'scene.width' ? 'width' : 'height'];
+    };
+  }
+  if (name === 'scene.width' || name === 'scene.height') {
+    const key = name === 'scene.width' ? 'width' : 'height';
+    return (c) => {
+      const size = c[key];
       return Number.isFinite(size) ? size! : 0;
+    };
+  }
+  if (name === 'scene.cycle') return (c) => (c.duration > 0 ? Math.max(0, Math.floor(c.time / c.duration)) : 0);
+  if (name.startsWith('scene.')) {
+    const key = name.slice(6) as keyof Omit<ExpressionContext, 'custom' | 'randomSalt' | 'mouse' | 'runtime'>;
+    return (c) => c[key] as number;
+  }
+  const constant = name === 'pi' ? Math.PI : Math.E;
+  return () => constant;
+}
+
+function compile(tree: Expr): Compiled {
+  switch (tree.kind) {
+    case 'number': { const value = tree.value; return () => value; }
+    case 'child': {
+      const { id, property } = tree;
+      return (c) => finite(c.children?.[id]?.[property], `Unknown child value “${id}.${property}”.`);
     }
-    if (tree.name === 'scene.cycle') return context.duration > 0 ? Math.max(0, Math.floor(context.time / context.duration)) : 0;
-    if (tree.name.startsWith('scene.')) return context[tree.name.slice(6) as keyof Omit<ExpressionContext, 'custom' | 'randomSalt' | 'mouse' | 'runtime'>] as number;
-    return tree.name === 'pi' ? Math.PI : Math.E;
-  }
-  if (tree.kind === 'unary') return tree.op === '-' ? -run(tree.value, context) : run(tree.value, context);
-  if (tree.kind === 'binary') {
-    const a = run(tree.left, context), b = run(tree.right, context);
-    switch (tree.op) {
-      case '+': return a + b;
-      case '-': return a - b;
-      case '*': return a * b;
-      case '/': return a / b;
-      case '%': return a % b;
-      default: return a ** b;
+    case 'variable': return compileVariable(tree.name);
+    case 'unary': {
+      const value = compile(tree.value);
+      return tree.op === '-' ? (c) => -value(c) : value;
+    }
+    case 'binary': {
+      const a = compile(tree.left), b = compile(tree.right);
+      switch (tree.op) {
+        case '+': return (c) => a(c) + b(c);
+        case '-': return (c) => a(c) - b(c);
+        case '*': return (c) => a(c) * b(c);
+        case '/': return (c) => a(c) / b(c);
+        case '%': return (c) => a(c) % b(c);
+        default: return (c) => a(c) ** b(c);
+      }
     }
   }
-  const args = tree.args.map((arg) => run(arg, context));
-  if (tree.name === 'random') {
-    if (!args.every(Number.isFinite) || !Number.isFinite(context.seedGenerator)) throw new Error('random() expects finite bounds and seed.');
-    // Hash both seeds rather than adding them: (base 1, salt 2) differs from (base 2, salt 1).
-    // String hashing also preserves fractional/negative salts instead of truncating to uint32.
-    let seed = 2166136261;
-    const key = `${context.seedGenerator}:${args[2] ?? context.randomSalt ?? 0}`;
-    for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
-    const low = Math.min(args[0]!, args[1]!), high = Math.max(args[0]!, args[1]!);
-    const unit = rng(seed)();
-    return low * (1 - unit) + high * unit;
+  const parts = tree.args.map(compile);
+  const n = parts.length;
+  const args = (c: ExpressionContext) => {
+    const out = new Array<number>(n);
+    for (let i = 0; i < n; i++) out[i] = parts[i]!(c);
+    return out;
+  };
+  const name = tree.name;
+  if (name === 'random') {
+    return (c) => {
+      const v = args(c);
+      if (!v.every(Number.isFinite) || !Number.isFinite(c.seedGenerator)) throw new Error('random() expects finite bounds and seed.');
+      // Hash both seeds rather than adding them: (base 1, salt 2) differs from (base 2, salt 1).
+      // String hashing also preserves fractional/negative salts instead of truncating to uint32.
+      let seed = 2166136261;
+      const key = `${c.seedGenerator}:${v[2] ?? c.randomSalt ?? 0}`;
+      for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
+      const low = Math.min(v[0]!, v[1]!), high = Math.max(v[0]!, v[1]!);
+      const unit = rng(seed)();
+      return low * (1 - unit) + high * unit;
+    };
   }
-  if (tree.name === 'scene.countDown') return Math.max(0, Math.ceil(args[0]! - context.time));
-  if (tree.name === 'noise') {
-    if (!args.every(Number.isFinite) || !Number.isFinite(context.seedGenerator)) throw new Error('noise() expects finite values.');
-    // One curve per document seed; the optional seed picks another line through the same 2D field.
-    const field = noiseOf(context.seedGenerator);
-    return Math.max(-1, Math.min(1, field(args[0]!, (args[1] ?? 0) * 17.31 + 0.5)));
+  if (name === 'scene.countDown') return (c) => Math.max(0, Math.ceil(parts[0]!(c) - c.time));
+  if (name === 'noise') {
+    return (c) => {
+      const v = args(c);
+      if (!v.every(Number.isFinite) || !Number.isFinite(c.seedGenerator)) throw new Error('noise() expects finite values.');
+      // One curve per document seed; the optional seed picks another line through the same 2D field.
+      const field = noiseOf(c.seedGenerator);
+      return Math.max(-1, Math.min(1, field(v[0]!, (v[1] ?? 0) * 17.31 + 0.5)));
+    };
   }
-  if (tree.name === 'smooth' || tree.name === 'spring') return follow(tree, args, context);
-  return FUNCTIONS[tree.name]!(args);
+  if (name === 'smooth' || name === 'spring') return (c) => follow(tree, args(c), c);
+  const fn = FUNCTIONS[name]!;
+  // The common shapes without an array per call.
+  if (n === 1) { const [a] = parts as [Compiled]; return (c) => fn([a(c)]); }
+  return (c) => fn(args(c));
 }
 
 const noiseFields = new Map<number, (x: number, y: number) => number>();
@@ -588,7 +634,10 @@ const BARE_CONTEXT: ExpressionContext = { time: 0, frame: 0, fps: 30, duration: 
  * `element` in `context` (the Each's own context from the scene's formula pass); one that fails gives its fallback.
  */
 export function evaluateForElement(params: Record<string, unknown>, element: ElementValues, context?: unknown, event?: EventValues): Record<string, unknown> {
-  const ctx: ExpressionContext = { ...((context as ExpressionContext | undefined) ?? BARE_CONTEXT), element, ...(event ? { event } : {}) };
+  // The scene's context, inherited rather than copied: this runs per element and per effect, hundreds of times a frame.
+  const ctx: ExpressionContext = Object.create((context as ExpressionContext | undefined) ?? BARE_CONTEXT);
+  ctx.element = element;
+  if (event) ctx.event = event;
   const out: Record<string, unknown> = { ...params };
   resolveTogether([out], ctx);
   return out;
@@ -611,7 +660,8 @@ function resolveTogether(records: (Record<string, unknown> | undefined)[], ctx: 
   }
   // Values left at their default (not saved in the scene) are readable too.
   for (const [key, value] of Object.entries(defaults ?? {})) if (!(key in self) && !pending.some(([, k]) => k === key) && typeof value === 'number' && Number.isFinite(value)) self[key] = value;
-  const local: ExpressionContext = { ...ctx, self };
+  const local: ExpressionContext = Object.create(ctx);
+  local.self = self;
   let progress = true;
   while (pending.length && progress) {
     progress = false;

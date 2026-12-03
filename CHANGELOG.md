@@ -4,6 +4,15 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+
+- Export › Web (.zip) carries a link preview: it asks for the page's address (optional, remembered), saves the current frame as preview.jpg (1200 × 630) and writes the Open Graph and Twitter tags, with the scene's name as the page title.
+
+### Changed
+
+- Faster formulas: each one is compiled once (not walked on every read), and Each's per-element formulas inherit the scene's context instead of copying it; colours are parsed once. About 15 % off a scene with hundreds of per-element formulas.
+- The player's automatic renderer also paints on the canvas when a frame has many segments (2,000 or more), not only many shapes: a few hundred long, detailed lines no longer go through the DOM.
+
 ### Fixed
 
 - Sound waits for the first click, tap or key on the page (browsers keep audio off until then) instead of asking on every note; Play says "Click or tap to hear the sound" meanwhile. No more "AudioContext was not allowed to start" floods in scenes that sound on hover.

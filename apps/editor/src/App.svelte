@@ -3,6 +3,7 @@
   import { t } from '@svertik/ui';
   import { shareScene } from './share-action';
   import { previewCard, svgForCard } from './preview';
+  import WebExportDialog from './WebExportDialog.svelte';
   import { onMount, tick } from 'svelte';
   import type { Component } from 'svelte';
   import { builtins, createEngine, hasFont, sceneDuration, sceneFonts, stripPackGeometry, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
@@ -586,13 +587,23 @@
     const kb = Math.max(1, Math.round(new Blob([svg]).size / 1024));
     report = { title: t('Saved {name}', { name }), summary: `${t(frames === 1 ? '1 frame, {kb} KB.' : '{count} frames, {kb} KB.', { count: frames, kb })} ${t('Plays on its own in any browser (also as an <img>).')}${warnings.length ? ` ${t('Notes:')}` : ''}`, warnings };
   }
-  // Web (.zip): the Play page, its engine chunks and the scene, as a folder for any web server.
-  async function exportWeb() {
+  // Web (.zip): the Play page, its engine chunks and the scene, as a folder for any web server. It first asks where
+  // the folder will be served (remembered), for the preview card's full address.
+  const WEB_ADDRESS_KEY = 'svertik.webAddress';
+  let webAsk = $state(false);
+  function askWeb() {
+    if (editor.scene) webAsk = true;
+  }
+  async function exportWeb(address = localStorage.getItem(WEB_ADDRESS_KEY) ?? '') {
+    webAsk = false;
+    localStorage.setItem(WEB_ADDRESS_KEY, address);
     recordActivity('Exported web');
     say(t('Packing the web folder…'), 0);
     try {
       const { webZip } = await import('./web-export');
-      const blob = await webZip({ scene: stripPackGeometry(snapshot()), name: editor.name, canvas: editor.background || undefined });
+      // The preview card: the current frame on the scene's background (as a short link's).
+      const preview = await previewCard(svgForCard(engine.toSVG(frame())), editor.scene?.background || editor.background || DEFAULT_CANVAS).catch(() => null);
+      const blob = await webZip({ scene: stripPackGeometry(snapshot()), name: editor.name, canvas: editor.background || undefined }, { address, preview });
       const name = `${editor.name}.web.zip`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -620,7 +631,7 @@
     mp4: exportMP4,
     animsvg: exportAnimatedSVG,
     lottie: exportLottie,
-    web: exportWeb,
+    web: () => exportWeb(),
     json: () => copy(sceneJSON(snapshot()), 'JSON'),
   })[format]();
 
@@ -868,7 +879,7 @@
     onexportpng={askPNG}
     onexportmp4={exportMP4}
     onexportlottie={exportLottie}
-    onexportweb={exportWeb}
+    onexportweb={askWeb}
     onexportanimsvg={exportAnimatedSVG}
     ondemo={openDemo}
     ontour={startTour}
@@ -1000,6 +1011,7 @@
   {#if touring && editor.scene}<Tour onclose={() => (touring = false)} />{/if}
   {#if editor.showShortcuts}<ShortcutsDialog onclose={() => (editor.showShortcuts = false)} />{/if}
   {#if editor.missingSvgs.length && !missingDismissed && !pending}<MissingSvgsDialog files={editor.missingSvgs} onfiles={(files) => void attachSvgs(files)} onclose={() => (missingDismissed = true)} />{/if}
+  {#if webAsk}<WebExportDialog address={localStorage.getItem(WEB_ADDRESS_KEY) ?? ''} onexport={(address) => exportWeb(address)} oncancel={() => (webAsk = false)} />{/if}
   {#if pngAsk}<PngScaleDialog width={pngAsk.width} height={pngAsk.height} scale={pngScale} background={pngAsk.background} transparent={pngTransparent} onexport={choosePNG} oncancel={() => (pngAsk = null)} />{/if}
   {#if videoLength}<VideoLengthDialog min={videoLength.min} fps={videoLength.fps} onexport={(seconds) => videoLength?.resolve(seconds)} oncancel={() => videoLength?.resolve(null)} />{/if}
   {#if pending}<UnsavedDialog name={editor.name} onsave={() => resolvePending(true)} ondiscard={() => resolvePending(false)} oncancel={() => (pending = null)} />{/if}

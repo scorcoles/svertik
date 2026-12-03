@@ -306,10 +306,22 @@ export function hitTest(ctx: CanvasRenderingContext2D, hits: Hit[], x: number, y
 /**
  * Which renderer paints a frame. `svg` (default): live SVG elements. `canvas`: a <canvas> inside the
  * <svg>, except for frames with filters or masks. `auto`: canvas only when a frame has many shapes
- * (`CANVAS_FROM` or more) and nothing the canvas cannot paint.
+ * (`CANVAS_FROM` or more) or many segments (`CANVAS_SEGMENTS_FROM`: a few hundred long, detailed paths cost
+ * the DOM as much as thousands of small ones) and nothing the canvas cannot paint.
  */
 export type Renderer = 'svg' | 'canvas' | 'auto';
 export const CANVAS_FROM = 800;
+export const CANVAS_SEGMENTS_FROM = 2000;
+
+/** Is a frame heavy enough for `auto` to paint it on the canvas? A little below the line it stays where it is. */
+function heavy(geo: Geometry, onCanvas: boolean): boolean {
+  const scale = onCanvas ? 0.8 : 1;
+  if (geo.shapes.length >= CANVAS_FROM * scale) return true;
+  const limit = CANVAS_SEGMENTS_FROM * scale;
+  let segments = 0;
+  for (const shape of geo.shapes) for (const sub of shape.subpaths) if ((segments += sub.segs.length) >= limit) return true;
+  return false;
+}
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -360,7 +372,7 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
     const geo = last.geometry;
     // Wire (outlines only) is CSS on the SVG paths: while it is on, frames go to SVG.
     const wire = svg.classList.contains('wire');
-    const wantCanvas = !!ctx && !wire && renderer !== 'svg' && canvasCanPaint(geo) && (renderer === 'canvas' || geo.shapes.length >= CANVAS_FROM);
+    const wantCanvas = !!ctx && !wire && renderer !== 'svg' && canvasCanPaint(geo) && (renderer === 'canvas' || heavy(geo, canvasFrame));
     if (!wantCanvas) {
       if (canvasFrame) holder.style.display = 'none';
       canvasFrame = false;

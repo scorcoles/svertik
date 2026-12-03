@@ -10,8 +10,22 @@ const NAMED: Record<string, string> = {
 };
 
 /** Hex (#rgb, #rrggbb, #rrggbbaa), rgb()/rgba() or a common name. null if not understood (none, url()…). */
+// Parsed colours by their text: Color and Paint parse the same few colours for every element of every frame.
+const parsedColors = new Map<string, RGBA | null>();
+
 export function parseColor(input: string | undefined): RGBA | null {
   if (!input) return null;
+  let hit = parsedColors.get(input);
+  if (hit === undefined) {
+    hit = parseColorText(input);
+    if (parsedColors.size >= 2048) parsedColors.clear();
+    parsedColors.set(input, hit);
+  }
+  // A copy: callers may change it.
+  return hit && [hit[0], hit[1], hit[2], hit[3]];
+}
+
+function parseColorText(input: string): RGBA | null {
   let s = input.trim().toLowerCase();
   if (NAMED[s]) s = NAMED[s]!;
   let m = /^#([0-9a-f]{3,8})$/.exec(s);
