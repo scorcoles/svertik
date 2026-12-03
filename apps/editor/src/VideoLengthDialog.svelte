@@ -45,6 +45,6 @@
 <style>
   .length { display: flex; align-items: center; gap: var(--sv-space-8); margin-bottom: var(--sv-space-8); }
   .length :global(:first-child) { flex: 1; }
-  .actions { display: flex; gap: var(--sv-space-8); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); }
   .spacer { flex: 1; }
 </style>

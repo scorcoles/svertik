@@ -254,7 +254,7 @@
   .incoming-row span { color: var(--sv-text-primary); text-align: right; }
   .prop-reference { padding: 0; color: var(--sv-accent-text); background: transparent; border: 0; font: inherit; text-align: left; cursor: copy; }
   .prop-reference:hover { color: var(--sv-text-primary); text-decoration: underline; }
-  .actions { display: flex; gap: var(--sv-space-8); padding: 0 var(--sv-space-8) var(--sv-space-12) 100px; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); padding: 0 var(--sv-space-8) var(--sv-space-12) 100px; }
   .boolean-path-actions { margin-top: var(--sv-space-12); }
   .empty { margin: 0; padding: var(--sv-space-12); color: var(--sv-text-muted); font-size: var(--sv-font-size-11); line-height: 1.5; }
   /* A limit the effect hit (the same text as the mark on its row). */

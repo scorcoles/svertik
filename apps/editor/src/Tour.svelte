@@ -139,7 +139,7 @@
   .count { margin: 0; color: var(--sv-text-muted); font-size: 11px; }
   h2 { margin: 0; color: var(--sv-text-primary); font-size: 14px; font-weight: var(--sv-font-weight-bold); }
   #tour-body { margin: 0; }
-  .actions { display: flex; align-items: center; gap: var(--sv-space-8, 8px); margin-top: var(--sv-space-4, 4px); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sv-space-8, 8px); margin-top: var(--sv-space-4, 4px); }
   .spacer { flex: 1; }
   .skip {
     padding: 0;

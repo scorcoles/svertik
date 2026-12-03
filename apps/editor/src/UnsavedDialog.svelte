@@ -49,6 +49,6 @@
   }
   :global(.sv-dialog-title) { margin: 0 0 var(--sv-space-8); font-size: var(--sv-font-size-12); font-weight: var(--sv-font-weight-bold); }
   :global(.sv-dialog-text) { margin: 0 0 var(--sv-space-16); color: var(--sv-text-secondary); }
-  .actions { display: flex; gap: var(--sv-space-8); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); }
   .spacer { flex: 1; }
 </style>

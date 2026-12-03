@@ -58,6 +58,6 @@
     overflow: auto;
   }
   .files li { padding: var(--sv-space-2) 0; overflow-wrap: anywhere; }
-  .actions { display: flex; gap: var(--sv-space-8); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); }
   .spacer { flex: 1; }
 </style>

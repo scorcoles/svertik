@@ -14,6 +14,7 @@ svertik is alpha software. Save project files regularly.
 - The document resizes on the canvas: Document › Resize document shows handles on its frame until a click elsewhere (or Escape); drag its corners or edges (the opposite edge and the drawing stay put; ⌥ from its centre; ⇧ on a corner keeps its proportions), with its size beside the pointer.
 - Dragging on a shape inside a selected group (or several selected groups) moves the whole selection, instead of picking that shape; a click without moving still picks it.
 - After clicking a row of the Stack, the arrow keys move the selection on the canvas (reached with the keyboard, the Stack keeps them to walk its rows).
+- Buttons keep their label on one line; rows of buttons that run out of room wrap the buttons instead (Document › Resize document and Fit to drawing broke into two lines in Spanish).
 - Export › PNG asks its scale: 1× (one pixel per document pixel, for grain and pixel art), 2× or 4×, showing the size it gives, and, when the scene has a background colour, Transparent background to leave it out; the last choices are offered next.
 - Tool letters: T text, P path, O ellipse, L line, R rectangle (with nothing selected; with a selection R still randomizes). They show in the tools' tooltips and in the shortcuts list.
 

@@ -24,6 +24,10 @@
     gap: var(--sv-space-8);
     height: var(--sv-size-row);
     padding: 0 var(--sv-space-12);
+    /* One line, always: a row of buttons that runs out of room wraps the buttons, never their text. */
+    white-space: nowrap;
+    flex: none;
+    max-width: 100%;
     font: inherit;
     font-weight: var(--sv-font-weight-bold);
     border-radius: var(--sv-radius-none);

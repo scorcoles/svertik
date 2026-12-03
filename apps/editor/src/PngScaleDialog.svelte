@@ -50,6 +50,6 @@
 <style>
   .scale { display: flex; align-items: center; gap: var(--sv-space-8); margin-bottom: var(--sv-space-8); }
   .size { margin: 0; }
-  .actions { display: flex; gap: var(--sv-space-8); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); }
   .spacer { flex: 1; }
 </style>
