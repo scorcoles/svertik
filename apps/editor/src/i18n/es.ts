@@ -372,6 +372,7 @@ export const ES: Record<string, string> = {
   'Export as svg, png, mp4, animsvg, lottie, web or json.': 'Exporta como svg, png, mp4, animsvg, lottie, web o json.',
   'Export the document: svg, png, mp4, animsvg, lottie, web, or json (copies it).': 'Exporta el documento: svg, png, mp4, animsvg, lottie, web o json (lo copia).',
   'Packing the web folder…': 'Empaquetando la carpeta web…',
+  'Click or tap to hear the sound': 'Haz clic o toca para oír el sonido',
   '{kb} KB. Unzip it into a folder of your web server and open its index.html there (not from the disk: browsers block that).': '{kb} KB. Descomprímelo en una carpeta de tu servidor web y abre allí su index.html (no desde el disco: los navegadores lo bloquean).',
   'Web export works in the built editor only (it packs its Play page).': 'La exportación web solo funciona en el editor compilado (empaqueta su página de Play).',
   'Could not export the web folder.': 'No se pudo exportar la carpeta web.',

@@ -832,7 +832,10 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   // Before the Mouse Instances: a click that pokes a body doesn't also generate copies.
   // On a touch screen: no double-tap zoom over bodies a gesture acts on, and no page scroll while dragging one.
   const touchAction = svg.style.touchAction;
-  if (pokesOn || sweepOn) svg.style.touchAction = sweepOn || JSON.stringify(scene).includes('"drag":true') ? 'none' : 'manipulation';
+  // A formula that follows the pointer (its position, speed or "inside"): a finger dragging over the scene moves it,
+  // instead of scrolling or zooming the page (which would cancel the pointer mid-gesture).
+  const followsPointer = /scene\.mouse\.(posX|posY|fracX|fracY|velX|velY|inside)/.test(sceneText);
+  if (pokesOn || sweepOn || followsPointer) svg.style.touchAction = sweepOn || followsPointer || sceneText.includes('"drag":true') ? 'none' : 'manipulation';
   if (sweepOn) {
     svg.addEventListener('pointermove', sweepMove);
     svg.addEventListener('pointerleave', sweepLeave);
@@ -948,6 +951,8 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     /** Silences (or not) the scene's sounds (Event › Sound). */
     setMuted(next: boolean) { if (audio) audio.muted = next; },
     muted: () => audio?.muted ?? true,
+    /** True while the browser keeps the scene's sound off until a click, tap or key on the page (see ImpactAudio). */
+    soundBlocked: () => !!audio && !audio.muted && audio.blocked,
     /** Whether the scene makes any sound (has a Sound): a host shows its mute button only then. */
     sounds: () => !!audio,
     stop() {
@@ -983,7 +988,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       }
       svg.removeEventListener('click', askTilt);
       svg.removeEventListener('pointerdown', notePointer);
-      if (pokesOn || sweepOn) svg.style.touchAction = touchAction;
+      if (pokesOn || sweepOn || followsPointer) svg.style.touchAction = touchAction;
       svg.removeEventListener('pointermove', sweepMove);
       svg.removeEventListener('pointerleave', sweepLeave);
       svg.removeEventListener('click', poke);

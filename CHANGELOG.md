@@ -2,6 +2,13 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Fixed
+
+- Sound waits for the first click, tap or key on the page (browsers keep audio off until then) instead of asking on every note; Play says "Click or tap to hear the sound" meanwhile. No more "AudioContext was not allowed to start" floods in scenes that sound on hover.
+- Touch screens: a scene whose formulas follow the pointer (`scene.mouse.posX`, `fracX`, `velX`, `inside`…) takes the finger (`touch-action: none`), instead of the page scrolling or zooming and cancelling the pointer mid-drag.
+
 ## 0.0.43
 
 ### Changed

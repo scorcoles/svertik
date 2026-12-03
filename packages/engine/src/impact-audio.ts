@@ -13,6 +13,11 @@ export interface ImpactAudio {
   muted: boolean;
   /** Master volume, 0–1 (the scene's `volume`): multiplies every note. */
   volume: number;
+  /**
+   * The browser keeps audio off until a gesture on the page (a click, a tap, a key): true while a note wanted to
+   * sound and could not. The first gesture turns it on; a host can meanwhile say so ("click to hear it").
+   */
+  readonly blocked: boolean;
   /** Arms every note again (a restart). */
   reset(): void;
   dispose(): void;
@@ -90,7 +95,8 @@ export async function renderImpactAudio(cues: SoundCue[], duration: number, volu
 export function createImpactAudio(): ImpactAudio {
   let tone: Tone | null = null;
   let loading: Promise<void> | null = null;
-  let started = false;
+  let blocked = false;
+  let listening = false;
   const played = new Set<string>();
   const instruments = new Map<string, Instrument | null>();
   let last = -Infinity;
@@ -105,8 +111,35 @@ export function createImpactAudio(): ImpactAudio {
     if (made && tone) strike(made, cue, (tone as any).now(), audio.volume);
   };
 
+  const running = () => (tone as any)?.getContext?.().state === 'running';
+  // Audio starts only from a gesture (hovering is not one): wait for the first, then start Tone.js inside it.
+  const GESTURES = ['pointerdown', 'keydown', 'touchend'] as const;
+  let starting = false;
+  const unlock = () => {
+    if (!tone || starting) return;
+    starting = true;
+    void (tone as any).start().then(() => {
+      if (!running()) return;
+      blocked = false;
+      stopListening();
+    }).catch(() => {}).finally(() => { starting = false; });
+  };
+  // The page already had a gesture (the editor's Play button, a click): the browser lets it start now.
+  const activated = () => typeof navigator !== 'undefined' && (navigator as any).userActivation?.hasBeenActive === true;
+  const stopListening = () => {
+    if (!listening) return;
+    listening = false;
+    for (const type of GESTURES) removeEventListener(type, unlock, true);
+  };
+  const listen = () => {
+    if (listening || typeof addEventListener !== 'function') return;
+    listening = true;
+    for (const type of GESTURES) addEventListener(type, unlock, true);
+  };
+
   const audio: ImpactAudio = {
     muted: false,
+    get blocked() { return blocked; },
     volume: 1,
     update(geo, time) {
       if (time < last - 1e-6) played.clear();
@@ -124,11 +157,17 @@ export function createImpactAudio(): ImpactAudio {
       // The first notes wait (up to LATE) while Tone.js loads.
       if (!tone) { void load(); return; }
       for (const cue of due) played.add(cue.key);
-      if (!started) { started = true; void (tone as any).start().catch(() => { started = false; }); }
+      // Still locked: these notes pass in silence (no start() per note: the browser refuses and warns each time).
+      if (!running()) {
+        if (activated()) unlock();
+        else { blocked = true; listen(); }
+        return;
+      }
       due.sort((a, b) => b.strength - a.strength).slice(0, PER_FRAME).forEach(play);
     },
     reset() { played.clear(); last = -Infinity; },
     dispose() {
+      stopListening();
       for (const made of instruments.values()) for (const node of made?.nodes ?? []) node.dispose?.();
       instruments.clear();
     },

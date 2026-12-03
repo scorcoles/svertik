@@ -95,6 +95,7 @@ async function start(m: typeof import('@svertik/engine/player')) {
   const asked = query.get('renderer');
   const initial = asked === 'svg' || asked === 'canvas' ? asked : 'auto';
   let player: ReturnType<typeof createPlayer> | null = null;
+  let soundHint = false;
   // Performance: D or ?debug in the URL.
   // As the editor counts them: every object but groups (and layers).
   const objectCount = [...m.walkNodes(scene.objects)].filter((x) => x.node.kind !== 'group').length;
@@ -104,6 +105,9 @@ async function start(m: typeof import('@svertik/engine/player')) {
   const wire = m.installWire(stage, scene, { initial: query.has('wire'), onChange: (on) => { document.body.classList.toggle('wire', on); meter.wire(on); } });
   player = createPlayer(createEngine(effects), stage, scene, { renderer: initial, muted: (() => { try { return localStorage.getItem('svertik.soundMuted') === '1'; } catch { return false; } })(), pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
     meter.frame(ms);
+    // The browser keeps sound off until a gesture: say so once while a note is waiting for it.
+    const blocked = player?.soundBlocked() ?? false;
+    if (blocked !== soundHint) { soundHint = blocked; if (blocked) say('Click or tap to hear the sound', 0); else msg.hidden = true; }
     meter.counts(objectCount, shapes);
 meter.renderer(painted, player?.renderer() ?? initial);
     const values = evaluateSceneVariables(scene, t);
