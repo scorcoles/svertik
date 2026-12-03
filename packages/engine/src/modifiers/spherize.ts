@@ -12,7 +12,7 @@ export const spherize = defineModifier({
   params: {
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Falloff' },
     radius: { type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, unit: 'fraction', group: 'Falloff', ramp: false },
-    strength: { type: 'number', default: 0.5, min: -1, max: 1, step: 0.01 },
+    strength: { type: 'number', display: 'percent', default: 0.5, min: -1, max: 1, step: 0.01 },
   },
   apply(geo, p, ctx) {
     const [cx, cy] = fromFraction(ctx.bounds, p.center);

@@ -9,7 +9,7 @@ Turns filled artwork into jittered Voronoi cells, clipped to its silhouette. Cel
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `spacing` | number | `32` | min 8, max 200, step 1 | unit: px; label: Cell size |
-| `jitter` | number | `0.8` | min 0, max 1, step 0.01 |  |
+| `jitter` | number | `0.8` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `gap` | number | `2` | min 0, max 60, step 0.5 | unit: px |
 | `seed` | seed | `1` | integer |  |
 | `drift` | number | `0` | min 0, max 0.5, step 0.01 | fraction of the drawing size; group: Motion |

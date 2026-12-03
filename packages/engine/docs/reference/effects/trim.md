@@ -8,10 +8,10 @@ Trims paths (draws them): only the part of each path between Start and End (frac
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `start` | number | `0` | min 0, max 1, step 0.01 |  |
-| `end` | number | `0.5` | min 0, max 1, step 0.01 |  |
+| `start` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `end` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `close` | boolean | `false` |  | not animatable |
-| `offset` | number | `0` | min -1, max 1, step 0.01 |  |
+| `offset` | number | `0` | min -1, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

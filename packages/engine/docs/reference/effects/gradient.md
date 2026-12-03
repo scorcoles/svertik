@@ -11,15 +11,15 @@ A gradient on the fill or the stroke of each shape: linear (with an angle) or ra
 | `kind` | enum | `"linear"` | `linear`, `radial` | not animatable |
 | `from` | color | `"#09fdd1"` | #rrggbb |  |
 | `to` | color | `"#5c3cff"` | #rrggbb |  |
-| `fromOpacity` | number | `1` | min 0, max 1, step 0.01 | label: From opacity |
-| `toOpacity` | number | `1` | min 0, max 1, step 0.01 | label: To opacity |
+| `fromOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: From opacity |
+| `toOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: To opacity |
 | `via` | boolean | `false` |  | not animatable |
 | `viaColor` | color | `"#ffffff"` | #rrggbb | label: Via color |
 | `midpoint` | number | `0.5` | min 0.05, max 0.95, step 0.01 |  |
 | `angle` | angle | `90` | degrees | group: Linear |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Radial |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Radial |
 | `radius` | number | `0.5` | min 0.05, max 2, step 0.01 | fraction of the drawing size; group: Radial |
-| `focus` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Radial |
+| `focus` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Radial |
 | `focalRadius` | number | `0` | min 0, max 2, step 0.01 | fraction of the drawing size; group: Radial; label: Focal radius |
 | `spread` | enum | `"pad"` | `pad`, `reflect`, `repeat` | not animatable |
 | `transform` | text | `""` |  |  |

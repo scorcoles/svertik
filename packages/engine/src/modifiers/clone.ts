@@ -25,8 +25,8 @@ export const clone = defineModifier({
     gridSeed: { type: 'seed', default: 1, group: 'Grid', label: 'Seed', showIf: { packLarge: ['2x2'] } },
     gap: { type: 'number', default: 12, min: 0, max: 500, step: 1, unit: 'px', group: 'Grid', label: 'Gap', showIf: { packLarge: ['2x2'] } },
     // Partial grids: keep a share of the cells, at random or growing from one side (a skyline).
-    fill: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, group: 'Grid', label: 'Fill', ramp: false, random: [0.4, 0.9] },
-    fillDirection: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, group: 'Grid', label: 'Fill direction', ramp: false, random: [0, 1] },
+    fill: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, group: 'Grid', label: 'Fill', ramp: false, random: [0.4, 0.9] },
+    fillDirection: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, group: 'Grid', label: 'Fill direction', ramp: false, random: [0, 1] },
     fillAngle: { type: 'angle', default: 90, group: 'Grid', label: 'Fill angle', ramp: false, random: false },
     fillSeed: { type: 'seed', default: 1, group: 'Grid', label: 'Fill seed' },
     radius: { type: 'number', default: 1, min: 0, max: 5, step: 0.01, unit: 'fraction', group: 'Radial', ramp: false },
@@ -48,7 +48,7 @@ export const clone = defineModifier({
     orient: { type: 'enum', default: 'upright', options: ['upright', 'random', 'side'] as const, group: 'Object', label: 'Orient', animatable: false, showIf: { place: ['inside'], anchor: ['center'] } },
     fit: { type: 'boolean', default: false, group: 'Object', label: 'Fit', animatable: false, showIf: { place: ['inside'] } },
     margin: { type: 'number', default: 12, min: 0, max: 400, step: 0.5, unit: 'px', group: 'Object', label: 'Margin', ramp: false, showIf: { place: ['inside'] } },
-    share: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, group: 'Object', label: 'Share', ramp: false, showIf: { place: ['inside'], perPiece: ['true'] } },
+    share: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, group: 'Object', label: 'Share', ramp: false, showIf: { place: ['inside'], perPiece: ['true'] } },
     // Per-copy variation, for every mode: fixed (not animated) random values from their own seed.
     jitter: { type: 'point', default: [0, 0], unit: 'fraction', group: 'Variation', label: 'Position jitter', handle: false, linkable: true },
     scaleMin: { type: 'number', default: 1, min: 0.05, max: 4, step: 0.01, group: 'Variation', label: 'Scale min', ramp: false, neutral: 1, random: [0.5, 1] },

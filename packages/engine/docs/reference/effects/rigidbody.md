@@ -12,9 +12,9 @@ How a child of a Physics group (or of an object with Gravity) starts: initial Ve
 | `spin` | number | `0` | step 1 | unit: °/s |
 | `immovable` | boolean | `false` |  |  |
 | `pin` | boolean | `false` |  | not animatable; only when `immovable` is `false`; group: Pin |
-| `pinPoint` | point | `[0,0.5]` | [x, y], fractions of the box (0–1) | only when `immovable` is `false` and `pin` is `true`; group: Pin; label: Point |
+| `pinPoint` | point | `[0,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `immovable` is `false` and `pin` is `true`; group: Pin; label: Point |
 | `centerOfMassMode` | enum | `"auto"` | `auto`, `custom` | group: Mass; label: Mass center |
-| `centerOfMass` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | only when `centerOfMassMode` is `custom`; group: Mass; label: Position |
+| `centerOfMass` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `centerOfMassMode` is `custom`; group: Mass; label: Position |
 | `attractor` | boolean | `false` |  | group: Attraction |
 | `attractionStrength` | number | `1` | min 0, max 10, step 0.01 | fraction of the drawing size; group: Attraction; label: Strength |
 | `attractionRange` | number | `0` | min 0, max 10, step 0.1 | fraction of the drawing size; group: Attraction; label: Range |

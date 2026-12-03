@@ -11,7 +11,7 @@ Draws elastic links between each shape and its nearest neighbours while leaving 
 | `neighbors` | number | `2` | min 1, max 8, step 1 |  |
 | `maxDistance` | number | `180` | min 0, max 1200, step 5 | unit: px; label: Max distance |
 | `gap` | number | `2` | min 0, max 100, step 0.5 | unit: px; label: Edge gap |
-| `elasticity` | number | `0.35` | min 0, max 1, step 0.01 |  |
+| `elasticity` | number | `0.35` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `resistance` | number | `3` | min 1, max 8, step 0.1 |  |
 | `width` | number | `1.5` | min 0.1, max 24, step 0.1 | unit: px; label: Link width |
 

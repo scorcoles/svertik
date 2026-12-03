@@ -16,9 +16,9 @@ export const sound = defineModifier({
   params: {
     preset: { type: 'enum', default: 'wood', options: ['wood', 'metal', 'paper', 'glass', 'drum', 'custom'] as const, label: 'Material', animatable: false },
     patch: { type: 'text', default: SOUND_PRESETS.wood, label: 'Patch', animatable: false, code: 'patch', showIf: { preset: ['custom'] } },
-    volume: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Volume', ramp: false },
+    volume: { type: 'number', display: 'percent', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Volume', ramp: false },
     pitch: { type: 'number', default: 0, min: -36, max: 36, step: 1, unit: 'st', label: 'Pitch', ramp: false },
-    sizePitch: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Size pitch', ramp: false },
+    sizePitch: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Size pitch', ramp: false },
     pan: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Pan', ramp: false },
   },
   apply(geo, p, ctx): Geometry {

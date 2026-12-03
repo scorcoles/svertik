@@ -14,7 +14,7 @@ export const voronoi = defineModifier({
   kind: 'generator',
   params: {
     spacing: { type: 'number', default: 32, min: 8, max: 200, step: 1, unit: 'px', label: 'Cell size', random: [20, 48] },
-    jitter: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Jitter', random: [0.3, 1] },
+    jitter: { type: 'number', display: 'percent', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Jitter', random: [0.3, 1] },
     // Space between neighbouring cells: without it, cells on a flat fill are indistinguishable from the source.
     gap: { type: 'number', default: 2, min: 0, max: 60, step: 0.5, unit: 'px', label: 'Gap', neutral: 0, sliderCurve: 'quadratic' },
     seed: { type: 'seed', default: 1 },

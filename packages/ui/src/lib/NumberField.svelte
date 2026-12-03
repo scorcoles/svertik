@@ -18,6 +18,8 @@
     error?: boolean;
     disabled?: boolean;
     trailingAction?: { label: string; title: string; active?: boolean; onclick: () => void };
+    /** Shown and typed as a percentage of a 0–1 value: 0.5 reads 50 (with % as the unit), and typing 50 or 50% stores 0.5. */
+    percent?: boolean;
     /** The unit is a button (px ↔ %): clicking it switches the field to the other unit. */
     unitAction?: { label: string; onclick: () => void };
     onchange?: (value: number) => void;
@@ -37,18 +39,30 @@
     disabled = false,
     trailingAction,
     unitAction,
+    percent = false,
     onchange,
   }: Props = $props();
 
-  const display = $derived(decimals === undefined ? formatNumber(value, step) : value.toFixed(Math.max(0, Math.min(12, Math.round(decimals)))));
+  // Everything the field shows, types and drags is in its own scale (×100 for a percentage); `value` stays stored.
+  const k = $derived(percent ? 100 : 1);
+  const view = $derived(value * k);
+  // Rounded, so 0.05 × 100 is 5 and not 5.000000000000001 (the step sets the decimals shown).
+  const viewStep = $derived(Number((step * k).toPrecision(12)));
+  const viewMin = $derived(min === undefined ? undefined : min * k);
+  const viewMax = $derived(max === undefined ? undefined : max * k);
+  const viewUnit = $derived(percent ? '%' : unit);
+  const read = (text: string) => parseNumber(percent ? text.replace(/%\s*$/, '') : text);
+
+  const display = $derived(decimals === undefined ? formatNumber(view, viewStep) : view.toFixed(Math.max(0, Math.min(12, Math.round(decimals)))));
   let input: HTMLInputElement;
   let editing = $state(false);
   let scrubbing = $state(false);
   let draft = $state('');
-  let invalid = $derived(editing && parseNumber(draft) === null);
+  let invalid = $derived(editing && read(draft) === null);
 
+  /** `v` in the field's scale. */
   const set = (v: number) => {
-    const next = clamp(v, min, max);
+    const next = k === 1 ? clamp(v, viewMin, viewMax) : Number((clamp(v, viewMin, viewMax) / k).toPrecision(12));
     if (next === value) return;
     value = next;
     onchange?.(next);
@@ -63,7 +77,7 @@
     e.preventDefault();
     input.setPointerCapture(e.pointerId);
     startX = e.clientX;
-    startValue = value;
+    startValue = view;
     moved = false;
     scrubbing = true;
   }
@@ -72,7 +86,7 @@
     const dx = e.clientX - startX;
     if (!moved && Math.abs(dx) < 3) return;
     moved = true;
-    set(scrub(startValue, dx, { step, min, max, coarse: e.shiftKey, fine: e.altKey }));
+    set(scrub(startValue, dx, { step: viewStep, min: viewMin, max: viewMax, coarse: e.shiftKey, fine: e.altKey }));
   }
   function pointerup(e: PointerEvent) {
     if (!scrubbing) return;
@@ -83,14 +97,14 @@
 
   function startEditing() {
     editing = true;
-    draft = formatNumber(value, step);
+    draft = formatNumber(view, viewStep);
     queueMicrotask(() => {
       input.focus();
       input.select();
     });
   }
   function commit() {
-    const v = parseNumber(draft);
+    const v = read(draft);
     if (v !== null) set(v);
     editing = false;
   }
@@ -101,15 +115,15 @@
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         const direction = e.key === 'ArrowUp' ? 1 : -1;
-        const next = nudge(parseNumber(draft) ?? value, direction, { step, min, max, coarse: e.shiftKey, fine: e.altKey });
+        const next = nudge(read(draft) ?? view, direction, { step: viewStep, min: viewMin, max: viewMax, coarse: e.shiftKey, fine: e.altKey });
         set(next);
-        draft = formatNumber(next, step);
+        draft = formatNumber(next, viewStep);
       }
       return;
     }
-    const o = { step, min, max, coarse: e.shiftKey, fine: e.altKey };
-    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); set(nudge(value, 1, o)); }
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); set(nudge(value, -1, o)); }
+    const o = { step: viewStep, min: viewMin, max: viewMax, coarse: e.shiftKey, fine: e.altKey };
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); set(nudge(view, 1, o)); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); set(nudge(view, -1, o)); }
     else if (e.key === 'Enter' || /^[\d.,-]$/.test(e.key)) { startEditing(); if (e.key !== 'Enter') { draft = e.key; e.preventDefault(); } }
   }
 </script>
@@ -128,9 +142,9 @@
     inputmode="decimal"
     role="spinbutton"
     aria-label={label}
-    aria-valuenow={value}
-    aria-valuemin={min}
-    aria-valuemax={max}
+    aria-valuenow={view}
+    aria-valuemin={viewMin}
+    aria-valuemax={viewMax}
     aria-invalid={error || invalid || undefined}
     {disabled}
     readonly={!editing}
@@ -143,9 +157,9 @@
     onkeydown={keydown}
     onblur={() => editing && commit()}
   />
-  {#if unit && unitAction}
-    <button class="unit unit-action" type="button" aria-label={unitAction.label} title={unitAction.label} onclick={unitAction.onclick}>{unit}</button>
-  {:else if unit}<span class="unit" aria-hidden="true">{unit}</span>{/if}
+  {#if viewUnit && unitAction}
+    <button class="unit unit-action" type="button" aria-label={unitAction.label} title={unitAction.label} onclick={unitAction.onclick}>{viewUnit}</button>
+  {:else if viewUnit}<span class="unit" aria-hidden="true">{viewUnit}</span>{/if}
   {#if trailingAction}
     <button
       class="trailing-action"

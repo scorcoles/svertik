@@ -8,9 +8,9 @@ Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The 
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Falloff |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Falloff |
 | `radius` | number | `0.5` | min 0, max 2, step 0.01 | fraction of the drawing size; group: Falloff |
-| `strength` | number | `0.5` | min -1, max 1, step 0.01 |  |
+| `strength` | number | `0.5` | min -1, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

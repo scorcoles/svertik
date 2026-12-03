@@ -13,7 +13,7 @@ Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn leng
 | `damping` | number | `0.8` | min 0, max 20, step 0.05 |  |
 | `stiffness` | number | `14` | min 1, max 60, step 1 | not animatable |
 | `segments` | number | `24` | min 4, max 120, step 1 | not animatable |
-| `pointer` | point | `[-2,-2]` | [x, y], fractions of the box (0–1) | group: Pointer |
+| `pointer` | point | `[-2,-2]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Pointer |
 | `space` | enum | `"box"` | `box`, `scene` | not animatable; group: Pointer; label: Pointer in |
 | `radius` | number | `0` | min 0, max 1, step 0.005 | fraction of the drawing size; group: Pointer |
 | `settle` | number | `0` | min 0, max 10, step 0.1 | unit: s; not animatable; label: Settle (s) |

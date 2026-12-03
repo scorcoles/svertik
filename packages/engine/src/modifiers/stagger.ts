@@ -18,9 +18,9 @@ export const stagger = defineModifier({
   label: 'Stagger',
   kind: 'effector',
   params: {
-    progress: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Progress', ramp: false },
+    progress: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Progress', ramp: false },
     direction: { type: 'enum', default: 'in', options: ['in', 'out'] as const, animatable: false },
-    stagger: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Stagger', ramp: false },
+    stagger: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Stagger', ramp: false },
     ease: { type: 'enum', default: 'ease-out', options: EASES.filter((e) => e !== 'hold'), animatable: false },
     jitter: { type: 'number', default: 0, min: 0, max: 64, step: 0.1, label: 'Jitter', ramp: false },
     order: { type: 'enum', default: 'forward', options: ['forward', 'reverse', 'center', 'edges', 'random'] as const, animatable: false },

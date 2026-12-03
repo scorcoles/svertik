@@ -10,7 +10,7 @@ Wraps the drawing around a vertical cylinder (like the label of a can). `wrap` i
 | --- | --- | --- | --- | --- |
 | `wrap` | number | `0.5` | min 0.01, max 1, step 0.01 |  |
 | `rotation` | angle | `0` | degrees |  |
-| `perspective` | number | `0.15` | min 0, max 1, step 0.01 |  |
+| `perspective` | number | `0.15` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

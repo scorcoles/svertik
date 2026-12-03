@@ -18,11 +18,11 @@ export const cloth = defineModifier({
   kind: 'deformer',
   params: {
     cells: { type: 'number', default: 16, min: 4, max: 48, step: 1, label: 'Resolution', animatable: false, ramp: false },
-    stiffness: { type: 'number', default: 0.9, min: 0, max: 1, step: 0.01, label: 'Stiffness', ramp: false },
-    bending: { type: 'number', default: 0.02, min: 0, max: 1, step: 0.01, label: 'Bending', ramp: false },
-    damping: { type: 'number', default: 0.02, min: 0, max: 1, step: 0.01, label: 'Damping', ramp: false },
-    depth: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Depth', ramp: false },
-    shade: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shade', ramp: false },
+    stiffness: { type: 'number', display: 'percent', default: 0.9, min: 0, max: 1, step: 0.01, label: 'Stiffness', ramp: false },
+    bending: { type: 'number', display: 'percent', default: 0.02, min: 0, max: 1, step: 0.01, label: 'Bending', ramp: false },
+    damping: { type: 'number', display: 'percent', default: 0.02, min: 0, max: 1, step: 0.01, label: 'Damping', ramp: false },
+    depth: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Depth', ramp: false },
+    shade: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Shade', ramp: false },
     weight: { type: 'number', default: 0.25, min: 0.05, max: 1, step: 0.01, label: 'Weight', ramp: false },
   },
   apply(geo, p, ctx) {

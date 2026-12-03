@@ -255,8 +255,16 @@ function parse(source: string): Expr {
     }
     throw new Error(`Unexpected token “${token}”.`);
   }
+  // `%` after a value is a percentage (50% is 0.5) unless a value follows it, which makes it the remainder (a % b).
+  // A sign after it reads as the percentage's: 50% - 10% is 0.4 (write mod(a, -b) for a remainder by a negative).
+  const startsValue = (token: string | undefined) => !!token && (token === '(' || /^[\d.A-Za-z_"']/.test(token));
+  function percent(): Expr {
+    let value = primary();
+    while (peek() === '%' && !startsValue(list[i + 1])) { take(); value = { kind: 'binary', op: '/', left: value, right: { kind: 'number', value: 100 } }; }
+    return value;
+  }
   function power(): Expr {
-    const left = primary();
+    const left = percent();
     const op = peek();
     if (op === '^' || op === '**') { take(); return { kind: 'binary', op, left, right: unary() }; }
     return left;

@@ -11,7 +11,7 @@ Everything made of little squares, like pixel art: a grid of `size` px where eac
 | `size` | number | `8` | min 0, max 200, step 0.5 | unit: px |
 | `gap` | number | `0` | min 0, max 50, step 0.5 | unit: px |
 | `shape` | enum | `"square"` | `square`, `dot` | not animatable |
-| `offset` | point | `[0,0]` | [x, y], fractions of the box (0–1) |  |
+| `offset` | point | `[0,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

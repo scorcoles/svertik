@@ -26,8 +26,8 @@ export const gravity = defineModifier({
     rotation: { type: 'angle', default: 0, label: 'Floor rotation', ramp: false },
     collisions: { type: 'boolean', default: false, label: 'Body collisions', animatable: false, group: 'Contacts' },
     solids: { type: 'nodes', default: [], label: 'Solids', animatable: false, random: false, group: 'Contacts' },
-    friction: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Friction', ramp: false },
-    bounce: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Bounce', ramp: false },
+    friction: { type: 'number', display: 'percent', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Friction', ramp: false },
+    bounce: { type: 'number', display: 'percent', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Bounce', ramp: false },
     settle: { type: 'number', default: 0, min: 0, max: 120, step: 0.5, unit: 's', label: 'Rest after', group: 'Contacts', animatable: false },
   },
   apply(geo, p, ctx): Geometry {

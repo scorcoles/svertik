@@ -12,7 +12,7 @@ Relief: light and shade on the edges, as if the drawing had volume. The light co
 | `height` | number | `3` | min 0, max 20, step 0.1 |  |
 | `angle` | angle | `-135` | degrees | label: Light |
 | `elevation` | number | `45` | min 5, max 85, step 1 | unit: ° |
-| `strength` | number | `0.8` | min 0, max 1, step 0.01 |  |
+| `strength` | number | `0.8` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `shine` | number | `0.5` | min 0, max 2, step 0.01 |  |
 | `shininess` | number | `20` | min 1, max 128, step 1 |  |
 

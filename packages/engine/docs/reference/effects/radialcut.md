@@ -12,7 +12,7 @@ Cuts filled shapes into radial sectors like slices of a cake. Count controls the
 | `angleOffset` | angle | `0` | degrees | group: Slices; label: Offset |
 | `spin` | angle | `0` | degrees | group: Slices |
 | `separation` | number | `0` | min 0, max 100, step 0.5 | unit: px |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) |  |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

@@ -15,7 +15,7 @@ const AREA = {
   area: { type: 'enum', default: 'all', options: ['all', 'radial', 'band'] as const, label: 'Area', group: 'Area', animatable: false },
   center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', group: 'Area', showIf: zoned },
   radius: { type: 'number', default: 0.3, min: 0, max: 2, step: 0.01, unit: 'fraction', label: 'Radius', group: 'Area', showIf: zoned },
-  falloff: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Falloff', group: 'Area', showIf: zoned },
+  falloff: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Falloff', group: 'Area', showIf: zoned },
   angle: { type: 'angle', default: 0, label: 'Angle', group: 'Area', ramp: false, showIf: { area: ['band'] } },
   invert: { type: 'boolean', default: false, label: 'Invert', group: 'Area', showIf: zoned },
 } satisfies Record<string, ParamSpec>;
@@ -62,7 +62,7 @@ export const shadow = defineModifier({
     offset: { type: 'point', default: [6, 8], unit: 'px', step: 0.5, label: 'Offset', handle: false, random: [-20, 20] },
     blur: { type: 'number', default: 6, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Blur' },
     color: { type: 'color', default: '#000000', label: 'Color' },
-    opacity: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Opacity' },
+    opacity: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Opacity' },
   },
   apply: same,
   filter: (p, { input, out }) =>
@@ -127,7 +127,7 @@ export const innershadow = defineModifier({
     offset: { type: 'point', default: [4, 6], unit: 'px', step: 0.5, label: 'Offset', handle: false, random: [-20, 20] },
     blur: { type: 'number', default: 10, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Blur' },
     color: { type: 'color', default: '#000000', label: 'Color' },
-    opacity: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Opacity' },
+    opacity: { type: 'number', display: 'percent', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Opacity' },
   },
   apply: same,
   filter: (p, { input, out, id }) =>
@@ -149,7 +149,7 @@ export const grain = defineModifier({
   label: 'Grain',
   kind: 'filter',
   params: {
-    amount: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Amount' },
+    amount: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Amount' },
     size: { type: 'number', default: 1, min: 0.25, max: 10, step: 0.05, unit: 'px', label: 'Size' },
     seed: { type: 'seed', default: 1 },
     ...AREA,
@@ -209,7 +209,7 @@ export const bevel = defineModifier({
     height: { type: 'number', default: 3, min: 0, max: 20, step: 0.1, label: 'Height' },
     angle: { type: 'angle', default: -135, label: 'Light', ramp: false },
     elevation: { type: 'number', default: 45, min: 5, max: 85, step: 1, unit: '°', label: 'Elevation', ramp: false },
-    strength: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Strength' },
+    strength: { type: 'number', display: 'percent', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Strength' },
     shine: { type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, label: 'Shine' },
     shininess: { type: 'number', default: 20, min: 1, max: 128, step: 1, label: 'Shininess', ramp: false },
   },

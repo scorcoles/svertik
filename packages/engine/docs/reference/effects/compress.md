@@ -11,7 +11,7 @@ Crowds the drawing towards a center line along one axis (Strength > 0) or spread
 | `axis` | enum | `"x"` | `x`, `y` | not animatable |
 | `start` | number | `0.5` | min 0, max 1, step 0.01 | fraction of the drawing size |
 | `end` | number | `0.5` | min 0, max 1, step 0.01 | fraction of the drawing size |
-| `strength` | number | `0.7` | min -1, max 1, step 0.01 |  |
+| `strength` | number | `0.7` | min -1, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

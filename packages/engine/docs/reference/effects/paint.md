@@ -10,13 +10,13 @@ Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or 
 | --- | --- | --- | --- | --- |
 | `fill` | boolean | `true` |  | not animatable; group: Fill |
 | `fillColor` | color | `"#09fdd1"` | #rrggbb | group: Fill; label: Color |
-| `fillAmount` | number | `1` | min 0, max 1, step 0.01 | group: Fill; label: Amount |
-| `fillOpacity` | number | `1` | min 0, max 1, step 0.01 | group: Fill; label: Opacity |
+| `fillAmount` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Fill; label: Amount |
+| `fillOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Fill; label: Opacity |
 | `fillEmpty` | boolean | `false` |  | not animatable; group: Fill; label: Fill empty |
 | `stroke` | boolean | `false` |  | not animatable; group: Stroke |
 | `strokeColor` | color | `"#000000"` | #rrggbb | group: Stroke; label: Color |
 | `strokeWidth` | number | `1` | min 0, max 200, step 0.1 | unit: px; group: Stroke; label: Width |
-| `strokeOpacity` | number | `1` | min 0, max 1, step 0.01 | group: Stroke; label: Opacity |
+| `strokeOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Stroke; label: Opacity |
 | `strokeJoin` | enum | `"keep"` | `keep`, `miter`, `round`, `bevel` | not animatable; group: Stroke; label: Join |
 | `strokeCap` | enum | `"keep"` | `keep`, `butt`, `round`, `square` | not animatable; group: Stroke; label: Cap |
 | `dash` | number | `0` | min 0, max 400, step 0.5 | unit: px; only when `stroke` is `true`; group: Stroke |

@@ -338,7 +338,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   <Section title={t('Display')}>
     <ParamRow label={t('Opacity')} for="node-op" keyState={nodeKey('opacity')} onkey={() => toggleNode('opacity')}>
       {#if formulaOf('opacity')}<NodeFormula label={t('Opacity')} value={formulaOf('opacity')!} onchange={setFormula('opacity')} />{:else}
-      <NumberField id="node-op" value={node.opacity ?? 1} step={0.01} min={0} max={1} onchange={(v) => editor.setNode(node.id, 'opacity', v)} />
+      <NumberField id="node-op" value={node.opacity ?? 1} step={0.01} min={0} max={1} percent onchange={(v) => editor.setNode(node.id, 'opacity', v)} />
       <Slider value={node.opacity ?? 1} min={0} max={1} step={0.01} label={t('Opacity')} onchange={(v) => editor.setNode(node.id, 'opacity', v)} />{/if}
     </ParamRow>
     <ParamRow label={t('Blend')} for="node-blend">

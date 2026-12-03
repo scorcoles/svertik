@@ -14,11 +14,11 @@ Assign or vary colour per element: `solid` assigns the selected colour to fill, 
 | `index` | number | `0` | step 1 | only when `mode` is `palette` and `paletteMode` is `index`; group: Palette |
 | `color` | color | `"#D2502F"` | #rrggbb | only when `mode` is `solid` |
 | `hue` | angle | `30` | degrees | only when `mode` is `shift` |
-| `saturation` | number | `0` | min -1, max 1, step 0.01 | only when `mode` is `shift` |
-| `lightness` | number | `0` | min -1, max 1, step 0.01 | only when `mode` is `shift` |
+| `saturation` | number | `0` | min -1, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `mode` is `shift` |
+| `lightness` | number | `0` | min -1, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `mode` is `shift` |
 | `from` | color | `"#09fdd1"` | #rrggbb | group: Gradient |
 | `to` | color | `"#ff6b5e"` | #rrggbb | group: Gradient |
-| `variation` | number | `0.3` | min 0, max 1, step 0.01 | group: Random |
+| `variation` | number | `0.3` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Random |
 | `seed` | seed | `1` | integer | group: Random |
 | `target` | enum | `"fill"` | `fill`, `stroke`, `both` | not animatable |
 

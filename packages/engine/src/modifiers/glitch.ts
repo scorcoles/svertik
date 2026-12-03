@@ -134,7 +134,7 @@ export const slices = defineModifier({
   family: 'glitch',
   params: {
     count: { type: 'number', default: 14, min: 1, max: 60, step: 1, ramp: false, label: 'Count' },
-    chance: { type: 'number', default: 0.45, min: 0, max: 1, step: 0.01, label: 'Shifted' },
+    chance: { type: 'number', display: 'percent', default: 0.45, min: 0, max: 1, step: 0.01, label: 'Shifted' },
     shift: { type: 'number', default: 0.05, min: 0, max: 0.4, step: 0.005, unit: 'fraction', label: 'Shift' },
     seed: { type: 'seed', default: 1 },
   },

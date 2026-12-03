@@ -10,10 +10,10 @@ Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep are
 | --- | --- | --- | --- | --- |
 | `mode` | enum | `"auto"` | `auto`, `fibers`, `bodies` | not animatable; label: Apply to |
 | `body` | enum | `"outline"` | `outline`, `beam` | not animatable; label: Body model |
-| `stiffness` | number | `0.8` | min 0, max 1, step 0.01 |  |
-| `bending` | number | `0.15` | min 0, max 1, step 0.01 |  |
-| `volume` | number | `0.9` | min 0, max 1, step 0.01 | label: Keep area |
-| `damping` | number | `0.4` | min 0, max 1, step 0.01 |  |
+| `stiffness` | number | `0.8` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `bending` | number | `0.15` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `volume` | number | `0.9` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Keep area |
+| `damping` | number | `0.4` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `recovery` | number | `10` | min 0, max 100, step 1 |  |
 | `segments` | number | `24` | min 4, max 64, step 1 | not animatable; label: Resolution |
 

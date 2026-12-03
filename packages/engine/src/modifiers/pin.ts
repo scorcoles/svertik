@@ -21,7 +21,7 @@ export const pin = defineModifier({
     ends: { type: 'enum', default: 'none', options: ['none', 'start', 'end', 'both'] as const, label: 'Path ends', animatable: false },
     anchor: { type: 'enum', default: 'scene', options: ['scene', 'object'] as const, label: 'Anchor', animatable: false },
     to: { type: 'node', default: '', label: 'To', animatable: false, showIf: { anchor: ['object'] } },
-    strength: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Strength', ramp: false },
+    strength: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Strength', ramp: false },
   },
   apply(geo, p, ctx) {
     if (!geo.shapes.length || !(p.strength > 0)) return geo;

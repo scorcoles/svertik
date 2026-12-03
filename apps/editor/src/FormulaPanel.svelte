@@ -33,7 +33,8 @@
   // A change from elsewhere (undo, the field itself) shows here; what is being typed here is left alone.
   $effect(() => {
     const value = open?.value ?? '';
-    if (field && field.value !== value) field.value = value;
+    // While this field has the focus its own text wins: the owner may echo an older or tidied value back mid-typing.
+    if (field && field.value !== value && document.activeElement !== field) field.value = value;
     shown = field?.value ?? value;
   });
   const follow = () => { if (layer && field) { layer.scrollTop = field.scrollTop; layer.scrollLeft = field.scrollLeft; } };
@@ -45,10 +46,16 @@
     onclose?.();
     if (owner?.isConnected) owner.focus({ preventScroll: true });
   }
-  // Each formula opened here takes the focus, the caret at its end: ready to type.
+  // Each formula opened here takes the focus, the caret at its end: ready to type. Only when another field is opened:
+  // the open entry is replaced on every change its owner reports back (each keystroke), and that must not move the
+  // caret while typing.
+  const owner = $derived(open?.owner);
+  let focusedFor: unknown = null;
   $effect(() => {
-    void open?.owner;
-    if (!field) return;
+    const current = owner;
+    if (!current) { focusedFor = null; return; }
+    if (!field || current === focusedFor) return;
+    focusedFor = current;
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
   });

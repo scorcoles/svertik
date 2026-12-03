@@ -10,7 +10,7 @@ Takes nested deformers and per-piece style effects (`color`, `tint`, `opacity`, 
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `amount` | number | `1` | min 0, max 1, step 0.01 |  |
+| `amount` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `pivot` | enum | `"center"` | `center`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw` | not animatable |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.

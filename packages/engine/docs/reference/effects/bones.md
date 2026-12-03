@@ -15,11 +15,11 @@ A chain of 2 to 6 bones from Start to End, each with its own length (relative to
 | `angle4` | angle | `12` | degrees | only when `ik` is `false` and `segments` is `4` or `5` or `6`; label: Bone 4 |
 | `angle5` | angle | `12` | degrees | only when `ik` is `false` and `segments` is `5` or `6`; label: Bone 5 |
 | `angle6` | angle | `12` | degrees | only when `ik` is `false` and `segments` is `6`; label: Bone 6 |
-| `smooth` | number | `0.5` | min 0, max 1, step 0.01 |  |
+| `smooth` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `ik` | boolean | `false` |  | not animatable |
-| `target` | point | `[0.8,0.1]` | [x, y], fractions of the box (0–1) | only when `ik` is `true` |
-| `start` | point | `[0,0.5]` | [x, y], fractions of the box (0–1) | group: Chain |
-| `end` | point | `[1,0.5]` | [x, y], fractions of the box (0–1) | group: Chain |
+| `target` | point | `[0.8,0.1]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `ik` is `true` |
+| `start` | point | `[0,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Chain |
+| `end` | point | `[1,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Chain |
 | `length1` | number | `1` | min 0.1, max 10, step 0.05 | group: Chain; label: Length 1 |
 | `length2` | number | `1` | min 0.1, max 10, step 0.05 | group: Chain; label: Length 2 |
 | `length3` | number | `1` | min 0.1, max 10, step 0.05 | only when `segments` is `3` or `4` or `5` or `6`; group: Chain; label: Length 3 |

@@ -2,10 +2,17 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.41
+
+### Added
+
+- Values from 0 to 1 (or −1 to 1) show and are typed as percentages in the inspector: Roundness 0.5 reads 50 %, typing 50 or 50% stores 0.5. Only the display: scenes, formulas and code keep 0–1. The object's Opacity too, and places given as fractions of the box (Center, Pivot, Clone's Spacing and Jitter…): a centre reads X 50 % Y 50 %.
+- ƒx: `50%` is 0.5, so a formula can write the same as the field shows (`lerp(20%, 80%, t)`, `1 - 25%`). Followed by a value, `%` is still the remainder (`scene.time % 2`). Turning a percentage field into a formula starts it as its percentage.
 
 ### Fixed
 
+- In the formula editor, typing no longer sends the caret to the end of the line.
+- Document: the button that swaps width and height stays beside the fields at any panel width.
 - Number fields with a long unit (px/s) grow to fit it, so the value isn't cut (Event's Threshold and Full).
 - The sound button sits at the end of the time controls, apart from them, and no longer looks lit all the time.
 

@@ -12,13 +12,13 @@ Duplicates the drawing in a grid, concentric rings or a line, around the origina
 | `count` | number | `6` | min 1, max 256, step 1 | only when `mode` is `radial` or `linear` or `object` |
 | `columns` | number | `3` | min 1, max 256, step 1 | group: Grid |
 | `rows` | number | `3` | min 1, max 256, step 1 | group: Grid |
-| `spacing` | point | `[1.1,1.1]` | [x, y], fractions of the box (0–1) | only when `packLarge` is `off`; group: Grid |
+| `spacing` | point | `[1.1,1.1]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `packLarge` is `off`; group: Grid |
 | `packLarge` | enum | `"off"` | `off`, `2x2` | not animatable; group: Grid; label: Pack large copies |
 | `largeRatio` | number | `0.16` | min 0, max 0.5, step 0.01 | only when `packLarge` is `2x2`; group: Grid; label: Big / normal |
 | `gridSeed` | seed | `1` | integer | only when `packLarge` is `2x2`; group: Grid; label: Seed |
 | `gap` | number | `12` | min 0, max 500, step 1 | unit: px; only when `packLarge` is `2x2`; group: Grid |
-| `fill` | number | `1` | min 0, max 1, step 0.01 | group: Grid |
-| `fillDirection` | number | `0` | min 0, max 1, step 0.01 | group: Grid; label: Fill direction |
+| `fill` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Grid |
+| `fillDirection` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Grid; label: Fill direction |
 | `fillAngle` | angle | `90` | degrees | group: Grid; label: Fill angle |
 | `fillSeed` | seed | `1` | integer | group: Grid; label: Fill seed |
 | `radius` | number | `1` | min 0, max 5, step 0.01 | fraction of the drawing size; group: Radial |
@@ -26,7 +26,7 @@ Duplicates the drawing in a grid, concentric rings or a line, around the origina
 | `ringSpacing` | number | `1.1` | min 0, max 5, step 0.01 | fraction of the drawing size; group: Radial; label: Ring spacing |
 | `align` | boolean | `true` |  |  |
 | `startAngle` | angle | `0` | degrees | group: Radial; label: Start |
-| `offset` | point | `[1.1,0]` | [x, y], fractions of the box (0–1) | group: Linear |
+| `offset` | point | `[1.1,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Linear |
 | `scaleStep` | number | `1` | min 0, max 2, step 0.01 | group: Linear; label: Scale step |
 | `rotateStep` | angle | `0` | degrees | group: Linear; label: Rotate step |
 | `even` | boolean | `false` |  | not animatable; group: Linear; label: Even gaps |
@@ -38,8 +38,8 @@ Duplicates the drawing in a grid, concentric rings or a line, around the origina
 | `orient` | enum | `"upright"` | `upright`, `random`, `side` | not animatable; only when `place` is `inside` and `anchor` is `center`; group: Object |
 | `fit` | boolean | `false` |  | not animatable; only when `place` is `inside`; group: Object |
 | `margin` | number | `12` | min 0, max 400, step 0.5 | unit: px; only when `place` is `inside`; group: Object |
-| `share` | number | `1` | min 0, max 1, step 0.01 | only when `place` is `inside` and `perPiece` is `true`; group: Object |
-| `jitter` | point | `[0,0]` | [x, y], fractions of the box (0–1) | group: Variation; label: Position jitter |
+| `share` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `place` is `inside` and `perPiece` is `true`; group: Object |
+| `jitter` | point | `[0,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Variation; label: Position jitter |
 | `scaleMin` | number | `1` | min 0.05, max 4, step 0.01 | group: Variation; label: Scale min |
 | `scaleMax` | number | `1` | min 0.05, max 4, step 0.01 | group: Variation; label: Scale max |
 | `rotateJitter` | angle | `0` | degrees | group: Variation; label: Rotation jitter |

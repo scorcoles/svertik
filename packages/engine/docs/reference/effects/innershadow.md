@@ -11,7 +11,7 @@ Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside
 | `offset` | point | `[4,6]` | [x, y], px | unit: px |
 | `blur` | number | `10` | min 0, max 200, step 0.5 | unit: px |
 | `color` | color | `"#000000"` | #rrggbb |  |
-| `opacity` | number | `0.6` | min 0, max 1, step 0.01 |  |
+| `opacity` | number | `0.6` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

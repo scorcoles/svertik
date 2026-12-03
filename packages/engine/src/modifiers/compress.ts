@@ -18,7 +18,7 @@ export const compress = defineModifier({
     axis: { type: 'enum', default: 'x', options: ['x', 'y'] as const, label: 'Axis', animatable: false },
     start: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, unit: 'fraction', label: 'Start', random: [0.1, 0.9] },
     end: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, unit: 'fraction', label: 'End', random: [0.1, 0.9] },
-    strength: { type: 'number', default: 0.7, min: -1, max: 1, step: 0.01, random: [-0.6, 1] },
+    strength: { type: 'number', display: 'percent', default: 0.7, min: -1, max: 1, step: 0.01, random: [-0.6, 1] },
   },
   apply(geo, p, ctx) {
     if (p.strength === 0) return geo;

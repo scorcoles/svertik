@@ -33,8 +33,8 @@ function range(s: ParamSpec): string {
   if (s.type === 'number') return [s.min !== undefined ? `min ${s.min}` : '', s.max !== undefined ? `max ${s.max}` : '', s.step !== undefined ? `step ${s.step}` : ''].filter(Boolean).join(', ');
   if (s.type === 'node') return 'id of another node';
   if (s.type === 'nodes') return 'array of node ids';
-  if (s.type === 'points') return s.unit === 'fraction' ? 'array of [x, y], fractions of the box (0–1)' : 'array of [x, y], px';
-  if (s.type === 'point') return s.unit === 'fraction' ? '[x, y], fractions of the box (0–1)' : '[x, y], px';
+  if (s.type === 'points') return s.unit === 'fraction' ? 'array of [x, y], fractions of the box (0–1), shown as percentages in the editor' : 'array of [x, y], px';
+  if (s.type === 'point') return s.unit === 'fraction' ? '[x, y], fractions of the box (0–1), shown as percentages in the editor' : '[x, y], px';
   if (s.type === 'angle') return 'degrees';
   if (s.type === 'seed') return 'integer';
   if (s.type === 'color') return '#rrggbb';
@@ -45,6 +45,7 @@ function range(s: ParamSpec): string {
 function notes(name: string, s: ParamSpec): string {
   const out: string[] = [];
   if ('unit' in s && s.unit && s.unit !== 'fraction') out.push(`unit: ${s.unit}`);
+  if (s.type === 'number' && s.display === 'percent') out.push('shown as a percentage in the editor (0.5 is 50 %)');
   if (s.type === 'number' && s.unit === 'fraction') out.push('fraction of the drawing size');
   if (s.type === 'number' && s.defaultExpr) out.push(`left out, it follows \`${s.defaultExpr}\``);
   if (s.animatable === false) out.push('not animatable');

@@ -12,12 +12,12 @@ Takes nested effects (`children`), weighted per element by its order. Nested eff
 | --- | --- | --- | --- | --- |
 | `selector` | enum | `"all"` | `all`, `even`, `odd`, `nth` | not animatable; label: Select |
 | `nth` | text | `"2n"` |  | not animatable; only when `selector` is `nth`; label: An+B |
-| `start` | number | `0` | min 0, max 1, step 0.01 |  |
-| `end` | number | `1` | min 0, max 1, step 0.01 |  |
-| `offset` | number | `0` | min -1, max 1, step 0.01 |  |
+| `start` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `end` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `offset` | number | `0` | min -1, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `shape` | enum | `"square"` | `square`, `ramp up`, `ramp down`, `triangle`, `round`, `smooth` | not animatable; label: Falloff |
 | `unit` | enum | `"elements"` | `elements`, `words`, `lines`, `rows`, `columns` | not animatable |
-| `amount` | number | `1` | min 0, max 1, step 0.01 |  |
+| `amount` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `random` | boolean | `false` |  | not animatable; label: Random order |
 | `seed` | seed | `1` | integer |  |
 

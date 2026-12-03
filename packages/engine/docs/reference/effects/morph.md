@@ -9,7 +9,7 @@ Morphs this drawing into another object's shape. Paths are paired (largest with 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `target` | node | `""` | id of another node | label: To |
-| `amount` | number | `0.5` | min 0, max 1, step 0.01 |  |
+| `amount` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `points` | number | `200` | min 16, max 1000, step 8 |  |
 | `colors` | boolean | `true` |  | not animatable; label: Blend colors |
 | `steps` | number | `0` | min 0, max 100, step 1 |  |

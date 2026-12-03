@@ -7,19 +7,19 @@ import { rng } from '../random';
 
 const params = {
   seed: { type: 'seed', default: 1 },
-  growth: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Growth' },
-  roughness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Roughness', ramp: false },
+  growth: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Growth' },
+  roughness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Roughness', ramp: false },
   cracks: { type: 'number', default: 3, min: 0, max: 12, step: 1, ramp: false, group: 'Cracks', label: 'Count' },
   through: { type: 'number', default: 0, min: 0, max: 8, step: 1, ramp: false, group: 'Cracks', label: 'Through' },
   length: { type: 'number', default: 0.55, min: 0.05, max: 1.5, step: 0.01, unit: 'fraction', group: 'Cracks', label: 'Length' },
   width: { type: 'number', default: 0.012, min: 0.001, max: 0.06, step: 0.001, unit: 'fraction', group: 'Cracks', label: 'Width' },
-  jagged: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, group: 'Cracks', label: 'Jagged' },
-  taper: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, group: 'Cracks', label: 'Taper' },
+  jagged: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, group: 'Cracks', label: 'Jagged' },
+  taper: { type: 'number', display: 'percent', default: 0.75, min: 0, max: 1, step: 0.01, group: 'Cracks', label: 'Taper' },
   chips: { type: 'number', default: 4, min: 0, max: 30, step: 1, ramp: false, group: 'Chips', label: 'Count' },
   chipSize: { type: 'number', default: 0.035, min: 0.005, max: 0.15, step: 0.001, unit: 'fraction', group: 'Chips', label: 'Size' },
   specks: { type: 'number', default: 30, min: 0, max: 300, step: 1, ramp: false, group: 'Specks', label: 'Count' },
   speckSize: { type: 'number', default: 0.006, min: 0.001, max: 0.03, step: 0.001, unit: 'fraction', group: 'Specks', label: 'Size' },
-  edgeBias: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, group: 'Specks', label: 'Near edges' },
+  edgeBias: { type: 'number', display: 'percent', default: 0.7, min: 0, max: 1, step: 0.01, group: 'Specks', label: 'Near edges' },
 } as const satisfies ParamSchema;
 
 type DamageParams = ParamValues<typeof params>;

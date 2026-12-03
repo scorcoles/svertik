@@ -410,7 +410,7 @@ export const ES: Record<string, string> = {
   'No matches.': 'Sin resultados.',
   'No variables yet.': 'Aún no hay variables.',
   'Insert into {field}': 'Insertar en {field}',
-  'Trig uses radians. Operators: + − * / % ^. No JavaScript or comparisons.': 'La trigonometría usa radianes. Operadores: + − * / % ^. Sin JavaScript ni comparaciones.',
+  'Trig uses radians. Operators: + − * / % ^; 50% is 0.5. No JavaScript or comparisons.': 'La trigonometría usa radianes. Operadores: + − * / % ^; 50% es 0,5. Sin JavaScript ni comparaciones.',
   'Not available for raster images': 'No disponible para imágenes raster',
   'More information': 'Más información',
   'Inspector': 'Inspector',

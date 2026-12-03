@@ -15,7 +15,7 @@ export const followpath = defineModifier({
   family: 'utils',
   params: {
     target: { type: 'node', default: '', label: 'Path' },
-    position: { type: 'number', default: 0, min: 0, max: 1, step: 0.001, label: 'Position', ramp: true },
+    position: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.001, label: 'Position', ramp: true },
     orient: { type: 'boolean', default: true, label: 'Orient' },
     angle: { type: 'angle', default: 0, label: 'Angle' },
     offset: { type: 'number', default: 0, min: -500, max: 500, step: 0.5, unit: 'px', label: 'Offset', random: [-30, 30] },

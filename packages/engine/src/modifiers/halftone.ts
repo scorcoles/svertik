@@ -24,7 +24,7 @@ export const halftone = defineModifier({
     gamma: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.05, label: 'Gamma', random: [0.7, 1.6] },
     shape: { type: 'enum', default: 'circle', options: ['circle', 'square', 'diamond', 'line', 'ring'] as const, label: 'Shape', animatable: false },
     invert: { type: 'boolean', default: false, label: 'Invert' },
-    jitter: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Jitter', random: [0, 0.3] },
+    jitter: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Jitter', random: [0, 0.3] },
     seed: { type: 'seed', default: 1 },
     offset: { type: 'point', default: [0, 0], unit: 'fraction', step: 0.01, label: 'Offset', handle: false, random: false },
     merge: { type: 'boolean', default: false, label: 'Merge marks', animatable: false, random: false },

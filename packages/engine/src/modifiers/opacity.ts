@@ -7,7 +7,7 @@ export const opacity = defineModifier({
   kind: 'style',
   params: {
     // Neutral 1 (opaque): with Range/Field, weight 0 = as it was; weight 1 = this opacity.
-    opacity: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, neutral: 1, label: 'Opacity' },
+    opacity: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, neutral: 1, label: 'Opacity' },
   },
   apply(geo, p) {
     const k = Math.max(0, Math.min(1, p.opacity));

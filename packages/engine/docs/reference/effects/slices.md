@@ -9,7 +9,7 @@ Glitch: horizontal bands of the drawing shifted sideways, each one an element.
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `count` | number | `14` | min 1, max 60, step 1 |  |
-| `chance` | number | `0.45` | min 0, max 1, step 0.01 | label: Shifted |
+| `chance` | number | `0.45` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Shifted |
 | `shift` | number | `0.05` | min 0, max 0.4, step 0.005 | fraction of the drawing size |
 | `seed` | seed | `1` | integer |  |
 

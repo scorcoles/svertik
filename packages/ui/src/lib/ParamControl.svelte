@@ -141,12 +141,13 @@
         max={spec.type === 'seed' ? undefined : spec.max}
         width={advanced ? numericFieldWidth : '72px'}
         unit={percent !== null ? '%' : spec.type === 'number' ? (spec.unit === 'fraction' ? '' : spec.unit) : ''}
+        percent={spec.type === 'number' && spec.display === 'percent' && percent === null}
         {unitAction}
         trailingAction={advanced && percent === null ? {
           label: t('Use an expression for {name}', { name: label }),
           title: expression ? t('Expression enabled; switch to a number') : t('Use an expression with scene variables'),
           active: !!expression,
-          onclick: () => { openFormula = true; onchange({ $expr: spec.type === 'seed' ? 'scene.seedGenerator' : String(value), fallback: Number(value) }); },
+          onclick: () => { openFormula = true; onchange({ $expr: spec.type === 'seed' ? 'scene.seedGenerator' : spec.type === 'number' && spec.display === 'percent' ? `${Number((Number(value) * 100).toPrecision(12))}%` : String(value), fallback: Number(value) }); },
         } : undefined}
         onchange={spec.type === 'number' ? emit : onchange}
       />
@@ -157,7 +158,7 @@
   {:else if spec.type === 'angle'}
     <NumberField {id} value={value as number} step={1} unit="°" {onchange} />
   {:else if spec.type === 'point'}
-    <PointField {id} {label} value={value as [number, number]} step={spec.step ?? 0.01} min={spec.min} linkable={spec.linkable} startLinked={spec.linked} {onchange} />
+    <PointField {id} {label} value={value as [number, number]} step={spec.step ?? 0.01} min={spec.min} percent={spec.unit === 'fraction'} linkable={spec.linkable} startLinked={spec.linked} {onchange} />
     {#if spec.unit === 'fraction' && spec.handle !== false}
       {@const at = value as [number, number]}
       <!-- A place in the drawing (centre, pivot…): goes back to where it was at the start. -->
@@ -182,7 +183,7 @@
     <div class="palette-editor">
       {#each points as point, i (i)}
         <div class="palette-entry">
-          <PointField value={point} label={t('Point {number}', { number: i + 1 })} step={spec.step ?? 0.01} onchange={(v) => onchange(points.map((q, j) => j === i ? v : q))} />
+          <PointField value={point} label={t('Point {number}', { number: i + 1 })} step={spec.step ?? 0.01} percent={spec.unit === 'fraction'} onchange={(v) => onchange(points.map((q, j) => j === i ? v : q))} />
           <IconButton icon="close" label={t('Remove point {number}', { number: i + 1 })} onclick={() => onchange(points.filter((_, j) => j !== i))} />
         </div>
       {/each}

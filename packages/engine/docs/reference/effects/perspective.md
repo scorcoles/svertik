@@ -8,10 +8,10 @@ Free perspective: each corner of the drawing goes where you drag its handle.
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `topLeft` | point | `[0.1,0]` | [x, y], fractions of the box (0–1) | label: Top left |
-| `topRight` | point | `[0.9,0]` | [x, y], fractions of the box (0–1) | label: Top right |
-| `bottomRight` | point | `[1,1]` | [x, y], fractions of the box (0–1) | label: Bottom right |
-| `bottomLeft` | point | `[0,1]` | [x, y], fractions of the box (0–1) | label: Bottom left |
+| `topLeft` | point | `[0.1,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | label: Top left |
+| `topRight` | point | `[0.9,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | label: Top right |
+| `bottomRight` | point | `[1,1]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | label: Bottom right |
+| `bottomLeft` | point | `[0,1]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | label: Bottom left |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

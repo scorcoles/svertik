@@ -27,4 +27,8 @@ describe('formula colouring', () => {
     expect(html.endsWith(' ')).toBe(true);
     expect(html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')).toBe(source + ' ');
   });
+  it('colours a percentage % with its number and keeps the remainder an operator', () => {
+    expect(kinds('50% - 7 % 3')).toEqual(['50:number', '%:number', '-:operator', '7:number', '%:operator', '3:number']);
+    expect(kinds('lerp(20%, 1)').slice(2, 4)).toEqual(['20:number', '%:number']);
+  });
 });

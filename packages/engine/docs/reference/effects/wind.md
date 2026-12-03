@@ -10,9 +10,9 @@ Air blowing through the drawing, for the next simulation: a following Gravity, t
 | --- | --- | --- | --- | --- |
 | `direction` | angle | `0` | degrees |  |
 | `speed` | number | `300` | min 0, max 3000, step 1 | unit: px/s |
-| `gust` | number | `0.4` | min 0, max 1, step 0.01 | label: Gusts |
+| `gust` | number | `0.4` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Gusts |
 | `gustRate` | number | `0.4` | min 0, max 5, step 0.05 | unit: Hz; label: Gust rate |
-| `turbulence` | number | `0.3` | min 0, max 1, step 0.01 |  |
+| `turbulence` | number | `0.3` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `scale` | number | `200` | min 1, max 4000, step 1 | unit: px; label: Eddy size |
 | `catch` | number | `3` | min 0, max 30, step 0.1 | unit: 1/s |
 | `seed` | seed | `1` | integer |  |

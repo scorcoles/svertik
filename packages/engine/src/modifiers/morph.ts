@@ -16,7 +16,7 @@ export const morph = defineModifier({
   kind: 'deformer',
   params: {
     target: { type: 'node', default: '', label: 'To' },
-    amount: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount' },
+    amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount' },
     points: { type: 'number', default: 200, min: 16, max: 1000, step: 8, label: 'Points', ramp: false },
     colors: { type: 'boolean', default: true, label: 'Blend colors', animatable: false },
     steps: { type: 'number', default: 0, min: 0, max: 100, step: 1, ramp: false, label: 'Steps' },

@@ -8,7 +8,7 @@ A whirl: turns more the closer a point is to the center, and nothing at the edge
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Falloff |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Falloff |
 | `radius` | number | `0.6` | min 0, max 2, step 0.01 | fraction of the drawing size; group: Falloff |
 | `angle` | angle | `90` | degrees |  |
 

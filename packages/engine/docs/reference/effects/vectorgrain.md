@@ -12,18 +12,18 @@ Vector stipple that gathers at the edges, as real marks (not the SVG Grain filte
 | `density` | number | `2000` | min 0, max 5000, step 10 |  |
 | `falloff` | number | `40` | min 0.5, max 2000, step 0.5 | unit: px |
 | `curve` | number | `1.5` | min 0.1, max 6, step 0.05 |  |
-| `interior` | number | `0` | min 0, max 1, step 0.01 |  |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) |  |
-| `focus` | number | `1` | min 0, max 1, step 0.01 |  |
+| `interior` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
+| `focus` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `focusCurve` | number | `1` | min 0.1, max 6, step 0.05 | label: Focus curve |
 | `distribution` | enum | `"random"` | `random`, `even` | not animatable |
 | `shape` | enum | `"circle"` | `circle`, `square`, `speck` | not animatable; label: Mark |
 | `size` | number | `1.2` | min 0.05, max 50, step 0.05 | unit: px |
-| `sizeJitter` | number | `0.5` | min 0, max 1, step 0.01 | label: Size jitter |
+| `sizeJitter` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Size jitter |
 | `edgeSize` | number | `1` | min 0.1, max 4, step 0.05 | label: Edge size |
 | `blend` | enum | `"normal"` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | not animatable |
-| `opacity` | number | `1` | min 0, max 1, step 0.01 |  |
-| `opacityJitter` | number | `0` | min 0, max 1, step 0.01 | label: Opacity jitter |
+| `opacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `opacityJitter` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Opacity jitter |
 | `source` | enum | `"keep"` | `keep`, `replace` | not animatable |
 | `seed` | seed | `1` | integer |  |
 

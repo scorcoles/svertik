@@ -14,7 +14,7 @@ export const lookat = defineModifier({
   params: {
     target: { type: 'node', default: '', label: 'Target' },
     facing: { type: 'angle', default: 0, label: 'Facing' },
-    amount: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', neutral: 0 },
+    amount: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', neutral: 0 },
     pivot: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Pivot' },
   },
   apply(geo, p, ctx) {

@@ -10,9 +10,9 @@ Takes nested effects (`children`): each element goes from them to its rest (in) 
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `progress` | number | `1` | min 0, max 1, step 0.01 |  |
+| `progress` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `direction` | enum | `"in"` | `in`, `out` | not animatable |
-| `stagger` | number | `0.5` | min 0, max 1, step 0.01 |  |
+| `stagger` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `ease` | enum | `"ease-out"` | `linear`, `ease-in`, `ease-out`, `ease-in-out`, `expo-in`, `expo-out`, `back-in`, `back-out`, `elastic-in`, `elastic-out`, `bounce-in`, `bounce-out` | not animatable |
 | `jitter` | number | `0` | min 0, max 64, step 0.1 |  |
 | `order` | enum | `"forward"` | `forward`, `reverse`, `center`, `edges`, `random` | not animatable |

@@ -22,10 +22,10 @@ export const field = defineModifier({
     height: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Height', ramp: false, showIf: { shape: ['circle', 'box'] } },
     distance: { type: 'number', default: 0.35, min: 0.01, max: 2, step: 0.01, unit: 'fraction', label: 'Distance', ramp: false, showIf: { shape: ['linear'] } },
     contain: { type: 'enum', default: 'center', options: ['center', 'full', 'partial'] as const, label: 'Contain', animatable: false },
-    softness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', ramp: false },
+    softness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', ramp: false },
     angle: { type: 'angle', default: 0, ramp: false, label: 'Angle' },
     invert: { type: 'boolean', default: false, label: 'Invert', animatable: false },
-    amount: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', ramp: false },
+    amount: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', ramp: false },
     unit: { type: 'enum', default: 'elements', options: ['elements', 'words', 'lines'] as const, animatable: false },
   },
   apply(geo, p, ctx) {

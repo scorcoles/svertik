@@ -16,8 +16,8 @@ Joins two objects with a line that follows them: the drawing becomes the stretch
 | `gap` | number | `6` | min 0, max 200, step 0.5 | unit: px |
 | `arrow` | enum | `"none"` | `none`, `end`, `start`, `both` | not animatable |
 | `arrowSize` | number | `10` | min 1, max 100, step 0.5 | unit: px; only when `arrow` is `end` or `start` or `both`; label: Arrow size |
-| `fromAnchor` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Anchors; label: From anchor |
-| `toAnchor` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Anchors; label: To anchor |
+| `fromAnchor` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Anchors; label: From anchor |
+| `toAnchor` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Anchors; label: To anchor |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

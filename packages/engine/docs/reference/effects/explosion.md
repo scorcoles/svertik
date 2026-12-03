@@ -9,12 +9,12 @@ Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter�
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `motion` | enum | `"offset"` | `offset`, `impulse` | not animatable |
-| `amount` | number | `0.5` | min 0, max 1, step 0.01 |  |
+| `amount` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `force` | number | `0.5` | min 0, max 3, step 0.01 | fraction of the drawing size |
 | `spin` | angle | `90` | degrees |  |
-| `shrink` | number | `0.3` | min 0, max 1, step 0.01 |  |
-| `chaos` | number | `0.5` | min 0, max 1, step 0.01 |  |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) |  |
+| `shrink` | number | `0.3` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `chaos` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
 | `seed` | seed | `1` | integer |  |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.

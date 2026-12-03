@@ -14,7 +14,7 @@ export const blob = defineModifier({
   label: 'Blob',
   kind: 'deformer',
   params: {
-    roundness: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Roundness', neutral: 0 },
+    roundness: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Roundness', neutral: 0 },
     inset: { type: 'number', default: 0, min: -100, max: 200, step: 0.5, unit: 'px', label: 'Inset', neutral: 0, random: [0, 10] },
   },
   apply(geo, p): Geometry {

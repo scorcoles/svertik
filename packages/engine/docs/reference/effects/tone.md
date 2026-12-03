@@ -13,9 +13,9 @@ Tone: posterize (few levels per channel, like a poster), duotone (shadows in one
 | `dark` | color | `"#1b1464"` | #rrggbb | only when `mode` is `duotone`; label: Shadows |
 | `light` | color | `"#ff4fa3"` | #rrggbb | only when `mode` is `duotone`; label: Lights |
 | `area` | enum | `"all"` | `all`, `radial`, `band` | not animatable; group: Area |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | only when `area` is `radial` or `band`; group: Area |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `area` is `radial` or `band`; group: Area |
 | `radius` | number | `0.3` | min 0, max 2, step 0.01 | fraction of the drawing size; only when `area` is `radial` or `band`; group: Area |
-| `falloff` | number | `0.5` | min 0, max 1, step 0.01 | only when `area` is `radial` or `band`; group: Area |
+| `falloff` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `area` is `radial` or `band`; group: Area |
 | `angle` | angle | `0` | degrees | only when `area` is `band`; group: Area |
 | `invert` | boolean | `false` |  | only when `area` is `radial` or `band`; group: Area |
 

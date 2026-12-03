@@ -9,11 +9,11 @@ Moves the whole object, without bending it, to a point on another object's path:
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `target` | node | `""` | id of another node | label: Path |
-| `position` | number | `0` | min 0, max 1, step 0.001 |  |
+| `position` | number | `0` | min 0, max 1, step 0.001 | shown as a percentage in the editor (0.5 is 50 %) |
 | `orient` | boolean | `true` |  |  |
 | `angle` | angle | `0` | degrees |  |
 | `offset` | number | `0` | min -500, max 500, step 0.5 | unit: px |
-| `anchor` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) |  |
+| `anchor` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

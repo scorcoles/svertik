@@ -12,7 +12,7 @@ export const tint = defineModifier({
   kind: 'style',
   params: {
     color: { type: 'color', default: '#ffffff' },
-    amount: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01 },
+    amount: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01 },
     target: { type: 'enum', default: 'fill', options: ['fill', 'stroke', 'both'] as const, animatable: false },
   },
   apply(geo, p) {

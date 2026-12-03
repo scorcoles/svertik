@@ -11,12 +11,12 @@ Drops each element of the drawing onto a floor: the document's bottom edge by de
 | `time` | number | `1` | min 0, max 3600, step 0.01 | left out, it follows `scene.time`; label: Time (s) |
 | `gravity` | number | `1` | min 0, max 10, step 0.01 | fraction of the drawing size |
 | `floorAt` | enum | `"document"` | `document`, `object` | not animatable; label: Floor |
-| `floor` | point | `[0.5,1.5]` | [x, y], fractions of the box (0–1) | only when `floorAt` is `object`; label: Floor position |
+| `floor` | point | `[0.5,1.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `floorAt` is `object`; label: Floor position |
 | `rotation` | angle | `0` | degrees | label: Floor rotation |
 | `collisions` | boolean | `false` |  | not animatable; group: Contacts; label: Body collisions |
 | `solids` | nodes | `[]` | array of node ids | not animatable; group: Contacts |
-| `friction` | number | `0.7` | min 0, max 1, step 0.01 |  |
-| `bounce` | number | `0.15` | min 0, max 1, step 0.01 |  |
+| `friction` | number | `0.7` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `bounce` | number | `0.15` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `settle` | number | `0` | min 0, max 120, step 0.5 | unit: s; not animatable; group: Contacts; label: Rest after |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.

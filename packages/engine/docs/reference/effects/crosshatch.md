@@ -14,7 +14,7 @@ Pen-drawing shading with parallel lines: up to four layers of hatching (at Angle
 | `width` | number | `1` | min 0.1, max 20, step 0.1 | unit: px; label: Line width |
 | `gamma` | number | `1` | min 0.1, max 4, step 0.05 |  |
 | `invert` | boolean | `false` |  |  |
-| `offset` | point | `[0,0]` | [x, y], fractions of the box (0–1) |  |
+| `offset` | point | `[0,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
 | `fixLines` | boolean | `false` |  | not animatable; label: Fix lines |
 | `merge` | boolean | `false` |  | not animatable; label: Merge lines |
 

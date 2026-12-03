@@ -13,8 +13,8 @@ A 2D dynamics simulation for the children of a group: each element is a rigid bo
 | `damping` | number | `0` | min 0, max 20, step 0.1 | unit: 1/s; group: Forces; label: Air drag |
 | `collisions` | boolean | `true` |  | group: Contacts; label: Body collisions |
 | `solids` | nodes | `[]` | array of node ids | not animatable; group: Contacts |
-| `friction` | number | `0` | min 0, max 1, step 0.01 | group: Contacts |
-| `bounce` | number | `1` | min 0, max 1, step 0.01 | group: Contacts |
+| `friction` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Contacts |
+| `bounce` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Contacts |
 | `poke` | number | `0` | min 0, max 5000, step 10 | unit: px/s; group: Pointer; label: Click push |
 | `burst` | number | `0` | min 0, max 16, step 1 | not animatable; group: Pointer; label: Double-click burst |
 | `drag` | boolean | `false` |  | not animatable; group: Pointer; label: Drag & throw |

@@ -15,7 +15,7 @@ export const dithering = defineModifier({
     angle: { type: 'angle', default: 0, label: 'Angle', ramp: false, random: [0, 90] },
     algorithm: { type: 'enum', default: 'bayer', options: ['bayer', 'floyd-steinberg', 'atkinson', 'noise'] as const, label: 'Algorithm', animatable: false },
     matrix: { type: 'enum', default: '4', options: ['2', '4', '8', '16'] as const, label: 'Bayer matrix', showIf: { algorithm: ['bayer'] }, animatable: false },
-    threshold: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Threshold', random: [0.35, 0.65] },
+    threshold: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Threshold', random: [0.35, 0.65] },
     gamma: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.05, label: 'Gamma', random: [0.7, 1.6] },
     invert: { type: 'boolean', default: false, label: 'Invert' },
     seed: { type: 'seed', default: 1 },

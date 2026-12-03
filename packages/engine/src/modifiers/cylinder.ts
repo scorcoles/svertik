@@ -12,7 +12,7 @@ export const cylinder = defineModifier({
   params: {
     wrap: { type: 'number', default: 0.5, min: 0.01, max: 1, step: 0.01 },
     rotation: { type: 'angle', default: 0, random: [-60, 60] },
-    perspective: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, ramp: false },
+    perspective: { type: 'number', display: 'percent', default: 0.15, min: 0, max: 1, step: 0.01, ramp: false },
   },
   apply(geo, p, ctx) {
     const b = ctx.bounds;

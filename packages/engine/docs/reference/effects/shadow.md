@@ -11,7 +11,7 @@ Drop shadow: a blurred, shifted copy behind the drawing, in one colour.
 | `offset` | point | `[6,8]` | [x, y], px | unit: px |
 | `blur` | number | `6` | min 0, max 100, step 0.5 | unit: px |
 | `color` | color | `"#000000"` | #rrggbb |  |
-| `opacity` | number | `0.5` | min 0, max 1, step 0.01 |  |
+| `opacity` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

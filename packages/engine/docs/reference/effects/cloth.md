@@ -9,11 +9,11 @@ The drawing becomes a sheet of cloth for the next simulation: a following Gravit
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `cells` | number | `16` | min 4, max 48, step 1 | not animatable; label: Resolution |
-| `stiffness` | number | `0.9` | min 0, max 1, step 0.01 |  |
-| `bending` | number | `0.02` | min 0, max 1, step 0.01 |  |
-| `damping` | number | `0.02` | min 0, max 1, step 0.01 |  |
-| `depth` | number | `0.4` | min 0, max 1, step 0.01 |  |
-| `shade` | number | `0` | min 0, max 1, step 0.01 |  |
+| `stiffness` | number | `0.9` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `bending` | number | `0.02` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `damping` | number | `0.02` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `depth` | number | `0.4` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `shade` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `weight` | number | `0.25` | min 0.05, max 1, step 0.01 |  |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.

@@ -211,7 +211,9 @@
   .full-viewport-row label { flex: none; width: clamp(84px, 30%, 150px); text-align: right; color: var(--sv-text-secondary); cursor: pointer; }
   .full-viewport-row input { width: 12px; height: 12px; margin: 0; accent-color: var(--sv-accent-fill); cursor: pointer; }
   .dimensions { position: relative; }
-  .swap { position: absolute; left: 176px; top: 50%; translate: 0 -50%; display: flex; }
+  /* Just after the fields, wherever they are: a row's padding (8) + its label column (ParamRow's clamp, 30% of the
+     row inside its padding) + gap (8) + the number field (72) + 4. */
+  .swap { position: absolute; left: calc(clamp(84px, (100% - 16px) * 0.3, 150px) + 92px); top: 50%; translate: 0 -50%; display: flex; }
   .actions { display: flex; justify-content: center; gap: var(--sv-space-8); padding: var(--sv-space-12) var(--sv-space-8) var(--sv-space-4); }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-4) 100px; }
   .chip { width: 14px; height: 14px; box-shadow: 0 0 0 1px var(--sv-rule-strong), inset 0 0 0 1px var(--sv-overlay-light-soft); }

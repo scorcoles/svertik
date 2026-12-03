@@ -13,10 +13,10 @@ export const trim = defineModifier({
   params: {
     // Neutral: the whole stroke (start 0, end 1). Inside Stagger, Range or Field, each element goes from its
     // whole stroke to these values by its weight: with End at 0, the lines draw one after another.
-    start: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Start' },
-    end: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'End', neutral: 1 },
+    start: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Start' },
+    end: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'End', neutral: 1 },
     close: { type: 'boolean', default: false, label: 'Close', animatable: false, random: false },
-    offset: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Offset' },
+    offset: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Offset' },
   },
   apply(geo, p) {
     // Stagger's back and elastic curves can go beyond 0–1: the stretch, kept inside.

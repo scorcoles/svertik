@@ -7,8 +7,8 @@ export const taper = defineModifier({
   label: 'Taper',
   kind: 'deformer',
   params: {
-    amount: { type: 'number', default: 0.5, min: -1, max: 1, step: 0.01 },
-    curve: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, random: [-0.5, 0.5] },
+    amount: { type: 'number', display: 'percent', default: 0.5, min: -1, max: 1, step: 0.01 },
+    curve: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, random: [-0.5, 0.5] },
     axis: { type: 'enum', default: 'vertical', options: ['vertical', 'horizontal'] as const, animatable: false },
   },
   apply(geo, p, ctx) {

@@ -9,7 +9,7 @@ Fractal edges on any drawing: `organic` tears the outline (midpoint displacement
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `mode` | enum | `"organic"` | `organic`, `koch` | not animatable |
-| `amount` | number | `0.5` | min 0, max 1, step 0.01 | group: Organic |
+| `amount` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Organic |
 | `detail` | number | `0.02` | min 0.004, max 0.2, step 0.001 | fraction of the drawing size; group: Organic |
 | `seed` | seed | `1` | integer | group: Organic |
 | `iterations` | number | `2` | min 1, max 4, step 1 | group: Koch |

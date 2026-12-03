@@ -9,7 +9,7 @@ export const rigidpieces = defineModifier({
   label: 'Rigid Pieces',
   kind: 'effector',
   params: {
-    amount: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', ramp: false },
+    amount: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', ramp: false },
     pivot: { type: 'enum', default: 'center', options: ['center', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const, label: 'Pivot', animatable: false },
   },
   apply(geo, p, ctx) {

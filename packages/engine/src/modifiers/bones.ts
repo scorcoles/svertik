@@ -28,7 +28,7 @@ export const bones = defineModifier({
     angle4: { type: 'angle', default: 12, label: 'Bone 4', showIf: { ik: ['false'], segments: ['4', '5', '6'] } },
     angle5: { type: 'angle', default: 12, label: 'Bone 5', showIf: { ik: ['false'], segments: ['5', '6'] } },
     angle6: { type: 'angle', default: 12, label: 'Bone 6', showIf: { ik: ['false'], segments: ['6'] } },
-    smooth: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Smooth', ramp: false },
+    smooth: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Smooth', ramp: false },
     ik: { type: 'boolean', default: false, label: 'IK', animatable: false },
     target: { type: 'point', default: [0.8, 0.1], unit: 'fraction', label: 'Target', showIf: { ik: ['true'] } },
     start: { type: 'point', default: [0, 0.5], unit: 'fraction', label: 'Start', group: 'Chain' },

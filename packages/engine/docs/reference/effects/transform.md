@@ -14,7 +14,7 @@ Moves, rotates and scales the whole drawing, around a pivot. Offsets are in draw
 | `scale` | number | `1` | min 0, step 0.01 |  |
 | `scaleX` | number | `1` | step 0.01 | group: Scale; label: Scale X |
 | `scaleY` | number | `1` | step 0.01 | group: Scale; label: Scale Y |
-| `pivot` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Pivot |
+| `pivot` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Pivot |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

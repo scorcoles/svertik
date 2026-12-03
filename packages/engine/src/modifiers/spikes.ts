@@ -18,9 +18,9 @@ export const spikes = defineModifier({
   params: {
     count: { type: 'number', default: 12, min: 1, max: 200, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', random: [5, 40] },
     height: { type: 'number', default: 30, min: -500, max: 500, step: 0.5, unit: 'px', label: 'Height', sliderCurve: 'quadratic', random: [10, 80] },
-    curve: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Curve' },
+    curve: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Curve' },
     width: { type: 'number', default: 1, min: 0.05, max: 1, step: 0.01, unit: 'fraction', label: 'Width', neutral: 1 },
-    lean: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Lean' },
+    lean: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Lean' },
     phase: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, unit: 'fraction', label: 'Phase' },
   },
   apply(geo, p) {

@@ -9,7 +9,7 @@ Pushes the colour towards a target colour. Inside Step the amount grows copy by 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `color` | color | `"#ffffff"` | #rrggbb |  |
-| `amount` | number | `0.3` | min 0, max 1, step 0.01 |  |
+| `amount` | number | `0.3` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `target` | enum | `"fill"` | `fill`, `stroke`, `both` | not animatable |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.

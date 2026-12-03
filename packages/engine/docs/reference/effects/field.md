@@ -11,15 +11,15 @@ Takes nested effects (`children`), weighted per element by its position. Nested 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `shape` | enum | `"circle"` | `circle`, `linear`, `box` | not animatable |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) |  |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
 | `width` | number | `0.7` | min 0.01, max 4, step 0.01 | fraction of the drawing size; only when `shape` is `circle` or `box` |
 | `height` | number | `0.7` | min 0.01, max 4, step 0.01 | fraction of the drawing size; only when `shape` is `circle` or `box` |
 | `distance` | number | `0.35` | min 0.01, max 2, step 0.01 | fraction of the drawing size; only when `shape` is `linear` |
 | `contain` | enum | `"center"` | `center`, `full`, `partial` | not animatable |
-| `softness` | number | `0.5` | min 0, max 1, step 0.01 |  |
+| `softness` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `angle` | angle | `0` | degrees |  |
 | `invert` | boolean | `false` |  | not animatable |
-| `amount` | number | `1` | min 0, max 1, step 0.01 |  |
+| `amount` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `unit` | enum | `"elements"` | `elements`, `words`, `lines` | not animatable |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.

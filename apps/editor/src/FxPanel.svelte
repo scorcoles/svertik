@@ -102,7 +102,7 @@
       {/if}
     {/each}
   </div>
-  <p class="hint">{t('Trig uses radians. Operators: + − * / % ^. No JavaScript or comparisons.')}</p>
+  <p class="hint">{t('Trig uses radians. Operators: + − * / % ^; 50% is 0.5. No JavaScript or comparisons.')}</p>
 </section>
 
 <style>

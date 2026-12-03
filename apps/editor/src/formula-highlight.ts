@@ -55,6 +55,8 @@ export function tokenizeFormula(source: string, calls?: ReadonlySet<string>): Fo
       if (bracket === ']') chain = source.slice(m.index! + 1).trimStart().startsWith('.');
       continue;
     }
+    // `%` with no value after it is a percentage (50%), coloured with its number; otherwise the remainder (a % b).
+    if (operator === '%' && !/^\s*[\d.A-Za-z_("']/.test(source.slice(m.index! + 1))) { out.push({ text, kind: 'number' }); chain = false; continue; }
     out.push({ text, kind: operator ? 'operator' : 'unknown' });
     chain = false;
   }

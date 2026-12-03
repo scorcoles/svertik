@@ -15,9 +15,9 @@ export const wind = defineModifier({
   params: {
     direction: { type: 'angle', default: 0, label: 'Direction' },
     speed: { type: 'number', default: 300, min: 0, max: 3000, step: 1, unit: 'px/s', label: 'Speed', sliderCurve: 'quadratic' },
-    gust: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Gusts', ramp: false },
+    gust: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Gusts', ramp: false },
     gustRate: { type: 'number', default: 0.4, min: 0, max: 5, step: 0.05, unit: 'Hz', label: 'Gust rate', ramp: false },
-    turbulence: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Turbulence', ramp: false },
+    turbulence: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Turbulence', ramp: false },
     scale: { type: 'number', default: 200, min: 1, max: 4000, step: 1, unit: 'px', label: 'Eddy size', sliderCurve: 'quadratic', ramp: false },
     catch: { type: 'number', default: 3, min: 0, max: 30, step: 0.1, unit: '1/s', label: 'Catch', ramp: false },
     seed: { type: 'seed', default: 1, label: 'Seed' },

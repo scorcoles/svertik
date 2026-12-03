@@ -48,6 +48,11 @@ export type ParamSpec =
        * follows `scene.time`, so an effect written without one plays instead of standing still.
        */
       defaultExpr?: string;
+      /**
+       * How editors show it: `percent` shows and types a 0–1 (or −1–1) value as a percentage (0.5 reads 50 %). Only
+       * the display: scenes, formulas and code keep the number (a formula may write 50% for 0.5).
+       */
+      display?: 'percent';
       /** Also accepts a percentage, stored as text ("50%"); `percentOf` says what 100% is (see units.ts). */
       percentOf?: import('./units').PercentOf;
     })

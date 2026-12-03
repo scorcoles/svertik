@@ -12,22 +12,22 @@ Seeded particle generator that uses the complete source object as its particle: 
 | `emission` | enum | `"burst"` | `burst`, `stream` | not animatable |
 | `count` | number | `64` | min 1, max 512, step 1 |  |
 | `lifetime` | number | `3` | min 0.05, max 30, step 0.05 | label: Lifetime (s) |
-| `lifetimeRandom` | number | `0` | min 0, max 1, step 0.01 | label: Life variation |
+| `lifetimeRandom` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Life variation |
 | `rate` | number | `0` | min 0, max 2000, step 1 | unit: /s; only when `emission` is `stream`; label: Birth rate (0 = auto) |
 | `prewarm` | boolean | `false` |  | not animatable; only when `emission` is `stream` |
 | `seed` | seed | `1` | integer |  |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1) | group: Emitter; label: Position |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Emitter; label: Position |
 | `emitter` | enum | `"circle"` | `point`, `line`, `box`, `circle` | not animatable; group: Emitter; label: Shape |
-| `area` | point | `[0.15,0.15]` | [x, y], fractions of the box (0–1) | only when `emitter` is `line` or `box` or `circle`; group: Emitter |
+| `area` | point | `[0.15,0.15]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `emitter` is `line` or `box` or `circle`; group: Emitter |
 | `referenceSize` | number | `0` | min 0, step 1 | unit: px; group: Emitter; label: Reference size (0 = source) |
 | `motion` | enum | `"free"` | `free`, `impulse` | not animatable; only when `emission` is `burst`; group: Motion |
 | `direction` | angle | `-90` | degrees | group: Motion |
 | `spread` | number | `90` | min 0, max 360, step 1 | group: Motion; label: Spread (°) |
 | `speed` | number | `0.8` | min 0, max 5, step 0.01 | fraction of the drawing size; group: Motion |
-| `speedRandom` | number | `0.5` | min 0, max 1, step 0.01 | group: Motion; label: Speed variation |
+| `speedRandom` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Motion; label: Speed variation |
 | `spin` | angle | `180` | degrees | group: Motion |
 | `gravity` | number | `0.6` | min 0, max 5, step 0.01 | fraction of the drawing size; group: Motion |
-| `wind` | point | `[0,0]` | [x, y], fractions of the box (0–1) | group: Motion |
+| `wind` | point | `[0,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Motion |
 | `drag` | number | `0` | min 0, max 20, step 0.05 | group: Motion |
 | `turbulence` | number | `0` | min 0, max 2, step 0.01 | group: Motion |
 | `turbulenceFrequency` | number | `0.5` | min 0.05, max 5, step 0.05 | unit: Hz; group: Motion; label: Turbulence frequency |
@@ -35,10 +35,10 @@ Seeded particle generator that uses the complete source object as its particle: 
 | `alignToMotion` | boolean | `false` |  | not animatable; group: Motion; label: Align to motion |
 | `stretch` | number | `0` | min 0, max 5, step 0.05 | group: Appearance; label: Stretch by speed |
 | `size` | number | `0.05` | min 0.001, max 1, step 0.001 | fraction of the drawing size; group: Appearance |
-| `sizeRandom` | number | `0.6` | min 0, max 1, step 0.01 | group: Appearance; label: Size variation |
+| `sizeRandom` | number | `0.6` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Appearance; label: Size variation |
 | `rotationRandom` | angle | `360` | degrees | group: Appearance; label: Rotation variation |
-| `fade` | number | `0.2` | min 0, max 1, step 0.01 | group: Appearance; label: Fade out |
-| `fadeIn` | number | `0` | min 0, max 1, step 0.01 | group: Appearance; label: Fade in |
+| `fade` | number | `0.2` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Appearance; label: Fade out |
+| `fadeIn` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Appearance; label: Fade in |
 | `sizeEnd` | number | `1` | min 0, max 5, step 0.05 | group: Appearance; label: End size × |
 | `keepSource` | boolean | `false` |  | not animatable; group: Appearance; label: Keep source |
 

@@ -11,9 +11,9 @@ Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a
 | `pieces` | number | `9` | min 2, max 64, step 1 |  |
 | `tilt` | angle | `14` | degrees |  |
 | `gap` | number | `16` | min 0, max 200, step 0.5 | unit: px |
-| `balance` | number | `0.6` | min 0, max 1, step 0.01 |  |
+| `balance` | number | `0.6` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `seed` | seed | `1` | integer |  |
-| `drift` | number | `0` | min 0, max 1, step 0.01 | group: Motion |
+| `drift` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Motion |
 | `speed` | number | `0.3` | min 0, max 3, step 0.01 | group: Motion |
 | `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time`; group: Motion |
 

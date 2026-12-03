@@ -17,8 +17,10 @@
     /** Con candado: empieza enlazado. */
     startLinked?: boolean;
     min?: number;
+    /** Fractions of the box shown as percentages (0.5 reads 50 %); the value stays a fraction. */
+    percent?: boolean;
   }
-  let { value = $bindable(), step = 0.01, label = 'Point', id, width = '64px', onchange, linkable = false, startLinked = false, min }: Props = $props();
+  let { value = $bindable(), step = 0.01, label = 'Point', id, width = '64px', onchange, linkable = false, startLinked = false, min, percent = false }: Props = $props();
   // svelte-ignore state_referenced_locally
   let linked = $state(linkable && startLinked);
 
@@ -31,8 +33,8 @@
 </script>
 
 <div class="sv-point">
-  <NumberField {id} prefix="X" label={`${label} X`} value={value[0]} {step} {min} {width} onchange={(v) => set(0, v)} />
-  <NumberField prefix="Y" label={`${label} Y`} value={value[1]} {step} {min} {width} onchange={(v) => set(1, v)} />
+  <NumberField {id} prefix="X" label={`${label} X`} value={value[0]} {step} {min} {width} {percent} onchange={(v) => set(0, v)} />
+  <NumberField prefix="Y" label={`${label} Y`} value={value[1]} {step} {min} {width} {percent} onchange={(v) => set(1, v)} />
   {#if linkable}
     <IconButton icon={linked ? 'link' : 'unlink'} label={linked ? t('Unlink {name} X and Y', { name: label }) : t('Link {name} X and Y (keep proportion)', { name: label })} active={linked} onclick={() => (linked = !linked)} />
   {/if}
