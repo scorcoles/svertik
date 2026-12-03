@@ -2,13 +2,15 @@
 
 `type: "feather"` · Style: changes colours or paint, not the geometry. · Editor menu: **Style**.
 
-Softens a solid fill with a radial fade and slightly expands the shape to preserve its opaque centre. Uses a native SVG gradient instead of a raster blur filter, so it is lighter for many small copies.
+Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
+| `mode` | enum | `"contour"` | `contour`, `radial` | not animatable |
 | `softness` | number | `0.2` | min 0, max 0.6, step 0.01 | fraction of the drawing size |
+| `bands` | number | `12` | min 3, max 32, step 1 | not animatable; only when `mode` is `contour` |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -21,7 +23,9 @@ Inside a node's `stack` (effects run top to bottom):
   "id": "feather-1",
   "type": "feather",
   "params": {
-    "softness": 0.2
+    "mode": "contour",
+    "softness": 0.2,
+    "bands": 12
   }
 }
 ```

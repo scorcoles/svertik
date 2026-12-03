@@ -732,9 +732,10 @@
       await editor.loadFromURL();
     })();
     // Closing or reloading the tab with unsaved changes: the browser asks first
-    // (with its own message, which cannot be changed).
+    // (with its own message, which cannot be changed). Not while developing on localhost, where reloads are routine.
+    const developing = import.meta.env.DEV || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
     const leave = (e: BeforeUnloadEvent) => {
-      if (!editor.dirty) return;
+      if (!editor.dirty || developing) return;
       e.preventDefault();
       e.returnValue = '';
     };

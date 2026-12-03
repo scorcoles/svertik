@@ -286,10 +286,10 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Breathing'), params: { gap: fx('16 + 12 * sin(scene.time * 3)', 16) } },
   ],
   metaball: [
-    { name: t('Goo'), params: { reach: 30 } },
-    { name: t('Melted'), params: { reach: 80 } },
-    { name: t('Thin'), params: { reach: 20, grow: -10 } },
-    { name: t('Fat'), params: { reach: 50, grow: 20 } },
+    { name: t('Goo'), params: { reach: 15 } },
+    { name: t('Melted'), params: { reach: 40 } },
+    { name: t('Thin'), params: { reach: 10, grow: -10 } },
+    { name: t('Fat'), params: { reach: 25, grow: 20 } },
   ],
   mirror: [
     { name: t('Side by side'), params: { axis: 'horizontal' } },
@@ -338,6 +338,13 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
   feather: [
     { name: t('Soft'), params: { softness: 0.2 } },
     { name: t('Misty'), params: { softness: 0.5 } },
+    { name: t('Round copies'), params: { mode: 'radial', softness: 0.3 } },
+  ],
+  expand: [
+    { name: t('Grow'), params: { amount: 12 } },
+    { name: t('Fat'), params: { amount: 40 } },
+    { name: t('Thin'), params: { amount: -8 } },
+    { name: t('Breathing'), params: { amount: fx('10 * sin(scene.time * 3)', 0) } },
   ],
   displace: [
     { name: t('Heat'), params: { amount: 6, scale: 20 } },

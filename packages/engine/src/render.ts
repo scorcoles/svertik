@@ -176,6 +176,19 @@ export function gradientDefs(geo: Geometry): string {
     .join('');
 }
 
+/**
+ * A filter or mask id fit for `url(#…)`: object ids may hold spaces ("Inner light") or other characters that
+ * end or break the reference, which would leave the filter off. Each such character becomes `_` + its code in
+ * hex + `_`; everything else (letters, digits, `-`, `_`, `:`, `@`, `.`…) stays as it was.
+ */
+/** Stands for the render's id prefix inside filter and mask markup built before the prefix is known. */
+export const FILTER_PREFIX = '\u0000svp\u0000';
+
+/** The url(#…) of a filter or mask, with the prefix still to be filled in (see FILTER_PREFIX). */
+export const filterRef = (id: string, mask = false) => `url(#${FILTER_PREFIX}sv-${mask ? 'm' : 'f'}-${refId(id)})`;
+
+export const refId = (id: string) => id.replace(/[\s()'"\\#%<>&]/g, (c) => `_${c.codePointAt(0)!.toString(16)}_`);
+
 /** The filters wrapping a shape, only those that exist (an `@key` not yet placed on a node is left out). */
 export const wrapOf = (geo: Geometry, shape: Shape): string[] => (shape.wrap ?? []).filter((id) => geo.filters?.[id]);
 
@@ -184,9 +197,11 @@ export function filterDefs(geo: Geometry, prefix = ''): string {
   return Object.entries(geo.filters ?? {})
     .map(([id, f]) => {
       const [x, y, w, h] = f.region.map((n) => Math.round(n * 100) / 100);
+      // A mask's content may point at other filters (a blurred shape inside it): give them the same prefix.
+      const markup = f.markup.split(FILTER_PREFIX).join(prefix);
       if (f.kind === 'mask')
-        return `<mask id="${prefix}sv-m-${id}" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"${f.alpha ? ' style="mask-type:alpha"' : ''}>${f.markup}</mask>`;
-      return `<filter id="${prefix}sv-f-${id}" filterUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}" color-interpolation-filters="sRGB">${f.markup}</filter>`;
+        return `<mask id="${prefix}sv-m-${refId(id)}" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"${f.alpha ? ' style="mask-type:alpha"' : ''}>${markup}</mask>`;
+      return `<filter id="${prefix}sv-f-${refId(id)}" filterUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}" color-interpolation-filters="sRGB">${markup}</filter>`;
     })
     .join('');
 }
@@ -240,7 +255,7 @@ function setSvgAttrs(el: Element, attrs: Record<string, string | undefined>): vo
 
 /** The attribute of the group that wraps shapes with a filter or a mask: [name, value]. */
 export const wrapAttr = (geo: Geometry, id: string, prefix = ''): [string, string] =>
-  geo.filters?.[id]?.kind === 'mask' ? ['mask', `url(#${prefix}sv-m-${id})`] : ['filter', `url(#${prefix}sv-f-${id})`];
+  geo.filters?.[id]?.kind === 'mask' ? ['mask', `url(#${prefix}sv-m-${refId(id)})`] : ['filter', `url(#${prefix}sv-f-${refId(id)})`];
 
 /** Blend a filtered result with the scene behind its filter group. */
 function filterBlends(geo: Geometry): Map<string, string | null> {

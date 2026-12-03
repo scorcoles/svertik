@@ -2,6 +2,26 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Changed
+
+- Metaball › Reach is now the gap at which two elements start to touch (before, they touched only across half of it, so it fell short). Saved scenes with Metaball look more melted: halve their Reach to keep the previous look. Presets and demos keep their look.
+
+### Added
+
+- Expand (Deform): moves the outline of each filled shape outwards (round corners) or inwards with a positive or negative Amount, following its real outline, holes included.
+- Feather › Mode Contour, the new default: the soft edge follows the real outline (a Metaball's necks, any blob), in Bands outlines more and more transparent; still vectors, no raster filter. Radial is the previous one, lighter for hundreds of round copies. Either way each separate piece fades on its own, so Feather no longer zooms a Metaball.
+- Event › Trigger Appear, Disappear and Color: fires for an element when it shows up, goes away or changes colour, as the effects before it leave it. No formula: a dot that a tide reaches, or a cell a wave lights up, plays a Sound or pops, without any physics.
+
+### Fixed
+
+- Filters (Blur, Glow, Shadow…) and masks on an object whose id has a space work: the reference to them broke and they were left off.
+- Mask › Luminance keeps the filters of the shapes it is made of: a blurred shape gives a soft mask (a fade to transparent), instead of a hard edge.
+- A filter on a thick stroke no longer cuts its blur or glow straight: its area now counts the stroke's width.
+- Opening a scene with layers shows the Layers panel, open, also with one or two layers (it was only with more than two).
+- Dragging inside the box of the selection moves it even where nothing is drawn (between the copies of a Clone grid, between two selected objects), instead of starting a selection rectangle; ⇧ still draws one.
+
 ## 0.0.42
 
 ### Changed

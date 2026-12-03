@@ -1138,7 +1138,7 @@ describe('metaball', () => {
   const run = (gap: number, params: Record<string, unknown> = {}) =>
     createEngine(builtins).evaluateDocument({
       version: 1,
-      objects: [{ kind: 'group', id: 'g', name: 'g', stack: [{ id: 'm', type: 'metaball', params: { reach: 40, ...params } }], children: [circle('a', -gap / 2, 50), circle('b', gap / 2, 35)] }],
+      objects: [{ kind: 'group', id: 'g', name: 'g', stack: [{ id: 'm', type: 'metaball', params: { reach: 20, ...params } }], children: [circle('a', -gap / 2, 50), circle('b', gap / 2, 35)] }],
     }).geometry;
   const loops = (geo: ReturnType<typeof run>) => geo.shapes.flatMap((s) => s.subpaths).filter((sp) => sp.closed).length;
 
@@ -1156,6 +1156,12 @@ describe('metaball', () => {
     const pts = geo.shapes.flatMap((s) => s.subpaths).flatMap((sp) => [sp.start, ...sp.segs.map((g) => g.p)]);
     const big = pts.filter((q) => q[0] < 0);
     for (const q of big) expect(Math.abs(Math.hypot(q[0] + 70, q[1]) - 50)).toBeLessThan(1.5);
+  });
+
+  it('Reach is the gap at which they start to touch', () => {
+    // Edges 85 px closer than the centres: a gap of 35 px with Reach 40 joins; 50 px stays apart.
+    expect(loops(run(120, { reach: 40 }))).toBe(1);
+    expect(loops(run(135, { reach: 40 }))).toBe(2);
   });
 
   it('Reach 0: like a plain union; Grow fattens', () => {

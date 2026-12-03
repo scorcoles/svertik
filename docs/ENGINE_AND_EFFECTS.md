@@ -324,7 +324,7 @@ All shapes share these style parameters:
    - `lineHeight` (**Line height**): number, default `1.2`, 0.5..4
    - `align`: "left" | "center" | "right", default `"center"`, not animatable
    - `anchor`: "ink" | "left" | "center" | "right", default `"ink"`, not animatable
-11. **`path`** (Path): An editable source path with open or closed cubic Bézier contours. Anchors have independent, smooth or symmetric handles. Coordinates stay in local pixels, so moving points preserves the source origin and the procedural effect stack.
+11. **`path`** (Path): An editable source path with open or closed cubic Bézier contours. Each point’s `mode`: `corner` (no handles: its `in` and `out` are ignored, straight segments), `free` (independent handles), `smooth` (aligned handles, each with its own length) or `symmetric` (aligned, same length). Handles (`in`, `out`) are offsets in px from the point. Coordinates stay in local pixels, so moving points preserves the source origin and the procedural effect stack.
    - `contours`: path, default `[{"closed":false,"points":[{"point":[-100,50],"in":[0,0],"out":[0,0],"mode":"corner"},{"point":[0,-50],"in":[-40,0],"out":[40,0],"mode":"symmetric"},{"point":[100,50],"in":[0,0],"out":[0,0],"mode":"corner"}]}]`, not animatable
 12. **`pawn`** (Pawn): A chess pawn: svertik's test shape, with curves and straight parts.
    - `height`: number, default `200`, 1..∞, px
@@ -840,11 +840,14 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `original`: boolean, default `true`, only when `mode` is `duo`
 29. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments.
    - `mode`: "union" | "subtract" | "intersect" | "exclude", default `"union"`, not animatable
-30. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach controls the blend width; negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
+30. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
    - `reach`: number, default `30`, 0..400, px
    - `grow`: number, default `0`, -100..100, px
    - `quality`: number, default `100`, 30..400, not animatable
-31. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
+31. **`expand`** (Expand, menu Deform): Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result.
+   - `amount`: number, default `12`, -200..200, px
+   - `quality`: number, default `100`, 30..300, not animatable
+32. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
    - `size`: number, default `8`, 0..200, px
    - `gap`: number, default `0`, 0..50, px
    - `shape`: "square" | "dot", default `"square"`, not animatable
@@ -852,10 +855,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
 
-1. **`event`** (Event, menu Effect): Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. Takes nested effects (`children`): applies them to an element for Decay seconds after its event (an Impact of the Gravity or Physics before it), evaluating their formulas with `event.*` (strength, age, speed) and `element.*`. A `sound` (Sound) child plays a note per event. Nested effectors are not allowed.
-   - `trigger`: "impact", default `"impact"`, not animatable
-   - `threshold`: number, default `120`, 0..5000, px/s
-   - `full`: number, default `1200`, 10..10000, px/s
+1. **`event`** (Event, menu Effect): Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. Trigger Appear, Disappear or Color: the element becomes visible, stops being visible or changes its fill colour, as the effects before it leave it (a dot a tide reaches, a cell a wave lights up); event.strength is 1. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. Takes nested effects (`children`): applies them to an element for Decay seconds after its event (an Impact of the Gravity or Physics before it, or its appearing, disappearing or changing colour), evaluating their formulas with `event.*` (strength, age, speed) and `element.*`. A `sound` (Sound) child plays a note per event. Nested effectors are not allowed.
+   - `trigger`: "impact" | "appear" | "disappear" | "color", default `"impact"`, not animatable
+   - `threshold`: number, default `120`, 0..5000, px/s, only when `trigger` is `impact`
+   - `full`: number, default `1200`, 10..10000, px/s, only when `trigger` is `impact`
    - `decay`: number, default `0.5`, 0..10, s
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
    - `seed` (**Random seed**): seed, default `1`
@@ -1038,8 +1041,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `fit`: "cover" | "contain" | "stretch", default `"cover"`, not animatable
    - `scale`: number, default `1`, 0.1..5
    - `position`: point, default `[0.5,0.5]`, fraction
-7. **`feather`** (Feather, menu Style): Softens a solid fill with a radial fade and slightly expands the shape to preserve its opaque centre. Uses a native SVG gradient instead of a raster blur filter, so it is lighter for many small copies.
+7. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
+   - `mode`: "contour" | "radial", default `"contour"`, not animatable
    - `softness`: number, default `0.2`, 0..0.6, fraction
+   - `bands`: number, default `12`, 3..32, not animatable, only when `mode` is `contour`
 8. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
    - `source` (**Mask**): node, default `""`
    - `mode`: "shape" | "luminance", default `"shape"`, not animatable

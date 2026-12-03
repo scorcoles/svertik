@@ -10,7 +10,7 @@ import { apply, IDENTITY, invert, multiply, rotateScale, translate, type Mat } f
 import { findModifier, orientAngles, sampleScene, trackValue } from './animation';
 import type { FilterChain, ModifierInstance, StackRefs, StepMemo } from './engine';
 import type { HistoryLookup, SceneSpace, TrailLookup } from './modifier';
-import { gradientDefs, styleAttrs, toPathData } from './render';
+import { filterRef, gradientDefs, styleAttrs, toPathData } from './render';
 import {
   type BlendMode,
   type GroupNode,
@@ -742,7 +742,21 @@ export function createDocumentEvaluator(
     for (const id of [...groupCache.keys()]) if (!seen.has(id)) groupCache.delete(id);
     for (const map of [sources, memos]) for (const id of [...map.keys()]) if (!seen.has(id)) map.delete(id);
 
+    // A hidden object used as a mask isn't drawn, so its own filters weren't kept: the mask still needs them.
+    for (const m of masked.values()) {
+      const source = byId.get(m.source);
+      if (!source || source.visible !== false || fx.has(source.id)) continue;
+      const f = filtersOf(stackOf(source));
+      if (f) fx.set(source.id, f);
+    }
     // The area of each filter: the object's box in the document, plus how far the filter reaches.
+    // The geometric box leaves out the stroke: a thick stroke reaches past it (half its width, up to the width
+    // at a miter), and a region cut at the box would clip its blur or glow straight.
+    const strokeReach = (list: Shape[]) => {
+      let r = 0;
+      for (const s of list) if (s.style.stroke && s.style.stroke !== 'none') r = Math.max(r, Number(s.style['stroke-width'] ?? 1) || 0);
+      return r;
+    };
     let filters: Record<string, FilterDef> | undefined;
     for (const [id, f] of fx) {
       const info = nodes.get(id);
@@ -765,7 +779,8 @@ export function createDocumentEvaluator(
         // Where its shapes ended up: an ancestor's simulation (Physics, a Cloth sheet) may have carried them
         // far from the node's own box, and a region left behind would clip them away.
         const b = filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;
-        const region: [number, number, number, number] = [b.x - f.pad, b.y - f.pad, b.width + 2 * f.pad, b.height + 2 * f.pad];
+        const pad = f.pad + strokeReach(filtered);
+        const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
         (filters ??= {})[id] = { markup: f.markup(id, placeFor(region)), region };
         continue;
       }
@@ -785,7 +800,8 @@ export function createDocumentEvaluator(
             : shape);
         }
         const b = bounds({ viewBox: [0, 0, 0, 0], shapes: group });
-        const region: [number, number, number, number] = [b.x - f.pad, b.y - f.pad, b.width + 2 * f.pad, b.height + 2 * f.pad];
+        const pad = f.pad + strokeReach(group);
+        const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
         (filters ??= {})[filterId] = { markup: f.markup(filterId, placeFor(region)), region };
       }
     }
@@ -796,7 +812,8 @@ export function createDocumentEvaluator(
       const mine = shapes.filter((s) => s.wrap?.includes(id));
       if (!info || !mine.length) continue;
       const b = bounds({ viewBox: [0, 0, 0, 0], shapes: mine });
-      const region: [number, number, number, number] = [b.x - f.chain.pad, b.y - f.chain.pad, b.width + 2 * f.chain.pad, b.height + 2 * f.chain.pad];
+      const pad = f.chain.pad + strokeReach(mine);
+      const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
       const m = info.matrix, r = f.ref;
       const place = {
         point: (fx: number, fy: number) => apply(m, [r.x + fx * r.width, r.y + fy * r.height]),
@@ -834,7 +851,12 @@ export function createDocumentEvaluator(
       if (m.mode === 'luminance') {
         // With its colours (and its gradients).
         const defs = gradientDefs(content);
-        markup = (defs ? `<defs>${defs}</defs>` : '') + content.shapes.map((s) => `<path d="${d(s)}"${styleAttrs(withoutCss(s.style))}/>`).join('');
+        // Each shape inside the filters and masks it carries (a blurred shape gives a soft mask).
+        const own = filters?.[m.source] && filters[m.source]!.kind !== 'mask' ? [m.source] : [];
+        const wrapped = (s: Shape) => [...own, ...(s.wrap ?? [])].filter((w) => w !== id && (filters?.[w] || masked.has(w))).reduceRight(
+          (inner, w) => `<g ${filters?.[w]?.kind === 'mask' || masked.has(w) ? 'mask' : 'filter'}="${filterRef(w, filters?.[w]?.kind === 'mask' || masked.has(w))}">${inner}</g>`,
+          `<path d="${d(s)}"${styleAttrs(withoutCss(s.style))}/>`);
+        markup = (defs ? `<defs>${defs}</defs>` : '') + content.shapes.map(wrapped).join('');
       } else {
         // Its shape: what shows, in white (or, inverted, everything white and the shape in black).
         const ink = m.invert ? '#000' : '#fff';

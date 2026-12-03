@@ -1,26 +1,35 @@
 import { parseColor, toHex } from '../color';
-import { bounds, mapPoints, type Gradient, type Geometry, type Shape } from '../geometry';
+import { bounds, flatten, insidePolygons, mapPoints, type Gradient, type Geometry, type Shape } from '../geometry';
 import { defineModifier } from '../modifier';
+import { offsetOutlines } from '../offset';
 
-/** Softens a filled shape with a native radial gradient, without a raster SVG filter. */
+/**
+ * Softens a filled shape outwards from its edge, keeping it solid inside, with vectors (no raster filter). Each
+ * piece of a shape (an outline with the holes inside it: every blob of a Metaball) on its own. Contour: the fade
+ * follows the real outline, as Bands outlines further and further out (from one distance field), more and more
+ * transparent. Radial: a native radial gradient from the piece's centre, much lighter for many round copies.
+ */
 export const feather = defineModifier({
   type: 'feather',
   label: 'Feather',
   kind: 'style',
   params: {
+    mode: { type: 'enum', default: 'contour', options: ['contour', 'radial'] as const, label: 'Mode', animatable: false },
     softness: { type: 'number', default: 0.2, min: 0, max: 0.6, step: 0.01, unit: 'fraction', label: 'Softness' },
+    bands: { type: 'number', default: 12, min: 3, max: 32, step: 1, label: 'Bands', ramp: false, random: false, animatable: false, showIf: { mode: ['contour'] } },
   },
   apply(geo, p) {
     if (p.softness <= 0) return geo;
     const softness = Math.min(0.6, Math.max(0, p.softness));
     const core = 1 - softness;
+    if (p.mode !== 'radial') return { ...geo, shapes: geo.shapes.flatMap(pieces).flatMap((shape) => contourFade(shape, softness, Math.round(p.bands))) };
     const fades = Array.from({ length: 17 }, (_, i) => {
       const t = i / 16;
       // Dense samples of a Gaussian-like falloff keep the native gradient free of visible bands.
       const opacity = i === 16 ? 0 : Math.exp(-4 * t * t);
       return { offset: core + softness * t, opacity };
     });
-    const shapes = geo.shapes.map((shape) => {
+    const shapes = geo.shapes.flatMap(pieces).map((shape) => {
       const color = parseColor(shape.style.fill);
       if (!color || color[3] <= 0) return shape;
       const solid = toHex([color[0], color[1], color[2], 1]);
@@ -50,6 +59,55 @@ export const feather = defineModifier({
     return { ...geo, shapes };
   },
 });
+
+/**
+ * A shape split into its pieces: each outline at an even depth (not inside another, or inside a hole) with the
+ * outlines right inside it, its holes. A shape of one outline, or with open paths, stays as it is.
+ */
+function pieces(shape: Shape): Shape[] {
+  const subs = shape.subpaths;
+  if (subs.length < 2 || subs.some((sp) => !sp.closed)) return [shape];
+  const polys = subs.map((sp) => flatten(sp, 4));
+  const within = (i: number, j: number) => i !== j && polys[j]!.length > 2 && insidePolygons([polys[j]!], polys[i]![0]!);
+  const depth = polys.map((_, i) => polys.reduce((n, _p, j) => n + (within(i, j) ? 1 : 0), 0));
+  const outers = depth.flatMap((d, i) => (d % 2 === 0 ? [i] : []));
+  if (outers.length < 2) return [shape];
+  return outers.map((o) => ({
+    ...shape,
+    subpaths: subs.filter((_, i) => i === o || (depth[i] === depth[o]! + 1 && within(i, o))),
+  }));
+}
+
+/** Opacity of the fade at t (0 at the edge, 1 at its outer end): a Gaussian-like falloff, as in Radial. */
+const falloff = (t: number) => (t >= 1 ? 0 : Math.exp(-4 * t * t));
+
+/**
+ * Contour: the piece, solid, over `bands` outlines further out (up to the width Radial would fade over), each one
+ * translucent so that where they overlap the opacity follows the falloff: band j (between outlines j−1 and j)
+ * shows 1 − Π(1 − aₖ) over the outlines k ≥ j that cover it.
+ */
+function contourFade(shape: Shape, softness: number, bands: number): Shape[] {
+  const color = parseColor(shape.style.fill);
+  if (!color || color[3] <= 0 || !shape.subpaths.some((sp) => sp.closed)) return [shape];
+  const box = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] });
+  const width = (Math.min(box.width, box.height) / 2) * (softness / (1 - softness));
+  if (!(width > 0.5)) return [shape];
+  const n = Math.max(3, Math.min(32, bands));
+  const levels = Array.from({ length: n }, (_, k) => (width * (k + 1)) / n);
+  // A soft edge needs no fine grid: the distance field is smooth, so cells of a fifth of the fade still place
+  // the outlines well, and the cost stays low for many shapes.
+  const longest = Math.max(box.width, box.height);
+  const outlines = offsetOutlines(shape.subpaths, levels, Math.max(24, Math.min(120, longest / Math.max(1.5, width / 5))));
+  const shown = Array.from({ length: n + 1 }, (_, j) => (j === n ? 0 : falloff((j + 0.5) / n)));
+  const layers: Shape[] = [];
+  for (let k = n - 1; k >= 0; k--) {
+    const alpha = 1 - (1 - shown[k]!) / (1 - shown[k + 1]!);
+    const subpaths = outlines[k] ?? [];
+    if (!subpaths.length || alpha <= 0.001) continue;
+    layers.push({ ...shape, subpaths, style: { ...shape.style, fill: toHex([color[0], color[1], color[2], 1]), stroke: 'none', 'fill-opacity': String(alpha * color[3] * Number(shape.style['fill-opacity'] ?? 1)) } });
+  }
+  return [...layers, shape];
+}
 
 function hash(source: string): string {
   let h = 2166136261;

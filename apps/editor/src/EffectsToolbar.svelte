@@ -10,8 +10,16 @@
   const of = (menu: string) => modifierTypes.filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; });
   const motion = of('Motion').filter((type) => type !== 'rigidbody');
   motion.splice(motion.indexOf('physics') + 1, 0, ...(registry.get('rigidbody') ? ['rigidbody'] : []));
+  // Deform from the most common to the most specific; any effect not listed goes at the end.
+  const deformOrder = [
+    'transform', 'expand', 'boolean', 'roundcorners', 'trim', 'mosaic', 'rotate3d', 'perspective', 'twist', 'bend', 'wave',
+    'noise', 'roughen', 'spherize', 'taper', 'shear', 'envelope', 'ripple', 'blob', 'spikes', 'melt', 'metaball',
+    'crack', 'partition', 'voronoi', 'radialcut', 'damage', 'gather', 'compress', 'cylinder', 'pathwrap', 'morph', 'bones',
+  ];
+  const rank = (type: string) => { const i = deformOrder.indexOf(type); return i < 0 ? deformOrder.length : i; };
+  const deform = of('Deform').sort((a, b) => rank(a) - rank(b));
   const groups = [
-    { label: 'Deform', icon: 'spherize', types: of('Deform') },
+    { label: 'Deform', icon: 'spherize', types: deform },
     { label: 'Repeat', icon: 'clone', types: of('Repeat') },
     { label: 'Draw', icon: 'halftone', types: [...of('Draw'), ...autonomousGenerators.map((source) => source.type)] },
     { label: 'Effect', icon: 'step', types: of('Effect') },

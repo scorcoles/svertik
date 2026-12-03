@@ -69,3 +69,52 @@ describe('Event › Impact', () => {
     expect(warnings.some((w) => w.includes('patch doesn'))).toBe(true);
   });
 });
+
+describe('Event › Appear, Disappear, Color', () => {
+  // Four squares in a row; each one switches at 0.5 s + its u (0, ⅓, ⅔, 1) seconds: shows up, fades out or turns.
+  const switching = 'step(0.5 + element.u, scene.time)';
+  const scene = (trigger: string, change: unknown): SceneV1 => ({ version: 1, document: { width: 800, height: 400 }, objects: [{
+    kind: 'shape', id: 'sq', name: 'Squares', shape: 'rectangle', params: { width: 50, height: 50, fill: true, fillColor: '#ff0000' },
+    stack: [
+      { id: 'row', type: 'clone', params: { mode: 'grid', columns: 4, rows: 1, spacing: [2, 1] } },
+      { id: 'each', type: 'each', params: {}, children: [change] },
+      { id: 'turn', type: 'event', params: { trigger, decay: 0.2, time: { $expr: 'scene.time', fallback: 0 } }, children: [
+        { id: 'note', type: 'sound', params: { preset: 'glass' } },
+        { id: 'pop', type: 'transform', params: { scale: { $expr: '1 + event.strength * (1 - event.age / 0.2)', fallback: 1 } } },
+      ] },
+    ],
+  }] } as unknown as SceneV1);
+  const appear = () => scene('appear', { id: 'show', type: 'opacity', params: { opacity: { $expr: switching, fallback: 0 } } });
+  const cuesOf = (s: SceneV1, until: number) => {
+    const e = createEngine(builtins), cues: { t: number; at: number; key: string }[] = [];
+    for (let f = 0; f <= until * 30; f++) {
+      const t = f / 30;
+      for (const shape of e.evaluateDocument({ ...sampleScene(s, t), at: t } as SceneV1).geometry.shapes)
+        for (const cue of shape.sounds ?? []) cues.push({ t, at: cue.at, key: cue.key });
+    }
+    return cues;
+  };
+  const startsOf = (cues: { at: number }[]) => [...new Set(cues.map((c) => Math.round(c.at * 30)))].sort((a, b) => a - b);
+
+  it('Appear fires once per element on the frame it shows up, and keeps its key while it lasts', () => {
+    const s = appear();
+    expect(validateScene(s).warnings).toEqual([]);
+    const cues = cuesOf(s, 2);
+    expect(new Set(cues.map((c) => c.key)).size).toBe(4);
+    expect(startsOf(cues)).toEqual([15, 25, 35, 45]);
+    for (const c of cues) { expect(c.at).toBeLessThanOrEqual(c.t + 1e-6); expect(c.t - c.at).toBeLessThanOrEqual(0.2 + 1e-6); }
+  });
+
+  it('Disappear and Color fire on their own changes, never on the others', () => {
+    expect(startsOf(cuesOf(scene('disappear', { id: 'hide', type: 'opacity', params: { opacity: { $expr: `1 - ${switching}`, fallback: 1 } } }), 2))).toEqual([15, 25, 35, 45]);
+    expect(startsOf(cuesOf(scene('color', { id: 'tint', type: 'color', params: { mode: 'shift', hue: { $expr: `180 * ${switching}`, fallback: 0 } } }), 2))).toEqual([15, 25, 35, 45]);
+    expect(cuesOf(scene('disappear', { id: 'show', type: 'opacity', params: { opacity: { $expr: switching, fallback: 0 } } }), 2)).toEqual([]);
+  });
+
+  it('applies its nested effects only around the change, also on a single frame rendered on its own', () => {
+    const width = (t: number) => bounds(createEngine(builtins).evaluateDocument({ ...sampleScene(appear(), t), at: t } as SceneV1).geometry).width;
+    const rest = width(1.9);
+    expect(width(0.5)).toBeGreaterThan(width(0.45));
+    expect(width(1.9)).toBeCloseTo(rest, 3);
+  });
+});

@@ -2,7 +2,7 @@
 
 Primitive · `shape: "path"`.
 
-An editable source path with open or closed cubic Bézier contours. Anchors have independent, smooth or symmetric handles. Coordinates stay in local pixels, so moving points preserves the source origin and the procedural effect stack.
+An editable source path with open or closed cubic Bézier contours. Each point’s `mode`: `corner` (no handles: its `in` and `out` are ignored, straight segments), `free` (independent handles), `smooth` (aligned handles, each with its own length) or `symmetric` (aligned, same length). Handles (`in`, `out`) are offsets in px from the point. Coordinates stay in local pixels, so moving points preserves the source origin and the procedural effect stack.
 
 ## Parameters
 

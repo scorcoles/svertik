@@ -14,7 +14,7 @@ const CONTAINERS: Record<string, string> = {
   field: 'Takes nested effects (`children`), weighted per element by its position. Nested effectors are not allowed.',
   rigidpieces: 'Takes nested deformers and per-piece style effects (`color`, `tint`, `opacity`, `paint`, `gradient`, `feather`). Transform and Rotate 3D are deferred until a downstream deformer moves the piece. Nested effectors are not allowed.',
   rgbsplit: 'Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.',
-  event: 'Takes nested effects (`children`): applies them to an element for Decay seconds after its event (an Impact of the Gravity or Physics before it), evaluating their formulas with `event.*` (strength, age, speed) and `element.*`. A `sound` (Sound) child plays a note per event. Nested effectors are not allowed.',
+  event: 'Takes nested effects (`children`): applies them to an element for Decay seconds after its event (an Impact of the Gravity or Physics before it, or its appearing, disappearing or changing colour), evaluating their formulas with `event.*` (strength, age, speed) and `element.*`. A `sound` (Sound) child plays a note per event. Nested effectors are not allowed.',
 };
 
 const KIND_NOTE: Record<string, string> = {

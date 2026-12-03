@@ -305,7 +305,7 @@ A group of circles that melt into each other dynamically using polynomial signed
           "id": "metaball-fusion",
           "type": "metaball",
           "params": {
-            "reach": 70,
+            "reach": 35,
             "grow": 6,
             "quality": 120
           }

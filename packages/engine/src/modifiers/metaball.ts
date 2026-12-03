@@ -9,7 +9,7 @@ const MAX_FIELD_SAMPLES = 120_000;
 /**
  * Metaball: the elements (children of a group, copies of a Clone…; untagged, each shape) melt like drops
  * when they get close. Each one gives its signed distance (negative inside); they join with a smooth union
- * of reach `reach` (px): further than `reach` they don't touch; closer, a neck grows between them. The outline
+ * of reach `reach` (px): with a gap wider than `reach` between them they don't touch; closer, a neck grows. The outline
  * (where the field equals `grow`) comes out as a real path, with smooth curves; it can take a stroke,
  * a gradient or more effects. Style: the front element's. Open lines stay as they were.
  */
@@ -35,7 +35,9 @@ export const metaball = defineModifier({
       x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]);
     }
     if (!(x1 > x0) && !(y1 > y0)) return geo;
-    const k = Math.max(0, p.reach);
+    // Reach is the gap at which two elements start to touch. The smooth union below joins them across a gap
+    // of half its own width, so it gets twice the reach.
+    const k = 2 * Math.max(0, p.reach);
     const grow = p.grow;
     const pad = k + Math.max(0, grow) + 2;
     const width = Math.max(x1 - x0, 1), height = Math.max(y1 - y0, 1);
@@ -163,7 +165,7 @@ function smin(a: number, b: number, k: number): number {
 }
 
 /** Distance to the rings, negative inside (even-odd between them). */
-function signedDistance(x: number, y: number, rings: Ring[]): number {
+export function signedDistance(x: number, y: number, rings: Ring[]): number {
   let best = Infinity;
   let inside = false;
   for (const r of rings) {
@@ -182,7 +184,7 @@ function signedDistance(x: number, y: number, rings: Ring[]): number {
 }
 
 /** Marching squares: the contours where the field crosses 0, as rings (without repeating the first point). */
-function contour(f: Float64Array, nx: number, ny: number, ox: number, oy: number, cell: number): Pair[][] {
+export function contour(f: Float64Array, nx: number, ny: number, ox: number, oy: number, cell: number): Pair[][] {
   const at = (i: number, j: number) => f[j * nx + i]!;
   // Crossing point on each edge, by its key: "h,i,j" between (i,j)-(i+1,j); "v,i,j" between (i,j)-(i,j+1).
   const point = (key: string): Pair => {
@@ -236,7 +238,7 @@ function contour(f: Float64Array, nx: number, ny: number, ox: number, oy: number
 }
 
 /** Outer ones one way; holes (inside an odd number of others) the other way. */
-function orient(loops: Pair[][]): Pair[][] {
+export function orient(loops: Pair[][]): Pair[][] {
   const area = (l: Pair[]) => l.reduce((s, q, i) => { const r = l[(i + 1) % l.length]!; return s + q[0] * r[1] - r[0] * q[1]; }, 0) / 2;
   const inLoop = ([x, y]: Pair, l: Pair[]) => {
     let hit = false;
@@ -254,7 +256,7 @@ function orient(loops: Pair[][]): Pair[][] {
 }
 
 /** Ring of points → a smooth closed curve (Catmull-Rom turned into cubics). */
-function smooth(pts: Pair[]): SubPath {
+export function smooth(pts: Pair[]): SubPath {
   const n = pts.length;
   const P = (i: number) => pts[((i % n) + n) % n]!;
   const knot = (a: Pair, b: Pair) => Math.max(Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])), 1e-3);

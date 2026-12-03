@@ -40,6 +40,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Voronoi](effects/voronoi.md) | `voronoi` | Turns filled artwork into jittered Voronoi cells, clipped to its silhouette. |
 | [Boolean](effects/boolean.md) | `boolean` | Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. |
 | [Metaball](effects/metaball.md) | `metaball` | The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. |
+| [Expand](effects/expand.md) | `expand` | Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. |
 
 ### Repeat
 
@@ -106,7 +107,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Paint](effects/paint.md) | `paint` | Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order. |
 | [Gradient](effects/gradient.md) | `gradient` | A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). |
 | [Image Fill](effects/imagefill.md) | `imagefill` | Fills each shape from a raster image object in the scene. |
-| [Feather](effects/feather.md) | `feather` | Softens a solid fill with a radial fade and slightly expands the shape to preserve its opaque centre. |
+| [Feather](effects/feather.md) | `feather` | Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. |
 | [Mask](effects/mask.md) | `mask` | Native SVG mask: the object only shows where another object lets it (`source`). |
 | [Opacity](effects/opacity.md) | `opacity` | Makes the drawing transparent. |
 

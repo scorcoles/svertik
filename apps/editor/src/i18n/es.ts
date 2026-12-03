@@ -883,6 +883,8 @@ export const ES: Record<string, string> = {
   'Blinds': 'Persiana',
   'Bloom': 'Florecer',
   'Bold': 'Negrita',
+  'Grow': 'Crecer',
+  'Round copies': 'Copias redondas',
   'Button': 'Botón',
   'CRT': 'CRT',
   'Calm': 'Calma',

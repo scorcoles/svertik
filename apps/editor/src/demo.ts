@@ -625,7 +625,7 @@ export function cellsProject() {
           { id: 'amoeba-crawl', type: 'wiggle', params: { time: expr('scene.time'), frequency: 0.35, amplitude: 1, perElement: true, elementPhase: 70, seed: 5 }, children: [
             { id: 'amoeba-crawl-move', type: 'transform', params: { x: 46, y: 40 } },
           ] },
-          { id: 'amoeba-fuse', type: 'metaball', params: { reach: 38, grow: 0, quality: 90 } },
+          { id: 'amoeba-fuse', type: 'metaball', params: { reach: 19, grow: 0, quality: 90 } },
           { id: 'amoeba-tone', type: 'gradient', params: { kind: 'radial', from: hot, to: '#5a1250', radius: 0.6 } },
           { id: 'amoeba-edge', type: 'displace', params: { amount: 5, scale: 24, detail: 2, seed: 3 } },
         ],

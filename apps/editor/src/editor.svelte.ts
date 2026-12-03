@@ -905,11 +905,11 @@ export class Editor {
   get showLayers() { return this.#showLayers; }
   set showLayers(on: boolean) { this.#showLayers = on; writePref('svertik.panel.layersShown', on ? 'on' : 'off'); }
   /**
-   * A scene that arrives with more than two layers shows the Layers panel, open, without asking: its layers
-   * are part of how it is made. Only for this scene: the saved preference (shown or not) stays as it was.
+   * A scene that arrives with layers shows the Layers panel, open, without asking: its layers are part of
+   * how it is made. Only for this scene: the saved preference (shown or not) stays as it was.
    */
   #revealLayers(scene: SceneV1) {
-    if (scene.objects.filter((o) => o.kind === 'group' && o.layer).length <= 2) return;
+    if (!scene.objects.some((o) => o.kind === 'group' && o.layer)) return;
     this.#showLayers = true;
     this.#layersOpen = true;
   }

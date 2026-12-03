@@ -1321,6 +1321,18 @@
       }
     }
     if (id && editor.isLocked(id)) return;
+    // Nothing under the pointer, but inside the box of the selection (a gap between Clone copies, between
+    // two selected objects): dragging moves the selection instead of starting a marquee. ⇧ still marquees.
+    let inGap = false;
+    if (!id && pointer && !e.shiftKey) {
+      const selected = editor.selectedNodes.filter((n) => !editor.isLocked(n.id));
+      const boxes = selected.flatMap((n) => { const b = nodes.get(n.id)?.box; return b ? [b] : []; });
+      if (boxes.length) {
+        const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
+        const x1 = Math.max(...boxes.map((b) => b.x + b.width)), y1 = Math.max(...boxes.map((b) => b.y + b.height));
+        if (pointer[0] >= x0 && pointer[0] <= x1 && pointer[1] >= y0 && pointer[1] <= y1) { id = selected[0]!.id; inGap = true; }
+      }
+    }
     if (!id) {
       lastCanvasClick = null;
       selectByDragging(e);
@@ -1421,7 +1433,7 @@
     const up = (ev: PointerEvent) => {
       const clicked = !dragStarted && !cloned && ev.type === 'pointerup';
       if (clicked && hit !== id) editor.selected = hit;
-      lastCanvasClick = clicked ? { id: hit, time: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;
+      lastCanvasClick = clicked && !inGap ? { id: hit, time: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;
       snapGuides = { x: [], y: [] };
       if (cloned) { dimmedNodes = []; editor.record(true); }
       else if (dragStarted) editor.flush();

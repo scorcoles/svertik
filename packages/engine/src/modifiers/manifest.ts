@@ -64,6 +64,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   dithering: one(() => import('./dithering'), 'dithering'),
   contour: one(() => import('./contour'), 'contour'),
   metaball: one(() => import('./metaball'), 'metaball'),
+  expand: one(() => import('./expand'), 'expand'),
   mirror: one(() => import('./mirror'), 'mirror'),
   morph: one(() => import('./morph'), 'morph'),
   mosaic: one(() => import('./mosaic'), 'mosaic'),
