@@ -483,22 +483,28 @@
   // The PNG's scale, asked each time from the menu; the last one chosen is offered next (and used by verbs).
   const PNG_SCALE_KEY = 'svertik.pngScale';
   let pngScale = $state([1, 2, 4].includes(Number(localStorage.getItem(PNG_SCALE_KEY))) ? Number(localStorage.getItem(PNG_SCALE_KEY)) : 2);
-  let pngAsk = $state<{ width: number; height: number } | null>(null);
+  let pngAsk = $state<{ width: number; height: number; background: boolean } | null>(null);
+  // Transparent: the scene's background left out of the PNG (only offered when it has one).
+  let pngTransparent = $state(localStorage.getItem('svertik.pngTransparent') === '1');
   function askPNG() {
     if (!editor.scene || pngAsk) return;
     const vb = /viewBox="([^"]+)"/.exec(engine.toSVG(frame()))?.[1]?.split(/\s+/).map(Number) ?? [0, 0, 100, 100];
-    pngAsk = { width: vb[2]!, height: vb[3]! };
+    pngAsk = { width: vb[2]!, height: vb[3]!, background: !!editor.scene.background };
   }
-  function choosePNG(scale: number) {
+  function choosePNG(scale: number, transparent: boolean) {
+    const offered = pngAsk?.background;
     pngAsk = null;
     pngScale = scale;
     localStorage.setItem(PNG_SCALE_KEY, String(scale));
-    void exportPNG(scale);
+    if (offered) { pngTransparent = transparent; localStorage.setItem('svertik.pngTransparent', transparent ? '1' : '0'); }
+    void exportPNG(scale, offered ? transparent : false);
   }
-  /** PNG of the current frame at `scale` (the browser draws it). */
-  async function exportPNG(scale = pngScale) {
+  /** PNG of the current frame at `scale` (the browser draws it); `transparent` leaves the scene's background out. */
+  async function exportPNG(scale = pngScale, transparent = pngTransparent) {
     recordActivity('Exported PNG');
-    const svg = engine.toSVG(frame());
+    const scene = frame();
+    if (transparent) delete scene.background;
+    const svg = engine.toSVG(scene);
     const vb = /viewBox="([^"]+)"/.exec(svg)?.[1]?.split(/\s+/).map(Number) ?? [0, 0, 100, 100];
     const [w, h] = [Math.max(1, Math.round(vb[2]! * scale)), Math.max(1, Math.round(vb[3]! * scale))];
     const url = URL.createObjectURL(new Blob([svg.replace('<svg ', `<svg width="${w}" height="${h}" `)], { type: 'image/svg+xml' }));
@@ -970,7 +976,7 @@
   {#if touring && editor.scene}<Tour onclose={() => (touring = false)} />{/if}
   {#if editor.showShortcuts}<ShortcutsDialog onclose={() => (editor.showShortcuts = false)} />{/if}
   {#if editor.missingSvgs.length && !missingDismissed && !pending}<MissingSvgsDialog files={editor.missingSvgs} onfiles={(files) => void attachSvgs(files)} onclose={() => (missingDismissed = true)} />{/if}
-  {#if pngAsk}<PngScaleDialog width={pngAsk.width} height={pngAsk.height} scale={pngScale} onexport={choosePNG} oncancel={() => (pngAsk = null)} />{/if}
+  {#if pngAsk}<PngScaleDialog width={pngAsk.width} height={pngAsk.height} scale={pngScale} background={pngAsk.background} transparent={pngTransparent} onexport={choosePNG} oncancel={() => (pngAsk = null)} />{/if}
   {#if videoLength}<VideoLengthDialog min={videoLength.min} fps={videoLength.fps} onexport={(seconds) => videoLength?.resolve(seconds)} oncancel={() => videoLength?.resolve(null)} />{/if}
   {#if pending}<UnsavedDialog name={editor.name} onsave={() => resolvePending(true)} ondiscard={() => resolvePending(false)} oncancel={() => (pending = null)} />{/if}
   {#if videoExport}

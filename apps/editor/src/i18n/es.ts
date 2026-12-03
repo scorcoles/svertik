@@ -358,6 +358,7 @@ export const ES: Record<string, string> = {
   'Pixels at 1×, 2× or 4×, the current frame': 'Píxeles a 1×, 2× o 4×, el fotograma actual',
   'Pixels at the last scale chosen (1×, 2× or 4×), the current frame': 'Píxeles a la última escala elegida (1×, 2× o 4×), el fotograma actual',
   'Export PNG': 'Exportar PNG',
+  'Transparent background': 'Fondo transparente',
   'The current frame. 1× keeps one pixel per document pixel, as grain and pixel art are drawn; 2× and 4× give sharper, larger images.': 'El fotograma actual. 1× deja un píxel por cada píxel del documento, tal como se dibujan el grano y el pixel art; 2× y 4× dan imágenes más nítidas y grandes.',
   'MP4': 'MP4',
   'Video of one cycle, on the canvas colour': 'Vídeo de un ciclo, sobre el color del lienzo',

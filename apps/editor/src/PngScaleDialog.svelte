@@ -3,19 +3,23 @@
   // Before exporting a PNG: at what scale. 1× keeps one pixel per document pixel (grain, stipple and pixel art
   // stay as drawn); 2× and 4× for sharp prints and screens.
   import { AlertDialog } from 'bits-ui';
-  import { Button, Segmented } from '@svertik/ui';
+  import { Button, Checkbox, Segmented } from '@svertik/ui';
 
   interface Props {
     /** The document's size in px, to show what each scale gives. */
     width: number;
     height: number;
     scale: number;
-    onexport: (scale: number) => void;
+    /** Whether the scene has a background colour: only then is Transparent offered. */
+    background: boolean;
+    transparent: boolean;
+    onexport: (scale: number, transparent: boolean) => void;
     oncancel: () => void;
   }
-  let { width, height, scale, onexport, oncancel }: Props = $props();
+  let { width, height, scale, background, transparent, onexport, oncancel }: Props = $props();
   let chosen = $state(0);
-  $effect.pre(() => { if (!chosen) chosen = scale; });
+  let clear = $state<boolean | null>(null);
+  $effect.pre(() => { if (!chosen) chosen = scale; if (clear === null) clear = transparent; });
   const size = $derived(`${Math.max(1, Math.round(width * chosen))} × ${Math.max(1, Math.round(height * chosen))} px`);
 </script>
 
@@ -29,12 +33,15 @@
         <Segmented value={String(chosen)} label={t('Scale')} options={[{ value: '1', label: '1×' }, { value: '2', label: '2×' }, { value: '4', label: '4×' }]} onchange={(v) => (chosen = Number(v))} />
         <span class="sv-dialog-text size">{size}</span>
       </div>
+      {#if background}
+        <div class="scale"><Checkbox id="png-transparent" checked={!!clear} label={t('Transparent background')} onchange={(v) => (clear = v)} /><label class="sv-dialog-text size" for="png-transparent">{t('Transparent background')}</label></div>
+      {/if}
       <div class="actions">
         <span class="spacer"></span>
         <AlertDialog.Cancel>
           {#snippet child({ props })}<Button {...props} label={t('Cancel')} />{/snippet}
         </AlertDialog.Cancel>
-        <Button kind="primary" label={t('Export PNG')} onclick={() => onexport(chosen)} />
+        <Button kind="primary" label={t('Export PNG')} onclick={() => onexport(chosen, !!clear)} />
       </div>
     </AlertDialog.Content>
   </AlertDialog.Portal>
