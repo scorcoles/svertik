@@ -28,8 +28,10 @@ export function playFiles(manifest: Record<string, ManifestChunk>): string[] {
 /** The .zip of the scene's web folder. `base` is where the editor (and its Play page) is served. */
 export async function webZip(state: SharedState, base = new URL('./', location.href)): Promise<Blob> {
   const res = await fetch(new URL('play-manifest.json', base)).catch(() => null);
-  if (!res?.ok) throw new Error('Web export works in the built editor only (it packs its Play page).');
-  const files = playFiles(await res.json() as Record<string, ManifestChunk>);
+  // A server may answer a missing file with a page (the dev server, a 404): not JSON.
+  const manifest = res?.ok ? await res.json().catch(() => null) as Record<string, ManifestChunk> | null : null;
+  if (!manifest?.['play.html']) throw new Error('Web export works in the built editor only (it packs its Play page).');
+  const files = playFiles(manifest);
   const get = async (path: string) => {
     const r = await fetch(new URL(path, base));
     if (!r.ok) throw new Error(`Missing ${path}`);
