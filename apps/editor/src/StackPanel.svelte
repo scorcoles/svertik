@@ -72,6 +72,17 @@
     next.focus();
   }
 
+  // A row clicked with the mouse lets go of the focus, so the arrow keys move the selection on the canvas (as
+  // in other design tools). Reached with the keyboard, the tree keeps them to walk its rows.
+  function releaseFocus(e: PointerEvent) {
+    const row = (e.target as Element).closest('[role="treeitem"]');
+    if (!row || (e.target as Element).closest('input, textarea, select, [contenteditable="true"]')) return;
+    requestAnimationFrame(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (active && row.contains(active) && !active.matches('input, textarea, select, [contenteditable="true"]')) active.blur();
+    });
+  }
+
   // Long scenes: the top-level objects are drawn in batches of CHUNK as the list scrolls near its end
   // (building a thousand rows up front cost about half a second). Selecting something further down, or
   // Home/End and type-ahead, first extend the batch to reach it.
@@ -476,7 +487,7 @@
   {#if !editor.stackOpen}
     <!-- Folded: only the header. -->
   {:else if editor.scene}
-    <div id="stack-rows" class="rows" role="tree" aria-label={t('Objects and modifiers')} tabindex="-1" bind:this={rows} onkeydown={treeKey} style:--drop-gap="{gap}px">
+    <div id="stack-rows" class="rows" role="tree" aria-label={t('Objects and modifiers')} tabindex="-1" bind:this={rows} onkeydown={treeKey} onpointerup={releaseFocus} style:--drop-gap="{gap}px">
       {@render nodes(top, 0)}
       {#if more}
         <p class="more" bind:this={sentinel}>{more === 1 ? t('1 more object…') : t('{count} more objects…', { count: more })}</p>

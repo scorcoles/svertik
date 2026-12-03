@@ -837,6 +837,59 @@
     x: edge === 'w' ? b.x : edge === 'e' ? b.x + b.w : b.x + b.w / 2,
     y: edge === 'n' ? b.y : edge === 's' ? b.y + b.h : b.y + b.h / 2,
   });
+  // ── The document's own frame: with nothing selected, its corners and edges resize it. An edge moves alone
+  // (the opposite one stays, and so does the drawing: the document's centre follows); ⌥ grows it around its
+  // centre; ⇧ on a corner keeps its proportions.
+  let docFrame = $state<Rect | null>(null);
+  $effect(() => {
+    void view; void stageSize; void viewBox;
+    const d = editor.scene?.document;
+    const b = d ? { x: (d.x ?? 0) - d.width / 2, y: (d.y ?? 0) - d.height / 2, w: d.width, h: d.height } : null;
+    const frame = requestAnimationFrame(() => {
+      const p = b && docToStage(b.x, b.y), q = b && docToStage(b.x + b.w, b.y + b.h);
+      docFrame = p && q ? { x: p[0], y: p[1], w: q[0] - p[0], h: q[1] - p[1] } : null;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  function resizeDocument(e: PointerEvent, handle: Corner | Edge) {
+    const d = editor.scene?.document;
+    const start = clientToDoc(e.clientX, e.clientY);
+    if (!d || !start || e.button !== 0 || !stage) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const d0 = { width: d.width, height: d.height, x: d.x ?? 0, y: d.y ?? 0 };
+    const sx = handle.includes('e') ? 1 : handle.includes('w') ? -1 : 0;
+    const sy = handle.includes('s') ? 1 : handle.includes('n') ? -1 : 0;
+    const r = stage.getBoundingClientRect();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const now = clientToDoc(ev.clientX, ev.clientY);
+      if (!now) return;
+      const k = ev.altKey ? 2 : 1;
+      let w = Math.max(1, Math.round(d0.width + sx * (now[0] - start[0]) * k));
+      let h = Math.max(1, Math.round(d0.height + sy * (now[1] - start[1]) * k));
+      if (ev.shiftKey && sx && sy) {
+        const f = Math.max(w / d0.width, h / d0.height);
+        [w, h] = [Math.max(1, Math.round(d0.width * f)), Math.max(1, Math.round(d0.height * f))];
+      }
+      editor.setDocument({
+        width: w, height: h,
+        x: ev.altKey ? d0.x : d0.x + (sx * (w - d0.width)) / 2,
+        y: ev.altKey ? d0.y : d0.y + (sy * (h - d0.height)) / 2,
+      }, false);
+      gesture = { text: `${w} × ${h}`, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
+    };
+    const up = () => {
+      gesture = null;
+      editor.flush();
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+
   /** What is being done with the frame, for the label next to the pointer. */
   let gesture = $state<{ text: string; x: number; y: number; left?: boolean } | null>(null);
 
@@ -1277,6 +1330,12 @@
       && Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 5
       && editCanvasNode(id)) return;
     const pointerStart = clientToDoc(e.clientX, e.clientY);
+    // Inside something selected (a shape of a selected group): dragging moves the whole selection; a click
+    // without moving still picks the shape under the pointer (on release).
+    const hit = id;
+    for (let at = locateNode(editor.scene.objects, id)?.parent; at; at = locateNode(editor.scene.objects, at.id)?.parent) {
+      if (editor.isSelected(at.id)) { id = at.id; break; }
+    }
     // Clicking another hit target switches selection immediately; clicking the current
     // target keeps it selected so the same gesture can move it.
     if (!editor.isSelected(id)) editor.selected = id;
@@ -1353,8 +1412,9 @@
       if (!cloned) editor.record();
     };
     const up = (ev: PointerEvent) => {
-      lastCanvasClick = !dragStarted && !cloned && ev.type === 'pointerup'
-        ? { id, time: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;
+      const clicked = !dragStarted && !cloned && ev.type === 'pointerup';
+      if (clicked && hit !== id) editor.selected = hit;
+      lastCanvasClick = clicked ? { id: hit, time: ev.timeStamp, x: ev.clientX, y: ev.clientY } : null;
       snapGuides = { x: [], y: [] };
       if (cloned) { dimmedNodes = []; editor.record(true); }
       else if (dragStarted) editor.flush();
@@ -1792,6 +1852,27 @@
       {#if marquee}
         <span class="marquee" style:left="{marquee.x}px" style:top="{marquee.y}px" style:width="{marquee.w}px" style:height="{marquee.h}px" aria-hidden="true"></span>
       {/if}
+      {#if docFrame && !selection && editor.showBounds && !editor.tool && !editor.playing && !editor.editingPath && !editor.selectedNodes.length}
+        {#each edges as edge (edge)}
+          {@const p = edgeAt(edge, docFrame)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <span
+            class="doc-edge"
+            data-edge={edge}
+            style:left="{p.x}px"
+            style:top="{p.y}px"
+            style:width="{edge === 'n' || edge === 's' ? Math.max(12, docFrame.w - 24) : 10}px"
+            style:height="{edge === 'e' || edge === 'w' ? Math.max(12, docFrame.h - 24) : 10}px"
+            title={t('Resize the document (⌥ from its centre)')}
+            onpointerdown={(e) => resizeDocument(e, edge)}
+          ></span>
+        {/each}
+        {#each corners as c (c)}
+          {@const p = cornerAt(c, docFrame)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <span class="doc-corner" data-corner={c} style:left="{p.x}px" style:top="{p.y}px" title={t('Resize the document (⇧ keeps its proportions, ⌥ from its centre)')} onpointerdown={(e) => resizeDocument(e, c)}></span>
+        {/each}
+      {/if}
       {#if selection && !editor.tool && !editor.playing && !editor.editingPath}
         {#if editor.currentNode?.kind === 'shape' && editor.currentNode.shape === 'text' && hasTextExpressions(editor.currentNode.params.text)}
           <button class="text-fx-badge" type="button" style:left="{selection.x + selection.w + 10}px" style:top="{selection.y - 22}px" title={t('Edit text expressions')} onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (editor.currentNode) editor.openTextFx(editor.currentNode.id); }}>ƒx</button>
@@ -2167,6 +2248,13 @@
   .rotate { position: absolute; translate: -50% -50%; }
   .corner { width: 9px; height: 9px; background: var(--sv-accent-fill); box-shadow: 0 0 0 1px #26594f, 0 0 0 2px rgb(255 255 255 / 0.8); }
   .corner::before { content: ''; position: absolute; inset: -4px; }
+  .doc-corner, .doc-edge { position: absolute; transform: translate(-50%, -50%); z-index: 2; }
+  .doc-corner { width: 7px; height: 7px; background: var(--sv-surface-panel, #1b1b1f); box-shadow: 0 0 0 1px var(--sv-text-secondary); }
+  .doc-corner::before { content: ''; position: absolute; inset: -5px; }
+  .doc-corner[data-corner='nw'], .doc-corner[data-corner='se'] { cursor: nwse-resize; }
+  .doc-corner[data-corner='ne'], .doc-corner[data-corner='sw'] { cursor: nesw-resize; }
+  .doc-edge[data-edge='n'], .doc-edge[data-edge='s'] { cursor: ns-resize; }
+  .doc-edge[data-edge='e'], .doc-edge[data-edge='w'] { cursor: ew-resize; }
   .corner[data-corner='nw'],
   .corner[data-corner='se'] { cursor: nwse-resize; }
   .corner[data-corner='ne'],
