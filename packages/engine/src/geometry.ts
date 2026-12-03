@@ -98,7 +98,35 @@ export interface ClothMaterial {
   sheet: string;
 }
 
+/**
+ * Where a shape comes from, for a renderer that places shapes itself (svertikGL): what its object's stack made
+ * before a trailing run of Transform / Transform 3D (the same object while only those change), those effects (as
+ * written; `bounds`: the box they work on) and the object's placement in the document. Only with the engine's
+ * `locals` option.
+ */
+export interface ShapeLocal {
+  shape: Shape;
+  tail: readonly { type: string; params?: Record<string, unknown>; enabled?: boolean }[];
+  bounds: Bounds;
+  matrix: Mat;
+}
+
+/**
+ * A deformer left for the renderer to apply (svertikGL's Noise on the GPU): its resolved parameters, the box it
+ * measured, and the copy's matrix when it ran (`before`; null for a shape that isn't a placed copy).
+ */
+export interface ShapeDeform {
+  type: string;
+  params: Record<string, number>;
+  bounds: Bounds;
+  before: Mat | null;
+}
+
 export interface Shape {
+  /** See ShapeLocal (svertikGL). */
+  local?: ShapeLocal;
+  /** See ShapeDeform (svertikGL): its points are not moved yet. */
+  deform?: ShapeDeform[];
   /** Material properties only; motion is evaluated by Gravity or Physics. */
   softBody?: SoftMaterial;
   /** Cloth material (motion by Gravity or Physics). */

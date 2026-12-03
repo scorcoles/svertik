@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
-  import { builtins, createEngine, validateScene, type SceneNode, type SceneV1 } from '@svertik/engine';
+  import { createEngine, validateScene, type SceneNode, type SceneV1 } from '@svertik/engine';
+  import { builtins } from './effects';
   import { IconButton, Tabs } from '@svertik/ui';
   import CopyButton from './CopyButton.svelte';
   import TextZoom from './TextZoom.svelte';

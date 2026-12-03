@@ -6,7 +6,8 @@
   import WebExportDialog from './WebExportDialog.svelte';
   import { onMount, tick } from 'svelte';
   import type { Component } from 'svelte';
-  import { builtins, createEngine, hasFont, sceneDuration, sceneFonts, stripPackGeometry, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
+  import { createEngine, hasFont, sceneDuration, sceneFonts, stripPackGeometry, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
+  import { builtins } from './effects';
   import { BUNDLED, ensureFont, loadBundled } from './fonts';
   // The version, from one place: the editor's package.json.
   import { version } from '../package.json';

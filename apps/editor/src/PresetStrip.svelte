@@ -4,7 +4,8 @@
   // effect or primitive matches now is marked.
   import { presetScene } from './preset-scene';
   import { t } from '@svertik/ui';
-  import { bounds, builtins, createEngine, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
+  import { bounds, createEngine, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
+  import { builtins } from './effects';
   import { DEFAULT_CANVAS, registry, stageBackground, type Editor } from './editor.svelte';
   import { EFFECT_PRESETS, PRESET_ZOOM, SHAPE_PRESETS, keptByShapes, matchesPreset, presetValues, type EffectPreset } from './effect-presets';
 

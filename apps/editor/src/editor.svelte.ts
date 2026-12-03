@@ -9,7 +9,6 @@ import {
   invert,
   multiply,
   pivotPoint,
-  builtins,
   createEngine,
   importSVG,
   isScene,
@@ -74,6 +73,7 @@ import {
   type SceneNames,
   menuOf,
 } from '@svertik/engine';
+import { builtins } from './effects';
 import { DEFAULT_SCRIPT } from './code';
 import { compactJSON } from './exporters';
 import { positionKeyTimes, positionTracks } from './motion-path';

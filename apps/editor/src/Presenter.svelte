@@ -4,7 +4,8 @@
   // player as the exported code (timeline, hover, click, enter, "reduce motion"):
   // what shows here is what the web will show. Esc (or the ×) goes back to the editor.
   import { shareScene } from './share-action';
-  import { builtins, createEngine, createPlayer, describeSceneVariables, evaluateSceneVariables, installWire, walkNodes, type SceneV1 } from '@svertik/engine';
+  import { createEngine, createPlayer, describeSceneVariables, evaluateSceneVariables, installWire, walkNodes, type SceneV1 } from '@svertik/engine';
+  import { builtins } from './effects';
   import { captureFrame, downloadFrame } from './capture';
   import { previewCard } from './preview';
   import { onMount } from 'svelte';

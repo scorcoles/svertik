@@ -6,7 +6,7 @@ export interface FpsMeter {
   frame(ms: number): void;
   variables(scene: Record<string, number>, custom: Record<string, number>): void;
   /** What painted the last frame, and the renderer chosen (shown, and selectable when `onRenderer` is given). */
-  renderer(painted: 'svg' | 'canvas', chosen: RendererChoice): void;
+  renderer(painted: 'svg' | 'canvas' | 'gl', chosen: RendererChoice): void;
   /** Objects in the scene, and shapes drawn in the last frame. */
   counts(objects: number, shapes: number): void;
   /** Whether Wire is on (underlines its button). */
@@ -17,7 +17,8 @@ export interface FpsMeter {
   stop(): void;
 }
 
-export type RendererChoice = 'auto' | 'svg' | 'canvas';
+/** `gl`: svertikGL (Play's ?renderer=gl), which can't be switched to or from while playing. */
+export type RendererChoice = 'auto' | 'svg' | 'canvas' | 'gl';
 
 export interface FpsMeterOptions {
   /** Switch the player's renderer from the panel (Auto / SVG / Canvas buttons). */
@@ -136,7 +137,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
 
   let screen = 0, computed = 0, sum = 0, worst = 0, last = performance.now();
   let performanceText = '', variablesText = '';
-  let painted: 'svg' | 'canvas' | null = null, chosen: RendererChoice | null = null;
+  let painted: 'svg' | 'canvas' | 'gl' | null = null, chosen: RendererChoice | null = null;
   let objects: number | null = null, shapes = 0;
   let lastVariablesKey = '';
   let copyTimer: ReturnType<typeof setTimeout> | undefined;

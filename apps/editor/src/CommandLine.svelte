@@ -2,7 +2,8 @@
   import { t } from '@svertik/ui';
   import { tick } from 'svelte';
   import { DropdownMenu } from 'bits-ui';
-  import { autonomousGenerators, builtins, effectDescriptions, shapeDescriptions, EFFECT_MENUS, DEFAULT_DURATION } from '@svertik/engine';
+  import { autonomousGenerators, effectDescriptions, shapeDescriptions, EFFECT_MENUS, DEFAULT_DURATION } from '@svertik/engine';
+  import { builtins } from './effects';
   import { Icon, IconButton, type IconName } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
   import { buildCatalog, compile, complete, describeParam, familyColor, parse, pushRecent, recentEntries, resolve, search, tokenize, typable, type CommandEntry } from './command';

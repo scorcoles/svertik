@@ -93,23 +93,51 @@ async function start(m: typeof import('@svertik/engine/player')) {
   const effects = await prepareScene(scene);
   // Heavy frames paint on a canvas; ?renderer=svg|canvas|auto in the URL chooses, and so does the debug panel.
   const asked = query.get('renderer');
-  const initial = asked === 'svg' || asked === 'canvas' ? asked : 'auto';
+  let initial: 'svg' | 'canvas' | 'auto' | 'gl' = asked === 'svg' || asked === 'canvas' ? asked : 'auto';
+  // ?renderer=gl: svertikGL paints (the GPU; loaded only then). Noise is left to it, and shapes carry what it keeps.
+  let engineEffects = effects;
+  let engineOptions: { locals?: boolean } = {};
+  let painter: import('@svertik/engine/player').ExternalPainter | undefined;
+  if (asked === 'gl') {
+    try {
+      const gl = await import('@svertik/gl');
+      const canvas = document.createElement('canvas');
+      const view = await gl.createGLView(canvas, { forceWebGL: query.has('webgl') });
+      let size = '';
+      painter = {
+        canvas,
+        paint(geo) {
+          // Laid over the viewBox by the player: its size follows the stage.
+          const r = canvas.getBoundingClientRect(), now = `${r.width}x${r.height}`;
+          if (now !== size) { size = now; view.resize(); }
+          view.render(geo);
+        },
+      };
+      engineEffects = gl.glModifiers(effects);
+      engineOptions = { locals: true };
+      initial = 'gl';
+      console.info(`svertik: painting with svertikGL (${view.backend})`);
+    } catch (error) {
+      console.warn('svertik: svertikGL could not start; painting as usual', error);
+    }
+  }
   let player: ReturnType<typeof createPlayer> | null = null;
   let soundHint = false;
   // Performance: D or ?debug in the URL.
   // As the editor counts them: every object but groups (and layers).
   const objectCount = [...m.walkNodes(scene.objects)].filter((x) => x.node.kind !== 'group').length;
-  const meter = createFpsMeter(document.body, query.has('debug'), { onRenderer: (r) => player?.setRenderer(r), onWire: () => wire.toggle() });
+  // With svertikGL the renderer can't change while playing (its engine leaves Noise to the GPU): no switch.
+  const meter = createFpsMeter(document.body, query.has('debug'), { ...(initial === 'gl' ? {} : { onRenderer: (r) => player?.setRenderer(r) }), onWire: () => wire.toggle() });
   addEventListener('keydown', (e) => e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey && meter.toggle());
   // Wire (W, or ?wire in the URL): outlines only, as in the editor's canvas.
   const wire = m.installWire(stage, scene, { initial: query.has('wire'), onChange: (on) => { document.body.classList.toggle('wire', on); meter.wire(on); } });
-  player = createPlayer(createEngine(effects), stage, scene, { renderer: initial, muted: (() => { try { return localStorage.getItem('svertik.soundMuted') === '1'; } catch { return false; } })(), pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
+  player = createPlayer(createEngine(engineEffects, engineOptions), stage, scene, { renderer: initial, painter, muted: (() => { try { return localStorage.getItem('svertik.soundMuted') === '1'; } catch { return false; } })(), pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
     meter.frame(ms);
     // The browser keeps sound off until a gesture: say so once while a note is waiting for it.
     const blocked = player?.soundBlocked() ?? false;
     if (blocked !== soundHint) { soundHint = blocked; if (blocked) say('Click or tap to hear the sound', 0); else msg.hidden = true; }
     meter.counts(objectCount, shapes);
-meter.renderer(painted, player?.renderer() ?? initial);
+meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial);
     const values = evaluateSceneVariables(scene, t);
     meter.variables(describeSceneVariables(values, pointer, runtime), values.custom);
   } });

@@ -309,7 +309,16 @@ export function hitTest(ctx: CanvasRenderingContext2D, hits: Hit[], x: number, y
  * (`CANVAS_FROM` or more) or many segments (`CANVAS_SEGMENTS_FROM`: a few hundred long, detailed paths cost
  * the DOM as much as thousands of small ones) and nothing the canvas cannot paint.
  */
-export type Renderer = 'svg' | 'canvas' | 'auto';
+export type Renderer = 'svg' | 'canvas' | 'auto' | 'gl';
+
+/**
+ * A painter from outside the engine (svertikGL, `renderer: 'gl'`): its own <canvas>, laid over the viewBox like the
+ * 2D one, and what paints each frame's geometry on it. Frames painted by it are not hit-tested (no node clicks).
+ */
+export interface ExternalPainter {
+  canvas: HTMLCanvasElement;
+  paint(geo: Geometry): void;
+}
 export const CANVAS_FROM = 800;
 export const CANVAS_SEGMENTS_FROM = 2000;
 
@@ -348,7 +357,7 @@ export interface Mounted {
  * <foreignObject> over the viewBox, so the <svg> keeps its size, its fit (preserveAspectRatio), its
  * pointer events and its coordinates; only the pixels change hands.
  */
-export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, initial: Renderer, options?: ToSVGOptions): Mounted {
+export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, initial: Renderer, options?: ToSVGOptions, external?: ExternalPainter): Mounted {
   let renderer = initial;
   let last: DocumentResult | null = null;
   let hits: Hit[] = [];
@@ -361,6 +370,11 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
   const canvas = doc.createElementNS(XHTML, 'canvas') as HTMLCanvasElement;
   canvas.style.cssText = 'display:block;width:100%;height:100%';
   holder.appendChild(canvas);
+  if (external) {
+    external.canvas.style.cssText = 'display:none;width:100%;height:100%';
+    holder.appendChild(external.canvas);
+  }
+  let onGL = false;
   const ctx = canvas.getContext('2d');
   holder.style.display = 'none';
   svg.appendChild(holder);
@@ -372,7 +386,13 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
     const geo = last.geometry;
     // Wire (outlines only) is CSS on the SVG paths: while it is on, frames go to SVG.
     const wire = svg.classList.contains('wire');
-    const wantCanvas = !!ctx && !wire && renderer !== 'svg' && canvasCanPaint(geo) && (renderer === 'canvas' || heavy(geo, canvasFrame));
+    const wantGL = !!external && !wire && renderer === 'gl';
+    if (wantGL !== onGL) {
+      onGL = wantGL;
+      canvas.style.display = wantGL ? 'none' : 'block';
+      external!.canvas.style.display = wantGL ? 'block' : 'none';
+    }
+    const wantCanvas = wantGL || !!ctx && !wire && renderer !== 'svg' && canvasCanPaint(geo) && (renderer === 'canvas' || heavy(geo, canvasFrame));
     if (!wantCanvas) {
       if (canvasFrame) holder.style.display = 'none';
       canvasFrame = false;
@@ -400,6 +420,11 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
     const pw = Math.max(1, Math.round(vw * sx * dpr * k)), ph = Math.max(1, Math.round(vh * sy * dpr * k));
     if (canvas.width !== pw) canvas.width = pw;
     if (canvas.height !== ph) canvas.height = ph;
+    if (wantGL) {
+      hits = [];
+      external!.paint(geo);
+      return;
+    }
     hits = paintCanvas(ctx!, geo, { images, onImage: () => last && paintCanvas(ctx!, last.geometry, { images }) });
   };
   paint(scene);
@@ -418,13 +443,13 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
     doc: () => last,
     onCanvas: () => canvasFrame,
     hit(clientX, clientY) {
-      if (!canvasFrame || !ctx) return null;
+      if (!canvasFrame || !ctx || onGL) return null;
       const m = svg.getScreenCTM?.();
       if (!m) return null;
       const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
       return hitTest(ctx, hits, p.x, p.y);
     },
-    surface: () => (canvasFrame ? canvas : null),
+    surface: () => (canvasFrame ? (onGL ? external!.canvas : canvas) : null),
     renderer: () => renderer,
     setRenderer(next) {
       if (next === renderer) return;

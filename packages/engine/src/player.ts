@@ -7,7 +7,7 @@
 export { createEngine, type Engine, type StackInput } from './engine';
 export { createPlayer, hasSound, type PlayerOptions } from './interactions';
 export { renderImpactAudio } from './impact-audio';
-export { type Renderer } from './canvas';
+export { type Renderer, type ExternalPainter } from './canvas';
 export { prepareScene, sceneEffectTypes, sceneHasText, sceneNeedsImporter } from './prepare';
 export { resolveSources, missingSources } from './sources';
 export { setSVGImporter, hasSVGImporter, type SVGImporter } from './importer';

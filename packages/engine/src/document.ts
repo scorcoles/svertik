@@ -69,6 +69,16 @@ export interface DocumentResult {
   guides?(): import('./guides').EffectGuide[];
 }
 
+/** Effects that only move a drawing and can run apart, after the rest of its stack (see the tail in evalNode). */
+const TAIL_TYPES = new Set(['transform', 'rotate3d']);
+
+/** Where a stack's trailing run of Transform / Transform 3D starts (its length if it doesn't end in one). */
+export function tailStart(stack: readonly ModifierInstance[]): number {
+  let i = stack.length;
+  while (i > 0 && TAIL_TYPES.has(stack[i - 1]!.type) && !stack[i - 1]!.children?.length) i--;
+  return i;
+}
+
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 
 /**
@@ -112,6 +122,7 @@ const transformGeo = (geo: Geometry, m: Mat): Geometry => {
     let out = placeInstance(shape, m);
     if (shape.imageFill) out = { ...out, patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) };
     else if (shape.materialTransform) out = { ...out, materialTransform: multiply(m, shape.materialTransform) };
+    if (shape.local) out = { ...out, local: { ...shape.local, matrix: multiply(m, shape.local.matrix) } };
     if (shape.force) out = { ...out, force: transformForce(shape.force, m) };
     if (shape.pins) out = { ...out, pins: transformPins(shape.pins, m) };
     if (shape.wind) out = { ...out, wind: transformWinds(shape.wind, m) };
@@ -213,6 +224,8 @@ export function createDocumentEvaluator(
     maskOf?: (stack: ModifierInstance[]) => { source: string; mode: string; invert: boolean; whole?: boolean } | null;
     /** Shortens every stack (to evaluate the past of effects with `history`: up to right before them). */
     cut?: (stack: ModifierInstance[]) => ModifierInstance[];
+    /** Gives each shape its `local` (see ShapeLocal): for renderers that place shapes themselves. */
+    locals?: boolean;
   } = {},
 ): DocumentEvaluator {
   const maskOf = options.maskOf ?? (() => null);
@@ -587,11 +600,16 @@ export function createDocumentEvaluator(
           const rebuild = node.kind === 'shape' && !childShapes.length
             ? (over: Record<string, number>) => (Object.keys(over).length ? buildShape(node.shape, { ...node.params, ...over }, { document: scene.document }) : null)
             : undefined;
+          // Transform and Transform 3D at the end of the stack only move what the rest made: that is kept while
+          // only they change (an animated Transform doesn't redo a Clone), and they run on it each frame.
+          const tailAt = tailStart(stack);
+          const head = tailAt < stack.length ? stack.slice(0, tailAt) : stack;
+          const tail = tailAt < stack.length ? stack.slice(tailAt) : [];
           // Text depends on the registered fonts: when a new one arrives, it is drawn again.
           const key =
             node.kind === 'instance'
-              ? JSON.stringify([resolution, stack]) + '\n' + instSrc!.key + childKey
-              : node.kind === 'object' ? JSON.stringify([resolution, stack]) + '\n' + (node.packed ? `pack:${node.packed.key}` : node.source) + childKey : JSON.stringify([resolution, stack, node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, hasPercent(node.params) ? [scene.document?.width, scene.document?.height] : 0]) + childKey;
+              ? JSON.stringify([resolution, head]) + '\n' + instSrc!.key + childKey
+              : node.kind === 'object' ? JSON.stringify([resolution, head]) + '\n' + (node.packed ? `pack:${node.packed.key}` : node.source) + childKey : JSON.stringify([resolution, head, node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, hasPercent(node.params) ? [scene.document?.width, scene.document?.height] : 0]) + childKey;
           let entry = cache.get(node.id);
           // One that uses another object is valid if what it sees of it hasn't changed.
           // A trail depends on the time: it is not cached.
@@ -609,24 +627,38 @@ export function createDocumentEvaluator(
             const deps: [string, number][] = [];
             const refs: StackRefs = {};
             usedTrail = false;
-            const computed = runStack(combinedSource, stack, ref, resolution, lookupFor(node.id, deps), memoOf(node.id), refs, trailFor(node.id), historyFor(node.id), rebuild, alternatives);
+            const computed = runStack(combinedSource, head, ref, resolution, lookupFor(node.id, deps), memoOf(node.id), refs, trailFor(node.id), historyFor(node.id), rebuild, alternatives);
             const result = local.length ? { ...computed, shapes: computed.shapes.map(({ signalGroup: _signalGroup, ...shape }) => shape) } : computed;
             entry = { key, source, result, dynamic: asked, deps, refs, volatile: usedTrail };
             asked = asked || before;
             cache.set(node.id, entry);
           }
-          const placed = transformGeo(entry.result, m);
+          let output = entry.result;
+          let outRefs = entry.refs;
+          const tailRef = entry.refs[''] ?? ref;
+          if (tail.length) {
+            const tailRefs: StackRefs = {};
+            output = runStack(entry.result, tail, tailRef, resolution, undefined, undefined, tailRefs);
+            outRefs = { ...entry.refs, ...tailRefs };
+          }
+          const placed = transformGeo(output, m);
           for (const child of node.children ?? []) if (nodes.has(child.id)) reparent(child, world);
           for (const { node: child } of walkNodes(node.children ?? [])) {
             const info = nodes.get(child.id);
-            const own = entry.result.shapes.filter((shape) => shape.node === child.id);
-            if (info && own.length) info.box = boundsOf({ viewBox: entry.result.viewBox, shapes: own }, world);
+            const own = output.shapes.filter((shape) => shape.node === child.id);
+            if (info && own.length) info.box = boundsOf({ viewBox: output.viewBox, shapes: own }, world);
           }
-          results.set(node.id, entry.result);
+          results.set(node.id, output);
           const usedPivot = pivotPoint(ref, originPivot ?? p.pivot);
-          nodes.set(node.id, { id: node.id, kind: node.kind, bounds: ref, refs: entry.refs, matrix: world, box: boundsOf(entry.result, world), origin: origin ?? centerOf(ref), pivot: usedPivot });
-          if (node.visible === false || (imageFillSources.has(node.id) && entry.result.shapes.some((shape) => shape.image))) return [];
-          return withMask(node, withFilters(node, withBlend(withOpacity(adoptInner(node, entry.result, placed.shapes.map((s) => ({ ...s, node: s.node ?? node.id }))), node.opacity), node.blend)));
+          nodes.set(node.id, { id: node.id, kind: node.kind, bounds: ref, refs: outRefs, matrix: world, box: boundsOf(output, world), origin: origin ?? centerOf(ref), pivot: usedPivot });
+          if (node.visible === false || (imageFillSources.has(node.id) && output.shapes.some((shape) => shape.image))) return [];
+          // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
+          const sameCount = options.locals && entry.result.shapes.length === placed.shapes.length;
+          const tagged = placed.shapes.map((s, i) => {
+            const { local: _stale, ...shape } = s;
+            return { ...shape, node: s.node ?? node.id, ...(sameCount ? { local: { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } } : {}) };
+          });
+          return withMask(node, withFilters(node, withBlend(withOpacity(adoptInner(node, output, tagged), node.opacity), node.blend)));
         }
         // Group: the children at their places; then the group's stack on all of them; then its placement.
         // They are painted bottom up (the first in the list, in front); for Step, Color…
@@ -638,7 +670,8 @@ export function createDocumentEvaluator(
           const element = child.kind === 'group' ? child.elementIndex ?? i : i;
           childShapes.push(...out.map(s => ({ ...s, ...(pokesOf.has(s.node ?? '') ? { pokes: pokesOf.get(s.node!) } : {}), ...(burstsOf.has(s.node ?? '') ? { bursts: burstsOf.get(s.node!) } : {}), ...(dragsOf.has(s.node ?? '') ? { drags: dragsOf.get(s.node!) } : {}), clone: elementKey(element, s.clone ?? 0), ...(s.bodyGroup !== undefined ? { bodyGroup: elementKey(element, s.bodyGroup) } : {}), ...(child.kind === 'group' && child.eventIndex !== undefined ? { emission: child.eventIndex } : {}) })));
         }
-        const inner: Geometry = { viewBox: [0, 0, 0, 0], shapes: childShapes };
+        // A group's stack reshapes its children: their locals would describe something else.
+        const inner: Geometry = { viewBox: [0, 0, 0, 0], shapes: stack.length && options.locals ? childShapes.map(({ local: _local, ...shape }) => shape) : childShapes };
         const frame = node.composition?.scene.document;
         const ref = frame ? { x: (frame.x ?? 0) - frame.width / 2, y: (frame.y ?? 0) - frame.height / 2, width: frame.width, height: frame.height } : bounds(inner);
         const c = centerOf(ref);

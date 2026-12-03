@@ -78,7 +78,12 @@ export interface StepMemo {
  */
 export type StackRefs = Record<string, Bounds>;
 
-export function createEngine(modifiers: readonly ModifierDef<any>[]): Engine {
+export interface EngineOptions {
+  /** Each evaluated shape carries its `local` (see ShapeLocal), for renderers that place shapes themselves. */
+  locals?: boolean;
+}
+
+export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptions: EngineOptions = {}): Engine {
   const registry = new Map(modifiers.map((m) => [m.type, m]));
 
   // Cache: the imported source and the result of each step, with the key that produced it.
@@ -244,7 +249,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[]): Engine {
     return out;
   }
 
-  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf });
+  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, locals: !!engineOptions.locals });
   // Packs saved without their geometry are rebuilt from their original, with an evaluator of their own
   // (so the scene's caches keep the scene's nodes) and once per pack.
   const packDocuments = createDocumentEvaluator(runStack, filtersOf, { maskOf });

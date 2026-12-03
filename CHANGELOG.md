@@ -11,6 +11,7 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 
 - Faster formulas: each one is compiled once (not walked on every read), and Each's per-element formulas inherit the scene's context instead of copying it; colours are parsed once. About 15 % off a scene with hundreds of per-element formulas.
+- A Transform or Transform 3D at the end of a stack (one or several in a row) runs apart from the effects before it: animating it no longer redoes them (a turning Clone grid is cloned once).
 - The player's automatic renderer also paints on the canvas when a frame has many segments (2,000 or more), not only many shapes: a few hundred long, detailed lines no longer go through the DOM.
 
 ### Fixed

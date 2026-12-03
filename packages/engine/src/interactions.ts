@@ -19,7 +19,7 @@ import type { Shape } from './geometry';
 import { apply as applyMat, invert } from './matrix';
 import type { Engine } from './engine';
 import { restorePacks } from './pack';
-import { mountCanvas, type Renderer } from './canvas';
+import { mountCanvas, type ExternalPainter, type Renderer } from './canvas';
 import { drawGuides } from './guides';
 
 export type Trigger = 'hover' | 'click' | 'enter' | 'pointer';
@@ -312,6 +312,8 @@ export interface PlayerOptions {
    * filters or masks still go to SVG) or `auto` (canvas only for frames with many shapes).
    */
   renderer?: Renderer;
+  /** What paints with `renderer: 'gl'` (svertikGL; see ExternalPainter). */
+  painter?: ExternalPainter;
   /** Starts silent (Event › Sound); `setMuted` changes it. */
   muted?: boolean;
 }
@@ -391,7 +393,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   const first = withDocument(anim ? sampleScene(scene, reduce && autoplay ? anim.duration : 0) : scene);
   const live: { update(s: SceneV1): void; doc(): DocumentResult | null; onCanvas?(): boolean; hit?(x: number, y: number): string | null; surface?(): HTMLCanvasElement | null; renderer?(): Renderer; setRenderer?(r: Renderer): void; destroy?(): void } =
     // Without a renderer option: the plain SVG mount. With one (even `svg`), the switchable one.
-    options.renderer === undefined ? engine.mount(svg, first) : mountCanvas(engine, svg, first, renderer);
+    options.renderer === undefined ? engine.mount(svg, first) : mountCanvas(engine, svg, first, renderer, undefined, options.painter);
   // Clip to the document: nothing outside it shows in Play (the stage lets drawing overflow, and Contain
   // leaves bands). A CSS inset on the <svg>, in its own pixels, from where the viewBox lands on screen; it
   // follows resizes and a changing viewBox. The canvas renderer already stops at the viewBox.

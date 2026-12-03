@@ -1,0 +1,115 @@
+// svertikGL's Noise on the GPU. The engine's Noise (modifiers/noise.ts) moves every point by 2D Perlin noise with a
+// permutation per seed; here the same noise runs in the vertex shader, with the same permutation tables (a texture,
+// one row per seed), so a shape looks as it would on the CPU while its points are never moved on the CPU: the
+// engine is given a Noise that only marks shapes (`deferredNoise`, Shape.deform), and Clone copies stay instances.
+import { builtins, rng, type ModifierDef, type Shape } from '@svertik/engine';
+import { DataTexture, FloatType, NearestFilter, RedFormat } from 'three';
+import { float, floor, int, ivec2, select, texture } from 'three/tsl';
+
+const realNoise = builtins.find((d) => d.type === 'noise')!;
+
+/**
+ * The engine's Noise, but marking shapes instead of moving their points (the GPU moves them). A shape already
+ * marked keeps its first Noise only.
+ */
+export const deferredNoise: ModifierDef<any> = {
+  ...realNoise,
+  apply(geo, p, ctx) {
+    const b = ctx.bounds;
+    const size = Math.max(b.width, b.height);
+    if (p.amount * size === 0 || size === 0) return geo;
+    const params = { amount: p.amount, scale: p.scale, evolution: p.evolution, seed: p.seed } as Record<string, number>;
+    return { ...geo, shapes: geo.shapes.map((s: Shape) => (s.deform?.length ? s : { ...s, deform: [{ type: 'noise', params, bounds: { ...b }, before: s.instance?.matrix ?? null }] })) };
+  },
+};
+
+/** The engine's effects with Noise left to the GPU (what svertikGL evaluates with). */
+export function glModifiers(defs: readonly ModifierDef<any>[]): ModifierDef<any>[] {
+  return defs.map((d) => (d.type === 'noise' ? deferredNoise : d));
+}
+
+/** The permutation the engine's noise2D builds for `seed` (random.ts). */
+export function permutation(seed: number): Uint8Array {
+  const rand = rng(seed);
+  const p = Array.from({ length: 256 }, (_, i) => i);
+  for (let i = 255; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [p[i], p[j]] = [p[j]!, p[i]!];
+  }
+  return Uint8Array.from(p);
+}
+
+/** Permutation tables on the GPU: a row per seed, added as seeds appear. */
+export interface NoiseTables {
+  row(seed: number): number;
+  readonly node: ReturnType<typeof texture>;
+  dispose(): void;
+}
+
+export function createNoiseTables(): NoiseTables {
+  let rows = 64;
+  let data = new Float32Array(256 * rows);
+  let tex = make();
+  const index = new Map<number, number>();
+  const node = texture(tex);
+  function make() {
+    const t = new DataTexture(data, 256, rows, RedFormat, FloatType);
+    t.magFilter = t.minFilter = NearestFilter;
+    t.needsUpdate = true;
+    return t;
+  }
+  return {
+    node,
+    row(seed) {
+      let r = index.get(seed);
+      if (r !== undefined) return r;
+      r = index.size;
+      if (r >= rows) {
+        rows *= 2;
+        const grown = new Float32Array(256 * rows);
+        grown.set(data);
+        data = grown;
+        tex.dispose();
+        tex = make();
+        node.value = tex;
+      }
+      data.set(permutation(seed), r * 256);
+      tex.needsUpdate = true;
+      index.set(seed, r);
+      return r;
+    },
+    dispose() { tex.dispose(); },
+  };
+}
+
+// TSL's node types are too strict to write the noise with; it works on untyped nodes.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** The engine's noise2D in TSL: (x, y) through the permutation in row `row` of the tables. */
+export function noiseNode(tables: NoiseTables): (x: N, y: N, row: N) => N {
+  const perm = (i: N, row: N): N => (tables.node as N).load(ivec2(int(i).bitAnd(255), int(row))).x;
+  const grad = (h: N, x: N, y: N) => {
+    const hi = int(h).bitAnd(7);
+    const s1 = select(hi.bitAnd(1).equal(0), float(1), float(-1));
+    const s2 = select(hi.bitAnd(2).equal(0), float(1), float(-1));
+    const low = x.mul(s1).add(y.mul(s2));
+    const high = select(hi.bitAnd(2).equal(0), x, y).mul(s1);
+    return select(hi.bitAnd(4).equal(0), low, high);
+  };
+  const fade = (t: N) => t.mul(t).mul(t).mul(t.mul(t.mul(6).sub(15)).add(10));
+  return (x: N, y: N, row: N) => {
+    const xi = floor(x), yi = floor(y);
+    const X = int(xi).bitAnd(255), Y = int(yi).bitAnd(255);
+    const xf = x.sub(xi), yf = y.sub(yi);
+    const u = fade(xf), v = fade(yf);
+    const pX = perm(X, row), pX1 = perm(X.add(1), row);
+    const aa = perm(int(pX).add(Y), row), ab = perm(int(pX).add(Y).add(1), row);
+    const ba = perm(int(pX1).add(Y), row), bb = perm(int(pX1).add(Y).add(1), row);
+    const g1 = grad(aa, xf, yf), g2 = grad(ba, xf.sub(1), yf);
+    const g3 = grad(ab, xf, yf.sub(1)), g4 = grad(bb, xf.sub(1), yf.sub(1));
+    const x1 = g1.add(u.mul(g2.sub(g1)));
+    const x2 = g3.add(u.mul(g4.sub(g3)));
+    return x1.add(v.mul(x2.sub(x1)));
+  };
+}

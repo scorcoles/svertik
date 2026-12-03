@@ -1,0 +1,24 @@
+{
+  "name": "@svertik/gl",
+  "version": "0.0.43",
+  "description": "svertikGL: paints svertik scenes with the GPU (three.js, WebGPU with a WebGL2 fallback).",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@svertik/engine": "workspace:^",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,4 +1,5 @@
-import { builtins, evaluateExpression, evaluateSceneExpressions, evaluateSceneVariables, objectValues, resolveParams, sampleScene, sceneNames, shapeRegistry, type ExpressionContext, type ModifierInstance, type SceneNode, type SceneV1 } from '@svertik/engine';
+import { evaluateExpression, evaluateSceneExpressions, evaluateSceneVariables, objectValues, resolveParams, sampleScene, sceneNames, shapeRegistry, type ExpressionContext, type ModifierInstance, type SceneNode, type SceneV1 } from '@svertik/engine';
+import { builtins } from './effects';
 
 /** What an expression gives in the console: its value, or why it has none. */
 /** What a console line gives: a value, why it has none, or what a command did. */
