@@ -9,7 +9,9 @@
 //
 // Pictures hold colours multiplied by their opacity (what blending onto transparent leaves), as SVG filters work.
 // They keep what each effect means and its controls, not SVG's arithmetic: a grain has the same size and
-// character as the SVG renderer's, not the same pixels. Masks are not done here.
+// character as the SVG renderer's, not the same pixels.
+// A mask is a group too: its object on one picture, what draws the mask on another, and the first laid on the
+// canvas as much as the second is bright.
 import { parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
 import {
   CustomBlending, DataTexture, LinearFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, RenderTarget, Vector2, Vector4,
@@ -26,12 +28,12 @@ type N = any;
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
 const DONE = new Set(['blur', 'shadow', 'glow', 'innershadow', 'thicken', 'tone', 'grain', 'displace', 'bevel']);
 
-/** The groups a mesh is painted in (ids of filters done here), from outside in. */
+/** The groups a mesh is painted in (ids of filters done here, and of masks), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
   if (!wrap?.length || !filters) return NONE;
   const out = wrap.filter((id) => {
     const f = filters[id];
-    return !!f && f.kind !== 'mask' && !!f.steps?.some((s) => DONE.has(s.type));
+    return !!f && (f.kind === 'mask' ? !!f.mask : !!f.steps?.some((s) => DONE.has(s.type)));
   });
   return out.length ? out : NONE;
 }
@@ -64,13 +66,17 @@ const rgbOf = (value: unknown): { rgb: [number, number, number]; alpha: number }
 const num = (value: unknown, fallback = 0) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
 const pair = (value: unknown): [number, number] => (Array.isArray(value) ? [num(value[0]), num(value[1])] : [0, 0]);
 
+/** What draws a mask: its meshes in painting order, and each one's groups. */
+export interface MaskMeshes { meshes: readonly Object3D[]; wraps: readonly (readonly string[])[] }
+
 export interface Filters {
   /**
    * Paints the frame: `meshes` in painting order (all children of `scene`'s painter group), each with its groups
    * (`wraps`, see wrapOf). `scale`: canvas pixels per document unit. `view`: the document's rectangle on the
-   * canvas (x, y, width, height). The canvas is cleared with the renderer's clear colour first.
+   * canvas (x, y, width, height). `masks`: by mask id, the meshes that draw it (in `scene` too) and their groups.
+   * The canvas is cleared with the renderer's clear colour first.
    */
-  render(scene: Scene, camera: Camera, meshes: readonly Object3D[], wraps: readonly (readonly string[])[], filters: Record<string, FilterDef>, scale: number, view: [number, number, number, number]): void;
+  render(scene: Scene, camera: Camera, meshes: readonly Object3D[], wraps: readonly (readonly string[])[], filters: Record<string, FilterDef>, scale: number, view: [number, number, number, number], masks?: ReadonlyMap<string, MaskMeshes>): void;
   dispose(): void;
 }
 
@@ -225,6 +231,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const lay = (() => {
     const src = map();
     return { src, material: material(read(src, at), true) };
+  })();
+
+  // A masked group onto the canvas: as much of it as the mask's picture is bright (`invert`: as it is not).
+  const masking = (() => {
+    const src = map(), mask = map(), invert = uniform(0) as N;
+    const bright: N = dot(read(mask, at).xyz, vec3(0.2126, 0.7152, 0.0722));
+    return { src, mask, invert, material: material(read(src, at).mul(mix(bright, float(1).sub(bright), invert)), true) };
   })();
 
   const tint = material(vec4(0.5, 0, 0.25, 0.5), true);
@@ -451,7 +464,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   };
 
   return {
-    render(scene, camera, meshes, wraps, filters, scale, view) {
+    render(scene, camera, meshes, wraps, filters, scale, view, masks) {
       renderer.getDrawingBufferSize(size);
       frame.value.set(...view);
       pixel.value.set(1 / size.x, 1 / size.y);
@@ -469,11 +482,14 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       renderer.autoClear = false;
       const show = (list: readonly Object3D[] | null) => {
         for (const mesh of meshes) mesh.visible = false;
+        if (masks) for (const m of masks.values()) for (const mesh of m.meshes) mesh.visible = false;
         if (list) for (const mesh of list) mesh.visible = true;
       };
+      // The masks being painted: one that (through others) masks itself is left out the second time.
+      const open = new Set<string>();
       /** A group's rectangle on the picture: its region and two pixels more, inside `within`. */
       const rectOf = (id: string, within: Rect): Rect => {
-        const [x, y, w, h] = filters[id]!.region;
+        const [x, y, w, h] = filters[id]!.mask?.box ?? filters[id]!.region;
         const outer = within ?? [0, 0, size.x, size.y];
         const x0 = Math.max(outer[0], Math.floor(((x - view[0]) / view[2]) * size.x) - 2), y0 = Math.max(outer[1], Math.floor(((y - view[1]) / view[3]) * size.y) - 2);
         const x1 = Math.min(outer[0] + outer[2], Math.ceil(((x + w - view[0]) / view[2]) * size.x) + 2), y1 = Math.min(outer[1] + outer[3], Math.ceil(((y + h - view[1]) / view[3]) * size.y) + 2);
@@ -488,7 +504,37 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
             renderer.render(scene, camera);
             continue;
           }
-          if (debug === 'direct') { paint(piece.pieces, target, within); continue; }
+          const mask = filters[piece.filter]?.kind === 'mask' ? masks?.get(piece.filter) : undefined;
+          if (debug === 'direct' || (filters[piece.filter]?.kind === 'mask' && (!mask || open.has(piece.filter)))) { paint(piece.pieces, target, within); continue; }
+          if (mask) {
+            // The object on one picture, its mask on another: only where the mask lets anything through.
+            const rect = rectOf(piece.filter, within);
+            if (!rect || !rect[2] || !rect[3]) continue;
+            const fresh = () => {
+              const picture = take('painted');
+              clip(picture, null);
+              renderer.setRenderTarget(picture);
+              renderer.setClearColor(0x000000, 0);
+              renderer.clear();
+              return picture;
+            };
+            const object = fresh();
+            paint(piece.pieces, object, rect);
+            const window = fresh();
+            open.add(piece.filter);
+            paint(piecesOf(mask.meshes, mask.wraps), window, rect);
+            open.delete(piece.filter);
+            working = rect;
+            lo.value.set((rect[0] + 0.5) / size.x, (rect[1] + 0.5) / size.y);
+            hi.value.set((rect[0] + rect[2] - 0.5) / size.x, (rect[1] + rect[3] - 0.5) / size.y);
+            masking.src.value = object.texture;
+            masking.mask.value = window.texture;
+            masking.invert.value = filters[piece.filter]!.mask!.invert ? 1 : 0;
+            run(masking.material, target, rect);
+            give(object);
+            give(window);
+            continue;
+          }
           const rect = rectOf(piece.filter, within);
           // Nothing of it on the canvas.
           if (!rect || !rect[2] || !rect[3]) continue;
@@ -524,6 +570,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       paint(piecesOf(meshes, wraps), null, null);
       clip(null, null);
       for (const mesh of meshes) mesh.visible = true;
+      // What draws the masks is only ever painted on their pictures.
+      if (masks) for (const m of masks.values()) for (const mesh of m.meshes) mesh.visible = false;
       renderer.setRenderTarget(null);
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.autoClear = autoClear;
@@ -533,7 +581,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       all.length = 0;
       free.painted.length = free.plain.length = 0;
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, lay, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, lay, masking, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
       tables.dispose();
     },
   };

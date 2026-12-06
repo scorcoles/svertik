@@ -26,13 +26,15 @@ describe('svertikGL filters', () => {
     expect(steps[1]!.params.offset).toEqual([4, 6]);
   });
 
-  it('groups: only filters done on the GPU count, masks never', () => {
+  it('groups: filters done on the GPU count, and masks given as data', () => {
     const filters: Record<string, FilterDef> = {
       a: { markup: '', region: [0, 0, 1, 1], steps: [{ type: 'blur', params: {}, size: 1, rotation: 0 }] },
       g: { markup: '', region: [0, 0, 1, 1], steps: [{ type: 'unheard-of', params: {}, size: 1, rotation: 0 }] },
       m: { markup: '', region: [0, 0, 1, 1], kind: 'mask' },
     };
     expect(wrapOf(['m', 'a', 'g'], filters)).toEqual(['a']);
+    filters.w = { markup: '', region: [0, 0, 1, 1], kind: 'mask', mask: { shapes: [], invert: false } };
+    expect(wrapOf(['w', 'm', 'a'], filters)).toEqual(['w', 'a']);
     expect(wrapOf(['g'], filters)).toEqual([]);
     expect(wrapOf(undefined, filters)).toEqual([]);
   });

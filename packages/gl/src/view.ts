@@ -4,8 +4,8 @@
 import { parseColor, type Geometry } from '@svertik/engine';
 import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
-import { createFilters } from './filters';
-import { createPainter, type PainterStats } from './painter';
+import { createFilters, type MaskMeshes } from './filters';
+import { createPainter, type Painter, type PainterStats } from './painter';
 
 export interface GLView {
   /** Which GPU interface is painting: WebGPU, or WebGL2 as the fallback. */
@@ -40,6 +40,8 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   const painter = createPainter();
   scene.add(painter.group);
   const filters = createFilters(renderer, options.filters && options.filters !== 'off' ? options.filters : null);
+  // What draws each mask in use (its shapes come apart from the frame's): a painter each, kept while it is used.
+  const maskPainters = new Map<string, Painter>();
   let width = 0, height = 0;
 
   const resize = () => {
@@ -67,17 +69,47 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       const rgba = background ? parseColor(background) : null;
       if (rgba) renderer.setClearColor(new Color().setRGB(rgba[0] / 255, rgba[1] / 255, rgba[2] / 255, LinearSRGBColorSpace), rgba[3]);
       else renderer.setClearColor(0x000000, 0);
-      const stats = painter.update(geo, fit * renderer.getPixelRatio());
-      // With filters, the frame is painted in pieces (see filters.ts); without, at once.
+      const scale = fit * renderer.getPixelRatio();
+      const stats = painter.update(geo, scale);
+      // With filters or masks, the frame is painted in pieces (see filters.ts); without, at once.
       const meshes = painter.group.children;
-      const wraps = meshes.map((mesh) => mesh.userData.wrap as string[]);
-      if (options.filters !== 'off' && geo.filters && wraps.some((w) => w.length)) filters.render(scene, camera, meshes, wraps, geo.filters, fit * renderer.getPixelRatio(), [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top]);
+      const wrapsOf = (list: readonly { userData: Record<string, unknown> }[]) => list.map((mesh) => mesh.userData.wrap as string[]);
+      const wraps = wrapsOf(meshes);
+      const grouped = options.filters !== 'off' && !!geo.filters && wraps.some((w) => w.length);
+      // The masks the frame uses, and those that those use.
+      const masks = new Map<string, MaskMeshes>();
+      const need = (list: readonly string[][]) => {
+        for (const wrap of list) for (const id of wrap) {
+          const def = geo.filters?.[id]?.mask;
+          if (!def || masks.has(id)) continue;
+          let own = maskPainters.get(id);
+          if (!own) {
+            maskPainters.set(id, (own = createPainter()));
+            scene.add(own.group);
+          }
+          const made = own.update({ viewBox: geo.viewBox, shapes: def.shapes, filters: geo.filters }, scale);
+          stats.built += made.built;
+          stats.kept += made.kept;
+          const drawn = [...own.group.children], inner = wrapsOf(drawn);
+          masks.set(id, { meshes: drawn, wraps: inner });
+          need(inner);
+        }
+      };
+      if (grouped) need(wraps);
+      for (const [id, own] of maskPainters) {
+        if (masks.has(id)) continue;
+        scene.remove(own.group);
+        own.dispose();
+        maskPainters.delete(id);
+      }
+      if (grouped) filters.render(scene, camera, meshes, wraps, geo.filters!, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], masks);
       else renderer.render(scene, camera);
       return { ms: performance.now() - t0, ...stats };
     },
     resize,
     dispose() {
       painter.dispose();
+      for (const own of maskPainters.values()) own.dispose();
       filters.dispose();
       renderer.dispose();
     },

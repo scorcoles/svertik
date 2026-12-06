@@ -908,6 +908,7 @@ export function createDocumentEvaluator(
       const region: [number, number, number, number] = [all.x - all.width, all.y - all.height, all.width * 3, all.height * 3];
       const d = (s: Shape) => toPathData(s, 2, true);
       let markup: string;
+      let drawn: Shape[];
       if (m.mode === 'luminance') {
         // With its colours (and its gradients).
         const defs = gradientDefs(content);
@@ -917,6 +918,7 @@ export function createDocumentEvaluator(
           (inner, w) => `<g ${filters?.[w]?.kind === 'mask' || masked.has(w) ? 'mask' : 'filter'}="${filterRef(w, filters?.[w]?.kind === 'mask' || masked.has(w))}">${inner}</g>`,
           `<path d="${d(s)}"${styleAttrs(withoutCss(s.style))}/>`);
         markup = (defs ? `<defs>${defs}</defs>` : '') + content.shapes.map(wrapped).join('');
+        drawn = content.shapes.map((s) => ({ ...s, wrap: [...own, ...(s.wrap ?? [])].filter((w) => w !== id && (filters?.[w] || masked.has(w))) }));
       } else {
         // Its shape: what shows, in white (or, inverted, everything white and the shape in black).
         const ink = m.invert ? '#000' : '#fff';
@@ -928,8 +930,26 @@ export function createDocumentEvaluator(
         };
         const [rx, ry, rw, rh] = region;
         markup = (m.invert ? `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="#fff"/>` : '') + content.shapes.map(paint).join('');
+        drawn = content.shapes.map(({ wrap: _wrap, gradients: _gradients, ...s }) => {
+          const st = s.style;
+          const style: Shape['style'] = { fill: st.fill !== 'none' && s.subpaths.some((sp) => sp.closed) ? '#fff' : 'none' };
+          if (st['fill-rule']) style['fill-rule'] = st['fill-rule'];
+          if (st.stroke && st.stroke !== 'none') Object.assign(style, { stroke: '#fff', 'stroke-width': st['stroke-width'] ?? 1, 'stroke-linecap': st['stroke-linecap'] ?? 'butt', 'stroke-linejoin': st['stroke-linejoin'] ?? 'miter' });
+          return { ...s, style };
+        });
       }
-      (filters ??= {})[id] = { markup, region, kind: 'mask' };
+      // For a renderer that keeps drawings between frames: each shape says which drawing of its object it is
+      // (the same one while the object only moves), and where the object is.
+      const made = finalResults.get(m.source), where = nodes.get(m.source);
+      if (options.locals && made && where && made.shapes.length === drawn.length) {
+        const none = { x: 0, y: 0, width: 0, height: 0 };
+        drawn = drawn.map((s, i) => ({ ...s, local: { shape: made.shapes[i]!, tail: [], bounds: none, matrix: where.matrix } }));
+      }
+      const invert = m.mode !== 'luminance' && m.invert;
+      // Where the mask lets anything through: its shapes' box and their strokes.
+      const reach = drawn.reduce((w, s) => Math.max(w, s.style.stroke && s.style.stroke !== 'none' ? Number(s.style['stroke-width'] ?? 1) || 0 : 0), 0);
+      const box: [number, number, number, number] | undefined = invert || drawn.some((s) => s.wrap?.length) ? undefined : [cb.x - reach, cb.y - reach, cb.width + reach * 2, cb.height + reach * 2];
+      (filters ??= {})[id] = { markup, region, kind: 'mask', mask: { shapes: drawn, invert, ...(box ? { box } : {}) } };
     }
     const resultOf = (id: string) => finalResults.get(id) ?? null;
     const diagnosticMap = new Map<string, { code: string; effectId?: string; message: string }>();
