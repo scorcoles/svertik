@@ -4,7 +4,7 @@
 // that stands for them all. Nested effects that draw would need the copies as shapes: then they are made
 // (`expand`) and the engine's Event does it all.
 import { builtins, eventChanges, fireEvent, type Geometry, type Look, type ModifierDef } from '@svertik/engine';
-import { eachBatchOf, paintOf, shapeOf } from './each';
+import { eachBatchOf, paintOf, shapeOf, opacityOf } from './each';
 
 const realEvent = builtins.find((d) => d.type === 'event')!;
 
@@ -22,9 +22,9 @@ export const deferredEvent: ModifierDef<any> = {
 
     const { layout } = batch.binding;
     const style = layout.drawing.style;
-    const visible = Number(style.opacity ?? 1) * Number(style[layout.fill ? 'fill-opacity' : 'stroke-opacity'] ?? 1) >= 0.5;
+    const own = Number(style.opacity ?? 1) * Number(style[layout.fill ? 'fill-opacity' : 'stroke-opacity'] ?? 1);
     const looks = new Map<number, Look>();
-    for (let i = 0; i < layout.count; i++) looks.set(layout.keys[i]!, { visible, fill: paintOf(batch, i) });
+    for (let i = 0; i < layout.count; i++) looks.set(layout.keys[i]!, { visible: own * opacityOf(batch, i) >= 0.5, fill: paintOf(batch, i) });
     const window = Math.max(p.decay, 1 / 60);
     const changes = eventChanges(looks, ctx.history, p.trigger, p.time, window, (ctx.expressions as { fps?: number } | undefined)?.fps);
     const sounds = [...(standing.sounds ?? [])];

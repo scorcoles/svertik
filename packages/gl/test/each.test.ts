@@ -69,6 +69,16 @@ describe('svertikGL Each', () => {
     expect([...second.frame]).not.toEqual([...first.frame]);
   });
 
+  it('Opacity nested in the Each: each copy keeps as much as the engine gives it', () => {
+    const fade = { id: 'o', type: 'opacity', params: { opacity: { $expr: 'element.index / element.count + sin(scene.time) * 0.2', fallback: 1 } } };
+    const s = scene([clone, each([turn, fade])]);
+    const g = at(gpu(), s, 1), c = at(cpu(), s, 1);
+    const batch = eachBatchOf(g.shapes[0])!;
+    expect(g.shapes).toHaveLength(1);
+    c.shapes.forEach((shape, i) => expect(copyOf(batch, i).opacity * Number(g.shapes[0]!.style.opacity ?? 1)).toBeCloseTo(Number(shape.style.opacity ?? 1), 5));
+    expect(new Set(c.shapes.map((x) => x.style.opacity)).size).toBeGreaterThan(10);
+  });
+
   it('runs the engine\'s Color once per copy for colours that never change', () => {
     const fixed = { id: 'k', type: 'color', params: { mode: 'random', variation: 0.8, seed: 3, target: 'stroke' } };
     const s = scene([clone, each([fixed, turn])]);

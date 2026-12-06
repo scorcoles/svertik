@@ -117,7 +117,7 @@ async function start(m: typeof import('@svertik/engine/player')) {
     history.replaceState(null, '', url);
     location.reload();
   };
-  const meter = createFpsMeter(document.body, query.has('debug'), { onRenderer: choose, onWire: () => wire.toggle() });
+  const meter = createFpsMeter(document.body, query.has('debug') && query.get('debug') !== 'line', { onRenderer: choose, onWire: () => wire.toggle(), line: query.get('debug') === 'line' });
   onGL = (info) => meter.gl(info);
   addEventListener('keydown', (e) => e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey && meter.toggle());
   // Wire (W, or ?wire in the URL): outlines only, as in the editor's canvas.

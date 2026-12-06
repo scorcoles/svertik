@@ -370,7 +370,7 @@ const MAX_CHECKED = 3000;
  * stencil way, exact for any outline, paints one shape at a time). For contours that don't cross themselves or
  * each other, with their holes by the fill rule; `check` looks for crossings and gives null when there are any.
  * With `maxLength` (a fill the GPU will bend), no piece of the outline is longer than it and the triangles inside
- * are cut to four times that, so they follow the bend.
+ * are cut to eight times that, so they follow the bend.
  */
 export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = false): FillMesh | null {
   const contours: { pts: number[]; sign: number }[] = [];
@@ -431,9 +431,12 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
     for (const f of faces) index.push(base + f[0]!, base + f[1]!, base + f[2]!);
   });
   if (!index.length) return null;
-  if (Number.isFinite(maxLength)) refine(points, index, maxLength * 4, maxLength);
+  if (Number.isFinite(maxLength)) refine(points, index, maxLength * INNER, maxLength);
   return { points, index };
 }
+
+/** How much longer than the outline's pieces the edges inside a bent fill may be. */
+const INNER = 8;
 
 /** Triangles a fill is cut into at most, however short its pieces are asked to be. */
 const MAX_TRIANGLES = 60000;
@@ -515,8 +518,8 @@ export function copyGeometry(shape: Shape, scale: number, maxLength: number, par
     stroke.dispose();
   }
   const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(center.slice(), 3));
-  geometry.setAttribute('center', new BufferAttribute(center, 3));
+  // The centres are the positions: a draw has 16 vertex attributes at most, and a copy's data takes most of them.
+  geometry.setAttribute('position', new BufferAttribute(center, 3));
   geometry.setAttribute('push', new BufferAttribute(push, 3));
   geometry.setIndex(index);
   return geometry;

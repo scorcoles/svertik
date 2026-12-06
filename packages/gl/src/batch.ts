@@ -92,7 +92,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     // The engine doesn't scale strokes with their shape: each copy's is made thinner by all that scales it.
     const scale = scaleOf(before).mul(after ? scaleOf(after) : 1).mul(uniforms.scale);
     const width = min(uniforms.width.mul(20), uniforms.width.div(max(float(1e-6), scale)));
-    const src: N = (attribute('center', 'vec3') as N).add((attribute('push', 'vec3') as N).mul(width));
+    const src: N = (attribute('position', 'vec3') as N).add((attribute('push', 'vec3') as N).mul(width));
     let x: N = before[0].mul(src.x).add(before[2].mul(src.y)).add(before[4]).toVar();
     let y: N = before[1].mul(src.x).add(before[3].mul(src.y)).add(before[5]).toVar();
     if (bend && after) {
@@ -124,7 +124,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     })();
   };
   const color = mix(colourOf(COPY.fill, 'fill'), colourOf(COPY.color, 'stroke'), layer);
-  const opacity = mix(uniforms.fillOpacity, uniforms.strokeOpacity, layer);
+  // Opacity nested in the Each: each one keeps that much of what there is.
+  let opacity: N = mix(uniforms.fillOpacity, uniforms.strokeOpacity, layer);
+  for (const step of program.steps) if (step.type === 'opacity') opacity = opacity.mul(value(step.opacity).clamp(0, 1));
   return { position: position as unknown as Node, color: varying(color) as unknown as Node, opacity: varying(opacity) as unknown as Node };
 }
 

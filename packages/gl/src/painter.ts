@@ -86,6 +86,8 @@ function moved(from: Shape['subpaths'], to: Shape['subpaths']): Mat2D | null {
 /** Detail in steps of √2: a small change of size doesn't rebuild a shape. */
 const bucket = (scale: number) => 2 ** (Math.round(Math.log2(Math.max(1e-6, scale)) * 2) / 2);
 const WHITE = new Color(1, 1, 1);
+/** The shortest piece of an outline the GPU bends (Noise), in screen pixels. */
+const BENT_PIECE = 4;
 
 interface BuildOptions {
   /** 0: a plain mesh (its stroke as wide as the drawing says); else copies, each with its data (shader.ts). */
@@ -477,6 +479,8 @@ export function createPainter(tag = ''): Painter {
           }
         }
         const detail = bucket(scale * baseScale * (largest || 1));
+        // …but no shorter than a few pixels on the screen: finer than that is not seen, and every vertex is bent.
+        if (Number.isFinite(maxLength)) maxLength = Math.max(maxLength, bucket(BENT_PIECE / detail));
         const style = shape.style, width = number(style['stroke-width'], 1);
         // Overlapping strokes together: each copy at its own depth (see `draw`); a tilted drawing has no depth to use.
         const flat = !perspective;

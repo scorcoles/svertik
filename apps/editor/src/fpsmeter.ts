@@ -1,5 +1,6 @@
 // Debug overlay for Play: performance metrics and the live scene expression context.
-// It is shown with D or ?debug in the URL.
+// It is shown with D or ?debug in the URL. ?debug=line shows one line instead (what paints, fps, ms per frame,
+// objects): enough on a phone, where the panel covers the scene; a tap on it opens the panel.
 
 export interface FpsMeter {
   /** A frame computed by the player, with how long it took. */
@@ -27,6 +28,8 @@ export interface FpsMeterOptions {
   onRenderer?: (renderer: RendererChoice) => void;
   /** Toggle Wire (outlines only) from the panel, next to the renderer buttons. */
   onWire?: () => void;
+  /** Show the one-line summary (the panel then opens with a tap on it, and closing it goes back to the line). */
+  line?: boolean;
 }
 
 /** Frame time health, by average ms per computed frame: up to 16 (60 fps), up to 33 (30 fps), slower. */
@@ -107,6 +110,18 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
     overflow: 'auto',
   });
   panel.style.display = on ? 'flex' : 'none';
+  // The one-line summary: under the panel when both are asked for, so only one shows.
+  const line = document.createElement('button');
+  line.type = 'button';
+  line.title = 'Open debug output';
+  line.textContent = '…';
+  Object.assign(line.style, {
+    position: 'fixed', top: '0', left: '0', zIndex: '199', display: options.line ? 'block' : 'none', border: '0', borderRadius: '0',
+    padding: '6px 8px', font: '11px/1.5 "Commit Mono", ui-monospace, monospace', color: '#f2f2f2', background: 'rgb(0 0 0 / 0.72)',
+    whiteSpace: 'nowrap', cursor: 'pointer',
+  });
+  line.addEventListener('click', () => { panel.style.display = 'flex'; });
+  parent.append(line);
   // Renderer switch: the chosen one is underlined; the line in the text says what actually painted.
   const choiceButtons = new Map<RendererChoice, HTMLButtonElement>();
   Object.assign(choices.style, { display: 'flex', gap: '10px', marginRight: 'auto' });
@@ -173,6 +188,10 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
         ...(glFrames ? [`gl       ${(glSum / glFrames).toFixed(1)} ms paint · ${glBatches} batches · ${glBuilt} built`] : []),
       ].join('\n');
       render();
+      if (options.line) {
+        line.textContent = [painted, `${Math.round(screen / s)} fps`, `${avg.toFixed(1)} ms`, ...(objects !== null ? [`${objects} obj`] : [])].filter(Boolean).join(' · ');
+        line.style.color = avg > 33 ? HEALTH.bad : avg > 16 ? HEALTH.fair : '#f2f2f2';
+      }
       el.style.color = avg > 33 ? HEALTH.bad : avg > 16 ? HEALTH.fair : '#f2f2f2';
       // The renderer painting now, coloured by how it keeps up: green fine, orange so-so, red slow.
       // A second without computed frames (a still scene) keeps the last verdict.
@@ -240,6 +259,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
       cancelAnimationFrame(raf);
       clearTimeout(copyTimer);
       panel.remove();
+      line.remove();
     },
   };
 }

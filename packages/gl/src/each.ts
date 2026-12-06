@@ -24,6 +24,7 @@ type RGB = [number, number, number];
 export type EachStep =
   | { type: 'transform'; x: Formula; y: Formula; rotation: Formula; scale: Formula; pivot: [Formula, Formula] }
   | { type: 'noise'; amount: Formula; scale: Formula; evolution: Formula; seed: Formula }
+  | { type: 'opacity'; opacity: Formula }
   | { type: 'palette'; index: Formula; target: 'fill' | 'stroke' | 'both'; colors: RGB[]; /** As the engine's Color writes them. */ hex: string[] };
 
 /** An Each's nested effects, compiled once per way of writing them. */
@@ -70,6 +71,10 @@ function compile(children: readonly ResolvedModifier[]): EachProgram | null {
       const [amount, scale, evolution, seed] = [p.amount, p.scale, p.evolution, p.seed].map(add);
       if (!amount || !scale || !evolution || !seed) return null;
       steps.push((noise = { type: 'noise', amount, scale, evolution, seed }));
+    } else if (child.def.type === 'opacity') {
+      const opacity = add(p.opacity);
+      if (!opacity) return null;
+      steps.push({ type: 'opacity', opacity });
     } else if (child.def.type === 'color') {
       const colours = steps.some((s) => s.type === 'palette');
       if (!Object.values(p).some(hasFormula)) {
@@ -291,6 +296,8 @@ export interface EachCopy {
   fill: RGB;
   stroke: RGB;
   paints: { fill: string; stroke: string };
+  /** How much of the drawing's own opacity it keeps (Opacity nested in the Each). */
+  opacity: number;
 }
 
 const wrapped = (index: number, n: number) => { const k = Number.isFinite(index) ? Math.floor(index) : 0; return ((k % n) + n) % n; };
@@ -307,6 +314,7 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
   let stroke: RGB = [data[o + COPY.color]!, data[o + COPY.color + 1]!, data[o + COPY.color + 2]!];
   let fill: RGB = [data[o + COPY.fill]!, data[o + COPY.fill + 1]!, data[o + COPY.fill + 2]!];
   const paints = { fill: binding.fills[i]!, stroke: binding.strokes[i]! };
+  let opacity = 1;
   for (const step of program.steps) {
     if (step.type === 'transform') {
       const px = box.x + value(step.pivot[0]) * box.width, py = box.y + value(step.pivot[1]) * box.height;
@@ -316,13 +324,15 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
       if (noise) after = multiply(t, after); else before = multiply(t, before);
     } else if (step.type === 'noise') {
       noise = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution), seed: binding.seeds![i]!, bounds: box };
+    } else if (step.type === 'opacity') {
+      opacity *= Math.max(0, Math.min(1, value(step.opacity)));
     } else {
       const k = wrapped(value(step.index), step.colors.length);
       if (step.target !== 'stroke' && layout.fill) { fill = step.colors[k]!; paints.fill = step.hex[k]!; }
       if (step.target !== 'fill' && layout.stroke) { stroke = step.colors[k]!; paints.stroke = step.hex[k]!; }
     }
   }
-  return { before, after, noise, fill, stroke, paints };
+  return { before, after, noise, fill, stroke, paints, opacity };
 }
 
 /** A copy's colour alone, as the engine would write it: its fill, or its stroke without one (what Event watches). */
@@ -338,6 +348,15 @@ export function paintOf(batch: EachBatch, i: number): string {
   return paint;
 }
 
+/** How much of the drawing's opacity a copy keeps (see EachCopy), alone: what Event watches to see it appear. */
+export function opacityOf(batch: EachBatch, i: number): number {
+  const { binding, frame } = batch;
+  let opacity = 1;
+  let values: ReturnType<typeof valuesOf> | null = null;
+  for (const step of binding.program.steps) if (step.type === 'opacity') opacity *= Math.max(0, Math.min(1, evaluateFormula(step.opacity, (values ??= valuesOf(binding, frame, i)))));
+  return opacity;
+}
+
 /** A copy as a shape, placed and coloured (not bent: Noise is the shader's), for what needs one of them. */
 export function shapeOf(batch: EachBatch, i: number): Shape {
   const { layout } = batch.binding;
@@ -345,7 +364,7 @@ export function shapeOf(batch: EachBatch, i: number): Shape {
   const [a, b, c, d, e, f] = multiply(copy.after, copy.before);
   const placed = mapPoints({ viewBox: [0, 0, 0, 0], shapes: [layout.drawing] }, ([x, y]) => [a * x + c * y + e, b * x + d * y + f]).shapes[0]!;
   const shape = layout.shapes[i]!;
-  return { ...shape, subpaths: placed.subpaths, style: { ...shape.style, ...(layout.fill ? { fill: copy.paints.fill } : {}), ...(layout.stroke ? { stroke: copy.paints.stroke } : {}) }, instance: { source: layout.drawing.subpaths, matrix: [a, b, c, d, e, f] } };
+  return { ...shape, subpaths: placed.subpaths, style: { ...shape.style, ...(layout.fill ? { fill: copy.paints.fill } : {}), ...(layout.stroke ? { stroke: copy.paints.stroke } : {}), ...(copy.opacity < 1 ? { opacity: String(Number(shape.style.opacity ?? 1) * copy.opacity) } : {}) }, instance: { source: layout.drawing.subpaths, matrix: [a, b, c, d, e, f] } };
 }
 
 /** The engine's Each, left to the GPU when it can be (see the top of this file). */

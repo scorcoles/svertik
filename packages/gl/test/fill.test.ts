@@ -54,7 +54,7 @@ describe('fillMesh', () => {
       const key = a < b ? `${a},${b}` : `${b},${a}`;
       edges.set(key, (edges.get(key) ?? 0) + 1);
     }
-    expect(longest).toBeLessThanOrEqual(20 + 1e-9);
+    expect(longest).toBeLessThanOrEqual(40 + 1e-9);
     // Every edge belongs to two triangles, or to one on the outline (whose pieces are 5 long at most).
     for (const [key, n] of edges) {
       expect(n).toBeLessThanOrEqual(2);
