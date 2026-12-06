@@ -24,6 +24,7 @@ import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
+import { wrapOf } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
 type Mat2D = [number, number, number, number, number, number];
@@ -353,6 +354,8 @@ export function createPainter(): Painter {
       transient = [];
       group.clear();
       let order = 0, reused = 0, made = 0, batches = 0;
+      // The filter groups of the shapes being drawn (see filters.ts): every mesh says which it is in.
+      let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
       let depth = 0;
 
@@ -418,6 +421,7 @@ export function createPainter(): Painter {
           if (own) mesh.matrix.copy(own);
           else mesh.matrix.identity();
           mesh.matrixWorldNeedsUpdate = true;
+          mesh.userData.wrap = wrap;
           group.add(mesh);
         }
       };
@@ -520,6 +524,7 @@ export function createPainter(): Painter {
         mesh.renderOrder = order++;
         mesh.matrix.copy(base);
         mesh.matrixWorldNeedsUpdate = true;
+        mesh.userData.wrap = wrap;
         group.add(mesh);
         batches++;
       };
@@ -576,6 +581,12 @@ export function createPainter(): Painter {
       };
 
       for (const shape of geo.shapes) {
+        // Shapes of different filter groups are never drawn together.
+        const groups = wrapOf(shape.wrap, geo.filters);
+        if (groups !== wrap && (groups.length !== wrap.length || groups.some((id, i) => id !== wrap[i]))) {
+          flush();
+          wrap = groups;
+        }
         const batch = eachBatchOf(shape);
         if (batch) {
           flush();

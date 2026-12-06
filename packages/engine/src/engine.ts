@@ -258,10 +258,12 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     return out;
   }
 
-  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, locals: !!engineOptions.locals });
+  /** Filters and masks: they apply after the geometry, and leave it as it is. */
+  const passive = (inst: ModifierInstance) => { const def = registry.get(inst.type); return def?.kind === 'filter' || !!def?.mask; };
+  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, locals: !!engineOptions.locals });
   // Packs saved without their geometry are rebuilt from their original, with an evaluator of their own
   // (so the scene's caches keep the scene's nodes) and once per pack.
-  const packDocuments = createDocumentEvaluator(runStack, filtersOf, { maskOf });
+  const packDocuments = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive });
   const packCache = new Map<string, Geometry>();
   const withPacks = (scene: SceneV1) => {
     if (!hasMissingPacks(scene)) return scene;
@@ -276,7 +278,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     const i = stack.findIndex((m) => m.enabled !== false && registry.get(m.type)?.history);
     return i < 0 ? stack : stack.slice(0, i);
   };
-  const pastDocuments = createDocumentEvaluator(runStack, filtersOf, { maskOf, trails: false, cut });
+  const pastDocuments = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, trails: false, cut });
   const pastCache = { key: '', at: new Map<number, { doc: DocumentResult; scene: SceneV1 }>() };
   const pastOf = (raw: SceneV1): PastScenes => {
     let key: string | undefined, scope: string | undefined;

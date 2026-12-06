@@ -14,6 +14,8 @@ svertik is alpha software. Save project files regularly.
 - A Transform or Transform 3D at the end of a stack (one or several in a row) runs apart from the effects before it: animating it no longer redoes them (a turning Clone grid is cloned once).
 - Event › Appear, Disappear and Color no longer redo the past while playing: a frame's look is kept the first time playback reaches it (it was kept only when the clock landed exactly on a frame, which a player's rarely does). A scene with thousands of copies and an Event plays again.
 - Each and Event number their elements in one pass (it was one pass per element).
+- A Transform or Transform 3D at the end of a stack still runs apart when filters or a mask come after it (they don't touch the geometry): a turning object with a Shadow no longer redoes its stack each frame.
+- The player takes a node written without a `stack` as one with none (it stopped at start; validation already accepted it).
 - Clone's copies get their points only when something reads them: a renderer that draws them as instances, or their bounds, doesn't build thousands of outlines each frame of an animated Clone.
 - The player's automatic renderer also paints on the canvas when a frame has many segments (2,000 or more), not only many shapes: a few hundred long, detailed lines no longer go through the DOM.
 

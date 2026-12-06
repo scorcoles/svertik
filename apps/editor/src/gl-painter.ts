@@ -32,7 +32,9 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
   try {
     const gl = await import('@svertik/gl');
     const canvas = document.createElement('canvas');
-    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL });
+    // ?glfilters=off|raw in the address: to look for a fault in the filters (see createGLView).
+    const filters = new URLSearchParams(location.search).get('glfilters');
+    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL, ...(filters === 'off' || filters === 'raw' || filters === 'direct' || filters === 'tint' ? { filters } : {}) });
     let size = '';
     console.info(`svertik: painting with svertikGL (${view.backend})`);
     return {

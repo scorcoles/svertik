@@ -77,7 +77,8 @@ export function createMouseInstances(scene: SceneV1, random = Math.random) {
   for (const { node, parent } of walkNodes(scene.objects)) if (node.kind === 'instance' && node.mouse && parent?.kind === 'group' && !parent.layer && !parent.composition) groupOf.set(node.id, parent.id);
   const state = new Map<string, { last: number; point: [number, number]; copies: { born: number; since: number; node: GroupNode; life: number }[] }>();
   const occupied = new Set(byId.keys());
-  const occupyStack = (stack: SceneNode['stack']) => { for (const m of stack) { occupied.add(m.id); occupyStack(m.children ?? []); } };
+  // (A node written by hand may come without a stack: validation takes it as empty, and so does this.)
+  const occupyStack = (stack: SceneNode['stack'] | undefined) => { for (const m of stack ?? []) { occupied.add(m.id); occupyStack(m.children ?? []); } };
   for (const n of byId.values()) occupyStack(n.stack);
   const unique = (base: string) => { let id = base; while (occupied.has(id)) id = '@' + id; return id; };
   let serial = 0;

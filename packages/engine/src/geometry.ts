@@ -231,10 +231,25 @@ export interface InstanceRef {
   matrix: Mat;
 }
 
+/**
+ * One filter of a chain as data, for a renderer that computes filters itself instead of reading SVG markup: its
+ * effect type and resolved parameters, and where its object is (`size`: its longest side in the document;
+ * `rotation` in degrees; `center`: its Area's centre in the document, when it has one).
+ */
+export interface FilterStep {
+  type: string;
+  params: Record<string, unknown>;
+  size: number;
+  rotation: number;
+  center?: readonly [number, number];
+}
+
 /** An SVG filter for a group of shapes: its primitives and the area it covers (in the document). */
 export interface FilterDef {
   markup: string;
   region: [number, number, number, number];
+  /** The filters as data (see `FilterStep`): absent for a mask, or when what wrote the markup didn't give them. */
+  steps?: FilterStep[];
   /**
    * `mask`: not a filter but a mask (`<mask>`): `markup` is what draws it, already in the document.
    * `alpha`: the shape counts (its opacity), not its colours.

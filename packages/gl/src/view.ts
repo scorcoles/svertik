@@ -4,6 +4,7 @@
 import { parseColor, type Geometry } from '@svertik/engine';
 import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { createFilters } from './filters';
 import { createPainter, type PainterStats } from './painter';
 
 export interface GLView {
@@ -24,6 +25,8 @@ export interface GLViewOptions {
   clear?: string;
   /** Force WebGL2 even where WebGPU exists (to compare). */
   forceWebGL?: boolean;
+  /** To look for a fault in the filters: `off` paints without them, `raw` paints their groups apart but runs none. */
+  filters?: 'off' | 'raw' | 'direct' | 'tint';
 }
 
 export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOptions = {}): Promise<GLView> {
@@ -36,6 +39,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   const camera = new OrthographicCamera(0, 1, 0, 1, -1000, 1000);
   const painter = createPainter();
   scene.add(painter.group);
+  const filters = createFilters(renderer, options.filters && options.filters !== 'off' ? options.filters : null);
   let width = 0, height = 0;
 
   const resize = () => {
@@ -64,12 +68,17 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       if (rgba) renderer.setClearColor(new Color().setRGB(rgba[0] / 255, rgba[1] / 255, rgba[2] / 255, LinearSRGBColorSpace), rgba[3]);
       else renderer.setClearColor(0x000000, 0);
       const stats = painter.update(geo, fit * renderer.getPixelRatio());
-      renderer.render(scene, camera);
+      // With filters, the frame is painted in pieces (see filters.ts); without, at once.
+      const meshes = painter.group.children;
+      const wraps = meshes.map((mesh) => mesh.userData.wrap as string[]);
+      if (options.filters !== 'off' && geo.filters && wraps.some((w) => w.length)) filters.render(scene, camera, meshes, wraps, geo.filters, fit * renderer.getPixelRatio(), [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top]);
+      else renderer.render(scene, camera);
       return { ms: performance.now() - t0, ...stats };
     },
     resize,
     dispose() {
       painter.dispose();
+      filters.dispose();
       renderer.dispose();
     },
   };

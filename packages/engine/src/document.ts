@@ -72,11 +72,17 @@ export interface DocumentResult {
 /** Effects that only move a drawing and can run apart, after the rest of its stack (see the tail in evalNode). */
 const TAIL_TYPES = new Set(['transform', 'rotate3d']);
 
-/** Where a stack's trailing run of Transform / Transform 3D starts (its length if it doesn't end in one). */
-export function tailStart(stack: readonly ModifierInstance[]): number {
+/**
+ * A stack split at its trailing run of Transform / Transform 3D: `tail` is that run (empty if it doesn't end in
+ * one), `head` the rest. Effects that don't touch the geometry (`passive`: filters and masks, which apply after
+ * everything wherever they are) don't break the run: a Transform followed by a Shadow is still a tail.
+ */
+export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierInstance) => boolean = () => false): { head: ModifierInstance[]; tail: ModifierInstance[] } {
   let i = stack.length;
-  while (i > 0 && TAIL_TYPES.has(stack[i - 1]!.type) && !stack[i - 1]!.children?.length) i--;
-  return i;
+  while (i > 0 && (passive(stack[i - 1]!) || (TAIL_TYPES.has(stack[i - 1]!.type) && !stack[i - 1]!.children?.length))) i--;
+  const tail = stack.slice(i).filter((inst) => !passive(inst));
+  if (!tail.length) return { head: stack, tail };
+  return { head: [...stack.slice(0, i), ...stack.slice(i).filter(passive)], tail };
 }
 
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
@@ -226,6 +232,8 @@ export function createDocumentEvaluator(
     cut?: (stack: ModifierInstance[]) => ModifierInstance[];
     /** Gives each shape its `local` (see ShapeLocal): for renderers that place shapes themselves. */
     locals?: boolean;
+    /** Effects that leave the geometry as it is (filters, masks): see splitTail. */
+    passive?: (inst: ModifierInstance) => boolean;
   } = {},
 ): DocumentEvaluator {
   const maskOf = options.maskOf ?? (() => null);
@@ -618,12 +626,12 @@ export function createDocumentEvaluator(
             : undefined;
           // Transform and Transform 3D at the end of the stack only move what the rest made: that is kept while
           // only they change (an animated Transform doesn't redo a Clone), and they run on it each frame.
-          const tailAt = tailStart(stack);
-          let head: ModifierInstance[] = tailAt < stack.length ? stack.slice(0, tailAt) : stack;
+          const split = splitTail(stack, options.passive);
+          let head = split.head;
           // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
           // them is the last to make shapes, runStack knows).
           if (options.locals && direct && node.kind !== 'instance' && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true }));
-          const tail = tailAt < stack.length ? stack.slice(tailAt) : [];
+          const tail = split.tail;
           // Text depends on the registered fonts: when a new one arrives, it is drawn again.
           const key =
             node.kind === 'instance'
@@ -833,7 +841,7 @@ export function createDocumentEvaluator(
         const b = filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;
         const pad = f.pad + strokeReach(filtered);
         const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
-        (filters ??= {})[id] = { markup: f.markup(id, placeFor(region)), region };
+        (filters ??= {})[id] = { markup: f.markup(id, placeFor(region)), region, steps: f.steps(placeFor(region)) };
         continue;
       }
       const groups = new Map<string, Shape[]>();
@@ -854,7 +862,7 @@ export function createDocumentEvaluator(
         const b = bounds({ viewBox: [0, 0, 0, 0], shapes: group });
         const pad = f.pad + strokeReach(group);
         const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
-        (filters ??= {})[filterId] = { markup: f.markup(filterId, placeFor(region)), region };
+        (filters ??= {})[filterId] = { markup: f.markup(filterId, placeFor(region)), region, steps: f.steps(placeFor(region)) };
       }
     }
     // Inner ones: their area, that of the shapes that carry them (already in the document) plus their reach;
@@ -873,7 +881,7 @@ export function createDocumentEvaluator(
         rotation: (Math.atan2(m[1], m[0]) * 180) / Math.PI,
         region,
       };
-      (filters ??= {})[id] = { markup: f.chain.markup(id, place), region };
+      (filters ??= {})[id] = { markup: f.chain.markup(id, place), region, steps: f.chain.steps(place) };
     }
     // What everything takes up, counting how far filters reach (a long shadow isn't clipped).
     const all = union([bounds({ viewBox: [0, 0, 0, 0], shapes }), ...Object.values(filters ?? {}).map(({ region: [x, y, width, height] }) => ({ x, y, width, height }))]);
