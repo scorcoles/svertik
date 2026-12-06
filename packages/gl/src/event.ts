@@ -14,6 +14,9 @@ export const deferredEvent: ModifierDef<any> = {
   apply(geo, p, ctx): Geometry {
     const standing = geo.shapes.length === 1 ? geo.shapes[0] : undefined;
     const batch = eachBatchOf(standing);
+    // Several batches (an Each over copies of several drawings): on the engine's copies.
+    const first = eachBatchOf(geo.shapes[0]);
+    if (first && geo.shapes.length > 1 && geo.shapes.every((shape) => eachBatchOf(shape))) return realEvent.apply(first.expand(), p, ctx);
     if (!standing || !batch) return realEvent.apply(geo, p, ctx);
     const children = ctx.children.filter((c) => c.enabled);
     // Nothing nested, or an Impact (a batch has no bodies): as it is.

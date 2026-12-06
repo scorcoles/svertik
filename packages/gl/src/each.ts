@@ -30,6 +30,8 @@ export type EachStep =
   | { type: 'transform'; x: Formula; y: Formula; rotation: Formula; scale: Formula; pivot: [Formula, Formula] }
   | { type: 'noise'; amount: Formula; scale: Formula; evolution: Formula; seed: Formula }
   | { type: 'opacity'; opacity: Formula }
+  /** Transform 3D: the copy turned in space about a pivot of its box and seen in perspective (fills only). */
+  | { type: 'project'; rotateX: Formula; rotateY: Formula; rotateZ: Formula; translateZ: Formula; perspective: Formula; pivot: [Formula, Formula] }
   /**
    * Shape: the drawing stretched about its centre, by each value along its axis. How much per unit of the value
    * depends on the drawing as it is (it may change every frame): it is the binding's, not the program's.
@@ -147,12 +149,12 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       if (!x || !y || !rotation || !scale || !fx || !fy) return null;
       steps.push({ type: 'transform', x, y, rotation, scale, pivot: [fx, fy] });
     } else if (child.def.type === 'noise') {
-      if (noise) return null;
+      if (noise || steps.some((s) => s.type === 'project')) return null;
       const [amount, scale, evolution, seed] = [p.amount, p.scale, p.evolution, p.seed].map(add);
       if (!amount || !scale || !evolution || !seed) return null;
       steps.push((noise = { type: 'noise', amount, scale, evolution, seed }));
     } else if (child.def.type === 'shapevalues') {
-      // First of all: what follows works on the stretched copy (its box), as in the engine.
+      // First of all: the drawing itself, before anything moves it.
       if (steps.length || !shape) return null;
       const parts: { value: Formula; key: string; axis: Axis }[] = [];
       for (const [key, raw] of Object.entries(p)) {
@@ -164,6 +166,12 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
         parts.push({ value, key, axis: found.axis });
       }
       if (parts.length) steps.push({ type: 'stretch', parts, uniform: parts.every((part) => part.axis === 'both') });
+    } else if (child.def.type === 'rotate3d') {
+      // One, and not with Noise (one bend between the copy's two matrices).
+      if (noise || steps.some((s) => s.type === 'project') || !Array.isArray(p.pivot)) return null;
+      const [rotateX, rotateY, rotateZ, translateZ, perspective, fx, fy] = [p.rotateX, p.rotateY, p.rotateZ, p.translateZ, p.perspective, p.pivot[0], p.pivot[1]].map(add);
+      if (!rotateX || !rotateY || !rotateZ || !translateZ || !perspective || !fx || !fy) return null;
+      steps.push({ type: 'project', rotateX, rotateY, rotateZ, translateZ, perspective, pivot: [fx, fy] });
     } else if (child.def.type === 'opacity') {
       const opacity = add(p.opacity);
       if (!opacity) return null;
@@ -219,9 +227,37 @@ function fillable(source: SubPath[], rule = 'nonzero'): boolean {
   return ok;
 }
 
-function layoutOf(geo: Geometry, seed: number): EachLayout | null {
-  const parts = elementsOf(geo, seed);
-  if (!parts.length || parts.length !== geo.shapes.length) return null;
+type Part = ReturnType<typeof elementsOf>[number];
+
+/** More drawings than this among an Each's copies (a Random Instance's targets) stay on the CPU. */
+const MAX_DRAWINGS = 16;
+
+/**
+ * The layouts of an Each's copies: one per drawing they are copies of (a Random Instance's Clone makes copies of
+ * several), each with its copies in order. Copies of one drawing are drawn together, so where copies of different
+ * drawings overlap, the order may not be the engine's.
+ */
+function layoutsOf(geo: Geometry, seed: number): EachLayout[] | null {
+  const all = elementsOf(geo, seed);
+  if (!all.length || all.length !== geo.shapes.length) return null;
+  const bySource = new Map<unknown, Part[]>();
+  for (const part of all) {
+    const source = part.shapes[0]?.instance?.source;
+    if (!source) return null;
+    const list = bySource.get(source);
+    if (list) list.push(part); else bySource.set(source, [part]);
+  }
+  if (bySource.size > MAX_DRAWINGS) return null;
+  const out: EachLayout[] = [];
+  for (const parts of bySource.values()) {
+    const layout = layoutOf(geo, parts);
+    if (!layout) return null;
+    out.push(layout);
+  }
+  return out;
+}
+
+function layoutOf(geo: Geometry, parts: Part[]): EachLayout | null {
   const first = parts[0]!.shapes[0]!;
   const source = first.instance?.source;
   const style = first.style;
@@ -268,6 +304,8 @@ export interface EachBinding {
 /** Null when a fixed Color gives something that isn't a plain colour of the drawing's own opacity. */
 function bind(layout: EachLayout, program: EachProgram, ctx: ModifierContext): EachBinding | null {
   const { stride } = program;
+  // Transform 3D: a stroke would have to stay as wide all over the tilted copy.
+  if (layout.stroke && program.steps.some((step) => step.type === 'project')) return null;
   const stretch = program.steps.find((step) => step.type === 'stretch');
   const per: number[] = [];
   if (stretch) {
@@ -276,8 +314,7 @@ function bind(layout: EachLayout, program: EachProgram, ctx: ModifierContext): E
       if (!found || found.axis !== part.axis) return null;
       per.push(found.k);
     }
-    // Stretched about the drawing's origin: its box must be about it too, and every copy upright (its box then
-    // stretches with it). A stroke stretched more one way than the other: only with no joins to redo.
+    // Stretched about the drawing's origin: its box must be about it too, and every copy upright. A stroke stretched more one way than the other: only with no joins to redo.
     const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [layout.drawing] });
     const size = Math.max(b.width, b.height);
     if (Math.abs(b.x + b.width / 2) > 1e-6 * size || Math.abs(b.y + b.height / 2) > 1e-6 * size) return null;
@@ -335,7 +372,7 @@ const BARE: ExpressionContext = { time: 0, frame: 0, fps: 30, duration: 0, progr
 const MAX_SEEDS = 8192;
 
 const programs = new Map<string, EachProgram | null>();
-const layouts = new WeakMap<Geometry, Map<number, EachLayout | null>>();
+const layouts = new WeakMap<Geometry, Map<number, EachLayout[] | null>>();
 const bindings = new WeakMap<EachLayout, Map<EachProgram, EachBinding | null>>();
 
 function programOf(children: readonly ResolvedModifier[], shape: Rebuilt | null): EachProgram | null {
@@ -350,12 +387,22 @@ function programOf(children: readonly ResolvedModifier[], shape: Rebuilt | null)
 }
 
 /** The values of a frame for an Each: null when it must stay on the CPU. */
-function batchOf(geo: Geometry, seed: number, ctx: ModifierContext, expand: () => Geometry): EachBatch | null {
+function batchesOf(geo: Geometry, seed: number, ctx: ModifierContext, expand: () => Geometry): EachBatch[] | null {
   let bySeed = layouts.get(geo);
   if (!bySeed) layouts.set(geo, (bySeed = new Map()));
-  if (!bySeed.has(seed)) bySeed.set(seed, layoutOf(geo, seed));
-  const layout = bySeed.get(seed);
-  if (!layout) return null;
+  if (!bySeed.has(seed)) bySeed.set(seed, layoutsOf(geo, seed));
+  const found = bySeed.get(seed);
+  if (!found) return null;
+  const out: EachBatch[] = [];
+  for (const layout of found) {
+    const batch = batchOf(layout, ctx, expand);
+    if (!batch) return null;
+    out.push(batch);
+  }
+  return out;
+}
+
+function batchOf(layout: EachLayout, ctx: ModifierContext, expand: () => Geometry): EachBatch | null {
   const program = programOf(ctx.children, ctx.rebuild ? { source: layout.drawing.subpaths, rebuild: ctx.rebuild } : null);
   if (!program) return null;
   let byProgram = bindings.get(layout);
@@ -366,8 +413,8 @@ function batchOf(geo: Geometry, seed: number, ctx: ModifierContext, expand: () =
 
   const context = (ctx.expressions as ExpressionContext | undefined) ?? BARE;
   const { formulas, stride } = program;
-  // Columns follow the document's seed (random(), noise()).
-  const columnsKey = `${context.seedGenerator}|${context.randomSalt ?? 0}`;
+  // Columns follow the document's seed (random(), noise()), and what they read of the frame.
+  const columnsKey = `${context.seedGenerator}|${context.randomSalt ?? 0}|${formulas.columnKey(context)}`;
   if (binding.columnsKey !== columnsKey) {
     binding.columnsKey = columnsKey;
     binding.columns = formulas.columnsFor(context, layout.elements);
@@ -413,6 +460,24 @@ export interface EachCopy {
   opacity: number;
   /** How much Shape stretches its drawing about its origin, along x and y (before its matrix). */
   stretch: [number, number];
+  /** Transform 3D, between `before` and `after`: its values (degrees, px) and the box it works on. */
+  project: Projection | null;
+}
+
+export interface Projection { rotateX: number; rotateY: number; rotateZ: number; translateZ: number; perspective: number; pivot: [number, number]; bounds: Bounds }
+
+/** A point through Transform 3D, as the engine's (modifiers/rotate3d.ts). */
+export function projected(p: Projection, x0: number, y0: number): [number, number] {
+  const px = p.bounds.x + p.pivot[0] * p.bounds.width, py = p.bounds.y + p.pivot[1] * p.bounds.height;
+  const d = p.perspective * Math.max(p.bounds.width, p.bounds.height), rad = Math.PI / 180;
+  const sx = Math.sin(p.rotateX * rad), cx = Math.cos(p.rotateX * rad), sy = Math.sin(p.rotateY * rad), cy = Math.cos(p.rotateY * rad), sz = Math.sin(p.rotateZ * rad), cz = Math.cos(p.rotateZ * rad);
+  let x = x0 - px, y = y0 - py, z = 0;
+  [x, y] = [x * cz - y * sz, x * sz + y * cz];
+  [y, z] = [y * cx - z * sx, y * sx + z * cx];
+  [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+  z += p.translateZ;
+  const f = d / Math.max(d - z, d * 0.05);
+  return [px + x * f, py + y * f];
 }
 
 const wrapped = (index: number, n: number) => { const k = Number.isFinite(index) ? Math.floor(index) : 0; return ((k % n) + n) % n; };
@@ -422,8 +487,9 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
   const { layout, program, data } = binding;
   const values = valuesOf(binding, frame, i);
   const value = (formula: Formula) => evaluateFormula(formula, values);
-  let box = layout.boxes[i]!;
+  const box = layout.boxes[i]!;
   const o = i * program.stride;
+  let project: Projection | null = null;
   let before = layout.matrices[i]!, after: Mat = IDENTITY;
   const stretch: [number, number] = [1, 1];
   let noise: EachCopy['noise'] = null;
@@ -437,7 +503,7 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
       const turn = (value(step.rotation) * Math.PI) / 180, scale = value(step.scale);
       const a = Math.cos(turn) * scale, b = Math.sin(turn) * scale;
       const t: Mat = [a, b, -b, a, px - a * px + b * py + value(step.x), py - b * px - a * py + value(step.y)];
-      if (noise) after = multiply(t, after); else before = multiply(t, before);
+      if (noise || project) after = multiply(t, after); else before = multiply(t, before);
     } else if (step.type === 'noise') {
       noise = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution), seed: binding.seeds![i]!, bounds: box };
     } else if (step.type === 'opacity') {
@@ -448,14 +514,15 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
         if (part.axis !== 'y') stretch[0] *= by;
         if (part.axis !== 'x') stretch[1] *= by;
       }
-      box = { x: box.x + (box.width * (1 - stretch[0])) / 2, y: box.y + (box.height * (1 - stretch[1])) / 2, width: box.width * stretch[0], height: box.height * stretch[1] };
+    } else if (step.type === 'project') {
+      project = { rotateX: value(step.rotateX), rotateY: value(step.rotateY), rotateZ: value(step.rotateZ), translateZ: value(step.translateZ), perspective: value(step.perspective), pivot: [value(step.pivot[0]), value(step.pivot[1])], bounds: box };
     } else {
       const k = wrapped(value(step.index), step.colors.length);
       if (step.target !== 'stroke' && layout.fill) { fill = step.colors[k]!; paints.fill = step.hex[k]!; }
       if (step.target !== 'fill' && layout.stroke) { stroke = step.colors[k]!; paints.stroke = step.hex[k]!; }
     }
   }
-  return { before, after, noise, fill, stroke, paints, opacity, stretch };
+  return { before, after, noise, fill, stroke, paints, opacity, stretch, project };
 }
 
 /** A copy's colour alone, as the engine would write it: its fill, or its stroke without one (what Event watches). */
@@ -484,19 +551,26 @@ export function opacityOf(batch: EachBatch, i: number): number {
 export function shapeOf(batch: EachBatch, i: number): Shape {
   const { layout } = batch.binding;
   const copy = copyOf(batch, i);
-  const [a, b, c, d, e, f] = multiply(multiply(copy.after, copy.before), [copy.stretch[0], 0, 0, copy.stretch[1], 0, 0]);
-  const placed = mapPoints({ viewBox: [0, 0, 0, 0], shapes: [layout.drawing] }, ([x, y]) => [a * x + c * y + e, b * x + d * y + f]).shapes[0]!;
+  const scaled: Mat = [copy.stretch[0], 0, 0, copy.stretch[1], 0, 0];
+  const [a, b, c, d, e, f] = copy.project ? multiply(copy.before, scaled) : multiply(multiply(copy.after, copy.before), scaled);
+  const [A, B, C, D, E, F] = copy.after;
+  const placed = mapPoints({ viewBox: [0, 0, 0, 0], shapes: [layout.drawing] }, ([x, y]) => {
+    const at: [number, number] = [a * x + c * y + e, b * x + d * y + f];
+    if (!copy.project) return at;
+    const [u, v] = projected(copy.project, at[0], at[1]);
+    return [A * u + C * v + E, B * u + D * v + F];
+  }).shapes[0]!;
   const shape = layout.shapes[i]!;
-  return { ...shape, subpaths: placed.subpaths, style: { ...shape.style, ...(layout.fill ? { fill: copy.paints.fill } : {}), ...(layout.stroke ? { stroke: copy.paints.stroke } : {}), ...(copy.opacity < 1 ? { opacity: String(Number(shape.style.opacity ?? 1) * copy.opacity) } : {}) }, instance: { source: layout.drawing.subpaths, matrix: [a, b, c, d, e, f] } };
+  return { ...shape, subpaths: placed.subpaths, style: { ...shape.style, ...(layout.fill ? { fill: copy.paints.fill } : {}), ...(layout.stroke ? { stroke: copy.paints.stroke } : {}), ...(copy.opacity < 1 ? { opacity: String(Number(shape.style.opacity ?? 1) * copy.opacity) } : {}) }, ...(copy.project ? { instance: undefined } : { instance: { source: layout.drawing.subpaths, matrix: [a, b, c, d, e, f] } }) };
 }
 
 /** The engine's Each, left to the GPU when it can be (see the top of this file). */
 export const deferredEach: ModifierDef<any> = {
   ...realEach,
   apply(geo, p, ctx) {
-    const batch = ctx.final ? batchOf(geo, p.seed, ctx, () => realEach.apply(geo, p, ctx)) : null;
-    if (!batch) return realEach.apply(geo, p, ctx);
-    const { layout } = batch.binding;
-    return { viewBox: geo.viewBox, shapes: [{ subpaths: layout.outline, style: layout.drawing.style, batch }] };
+    let expanded: Geometry | undefined;
+    const batches = ctx.final ? batchesOf(geo, p.seed, ctx, () => (expanded ??= realEach.apply(geo, p, ctx))) : null;
+    if (!batches) return realEach.apply(geo, p, ctx);
+    return { viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch })) };
   },
 };

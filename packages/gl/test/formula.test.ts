@@ -84,6 +84,9 @@ describe('formulas for the GPU', () => {
       '-element.index * -(scene.time + 1) / element.count',
       '100 * element.random + noise(element.index * 0.37, 3) * 20 + element.span',
       'scene.cycle + scene.progress * element.index + scene.width',
+      // The engine's functions on the element and the frame at once: columns that follow the frame.
+      'random(0, 1, element.index + scene.frame) + 180 * round(3 * noise(floor(scene.time / 2) * 0.7, element.index * 3 + 2))',
+      'noise(element.index + scene.time) * lerp(1, 2, element.u)',
     ];
     const all = elements(64);
     for (const source of sources) {
@@ -100,10 +103,8 @@ describe('formulas for the GPU', () => {
     for (const source of [
       'this.amount * element.index',
       'event.age + element.index',
-      // A seed that changes per element and per frame.
-      'random(0, 1, element.index + scene.frame)',
-      'noise(element.index + scene.time)',
       'smooth(element.index)',
+      'noise(element.index, smooth(scene.time))',
       'spring(element.u * scene.time)',
       'scene.countDown(element.index)',
       '1 +',
@@ -117,6 +118,18 @@ describe('formulas for the GPU', () => {
     const all = elements(4);
     expect(onGPU(formulas, missing, all)).toEqual([42, 42, 42, 42]);
     expect(onGPU(formulas, fine, all)).toEqual([0, 70, 140, 210]);
+  });
+
+  it('says when its columns must be redone: what they read of the frame', () => {
+    const formulas = createFormulas();
+    formulas.add({ $expr: 'element.index + scene.time + random(0, 1, element.index)', fallback: 0 });
+    expect(formulas.columnKey(context)).toBe('');
+    formulas.add({ $expr: 'noise(floor(scene.time / 2), element.index)', fallback: 0 });
+    const key = formulas.columnKey(context);
+    expect(key).not.toBe('');
+    // Within the beat nothing changes; on the next one it does.
+    expect(formulas.columnKey({ ...context, time: 3.9 })).toBe(key);
+    expect(formulas.columnKey({ ...context, time: 4.1 })).not.toBe(key);
   });
 
   it('follows the document\'s seed in its columns', () => {

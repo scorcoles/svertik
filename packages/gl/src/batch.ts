@@ -3,7 +3,7 @@
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
-import { Fn, abs, attribute, cos, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, select, sin, sqrt, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cos, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, select, sin, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { COPY, elementSlot, type EachProgram, type EachStep } from './each';
@@ -64,7 +64,13 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
  */
 export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
-  const slot = (at: number): N => instancedBufferAttribute(buffer as never, 'vec4', stride, at);
+  // One attribute per four floats, however many times they are read (a draw has 16 at most).
+  const slots = new Map<number, N>();
+  const slot = (at: number): N => {
+    let node = slots.get(at);
+    if (!node) slots.set(at, (node = instancedBufferAttribute(buffer as never, 'vec4', stride, at)));
+    return node;
+  };
   const part = (at: number): N => slot(at - (at % 4))['xyzw'[at % 4]!];
   const nodes: FormulaNodes = {
     frame: (s) => uniforms.frame[s],
@@ -77,7 +83,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
 
   const position = Fn(() => {
     const m0 = slot(COPY.matrix), m1 = slot(COPY.matrix + 4);
-    let box: N = slot(COPY.box);
+    const box: N = slot(COPY.box);
+    let tilt: (EachStep & { type: 'project' }) | null = null;
     // Shape: the drawing stretched about its origin before anything else (see each.ts).
     let stretch: [N, N] | null = null;
     let before: M6 = [m0.x, m0.y, m0.z, m0.w, m1.x, m1.y];
@@ -90,6 +97,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         const a = cos(turn).mul(scale).toVar(), b = sin(turn).mul(scale).toVar();
         const t: M6 = [a, b, b.negate(), a, px.sub(a.mul(px)).add(b.mul(py)).add(value(step.x)), py.sub(b.mul(px)).sub(a.mul(py)).add(value(step.y))];
         if (after) after = compose(t, after); else before = compose(t, before);
+      } else if (step.type === 'project') {
+        tilt = step;
+        after = [float(1), float(0), float(0), float(1), float(0), float(0)];
       } else if (step.type === 'stretch') {
         let sx: N = float(1), sy: N = float(1);
         for (const [j, part] of step.parts.entries()) {
@@ -98,8 +108,6 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
           if (part.axis !== 'x') sy = sy.mul(by);
         }
         stretch = [sx.toVar(), sy.toVar()];
-        // Its box with it (copies are upright, the drawing about its origin).
-        box = vec4(box.x.add(box.z.mul(float(1).sub(stretch[0])).div(2)), box.y.add(box.w.mul(float(1).sub(stretch[1])).div(2)), box.z.mul(stretch[0]), box.w.mul(stretch[1])).toVar();
       } else if (step.type === 'noise') {
         bend = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution).toVar() };
         after = [float(1), float(0), float(0), float(1), float(0), float(0)];
@@ -129,6 +137,20 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const dy = y.add(noise(u, v.add(bend.evolution), m1.w).mul(amount)).toVar();
       x = after[0].mul(dx).add(after[2].mul(dy)).add(after[4]);
       y = after[1].mul(dx).add(after[3].mul(dy)).add(after[5]);
+    }
+    if (tilt && after) {
+      // Transform 3D, as the engine's (modifiers/rotate3d.ts): turned about Z, X and Y, then seen from `d` away.
+      const px = box.x.add(value(tilt.pivot[0]).mul(box.z)).toVar(), py = box.y.add(value(tilt.pivot[1]).mul(box.w)).toVar();
+      const d = value(tilt.perspective).mul(max(box.z, box.w)).toVar();
+      const rx = value(tilt.rotateX).mul(Math.PI / 180).toVar(), ry = value(tilt.rotateY).mul(Math.PI / 180).toVar(), rz = value(tilt.rotateZ).mul(Math.PI / 180).toVar();
+      const x0 = x.sub(px).toVar(), y0 = y.sub(py).toVar();
+      const x1 = x0.mul(cos(rz)).sub(y0.mul(sin(rz))).toVar(), y1 = x0.mul(sin(rz)).add(y0.mul(cos(rz))).toVar();
+      const y2 = y1.mul(cos(rx)).toVar(), z2 = y1.mul(sin(rx)).toVar();
+      const x3 = x1.mul(cos(ry)).add(z2.mul(sin(ry))).toVar(), z3 = z2.mul(cos(ry)).sub(x1.mul(sin(ry))).add(value(tilt.translateZ)).toVar();
+      const f = d.div(max(d.sub(z3), d.mul(0.05))).toVar();
+      const tx = px.add(x3.mul(f)).toVar(), ty = py.add(y2.mul(f)).toVar();
+      x = after[0].mul(tx).add(after[2].mul(ty)).add(after[4]);
+      y = after[1].mul(tx).add(after[3].mul(ty)).add(after[5]);
     }
     // A copy's stroke is over its own fill, and both under the next copy.
     return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.layers).add(layer).mul(DEPTH_STEP)));

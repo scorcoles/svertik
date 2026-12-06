@@ -633,7 +633,7 @@ export function createDocumentEvaluator(
           let head = split.head;
           // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
           // them is the last to make shapes, runStack knows).
-          if (options.locals && direct && node.kind !== 'instance' && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true }));
+          if (options.locals && direct && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true }));
           const tail = split.tail;
           // Text depends on the registered fonts: when a new one arrives, it is drawn again.
           const key =

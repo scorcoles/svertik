@@ -111,6 +111,42 @@ describe('svertikGL Each', () => {
     expect(at(a, shaped('rectangle', { width: 30, height: 30, strokeJoin: 'miter', stroke: false }, size), 0).shapes).toHaveLength(1);
   });
 
+  it('Transform 3D nested in the Each: each copy tilted as the engine tilts it (fills; strokes stay with the engine)', () => {
+    const tilted = (params: Record<string, unknown>, children: unknown[]): SceneV1 => ({
+      version: 1,
+      document: { width: 1000, height: 1000 },
+      objects: [{ kind: 'shape', id: 'b', name: 'B', shape: 'star', params: { radius: 30, points: 5, fill: true, fillColor: '#4d8dff', ...params }, transform: { x: 30, y: -40 }, stack: [
+        { id: 'c', type: 'clone', params: { mode: 'grid', columns: 5, rows: 4, spacing: [1.3, 1.3] } },
+        each(children),
+      ] }],
+    } as unknown as SceneV1);
+    const flip = { id: 'f', type: 'rotate3d', params: { rotateX: { $expr: '20 * element.v', fallback: 0 }, rotateY: { $expr: 'element.index * 17 + scene.time * 90', fallback: 0 }, rotateZ: 10, translateZ: { $expr: '30 * element.u', fallback: 0 }, perspective: 3, pivot: [0.5, 0.3] } };
+    const spin = { id: 't', type: 'transform', params: { rotation: { $expr: 'element.index * 9', fallback: 0 }, scale: 0.8, pivot: [0.2, 0.5] } };
+    const move = { id: 'm', type: 'transform', params: { x: { $expr: 'element.u * 12', fallback: 0 }, rotation: 15 } };
+    const points = (shape: Shape) => shape.subpaths.flatMap((sub) => [sub.start, ...sub.segs.map((g) => g.p)]).flat();
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const s of [tilted({}, [flip]), tilted({}, [spin, flip, move])]) {
+      for (const t of [0, 1.3]) {
+        const g = at(a, s, t), c = at(b, s, t);
+        expect(g.shapes).toHaveLength(1);
+        const batch = eachBatchOf(g.shapes[0])!;
+        expect(batch).toBeTruthy();
+        let placed: [number, number] | undefined;
+        c.shapes.forEach((shape, i) => {
+          // The engine cuts each side in pieces before tilting it (the corners are every so many points), and its
+          // shapes come placed in the document: the same for every copy.
+          const mine = points(shapeOf(batch, i)), theirs = points(shape);
+          const per = (theirs.length - 2) / (mine.length / 2 - 1);
+          expect(Number.isInteger(per)).toBe(true);
+          const corners = mine.map((_, k) => theirs[Math.floor(k / 2) * per + (k % 2)]!);
+          placed ??= [corners[0]! - mine[0]!, corners[1]! - mine[1]!];
+          close(mine, corners.map((v, k) => v - placed![k % 2]!), 3);
+        });
+      }
+    }
+    expect(at(a, tilted({ stroke: true, strokeColor: '#ffbfa3' }, [flip]), 0).shapes.length).toBeGreaterThan(1);
+  });
+
   it('Noise is the engine\'s when an effect after it works on the points', () => {
     const marked = (g: Geometry) => g.shapes.filter((shape) => shape.deform?.length || shape.local?.shape.deform?.length).length;
     const trim = { id: 't', type: 'trim', params: { end: 0.5 } };
@@ -160,7 +196,7 @@ describe('svertikGL Each', () => {
     expect(copies(scene([clone, whole], {}, { fill: true, fillColor: '#ff0000' })).length).toBe(RAYS);
     // A stretch, a formula the GPU can't run, an effect it doesn't have.
     expect(copies(scene([clone, each([{ id: 'r', type: 'transform', params: { scaleX: 2 } }])]))).toHaveLength(RAYS);
-    expect(copies(scene([clone, each([{ id: 'r', type: 'transform', params: { rotation: { $expr: 'random(0, 360, element.index + scene.frame)', fallback: 0 } } }])]))).toHaveLength(RAYS);
+    expect(copies(scene([clone, each([{ id: 'r', type: 'transform', params: { rotation: { $expr: 'smooth(element.index * scene.time)', fallback: 0 } } }])]))).toHaveLength(RAYS);
     expect(copies(scene([clone, each([{ id: 't', type: 'twist', params: { angle: { $expr: 'element.index', fallback: 0 } } }])]))).toHaveLength(RAYS);
     // Another object draws it again.
     const shared = scene([clone, whole]);

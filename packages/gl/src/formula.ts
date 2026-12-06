@@ -8,8 +8,9 @@
 //   evaluated once per element, and again only when the elements or the document's seed change: a column of
 //   numbers per element;
 // - what mixes both is arithmetic the GPU does (`element.index * 360 / <frame value> + 6 * <column>`).
-// A formula the GPU can't run this way (`this.*`, `event.*`, random() with a seed that changes per element and per
-// frame…) is not compiled: `add` returns null and its Each stays on the CPU.
+// random() and noise() that read the element and the frame at once (`noise(floor(scene.time), element.index)`) are
+// columns too, redone when the frame's part of them changes (`columnKey`): every beat, or every frame at worst.
+// A formula the GPU can't run this way (`this.*`, `event.*`, smooth() of something per element…) is not compiled: `add` returns null and its Each stays on the CPU.
 //
 // The result is a small tree of operations (`Op`) with two readers: `formulaNode` (TSL, for the shader) and
 // `evaluateFormula` (the same steps in 32-bit floats on the CPU, what the tests compare with the engine).
@@ -81,6 +82,10 @@ function levelOf(tree: ExpressionTree): Level {
   }
 }
 
+/** Whether a part calls what remembers the frames before (smooth, spring): it can't be asked again per element. */
+const remembers = (tree: ExpressionTree): boolean =>
+  tree.kind === 'call' ? TIMED.has(tree.name) || tree.args.some(remembers) : tree.kind === 'unary' ? remembers(tree.value) : tree.kind === 'binary' ? remembers(tree.left) || remembers(tree.right) : false;
+
 type Slot = { tree: ExpressionTree } | { validOf: number };
 
 export interface Columns {
@@ -101,10 +106,12 @@ export interface Formulas {
   /** The frame's values, in slot order (`columns`: the last `columnsFor`, for the formulas that read them). */
   frame(context: ExpressionContext, columns?: Columns, out?: Float32Array): Float32Array;
   /**
-   * The elements' columns. They change only with the elements, the document's seed (`context.seedGenerator`)
-   * and its random salt: keep them until one of those does.
+   * The elements' columns. They change only with the elements, the document's seed (`context.seedGenerator`),
+   * its random salt and `columnKey`: keep them until one of those does.
    */
   columnsFor(context: ExpressionContext, elements: readonly ElementValues[]): Columns;
+  /** What the columns read of the frame, as a key: empty when they read nothing of it. */
+  columnKey(context: ExpressionContext): string;
 }
 
 const BARE: ExpressionContext = { time: 0, frame: 0, fps: 30, duration: 0, progress: 0, seedGenerator: 1, custom: {} };
@@ -116,6 +123,24 @@ export function createFormulas(): Formulas {
   const formulas: { formula: Formula; frames: number[]; columns: number[] }[] = [];
   const frameIndex = new Map<string, number>();
   const columnIndex = new Map<string, number>();
+  /** The parts of the columns that read the frame only (see `columnKey`). */
+  const timed = new Map<string, ExpressionTree>();
+  const timedIn = (tree: ExpressionTree): void => {
+    const level = levelOf(tree);
+    if (level === 0 || level === 2) return;
+    if (level === 1) {
+      if (remembers(tree)) throw new Unsupported('remembers');
+      timed.set(JSON.stringify(tree), tree);
+      return;
+    }
+    if (tree.kind === 'unary') timedIn(tree.value);
+    else if (tree.kind === 'binary') { timedIn(tree.left); timedIn(tree.right); }
+    else if (tree.kind === 'call') {
+      // What remembers the frames before (smooth, spring) can't be asked once per element.
+      if (TIMED.has(tree.name)) throw new Unsupported(tree.name);
+      tree.args.forEach(timedIn);
+    }
+  };
 
   const slotFor = (index: Map<string, number>, tree: ExpressionTree, push: () => number) => {
     const key = JSON.stringify(tree);
@@ -151,7 +176,8 @@ export function createFormulas(): Formulas {
           case 'call': {
             if (isGpuFunction(tree.name)) return { op: 'call', name: tree.name, args: tree.args.map(emit) };
             // The engine's own functions: once per element when they read nothing else.
-            if (level !== 2) throw new Unsupported(tree.name);
+            if (TIMED.has(tree.name)) throw new Unsupported(tree.name);
+            if (level !== 2) tree.args.forEach(timedIn);
             const slot = slotFor(columnIndex, tree, () => columns.push(tree) - 1);
             if (!reads.columns.includes(slot)) reads.columns.push(slot);
             return { op: 'column', slot };
@@ -182,6 +208,16 @@ export function createFormulas(): Formulas {
         out[f.formula.valid] = ok ? 1 : 0;
       }
       return out;
+    },
+    columnKey(context) {
+      if (!timed.size) return '';
+      let key = '';
+      for (const tree of timed.values()) {
+        let v: number;
+        try { v = evaluateTree(tree, context); } catch { v = NaN; }
+        key += `${v},`;
+      }
+      return key;
     },
     columnsFor(context, elements) {
       const n = columns.length;
