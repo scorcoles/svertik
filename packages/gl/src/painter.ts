@@ -22,6 +22,7 @@ import { copyGeometry, coverGeometry, fanGeometry, material, materialParams, num
 import { instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
+import { imagePass, sweepImages, type ImagePass } from './image';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
 import { wrapOf } from './filters';
@@ -40,6 +41,8 @@ interface Built {
   /** Fill or stroke painted with a gradient (one shape, not copies): updated each frame. */
   fillGradient: GradientPass | null;
   strokeGradient: GradientPass | null;
+  /** Fill painted with a picture (an image, or the Image effect's): updated each frame. */
+  fillImage: ImagePass | null;
   /** Copies it can hold (0: a plain mesh for one shape, see shader.ts for the others). */
   capacity: number;
   /** Its stroke's copies are at their own depths. */
@@ -104,6 +107,9 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   // Only a single shape takes a gradient (copies are given plain colours: see itemOf).
   const gradients = { fill: !capacity && !!gradientOf(drawing, drawing.style.fill), stroke: !capacity && !!gradientOf(drawing, drawing.style.stroke) };
   const gradientPasses: { fill: GradientPass | null; stroke: GradientPass | null } = { fill: null, stroke: null };
+  // A picture for a fill: an image (nothing else of it is drawn) or the Image effect's.
+  const pictured = !capacity && !!(drawing.image || drawing.imageFill);
+  let picturePass: ImagePass | null = null;
   const add = (geometry: BufferGeometry, pass: Pass, stroke = false) => {
     let mesh: PassMesh;
     if (data) {
@@ -120,6 +126,9 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       mesh = new Mesh(copies, node as unknown as MeshBasicMaterial);
       // The copies' data, to look at (tests, debugging).
       mesh.userData.instances = data;
+    } else if (pass.color && pictured && colourOf === 'fill') {
+      picturePass = imagePass(materialParams(pass));
+      mesh = new Mesh(geometry, picturePass.material as unknown as MeshBasicMaterial);
     } else if (pass.color && gradients[colourOf]) {
       // A gradient: painted per pixel (gradient.ts).
       const g = gradientPass(materialParams(pass));
@@ -132,7 +141,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     return mesh;
   };
   const maxLength = deform?.maxLength ?? Infinity;
-  const fill = paintOf(drawing, drawing.style.fill ?? '#000000');
+  const fill = drawing.image ? { color: WHITE, opacity: 1 } : paintOf(drawing, drawing.style.fill ?? '#000000');
   const fan = fill ? fanGeometry(drawing, detail, maxLength) : null;
   // The cover must still cover the shape once the noise has moved it.
   const cover = fan ? coverGeometry(drawing, deform?.pad ?? 0) : null;
@@ -145,7 +154,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     colourOf = 'fill';
     fillMesh = add(cover, { color: fill, func: NotEqualStencilFunc, ref: 0, op: ZeroStencilOp });
   }
-  const stroke = paintOf(drawing, drawing.style.stroke);
+  const stroke = drawing.image ? null : paintOf(drawing, drawing.style.stroke);
   // Copies: the stroke's frame, widened per copy; when it can't be made, as wide as the first copy's.
   colourOf = 'stroke';
   const frame = stroke && data ? strokeFrame(drawing, detail, maxLength) : null;
@@ -160,7 +169,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     }
   }
   if (!meshes.length) return null;
-  return { signature, meshes, fill: fillMesh, stroke: strokeMesh, fillGradient: gradientPasses.fill, strokeGradient: gradientPasses.stroke, capacity, depth: depthStroke, data, frame: 0 };
+  return { signature, meshes, fill: fillMesh, stroke: strokeMesh, fillGradient: gradientPasses.fill, strokeGradient: gradientPasses.stroke, fillImage: picturePass, capacity, depth: depthStroke, data, frame: 0 };
 }
 
 function free(built: Built) {
@@ -271,11 +280,12 @@ export function createPainter(): Painter {
 
   /** How a shape is drawn this frame (see Item), or null when there is nothing to draw. */
   const itemOf = (shape: Shape, scale: number): Item | null => {
-    if (shape.image || !(number(shape.style.opacity, 1) > 0)) return null;
+    if (!(number(shape.style.opacity, 1) > 0)) return null;
     const style = shape.style;
+    const pictured = !!(shape.image || shape.imageFill);
     const paints = colours(shape);
-    const hasFill = !!paints.fill;
-    const hasStroke = !!paints.stroke;
+    const hasFill = !!paints.fill || !!shape.image;
+    const hasStroke = !!paints.stroke && !shape.image;
     const width = number(style['stroke-width'], 1);
     const local = shape.local;
     let base: Matrix4 | null = local ? localMatrix(local) : null;
@@ -288,7 +298,7 @@ export function createPainter(): Painter {
     const own = base && local ? local.shape : shape;
     // A Clone copy: its source's outline through a matrix (in the local drawing, or else as drawn).
     let ref: InstanceRef | null = null;
-    if (!own.imageFill) {
+    if (!pictured) {
       if (own === shape) ref = instanceOf(shape);
       else {
         if (!valid.has(own)) valid.set(own, instanceOf(own));
@@ -302,14 +312,14 @@ export function createPainter(): Painter {
     if (!whole) return plain(shape, scale);
     // A gradient is laid on the shape's own box: a copy can't share it (drawn alone, built for its frame).
     const graded = !!gradientOf(shape, style.fill) || !!gradientOf(shape, style.stroke);
-    if (graded && (ref || deform)) return plain(shape, scale);
+    if ((graded || pictured) && (ref || deform)) return plain(shape, scale);
     // The engine doesn't scale strokes with their shape: drawn thinner by the scale (a stretched one can't be kept).
     const { scale: s, uniform, perspective } = scaleOf(whole);
     if (hasStroke && !uniform && !perspective) return plain(shape, scale);
     const opaqueStroke = hasStroke && paints.stroke!.opacity >= 1 && !gradientOf(shape, style.stroke);
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
-    const look = [style['fill-rule'], hasFill, hasStroke, graded, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], opaqueStroke].join('|');
+    const look = [style['fill-rule'], hasFill, hasStroke, graded, pictured, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], opaqueStroke].join('|');
     if (!ref && !deform) {
       // Kept as a whole: one mesh, its stroke built as wide as it is drawn.
       const drawing: Shape = hasStroke ? { ...own, style: { ...style, 'stroke-width': String(localWidth) } } : own;
@@ -350,6 +360,7 @@ export function createPainter(): Painter {
     group,
     update(geo, scale) {
       frame++;
+      sweepImages();
       for (const b of transient) free(b);
       transient = [];
       group.clear();
@@ -410,7 +421,8 @@ export function createPainter(): Painter {
           const shape = first.shape, own = number(shape.style.opacity, 1);
           const fillGradient = built.fillGradient && gradientOf(shape, shape.style.fill);
           const strokeGradient = built.strokeGradient && gradientOf(shape, shape.style.stroke);
-          if (fillGradient) built.fillGradient!.update(shape, fillGradient, own * number(shape.style['fill-opacity'], 1));
+          if (built.fillImage) built.fillImage.update(shape, own * (shape.image ? 1 : number(shape.style['fill-opacity'], 1)));
+          else if (fillGradient) built.fillGradient!.update(shape, fillGradient, own * number(shape.style['fill-opacity'], 1));
           else if (built.fill && p.fill) { built.fill.material.color.copy(p.fill.color); built.fill.material.opacity = p.fill.opacity; }
           if (strokeGradient) built.strokeGradient!.update(shape, strokeGradient, own * number(shape.style['stroke-opacity'], 1));
           else if (built.stroke && p.stroke) { built.stroke.material.color.copy(p.stroke.color); built.stroke.material.opacity = p.stroke.opacity; }

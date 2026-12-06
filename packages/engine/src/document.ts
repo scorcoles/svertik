@@ -422,6 +422,8 @@ export function createDocumentEvaluator(
     let fx = new Map<string, FilterChain>();
     let innerFx = new Map<string, { chain: FilterChain; ref: Bounds; node: string }>();
     let masked = new Map<string, { source: string; mode: string; invert: boolean; whole?: boolean }>();
+    // With locals: what each object's stack made before its trailing Transforms (see ShapeLocal), hidden ones too.
+    const heads = new Map<string, { shapes: Shape[]; tail: ModifierInstance[]; bounds: Bounds }>();
 
     for (let passNo = 0; passNo < 3; passNo++) {
       nodes = new Map<string, NodeInfo>();
@@ -500,6 +502,7 @@ export function createDocumentEvaluator(
       };
       // Masks: the whole object (with its filters) inside a <g mask>; the mask is built at the end.
       masked = new Map();
+      heads.clear();
       const withMask = (node: SceneNode, shapes: Shape[]): Shape[] => {
         const m = maskOf(stackOf(node));
         if (!m || (m.whole && m.mode === 'shape') || !shapes.length || m.source === node.id) return shapes;
@@ -678,6 +681,7 @@ export function createDocumentEvaluator(
           results.set(node.id, output);
           const usedPivot = pivotPoint(ref, originPivot ?? p.pivot);
           nodes.set(node.id, { id: node.id, kind: node.kind, bounds: ref, refs: outRefs, matrix: world, box: boundsOf(output, world), origin: origin ?? centerOf(ref), pivot: usedPivot });
+          if (options.locals) heads.set(node.id, { shapes: entry.result.shapes, tail, bounds: tailRef });
           if (node.visible === false || (imageFillSources.has(node.id) && output.shapes.some((shape) => shape.image))) return [];
           // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
           const sameCount = options.locals && entry.result.shapes.length === placed.shapes.length;
@@ -940,10 +944,9 @@ export function createDocumentEvaluator(
       }
       // For a renderer that keeps drawings between frames: each shape says which drawing of its object it is
       // (the same one while the object only moves), and where the object is.
-      const made = finalResults.get(m.source), where = nodes.get(m.source);
-      if (options.locals && made && where && made.shapes.length === drawn.length) {
-        const none = { x: 0, y: 0, width: 0, height: 0 };
-        drawn = drawn.map((s, i) => ({ ...s, local: { shape: made.shapes[i]!, tail: [], bounds: none, matrix: where.matrix } }));
+      const made = heads.get(m.source), where = nodes.get(m.source);
+      if (made && where && made.shapes.length === drawn.length) {
+        drawn = drawn.map((s, i) => ({ ...s, local: { shape: made.shapes[i]!, tail: made.tail, bounds: made.bounds, matrix: where.matrix } }));
       }
       const invert = m.mode !== 'luminance' && m.invert;
       // Where the mask lets anything through: its shapes' box and their strokes.

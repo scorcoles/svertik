@@ -5,6 +5,7 @@ import { parseColor, type Geometry } from '@svertik/engine';
 import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createFilters, type MaskMeshes } from './filters';
+import { onImage } from './image';
 import { createPainter, type Painter, type PainterStats } from './painter';
 
 export interface GLView {
@@ -53,9 +54,12 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   };
   resize();
 
-  return {
+  // A picture that arrives is painted without waiting for the next frame (a still scene has none).
+  let last: Geometry | null = null;
+  const view: GLView = {
     backend,
     render(geo) {
+      last = geo;
       const t0 = performance.now();
       // The viewBox fitted into the canvas without distortion (as SVG's xMidYMid meet).
       const [vx, vy, vw, vh] = geo.viewBox;
@@ -108,10 +112,14 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
     },
     resize,
     dispose() {
+      arrived();
+      last = null;
       painter.dispose();
       for (const own of maskPainters.values()) own.dispose();
       filters.dispose();
       renderer.dispose();
     },
   };
+  const arrived = onImage(() => { if (last) view.render(last); });
+  return view;
 }
