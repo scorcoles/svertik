@@ -211,7 +211,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
               return prepared.get(pick)!;
             };
           })() : undefined;
-          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(rebuild ? { rebuild } : {}) } : {}) }));
+          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(rebuild ? { rebuild } : {}) } : {}) }));
           if (def.reframe) {
             const b = bounds(geo);
             if (b.width > 0 || b.height > 0) {

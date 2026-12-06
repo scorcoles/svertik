@@ -3,7 +3,7 @@
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
-import { Fn, abs, attribute, cos, float, floor, instanceIndex, instancedBufferAttribute, max, min, mix, select, sin, sqrt, uniform, varying, vec3 } from 'three/tsl';
+import { Fn, abs, attribute, cos, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, select, sin, sqrt, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { COPY, elementSlot, type EachProgram, type EachStep } from './each';
@@ -26,6 +26,8 @@ export interface BatchUniforms {
   /** The stroke's width in the document, and the scale the mesh's own matrix adds to the copies'. */
   width: N;
   scale: N;
+  /** Shape: how much each of its values stretches the drawing, per unit (the binding's). */
+  stretch: N[];
 }
 
 export function batchUniforms(program: EachProgram): BatchUniforms {
@@ -37,6 +39,7 @@ export function batchUniforms(program: EachProgram): BatchUniforms {
     strokeOpacity: uniform(1),
     width: uniform(1),
     scale: uniform(1),
+    stretch: (program.steps.find((step) => step.type === 'stretch')?.parts ?? []).map(() => uniform(1)),
   };
 }
 
@@ -73,7 +76,10 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   const layer: N = (attribute('push', 'vec3') as N).z;
 
   const position = Fn(() => {
-    const m0 = slot(COPY.matrix), m1 = slot(COPY.matrix + 4), box = slot(COPY.box);
+    const m0 = slot(COPY.matrix), m1 = slot(COPY.matrix + 4);
+    let box: N = slot(COPY.box);
+    // Shape: the drawing stretched about its origin before anything else (see each.ts).
+    let stretch: [N, N] | null = null;
     let before: M6 = [m0.x, m0.y, m0.z, m0.w, m1.x, m1.y];
     let after: M6 | null = null;
     let bend: { amount: N; scale: N; evolution: N } | null = null;
@@ -84,6 +90,16 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         const a = cos(turn).mul(scale).toVar(), b = sin(turn).mul(scale).toVar();
         const t: M6 = [a, b, b.negate(), a, px.sub(a.mul(px)).add(b.mul(py)).add(value(step.x)), py.sub(b.mul(px)).sub(a.mul(py)).add(value(step.y))];
         if (after) after = compose(t, after); else before = compose(t, before);
+      } else if (step.type === 'stretch') {
+        let sx: N = float(1), sy: N = float(1);
+        for (const [j, part] of step.parts.entries()) {
+          const by = max(abs(value(part.value).mul(uniforms.stretch[j])), float(1e-6)).toVar();
+          if (part.axis !== 'y') sx = sx.mul(by);
+          if (part.axis !== 'x') sy = sy.mul(by);
+        }
+        stretch = [sx.toVar(), sy.toVar()];
+        // Its box with it (copies are upright, the drawing about its origin).
+        box = vec4(box.x.add(box.z.mul(float(1).sub(stretch[0])).div(2)), box.y.add(box.w.mul(float(1).sub(stretch[1])).div(2)), box.z.mul(stretch[0]), box.w.mul(stretch[1])).toVar();
       } else if (step.type === 'noise') {
         bend = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution).toVar() };
         after = [float(1), float(0), float(0), float(1), float(0), float(0)];
@@ -92,7 +108,15 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     // The engine doesn't scale strokes with their shape: each copy's is made thinner by all that scales it.
     const scale = scaleOf(before).mul(after ? scaleOf(after) : 1).mul(uniforms.scale);
     const width = min(uniforms.width.mul(20), uniforms.width.div(max(float(1e-6), scale)));
-    const src: N = (attribute('position', 'vec3') as N).add((attribute('push', 'vec3') as N).mul(width));
+    const centre = attribute('position', 'vec3') as N, push = attribute('push', 'vec3') as N;
+    let src: N;
+    if (stretch) {
+      // The outline stretched; the stroke still as wide all along it: pushed along the stretched outline's
+      // normal (the old one, squeezed the other way), as far as before.
+      const way: N = vec2(push.x.div(stretch[0]), push.y.div(stretch[1])).toVar();
+      const far: N = length(push.xy).div(max(length(way), float(1e-9))).mul(width);
+      src = vec2(centre.x.mul(stretch[0]).add(way.x.mul(far)), centre.y.mul(stretch[1]).add(way.y.mul(far))).toVar();
+    } else src = centre.add(push.mul(width));
     let x: N = before[0].mul(src.x).add(before[2].mul(src.y)).add(before[4]).toVar();
     let y: N = before[1].mul(src.x).add(before[3].mul(src.y)).add(before[5]).toVar();
     if (bend && after) {

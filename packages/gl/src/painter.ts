@@ -638,10 +638,12 @@ export function createPainter(tag = ''): Painter {
         const samples = Math.min(SAMPLES, layout.count);
         for (let k = 0; k < samples; k++) {
           const copy = copyOf(batch, samples > 1 ? Math.round((k * (layout.count - 1)) / (samples - 1)) : 0);
-          largest = Math.max(largest, scale2D(multiply(copy.after as Mat2D, copy.before as Mat2D)));
+          // (A copy Shape stretches is as large as its longer side.)
+          const stretched = Math.max(copy.stretch[0], copy.stretch[1]);
+          largest = Math.max(largest, scale2D(multiply(copy.after as Mat2D, copy.before as Mat2D)) * stretched);
           if (copy.noise) {
             const size = Math.max(copy.noise.bounds.width, copy.noise.bounds.height);
-            if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * tuning.wavePieces)) / (scale2D(copy.before) || 1)));
+            if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * tuning.wavePieces)) / ((scale2D(copy.before) || 1) * stretched)));
           }
         }
         const detail = bucket(scale * baseScale * (largest || 1));
@@ -699,6 +701,7 @@ export function createPainter(tag = ''): Painter {
         }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
+        uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         // A copy with fill and stroke takes two steps of depth: its stroke over its fill.
         const layers = filled && stroked ? 2 : 1;
         uniforms.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;

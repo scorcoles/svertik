@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, isPendingCopy, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
 import { deferredNoise } from '../src/deform';
-import { copyOf, deferredEach, eachBatchOf } from '../src/each';
+import { copyOf, deferredEach, eachBatchOf, shapeOf } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
 
@@ -77,6 +77,54 @@ describe('svertikGL Each', () => {
     expect(g.shapes).toHaveLength(1);
     c.shapes.forEach((shape, i) => expect(copyOf(batch, i).opacity * Number(g.shapes[0]!.style.opacity ?? 1)).toBeCloseTo(Number(shape.style.opacity ?? 1), 5));
     expect(new Set(c.shapes.map((x) => x.style.opacity)).size).toBeGreaterThan(10);
+  });
+
+  it('Shape nested in the Each: an ellipse stretched per copy, each copy\'s outline as the engine rebuilds it', () => {
+    const shaped = (shape: string, params: Record<string, unknown>, values: Record<string, unknown>, more: unknown[] = []): SceneV1 => ({
+      version: 1,
+      document: { width: 1000, height: 1000 },
+      objects: [{ kind: 'shape', id: 'b', name: 'B', shape, params: { fill: true, fillColor: '#4d8dff', stroke: true, strokeColor: '#ffbfa3', strokeWidth: 2, ...params }, transform: { x: 30, y: -40 }, stack: [
+        { id: 'c', type: 'clone', params: { mode: 'grid', columns: 5, rows: 4, spacing: [70, 60] } },
+        each([{ id: 'v', type: 'shapevalues', params: values }, ...more]),
+      ] }],
+    } as unknown as SceneV1);
+    const size = { width: { $expr: '10 + 40 * element.u + 6 * sin(scene.time)', fallback: 20 }, height: { $expr: '50 - 30 * element.v', fallback: 20 } };
+    const spin = { id: 't', type: 'transform', params: { rotation: { $expr: 'element.index * 9 + scene.time * 20', fallback: 0 }, scale: { $expr: '1 - 0.4 * element.distance', fallback: 1 } } };
+    const points = (shape: Shape) => shape.subpaths.flatMap((sub) => [sub.start, ...sub.segs.flatMap((g) => [g.c1, g.c2, g.p])]).flat();
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const s of [shaped('ellipse', { width: 30, height: 30 }, size), shaped('ellipse', { width: 30, height: 44 }, size, [spin]), shaped('rectangle', { width: 24, height: 30 }, size, [spin]), shaped('polygon', { radius: 20, sides: 6 }, { radius: { $expr: '8 + 20 * element.random', fallback: 20 } }, [spin])]) {
+      for (const t of [0, 1.3]) {
+        const g = at(a, s, t), c = at(b, s, t);
+        expect(g.shapes).toHaveLength(1);
+        const batch = eachBatchOf(g.shapes[0])!;
+        expect(batch).toBeTruthy();
+        expect(c.shapes).toHaveLength(20);
+        c.shapes.forEach((shape, i) => close(points(shapeOf(batch, i)), points(shape.local?.shape ?? shape), 4));
+      }
+    }
+    // A value that does something else to the drawing (a donut's hole), or a stroke with corners stretched more
+    // one way than the other, stays with the engine.
+    expect(at(a, shaped('donut', { radius: 20, innerRadius: 8 }, { innerRadius: { $expr: '4 + 10 * element.u', fallback: 8 } }), 0).shapes.length).toBeGreaterThan(1);
+    expect(at(a, shaped('rectangle', { width: 30, height: 30, strokeJoin: 'miter' }, size), 0).shapes.length).toBeGreaterThan(1);
+    // (Round joins, the default, turn with the outline; no stroke, nothing to redo.)
+    expect(at(a, shaped('rectangle', { width: 30, height: 30 }, size), 0).shapes).toHaveLength(1);
+    expect(at(a, shaped('rectangle', { width: 30, height: 30, strokeJoin: 'miter', stroke: false }, size), 0).shapes).toHaveLength(1);
+  });
+
+  it('Noise is the engine\'s when an effect after it works on the points', () => {
+    const marked = (g: Geometry) => g.shapes.filter((shape) => shape.deform?.length || shape.local?.shape.deform?.length).length;
+    const trim = { id: 't', type: 'trim', params: { end: 0.5 } };
+    const colour = { id: 'k', type: 'color', params: { mode: 'solid', color: '#09fdd1', target: 'stroke' } };
+    const a = gpu();
+    // After the Each (which then stays with the engine too), after the Noise inside it, and on a plain stack.
+    for (const stack of [[clone, each([noise, nudge]), trim], [clone, each([noise, trim])], [noise, trim]]) expect(marked(at(a, scene(stack), 0.4))).toBe(0);
+    // What moves a shape whole or colours it leaves Noise to the GPU.
+    expect(marked(at(a, scene([clone, noise, colour]), 0.4))).toBe(RAYS);
+    expect(marked(at(a, scene([clone, each([noise, nudge]), { id: 'x', type: 'mirror', params: {} }]), 0.4))).toBe(0);
+    // The points are the engine's own.
+    const b = createEngine(builtins, { locals: true });
+    const s = scene([clone, each([noise, nudge]), trim]);
+    expect(at(a, s, 0.4).shapes.map((shape) => shape.subpaths)).toEqual(at(b, s, 0.4).shapes.map((shape) => shape.subpaths));
   });
 
   it('runs the engine\'s Color once per copy for colours that never change', () => {

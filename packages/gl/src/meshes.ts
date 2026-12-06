@@ -115,35 +115,27 @@ export function coverGeometry(shape: Shape, pad = 0): BufferGeometry | null {
   return geometry;
 }
 
-/** The stroke as triangles (each subpath with its joins and caps), or null when it has none. */
+/**
+ * A shape's stroke as triangles, as wide as it says: the frame below (strokeFrame) at that width. Joins are drawn
+ * only at real corners, so an outline cut in many short pieces (curves, what Noise or Spherize moved) costs two
+ * vertices per piece.
+ */
 export function strokeGeometry(shape: Shape, scale = 1, maxLength = Infinity): BufferGeometry | null {
   const width = number(shape.style['stroke-width'], 1);
   if (!(width > 0)) return null;
-  const style = SVGLoader.getStrokeStyle(width, '#000', (shape.style['stroke-linejoin'] ?? 'miter') as 'miter', (shape.style['stroke-linecap'] ?? 'butt') as 'butt', number(shape.style['stroke-miterlimit'], 4));
-  const parts: BufferGeometry[] = [];
-  for (const sub of shape.subpaths) {
-    if (!sub.segs.length) continue;
-    const flat = flatten(sub, scale, maxLength);
-    const points: Vector2[] = [];
-    for (let i = 0; i < flat.length; i += 2) points.push(new Vector2(flat[i], flat[i + 1]));
-    // pointsToStroke reads a closed outline from its last point equal to the first.
-    if (sub.closed && points.length > 1 && !points[0]!.equals(points[points.length - 1]!)) points.push(points[0]!.clone());
-    if (points.length < 2) continue;
-    const part = SVGLoader.pointsToStroke(points, style, 12, 0.001);
-    if (part) parts.push(part);
+  const frame = strokeFrame(shape, scale, maxLength);
+  if (!frame) return null;
+  const center = frame.getAttribute('center').array as Float32Array, push = frame.getAttribute('push').array as Float32Array;
+  const index = frame.index!.array;
+  const position = new Float32Array(index.length * 3);
+  for (let i = 0; i < index.length; i++) {
+    const v = index[i]! * 3;
+    position[i * 3] = center[v]! + push[v]! * width;
+    position[i * 3 + 1] = center[v + 1]! + push[v + 1]! * width;
   }
-  if (!parts.length) return null;
-  if (parts.length === 1) return parts[0]!;
-  const total = parts.reduce((n, g) => n + g.getAttribute('position').count, 0);
-  const positions = new Float32Array(total * 3);
-  let at = 0;
-  for (const g of parts) {
-    positions.set(g.getAttribute('position').array as Float32Array, at);
-    at += g.getAttribute('position').count * 3;
-    g.dispose();
-  }
+  frame.dispose();
   const out = new BufferGeometry();
-  out.setAttribute('position', new BufferAttribute(positions, 3));
+  out.setAttribute('position', new BufferAttribute(position, 3));
   return out;
 }
 

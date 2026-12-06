@@ -8,6 +8,9 @@ import { float, floor, int, ivec2, select, texture, uint } from 'three/tsl';
 import { tuning } from './tuning';
 
 const realNoise = builtins.find((d) => d.type === 'noise')!;
+/** The effects that may follow a Noise left to the GPU: they move a shape whole, copy it or work per element, and colour it. */
+const KEEPS = new Set(['transform', 'rotate3d', 'clone', 'each', 'event', 'noise']);
+const STYLES = new Set(builtins.filter((d) => d.kind === 'style' || d.kind === 'filter').map((d) => d.type));
 
 /**
  * The engine's Noise, but marking shapes instead of moving their points (the GPU moves them). A shape already
@@ -16,6 +19,8 @@ const realNoise = builtins.find((d) => d.type === 'noise')!;
 export const deferredNoise: ModifierDef<any> = {
   ...realNoise,
   apply(geo, p, ctx) {
+    // An effect after it that works on the points (Trim, Rope, Spherize…) needs them moved: the engine's Noise.
+    if (ctx.following?.some((type) => !KEEPS.has(type) && !STYLES.has(type))) return realNoise.apply(geo, p, ctx);
     const b = ctx.bounds;
     const size = Math.max(b.width, b.height);
     if (p.amount * size === 0 || size === 0) return geo;

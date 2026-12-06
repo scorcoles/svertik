@@ -131,6 +131,12 @@ export interface ModifierContext {
    */
   final?: boolean;
   /**
+   * The types of the enabled effects that work on this one's result after it, in its stack (and, nested in an
+   * Each or Event, after it there): what a renderer's version looks at before leaving work to the renderer that
+   * a later effect could not see. Absent when not known.
+   */
+  following?: readonly string[];
+  /**
    * Each › Shape: the shape this stack starts from, rebuilt with other values for its own parameters (Inner,
    * Outer…), in the stack's source coordinates. Only on shape objects; null when the values build nothing.
    */

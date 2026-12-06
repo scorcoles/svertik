@@ -7,7 +7,9 @@
 // number of copies.
 //
 // For now: copies of one drawing in plain colours (a fill whose contours don't cross, see meshes.ts fillMesh),
-// with Transform (uniform scale), Noise (one) and Color nested in it. Anything else stays with the engine's Each.
+// with Transform (uniform scale), Noise (one), Color, Opacity and Shape nested in it. Shape (the engine's
+// shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
+// polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
   IDENTITY, bounds, builtins, elementsOf, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, toHex,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
@@ -19,12 +21,20 @@ import { fillMesh } from './meshes';
 const realEach = builtins.find((d) => d.type === 'each')!;
 
 type RGB = [number, number, number];
+type Axis = 'x' | 'y' | 'both';
+/** A shape object as Shape needs it: its drawing, and how to build it with other values (the engine's). */
+type Rebuilt = { source: SubPath[]; rebuild: (params: Record<string, number>) => Geometry | null };
 
 /** A nested effect, compiled. */
 export type EachStep =
   | { type: 'transform'; x: Formula; y: Formula; rotation: Formula; scale: Formula; pivot: [Formula, Formula] }
   | { type: 'noise'; amount: Formula; scale: Formula; evolution: Formula; seed: Formula }
   | { type: 'opacity'; opacity: Formula }
+  /**
+   * Shape: the drawing stretched about its centre, by each value along its axis. How much per unit of the value
+   * depends on the drawing as it is (it may change every frame): it is the binding's, not the program's.
+   */
+  | { type: 'stretch'; parts: { value: Formula; key: string; axis: Axis }[]; uniform: boolean }
   | { type: 'palette'; index: Formula; target: 'fill' | 'stroke' | 'both'; colors: RGB[]; /** As the engine's Color writes them. */ hex: string[] };
 
 /** An Each's nested effects, compiled once per way of writing them. */
@@ -50,7 +60,77 @@ export const elementSlot = (field: keyof ElementValues) => COPY.element + ELEMEN
 const hasFormula = (value: unknown): boolean => isNumericExpression(value) || (Array.isArray(value) && value.some(hasFormula));
 const number = (value: unknown, wanted: number) => typeof value === 'number' && value === wanted;
 
-function compile(children: readonly ResolvedModifier[]): EachProgram | null {
+/**
+ * What one of a shape's values does to its drawing, when that is only to stretch it about its origin: along which
+ * axis, and by how much per unit of the value (the drawing as it is: value · k = 1). Found by building the shape
+ * with two values and comparing. Null for anything else (a donut's inner radius, a corner's rounding…).
+ */
+const stretches = new WeakMap<SubPath[], Map<string, { axis: Axis; k: number } | null>>();
+function stretchOf({ source, rebuild }: Rebuilt, key: string): { axis: Axis; k: number } | null {
+  let byKey = stretches.get(source);
+  if (!byKey) stretches.set(source, (byKey = new Map()));
+  if (byKey.has(key)) return byKey.get(key)!;
+  const points = (subpaths: SubPath[] | undefined): number[][] | null => {
+    if (!subpaths) return null;
+    const xs: number[] = [], ys: number[] = [];
+    for (const sub of subpaths) for (const q of [sub.start, ...sub.segs.flatMap((g) => [g.c1, g.c2, g.p])]) { xs.push(q[0]); ys.push(q[1]); }
+    return [xs, ys];
+  };
+  const built = (value: number) => { const g = rebuild({ [key]: value }); return g && g.shapes.length === 1 ? points(g.shapes[0]!.subpaths) : null; };
+  const U = 64;
+  const g0 = points(source), g1 = built(U), g2 = built(2 * U);
+  /** b = r · a for every number of them, or null. */
+  const ratio = (a: number[], b: number[]): number | null => {
+    let aa = 0, ab = 0, size = 0;
+    for (let i = 0; i < a.length; i++) { aa += a[i]! * a[i]!; ab += a[i]! * b[i]!; size = Math.max(size, Math.abs(a[i]!), Math.abs(b[i]!)); }
+    if (!(aa > 1e-12)) return null;
+    const r = ab / aa;
+    for (let i = 0; i < a.length; i++) if (Math.abs(b[i]! - r * a[i]!) > 1e-6 * size) return null;
+    return r;
+  };
+  let found: { axis: Axis; k: number } | null = null;
+  if (g0 && g1 && g2 && g0[0]!.length === g1[0]!.length && g1[0]!.length === g2[0]!.length) {
+    const x21 = ratio(g1[0]!, g2[0]!), y21 = ratio(g1[1]!, g2[1]!), x01 = ratio(g1[0]!, g0[0]!), y01 = ratio(g1[1]!, g0[1]!);
+    const is = (r: number | null, wanted: number) => r !== null && Math.abs(r - wanted) < 1e-6;
+    if (x01 !== null && y01 !== null && x01 > 1e-9 && y01 > 1e-9) {
+      if (is(x21, 2) && is(y21, 2) && Math.abs(x01 - y01) < 1e-6 * x01) found = { axis: 'both', k: 1 / (U * x01) };
+      else if (is(x21, 2) && is(y21, 1) && is(y01, 1)) found = { axis: 'x', k: 1 / (U * x01) };
+      else if (is(x21, 1) && is(y21, 2) && is(x01, 1)) found = { axis: 'y', k: 1 / (U * y01) };
+    }
+  }
+  byKey.set(key, found);
+  return found;
+}
+
+/** Whether an outline has no corners (every piece leaves as the one before it arrives): its stroke has no joins to redo when it is stretched. */
+function smooth(source: SubPath[]): boolean {
+  for (const sub of source) {
+    // Each piece's way out of its start and into its end (pieces with no length are no pieces).
+    const ways: { out: [number, number]; into: [number, number] }[] = [];
+    let from = sub.start;
+    for (const seg of sub.segs) {
+      const chain = [from, seg.c1, seg.c2, seg.p];
+      from = seg.p;
+      const way = (order: number[]): [number, number] | null => {
+        for (let k = 1; k < 4; k++) {
+          const x = chain[order[k]!]![0] - chain[order[0]!]![0], y = chain[order[k]!]![1] - chain[order[0]!]![1], l = Math.hypot(x, y);
+          if (l > 1e-9) return [x / l, y / l];
+        }
+        return null;
+      };
+      const out = way([0, 1, 2, 3]), back = way([3, 2, 1, 0]);
+      if (out && back) ways.push({ out, into: [-back[0], -back[1]] });
+    }
+    for (let i = 0; i < ways.length; i++) {
+      if (i === ways.length - 1 && !sub.closed) break;
+      const a = ways[i]!.into, b = ways[(i + 1) % ways.length]!.out;
+      if (a[0] * b[0] + a[1] * b[1] < 0.999) return false;
+    }
+  }
+  return true;
+}
+
+function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): EachProgram | null {
   const formulas = createFormulas();
   const steps: EachStep[] = [];
   const fixedColors: ResolvedModifier[] = [];
@@ -71,6 +151,19 @@ function compile(children: readonly ResolvedModifier[]): EachProgram | null {
       const [amount, scale, evolution, seed] = [p.amount, p.scale, p.evolution, p.seed].map(add);
       if (!amount || !scale || !evolution || !seed) return null;
       steps.push((noise = { type: 'noise', amount, scale, evolution, seed }));
+    } else if (child.def.type === 'shapevalues') {
+      // First of all: what follows works on the stretched copy (its box), as in the engine.
+      if (steps.length || !shape) return null;
+      const parts: { value: Formula; key: string; axis: Axis }[] = [];
+      for (const [key, raw] of Object.entries(p)) {
+        const value = add(raw);
+        // (The engine's Shape only takes numbers.)
+        if (!value) continue;
+        const found = stretchOf(shape, key);
+        if (!found) return null;
+        parts.push({ value, key, axis: found.axis });
+      }
+      if (parts.length) steps.push({ type: 'stretch', parts, uniform: parts.every((part) => part.axis === 'both') });
     } else if (child.def.type === 'opacity') {
       const opacity = add(p.opacity);
       if (!opacity) return null;
@@ -160,6 +253,8 @@ export interface EachBinding {
   /** Each copy's fill and stroke before the program's own colouring, as the engine writes them in its style. */
   fills: string[];
   strokes: string[];
+  /** Shape: how much each of its values stretches the drawing, per unit (see the step). */
+  stretch: number[];
   /** Grows when `data` changes. */
   version: number;
   columns: Columns;
@@ -173,6 +268,22 @@ export interface EachBinding {
 /** Null when a fixed Color gives something that isn't a plain colour of the drawing's own opacity. */
 function bind(layout: EachLayout, program: EachProgram, ctx: ModifierContext): EachBinding | null {
   const { stride } = program;
+  const stretch = program.steps.find((step) => step.type === 'stretch');
+  const per: number[] = [];
+  if (stretch) {
+    for (const part of stretch.parts) {
+      const found = ctx.rebuild ? stretchOf({ source: layout.drawing.subpaths, rebuild: ctx.rebuild }, part.key) : null;
+      if (!found || found.axis !== part.axis) return null;
+      per.push(found.k);
+    }
+    // Stretched about the drawing's origin: its box must be about it too, and every copy upright (its box then
+    // stretches with it). A stroke stretched more one way than the other: only with no joins to redo.
+    const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [layout.drawing] });
+    const size = Math.max(b.width, b.height);
+    if (Math.abs(b.x + b.width / 2) > 1e-6 * size || Math.abs(b.y + b.height / 2) > 1e-6 * size) return null;
+    if (layout.matrices.some((m) => Math.abs(m[1]!) > 1e-9 || Math.abs(m[2]!) > 1e-9)) return null;
+    if (layout.stroke && !stretch.uniform && layout.drawing.style['stroke-linejoin'] !== 'round' && !smooth(layout.drawing.subpaths)) return null;
+  }
   const data = new Float32Array(layout.count * stride);
   const own = layout.drawing.style;
   const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
@@ -201,7 +312,7 @@ function bind(layout: EachLayout, program: EachProgram, ctx: ModifierContext): E
     if (s) { data[o + COPY.color] = s[0] / 255; data[o + COPY.color + 1] = s[1] / 255; data[o + COPY.color + 2] = s[2] / 255; }
     if (f) { data[o + COPY.fill] = f[0] / 255; data[o + COPY.fill + 1] = f[1] / 255; data[o + COPY.fill + 2] = f[2] / 255; }
   }
-  return { layout, program, data, fills, strokes, version: 1, columns: { values: new Float32Array(0), ok: [] }, columnsKey: '', seeds: null, seedsKey: '', seedsVersion: 0 };
+  return { layout, program, data, fills, strokes, stretch: per, version: 1, columns: { values: new Float32Array(0), ok: [] }, columnsKey: '', seeds: null, seedsKey: '', seedsVersion: 0 };
 }
 
 /** What the shape that stands for an Each's copies carries (`Shape.batch`). */
@@ -227,24 +338,26 @@ const programs = new Map<string, EachProgram | null>();
 const layouts = new WeakMap<Geometry, Map<number, EachLayout | null>>();
 const bindings = new WeakMap<EachLayout, Map<EachProgram, EachBinding | null>>();
 
-function programOf(children: readonly ResolvedModifier[]): EachProgram | null {
-  const key = JSON.stringify(children.map((c) => [c.def.type, c.enabled, c.params, c.children.length]));
+function programOf(children: readonly ResolvedModifier[], shape: Rebuilt | null): EachProgram | null {
+  // A Shape's program also depends on what its values do to the drawing.
+  const shaped = children.flatMap((c) => (c.enabled && c.def.type === 'shapevalues' ? Object.keys(c.params).map((key) => (shape ? stretchOf(shape, key)?.axis ?? null : null)) : []));
+  const key = JSON.stringify([children.map((c) => [c.def.type, c.enabled, c.params, c.children.length]), shaped]);
   if (!programs.has(key)) {
     if (programs.size > 256) programs.clear();
-    programs.set(key, compile(children));
+    programs.set(key, compile(children, shape));
   }
   return programs.get(key)!;
 }
 
 /** The values of a frame for an Each: null when it must stay on the CPU. */
 function batchOf(geo: Geometry, seed: number, ctx: ModifierContext, expand: () => Geometry): EachBatch | null {
-  const program = programOf(ctx.children);
-  if (!program) return null;
   let bySeed = layouts.get(geo);
   if (!bySeed) layouts.set(geo, (bySeed = new Map()));
   if (!bySeed.has(seed)) bySeed.set(seed, layoutOf(geo, seed));
   const layout = bySeed.get(seed);
   if (!layout) return null;
+  const program = programOf(ctx.children, ctx.rebuild ? { source: layout.drawing.subpaths, rebuild: ctx.rebuild } : null);
+  if (!program) return null;
   let byProgram = bindings.get(layout);
   if (!byProgram) bindings.set(layout, (byProgram = new Map()));
   if (!byProgram.has(program)) byProgram.set(program, bind(layout, program, ctx));
@@ -298,6 +411,8 @@ export interface EachCopy {
   paints: { fill: string; stroke: string };
   /** How much of the drawing's own opacity it keeps (Opacity nested in the Each). */
   opacity: number;
+  /** How much Shape stretches its drawing about its origin, along x and y (before its matrix). */
+  stretch: [number, number];
 }
 
 const wrapped = (index: number, n: number) => { const k = Number.isFinite(index) ? Math.floor(index) : 0; return ((k % n) + n) % n; };
@@ -307,9 +422,10 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
   const { layout, program, data } = binding;
   const values = valuesOf(binding, frame, i);
   const value = (formula: Formula) => evaluateFormula(formula, values);
-  const box = layout.boxes[i]!;
+  let box = layout.boxes[i]!;
   const o = i * program.stride;
   let before = layout.matrices[i]!, after: Mat = IDENTITY;
+  const stretch: [number, number] = [1, 1];
   let noise: EachCopy['noise'] = null;
   let stroke: RGB = [data[o + COPY.color]!, data[o + COPY.color + 1]!, data[o + COPY.color + 2]!];
   let fill: RGB = [data[o + COPY.fill]!, data[o + COPY.fill + 1]!, data[o + COPY.fill + 2]!];
@@ -326,13 +442,20 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
       noise = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution), seed: binding.seeds![i]!, bounds: box };
     } else if (step.type === 'opacity') {
       opacity *= Math.max(0, Math.min(1, value(step.opacity)));
+    } else if (step.type === 'stretch') {
+      for (const [j, part] of step.parts.entries()) {
+        const by = Math.max(1e-6, Math.abs(value(part.value) * binding.stretch[j]!));
+        if (part.axis !== 'y') stretch[0] *= by;
+        if (part.axis !== 'x') stretch[1] *= by;
+      }
+      box = { x: box.x + (box.width * (1 - stretch[0])) / 2, y: box.y + (box.height * (1 - stretch[1])) / 2, width: box.width * stretch[0], height: box.height * stretch[1] };
     } else {
       const k = wrapped(value(step.index), step.colors.length);
       if (step.target !== 'stroke' && layout.fill) { fill = step.colors[k]!; paints.fill = step.hex[k]!; }
       if (step.target !== 'fill' && layout.stroke) { stroke = step.colors[k]!; paints.stroke = step.hex[k]!; }
     }
   }
-  return { before, after, noise, fill, stroke, paints, opacity };
+  return { before, after, noise, fill, stroke, paints, opacity, stretch };
 }
 
 /** A copy's colour alone, as the engine would write it: its fill, or its stroke without one (what Event watches). */
@@ -361,7 +484,7 @@ export function opacityOf(batch: EachBatch, i: number): number {
 export function shapeOf(batch: EachBatch, i: number): Shape {
   const { layout } = batch.binding;
   const copy = copyOf(batch, i);
-  const [a, b, c, d, e, f] = multiply(copy.after, copy.before);
+  const [a, b, c, d, e, f] = multiply(multiply(copy.after, copy.before), [copy.stretch[0], 0, 0, copy.stretch[1], 0, 0]);
   const placed = mapPoints({ viewBox: [0, 0, 0, 0], shapes: [layout.drawing] }, ([x, y]) => [a * x + c * y + e, b * x + d * y + f]).shapes[0]!;
   const shape = layout.shapes[i]!;
   return { ...shape, subpaths: placed.subpaths, style: { ...shape.style, ...(layout.fill ? { fill: copy.paints.fill } : {}), ...(layout.stroke ? { stroke: copy.paints.stroke } : {}), ...(copy.opacity < 1 ? { opacity: String(Number(shape.style.opacity ?? 1) * copy.opacity) } : {}) }, instance: { source: layout.drawing.subpaths, matrix: [a, b, c, d, e, f] } };

@@ -1,7 +1,7 @@
 import { bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { defineModifier, type HistoryLookup, type ModifierContext, type ResolvedModifier } from '../modifier';
 import type { ElementValues } from '../expression';
-import { applyFor, perElement } from './each';
+import { applyFor, followed, perElement } from './each';
 
 /** Hits closer together than this are one impact (a body touching for several steps). */
 const SAME_HIT = 0.06;
@@ -61,7 +61,7 @@ export function fireEvent(part: Geometry, element: ElementValues, key: number, f
     ...ctx, bounds: box, children: [],
     event: { key: `${ctx.id ?? 'event'}|${key}|${fired.at.toFixed(4)}`, at: fired.at, strength, speed: fired.speed, point: [fired.point[0], fired.point[1]], size: Math.max(box.width, box.height) },
   };
-  for (const c of children) part = applyFor(c, part, element, local, ctx.expressions, { strength, age: Math.max(0, p.time - fired.at), speed: fired.speed });
+  children.forEach((c, i) => { part = applyFor(c, part, element, followed(local, children, i, ctx), ctx.expressions, { strength, age: Math.max(0, p.time - fired.at), speed: fired.speed }); });
   return part;
 }
 

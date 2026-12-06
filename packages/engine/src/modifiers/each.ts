@@ -21,7 +21,7 @@ export const each = defineModifier({
     if (!children.length) return geo;
     return perElement(geo, p.seed, (part, element) => {
       const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [] };
-      for (const c of children) part = applyFor(c, part, element, local, ctx.expressions);
+      children.forEach((c, i) => { part = applyFor(c, part, element, followed(local, children, i, ctx), ctx.expressions); });
       return part;
     });
   },
@@ -112,6 +112,10 @@ export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, 
   const untouched = tagged ? geo.shapes.filter((s) => (s.clone ?? -1) < 0) : [];
   return { viewBox: geo.viewBox, shapes: [...out, ...untouched], ...(inner ? { inner } : {}) };
 }
+
+/** The context of the nested effect at `i`: what follows it there, then what follows its container. */
+export const followed = (local: ModifierContext, children: readonly ResolvedModifier[], i: number, ctx: ModifierContext): ModifierContext =>
+  (ctx.following ? { ...local, following: [...children.slice(i + 1).map((c) => c.def.type), ...ctx.following] } : local);
 
 /** One nested effect on one element: its formulas evaluated for that element (and its own children's too). */
 export function applyFor(c: ResolvedModifier, part: Geometry, element: ElementValues, ctx: ModifierContext, expressions: unknown, event?: EventValues): Geometry {
