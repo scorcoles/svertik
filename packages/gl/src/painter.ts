@@ -23,6 +23,7 @@ import { instanceColor, instanceData, instancePosition, markInstances, writeInst
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
 import { imagePass, sweepImages, type ImagePass } from './image';
+import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
 import { wrapOf, type Blend } from './filters';
@@ -337,7 +338,7 @@ export function createPainter(tag = ''): Painter {
     const beforeScale = scale2D(before) || 1;
     const size = deform ? Math.max(deform.bounds.width, deform.bounds.height) : 0;
     const amount = deform ? (deform.params.amount ?? 0) * size : 0;
-    const maxLength = deform ? bucket(Math.max(size / 1024, size / (Math.max(0.1, deform.params.scale ?? 4) * 16)) / beforeScale) : Infinity;
+    const maxLength = deform ? bucket(Math.max(size / 1024, size / (Math.max(0.1, deform.params.scale ?? 4) * tuning.wavePieces)) / beforeScale) : Infinity;
     const pad = deform && amount > 0 ? 2 ** (Math.ceil(Math.log2((amount * 1.5) / beforeScale) * 2) / 2) : 0;
     const subpaths = ref ? ref.source : own.subpaths;
     const drawing: Shape = { ...own, subpaths };
@@ -475,7 +476,7 @@ export function createPainter(tag = ''): Painter {
           largest = Math.max(largest, scale2D(multiply(copy.after as Mat2D, copy.before as Mat2D)));
           if (copy.noise) {
             const size = Math.max(copy.noise.bounds.width, copy.noise.bounds.height);
-            if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * 16)) / (scale2D(copy.before) || 1)));
+            if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * tuning.wavePieces)) / (scale2D(copy.before) || 1)));
           }
         }
         const detail = bucket(scale * baseScale * (largest || 1));

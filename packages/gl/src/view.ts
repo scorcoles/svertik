@@ -6,6 +6,7 @@ import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createFilters, type Blend, type MaskMeshes } from './filters';
 import { onImage } from './image';
+import { tuning } from './tuning';
 import { createPainter, type Painter, type PainterStats } from './painter';
 
 export interface GLView {
@@ -28,9 +29,14 @@ export interface GLViewOptions {
   forceWebGL?: boolean;
   /** To look for a fault in the filters: `off` paints without them, `raw` paints their groups apart but runs none. */
   filters?: 'off' | 'raw' | 'direct' | 'tint';
+  /** Choices under trial (see tuning.ts). */
+  fastNoise?: boolean;
+  wavePieces?: number;
 }
 
 export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOptions = {}): Promise<GLView> {
+  tuning.fastNoise = !!options.fastNoise;
+  tuning.wavePieces = options.wavePieces && options.wavePieces >= 2 ? options.wavePieces : 16;
   const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, stencil: true, forceWebGL: !!options.forceWebGL });
   // No colour conversion on output: colours arrive in sRGB and blend there, as in SVG (see meshes.ts).
   renderer.outputColorSpace = LinearSRGBColorSpace;

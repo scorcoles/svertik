@@ -33,8 +33,11 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
     const gl = await import('@svertik/gl');
     const canvas = document.createElement('canvas');
     // ?glfilters=off|raw in the address: to look for a fault in the filters (see createGLView).
-    const filters = new URLSearchParams(location.search).get('glfilters');
-    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL, ...(filters === 'off' || filters === 'raw' || filters === 'direct' || filters === 'tint' ? { filters } : {}) });
+    const asked = new URLSearchParams(location.search);
+    const filters = asked.get('glfilters');
+    // ?glnoise=fast and ?glpieces=8: choices under trial, to compare on a device (see svertikGL's tuning.ts).
+    const trial = { fastNoise: asked.get('glnoise') === 'fast', wavePieces: Number(asked.get('glpieces')) || undefined };
+    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL, ...trial, ...(filters === 'off' || filters === 'raw' || filters === 'direct' || filters === 'tint' ? { filters } : {}) });
     let size = '';
     console.info(`svertik: painting with svertikGL (${view.backend})`);
     return {

@@ -4,7 +4,8 @@
 // engine is given a Noise that only marks shapes (`deferredNoise`, Shape.deform), and Clone copies stay instances.
 import { builtins, rng, type ModifierDef, type Shape } from '@svertik/engine';
 import { DataTexture, FloatType, NearestFilter, RedFormat } from 'three';
-import { float, floor, int, ivec2, select, texture } from 'three/tsl';
+import { float, floor, int, ivec2, select, texture, uint } from 'three/tsl';
+import { tuning } from './tuning';
 
 const realNoise = builtins.find((d) => d.type === 'noise')!;
 
@@ -86,6 +87,13 @@ type N = any;
 /** The engine's noise2D in TSL: (x, y) through the permutation in row `row` of the tables. */
 export function noiseNode(tables: NoiseTables): (x: N, y: N, row: N) => N {
   const perm = (i: N, row: N): N => (tables.node as N).load(ivec2(int(i).bitAnd(255), int(row))).x;
+  // Without tables (tuning.fastNoise): a corner's number from its coordinates and the seed's row.
+  const fast = tuning.fastNoise;
+  const hashed = (X: N, Y: N, row: N): N => {
+    const h: N = uint(X).mul(uint(374761393)).add(uint(Y).mul(uint(668265263))).add(uint(row).mul(uint(2246822519))).toVar();
+    h.assign(h.bitXor(h.shiftRight(uint(13))).mul(uint(1274126177)));
+    return h.bitXor(h.shiftRight(uint(16)));
+  };
   const grad = (h: N, x: N, y: N) => {
     const hi = int(h).bitAnd(7);
     const s1 = select(hi.bitAnd(1).equal(0), float(1), float(-1));
@@ -100,9 +108,14 @@ export function noiseNode(tables: NoiseTables): (x: N, y: N, row: N) => N {
     const X = int(xi).bitAnd(255), Y = int(yi).bitAnd(255);
     const xf = x.sub(xi), yf = y.sub(yi);
     const u = fade(xf), v = fade(yf);
-    const pX = perm(X, row), pX1 = perm(X.add(1), row);
-    const aa = perm(int(pX).add(Y), row), ab = perm(int(pX).add(Y).add(1), row);
-    const ba = perm(int(pX1).add(Y), row), bb = perm(int(pX1).add(Y).add(1), row);
+    let aa: N, ab: N, ba: N, bb: N;
+    if (fast) {
+      aa = hashed(X, Y, row); ab = hashed(X, Y.add(1), row); ba = hashed(X.add(1), Y, row); bb = hashed(X.add(1), Y.add(1), row);
+    } else {
+      const pX = perm(X, row), pX1 = perm(X.add(1), row);
+      aa = perm(int(pX).add(Y), row); ab = perm(int(pX).add(Y).add(1), row);
+      ba = perm(int(pX1).add(Y), row); bb = perm(int(pX1).add(Y).add(1), row);
+    }
     const g1 = grad(aa, xf, yf), g2 = grad(ba, xf.sub(1), yf);
     const g3 = grad(ab, xf, yf.sub(1)), g4 = grad(bb, xf.sub(1), yf.sub(1));
     const x1 = g1.add(u.mul(g2.sub(g1)));

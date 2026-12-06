@@ -13,11 +13,14 @@
 // A shape with a blend mode is a group too: painted alone, then mixed with what is behind it by the mode's formula
 // (CSS Compositing and Blending). With any of them the frame is painted on a picture first, since the canvas
 // can't be read.
+// A group's pictures are only as large as its rectangle of the frame, and a group's result is laid where it goes
+// as one more mesh of the painting it belongs to: the canvas is painted in one go. (A phone's GPU pays for the
+// whole of a picture every time anything is painted on it, however small.)
 // A mask is a group too: its object on one picture, what draws the mask on another, and the first laid on the
 // canvas as much as the second is bright.
 import { parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
 import {
-  CustomBlending, DataTexture, LinearFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, RenderTarget, Vector2, Vector4,
+  BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, LinearFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, RenderTarget, Vector2, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
 import { abs, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
@@ -96,24 +99,34 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const size = new Vector2();
   const blank = new DataTexture(new Uint8Array(4), 1, 1);
   blank.needsUpdate = true;
-  // Pictures: for painting shapes (with depth and stencil, smoothed edges), and plain ones for the passes.
-  const free: { painted: RenderTarget[]; plain: RenderTarget[] } = { painted: [], plain: [] };
-  const all: RenderTarget[] = [];
-  const kinds = new WeakMap<RenderTarget, 'painted' | 'plain'>();
+  /** A rectangle of the frame's picture in pixels (x, y from the top left). */
+  type Rect = [number, number, number, number];
+  // Pictures: for painting shapes (with depth and stencil, smoothed edges), and plain ones for the passes. Each
+  // as large as the rectangle being worked on (`space`); kept by size, let go when unused for a while.
+  let space: Rect = [0, 0, 1, 1];
+  let tick = 0;
+  const free = new Map<string, RenderTarget[]>();
+  const all = new Map<RenderTarget, { key: string; used: number }>();
   const take = (kind: 'painted' | 'plain'): RenderTarget => {
-    let target = free[kind].pop();
+    const key = `${kind}:${space[2]}x${space[3]}`;
+    let target = free.get(key)?.pop();
     if (!target) {
       target = kind === 'painted'
-        ? new RenderTarget(size.x, size.y, { samples: 4, depthBuffer: true, stencilBuffer: true })
-        : new RenderTarget(size.x, size.y, { depthBuffer: false });
+        ? new RenderTarget(space[2], space[3], { samples: 4, depthBuffer: true, stencilBuffer: true })
+        : new RenderTarget(space[2], space[3], { depthBuffer: false });
       target.texture.minFilter = target.texture.magFilter = LinearFilter;
       target.texture.generateMipmaps = false;
-      kinds.set(target, kind);
-      all.push(target);
+      all.set(target, { key, used: tick });
     }
+    all.get(target)!.used = tick;
     return target;
   };
-  const give = (target: RenderTarget | null) => { if (target) free[kinds.get(target) ?? 'plain'].push(target); };
+  const give = (target: RenderTarget | null) => {
+    const info = target && all.get(target);
+    if (!target || !info) return;
+    const list = free.get(info.key);
+    if (list) list.push(target); else free.set(info.key, [target]);
+  };
 
   // One pass: a full-picture quad with a material that reads other pictures.
   const quad = new QuadMesh(new NodeMaterial());
@@ -134,32 +147,52 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     } else m.blending = NoBlending;
     return m;
   };
-  /** A rectangle of the picture in pixels (x, y from the top left), or null for all of it. */
-  type Rect = [number, number, number, number] | null;
-  /** Limits what is painted on `target` (the canvas: null) to a rectangle. */
-  const clip = (target: RenderTarget | null, rect: Rect) => {
+  // A pass paints the rectangle `dst` of the frame on its target (a picture of that size) and reads pictures that
+  // hold the rectangle `src`: places are those of the frame's picture (0–1) everywhere, whatever the pictures' sizes.
+  const dstAt = uniform(new Vector4(0, 0, 1, 1)) as N, srcAt = uniform(new Vector4(0, 0, 1, 1)) as N;
+  // What is read is kept inside `src` (half a pixel in).
+  const lo = uniform(new Vector2(0, 0)) as N, hi = uniform(new Vector2(1, 1)) as N;
+  /** `scissor`: only this rectangle of the target's own pixels is painted. */
+  const run = (m: NodeMaterial, target: RenderTarget | null, dst: Rect = space, src: Rect = space, scissor: Rect | null = null) => {
+    dstAt.value.set(dst[0] / size.x, dst[1] / size.y, dst[2] / size.x, dst[3] / size.y);
+    srcAt.value.set(src[0] / size.x, src[1] / size.y, src[2] / size.x, src[3] / size.y);
+    lo.value.set((src[0] + 0.5) / size.x, (src[1] + 0.5) / size.y);
+    hi.value.set((src[0] + src[2] - 0.5) / size.x, (src[1] + src[3] - 0.5) / size.y);
     if (target) {
-      target.scissorTest = !!rect;
-      if (rect) target.scissor.set(...rect);
-    } else {
-      const ratio = renderer.getPixelRatio();
-      renderer.setScissorTest(!!rect);
-      if (rect) renderer.setScissor(rect[0] / ratio, rect[1] / ratio, rect[2] / ratio, rect[3] / ratio);
-    }
-  };
-  let working: Rect = null;
-  const run = (m: NodeMaterial, target: RenderTarget | null, rect: Rect = working) => {
-    clip(target, rect);
+      target.scissorTest = !!scissor;
+      if (scissor) target.scissor.set(...scissor);
+    } else renderer.setScissorTest(false);
     renderer.setRenderTarget(target);
     quad.material = m;
     quad.render(renderer);
+    if (target) target.scissorTest = false;
   };
   const map = (): N => texture(blank);
-  const at = uv() as N;
-  // A group's passes only work on its rectangle of the picture (the engine's filter region): what is read is
-  // kept inside it (`lo`, `hi`, in the picture, half a pixel in), since outside it the pictures hold other things.
-  const lo = uniform(new Vector2(0, 0)) as N, hi = uniform(new Vector2(1, 1)) as N;
-  const read = (source: N, where: N): N => source.sample(clamp(where, lo, hi));
+  const at: N = dstAt.xy.add((uv() as N).mul(dstAt.zw));
+  const read = (source: N, where: N): N => source.sample(clamp(where, lo, hi).sub(srcAt.xy).div(srcAt.zw));
+
+  // A group's result where it goes, as a mesh among the others: a rectangle of the document with its picture.
+  const overlay = new Group();
+  const corners = new BufferGeometry();
+  corners.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
+  corners.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  corners.setIndex([0, 1, 2, 0, 2, 3]);
+  interface Laid { mesh: Mesh; src: N }
+  const laidFree: Laid[] = [], laidAll: Laid[] = [];
+  const takeLaid = (): Laid => {
+    let l = laidFree.pop();
+    if (!l) {
+      const src = map();
+      const m = material(src.sample(uv()), true);
+      m.side = DoubleSide;
+      const mesh = new Mesh(corners, m as never);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      overlay.add(mesh);
+      laidAll.push((l = { mesh, src }));
+    }
+    return l;
+  };
 
   // A blur along one axis: `step` between samples (in the picture, 0–1), `spread` the deviation in samples.
   const blur = (() => {
@@ -234,17 +267,12 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       return material(effect.add(read(before, at).mul(float(1).sub(m)).mul(float(1).sub(effect.a))));
     })() };
   })();
-  // A picture onto the canvas (or onto the group it is in).
-  const lay = (() => {
-    const src = map();
-    return { src, material: material(read(src, at), true) };
-  })();
 
-  // A masked group onto the canvas: as much of it as the mask's picture is bright (`invert`: as it is not).
+  // A masked group: as much of it as the mask's picture is bright (`invert`: as it is not).
   const masking = (() => {
     const src = map(), mask = map(), invert = uniform(0) as N;
     const bright: N = dot(read(mask, at).xyz, vec3(0.2126, 0.7152, 0.0722));
-    return { src, mask, invert, material: material(read(src, at).mul(mix(bright, float(1).sub(bright), invert)), true) };
+    return { src, mask, invert, material: material(read(src, at).mul(mix(bright, float(1).sub(bright), invert))) };
   })();
 
   // A picture as it is (a piece of what is behind a blending shape, set apart to read it).
@@ -303,7 +331,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     return m;
   };
 
-  const tint = material(vec4(0.5, 0, 0.25, 0.5), true);
+  const tint = material(vec4(0.5, 0, 0.25, 0.5));
 
   // Where a pixel is in the document (`frame`: the document's rectangle on the picture), and a pixel's size.
   const frame = uniform(new Vector4(0, 0, 1, 1)) as N, pixel = uniform(new Vector2(1, 1)) as N;
@@ -531,160 +559,204 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       renderer.getDrawingBufferSize(size);
       frame.value.set(...view);
       pixel.value.set(1 / size.x, 1 / size.y);
-      // Pictures of another size (the canvas changed) are of no use.
-      for (let i = all.length - 1; i >= 0; i--) {
-        const target = all[i]!;
-        if (target.width === size.x && target.height === size.y) continue;
+      tick++;
+      // Pictures nobody has used for a while are let go.
+      if (tick % 120 === 0) for (const [target, info] of all) {
+        if (tick - info.used < 240) continue;
+        const list = free.get(info.key), i = list ? list.indexOf(target) : -1;
+        if (i < 0) continue;
+        list!.splice(i, 1);
         target.dispose();
-        all.splice(i, 1);
-        for (const list of [free.painted, free.plain]) { const at = list.indexOf(target); if (at >= 0) list.splice(at, 1); }
+        all.delete(target);
       }
+      if (overlay.parent !== scene) scene.add(overlay);
+      const whole: Rect = [0, 0, size.x, size.y];
+      const lens = camera as Camera & { setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void; clearViewOffset(): void };
       const autoClear = renderer.autoClear;
       const clearColor = renderer.getClearColor(new Color());
       const clearAlpha = renderer.getClearAlpha();
       renderer.autoClear = false;
-      const show = (list: readonly Object3D[] | null) => {
+      renderer.setScissorTest(false);
+      const hideAll = () => {
         for (const mesh of meshes) mesh.visible = false;
         if (masks) for (const m of masks.values()) for (const mesh of m.meshes) mesh.visible = false;
-        if (list) for (const mesh of list) mesh.visible = true;
+        for (const l of laidAll) l.mesh.visible = false;
       };
       // The masks being painted: one that (through others) masks itself is left out the second time.
       const open = new Set<string>();
-      /** A group's rectangle on the picture: its region and two pixels more, inside `within`. */
-      const rectOf = (id: string, within: Rect): Rect => {
-        const outer = within ?? [0, 0, size.x, size.y];
+      /** A group's rectangle on the picture: its region and two pixels more, inside `within`, its sides rounded up. */
+      const rectOf = (id: string, within: Rect): Rect | null => {
         const blend = blends?.get(id);
-        if (blend && !blend.box) return outer;
-        const [x, y, w, h] = blend?.box ?? filters[id]!.mask?.box ?? filters[id]!.region;
-        const x0 = Math.max(outer[0], Math.floor(((x - view[0]) / view[2]) * size.x) - 2), y0 = Math.max(outer[1], Math.floor(((y - view[1]) / view[3]) * size.y) - 2);
-        const x1 = Math.min(outer[0] + outer[2], Math.ceil(((x + w - view[0]) / view[2]) * size.x) + 2), y1 = Math.min(outer[1] + outer[3], Math.ceil(((y + h - view[1]) / view[3]) * size.y) + 2);
-        return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
+        let x0 = within[0], y0 = within[1], x1 = within[0] + within[2], y1 = within[1] + within[3];
+        if (!blend || blend.box) {
+          const [x, y, w, h] = blend?.box ?? filters[id]!.mask?.box ?? filters[id]!.region;
+          x0 = Math.max(x0, Math.floor(((x - view[0]) / view[2]) * size.x) - 2); y0 = Math.max(y0, Math.floor(((y - view[1]) / view[3]) * size.y) - 2);
+          x1 = Math.min(x1, Math.ceil(((x + w - view[0]) / view[2]) * size.x) + 2); y1 = Math.min(y1, Math.ceil(((y + h - view[1]) / view[3]) * size.y) + 2);
+        }
+        if (x1 <= x0 || y1 <= y0) return null;
+        // Few sizes (64, 128, 256…): three prepares every mesh again for each picture it is painted on, so the
+        // same pictures must come back frame after frame.
+        const round = (n: number) => Math.max(64, 2 ** Math.ceil(Math.log2(n)));
+        return [x0, y0, round(x1 - x0), round(y1 - y0)];
       };
-      /** A transparent picture to paint a group on. */
+      /** A transparent picture of the rectangle being worked on, to paint on. */
       const fresh = () => {
         const picture = take('painted');
-        clip(picture, null);
+        picture.scissorTest = false;
         renderer.setRenderTarget(picture);
         renderer.setClearColor(0x000000, 0);
         renderer.clear();
         return picture;
       };
-      const work = (rect: NonNullable<Rect>) => {
-        working = rect;
-        lo.value.set((rect[0] + 0.5) / size.x, (rect[1] + 0.5) / size.y);
-        hi.value.set((rect[0] + rect[2] - 0.5) / size.x, (rect[1] + rect[3] - 0.5) / size.y);
-      };
-      const paint = (pieces: Piece<Object3D>[], target: RenderTarget | null, within: Rect) => {
+      const orderOf = (pieces: Piece<Object3D>[]): number => {
         for (const piece of pieces) {
-          if ('items' in piece) {
-            show(piece.items);
-            clip(target, within);
-            renderer.setRenderTarget(target);
-            renderer.render(scene, camera);
-            continue;
-          }
-          const blend = blends?.get(piece.filter);
-          if (blend && target && debug !== 'direct') {
-            // The shape alone, what is behind it set apart, and the two mixed back where it goes.
-            const rect = rectOf(piece.filter, within);
-            if (!rect || !rect[2] || !rect[3]) continue;
-            const shape = fresh();
-            paint(piece.pieces, shape, rect);
-            work(rect);
-            const behind = take('plain');
-            copy.src.value = target.texture;
-            run(copy.material, behind);
-            blendSrc.value = shape.texture;
-            blendBack.value = behind.texture;
-            run(blending(blend.mode), target);
-            give(shape);
-            give(behind);
-            continue;
-          }
-          if (blend) { paint(piece.pieces, target, within); continue; }
-          const mask = filters[piece.filter]?.kind === 'mask' ? masks?.get(piece.filter) : undefined;
-          if (debug === 'direct' || (filters[piece.filter]?.kind === 'mask' && (!mask || open.has(piece.filter)))) { paint(piece.pieces, target, within); continue; }
-          if (mask) {
-            // The object on one picture, its mask on another: only where the mask lets anything through.
-            const rect = rectOf(piece.filter, within);
-            if (!rect || !rect[2] || !rect[3]) continue;
-            const object = fresh();
-            paint(piece.pieces, object, rect);
-            const window = fresh();
-            open.add(piece.filter);
-            paint(piecesOf(mask.meshes, mask.wraps), window, rect);
-            open.delete(piece.filter);
-            work(rect);
-            masking.src.value = object.texture;
-            masking.mask.value = window.texture;
-            masking.invert.value = filters[piece.filter]!.mask!.invert ? 1 : 0;
-            run(masking.material, target, rect);
-            give(object);
-            give(window);
-            continue;
-          }
-          const rect = rectOf(piece.filter, within);
-          // Nothing of it on the canvas.
-          if (!rect || !rect[2] || !rect[3]) continue;
-          if (debug === 'tint') { run(tint, target, rect); continue; }
-          // The group alone on a transparent picture, its filters over it, and the result where the group goes.
-          const painted = take('painted');
-          clip(painted, null);
-          renderer.setRenderTarget(painted);
-          renderer.setClearColor(0x000000, 0);
-          renderer.clear();
-          paint(piece.pieces, painted, rect);
-          working = rect;
-          lo.value.set((rect[0] + 0.5) / size.x, (rect[1] + 0.5) / size.y);
-          hi.value.set((rect[0] + rect[2] - 0.5) / size.x, (rect[1] + rect[3] - 0.5) / size.y);
-          let current: RenderTarget = painted;
-          for (const s of filters[piece.filter]?.steps ?? []) {
-            if (raw || !DONE.has(s.type)) continue;
-            const next = step(s, current, painted, scale, view);
-            if (next !== current && current !== painted) give(current);
-            current = next;
-          }
-          lay.src.value = current.texture;
-          run(lay.material, target, rect);
-          if (current !== painted) give(current);
-          give(painted);
+          if ('items' in piece) { if (piece.items.length) return piece.items[0]!.renderOrder; } else { const o = orderOf(piece.pieces); if (Number.isFinite(o)) return o; }
         }
+        return Infinity;
       };
-      clip(null, null);
-      renderer.setRenderTarget(null);
-      renderer.setClearColor(clearColor, clearAlpha);
-      renderer.clear();
-      clip(null, null);
+      interface Stage { target: RenderTarget | null; rect: Rect }
+      /** Paints pieces on a picture (or the canvas) holding `rect`: their meshes and their groups' results, in one go. */
+      const compose = (pieces: Piece<Object3D>[], stage: Stage) => {
+        let shown: Object3D[] = [];
+        let laid: Laid[] = [], held: RenderTarget[] = [];
+        const flush = () => {
+          if (shown.length || laid.length) {
+            hideAll();
+            for (const mesh of shown) mesh.visible = true;
+            for (const l of laid) l.mesh.visible = true;
+            if (stage.target) lens.setViewOffset(size.x, size.y, stage.rect[0], stage.rect[1], stage.rect[2], stage.rect[3]); else lens.clearViewOffset();
+            if (stage.target) stage.target.scissorTest = false;
+            renderer.setRenderTarget(stage.target);
+            renderer.render(scene, camera);
+          }
+          for (const l of laid) { l.mesh.visible = false; laidFree.push(l); }
+          for (const target of held) give(target);
+          shown = []; laid = []; held = [];
+        };
+        const walk = (list: Piece<Object3D>[]) => {
+          for (const piece of list) {
+            if ('items' in piece) { shown.push(...piece.items); continue; }
+            const blend = blends?.get(piece.filter);
+            const def = filters[piece.filter];
+            if (debug === 'direct' || (blend && !stage.target) || (def?.kind === 'mask' && (!masks?.get(piece.filter) || open.has(piece.filter)))) { walk(piece.pieces); continue; }
+            const rect = rectOf(piece.filter, stage.rect);
+            // Nothing of it here.
+            if (!rect) continue;
+            if (blend) {
+              // What is behind it must be there to read: painted so far, set apart, and the two mixed back.
+              flush();
+              space = rect;
+              const shape = fresh();
+              compose(piece.pieces, { target: shape, rect });
+              space = rect;
+              const behind = take('plain');
+              copy.src.value = stage.target!.texture;
+              run(copy.material, behind, rect, stage.rect);
+              blendSrc.value = shape.texture;
+              blendBack.value = behind.texture;
+              const x0 = Math.max(0, rect[0] - stage.rect[0]), y0 = Math.max(0, rect[1] - stage.rect[1]);
+              const x1 = Math.min(stage.rect[2], rect[0] + rect[2] - stage.rect[0]), y1 = Math.min(stage.rect[3], rect[1] + rect[3] - stage.rect[1]);
+              if (x1 > x0 && y1 > y0) run(blending(blend.mode), stage.target, stage.rect, rect, [x0, y0, x1 - x0, y1 - y0]);
+              give(shape);
+              give(behind);
+              continue;
+            }
+            const result = produce(piece, rect);
+            if (!result) continue;
+            const l = takeLaid();
+            l.src.value = result.texture;
+            // Where it goes in the document, among the group's own meshes.
+            l.mesh.position.set(view[0] + (rect[0] / size.x) * view[2], view[1] + (rect[1] / size.y) * view[3], 0);
+            l.mesh.scale.set((rect[2] / size.x) * view[2], (rect[3] / size.y) * view[3], 1);
+            l.mesh.renderOrder = orderOf(piece.pieces);
+            laid.push(l);
+            held.push(result);
+          }
+        };
+        walk(pieces);
+        flush();
+      };
+      /** A group's result: itself alone on a picture of `rect`, through its filters or its mask. */
+      const produce = (piece: { filter: string; pieces: Piece<Object3D>[] }, rect: Rect): RenderTarget | null => {
+        if (!Number.isFinite(orderOf(piece.pieces))) return null;
+        space = rect;
+        if (debug === 'tint') {
+          const out = take('plain');
+          run(tint, out);
+          return out;
+        }
+        const mask = filters[piece.filter]?.kind === 'mask' ? masks?.get(piece.filter) : undefined;
+        const painted = fresh();
+        compose(piece.pieces, { target: painted, rect });
+        if (mask) {
+          // The object on one picture, what draws its mask on another.
+          space = rect;
+          const window = fresh();
+          open.add(piece.filter);
+          compose(piecesOf(mask.meshes, mask.wraps), { target: window, rect });
+          open.delete(piece.filter);
+          space = rect;
+          const out = take('plain');
+          masking.src.value = painted.texture;
+          masking.mask.value = window.texture;
+          masking.invert.value = filters[piece.filter]!.mask!.invert ? 1 : 0;
+          run(masking.material, out);
+          give(painted);
+          give(window);
+          return out;
+        }
+        space = rect;
+        let current: RenderTarget = painted;
+        for (const s of filters[piece.filter]?.steps ?? []) {
+          if (raw || !DONE.has(s.type)) continue;
+          const next = step(s, current, painted, scale, view);
+          if (next !== current && current !== painted) give(current);
+          current = next;
+        }
+        if (current !== painted) give(painted);
+        return current;
+      };
+
+      const pieces = piecesOf(meshes, wraps);
       if (blends?.size && debug !== 'direct') {
         // Blending reads what is behind: the frame on a picture, then onto the canvas.
+        space = whole;
         const stage = take('painted');
-        clip(stage, null);
+        stage.scissorTest = false;
         renderer.setRenderTarget(stage);
+        renderer.setClearColor(clearColor, clearAlpha);
         renderer.clear();
-        paint(piecesOf(meshes, wraps), stage, null);
-        work([0, 0, size.x, size.y]);
-        renderer.setClearColor(0x000000, 0);
-        clip(null, null);
+        compose(pieces, { target: stage, rect: whole });
         renderer.setRenderTarget(null);
+        renderer.setClearColor(0x000000, 0);
         renderer.clear();
         copy.src.value = stage.texture;
-        run(copy.material, null, null);
+        run(copy.material, null, whole, whole);
         give(stage);
-      } else paint(piecesOf(meshes, wraps), null, null);
-      clip(null, null);
+      } else {
+        renderer.setRenderTarget(null);
+        renderer.setClearColor(clearColor, clearAlpha);
+        renderer.clear();
+        compose(pieces, { target: null, rect: whole });
+      }
+      lens.clearViewOffset();
       for (const mesh of meshes) mesh.visible = true;
-      // What draws the masks is only ever painted on their pictures.
+      // What draws the masks, and the groups' results, are only ever painted here.
       if (masks) for (const m of masks.values()) for (const mesh of m.meshes) mesh.visible = false;
+      for (const l of laidAll) l.mesh.visible = false;
       renderer.setRenderTarget(null);
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.autoClear = autoClear;
     },
     dispose() {
-      for (const target of all) target.dispose();
-      all.length = 0;
-      free.painted.length = free.plain.length = 0;
+      for (const target of all.keys()) target.dispose();
+      all.clear();
+      free.clear();
+      overlay.removeFromParent();
+      for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
+      corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, lay, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
       for (const m of blendings.values()) m.dispose();
       tables.dispose();
     },
