@@ -56,6 +56,9 @@ function divisionsFor(sub: SubPath, scale: number): number {
   return Math.max(1, Math.min(4096, Math.ceil((length * scale) / 3)));
 }
 
+/** How far from its curve a cut one may be, in screen px. */
+const FLAT = 0.2;
+
 /** A segment is straight when its handles lie on it: one point is enough. */
 const straight = (x: number, y: number, c1: readonly number[], c2: readonly number[], p: readonly number[]) => {
   const dx = p[0]! - x, dy = p[1]! - y, len = Math.hypot(dx, dy) || 1;
@@ -69,13 +72,17 @@ const straight = (x: number, y: number, c1: readonly number[], c2: readonly numb
  */
 export function flatten(sub: SubPath, scale = 1, maxLength = Infinity): number[] {
   const out = [sub.start[0], sub.start[1]];
-  const per = Math.max(1, Math.ceil(divisionsFor(sub, scale) / Math.max(1, sub.segs.length)));
+  // No finer than one point every 3 screen px along the whole outline…
+  const most = Math.max(1, Math.ceil(divisionsFor(sub, scale) / Math.max(1, sub.segs.length)));
   let [x, y] = sub.start;
   for (const { c1, c2, p } of sub.segs) {
     const pieces = Number.isFinite(maxLength) ? Math.min(4096, Math.ceil((Math.hypot(c1[0] - x, c1[1] - y) + Math.hypot(c2[0] - c1[0], c2[1] - c1[1]) + Math.hypot(p[0] - c2[0], p[1] - c2[1])) / maxLength)) : 1;
     if (straight(x, y, c1, c2, p)) {
       for (let i = 1; i <= pieces; i++) out.push(x + ((p[0] - x) * i) / pieces, y + ((p[1] - y) * i) / pieces);
     } else {
+      // …and as fine as its bend needs to stay within FLAT of the curve (a gentle one takes few points).
+      const bend = Math.max(Math.hypot(x - 2 * c1[0] + c2[0], y - 2 * c1[1] + c2[1]), Math.hypot(c1[0] - 2 * c2[0] + p[0], c1[1] - 2 * c2[1] + p[1]));
+      const per = Math.max(1, Math.min(most, Math.ceil(Math.sqrt((0.75 * bend * scale) / FLAT))));
       const n = Math.max(per, pieces);
       for (let i = 1; i <= n; i++) {
         const t = i / n, u = 1 - t;
@@ -123,17 +130,15 @@ export function coverGeometry(shape: Shape, pad = 0): BufferGeometry | null {
 export function strokeGeometry(shape: Shape, scale = 1, maxLength = Infinity): BufferGeometry | null {
   const width = number(shape.style['stroke-width'], 1);
   if (!(width > 0)) return null;
-  const frame = strokeFrame(shape, scale, maxLength);
-  if (!frame) return null;
-  const center = frame.getAttribute('center').array as Float32Array, push = frame.getAttribute('push').array as Float32Array;
-  const index = frame.index!.array;
+  const made = ribbon(shape, scale, maxLength);
+  if (!made) return null;
+  const { center, push, index } = made;
   const position = new Float32Array(index.length * 3);
   for (let i = 0; i < index.length; i++) {
     const v = index[i]! * 3;
     position[i * 3] = center[v]! + push[v]! * width;
     position[i * 3 + 1] = center[v + 1]! + push[v + 1]! * width;
   }
-  frame.dispose();
   const out = new BufferGeometry();
   out.setAttribute('position', new BufferAttribute(position, 3));
   return out;
@@ -237,6 +242,21 @@ const ARC = Math.PI / 8;
  * a line cut in many pieces (to be bent by the GPU) costs two vertices per piece. Null when there is no stroke.
  */
 export function strokeFrame(shape: Shape, scale = 1, maxLength = Infinity): BufferGeometry | null {
+  const made = ribbon(shape, scale, maxLength);
+  if (!made) return null;
+  const { center, push, index } = made;
+  const position = new Float32Array(center.length);
+  for (let i = 0; i < position.length; i++) position[i] = center[i]! + push[i]!;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('center', new BufferAttribute(new Float32Array(center), 3));
+  geometry.setAttribute('push', new BufferAttribute(new Float32Array(push), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** The ribbon of strokeFrame as plain numbers: three per vertex of `center` and `push`, three indices per triangle. */
+function ribbon(shape: Shape, scale: number, maxLength: number): { center: number[]; push: number[]; index: number[] } | null {
   const join = shape.style['stroke-linejoin'] ?? 'miter', cap = shape.style['stroke-linecap'] ?? 'butt';
   const limit = number(shape.style['stroke-miterlimit'], 4);
   const center: number[] = [], push: number[] = [], index: number[] = [];
@@ -323,15 +343,7 @@ export function strokeFrame(shape: Shape, scale = 1, maxLength = Infinity): Buff
       index.push(l0, r0, l1, r0, r1, l1);
     }
   }
-  if (!index.length) return null;
-  const position = new Float32Array(center.length);
-  for (let i = 0; i < position.length; i++) position[i] = center[i]! + push[i]!;
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(position, 3));
-  geometry.setAttribute('center', new BufferAttribute(new Float32Array(center), 3));
-  geometry.setAttribute('push', new BufferAttribute(new Float32Array(push), 3));
-  geometry.setIndex(index);
-  return geometry;
+  return index.length ? { center, push, index } : null;
 }
 
 /** A fill as triangles that don't overlap: x, y pairs and three indices per triangle. */

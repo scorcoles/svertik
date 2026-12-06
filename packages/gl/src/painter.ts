@@ -16,7 +16,7 @@
 import { bounds, instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry, InstancedInterleavedBuffer,
-  InvertStencilOp, KeepStencilOp, Matrix4, Mesh, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
+  InvertStencilOp, KeepStencilOp, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
   type MeshBasicMaterial,
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -52,7 +52,7 @@ interface Built {
    * Fill and stroke in one mesh, each vertex with its colour (see `tinted`): the colours it holds, to write
    * them again only when they change.
    */
-  tint: { colours: BufferAttribute; fill: number; last: string; rgba: Float32Array } | null;
+  tint: { colours: BufferAttribute | null; fill: number; last: string; drawn: string; rgba: Float32Array } | null;
   /** Copies it can hold (0: a plain mesh for one shape, see shader.ts for the others). */
   capacity: number;
   /** Its stroke's copies are at their own depths. */
@@ -118,6 +118,8 @@ interface BuildOptions {
  * One material for every shape drawn in a single mesh (see `build`): the colour comes with each vertex. three's
  * cost is per mesh drawn, and less for meshes that share their material.
  */
+/** Every mesh's bounding sphere: three would measure each new geometry to sort by distance, and order is ours (renderOrder). */
+const NOWHERE = new Sphere();
 let tintedMaterial: MeshBasicMaterial | null = null;
 const tinted = (): MeshBasicMaterial => {
   if (!tintedMaterial) {
@@ -190,12 +192,11 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       strip?.dispose();
       const geometry = new Geometry3();
       geometry.setAttribute('position', new BufferAttribute(position, 3));
-      const colours = new BufferAttribute(new Float32Array(count * 4), 4);
-      geometry.setAttribute('tint', colours);
+      // (Its colours per vertex are made when it is drawn on its own: on a sheet they come from the table.)
       const mesh = new Mesh(geometry, tinted());
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
-      return { signature, meshes: [mesh], fill: null, stroke: null, fillGradient: null, strokeGradient: null, fillImage: null, tint: { colours, fill: inside, last: '', rgba: new Float32Array(8) }, capacity, depth: false, data: null, frame: 0 };
+      return { signature, meshes: [mesh], fill: null, stroke: null, fillGradient: null, strokeGradient: null, fillImage: null, tint: { colours: null, fill: inside, last: '', drawn: '', rgba: new Float32Array(8) }, capacity, depth: false, data: null, frame: 0 };
     }
   }
   const fan = fill && !flat ? fanGeometry(drawing, detail, maxLength) : null;
@@ -484,7 +485,20 @@ export function createPainter(tag = ''): Painter {
         const n = waiting.length;
         if (sheet.members.length !== n || waiting.some((w, i) => w.built !== sheet.members[i])) {
           // Other shapes than last frame: their triangles one after another, each vertex with its row and part.
-          const position = new Float32Array(waitingVertices * 3), part = new Float32Array(waitingVertices * 2);
+          // Written over the buffers there are while they fit (shapes redone every frame: no new buffers on the
+          // GPU each time); larger ones, with room to grow, when they don't.
+          let held = sheet.mesh.geometry.getAttribute('position') as BufferAttribute | undefined;
+          if (!held || held.count < waitingVertices || held.count > waitingVertices * 4 + 4096) {
+            const room = Math.ceil(waitingVertices * 1.25);
+            sheet.mesh.geometry.dispose();
+            const geometry = new Geometry3();
+            geometry.setAttribute('position', (held = new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage)));
+            geometry.setAttribute('part', new BufferAttribute(new Float32Array(room * 2), 2).setUsage(DynamicDrawUsage));
+            geometry.boundingSphere = NOWHERE;
+            sheet.mesh.geometry = geometry;
+          }
+          const parts = sheet.mesh.geometry.getAttribute('part') as BufferAttribute;
+          const position = held.array as Float32Array, part = parts.array as Float32Array;
           let at = 0;
           waiting.forEach(({ built }, row) => {
             const from = built.meshes[0]!.geometry.getAttribute('position').array as Float32Array;
@@ -493,11 +507,8 @@ export function createPainter(tag = ''): Painter {
             for (let i = 0; i < count; i++) { part[(at + i) * 2] = row; part[(at + i) * 2 + 1] = i < inside ? 0 : 1; }
             at += count;
           });
-          sheet.mesh.geometry.dispose();
-          const geometry = new Geometry3();
-          geometry.setAttribute('position', new BufferAttribute(position, 3));
-          geometry.setAttribute('part', new BufferAttribute(part, 2));
-          sheet.mesh.geometry = geometry;
+          held.needsUpdate = parts.needsUpdate = true;
+          sheet.mesh.geometry.setDrawRange(0, waitingVertices);
           sheet.members = waiting.map((w) => w.built);
         }
         if (sheet.rows < n) {
@@ -518,6 +529,7 @@ export function createPainter(tag = ''): Painter {
         sheet.table.value.needsUpdate = true;
         sheet.mesh.renderOrder = order++;
         sheet.mesh.userData.wrap = wrap;
+        sheet.mesh.geometry.boundingSphere ??= NOWHERE;
         group.add(sheet.mesh);
         waiting = [];
         waitingVertices = 0;
@@ -580,13 +592,18 @@ export function createPainter(tag = ''): Painter {
             const key = `${f ? `${f.color.r},${f.color.g},${f.color.b},${f.opacity}` : ''}|${k ? `${k.color.r},${k.color.g},${k.color.b},${k.opacity}` : ''}`;
             if (key !== built.tint.last) {
               built.tint.last = key;
-              const a = built.tint.colours.array as Float32Array, split = built.tint.fill * 4;
+              built.tint.rgba.set([f?.color.r ?? 0, f?.color.g ?? 0, f?.color.b ?? 0, f?.opacity ?? 0, k?.color.r ?? 0, k?.color.g ?? 0, k?.color.b ?? 0, k?.opacity ?? 0]);
+            }
+            if (!first.sheet && built.tint.drawn !== key) {
+              built.tint.drawn = key;
+              const geometry = built.meshes[0]!.geometry;
+              if (!built.tint.colours) geometry.setAttribute('tint', (built.tint.colours = new BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 4), 4)));
+              const a = built.tint.colours.array as Float32Array, split = built.tint.fill * 4, rgba = built.tint.rgba;
               for (let i = 0; i < a.length; i += 4) {
-                const c = i < split ? f : k;
-                a[i] = c?.color.r ?? 0; a[i + 1] = c?.color.g ?? 0; a[i + 2] = c?.color.b ?? 0; a[i + 3] = c?.opacity ?? 0;
+                const o = i < split ? 0 : 4;
+                a[i] = rgba[o]!; a[i + 1] = rgba[o + 1]!; a[i + 2] = rgba[o + 2]!; a[i + 3] = rgba[o + 3]!;
               }
               built.tint.colours.needsUpdate = true;
-              built.tint.rgba.set([f?.color.r ?? 0, f?.color.g ?? 0, f?.color.b ?? 0, f?.opacity ?? 0, k?.color.r ?? 0, k?.color.g ?? 0, k?.color.b ?? 0, k?.opacity ?? 0]);
             }
           } else if (built.fillImage) built.fillImage.update(shape, own * (shape.image ? 1 : number(shape.style['fill-opacity'], 1)));
           else if (fillGradient) built.fillGradient!.update(shape, fillGradient, own * number(shape.style['fill-opacity'], 1));
@@ -608,6 +625,7 @@ export function createPainter(tag = ''): Painter {
           else mesh.matrix.identity();
           mesh.matrixWorldNeedsUpdate = true;
           mesh.userData.wrap = wrap;
+          mesh.geometry.boundingSphere ??= NOWHERE;
           group.add(mesh);
         }
       };
@@ -717,6 +735,7 @@ export function createPainter(tag = ''): Painter {
         mesh.matrix.copy(base);
         mesh.matrixWorldNeedsUpdate = true;
         mesh.userData.wrap = wrap;
+        mesh.geometry.boundingSphere ??= NOWHERE;
         group.add(mesh);
         batches++;
       };

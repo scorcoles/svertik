@@ -145,6 +145,15 @@ export function eventChanges(input: Geometry | Map<number, Look>, history: Histo
     }
   }
   const first = Math.max(0, now - Math.min(MAX_FRAMES, Math.ceil(window * fps)));
+  // Playing (a frame seen within the last second): the frames seen are compared with each other, and the ones a
+  // slow player skipped are not evaluated (each would be the whole scene at that time, slowing it down further;
+  // and what changes with the pointer can't be seen in the past anyway). Frame after frame, every frame is seen.
+  let seen: number[] | null = null;
+  if (kept.has(now) && kept.get(now)) {
+    const from = now - Math.max(now - first, Math.ceil(fps));
+    const list = [...kept.keys()].filter((f) => f >= from && f <= now && kept.get(f)).sort((x, y) => x - y);
+    if (list.length > 1) seen = list;
+  }
   const changed = (before: Look | undefined, after: Look | undefined) => {
     if (trigger === 'appear') return !before?.visible && !!after?.visible;
     if (trigger === 'disappear') return !!before?.visible && !after?.visible;
@@ -154,7 +163,11 @@ export function eventChanges(input: Geometry | Map<number, Look>, history: Histo
   return (key) => {
     if (memo.has(key)) return memo.get(key)!;
     let result: number | null = null;
-    for (let f = now; f > first; f--) {
+    if (seen) {
+      for (let i = seen.length - 1; i > 0 && seen[i]! > first; i--) {
+        if (changed(kept.get(seen[i - 1]!)!.get(key), kept.get(seen[i]!)!.get(key))) { result = seen[i]! / fps; break; }
+      }
+    } else for (let f = now; f > first; f--) {
       const after = lookAt(f), before = lookAt(f - 1);
       if (!after || !before) continue;
       if (changed(before.get(key), after.get(key))) { result = f / fps; break; }
