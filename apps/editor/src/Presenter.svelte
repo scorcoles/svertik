@@ -11,7 +11,8 @@
   import { onMount } from 'svelte';
   import { Icon } from '@svertik/ui';
   import { DEFAULT_CANVAS, stageBackground, type Editor } from './editor.svelte';
-  import { createFpsMeter, type FpsMeter } from './fpsmeter';
+  import { createFpsMeter, type FpsMeter, type RendererChoice } from './fpsmeter';
+  import { createGLPainter, keepRenderer, startRenderer, type GLPainter } from './gl-painter';
   let { editor }: { editor: Editor } = $props();
   let svg = $state<SVGSVGElement>();
   let hint = $state(true);
@@ -26,14 +27,33 @@
     const scene = $state.snapshot(editor.scene) as SceneV1;
     // As the editor counts them: every object but groups (and layers).
     const objectCount = [...walkNodes(scene.objects)].filter((x) => x.node.kind !== 'group').length;
-    meter = createFpsMeter(document.body, false, { onRenderer: (r) => livePlayer?.setRenderer(r), onWire: () => wire?.toggle() });
-    livePlayer = svg ? createPlayer(createEngine(builtins), svg, scene, { renderer: 'auto', muted: editor.soundMuted, pointer: () => meter?.visible() ?? false, onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
-      meter?.frame(ms);
-      meter?.counts(objectCount, shapes);
-meter?.renderer(painted, livePlayer?.renderer() ?? 'auto');
-      const values = evaluateSceneVariables(scene, t);
-      meter?.variables(describeSceneVariables(values, pointer, runtime), values.custom);
-    } }) : null;
+    // svertikGL (the GPU) paints unless the debug panel chose another renderer (kept in this browser). To or from
+    // it Play starts again: its engine is another.
+    const wanted = startRenderer();
+    let gl: GLPainter | null = null;
+    let gone = false;
+    const choose = (r: RendererChoice) => {
+      keepRenderer(r);
+      if (r !== 'gl' && !gl) return livePlayer?.setRenderer(r);
+      if (r === 'gl' && gl) return;
+      editor.presenting = false;
+      setTimeout(() => (editor.presenting = true));
+    };
+    meter = createFpsMeter(document.body, false, { onRenderer: choose, onWire: () => wire?.toggle() });
+    const start = (painter: GLPainter | null) => {
+      if (gone) return painter?.dispose();
+      gl = painter;
+      const initial = gl ? 'gl' : wanted === 'gl' ? 'auto' : wanted;
+      livePlayer = svg ? createPlayer(createEngine(gl?.effects ?? builtins, gl ? { locals: true } : {}), svg, scene, { renderer: initial, painter: gl?.painter, muted: editor.soundMuted, pointer: () => meter?.visible() ?? false, onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
+        meter?.frame(ms);
+        meter?.counts(objectCount, shapes);
+        meter?.renderer(gl ? 'gl' : painted, livePlayer?.renderer() ?? initial);
+        const values = evaluateSceneVariables(scene, t);
+        meter?.variables(describeSceneVariables(values, pointer, runtime), values.custom);
+      } }) : null;
+    };
+    if (wanted === 'gl') void createGLPainter(builtins, { onFrame: (info) => meter?.gl(info) }).then(start);
+    else start(null);
     // W: Wire (outlines only), as in the canvas.
     const wire = svg ? installWire(svg, scene, { onChange: (on) => { wireOn = on; meter?.wire(on); } }) : null;
     const t = setTimeout(() => (hint = false), 2200);
@@ -43,9 +63,11 @@ meter?.renderer(painted, livePlayer?.renderer() ?? 'auto');
       clearTimeout(initialControls);
       clearTimeout(sayTimer);
       clearTimeout(controlsTimer);
+      gone = true;
       wire?.dispose();
       livePlayer?.stop();
       livePlayer = null;
+      gl?.dispose();
       meter?.stop();
     };
   });

@@ -127,6 +127,11 @@ export interface Shape {
   local?: ShapeLocal;
   /** See ShapeDeform (svertikGL): its points are not moved yet. */
   deform?: ShapeDeform[];
+  /**
+   * This shape stands for many that the renderer draws itself (svertikGL's Each on the GPU): what it needs to,
+   * the renderer's own. Its outline is only the box around them. Only from an effect told its result is `final`.
+   */
+  batch?: object;
   /** Material properties only; motion is evaluated by Gravity or Physics. */
   softBody?: SoftMaterial;
   /** Cloth material (motion by Gravity or Physics). */

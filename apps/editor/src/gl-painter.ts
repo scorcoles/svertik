@@ -1,0 +1,56 @@
+// svertikGL (the GPU) for the players: the Play page and the editor's Play. It paints unless told otherwise; the
+// debug panel's choice of renderer is kept in this browser. svertikGL itself is loaded only when it paints.
+import type { ExternalPainter, ModifierDef } from '@svertik/engine';
+import type { RendererChoice } from './fpsmeter';
+
+const KEY = 'svertik.renderer';
+const CHOICES: readonly RendererChoice[] = ['gl', 'auto', 'svg', 'canvas'];
+
+/** The renderer to start with: `asked` (an address's ?renderer=) if it is one, else the one kept, else svertikGL. */
+export function startRenderer(asked?: string | null): RendererChoice {
+  const kept = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
+  const choice = (asked ?? kept ?? 'gl') as RendererChoice;
+  return CHOICES.includes(choice) ? choice : 'gl';
+}
+
+export function keepRenderer(choice: RendererChoice) {
+  try { localStorage.setItem(KEY, choice); } catch { /* private mode: only this time */ }
+}
+
+export interface GLFrame { ms: number; batches: number; built: number }
+
+export interface GLPainter {
+  /** For createPlayer's `painter`. */
+  painter: ExternalPainter;
+  /** The engine's effects as svertikGL needs them (create the engine with them and `{ locals: true }`). */
+  effects: ModifierDef<any>[];
+  dispose(): void;
+}
+
+/** Starts svertikGL, or null when it can't (no GPU interface): the player then paints as usual. */
+export async function createGLPainter(effects: readonly ModifierDef<any>[], options: { forceWebGL?: boolean; onFrame?: (info: GLFrame) => void } = {}): Promise<GLPainter | null> {
+  try {
+    const gl = await import('@svertik/gl');
+    const canvas = document.createElement('canvas');
+    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL });
+    let size = '';
+    console.info(`svertik: painting with svertikGL (${view.backend})`);
+    return {
+      painter: {
+        canvas,
+        paint(geo) {
+          // Laid over the viewBox by the player: its size follows the stage.
+          const r = canvas.getBoundingClientRect(), now = `${r.width}x${r.height}`;
+          if (now !== size) { size = now; view.resize(); }
+          const info = view.render(geo);
+          options.onFrame?.(info);
+        },
+      },
+      effects: gl.glModifiers(effects),
+      dispose: () => view.dispose(),
+    };
+  } catch (error) {
+    console.warn('svertik: svertikGL could not start; painting as usual', error);
+    return null;
+  }
+}

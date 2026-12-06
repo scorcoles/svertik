@@ -7,6 +7,7 @@ import { t } from '@svertik/ui/i18n';
 import { loadLocale } from './i18n';
 import { runStages, type BootStage } from './stages';
 import { createFpsMeter } from './fpsmeter';
+import { createGLPainter, keepRenderer, startRenderer } from './gl-painter';
 import { downloadFrame } from './capture';
 import { stateFromHash, type SharedState } from './share';
 
@@ -54,9 +55,10 @@ const say = (text: string, ms = 2400) => {
   if (ms) timer = setTimeout(() => (msg.hidden = true), ms);
 };
 
+/** The scene file of a page without a scene in its address: scene.json next to it (a web export), or ?scene=<url>. */
 async function sceneFile(): Promise<{ state: SharedState } | null> {
   try {
-    const res = await fetch('scene.json');
+    const res = await fetch(query.get('scene') ?? 'scene.json');
     if (!res.ok) return null;
     const data = await res.json() as Partial<SharedState> & { version?: number };
     // A SharedState (as exported), a project file or a bare scene.
@@ -91,43 +93,32 @@ async function start(m: typeof import('@svertik/engine/player')) {
   if (unknown.length) console.warn(`svertik: effects that don't exist: ${unknown.join(', ')}`);
   // Its texts' fonts, from Fontsource (only with text), and the importer if it carries raw SVG.
   const effects = await prepareScene(scene);
-  // Heavy frames paint on a canvas; ?renderer=svg|canvas|auto in the URL chooses, and so does the debug panel.
-  const asked = query.get('renderer');
-  let initial: 'svg' | 'canvas' | 'auto' | 'gl' = asked === 'svg' || asked === 'canvas' ? asked : 'auto';
-  // ?renderer=gl: svertikGL paints (the GPU; loaded only then). Noise is left to it, and shapes carry what it keeps.
-  let engineEffects = effects;
-  let engineOptions: { locals?: boolean } = {};
-  let painter: import('@svertik/engine/player').ExternalPainter | undefined;
-  if (asked === 'gl') {
-    try {
-      const gl = await import('@svertik/gl');
-      const canvas = document.createElement('canvas');
-      const view = await gl.createGLView(canvas, { forceWebGL: query.has('webgl') });
-      let size = '';
-      painter = {
-        canvas,
-        paint(geo) {
-          // Laid over the viewBox by the player: its size follows the stage.
-          const r = canvas.getBoundingClientRect(), now = `${r.width}x${r.height}`;
-          if (now !== size) { size = now; view.resize(); }
-          view.render(geo);
-        },
-      };
-      engineEffects = gl.glModifiers(effects);
-      engineOptions = { locals: true };
-      initial = 'gl';
-      console.info(`svertik: painting with svertikGL (${view.backend})`);
-    } catch (error) {
-      console.warn('svertik: svertikGL could not start; painting as usual', error);
-    }
-  }
+  // svertikGL (the GPU) paints unless told otherwise: ?renderer=gl|auto|svg|canvas in the URL chooses, or else
+  // what the debug panel last chose. Without it, heavy frames paint on a canvas (auto).
+  const asked = startRenderer(query.get('renderer'));
+  let onGL: ((info: { ms: number; batches: number; built: number }) => void) | undefined;
+  const gl = asked === 'gl' ? await createGLPainter(effects, { forceWebGL: query.has('webgl'), onFrame: (info) => onGL?.(info) }) : null;
+  const initial: 'svg' | 'canvas' | 'auto' | 'gl' = gl ? 'gl' : asked === 'gl' ? 'auto' : asked;
+  const engineEffects = gl?.effects ?? effects;
+  const engineOptions: { locals?: boolean } = gl ? { locals: true } : {};
+  const painter = gl?.painter;
   let player: ReturnType<typeof createPlayer> | null = null;
   let soundHint = false;
   // Performance: D or ?debug in the URL.
   // As the editor counts them: every object but groups (and layers).
   const objectCount = [...m.walkNodes(scene.objects)].filter((x) => x.node.kind !== 'group').length;
-  // With svertikGL the renderer can't change while playing (its engine leaves Noise to the GPU): no switch.
-  const meter = createFpsMeter(document.body, query.has('debug'), { ...(initial === 'gl' ? {} : { onRenderer: (r) => player?.setRenderer(r) }), onWire: () => wire.toggle() });
+  // The panel's choice is kept for the next visits. To or from svertikGL the page starts again (another engine).
+  const choose = (r: 'svg' | 'canvas' | 'auto' | 'gl') => {
+    keepRenderer(r);
+    if (r !== 'gl' && initial !== 'gl') return player?.setRenderer(r);
+    if (r === initial) return;
+    const url = new URL(location.href);
+    url.searchParams.set('renderer', r);
+    history.replaceState(null, '', url);
+    location.reload();
+  };
+  const meter = createFpsMeter(document.body, query.has('debug'), { onRenderer: choose, onWire: () => wire.toggle() });
+  onGL = (info) => meter.gl(info);
   addEventListener('keydown', (e) => e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey && meter.toggle());
   // Wire (W, or ?wire in the URL): outlines only, as in the editor's canvas.
   const wire = m.installWire(stage, scene, { initial: query.has('wire'), onChange: (on) => { document.body.classList.toggle('wire', on); meter.wire(on); } });

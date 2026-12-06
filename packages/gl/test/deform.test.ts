@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply, builtins, createEngine, noise2D, sampleScene, type SceneV1 } from '@svertik/engine';
-import { glModifiers, permutation } from '../src/deform';
+import { deferredNoise, permutation } from '../src/deform';
 import { createPainter } from '../src/painter';
 import { instanceDepth, type InstanceData } from '../src/shader';
 
@@ -19,6 +19,9 @@ function shaderNoise(p: Uint8Array, x: number, y: number): number {
   const x2 = grad(ab, xf, yf - 1) + u * (grad(bb, xf - 1, yf - 1) - grad(ab, xf, yf - 1));
   return x1 + v * (x2 - x1);
 }
+
+// These look at Noise alone: Each stays the engine's (with svertikGL's own Each the copies are one batch, see each.test.ts).
+const glModifiers = (defs: typeof builtins) => defs.map((d) => (d.type === 'noise' ? deferredNoise : d));
 
 const burst = (rays: number, opacity = 1): SceneV1 => ({
   version: 1,

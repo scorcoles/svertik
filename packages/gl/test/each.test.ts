@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import { builtins, createEngine, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
+import { deferredNoise } from '../src/deform';
+import { copyOf, eachBatchOf } from '../src/each';
+import { glModifiers } from '../src/modifiers';
+import { createPainter } from '../src/painter';
+
+const RAYS = 40;
+const each = (children: unknown[]) => ({ id: 'e', type: 'each', params: {}, children });
+const turn = { id: 'r', type: 'transform', params: {
+  rotation: { $expr: 'element.index * 360 / scene.custom.rays + 6 * random(0, 1, element.index * 13 + 1) + scene.time * 10', fallback: 0 },
+  scale: { $expr: '0.55 + 0.45 * random(0, 1, element.index * 13 + 2)', fallback: 1 },
+  x: { $expr: 'sin(scene.time + element.u * 6) * 20', fallback: 0 },
+  pivot: [0, 0.5],
+} };
+const palette = { id: 'p', type: 'color', params: { mode: 'palette', palette: ['#ffbfa3', '#09fdd1', '#4d8dff'], paletteMode: 'index', index: { $expr: 'element.index + floor(scene.time)', fallback: 0 }, target: 'stroke' } };
+const noise = { id: 'n', type: 'noise', params: { amount: { $expr: 'scene.custom.wiggle', fallback: 0.1 }, scale: 3, seed: { $expr: 'element.index % 7 + 1', fallback: 1 }, evolution: { $expr: 'scene.time * 0.15', fallback: 0 } } };
+const nudge = { id: 'm', type: 'transform', params: { y: { $expr: 'element.v * 30', fallback: 0 }, rotation: 5 } };
+
+const scene = (stack: unknown[], more: Record<string, unknown> = {}, params: Record<string, unknown> = {}): SceneV1 => ({
+  version: 1,
+  document: { width: 1000, height: 1000 },
+  custom: { rays: RAYS, wiggle: 0.1 },
+  objects: [{ kind: 'shape', id: 'b', name: 'B', shape: 'line', params: { length: 400, stroke: true, strokeColor: '#ffbfa3', strokeWidth: 1.5, ...params }, transform: { x: 30, y: -40, rotation: 20 }, opacity: 0.85, stack, ...more }],
+} as unknown as SceneV1);
+const clone = { id: 'c', type: 'clone', params: { mode: 'linear', count: RAYS, offset: [0, 0], even: true } };
+
+const gpu = () => createEngine(glModifiers(builtins), { locals: true });
+// The engine's own Each (Noise still marks shapes, so what it would do can be read).
+const cpu = () => createEngine(builtins.map((d) => (d.type === 'noise' ? deferredNoise : d)), { locals: true });
+const at = (engine: ReturnType<typeof gpu>, s: SceneV1, t: number): Geometry => engine.evaluateDocument({ ...sampleScene(s, t), at: t } as SceneV1).geometry;
+const close = (a: readonly number[], b: readonly number[], digits = 2) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, digits));
+const rgb = (shape: Shape) => parseColor(shape.style.stroke!)!.slice(0, 3).map((v) => v / 255);
+
+describe('svertikGL Each', () => {
+  it('stands for its copies with one shape, each copy as the engine would make it', () => {
+    const s = scene([clone, each([turn, palette, noise, nudge])]);
+    const a = gpu(), b = cpu();
+    for (const t of [0, 0.4, 2.3]) {
+      const g = at(a, s, t), c = at(b, s, t);
+      expect(g.shapes).toHaveLength(1);
+      expect(c.shapes).toHaveLength(RAYS);
+      const batch = eachBatchOf(g.shapes[0])!;
+      expect(batch.binding.layout.count).toBe(RAYS);
+      c.shapes.forEach((shape, i) => {
+        const own = shape.local!.shape, d = own.deform![0]!;
+        const copy = copyOf(batch, i);
+        close(copy.before, d.before!);
+        close(multiply(copy.after, copy.before), own.instance!.matrix);
+        expect(copy.noise!.seed).toBe(d.params.seed);
+        close([copy.noise!.amount, copy.noise!.scale, copy.noise!.evolution], [d.params.amount!, d.params.scale!, d.params.evolution!], 4);
+        close([copy.noise!.bounds.x, copy.noise!.bounds.y, copy.noise!.bounds.width, copy.noise!.bounds.height], [d.bounds.x, d.bounds.y, d.bounds.width, d.bounds.height], 6);
+        close(copy.stroke, rgb(shape), 6);
+      });
+      // The shape that stands for them goes where the object does (placement and opacity are the engine's).
+      expect(g.shapes[0]!.local!.matrix).toEqual(c.shapes[0]!.local!.matrix);
+      expect(g.shapes[0]!.style.opacity).toBe(c.shapes[0]!.style.opacity);
+    }
+  });
+
+  it('keeps what does not change: the copies\' floats are written once', () => {
+    const s = scene([clone, each([turn, palette, noise])]);
+    const engine = gpu();
+    const first = eachBatchOf(at(engine, s, 0).shapes[0])!, second = eachBatchOf(at(engine, s, 0.5).shapes[0])!;
+    expect(second.binding).toBe(first.binding);
+    expect(second.binding.version).toBe(first.binding.version);
+    expect(second.binding.seedsVersion).toBe(first.binding.seedsVersion);
+    // Only the frame's values moved on.
+    expect([...second.frame]).not.toEqual([...first.frame]);
+  });
+
+  it('runs the engine\'s Color once per copy for colours that never change', () => {
+    const fixed = { id: 'k', type: 'color', params: { mode: 'random', variation: 0.8, seed: 3, target: 'stroke' } };
+    const s = scene([clone, each([fixed, turn])]);
+    const g = at(gpu(), s, 1), c = at(cpu(), s, 1);
+    const batch = eachBatchOf(g.shapes[0])!;
+    c.shapes.forEach((shape, i) => close(copyOf(batch, i).stroke, rgb(shape), 6));
+    expect(new Set(c.shapes.map((x) => x.style.stroke)).size).toBeGreaterThan(10);
+  });
+
+  it('follows a seed that changes: columns and Noise rows are redone', () => {
+    const s = { ...scene([clone, each([turn, { ...noise, params: { ...noise.params, seed: { $expr: 'scene.seedGenerator + element.index', fallback: 1 } } }])]), seedGenerator: 4, seedEvery: 1 } as SceneV1;
+    const a = gpu(), b = cpu();
+    const before = eachBatchOf(at(a, s, 0.2).shapes[0])!;
+    const versions = [before.binding.version, before.binding.seedsVersion];
+    const after = eachBatchOf(at(a, s, 1.2).shapes[0])!;
+    expect(after.binding.version).toBeGreaterThan(versions[0]!);
+    expect(after.binding.seedsVersion).toBeGreaterThan(versions[1]!);
+    at(b, s, 1.2).shapes.forEach((shape, i) => {
+      const own = shape.local!.shape;
+      expect(copyOf(after, i).noise!.seed).toBe(own.deform![0]!.params.seed);
+      close(multiply(copyOf(after, i).after, copyOf(after, i).before), own.instance!.matrix);
+    });
+  });
+
+  it('stays with the engine when something else reads its copies, or the GPU can\'t do it', () => {
+    const copies = (s: SceneV1) => at(gpu(), s, 0.3).shapes.filter((x) => x.node === 'b' || x.node === 'g');
+    const whole = each([turn, palette]);
+    // Something after it in the stack (not a trailing Transform).
+    expect(copies(scene([clone, whole, { id: 'o', type: 'opacity', params: {} }]))).toHaveLength(RAYS);
+    // A filled drawing (overlapping fills can't be drawn together).
+    expect(copies(scene([clone, whole], {}, { fill: true, fillColor: '#ff0000' })).length).toBe(RAYS);
+    // A stretch, a formula the GPU can't run, an effect it doesn't have.
+    expect(copies(scene([clone, each([{ id: 'r', type: 'transform', params: { scaleX: 2 } }])]))).toHaveLength(RAYS);
+    expect(copies(scene([clone, each([{ id: 'r', type: 'transform', params: { rotation: { $expr: 'random(0, 360, element.index + scene.frame)', fallback: 0 } } }])]))).toHaveLength(RAYS);
+    expect(copies(scene([clone, each([{ id: 't', type: 'twist', params: { angle: { $expr: 'element.index', fallback: 0 } } }])]))).toHaveLength(RAYS);
+    // Another object draws it again.
+    const shared = scene([clone, whole]);
+    (shared.objects as unknown[]).push({ kind: 'instance', id: 'i', name: 'I', of: 'b', stack: [] });
+    expect(copies(shared)).toHaveLength(RAYS);
+    // A group with effects above it.
+    const grouped = scene([clone, whole]);
+    grouped.objects = [{ kind: 'group', id: 'g', name: 'G', stack: [{ id: 'gt', type: 'twist', params: { angle: 10 } }], children: grouped.objects }] as never;
+    expect(at(gpu(), grouped, 0.3).shapes.some((x) => eachBatchOf(x))).toBe(false);
+    // And a plain group above it changes nothing.
+    const layered = scene([clone, whole]);
+    layered.objects = [{ kind: 'group', id: 'g', name: 'G', layer: true, stack: [], children: layered.objects }] as never;
+    expect(at(gpu(), layered, 0.3).shapes).toHaveLength(1);
+  });
+
+  it('lets an Event with Sound work on the batch: the same notes as on the engine\'s copies', () => {
+    // (The 0.05 keeps the steps off the frames: on one, 32-bit and 64-bit floats can fall on different sides.)
+    const blink = { ...palette, params: { ...palette.params, index: { $expr: 'floor(scene.time * 3 + element.index / 10 + 0.05)', fallback: 0 } } };
+    const event = { id: 'ev', type: 'event', params: { trigger: 'color', decay: 0.25 }, children: [{ id: 'snd', type: 'sound', params: { preset: 'metal', pitch: { $expr: 'element.index % 5', fallback: 0 } } }] };
+    const s = scene([clone, each([turn, blink]), event]);
+    s.animation = { duration: 4, fps: 30, loop: false, tracks: [] } as never;
+    const a = gpu(), b = cpu();
+    let notes = 0;
+    for (let f = 0; f <= 45; f++) {
+      const t = f / 30;
+      const g = at(a, s, t), c = at(b, s, t);
+      expect(g.shapes).toHaveLength(1);
+      const cues = (geo: Geometry) => geo.shapes.flatMap((x) => x.sounds ?? []).map((q) => [q.key, q.at, q.pitch, Math.round(q.size), Math.round(q.x * 100)].join(' ')).sort();
+      expect(cues(g)).toEqual(cues(c));
+      notes += cues(g).length;
+    }
+    expect(notes).toBeGreaterThan(20);
+    // Nested effects that draw need the copies as shapes: the engine's Event, on the engine's Each.
+    const flash = { ...event, children: [...event.children, { id: 'fl', type: 'color', params: { mode: 'solid', color: '#ffffff', target: 'stroke' } }] };
+    expect(at(gpu(), scene([clone, each([turn, blink]), flash]), 0.5).shapes).toHaveLength(RAYS);
+  });
+
+  it('is one draw, built once, however the frame changes', () => {
+    const s = scene([clone, each([turn, palette, noise]), { id: 'spin', type: 'transform', params: { rotation: { $expr: 'scene.time * 30', fallback: 0 } } }]);
+    const engine = gpu();
+    const painter = createPainter();
+    const frame = (t: number) => painter.update(at(engine, s, t), 1);
+    expect(frame(0)).toEqual({ kept: 0, built: 1, batches: 1 });
+    const [mesh] = painter.group.children as unknown as { geometry: { instanceCount: number }; material: { opacity: number; depthTest: boolean }; matrix: { elements: number[] }; userData: { batch: { array: Float32Array; stride: number; version: number } } }[];
+    const { batch } = mesh!.userData;
+    expect(mesh!.geometry.instanceCount).toBe(RAYS);
+    expect(mesh!.material.opacity).toBeCloseTo(0.85);
+    expect(mesh!.material.depthTest).toBe(true);
+    const written = batch.version, turned = [...mesh!.matrix.elements];
+    expect(frame(0.5)).toEqual({ kept: RAYS, built: 0, batches: 1 });
+    expect(frame(0.9)).toEqual({ kept: RAYS, built: 0, batches: 1 });
+    // The same mesh and the same floats; the trailing Transform turned it.
+    expect(painter.group.children[0]).toBe(mesh);
+    expect(batch.version).toBe(written);
+    expect([...mesh!.matrix.elements]).not.toEqual(turned);
+    // Noise's seeds (1…7) became rows of the tables: two per copy, for x and y.
+    const rows = new Set(Array.from({ length: RAYS }, (_, i) => batch.array[i * batch.stride + 6]!));
+    expect(rows.size).toBe(7);
+    painter.dispose();
+  });
+
+  it('places the batch as the engine places its copies', () => {
+    const s = scene([clone, each([turn])]);
+    const g = at(gpu(), s, 0.7), c = at(createEngine(builtins), s, 0.7);
+    const batch = eachBatchOf(g.shapes[0])!;
+    const source = batch.binding.layout.drawing.subpaths[0]!.start;
+    c.shapes.forEach((shape, i) => {
+      const copy = copyOf(batch, i);
+      const m = multiply(g.shapes[0]!.local!.matrix as Mat, multiply(copy.after, copy.before));
+      const [x, y] = [m[0] * source[0] + m[2] * source[1] + m[4], m[1] * source[0] + m[3] * source[1] + m[5]];
+      close([x, y], shape.subpaths[0]!.start);
+    });
+  });
+});

@@ -505,6 +505,13 @@ function follow(tree: Expr, args: number[], context: ExpressionContext): number 
   return s.v;
 }
 
+/** A formula's parsed tree, for hosts that run formulas elsewhere (svertikGL compiles them for the GPU). */
+export type ExpressionTree = Expr;
+/** Parses a formula (cached by its text); throws what the formula would report. */
+export const parseExpression: (source: string) => ExpressionTree = treeOf;
+/** Evaluates a parsed formula, or a part of one, as the engine does (the result may not be finite). */
+export const evaluateTree: (tree: ExpressionTree, context: ExpressionContext) => number = run;
+
 export function validateExpression(source: string): string | null {
   try { treeOf(source); return null; }
   catch (e) { return e instanceof Error ? e.message : String(e); }

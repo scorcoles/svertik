@@ -35,6 +35,8 @@ export interface ModifierInstance {
   inWorld?: boolean;
   /** Runtime only, never saved: the context an Each's children's formulas run in (from the formula pass). */
   eachContext?: unknown;
+  /** Runtime only, never saved: an effect of a stack whose result nothing else reads (see ModifierContext.final). */
+  final?: boolean;
 }
 
 /**
@@ -162,9 +164,16 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     let reuse = !!memo && memo.base === geo && memo.resolution === resolution;
     if (memo && !reuse) Object.assign(memo, { base: geo, resolution, steps: [] });
     const firstClone = stack.findIndex(inst => inst.type === 'clone' && inst.enabled !== false);
+    // In a stack marked final, an effect is so if nothing after it reads its geometry as shapes: no mask, and
+    // after it only filters and effects that take what a renderer was left (`batches`).
+    const isFinal = (inst: ModifierInstance, i: number) => !!inst.final && stack.every((other, j) => {
+      if (other === inst || other.enabled === false) return true;
+      const def = registry.get(other.type);
+      return !def?.mask && (j < i || def?.kind === 'filter' || !!def?.batches);
+    });
     stack.forEach((inst, i) => {
       if (refs) refs[inst.id] = ref;
-      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachContext ?? 0]);
+      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachContext ?? 0, inst.final ?? false]);
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
       const same = (deps: [string, number][] | undefined) => !!deps && !!target?.fingerprint && deps.every(([id, h]) => target.fingerprint!(id) === h);
@@ -202,7 +211,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
               return prepared.get(pick)!;
             };
           })() : undefined;
-          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(rebuild ? { rebuild } : {}) } : {}) }));
+          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(rebuild ? { rebuild } : {}) } : {}) }));
           if (def.reframe) {
             const b = bounds(geo);
             if (b.width > 0 || b.height > 0) {

@@ -9,6 +9,8 @@ export interface FpsMeter {
   renderer(painted: 'svg' | 'canvas' | 'gl', chosen: RendererChoice): void;
   /** Objects in the scene, and shapes drawn in the last frame. */
   counts(objects: number, shapes: number): void;
+  /** svertikGL's last frame: how long painting took of the frame's time, draws that hold several copies, builds made. */
+  gl(info: { ms: number; batches: number; built: number }): void;
   /** Whether Wire is on (underlines its button). */
   wire(on: boolean): void;
   toggle(on?: boolean): void;
@@ -17,11 +19,11 @@ export interface FpsMeter {
   stop(): void;
 }
 
-/** `gl`: svertikGL (Play's ?renderer=gl), which can't be switched to or from while playing. */
+/** `gl`: svertikGL (the GPU). Switching to or from it starts the page again: its engine is another. */
 export type RendererChoice = 'auto' | 'svg' | 'canvas' | 'gl';
 
 export interface FpsMeterOptions {
-  /** Switch the player's renderer from the panel (Auto / SVG / Canvas buttons). */
+  /** Switch the player's renderer from the panel (GL / Auto / SVG / Canvas buttons). */
   onRenderer?: (renderer: RendererChoice) => void;
   /** Toggle Wire (outlines only) from the panel, next to the renderer buttons. */
   onWire?: () => void;
@@ -109,11 +111,11 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
   const choiceButtons = new Map<RendererChoice, HTMLButtonElement>();
   Object.assign(choices.style, { display: 'flex', gap: '10px', marginRight: 'auto' });
   if (options.onRenderer) {
-    for (const [value, label] of [['auto', 'Auto'], ['svg', 'SVG'], ['canvas', 'Canvas']] as const) {
+    for (const [value, label] of [['gl', 'GL'], ['auto', 'Auto'], ['svg', 'SVG'], ['canvas', 'Canvas']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
-      b.title = value === 'auto' ? 'Renderer: canvas for heavy frames, SVG otherwise' : value === 'svg' ? 'Renderer: always SVG' : 'Renderer: always Canvas (frames with filters or masks stay SVG)';
+      b.title = value === 'gl' ? 'Renderer: svertikGL, on the GPU (starts the page again)' : value === 'auto' ? 'Renderer: canvas for heavy frames, SVG otherwise' : value === 'svg' ? 'Renderer: always SVG' : 'Renderer: always Canvas (frames with filters or masks stay SVG)';
       Object.assign(b.style, { border: '0', borderRadius: '0', padding: '0', color: '#ededed', background: 'transparent', font: '11px/1.5 "Commit Mono", ui-monospace, monospace', pointerEvents: 'auto', cursor: 'pointer', opacity: '0.6' });
       b.addEventListener('click', () => options.onRenderer?.(value));
       choiceButtons.set(value, b);
@@ -152,6 +154,8 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
   });
+  // svertikGL's share of the last second: painting time, and builds made in it.
+  let glSum = 0, glFrames = 0, glBatches = 0, glBuilt = 0;
   let raf = requestAnimationFrame(function tick(now) {
     screen++;
     if (now - last >= 1000) {
@@ -166,6 +170,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
         `engine   could do ~${budget} fps`,
         ...(painted ? [`renderer ${painted}${chosen === 'auto' ? ' (auto)' : ''}`] : []),
         ...(objects !== null ? [`objects  ${objects} · ${shapes} shapes drawn`] : []),
+        ...(glFrames ? [`gl       ${(glSum / glFrames).toFixed(1)} ms paint · ${glBatches} batches · ${glBuilt} built`] : []),
       ].join('\n');
       render();
       el.style.color = avg > 33 ? HEALTH.bad : avg > 16 ? HEALTH.fair : '#f2f2f2';
@@ -178,7 +183,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
           b.style.opacity = value === painted || value === chosen ? '1' : '0.6';
         }
       }
-      screen = computed = sum = worst = 0;
+      screen = computed = sum = worst = glSum = glFrames = glBuilt = 0;
       last = now;
     }
     raf = requestAnimationFrame(tick);
@@ -211,6 +216,12 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
         b.style.textDecoration = on ? 'underline' : 'none';
         b.setAttribute('aria-pressed', String(on));
       }
+    },
+    gl(info) {
+      glSum += info.ms;
+      glFrames++;
+      glBatches = info.batches;
+      glBuilt += info.built;
     },
     counts(o, n) {
       objects = o;

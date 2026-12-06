@@ -7,10 +7,12 @@
 //   each copy with its matrix and colour) when that can't change the picture: they don't overlap, or they are
 //   opaque strokes of one drawing (later copies cover earlier ones, as in SVG). Otherwise one by one.
 // - A shape whose Noise was left to the GPU (`Shape.deform`, see deform.ts) is moved in the vertex shader.
+// - An Each left whole to the GPU (`Shape.batch`, see each.ts) is one draw: its copies' floats in a buffer written
+//   when they change, the frame's values as uniforms, and a shader that does the rest (batch.ts).
 // - Anything else is built for its frame only.
 import { instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
-  AlwaysStencilFunc, BackSide, Color, DecrementWrapStencilOp, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry,
+  AlwaysStencilFunc, BackSide, Color, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, Matrix4, Mesh, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
   type MeshBasicMaterial,
 } from 'three';
@@ -20,6 +22,8 @@ import { coverGeometry, fanGeometry, material, materialParams, number, paintOf, 
 import { instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
+import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
+import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
 type Mat2D = [number, number, number, number, number, number];
@@ -42,6 +46,37 @@ interface Built {
   data: InstanceData | null;
   /** The frame it was last drawn in (builds not drawn in a frame are freed). */
   frame: number;
+}
+
+/** An Each's copies on the GPU: one mesh, its copies' floats and the frame's uniforms. */
+interface BatchBuilt {
+  signature: string;
+  mesh: PassMesh;
+  buffer: InstancedInterleavedBuffer;
+  capacity: number;
+  uniforms: BatchUniforms;
+  /** What its buffer holds: whose floats, and which version of them. */
+  binding: EachBinding | null;
+  version: number;
+  seedsVersion: number;
+  frame: number;
+}
+
+/** Copies looked at on the CPU to size an Each's build (how fine, how short its pieces). */
+const SAMPLES = 16;
+
+/**
+ * The 2D matrix that took an Each's outline (a box, see each.ts) to where the shape that stands for it is now:
+ * for a shape that doesn't say what it was (`local`).
+ */
+function moved(from: Shape['subpaths'], to: Shape['subpaths']): Mat2D | null {
+  const a = from[0], b = to[0];
+  if (!a || !b || a.segs.length < 3 || b.segs.length < 3) return null;
+  const [x, y] = a.start, w = a.segs[0]!.p[0] - x, h = a.segs[2]!.p[1] - y;
+  const p0 = b.start, p1 = b.segs[0]!.p, p3 = b.segs[2]!.p;
+  const ax = w ? (p1[0] - p0[0]) / w : 1, ay = w ? (p1[1] - p0[1]) / w : 0;
+  const cx = h ? (p3[0] - p0[0]) / h : 0, cy = h ? (p3[1] - p0[1]) / h : 1;
+  return [ax, ay, cx, cy, p0[0] - ax * x - cx * y, p0[1] - ay * x - cy * y];
 }
 
 /** Detail in steps of √2: a small change of size doesn't rebuild a shape. */
@@ -210,6 +245,7 @@ export interface Painter {
 export function createPainter(): Painter {
   const group = new Group();
   const pools = new Map<object, Built[]>();
+  const batchPools = new Map<EachProgram, BatchBuilt[]>();
   const valid = new WeakMap<Shape, InstanceRef | null>();
   const boxes = new WeakMap<SubPath[], [number, number, number, number]>();
   const tables = createNoiseTables();
@@ -360,7 +396,7 @@ export function createPainter(): Painter {
         if (shared) {
           if (items.length > 1) batches++;
           const data = built.data!;
-          items.forEach((item, i) => writeInstance(data, i, item.inst, depthStroke ? -900 + (depth++) * 1e-3 : 0, item.width, item.deform ? { d: item.deform, after: item.after, tables } : null, paints[i]!.fill?.color ?? null, paints[i]!.stroke?.color ?? null));
+          items.forEach((item, i) => writeInstance(data, i, item.inst, depthStroke ? -900 + (depth++) * DEPTH_STEP : 0, item.width, item.deform ? { d: item.deform, after: item.after, tables } : null, paints[i]!.fill?.color ?? null, paints[i]!.stroke?.color ?? null));
           markInstances(data);
           // One opacity for all of them (items are grouped by it).
           if (built.fill) built.fill.material.opacity = paints[0]!.fill?.opacity ?? 1;
@@ -384,6 +420,103 @@ export function createPainter(): Painter {
           mesh.matrixWorldNeedsUpdate = true;
           group.add(mesh);
         }
+      };
+
+      /** Draws an Each's copies (see each.ts): `shape` stands for them all. */
+      const drawBatch = (shape: Shape, batch: EachBatch) => {
+        const { binding } = batch;
+        const { layout, program } = binding;
+        const paint = colours(shape).stroke;
+        if (!paint || !(number(shape.style.opacity, 1) > 0)) return;
+        // Where the copies go as a whole: what the shape says it was moved by, or what its outline shows.
+        const local = shape.local;
+        let base: Matrix4 | null = local && eachBatchOf(local.shape) ? localMatrix(local) : null;
+        if (local && base) {
+          const a = local.shape.subpaths[0]?.start, b = shape.subpaths[0]?.start;
+          const [x, y] = a ? project(base, a[0], a[1]) : [NaN, NaN];
+          if (!a || !b || !(Math.abs(x - b[0]) + Math.abs(y - b[1]) < 0.5 + 1e-4 * (Math.abs(b[0]) + Math.abs(b[1])))) base = null;
+        }
+        if (!base) {
+          const m = moved(layout.outline, shape.subpaths);
+          if (!m) return;
+          base = affine4(m);
+        }
+        const { scale: baseScale, perspective } = scaleOf(base);
+        // How fine to build, and how short the pieces Noise bends: from a few copies, as the shader places them.
+        let largest = 0, maxLength = Infinity;
+        const samples = Math.min(SAMPLES, layout.count);
+        for (let k = 0; k < samples; k++) {
+          const copy = copyOf(batch, samples > 1 ? Math.round((k * (layout.count - 1)) / (samples - 1)) : 0);
+          largest = Math.max(largest, scale2D(multiply(copy.after as Mat2D, copy.before as Mat2D)));
+          if (copy.noise) {
+            const size = Math.max(copy.noise.bounds.width, copy.noise.bounds.height);
+            if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * 16)) / (scale2D(copy.before) || 1)));
+          }
+        }
+        const detail = bucket(scale * baseScale * (largest || 1));
+        const style = shape.style, width = number(style['stroke-width'], 1);
+        // Overlapping strokes together: each copy at its own depth (see `draw`); a tilted drawing has no depth to use.
+        const flat = !perspective;
+        const signature = [sourceId(layout.drawing.subpaths), style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat].join('|');
+        const pool = batchPools.get(program) ?? [];
+        let built = pool.find((b) => b.frame !== frame && b.signature === signature && b.capacity >= layout.count);
+        if (built) reused += layout.count;
+        else {
+          const capacity = 2 ** Math.ceil(Math.log2(layout.count));
+          const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
+          buffer.setUsage(DynamicDrawUsage);
+          const uniforms = batchUniforms(program);
+          const drawing: Shape = { ...layout.drawing, style };
+          const widened = strokeFrame(drawing, detail, maxLength);
+          // When the stroke's frame can't be made: as wide as the largest copy needs.
+          const strip = widened ?? strokeGeometry({ ...drawing, style: { ...style, 'stroke-width': String(width / Math.max(1e-6, baseScale * (largest || 1))) } }, detail, maxLength);
+          if (!strip) return;
+          const nodes = batchNodes(program, buffer, uniforms, tables, !!widened);
+          const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
+          node.positionNode = nodes.position;
+          node.colorNode = nodes.color as never;
+          const copies = new InstancedBufferGeometry();
+          copies.index = strip.index;
+          for (const [name, a] of Object.entries(strip.attributes)) copies.setAttribute(name, a);
+          strip.dispose();
+          const mesh: PassMesh = new Mesh(copies, node as unknown as MeshBasicMaterial);
+          mesh.frustumCulled = false;
+          mesh.matrixAutoUpdate = false;
+          mesh.userData.batch = buffer;
+          built = { signature, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, frame: 0 };
+          pool.push(built);
+          batchPools.set(program, pool);
+          made++;
+        }
+        built.frame = frame;
+        // The copies' floats, when they changed; Noise's seeds become rows of the tables here.
+        if (built.binding !== binding || built.version !== binding.version || built.seedsVersion !== binding.seedsVersion) {
+          const a = built.buffer.array as Float32Array;
+          a.set(binding.data);
+          const seeds = binding.seeds;
+          if (seeds) for (let i = 0; i < layout.count; i++) {
+            const o = i * program.stride + COPY.rows;
+            a[o] = tables.row(seeds[i]!);
+            a[o + 1] = tables.row(seeds[i]! + 7919);
+          }
+          built.buffer.needsUpdate = true;
+          built.binding = binding;
+          built.version = binding.version;
+          built.seedsVersion = binding.seedsVersion;
+        }
+        const { uniforms, mesh } = built;
+        uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
+        uniforms.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;
+        depth += layout.count;
+        uniforms.width.value = width;
+        uniforms.scale.value = baseScale;
+        mesh.material.opacity = paint.opacity;
+        (mesh.geometry as InstancedBufferGeometry).instanceCount = layout.count;
+        mesh.renderOrder = order++;
+        mesh.matrix.copy(base);
+        mesh.matrixWorldNeedsUpdate = true;
+        group.add(mesh);
+        batches++;
       };
 
       // A run of items next to each other in painting order, drawn by groups: the groups' order among themselves
@@ -438,6 +571,12 @@ export function createPainter(): Painter {
       };
 
       for (const shape of geo.shapes) {
+        const batch = eachBatchOf(shape);
+        if (batch) {
+          flush();
+          drawBatch(shape, batch);
+          continue;
+        }
         const item = itemOf(shape, scale);
         if (!item) continue;
         if (!item.shared) {
@@ -457,12 +596,19 @@ export function createPainter(): Painter {
         for (const b of pool) if (b.frame !== frame) free(b);
         if (live.length) pools.set(key, live); else pools.delete(key);
       }
+      for (const [key, pool] of batchPools) {
+        const live = pool.filter((b) => b.frame === frame);
+        for (const b of pool) if (b.frame !== frame) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
+        if (live.length) batchPools.set(key, live); else batchPools.delete(key);
+      }
       return { kept: reused, built: made, batches };
     },
     dispose() {
       for (const b of transient) free(b);
       for (const pool of pools.values()) for (const b of pool) free(b);
+      for (const pool of batchPools.values()) for (const b of pool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
       pools.clear();
+      batchPools.clear();
       transient = [];
       tables.dispose();
       group.clear();

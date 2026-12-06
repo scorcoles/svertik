@@ -233,27 +233,111 @@ export function disposeMeshes(group: Group): void {
   group.clear();
 }
 
+/** Joints that turn less than this (cos of the angle) share their two vertices: no join to draw. */
+const SMOOTH = 0.95;
+/** A round join or cap is cut in steps of this angle. */
+const ARC = Math.PI / 8;
+
 /**
- * The stroke as its centre line plus, for every vertex, how far the width pushes it (per unit of width): built at
- * widths 1 and 2, whose vertices differ only by that push (joins and caps grow with the width). Each copy can then
- * have its own width on the GPU. Null when the two don't match vertex for vertex.
+ * The stroke as its centre line plus, for every vertex, how far the width pushes it (per unit of width): each
+ * copy can then have its own width on the GPU (`center + push * width`; `position` is it at width 1). A ribbon
+ * with two vertices per point and shared triangles (indexed), joins only at real corners and caps at open ends:
+ * a line cut in many pieces (to be bent by the GPU) costs two vertices per piece. Null when there is no stroke.
  */
 export function strokeFrame(shape: Shape, scale = 1, maxLength = Infinity): BufferGeometry | null {
-  const at = (width: number) => strokeGeometry({ ...shape, style: { ...shape.style, 'stroke-width': String(width) } }, scale, maxLength);
-  const one = at(1), two = at(2);
-  if (!one || !two) return null;
-  const a = one.getAttribute('position'), b = two.getAttribute('position');
-  if (a.count !== b.count) return null;
-  const center = new Float32Array(a.count * 3), push = new Float32Array(a.count * 3);
-  for (let i = 0; i < a.count; i++) {
-    const dx = b.getX(i) - a.getX(i), dy = b.getY(i) - a.getY(i);
-    center[i * 3] = a.getX(i) - dx;
-    center[i * 3 + 1] = a.getY(i) - dy;
-    push[i * 3] = dx;
-    push[i * 3 + 1] = dy;
+  const join = shape.style['stroke-linejoin'] ?? 'miter', cap = shape.style['stroke-linecap'] ?? 'butt';
+  const limit = number(shape.style['stroke-miterlimit'], 4);
+  const center: number[] = [], push: number[] = [], index: number[] = [];
+  const vertex = (x: number, y: number, px: number, py: number) => { center.push(x, y, 0); push.push(px, py, 0); return center.length / 3 - 1; };
+  const turned = (x: number, y: number, angle: number): [number, number] => { const c = Math.cos(angle), s = Math.sin(angle); return [x * c - y * s, x * s + y * c]; };
+  /** A fan about (x, y): from the push (px, py), turning `angle` in all. */
+  const fan = (x: number, y: number, px: number, py: number, angle: number, from?: number, to?: number) => {
+    const steps = Math.max(1, Math.ceil(Math.abs(angle) / ARC));
+    const hub = vertex(x, y, 0, 0);
+    let last = from ?? vertex(x, y, px, py);
+    for (let k = 1; k <= steps; k++) {
+      const [qx, qy] = turned(px, py, (angle * k) / steps);
+      const next = k === steps && to !== undefined ? to : vertex(x, y, qx, qy);
+      index.push(hub, last, next);
+      last = next;
+    }
+  };
+  for (const sub of shape.subpaths) {
+    if (!sub.segs.length) continue;
+    const flat = flatten(sub, scale, maxLength);
+    const xs: number[] = [], ys: number[] = [];
+    for (let i = 0; i < flat.length; i += 2) {
+      const n = xs.length;
+      if (n && Math.hypot(flat[i]! - xs[n - 1]!, flat[i + 1]! - ys[n - 1]!) < 1e-6) continue;
+      xs.push(flat[i]!); ys.push(flat[i + 1]!);
+    }
+    let closed = !!sub.closed;
+    if (closed && xs.length > 1 && Math.hypot(xs[0]! - xs[xs.length - 1]!, ys[0]! - ys[ys.length - 1]!) < 1e-6) { xs.pop(); ys.pop(); }
+    const n = xs.length;
+    if (n < 2) continue;
+    if (n < 3) closed = false;
+    const pieces = closed ? n : n - 1;
+    // Each piece's direction and half normal (per unit of width).
+    const dx: number[] = [], dy: number[] = [];
+    for (let i = 0; i < pieces; i++) {
+      const j = (i + 1) % n, len = Math.hypot(xs[j]! - xs[i]!, ys[j]! - ys[i]!) || 1;
+      dx.push((xs[j]! - xs[i]!) / len); dy.push((ys[j]! - ys[i]!) / len);
+    }
+    // For each piece, its two vertices at its start and at its end (left, right).
+    const start: [number, number][] = new Array(pieces), end: [number, number][] = new Array(pieces);
+    const pair = (i: number, piece: number, back = 0): [number, number] => {
+      const hx = -dy[piece]! / 2, hy = dx[piece]! / 2;
+      return [vertex(xs[i]!, ys[i]!, hx + dx[piece]! * back, hy + dy[piece]! * back), vertex(xs[i]!, ys[i]!, -hx + dx[piece]! * back, -hy + dy[piece]! * back)];
+    };
+    for (let i = 0; i < n; i++) {
+      const b = i < pieces ? i : -1, a = i > 0 ? i - 1 : closed ? pieces - 1 : -1;
+      if (a < 0 || b < 0) {
+        // An open end: square caps reach half a width further.
+        const piece = a < 0 ? b : a, reach = cap === 'square' ? (a < 0 ? -0.5 : 0.5) : 0;
+        const [l, r] = pair(i, piece, reach);
+        if (a < 0) start[piece] = [l, r]; else end[piece] = [l, r];
+        if (cap === 'round') {
+          const hx = -dy[piece]! / 2, hy = dx[piece]! / 2;
+          if (a < 0) fan(xs[i]!, ys[i]!, hx, hy, Math.PI, l, r); else fan(xs[i]!, ys[i]!, -hx, -hy, Math.PI, r, l);
+        }
+        continue;
+      }
+      const dot = dx[a]! * dx[b]! + dy[a]! * dy[b]!, cross = dx[a]! * dy[b]! - dy[a]! * dx[b]!;
+      if (dot > SMOOTH) {
+        // Nearly straight: one pair on the mitre, for both pieces.
+        const k = 0.5 / (1 + dot), mx = (-dy[a]! - dy[b]!) * k, my = (dx[a]! + dx[b]!) * k;
+        end[a] = start[b] = [vertex(xs[i]!, ys[i]!, mx, my), vertex(xs[i]!, ys[i]!, -mx, -my)];
+        continue;
+      }
+      // A corner: each piece its own pair, and the join on the outside.
+      const ea = (end[a] = pair(i, a)), sb = (start[b] = pair(i, b));
+      const side = cross > 0 ? -1 : 1, which = side > 0 ? 0 : 1;
+      const ax = (-dy[a]! / 2) * side, ay = (dx[a]! / 2) * side, bx = (-dy[b]! / 2) * side, by = (dx[b]! / 2) * side;
+      const angle = Math.atan2(cross, dot);
+      if (join === 'round') fan(xs[i]!, ys[i]!, ax, ay, angle, ea[which], sb[which]);
+      else {
+        const hub = vertex(xs[i]!, ys[i]!, 0, 0);
+        // The mitre's tip, while it isn't longer than the limit allows.
+        const reach = 1 / Math.max(1e-6, Math.cos(angle / 2));
+        if (join === 'miter' && reach <= limit) {
+          const k = 1 / Math.max(1e-6, 1 + dot);
+          const tip = vertex(xs[i]!, ys[i]!, (ax + bx) * k, (ay + by) * k);
+          index.push(hub, ea[which], tip, hub, tip, sb[which]);
+        } else index.push(hub, ea[which], sb[which]);
+      }
+    }
+    for (let i = 0; i < pieces; i++) {
+      const [l0, r0] = start[i]!, [l1, r1] = end[i]!;
+      index.push(l0, r0, l1, r0, r1, l1);
+    }
   }
-  two.dispose();
-  one.setAttribute('center', new BufferAttribute(center, 3));
-  one.setAttribute('push', new BufferAttribute(push, 3));
-  return one;
+  if (!index.length) return null;
+  const position = new Float32Array(center.length);
+  for (let i = 0; i < position.length; i++) position[i] = center[i]! + push[i]!;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('center', new BufferAttribute(new Float32Array(center), 3));
+  geometry.setAttribute('push', new BufferAttribute(new Float32Array(push), 3));
+  geometry.setIndex(index);
+  return geometry;
 }

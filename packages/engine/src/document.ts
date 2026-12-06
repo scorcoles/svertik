@@ -343,6 +343,21 @@ export function createDocumentEvaluator(
     }
     // Raster source objects used by Image Fill are assets by default. Keep their evaluated geometry
     // available to target lookups, but omit them from drawing and from a parent's physics input.
+    // Objects something else looks at (an instance's source, an effect's target, a mask): their geometry has
+    // readers besides the frame. Only looked for when a renderer may be left work (`locals`, see `final`).
+    const shared = new Set<string>();
+    if (options.locals) {
+      const strings = (value: unknown) => {
+        if (typeof value === 'string') { if (byId.has(value)) shared.add(value); }
+        else if (Array.isArray(value)) value.forEach(strings);
+        else if (value && typeof value === 'object') Object.values(value).forEach(strings);
+      };
+      const effects = (stack: ModifierInstance[]) => { for (const inst of stack) { strings(inst.params); if (inst.children?.length) effects(inst.children); } };
+      for (const node of byId.values()) {
+        effects(stackOf(node));
+        if (node.kind === 'instance') strings([node.of, node.random?.targets, node.mouse?.target]);
+      }
+    }
     const imageFillSources = new Set<string>();
     const collectImageFillSources = (stack: ModifierInstance[]) => {
       for (const inst of stack) {
@@ -497,7 +512,8 @@ export function createDocumentEvaluator(
       const doc = scene.document;
       const sceneFrame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : { x: -500, y: -500, width: 1000, height: 1000 };
       // Returns the node's geometry in its parent's coordinates.
-      const evalNode = (node: SceneNode, parentMatrix: Mat): Shape[] => {
+      // `direct`: what the node draws goes to the frame only moved (no group above it has effects).
+      const evalNode = (node: SceneNode, parentMatrix: Mat, direct = true): Shape[] => {
         seen.add(node.id);
         if (node.kind === 'effector' || (node.kind === 'instance' && node.mouse)) return [];
         let stack = stackOf(node);
@@ -570,7 +586,7 @@ export function createDocumentEvaluator(
             instSrc = { geo: clean, key: node.random ? `random:${JSON.stringify([ids, seed, sources])}` : `inst:${node.of}:${hashGeo(clean)}` };
           }
           const childShapes: Shape[] = [];
-          for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) childShapes.push(...evalNode(node.children![i]!, IDENTITY));
+          for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) childShapes.push(...evalNode(node.children![i]!, IDENTITY, false));
           // A shape sized in percentages depends on the document: its size is part of the key.
           const unitDoc = node.kind === 'shape' && hasPercent(node.params) ? (scene.document ?? null) : null;
           const sk = node.kind === 'instance' ? instSrc!.key : node.kind === 'object' ? (node.packed ? `pack:${node.packed.key}` : node.source) : JSON.stringify([node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, unitDoc && [unitDoc.width, unitDoc.height]]);
@@ -603,7 +619,10 @@ export function createDocumentEvaluator(
           // Transform and Transform 3D at the end of the stack only move what the rest made: that is kept while
           // only they change (an animated Transform doesn't redo a Clone), and they run on it each frame.
           const tailAt = tailStart(stack);
-          const head = tailAt < stack.length ? stack.slice(0, tailAt) : stack;
+          let head: ModifierInstance[] = tailAt < stack.length ? stack.slice(0, tailAt) : stack;
+          // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
+          // them is the last to make shapes, runStack knows).
+          if (options.locals && direct && node.kind !== 'instance' && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true }));
           const tail = tailAt < stack.length ? stack.slice(tailAt) : [];
           // Text depends on the registered fonts: when a new one arrives, it is drawn again.
           const key =
@@ -666,7 +685,7 @@ export function createDocumentEvaluator(
         const childShapes: Shape[] = [];
         for (let i = node.children.length - 1; i >= 0; i--) {
           const child = node.children[i]!;
-          const out = evalNode(child, IDENTITY);
+          const out = evalNode(child, IDENTITY, direct && !stack.some((inst) => inst.enabled !== false));
           const element = child.kind === 'group' ? child.elementIndex ?? i : i;
           childShapes.push(...out.map(s => ({ ...s, ...(pokesOf.has(s.node ?? '') ? { pokes: pokesOf.get(s.node!) } : {}), ...(burstsOf.has(s.node ?? '') ? { bursts: burstsOf.get(s.node!) } : {}), ...(dragsOf.has(s.node ?? '') ? { drags: dragsOf.get(s.node!) } : {}), clone: elementKey(element, s.clone ?? 0), ...(s.bodyGroup !== undefined ? { bodyGroup: elementKey(element, s.bodyGroup) } : {}), ...(child.kind === 'group' && child.eventIndex !== undefined ? { emission: child.eventIndex } : {}) })));
         }

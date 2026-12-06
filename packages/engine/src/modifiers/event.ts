@@ -1,5 +1,6 @@
 import { bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
-import { defineModifier, type HistoryLookup, type ModifierContext } from '../modifier';
+import { defineModifier, type HistoryLookup, type ModifierContext, type ResolvedModifier } from '../modifier';
+import type { ElementValues } from '../expression';
 import { applyFor, perElement } from './each';
 
 /** Hits closer together than this are one impact (a body touching for several steps). */
@@ -31,9 +32,9 @@ export const event = defineModifier({
     const children = ctx.children.filter((c) => c.enabled);
     if (!children.length) return geo;
     const window = Math.max(p.decay, 1 / 60);
-    const changes = p.trigger !== 'impact' && ctx.history ? changesOf(geo, ctx.history, p.trigger, p.time, window, (ctx.expressions as { fps?: number } | undefined)?.fps) : null;
+    const changes = p.trigger !== 'impact' && ctx.history ? eventChanges(geo, ctx.history, p.trigger, p.time, window, (ctx.expressions as { fps?: number } | undefined)?.fps) : null;
     return perElement(geo, p.seed, (part, element, key) => {
-      let fired: { at: number; speed: number; point: Vec2 } | null = null;
+      let fired: Fired | null = null;
       if (changes) {
         const at = changes(key);
         if (at !== null) {
@@ -44,18 +45,25 @@ export const event = defineModifier({
         const hits = part.shapes.find((s) => s.impacts?.length)?.impacts;
         fired = hits ? latest(hits, p.threshold, p.time, window) : null;
       }
-      if (!fired) return part;
-      const strength = p.trigger !== 'impact' ? 1 : Math.max(0, Math.min(1, fired.speed / Math.max(1e-6, p.full)));
-      const box = bounds(part);
-      const local: ModifierContext = {
-        ...ctx, bounds: box, children: [],
-        event: { key: `${ctx.id ?? 'event'}|${key}|${fired.at.toFixed(4)}`, at: fired.at, strength, speed: fired.speed, point: [fired.point[0], fired.point[1]], size: Math.max(box.width, box.height) },
-      };
-      for (const c of children) part = applyFor(c, part, element, local, ctx.expressions, { strength, age: Math.max(0, p.time - fired.at), speed: fired.speed });
-      return part;
+      return fired ? fireEvent(part, element, key, fired, p, ctx, children) : part;
     });
   },
 });
+
+/** An event on an element: when (scene seconds), how fast (an Impact) and where. */
+export interface Fired { at: number; speed: number; point: Vec2 }
+
+/** An Event's nested effects on an element it fired on (`p`: the Event's own values). */
+export function fireEvent(part: Geometry, element: ElementValues, key: number, fired: Fired, p: { trigger: string; full: number; time: number }, ctx: ModifierContext, children: readonly ResolvedModifier[]): Geometry {
+  const strength = p.trigger !== 'impact' ? 1 : Math.max(0, Math.min(1, fired.speed / Math.max(1e-6, p.full)));
+  const box = bounds(part);
+  const local: ModifierContext = {
+    ...ctx, bounds: box, children: [],
+    event: { key: `${ctx.id ?? 'event'}|${key}|${fired.at.toFixed(4)}`, at: fired.at, strength, speed: fired.speed, point: [fired.point[0], fired.point[1]], size: Math.max(box.width, box.height) },
+  };
+  for (const c of children) part = applyFor(c, part, element, local, ctx.expressions, { strength, age: Math.max(0, p.time - fired.at), speed: fired.speed });
+  return part;
+}
 
 /** The last impact that fired by `time` and is still within `window` seconds: its start and its peak. */
 function latest(hits: { at: number; speed: number; point: Vec2 }[], threshold: number, time: number, window: number) {
@@ -73,7 +81,7 @@ function latest(hits: { at: number; speed: number; point: Vec2 }[], threshold: n
 }
 
 /** What an element looks like at one frame, for Appear, Disappear and Color. */
-type Look = { visible: boolean; fill: string };
+export type Look = { visible: boolean; fill: string };
 
 /** The elements of a geometry by key (Clone copy number, or shape index), as `perElement` numbers them. */
 function looksOf(geo: Geometry): Map<number, Look> {
@@ -105,8 +113,9 @@ const MAX_FRAMES = 300;
 /**
  * Appear, Disappear, Color: for each element, the last frame (on the scene's frame grid, so every frame that sees
  * it agrees on its time and Sound plays it once), by `time` and within `window` seconds, at which it changed so.
+ * `input`: the Event's input now, or its elements' looks by key for a host that knows them without the shapes.
  */
-function changesOf(input: Geometry, history: HistoryLookup, trigger: string, time: number, window: number, sceneFps?: number): (key: number) => number | null {
+export function eventChanges(input: Geometry | Map<number, Look>, history: HistoryLookup, trigger: string, time: number, window: number, sceneFps?: number): (key: number) => number | null {
   const fps = sceneFps && sceneFps > 0 ? sceneFps : 30;
   const id = `${history.key}|${fps}`;
   let frames = looks.get(id);
@@ -125,10 +134,15 @@ function changesOf(input: Geometry, history: HistoryLookup, trigger: string, tim
   };
   const now = Math.floor(time * fps + 1e-6);
   // The input now is this frame's look: kept, the next frame compares with it without evaluating the past
-  // (playing, exporting frame after frame). Only frames never seen (after a jump) are evaluated then.
-  if (Math.abs(time - history.now) < 1e-6 && Math.abs(time * fps - now) < 1e-6) {
-    if (frames.has(now)) frames.delete(now);
-    frames.set(now, looksOf(input));
+  // (playing, exporting frame after frame). Only frames never seen (after a jump) are evaluated then. Exactly on
+  // the grid it replaces what was kept; between two grid times (a player's clock rarely lands on one) it stands
+  // for the frame it is in the first time that frame is reached, a screen frame late at most.
+  if (Math.abs(time - history.now) < 1e-6) {
+    const exact = Math.abs(time * fps - now) < 1e-6;
+    if (exact || !frames.has(now)) {
+      frames.delete(now);
+      frames.set(now, input instanceof Map ? input : looksOf(input));
+    }
   }
   const first = Math.max(0, now - Math.min(MAX_FRAMES, Math.ceil(window * fps)));
   const changed = (before: Look | undefined, after: Look | undefined) => {

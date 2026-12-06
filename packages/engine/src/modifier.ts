@@ -119,6 +119,12 @@ export interface ModifierContext {
   /** Each: the context its children's formulas run in (scene values, props), from the scene's formula pass. */
   expressions?: unknown;
   /**
+   * Nothing else reads this effect's result: it goes to the frame as it is, at most moved as a whole (its
+   * object's trailing Transform / Transform 3D and placement). A renderer's version of the effect may then
+   * leave its work to the renderer (`Shape.batch`). Only with the engine's `locals` option.
+   */
+  final?: boolean;
+  /**
    * Each › Shape: the shape this stack starts from, rebuilt with other values for its own parameters (Inner,
    * Outer…), in the stack's source coordinates. Only on shape objects; null when the values build nothing.
    */
@@ -184,6 +190,11 @@ export interface ModifierDef<P extends ParamSchema = ParamSchema> {
    * since the scene is evaluated at those times too; while doing so the stack stops right before it.
    */
   history?: boolean;
+  /**
+   * A renderer's version of an effect that takes what the renderer was left to draw (`Shape.batch`) as its input:
+   * the effect before it may still be told its result is `final`.
+   */
+  batches?: boolean;
   /** Its params are free (Each › Shape: the shape's own parameter names), kept as given instead of by schema. */
   freeParams?: boolean;
   /** Family (to group them in the menus even when their kinds differ): 'glitch', 'utils'. */

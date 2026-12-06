@@ -27,40 +27,51 @@ export const each = defineModifier({
   },
 });
 
+/** An element of a drawing (a Clone copy, a letter, a tile…): its shapes, its copy number and what formulas read of it. */
+export interface DrawingElement {
+  key: number;
+  shapes: Shape[];
+  element: ElementValues;
+}
+
 /**
- * Runs `visit` on every element of the drawing (Clone copies, letters, tiles…; by copy number when there are any,
- * else one shape each), with what formulas read of it (`element.*`), and puts the results back in order, each
- * keeping its element number. Shared by Each and Event.
+ * The elements of a drawing, in order: by copy number when there are any, else one shape each (as in Step). With
+ * what formulas read of each (`element.*`); `seed` is behind `element.random`.
  */
-export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number) => Geometry): Geometry {
-    // Elements: by copy number if there are any; otherwise one shape = one element (as in Step).
-    const tagged = geo.shapes.some((s) => s.clone !== undefined);
-    const keyOf = (s: Shape, i: number) => (tagged ? (s.clone ?? -1) : i);
-    const keys = [...new Set(geo.shapes.map(keyOf))].filter((k) => k >= 0).sort((a, b) => a - b);
-    const parts = keys.map((key) => ({ key, shapes: geo.shapes.filter((s, i) => keyOf(s, i) === key) }));
+export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
+  const tagged = geo.shapes.some((s) => s.clone !== undefined);
+  const byKey = new Map<number, Shape[]>();
+  geo.shapes.forEach((s, i) => {
+    const key = tagged ? (s.clone ?? -1) : i;
+    if (key < 0) return;
+    const list = byKey.get(key);
+    if (list) list.push(s); else byKey.set(key, [s]);
+  });
+  const parts = [...byKey].sort((a, b) => a[0] - b[0]);
 
-    // Where each element is: its centre, its grid cell. Distance is from the centre of all of them.
-    const centres = parts.map(({ shapes }) => {
-      const b = bounds({ viewBox: geo.viewBox, shapes });
-      return [b.x + b.width / 2, b.y + b.height / 2] as const;
-    });
-    const mx = centres.reduce((s, c) => s + c[0], 0) / (centres.length || 1);
-    const my = centres.reduce((s, c) => s + c[1], 0) / (centres.length || 1);
-    const far = centres.reduce((m, c) => Math.max(m, Math.hypot(c[0] - mx, c[1] - my)), 0);
-    const rowOf = (shapes: Shape[]) => shapes.find((s) => s.gridRow !== undefined)?.gridRow;
-    const columnOf = (shapes: Shape[]) => shapes.find((s) => s.gridColumn !== undefined)?.gridColumn;
-    const spanOf = (shapes: Shape[]) => shapes.find((s) => s.gridSpan !== undefined)?.gridSpan ?? 1;
-    const rows = parts.reduce((n, x) => Math.max(n, (rowOf(x.shapes) ?? -1) + 1), 0);
-    const cols = parts.reduce((n, x) => Math.max(n, (columnOf(x.shapes) ?? -1) + 1), 0);
+  // Where each element is: its centre, its grid cell. Distance is from the centre of all of them.
+  const centres = parts.map(([, shapes]) => {
+    const b = bounds({ viewBox: geo.viewBox, shapes });
+    return [b.x + b.width / 2, b.y + b.height / 2] as const;
+  });
+  const mx = centres.reduce((s, c) => s + c[0], 0) / (centres.length || 1);
+  const my = centres.reduce((s, c) => s + c[1], 0) / (centres.length || 1);
+  const far = centres.reduce((m, c) => Math.max(m, Math.hypot(c[0] - mx, c[1] - my)), 0);
+  const rowOf = (shapes: Shape[]) => shapes.find((s) => s.gridRow !== undefined)?.gridRow;
+  const columnOf = (shapes: Shape[]) => shapes.find((s) => s.gridColumn !== undefined)?.gridColumn;
+  const spanOf = (shapes: Shape[]) => shapes.find((s) => s.gridSpan !== undefined)?.gridSpan ?? 1;
+  const rows = parts.reduce((n, [, shapes]) => Math.max(n, (rowOf(shapes) ?? -1) + 1), 0);
+  const cols = parts.reduce((n, [, shapes]) => Math.max(n, (columnOf(shapes) ?? -1) + 1), 0);
 
-    const out: Shape[] = [];
-    let inner = geo.inner;
-    parts.forEach(({ key, shapes }, index) => {
-      const row = rowOf(shapes), column = columnOf(shapes);
-      const along = parts.length > 1 ? index / (parts.length - 1) : 0.5;
-      const grid = row !== undefined && column !== undefined;
-      const [cx, cy] = centres[index]!;
-      const element: ElementValues = {
+  return parts.map(([key, shapes], index) => {
+    const row = rowOf(shapes), column = columnOf(shapes);
+    const along = parts.length > 1 ? index / (parts.length - 1) : 0.5;
+    const grid = row !== undefined && column !== undefined;
+    const [cx, cy] = centres[index]!;
+    return {
+      key,
+      shapes,
+      element: {
         index,
         count: parts.length,
         row: row ?? 0,
@@ -70,13 +81,26 @@ export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, 
         distance: far > 0 ? Math.hypot(cx - mx, cy - my) / far : 0,
         random: rng(seed * 7919 + index + 1)(),
         span: spanOf(shapes),
-      };
-      const part = visit({ viewBox: geo.viewBox, shapes }, element, key);
-      out.push(...part.shapes.map((s) => (tagged ? { ...s, clone: key } : s)));
-      if (part.inner) inner = { ...inner, ...part.inner };
-    });
-    const untouched = geo.shapes.filter((s, i) => keyOf(s, i) < 0);
-    return { viewBox: geo.viewBox, shapes: [...out, ...untouched], ...(inner ? { inner } : {}) };
+      },
+    };
+  });
+}
+
+/**
+ * Runs `visit` on every element of the drawing (see `elementsOf`) and puts the results back in order, each
+ * keeping its element number. Shared by Each and Event.
+ */
+export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number) => Geometry): Geometry {
+  const tagged = geo.shapes.some((s) => s.clone !== undefined);
+  const out: Shape[] = [];
+  let inner = geo.inner;
+  for (const { key, shapes, element } of elementsOf(geo, seed)) {
+    const part = visit({ viewBox: geo.viewBox, shapes }, element, key);
+    for (const s of part.shapes) out.push(tagged ? { ...s, clone: key } : s);
+    if (part.inner) inner = { ...inner, ...part.inner };
+  }
+  const untouched = tagged ? geo.shapes.filter((s) => (s.clone ?? -1) < 0) : [];
+  return { viewBox: geo.viewBox, shapes: [...out, ...untouched], ...(inner ? { inner } : {}) };
 }
 
 /** One nested effect on one element: its formulas evaluated for that element (and its own children's too). */

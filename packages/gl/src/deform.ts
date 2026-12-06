@@ -23,10 +23,7 @@ export const deferredNoise: ModifierDef<any> = {
   },
 };
 
-/** The engine's effects with Noise left to the GPU (what svertikGL evaluates with). */
-export function glModifiers(defs: readonly ModifierDef<any>[]): ModifierDef<any>[] {
-  return defs.map((d) => (d.type === 'noise' ? deferredNoise : d));
-}
+
 
 /** The permutation the engine's noise2D builds for `seed` (random.ts). */
 export function permutation(seed: number): Uint8Array {

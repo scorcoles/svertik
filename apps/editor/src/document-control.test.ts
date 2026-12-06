@@ -81,6 +81,8 @@ it.each([
   document.body.append(target);
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  // Without svertikGL (it starts after loading, and needs a GPU): the player is there at once.
+  localStorage.setItem('svertik.renderer', 'auto');
   const component = mount(Presenter, { target, props: { editor } });
   try {
     flushSync();
@@ -88,7 +90,7 @@ it.each([
     expect(svg.classList.contains('full-viewport')).toBe(full);
     expect(svg.getAttribute('preserveAspectRatio')).toBe(aspect);
     expect(svg.getAttribute('viewBox')).toBe('-960 -540 1920 1080');
-  } finally { await unmount(component); target.remove(); vi.unstubAllGlobals(); }
+  } finally { await unmount(component); target.remove(); vi.unstubAllGlobals(); localStorage.removeItem('svertik.renderer'); }
 });
 
 it('Document labels the mode Infinite and toggles it without changing duration', async () => {
