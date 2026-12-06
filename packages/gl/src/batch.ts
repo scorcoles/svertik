@@ -3,10 +3,10 @@
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
-import { Fn, abs, attribute, cos, float, floor, instanceIndex, instancedBufferAttribute, max, min, select, sin, sqrt, uniform, varying, vec3 } from 'three/tsl';
+import { Fn, abs, attribute, cos, float, floor, instanceIndex, instancedBufferAttribute, max, min, mix, select, sin, sqrt, uniform, varying, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
-import { COPY, elementSlot, type EachProgram } from './each';
+import { COPY, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
 
 // TSL's node types are too strict to write this with; it works on untyped nodes.
@@ -17,8 +17,12 @@ type N = any;
 export interface BatchUniforms {
   /** The program's frame values, by slot. */
   frame: N[];
-  /** The first copy's depth (each next one a little nearer, see painter.ts). */
+  /** The first copy's depth (each next one a little nearer, see painter.ts), and the steps a copy takes: 2 with fill and stroke. */
   depth: N;
+  layers: N;
+  /** The opacity of fills and of strokes. */
+  fillOpacity: N;
+  strokeOpacity: N;
   /** The stroke's width in the document, and the scale the mesh's own matrix adds to the copies'. */
   width: N;
   scale: N;
@@ -28,6 +32,9 @@ export function batchUniforms(program: EachProgram): BatchUniforms {
   return {
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
+    layers: uniform(1),
+    fillOpacity: uniform(1),
+    strokeOpacity: uniform(1),
     width: uniform(1),
     scale: uniform(1),
   };
@@ -49,10 +56,10 @@ const compose = (a: M6, b: M6): M6 => [
 const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
 
 /**
- * The position and colour nodes of an Each's copies. `widened`: the geometry is a stroke's frame (meshes.ts
- * strokeFrame), made as wide as each copy needs here.
+ * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
+ * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, widened: boolean): { position: Node; color: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   const slot = (at: number): N => instancedBufferAttribute(buffer as never, 'vec4', stride, at);
   const part = (at: number): N => slot(at - (at % 4))['xyzw'[at % 4]!];
@@ -62,6 +69,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     element: (field) => part(elementSlot(field)),
   };
   const value = (formula: Formula): N => formulaNode(formula, nodes);
+  /** 0 on the fill's vertices, 1 on the stroke's. */
+  const layer: N = (attribute('push', 'vec3') as N).z;
 
   const position = Fn(() => {
     const m0 = slot(COPY.matrix), m1 = slot(COPY.matrix + 4), box = slot(COPY.box);
@@ -81,12 +90,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       }
     }
     // The engine doesn't scale strokes with their shape: each copy's is made thinner by all that scales it.
-    let src: N = attribute('position', 'vec3');
-    if (widened) {
-      const scale = scaleOf(before).mul(after ? scaleOf(after) : 1).mul(uniforms.scale);
-      const width = min(uniforms.width.mul(20), uniforms.width.div(max(float(1e-6), scale)));
-      src = (attribute('center', 'vec3') as N).add((attribute('push', 'vec3') as N).mul(width));
-    }
+    const scale = scaleOf(before).mul(after ? scaleOf(after) : 1).mul(uniforms.scale);
+    const width = min(uniforms.width.mul(20), uniforms.width.div(max(float(1e-6), scale)));
+    const src: N = (attribute('center', 'vec3') as N).add((attribute('push', 'vec3') as N).mul(width));
     let x: N = before[0].mul(src.x).add(before[2].mul(src.y)).add(before[4]).toVar();
     let y: N = before[1].mul(src.x).add(before[3].mul(src.y)).add(before[5]).toVar();
     if (bend && after) {
@@ -100,23 +106,26 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       x = after[0].mul(dx).add(after[2].mul(dy)).add(after[4]);
       y = after[1].mul(dx).add(after[3].mul(dy)).add(after[5]);
     }
-    return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(DEPTH_STEP)));
+    // A copy's stroke is over its own fill, and both under the next copy.
+    return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.layers).add(layer).mul(DEPTH_STEP)));
   })();
 
-  // The stroke's colour: the copy's own, or the last palette's entry at its index (floored, wrapping).
-  let palette: (typeof program.steps)[number] | undefined;
-  for (const step of program.steps) if (step.type === 'palette') palette = step;
-  let color: N = vec3(part(COPY.color), part(COPY.color + 1), part(COPY.color + 2));
-  if (palette?.type === 'palette') {
-    const { colors, index: at } = palette, n = colors.length;
-    color = Fn(() => {
-      const index = floor(value(at)).toVar();
-      const k = index.sub(floor(index.div(n)).mul(n)).toVar();
+  // Each colour: the copy's own, or the entry at its index (floored, wrapping) of the last palette for it.
+  const colourOf = (at: number, target: 'fill' | 'stroke'): N => {
+    let palette: (EachStep & { type: 'palette' }) | undefined;
+    for (const step of program.steps) if (step.type === 'palette' && (step.target === target || step.target === 'both')) palette = step;
+    if (!palette) return vec3(part(at), part(at + 1), part(at + 2));
+    const { colors, index } = palette, n = colors.length;
+    return Fn(() => {
+      const i = floor(value(index)).toVar();
+      const k = i.sub(floor(i.div(n)).mul(n)).toVar();
       const entries: N[] = colors.map((c) => vec3(c[0], c[1], c[2]));
-      return entries.slice(0, -1).reduceRight((rest: N, c: N, i: number) => select(k.lessThan(i + 0.5), c, rest), entries[n - 1]);
+      return entries.slice(0, -1).reduceRight((rest: N, c: N, at: number) => select(k.lessThan(at + 0.5), c, rest), entries[n - 1]);
     })();
-  }
-  return { position: position as unknown as Node, color: varying(color) as unknown as Node };
+  };
+  const color = mix(colourOf(COPY.fill, 'fill'), colourOf(COPY.color, 'stroke'), layer);
+  const opacity = mix(uniforms.fillOpacity, uniforms.strokeOpacity, layer);
+  return { position: position as unknown as Node, color: varying(color) as unknown as Node, opacity: varying(opacity) as unknown as Node };
 }
 
 // Keeps the element order the shader reads in step with the engine's list.

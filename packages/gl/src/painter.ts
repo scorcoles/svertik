@@ -18,7 +18,7 @@ import {
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { createNoiseTables, type NoiseTables } from './deform';
-import { coverGeometry, fanGeometry, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, type Paint, type Pass } from './meshes';
+import { copyGeometry, coverGeometry, fanGeometry, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, type Paint, type Pass } from './meshes';
 import { instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
@@ -426,8 +426,9 @@ export function createPainter(): Painter {
       const drawBatch = (shape: Shape, batch: EachBatch) => {
         const { binding } = batch;
         const { layout, program } = binding;
-        const paint = colours(shape).stroke;
-        if (!paint || !(number(shape.style.opacity, 1) > 0)) return;
+        const paints = colours(shape);
+        const filled = layout.fill && !!paints.fill, stroked = layout.stroke && !!paints.stroke;
+        if ((!filled && !stroked) || !(number(shape.style.opacity, 1) > 0)) return;
         // Where the copies go as a whole: what the shape says it was moved by, or what its outline shows.
         const local = shape.local;
         let base: Matrix4 | null = local && eachBatchOf(local.shape) ? localMatrix(local) : null;
@@ -457,7 +458,7 @@ export function createPainter(): Painter {
         const style = shape.style, width = number(style['stroke-width'], 1);
         // Overlapping strokes together: each copy at its own depth (see `draw`); a tilted drawing has no depth to use.
         const flat = !perspective;
-        const signature = [sourceId(layout.drawing.subpaths), style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat].join('|');
+        const signature = [sourceId(layout.drawing.subpaths), filled, style['fill-rule'], stroked, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat].join('|');
         const pool = batchPools.get(program) ?? [];
         let built = pool.find((b) => b.frame !== frame && b.signature === signature && b.capacity >= layout.count);
         if (built) reused += layout.count;
@@ -467,14 +468,13 @@ export function createPainter(): Painter {
           buffer.setUsage(DynamicDrawUsage);
           const uniforms = batchUniforms(program);
           const drawing: Shape = { ...layout.drawing, style };
-          const widened = strokeFrame(drawing, detail, maxLength);
-          // When the stroke's frame can't be made: as wide as the largest copy needs.
-          const strip = widened ?? strokeGeometry({ ...drawing, style: { ...style, 'stroke-width': String(width / Math.max(1e-6, baseScale * (largest || 1))) } }, detail, maxLength);
+          const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
-          const nodes = batchNodes(program, buffer, uniforms, tables, !!widened);
+          const nodes = batchNodes(program, buffer, uniforms, tables);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
+          node.opacityNode = nodes.opacity as never;
           const copies = new InstancedBufferGeometry();
           copies.index = strip.index;
           for (const [name, a] of Object.entries(strip.attributes)) copies.setAttribute(name, a);
@@ -483,6 +483,7 @@ export function createPainter(): Painter {
           mesh.frustumCulled = false;
           mesh.matrixAutoUpdate = false;
           mesh.userData.batch = buffer;
+          mesh.userData.uniforms = uniforms;
           built = { signature, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, frame: 0 };
           pool.push(built);
           batchPools.set(program, pool);
@@ -506,11 +507,15 @@ export function createPainter(): Painter {
         }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
+        // A copy with fill and stroke takes two steps of depth: its stroke over its fill.
+        const layers = filled && stroked ? 2 : 1;
         uniforms.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;
-        depth += layout.count;
+        uniforms.layers.value = layers;
+        depth += layout.count * layers + 1;
         uniforms.width.value = width;
         uniforms.scale.value = baseScale;
-        mesh.material.opacity = paint.opacity;
+        uniforms.fillOpacity.value = paints.fill?.opacity ?? 0;
+        uniforms.strokeOpacity.value = paints.stroke?.opacity ?? 0;
         (mesh.geometry as InstancedBufferGeometry).instanceCount = layout.count;
         mesh.renderOrder = order++;
         mesh.matrix.copy(base);

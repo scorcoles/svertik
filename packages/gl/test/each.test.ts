@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
 import { deferredNoise } from '../src/deform';
-import { copyOf, eachBatchOf } from '../src/each';
+import { copyOf, deferredEach, eachBatchOf } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
 
@@ -146,10 +146,10 @@ describe('svertikGL Each', () => {
     const painter = createPainter();
     const frame = (t: number) => painter.update(at(engine, s, t), 1);
     expect(frame(0)).toEqual({ kept: 0, built: 1, batches: 1 });
-    const [mesh] = painter.group.children as unknown as { geometry: { instanceCount: number }; material: { opacity: number; depthTest: boolean }; matrix: { elements: number[] }; userData: { batch: { array: Float32Array; stride: number; version: number } } }[];
+    const [mesh] = painter.group.children as unknown as { geometry: { instanceCount: number }; material: { opacity: number; depthTest: boolean }; matrix: { elements: number[] }; userData: { batch: { array: Float32Array; stride: number; version: number }; uniforms: { strokeOpacity: { value: number } } } }[];
     const { batch } = mesh!.userData;
     expect(mesh!.geometry.instanceCount).toBe(RAYS);
-    expect(mesh!.material.opacity).toBeCloseTo(0.85);
+    expect(mesh!.userData.uniforms.strokeOpacity.value).toBeCloseTo(0.85);
     expect(mesh!.material.depthTest).toBe(true);
     const written = batch.version, turned = [...mesh!.matrix.elements];
     expect(frame(0.5)).toEqual({ kept: RAYS, built: 0, batches: 1 });
@@ -174,6 +174,77 @@ describe('svertikGL Each', () => {
       const m = multiply(g.shapes[0]!.local!.matrix as Mat, multiply(copy.after, copy.before));
       const [x, y] = [m[0] * source[0] + m[2] * source[1] + m[4], m[1] * source[0] + m[3] * source[1] + m[5]];
       close([x, y], shape.subpaths[0]!.start);
+    });
+  });
+
+  describe('filled copies', () => {
+    const filled = (stack: unknown[], params: Record<string, unknown> = {}): SceneV1 => ({
+      version: 1,
+      document: { width: 1000, height: 1000 },
+      custom: { rays: RAYS, wiggle: 0.1 },
+      objects: [{ kind: 'shape', id: 'd', name: 'D', shape: 'donut', params: { radius: 40, innerRadius: 20, fill: true, fillColor: '#4d8dff', ...params }, opacity: 0.6, stack }],
+    } as unknown as SceneV1);
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 8, rows: 5 } };
+    const fills = { ...palette, params: { ...palette.params, target: 'fill' } };
+    const both = { ...palette, id: 'p2', params: { ...palette.params, target: 'both', index: { $expr: 'element.row + scene.time * 2', fallback: 0 } } };
+    const tint = { id: 't', type: 'color', params: { mode: 'random', seed: 3, variation: 0.4, target: 'both' } };
+    const colour = (value: string | undefined) => parseColor(value)!.slice(0, 3).map((v) => v / 255);
+
+    it('are one shape too, with the colours the engine would give each', () => {
+      for (const [children, params] of [[[turn, fills, noise], {}], [[tint, turn, both], { stroke: true, strokeColor: '#101010', strokeWidth: 3 }], [[tint], { stroke: true, strokeColor: '#ff0000' }]] as const) {
+        const s = filled([grid, each([...children])], params);
+        const a = gpu(), b = cpu();
+        for (const t of [0, 0.7, 1.6]) {
+          const g = at(a, s, t), c = at(b, s, t);
+          expect(g.shapes).toHaveLength(1);
+          const batch = eachBatchOf(g.shapes[0])!;
+          expect(batch.binding.layout.fill).toBe(true);
+          expect(batch.binding.layout.stroke).toBe('stroke' in params);
+          expect(c.shapes).toHaveLength(batch.binding.layout.count);
+          c.shapes.forEach((shape, i) => {
+            const copy = copyOf(batch, i);
+            close(copy.fill, colour(shape.style.fill), 6);
+            expect(copy.paints.fill).toBe(shape.style.fill);
+            if ('stroke' in params) { close(copy.stroke, colour(shape.style.stroke), 6); expect(copy.paints.stroke).toBe(shape.style.stroke); }
+          });
+        }
+      }
+    });
+
+    it('a fill that crosses itself, or a gradient, stays with the engine', () => {
+      // Clone copies of a hand-made drawing, given to Each as the engine would.
+      const copies = (points: [number, number][]): Geometry => {
+        const source = [{ start: points[0]!, closed: true, segs: points.slice(1).map((p) => ({ c1: p, c2: p, p })) }] as Shape['subpaths'];
+        const style = { fill: '#4d8dff' };
+        return { viewBox: [0, 0, 1000, 1000], shapes: Array.from({ length: 6 }, (_, i) => {
+          const matrix: Mat = [1, 0, 0, 1, i * 120, 0];
+          return { subpaths: source.map((sp) => ({ ...sp, start: [sp.start[0] + i * 120, sp.start[1]], segs: sp.segs.map((g) => ({ c1: [g.c1[0] + i * 120, g.c1[1]], c2: [g.c2[0] + i * 120, g.c2[1]], p: [g.p[0] + i * 120, g.p[1]] })) })) as Shape['subpaths'], style, clone: i, instance: { source, matrix } };
+        }) };
+      };
+      const run = (geo: Geometry) => deferredEach.apply(geo, { seed: 1 }, { final: true, children: [] } as never);
+      expect(eachBatchOf(run(copies([[0, 0], [100, 0], [100, 100], [0, 100]])).shapes[0])).not.toBeNull();
+      const crossed = run(copies([[0, 0], [100, 100], [100, 0], [0, 100]]));
+      expect(crossed.shapes).toHaveLength(6);
+      expect(eachBatchOf(crossed.shapes[0])).toBeNull();
+      const graded = filled([grid, { id: 'g', type: 'gradient', params: {} }, each([turn])]);
+      expect(at(gpu(), graded, 0).shapes.every((shape) => !eachBatchOf(shape))).toBe(true);
+    });
+
+    it('one draw for fill and stroke: the fill first, each copy two steps of depth', () => {
+      const s = filled([grid, each([turn, both, noise])], { stroke: true, strokeColor: '#101010', strokeWidth: 3 });
+      const painter = createPainter();
+      expect(painter.update(at(gpu(), s, 0), 1)).toEqual({ kept: 0, built: 1, batches: 1 });
+      const [mesh] = painter.group.children as unknown as { geometry: { instanceCount: number; index: { array: ArrayLike<number> }; attributes: { push: { array: Float32Array } } }; userData: { uniforms: Record<'fillOpacity' | 'strokeOpacity' | 'layers', { value: number }> } }[];
+      expect(mesh!.geometry.instanceCount).toBe(40);
+      expect(mesh!.userData.uniforms.layers.value).toBe(2);
+      expect(mesh!.userData.uniforms.fillOpacity.value).toBeCloseTo(0.6);
+      expect(mesh!.userData.uniforms.strokeOpacity.value).toBeCloseTo(0.6);
+      // Along the index: fill triangles (not pushed), then stroke ones.
+      const layers = Array.from(mesh!.geometry.index.array, (v) => mesh!.geometry.attributes.push.array[v * 3 + 2]!);
+      expect(layers[0]).toBe(0);
+      expect(layers[layers.length - 1]).toBe(1);
+      expect(layers.every((v, i) => i === 0 || v >= layers[i - 1]!)).toBe(true);
+      painter.dispose();
     });
   });
 });

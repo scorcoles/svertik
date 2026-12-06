@@ -22,7 +22,7 @@ export const deferredEvent: ModifierDef<any> = {
 
     const { layout } = batch.binding;
     const style = layout.drawing.style;
-    const visible = Number(style.opacity ?? 1) * Number(style['stroke-opacity'] ?? 1) >= 0.5;
+    const visible = Number(style.opacity ?? 1) * Number(style[layout.fill ? 'fill-opacity' : 'stroke-opacity'] ?? 1) >= 0.5;
     const looks = new Map<number, Look>();
     for (let i = 0; i < layout.count; i++) looks.set(layout.keys[i]!, { visible, fill: paintOf(batch, i) });
     const window = Math.max(p.decay, 1 / 60);

@@ -11,7 +11,7 @@ import { parseColor, type Geometry, type Shape, type SubPath } from '@svertik/en
 import {
   AlwaysStencilFunc, BackSide, BufferAttribute, BufferGeometry, Color, DecrementWrapStencilOp, DoubleSide,
   FrontSide, Group, IncrementWrapStencilOp, InvertStencilOp, KeepStencilOp, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, NotEqualStencilFunc, Path,
-  LessDepth, ReplaceStencilOp, Vector2, ZeroStencilOp, type Side, type StencilOp,
+  LessDepth, ReplaceStencilOp, ShapeUtils, Vector2, ZeroStencilOp, type Side, type StencilOp,
 } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 
@@ -338,6 +338,186 @@ export function strokeFrame(shape: Shape, scale = 1, maxLength = Infinity): Buff
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setAttribute('center', new BufferAttribute(new Float32Array(center), 3));
   geometry.setAttribute('push', new BufferAttribute(new Float32Array(push), 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** A fill as triangles that don't overlap: x, y pairs and three indices per triangle. */
+export interface FillMesh { points: number[]; index: number[] }
+
+/** Whether two pieces cross (touching at an end doesn't count). */
+function crossing(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
+  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = side(cx, cy, dx, dy, ax, ay), d2 = side(cx, cy, dx, dy, bx, by), d3 = side(ax, ay, bx, by, cx, cy), d4 = side(ax, ay, bx, by, dx, dy);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/** Whether (x, y) is inside a contour (x, y pairs). */
+function inside(pts: number[], x: number, y: number): boolean {
+  let hit = false;
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const xi = pts[i]!, yi = pts[i + 1]!, xj = pts[j]!, yj = pts[j + 1]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+/** Pieces longer than this make `fillMesh` give up checking (it compares them all with each other). */
+const MAX_CHECKED = 3000;
+
+/**
+ * The fill of a drawing as triangles, each pixel covered once: what many copies drawn together need (the
+ * stencil way, exact for any outline, paints one shape at a time). For contours that don't cross themselves or
+ * each other, with their holes by the fill rule; `check` looks for crossings and gives null when there are any.
+ * With `maxLength` (a fill the GPU will bend), no piece of the outline is longer than it and the triangles inside
+ * are cut to four times that, so they follow the bend.
+ */
+export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = false): FillMesh | null {
+  const contours: { pts: number[]; sign: number }[] = [];
+  for (const sub of shape.subpaths) {
+    if (!sub.segs.length) continue;
+    const flat = flatten(sub, scale, maxLength);
+    const pts: number[] = [];
+    for (let i = 0; i < flat.length; i += 2) {
+      const n = pts.length;
+      if (n && Math.hypot(flat[i]! - pts[n - 2]!, flat[i + 1]! - pts[n - 1]!) < 1e-9) continue;
+      pts.push(flat[i]!, flat[i + 1]!);
+    }
+    if (pts.length > 2 && Math.hypot(pts[0]! - pts[pts.length - 2]!, pts[1]! - pts[pts.length - 1]!) < 1e-9) pts.length -= 2;
+    if (pts.length < 6) continue;
+    let area = 0;
+    for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) area += pts[j]! * pts[i + 1]! - pts[i]! * pts[j + 1]!;
+    if (Math.abs(area) < 1e-9) continue;
+    contours.push({ pts, sign: area > 0 ? 1 : -1 });
+  }
+  if (!contours.length) return null;
+  if (check) {
+    const pieces: number[] = [];
+    const owner: number[] = [];
+    contours.forEach(({ pts }, c) => {
+      for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) { pieces.push(pts[j]!, pts[j + 1]!, pts[i]!, pts[i + 1]!); owner.push(c); }
+    });
+    const n = owner.length;
+    if (n > MAX_CHECKED) return null;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (crossing(pieces[i * 4]!, pieces[i * 4 + 1]!, pieces[i * 4 + 2]!, pieces[i * 4 + 3]!, pieces[j * 4]!, pieces[j * 4 + 1]!, pieces[j * 4 + 2]!, pieces[j * 4 + 3]!)) return null;
+    }
+  }
+  // Each contour's containers; the fill rule then says which side of it is painted.
+  const evenodd = shape.style['fill-rule'] === 'evenodd';
+  const around = contours.map((c, i) => contours.map((_, j) => j).filter((j) => j !== i && inside(contours[j]!.pts, c.pts[0]!, c.pts[1]!)));
+  const role = contours.map((c, i) => {
+    const out = evenodd ? around[i]!.length : around[i]!.reduce((w, j) => w + contours[j]!.sign, 0);
+    const within = evenodd ? out + 1 : out + c.sign;
+    const painted = (w: number) => (evenodd ? w % 2 !== 0 : w !== 0);
+    return painted(within) === painted(out) ? 'none' : painted(within) ? 'outer' : 'hole';
+  });
+  const points: number[] = [], index: number[] = [];
+  const vectors = (pts: number[]) => { const out: Vector2[] = []; for (let i = 0; i < pts.length; i += 2) out.push(new Vector2(pts[i], pts[i + 1])); return out; };
+  contours.forEach((c, i) => {
+    if (role[i] !== 'outer') return;
+    // Its holes: the ones right inside it (their nearest painted container is this one).
+    const holes = contours.filter((_, h) => {
+      if (role[h] !== 'hole') return false;
+      const outers = around[h]!.filter((j) => role[j] === 'outer');
+      let nearest = -1;
+      for (const j of outers) if (nearest < 0 || around[j]!.length > around[nearest]!.length) nearest = j;
+      return nearest === i;
+    });
+    const base = points.length / 2;
+    const faces = ShapeUtils.triangulateShape(vectors(c.pts), holes.map((h) => vectors(h.pts)));
+    points.push(...c.pts);
+    for (const h of holes) points.push(...h.pts);
+    for (const f of faces) index.push(base + f[0]!, base + f[1]!, base + f[2]!);
+  });
+  if (!index.length) return null;
+  if (Number.isFinite(maxLength)) refine(points, index, maxLength * 4, maxLength);
+  return { points, index };
+}
+
+/** Triangles a fill is cut into at most, however short its pieces are asked to be. */
+const MAX_TRIANGLES = 60000;
+
+/**
+ * Cuts every edge longer than `limit` in two (an edge is cut for both triangles that share it: no gaps); the
+ * outline's own edges, longer than `edge` (the triangulation drops points along a straight side).
+ */
+function refine(points: number[], index: number[], limit: number, edge: number): void {
+  const mids = new Map<number, number>();
+  const keyOf = (a: number, b: number) => (a < b ? a * 4194304 + b : b * 4194304 + a);
+  let shared = new Set<number>();
+  const long = (a: number, b: number) => Math.hypot(points[a * 2]! - points[b * 2]!, points[a * 2 + 1]! - points[b * 2 + 1]!) > (shared.has(keyOf(a, b)) ? limit : edge);
+  const mid = (a: number, b: number) => {
+    const key = keyOf(a, b);
+    let m = mids.get(key);
+    if (m === undefined) {
+      m = points.length / 2;
+      points.push((points[a * 2]! + points[b * 2]!) / 2, (points[a * 2 + 1]! + points[b * 2 + 1]!) / 2);
+      mids.set(key, m);
+    }
+    return m;
+  };
+  for (let pass = 0; pass < 16; pass++) {
+    const next: number[] = [];
+    // Edges of two triangles are inside; of one, on the outline.
+    const seen = new Set<number>();
+    shared = new Set();
+    for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) {
+      const key = keyOf(index[t + k]!, index[t + ((k + 1) % 3)]!);
+      if (seen.has(key)) shared.add(key); else seen.add(key);
+    }
+    let cut = false;
+    for (let t = 0; t < index.length; t += 3) {
+      let a = index[t]!, b = index[t + 1]!, c = index[t + 2]!;
+      let ab = long(a, b), bc = long(b, c), ca = long(c, a);
+      const n = +ab + +bc + +ca;
+      if (!n) { next.push(a, b, c); continue; }
+      cut = true;
+      if (n === 3) {
+        const x = mid(a, b), y = mid(b, c), z = mid(c, a);
+        next.push(a, x, z, x, b, y, z, y, c, x, y, z);
+        continue;
+      }
+      // Turned so that ab is long (and, with two, bc too).
+      while (!ab || (n === 2 && !bc)) { [a, b, c] = [b, c, a]; [ab, bc, ca] = [bc, ca, ab]; }
+      const x = mid(a, b);
+      if (n === 1) next.push(a, x, c, x, b, c);
+      else { const y = mid(b, c); next.push(x, b, y, a, x, y, a, y, c); }
+    }
+    index.length = 0;
+    for (const i of next) index.push(i);
+    if (!cut || index.length / 3 > MAX_TRIANGLES) break;
+  }
+}
+
+/**
+ * A drawing's fill and stroke as one geometry for copies drawn together (svertikGL's Each): the fill's triangles
+ * first, then the stroke's, so each copy paints its fill and then its stroke over it. As `strokeFrame`: `center`
+ * and `push` (a fill's vertices aren't pushed); `push.z` says which it is, 0 fill and 1 stroke.
+ */
+export function copyGeometry(shape: Shape, scale: number, maxLength: number, parts: { fill: boolean; stroke: boolean }): BufferGeometry | null {
+  const fill = parts.fill ? fillMesh(shape, scale, maxLength) : null;
+  const stroke = parts.stroke ? strokeFrame(shape, scale, maxLength) : null;
+  if (!fill && !stroke) return null;
+  const filled = fill ? fill.points.length / 2 : 0, stroked = stroke ? stroke.getAttribute('center').count : 0;
+  const center = new Float32Array((filled + stroked) * 3), push = new Float32Array((filled + stroked) * 3);
+  const index: number[] = [];
+  if (fill) {
+    for (let i = 0; i < filled; i++) { center[i * 3] = fill.points[i * 2]!; center[i * 3 + 1] = fill.points[i * 2 + 1]!; }
+    for (const i of fill.index) index.push(i);
+  }
+  if (stroke) {
+    center.set(stroke.getAttribute('center').array as Float32Array, filled * 3);
+    const from = stroke.getAttribute('push').array as Float32Array;
+    for (let i = 0; i < stroked; i++) { push[(filled + i) * 3] = from[i * 3]!; push[(filled + i) * 3 + 1] = from[i * 3 + 1]!; push[(filled + i) * 3 + 2] = 1; }
+    const indices = stroke.index!.array;
+    for (let i = 0; i < indices.length; i++) index.push(filled + indices[i]!);
+    stroke.dispose();
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(center.slice(), 3));
+  geometry.setAttribute('center', new BufferAttribute(center, 3));
+  geometry.setAttribute('push', new BufferAttribute(push, 3));
   geometry.setIndex(index);
   return geometry;
 }
