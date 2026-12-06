@@ -8,9 +8,9 @@ Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
 ## 1. Que GL pinte todo lo que pinta SVG
 
 - [x] Modos de fusión (blend): los quince, comprobados contra SVG. Color-dodge sigue la norma; Chrome en SVG da otro resultado donde el color de encima llega al máximo.
-- [ ] Máscaras anidadas y una máscara que se enmascara a sí misma: escritas, sin ver en pantalla.
-- [ ] Copias con imagen (Clone, trozos de Crack, celdas de Voronoi): sin ver en pantalla.
-- [ ] Changelog, documentación y web: anotar filtros, máscaras e imágenes en GL.
+- [x] Máscaras anidadas y dos objetos que se enmascaran entre sí: vistas, iguales que en SVG.
+- [x] Copias con imagen (Clone, celdas de Voronoi): vistas, iguales que en SVG.
+- [ ] Documentación y web: svertikGL no aparece en el changelog, los docs ni la web (todo describe `main`). Escribirlo cuando la rama se vaya a publicar; el changelog sí lleva los cambios del motor que también valen para SVG.
 
 ## 2. Comprobar donde importa
 
@@ -23,7 +23,7 @@ Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 
 - [ ] Each en GPU acepta dentro solo Transform (escala uniforme), un Noise y Color: con otro efecto vuelve a la CPU.
 - [ ] Clone animado: las copias se colocan en la CPU (unos 10 ms por fotograma con 2.800 anillos).
-- [ ] Copias con degradado o imagen: una a una, no en lote.
+- [ ] Copias con degradado o imagen: una a una, no en lote, y cada una con su propio material (unas 90 celdas de Voronoi con imagen: 5,6 ms de pintado).
 - [ ] Filtros: desenfoques muy grandes pierden calidad; máscara invertida o con filtros propios trabaja sobre el canvas entero.
 - [ ] Noise sobre rellenos: unos 900 triángulos por copia en un donut de 34 px.
 - [ ] Modos de fusión: cada forma que mezcla se pinta aparte (16 formas, unos 4 ms más por fotograma); las copias de un lote se mezclan como un todo, no una a una. Un camino rápido para Screen y Multiply sobre miles de copias está por hacer.

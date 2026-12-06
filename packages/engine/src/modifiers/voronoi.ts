@@ -20,7 +20,7 @@ export const voronoi = defineModifier({
     seed: { type: 'seed', default: 1 },
     drift: { type: 'number', default: 0, min: 0, max: 0.5, step: 0.01, unit: 'fraction', group: 'Motion', label: 'Drift' },
     speed: { type: 'number', default: 0.5, min: 0, max: 3, step: 0.01, group: 'Motion', label: 'Speed' },
-    time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', group: 'Motion', label: 'Time', random: false },
+    time: { type: 'number', default: 0, defaultExpr: 'scene.time', idleWhen: { drift: 0 }, min: 0, step: 0.01, unit: 's', group: 'Motion', label: 'Time', random: false },
   },
   apply(geo, p, ctx): Geometry {
     if (!geo.shapes.length) return geo;

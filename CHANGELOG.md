@@ -11,6 +11,7 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 
 - Faster formulas: each one is compiled once (not walked on every read), and Each's per-element formulas inherit the scene's context instead of copying it; colours are parsed once. About 15 % off a scene with hundreds of per-element formulas.
+- A Voronoi or Partition with no Drift is worked out once, not on every frame (its Time followed the clock even when it moved nothing).
 - A Transform or Transform 3D at the end of a stack (one or several in a row) runs apart from the effects before it: animating it no longer redoes them (a turning Clone grid is cloned once).
 - Event › Appear, Disappear and Color no longer redo the past while playing: a frame's look is kept the first time playback reaches it (it was kept only when the clock landed exactly on a frame, which a player's rarely does). A scene with thousands of copies and an Event plays again.
 - Each and Event number their elements in one pass (it was one pass per element).

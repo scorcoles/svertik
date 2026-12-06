@@ -320,9 +320,9 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     return (h >>> 0).toString(36) + ':' + text.length;
   };
   /** Parameters with a default formula (`defaultExpr`, a Time that follows scene.time) that a scene leaves out. */
-  const defaultExpressions = new Map<string, [string, string, number][]>();
+  const defaultExpressions = new Map<string, [string, string, number, [string, number, number][]][]>();
   for (const def of registry.values()) {
-    const list = Object.entries(def.params as Record<string, import('./modifier').ParamSpec>).flatMap(([name, spec]) => spec.type === 'number' && spec.defaultExpr ? [[name, spec.defaultExpr, spec.default] as [string, string, number]] : []);
+    const list = Object.entries(def.params as Record<string, import('./modifier').ParamSpec>).flatMap(([name, spec]) => spec.type === 'number' && spec.defaultExpr ? [[name, spec.defaultExpr, spec.default, Object.entries(spec.idleWhen ?? {}).map(([other, value]) => [other, value, (def.params as Record<string, { default?: unknown }>)[other]?.default as number])] as [string, string, number, [string, number, number][]]] : []);
     if (list.length) defaultExpressions.set(def.type, list);
   }
   const withDefaultExpressions = (scene: SceneV1): SceneV1 => {
@@ -331,7 +331,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     const stack = (list: ModifierInstance[]): ModifierInstance[] => {
       let out: ModifierInstance[] | null = null;
       list.forEach((m, i) => {
-        const wanted = defaultExpressions.get(m.type)?.filter(([name]) => m.params?.[name] === undefined) ?? [];
+        const wanted = defaultExpressions.get(m.type)?.filter(([name, , , idle]) => m.params?.[name] === undefined && !(idle.length && idle.every(([other, value, standard]) => (m.params?.[other] ?? standard) === value))) ?? [];
         const children = m.children?.length ? stack(m.children) : m.children;
         if (!wanted.length && children === m.children) return;
         out ??= list.slice();

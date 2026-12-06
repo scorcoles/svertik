@@ -26,7 +26,7 @@ export const partition = defineModifier({
     seed: { type: 'seed', default: 1, label: 'Seed' },
     drift: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, group: 'Motion', label: 'Drift' },
     speed: { type: 'number', default: 0.3, min: 0, max: 3, step: 0.01, group: 'Motion', label: 'Speed' },
-    time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', group: 'Motion', label: 'Time', random: false },
+    time: { type: 'number', default: 0, defaultExpr: 'scene.time', idleWhen: { drift: 0 }, min: 0, step: 0.01, unit: 's', group: 'Motion', label: 'Time', random: false },
   },
   apply(geo, p, ctx) {
     const target = Math.max(2, Math.min(64, Math.round(p.pieces)));

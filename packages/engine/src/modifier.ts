@@ -49,6 +49,12 @@ export type ParamSpec =
        */
       defaultExpr?: string;
       /**
+       * When the default formula is not needed: while these other parameters hold these values (written as plain
+       * numbers, or left at these defaults) the parameter changes nothing, so it stays at `default` and the effect
+       * isn't worked out again every frame. E.g. a Time that only moves things when Drift isn't 0.
+       */
+      idleWhen?: Record<string, number>;
+      /**
        * How editors show it: `percent` shows and types a 0–1 (or −1–1) value as a percentage (0.5 reads 50 %). Only
        * the display: scenes, formulas and code keep the number (a formula may write 50% for 0.5).
        */
