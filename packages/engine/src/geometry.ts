@@ -260,9 +260,10 @@ export interface FilterDef {
    * A mask as data, for a renderer that paints it itself: the shapes that draw it, placed in the document (in
    * Shape mode already in white; with their own colours and filter groups in Luminance). The masked object shows
    * as much as their picture is bright, or with `invert` as much as it is not. `box`: outside it nothing shows
-   * (absent when that isn't known: inverted, or shapes with filters of their own).
+   * (absent when that isn't known: inverted, or shapes with filters of their own). `within`: where the masked
+   * object itself paints, its filters included (absent when not known).
    */
-  mask?: { shapes: Shape[]; invert: boolean; box?: [number, number, number, number] };
+  mask?: { shapes: Shape[]; invert: boolean; box?: [number, number, number, number]; within?: [number, number, number, number] };
 }
 
 /** Gradient relative to each shape's box (objectBoundingBox): it follows the shape when moved or scaled. */

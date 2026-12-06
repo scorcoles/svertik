@@ -20,7 +20,7 @@
 // canvas as much as the second is bright.
 import { parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
 import {
-  BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, LinearFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, RenderTarget, Vector2, Vector4,
+  BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, LinearFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
 import { abs, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
@@ -177,19 +177,27 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   corners.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
   corners.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
   corners.setIndex([0, 1, 2, 0, 2, 3]);
-  interface Laid { mesh: Mesh; src: N }
-  const laidFree: Laid[] = [], laidAll: Laid[] = [];
-  const takeLaid = (): Laid => {
-    let l = laidFree.pop();
+  // A blending shape goes the same way: its mesh takes the shape's picture and a copy of what was behind it
+  // (`backAt`: the mesh's rectangle in that copy), and replaces what is there with the mix.
+  interface Laid { mesh: Mesh; src: N; back: N; backAt: N; pool: Laid[] }
+  const laidAll: Laid[] = [];
+  const pools = new Map<string, Laid[]>();
+  const takeLaid = (mode: string | null = null): Laid => {
+    const key = mode ?? '';
+    let pool = pools.get(key);
+    if (!pool) pools.set(key, (pool = []));
+    let l = pool.pop();
     if (!l) {
-      const src = map();
-      const m = material(src.sample(uv()), true);
+      const src = map(), back = map(), backAt = uniform(new Vector4(0, 0, 1, 1)) as N;
+      const m = material(mode === null ? src.sample(uv()) : blended(mode, src.sample(uv()), back.sample(backAt.xy.add((uv() as N).mul(backAt.zw)))), true);
+      // (Still in the list of see-through meshes, where the order of painting is kept.)
+      if (mode !== null) m.blendDst = m.blendDstAlpha = ZeroFactor;
       m.side = DoubleSide;
       const mesh = new Mesh(corners, m as never);
       mesh.frustumCulled = false;
       mesh.visible = false;
       overlay.add(mesh);
-      laidAll.push((l = { mesh, src }));
+      laidAll.push((l = { mesh, src, back, backAt, pool }));
     }
     return l;
   };
@@ -282,12 +290,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   })();
   // A blending shape over what is behind it, per mode (made when first used): CSS Compositing and Blending's
   // formulas, on colours not multiplied by their opacity.
-  const blendSrc = map(), blendBack = map();
-  const blendings = new Map<string, NodeMaterial>();
-  const blending = (mode: string): NodeMaterial => {
-    let m = blendings.get(mode);
-    if (m) return m;
-    const s: N = read(blendSrc, at), b: N = read(blendBack, at);
+  const blended = (mode: string, s: N, b: N): N => {
     const cs: N = s.xyz.div(max(s.a, float(1e-5))), cb: N = b.xyz.div(max(b.a, float(1e-5)));
     const lum = (c: N): N => dot(c, vec3(0.3, 0.59, 0.11));
     const high = (c: N): N => max(c.x, max(c.y, c.z)), low = (c: N): N => min(c.x, min(c.y, c.z));
@@ -326,9 +329,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     })();
     // Where only one of them is, that one; where both, the mix.
     const rgb: N = s.xyz.mul(float(1).sub(b.a)).add(b.xyz.mul(float(1).sub(s.a))).add(clamp(mixed, 0, 1).mul(s.a.mul(b.a)));
-    m = material(vec4(rgb, s.a.add(b.a).sub(s.a.mul(b.a))));
-    blendings.set(mode, m);
-    return m;
+    return vec4(rgb, s.a.add(b.a).sub(s.a.mul(b.a)));
   };
 
   const tint = material(vec4(0.5, 0, 0.25, 0.5));
@@ -584,19 +585,28 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       };
       // The masks being painted: one that (through others) masks itself is left out the second time.
       const open = new Set<string>();
+      // Few sizes (64, 80, 96, 112, 128, 160…): three prepares every mesh again for each picture it is painted on,
+      // so the same pictures must come back frame after frame.
+      const round = (n: number) => {
+        if (n <= 64) return 64;
+        const p = 2 ** Math.floor(Math.log2(n));
+        return p * (Math.ceil((n / p) * 4) / 4);
+      };
       /** A group's rectangle on the picture: its region and two pixels more, inside `within`, its sides rounded up. */
       const rectOf = (id: string, within: Rect): Rect | null => {
         const blend = blends?.get(id);
         let x0 = within[0], y0 = within[1], x1 = within[0] + within[2], y1 = within[1] + within[3];
         if (!blend || blend.box) {
-          const [x, y, w, h] = blend?.box ?? filters[id]!.mask?.box ?? filters[id]!.region;
-          x0 = Math.max(x0, Math.floor(((x - view[0]) / view[2]) * size.x) - 2); y0 = Math.max(y0, Math.floor(((y - view[1]) / view[3]) * size.y) - 2);
-          x1 = Math.min(x1, Math.ceil(((x + w - view[0]) / view[2]) * size.x) + 2); y1 = Math.min(y1, Math.ceil(((y + h - view[1]) / view[3]) * size.y) + 2);
+          // A mask: where it lets anything through, and where its object paints.
+          const mask = filters[id]?.mask;
+          for (const b of blend?.box ? [blend.box] : mask ? [mask.box, mask.within, mask.box || mask.within ? undefined : filters[id]!.region] : [filters[id]!.region]) {
+            if (!b) continue;
+            const [x, y, w, h] = b;
+            x0 = Math.max(x0, Math.floor(((x - view[0]) / view[2]) * size.x) - 2); y0 = Math.max(y0, Math.floor(((y - view[1]) / view[3]) * size.y) - 2);
+            x1 = Math.min(x1, Math.ceil(((x + w - view[0]) / view[2]) * size.x) + 2); y1 = Math.min(y1, Math.ceil(((y + h - view[1]) / view[3]) * size.y) + 2);
+          }
         }
         if (x1 <= x0 || y1 <= y0) return null;
-        // Few sizes (64, 128, 256…): three prepares every mesh again for each picture it is painted on, so the
-        // same pictures must come back frame after frame.
-        const round = (n: number) => Math.max(64, 2 ** Math.ceil(Math.log2(n)));
         return [x0, y0, round(x1 - x0), round(y1 - y0)];
       };
       /** A transparent picture of the rectangle being worked on, to paint on. */
@@ -629,13 +639,42 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
             renderer.setRenderTarget(stage.target);
             renderer.render(scene, camera);
           }
-          for (const l of laid) { l.mesh.visible = false; laidFree.push(l); }
+          for (const l of laid) { l.mesh.visible = false; l.pool.push(l); }
           for (const target of held) give(target);
           shown = []; laid = []; held = [];
         };
+        const place = (mesh: Mesh, rect: Rect) => {
+          mesh.position.set(view[0] + (rect[0] / size.x) * view[2], view[1] + (rect[1] / size.y) * view[3], 0);
+          mesh.scale.set((rect[2] / size.x) * view[2], (rect[3] / size.y) * view[3], 1);
+        };
+        // Blending shapes one after another that don't touch share one copy of what is behind them, and are
+        // painted with what follows: a picture is costly to go back to (a phone's GPU loads and stores all of it).
+        let pending: { rect: Rect; shape: RenderTarget; mode: string; order: number }[] = [];
+        const settle = () => {
+          if (!pending.length) return;
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (const { rect } of pending) { x0 = Math.min(x0, rect[0]); y0 = Math.min(y0, rect[1]); x1 = Math.max(x1, rect[0] + rect[2]); y1 = Math.max(y1, rect[1] + rect[3]); }
+          const around: Rect = [x0, y0, round(x1 - x0), round(y1 - y0)];
+          space = around;
+          const behind = take('plain');
+          copy.src.value = stage.target!.texture;
+          run(copy.material, behind, around, stage.rect);
+          for (const p of pending) {
+            const l = takeLaid(p.mode);
+            l.src.value = p.shape.texture;
+            l.back.value = behind.texture;
+            l.backAt.value.set((p.rect[0] - around[0]) / around[2], (p.rect[1] - around[1]) / around[3], p.rect[2] / around[2], p.rect[3] / around[3]);
+            place(l.mesh, p.rect);
+            l.mesh.renderOrder = p.order;
+            laid.push(l);
+            held.push(p.shape);
+          }
+          held.push(behind);
+          pending = [];
+        };
         const walk = (list: Piece<Object3D>[]) => {
           for (const piece of list) {
-            if ('items' in piece) { shown.push(...piece.items); continue; }
+            if ('items' in piece) { settle(); shown.push(...piece.items); continue; }
             const blend = blends?.get(piece.filter);
             const def = filters[piece.filter];
             if (debug === 'direct' || (blend && !stage.target) || (def?.kind === 'mask' && (!masks?.get(piece.filter) || open.has(piece.filter)))) { walk(piece.pieces); continue; }
@@ -643,37 +682,33 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
             // Nothing of it here.
             if (!rect) continue;
             if (blend) {
-              // What is behind it must be there to read: painted so far, set apart, and the two mixed back.
-              flush();
+              const order = orderOf(piece.pieces);
+              if (!Number.isFinite(order)) continue;
+              // What is behind it must be there to read: painted before the first of a run, and again when one
+              // lies over another of its run.
+              const touches = pending.some(({ rect: r }) => rect[0] < r[0] + r[2] && r[0] < rect[0] + rect[2] && rect[1] < r[1] + r[3] && r[1] < rect[1] + rect[3]);
+              if (touches) settle();
+              if (!pending.length) flush();
               space = rect;
               const shape = fresh();
               compose(piece.pieces, { target: shape, rect });
-              space = rect;
-              const behind = take('plain');
-              copy.src.value = stage.target!.texture;
-              run(copy.material, behind, rect, stage.rect);
-              blendSrc.value = shape.texture;
-              blendBack.value = behind.texture;
-              const x0 = Math.max(0, rect[0] - stage.rect[0]), y0 = Math.max(0, rect[1] - stage.rect[1]);
-              const x1 = Math.min(stage.rect[2], rect[0] + rect[2] - stage.rect[0]), y1 = Math.min(stage.rect[3], rect[1] + rect[3] - stage.rect[1]);
-              if (x1 > x0 && y1 > y0) run(blending(blend.mode), stage.target, stage.rect, rect, [x0, y0, x1 - x0, y1 - y0]);
-              give(shape);
-              give(behind);
+              pending.push({ rect, shape, mode: blend.mode, order });
               continue;
             }
+            settle();
             const result = produce(piece, rect);
             if (!result) continue;
             const l = takeLaid();
             l.src.value = result.texture;
             // Where it goes in the document, among the group's own meshes.
-            l.mesh.position.set(view[0] + (rect[0] / size.x) * view[2], view[1] + (rect[1] / size.y) * view[3], 0);
-            l.mesh.scale.set((rect[2] / size.x) * view[2], (rect[3] / size.y) * view[3], 1);
+            place(l.mesh, rect);
             l.mesh.renderOrder = orderOf(piece.pieces);
             laid.push(l);
             held.push(result);
           }
         };
         walk(pieces);
+        settle();
         flush();
       };
       /** A group's result: itself alone on a picture of `rect`, through its filters or its mask. */
@@ -757,7 +792,6 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       corners.dispose();
       blank.dispose();
       for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
-      for (const m of blendings.values()) m.dispose();
       tables.dispose();
     },
   };

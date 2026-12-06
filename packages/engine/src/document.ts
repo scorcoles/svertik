@@ -952,7 +952,22 @@ export function createDocumentEvaluator(
       // Where the mask lets anything through: its shapes' box and their strokes.
       const reach = drawn.reduce((w, s) => Math.max(w, s.style.stroke && s.style.stroke !== 'none' ? Number(s.style['stroke-width'] ?? 1) || 0 : 0), 0);
       const box: [number, number, number, number] | undefined = invert || drawn.some((s) => s.wrap?.length) ? undefined : [cb.x - reach, cb.y - reach, cb.width + reach * 2, cb.height + reach * 2];
-      (filters ??= {})[id] = { markup, region, kind: 'mask', mask: { shapes: drawn, invert, ...(box ? { box } : {}) } };
+      // Where the masked object itself paints: its shapes, their strokes and the filters they are inside.
+      // (A group's children may carry filters of their own that reach further: not known here.)
+      const masker = id.slice(0, -'--mask'.length);
+      const object = geometryOf(masker);
+      let within: [number, number, number, number] | undefined;
+      if (object?.shapes.length && byId.get(masker)?.kind !== 'group') {
+        const ob = bounds(object);
+        const wide = object.shapes.reduce((w, s) => Math.max(w, s.style.stroke && s.style.stroke !== 'none' ? Number(s.style['stroke-width'] ?? 1) || 0 : 0), 0);
+        let all: Bounds = { x: ob.x - wide, y: ob.y - wide, width: ob.width + wide * 2, height: ob.height + wide * 2 };
+        for (const w of new Set([masker, ...object.shapes.flatMap((s) => s.wrap ?? [])])) {
+          const f = filters?.[w];
+          if (f && f.kind !== 'mask') all = union([all, { x: f.region[0], y: f.region[1], width: f.region[2], height: f.region[3] }]);
+        }
+        within = [all.x, all.y, all.width, all.height];
+      }
+      (filters ??= {})[id] = { markup, region, kind: 'mask', mask: { shapes: drawn, invert, ...(box ? { box } : {}), ...(within ? { within } : {}) } };
     }
     const resultOf = (id: string) => finalResults.get(id) ?? null;
     const diagnosticMap = new Map<string, { code: string; effectId?: string; message: string }>();

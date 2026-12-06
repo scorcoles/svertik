@@ -7,6 +7,9 @@ export const tuning = {
    * draws no longer matches the engine's own Noise.
    */
   fastNoise: false,
-  /** Pieces a wave of Noise is cut into along an outline (the engine's own need is about 16). */
-  wavePieces: 16,
+  /**
+   * Pieces a wave of Noise is cut into along an outline. The engine's own drawing takes about 16; 8 looks the
+   * same on a screen and halves the vertices (6,000 filaments on a phone: 25-33 fps with 16, 40-60 with 8).
+   */
+  wavePieces: 8,
 };

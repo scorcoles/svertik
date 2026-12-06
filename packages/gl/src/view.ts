@@ -36,7 +36,7 @@ export interface GLViewOptions {
 
 export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOptions = {}): Promise<GLView> {
   tuning.fastNoise = !!options.fastNoise;
-  tuning.wavePieces = options.wavePieces && options.wavePieces >= 2 ? options.wavePieces : 16;
+  tuning.wavePieces = options.wavePieces && options.wavePieces >= 2 ? options.wavePieces : 8;
   const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, stencil: true, forceWebGL: !!options.forceWebGL });
   // No colour conversion on output: colours arrive in sRGB and blend there, as in SVG (see meshes.ts).
   renderer.outputColorSpace = LinearSRGBColorSpace;
