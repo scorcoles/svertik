@@ -7,7 +7,7 @@ Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
 
 ## 1. Que GL pinte todo lo que pinta SVG
 
-- [ ] Modos de fusión (blend): sin comprobar en GL.
+- [x] Modos de fusión (blend): los quince, comprobados contra SVG. Color-dodge sigue la norma; Chrome en SVG da otro resultado donde el color de encima llega al máximo.
 - [ ] Máscaras anidadas y una máscara que se enmascara a sí misma: escritas, sin ver en pantalla.
 - [ ] Copias con imagen (Clone, trozos de Crack, celdas de Voronoi): sin ver en pantalla.
 - [ ] Changelog, documentación y web: anotar filtros, máscaras e imágenes en GL.
@@ -26,6 +26,8 @@ Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 - [ ] Copias con degradado o imagen: una a una, no en lote.
 - [ ] Filtros: desenfoques muy grandes pierden calidad; máscara invertida o con filtros propios trabaja sobre el canvas entero.
 - [ ] Noise sobre rellenos: unos 900 triángulos por copia en un donut de 34 px.
+- [ ] Modos de fusión: cada forma que mezcla se pinta aparte (16 formas, unos 4 ms más por fotograma); las copias de un lote se mezclan como un todo, no una a una. Un camino rápido para Screen y Multiply sobre miles de copias está por hacer.
+- [ ] Primer uso de un modo o filtro: compilar su shader da un tirón (unos cientos de ms la primera vez).
 - [ ] Texturas de imagen: caché global por dirección; se sueltan las que llevan tiempo sin usarse, sin límite de memoria.
 
 ## 4. Fuera de Play
@@ -50,3 +52,4 @@ Funciones nuevas: preguntar antes de empezar cada una.
 - Filtros: Blur, Shadow, Glow, Inner shadow, Thicken, Tone, Grain, Displace, Bevel, con Area; cada grupo limitado a su zona.
 - Máscaras: Shape, Invert, Luminance.
 - Imágenes: objeto imagen e Image Fill (Cover, Contain, Stretch).
+- Modos de fusión: los quince de la norma.

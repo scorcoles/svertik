@@ -4,7 +4,7 @@
 import { parseColor, type Geometry } from '@svertik/engine';
 import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
-import { createFilters, type MaskMeshes } from './filters';
+import { createFilters, type Blend, type MaskMeshes } from './filters';
 import { onImage } from './image';
 import { createPainter, type Painter, type PainterStats } from './painter';
 
@@ -79,7 +79,8 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       const meshes = painter.group.children;
       const wrapsOf = (list: readonly { userData: Record<string, unknown> }[]) => list.map((mesh) => mesh.userData.wrap as string[]);
       const wraps = wrapsOf(meshes);
-      const grouped = options.filters !== 'off' && !!geo.filters && wraps.some((w) => w.length);
+      const grouped = options.filters !== 'off' && wraps.some((w) => w.length);
+      const blends = new Map<string, Blend>(painter.blends);
       // The masks the frame uses, and those that those use.
       const masks = new Map<string, MaskMeshes>();
       const need = (list: readonly string[][]) => {
@@ -88,12 +89,13 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
           if (!def || masks.has(id)) continue;
           let own = maskPainters.get(id);
           if (!own) {
-            maskPainters.set(id, (own = createPainter()));
+            maskPainters.set(id, (own = createPainter(`${id}/`)));
             scene.add(own.group);
           }
           const made = own.update({ viewBox: geo.viewBox, shapes: def.shapes, filters: geo.filters }, scale);
           stats.built += made.built;
           stats.kept += made.kept;
+          for (const [key, blend] of own.blends) blends.set(key, blend);
           const drawn = [...own.group.children], inner = wrapsOf(drawn);
           masks.set(id, { meshes: drawn, wraps: inner });
           need(inner);
@@ -106,7 +108,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
         own.dispose();
         maskPainters.delete(id);
       }
-      if (grouped) filters.render(scene, camera, meshes, wraps, geo.filters!, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], masks);
+      if (grouped) filters.render(scene, camera, meshes, wraps, geo.filters ?? {}, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], masks, blends);
       else renderer.render(scene, camera);
       return { ms: performance.now() - t0, ...stats };
     },

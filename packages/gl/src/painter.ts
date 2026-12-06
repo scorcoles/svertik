@@ -10,7 +10,7 @@
 // - An Each left whole to the GPU (`Shape.batch`, see each.ts) is one draw: its copies' floats in a buffer written
 //   when they change, the frame's values as uniforms, and a shader that does the rest (batch.ts).
 // - Anything else is built for its frame only.
-import { instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
+import { bounds, instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, Matrix4, Mesh, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
@@ -25,7 +25,7 @@ import { gradientOf, gradientPass, type GradientPass } from './gradient';
 import { imagePass, sweepImages, type ImagePass } from './image';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
-import { wrapOf } from './filters';
+import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
 type Mat2D = [number, number, number, number, number, number];
@@ -247,12 +247,16 @@ export interface PainterStats {
 
 export interface Painter {
   readonly group: Group;
+  /** The frame's shapes that blend with what is behind them, by the group their meshes say (see filters.ts). */
+  readonly blends: ReadonlyMap<string, Blend>;
   /** Lays out a frame (`scale`: screen px per document unit). */
   update(geo: Geometry, scale: number): PainterStats;
   dispose(): void;
 }
 
-export function createPainter(): Painter {
+/** `tag`: told apart from other painters' blend groups in the same frame (a mask's painter). */
+export function createPainter(tag = ''): Painter {
+  const blends = new Map<string, Blend>();
   const group = new Group();
   const pools = new Map<object, Built[]>();
   const batchPools = new Map<EachProgram, BatchBuilt[]>();
@@ -358,6 +362,7 @@ export function createPainter(): Painter {
 
   return {
     group,
+    blends,
     update(geo, scale) {
       frame++;
       sweepImages();
@@ -365,6 +370,7 @@ export function createPainter(): Painter {
       transient = [];
       group.clear();
       let order = 0, reused = 0, made = 0, batches = 0;
+      blends.clear();
       // The filter groups of the shapes being drawn (see filters.ts): every mesh says which it is in.
       let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
@@ -594,7 +600,21 @@ export function createPainter(): Painter {
 
       for (const shape of geo.shapes) {
         // Shapes of different filter groups are never drawn together.
-        const groups = wrapOf(shape.wrap, geo.filters);
+        let groups = wrapOf(shape.wrap, geo.filters);
+        // A shape that blends with what is behind is a group of its own, the innermost.
+        const mode = shape.style['mix-blend-mode'];
+        if (mode && mode !== 'normal') {
+          const id = `blend:${tag}${blends.size}`;
+          // Where it paints: its box and its stroke (copies in one draw: anywhere).
+          let box: Blend['box'] = null;
+          if (!eachBatchOf(shape)) {
+            const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] });
+            const reach = shape.style.stroke && shape.style.stroke !== 'none' ? number(shape.style['stroke-width'], 1) * Math.max(1, number(shape.style['stroke-miterlimit'], 4)) : 0;
+            box = [b.x - reach, b.y - reach, b.width + reach * 2, b.height + reach * 2];
+          }
+          blends.set(id, { mode, box });
+          groups = [...groups, id];
+        }
         if (groups !== wrap && (groups.length !== wrap.length || groups.some((id, i) => id !== wrap[i]))) {
           flush();
           wrap = groups;

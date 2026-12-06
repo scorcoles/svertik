@@ -10,6 +10,9 @@
 // Pictures hold colours multiplied by their opacity (what blending onto transparent leaves), as SVG filters work.
 // They keep what each effect means and its controls, not SVG's arithmetic: a grain has the same size and
 // character as the SVG renderer's, not the same pixels.
+// A shape with a blend mode is a group too: painted alone, then mixed with what is behind it by the mode's formula
+// (CSS Compositing and Blending). With any of them the frame is painted on a picture first, since the canvas
+// can't be read.
 // A mask is a group too: its object on one picture, what draws the mask on another, and the first laid on the
 // canvas as much as the second is bright.
 import { parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
@@ -17,7 +20,7 @@ import {
   CustomBlending, DataTexture, LinearFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, RenderTarget, Vector2, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { dot, exp, float, floor, fract, length, max, min, mix, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { abs, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
 
@@ -66,6 +69,9 @@ const rgbOf = (value: unknown): { rgb: [number, number, number]; alpha: number }
 const num = (value: unknown, fallback = 0) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
 const pair = (value: unknown): [number, number] => (Array.isArray(value) ? [num(value[0]), num(value[1])] : [0, 0]);
 
+/** A shape that blends with what is behind it (`mix-blend-mode`): how, and its box in the document (null: anywhere). */
+export interface Blend { mode: string; box: [number, number, number, number] | null }
+
 /** What draws a mask: its meshes in painting order, and each one's groups. */
 export interface MaskMeshes { meshes: readonly Object3D[]; wraps: readonly (readonly string[])[] }
 
@@ -74,9 +80,10 @@ export interface Filters {
    * Paints the frame: `meshes` in painting order (all children of `scene`'s painter group), each with its groups
    * (`wraps`, see wrapOf). `scale`: canvas pixels per document unit. `view`: the document's rectangle on the
    * canvas (x, y, width, height). `masks`: by mask id, the meshes that draw it (in `scene` too) and their groups.
+   * `blends`: the groups that are a shape blending with what is behind it.
    * The canvas is cleared with the renderer's clear colour first.
    */
-  render(scene: Scene, camera: Camera, meshes: readonly Object3D[], wraps: readonly (readonly string[])[], filters: Record<string, FilterDef>, scale: number, view: [number, number, number, number], masks?: ReadonlyMap<string, MaskMeshes>): void;
+  render(scene: Scene, camera: Camera, meshes: readonly Object3D[], wraps: readonly (readonly string[])[], filters: Record<string, FilterDef>, scale: number, view: [number, number, number, number], masks?: ReadonlyMap<string, MaskMeshes>, blends?: ReadonlyMap<string, Blend>): void;
   dispose(): void;
 }
 
@@ -239,6 +246,62 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const bright: N = dot(read(mask, at).xyz, vec3(0.2126, 0.7152, 0.0722));
     return { src, mask, invert, material: material(read(src, at).mul(mix(bright, float(1).sub(bright), invert)), true) };
   })();
+
+  // A picture as it is (a piece of what is behind a blending shape, set apart to read it).
+  const copy = (() => {
+    const src = map();
+    return { src, material: material(read(src, at)) };
+  })();
+  // A blending shape over what is behind it, per mode (made when first used): CSS Compositing and Blending's
+  // formulas, on colours not multiplied by their opacity.
+  const blendSrc = map(), blendBack = map();
+  const blendings = new Map<string, NodeMaterial>();
+  const blending = (mode: string): NodeMaterial => {
+    let m = blendings.get(mode);
+    if (m) return m;
+    const s: N = read(blendSrc, at), b: N = read(blendBack, at);
+    const cs: N = s.xyz.div(max(s.a, float(1e-5))), cb: N = b.xyz.div(max(b.a, float(1e-5)));
+    const lum = (c: N): N => dot(c, vec3(0.3, 0.59, 0.11));
+    const high = (c: N): N => max(c.x, max(c.y, c.z)), low = (c: N): N => min(c.x, min(c.y, c.z));
+    const clip = (c: N): N => {
+      const l = lum(c), n = low(c), x = high(c);
+      const up: N = mix(c, l.add(c.sub(l).mul(l).div(max(l.sub(n), float(1e-5)))), edge(n, float(0)));
+      return mix(up, l.add(up.sub(l).mul(float(1).sub(l)).div(max(x.sub(l), float(1e-5)))), edge(float(1), x).mul(edge(float(1e-5), x.sub(l))));
+    };
+    const setLum = (c: N, l: N): N => clip(c.add(l.sub(lum(c))));
+    const setSat = (c: N, sat: N): N => c.sub(low(c)).div(max(high(c).sub(low(c)), float(1e-5))).mul(sat).mul(edge(float(1e-5), high(c).sub(low(c))));
+    const sat = (c: N): N => high(c).sub(low(c));
+    const screen = (x: N, y: N): N => x.add(y).sub(x.mul(y));
+    const hard = (under: N, over: N): N => mix(under.mul(over.mul(2)), screen(under, over.mul(2).sub(1)), edge(vec3(0.5, 0.5, 0.5), over));
+    const mixed: N = (() => {
+      switch (mode) {
+        case 'multiply': return cb.mul(cs);
+        case 'screen': return screen(cb, cs);
+        case 'overlay': return hard(cs, cb);
+        case 'darken': return min(cb, cs);
+        case 'lighten': return max(cb, cs);
+        case 'color-dodge': return mix(min(vec3(1, 1, 1), cb.div(max(float(1).sub(cs), float(1e-5)))), vec3(0, 0, 0), edge(cb, vec3(0, 0, 0)));
+        case 'color-burn': return mix(float(1).sub(min(vec3(1, 1, 1), float(1).sub(cb).div(max(cs, float(1e-5))))), vec3(1, 1, 1), edge(vec3(1, 1, 1), cb));
+        case 'hard-light': return hard(cb, cs);
+        case 'soft-light': {
+          const d: N = mix(cb.mul(16).sub(12).mul(cb).add(4).mul(cb), sqrt(cb), edge(vec3(0.25, 0.25, 0.25), cb));
+          return mix(cb.sub(float(1).sub(cs.mul(2)).mul(cb).mul(float(1).sub(cb))), cb.add(cs.mul(2).sub(1).mul(d.sub(cb))), edge(vec3(0.5, 0.5, 0.5), cs));
+        }
+        case 'difference': return abs(cb.sub(cs));
+        case 'exclusion': return cb.add(cs).sub(cb.mul(cs).mul(2));
+        case 'hue': return setLum(setSat(cs, sat(cb)), lum(cb));
+        case 'saturation': return setLum(setSat(cb, sat(cs)), lum(cb));
+        case 'color': return setLum(cs, lum(cb));
+        case 'luminosity': return setLum(cb, lum(cs));
+        default: return cs;
+      }
+    })();
+    // Where only one of them is, that one; where both, the mix.
+    const rgb: N = s.xyz.mul(float(1).sub(b.a)).add(b.xyz.mul(float(1).sub(s.a))).add(clamp(mixed, 0, 1).mul(s.a.mul(b.a)));
+    m = material(vec4(rgb, s.a.add(b.a).sub(s.a.mul(b.a))));
+    blendings.set(mode, m);
+    return m;
+  };
 
   const tint = material(vec4(0.5, 0, 0.25, 0.5), true);
 
@@ -464,7 +527,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   };
 
   return {
-    render(scene, camera, meshes, wraps, filters, scale, view, masks) {
+    render(scene, camera, meshes, wraps, filters, scale, view, masks, blends) {
       renderer.getDrawingBufferSize(size);
       frame.value.set(...view);
       pixel.value.set(1 / size.x, 1 / size.y);
@@ -489,11 +552,27 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const open = new Set<string>();
       /** A group's rectangle on the picture: its region and two pixels more, inside `within`. */
       const rectOf = (id: string, within: Rect): Rect => {
-        const [x, y, w, h] = filters[id]!.mask?.box ?? filters[id]!.region;
         const outer = within ?? [0, 0, size.x, size.y];
+        const blend = blends?.get(id);
+        if (blend && !blend.box) return outer;
+        const [x, y, w, h] = blend?.box ?? filters[id]!.mask?.box ?? filters[id]!.region;
         const x0 = Math.max(outer[0], Math.floor(((x - view[0]) / view[2]) * size.x) - 2), y0 = Math.max(outer[1], Math.floor(((y - view[1]) / view[3]) * size.y) - 2);
         const x1 = Math.min(outer[0] + outer[2], Math.ceil(((x + w - view[0]) / view[2]) * size.x) + 2), y1 = Math.min(outer[1] + outer[3], Math.ceil(((y + h - view[1]) / view[3]) * size.y) + 2);
         return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
+      };
+      /** A transparent picture to paint a group on. */
+      const fresh = () => {
+        const picture = take('painted');
+        clip(picture, null);
+        renderer.setRenderTarget(picture);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+        return picture;
+      };
+      const work = (rect: NonNullable<Rect>) => {
+        working = rect;
+        lo.value.set((rect[0] + 0.5) / size.x, (rect[1] + 0.5) / size.y);
+        hi.value.set((rect[0] + rect[2] - 0.5) / size.x, (rect[1] + rect[3] - 0.5) / size.y);
       };
       const paint = (pieces: Piece<Object3D>[], target: RenderTarget | null, within: Rect) => {
         for (const piece of pieces) {
@@ -504,29 +583,38 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
             renderer.render(scene, camera);
             continue;
           }
+          const blend = blends?.get(piece.filter);
+          if (blend && target && debug !== 'direct') {
+            // The shape alone, what is behind it set apart, and the two mixed back where it goes.
+            const rect = rectOf(piece.filter, within);
+            if (!rect || !rect[2] || !rect[3]) continue;
+            const shape = fresh();
+            paint(piece.pieces, shape, rect);
+            work(rect);
+            const behind = take('plain');
+            copy.src.value = target.texture;
+            run(copy.material, behind);
+            blendSrc.value = shape.texture;
+            blendBack.value = behind.texture;
+            run(blending(blend.mode), target);
+            give(shape);
+            give(behind);
+            continue;
+          }
+          if (blend) { paint(piece.pieces, target, within); continue; }
           const mask = filters[piece.filter]?.kind === 'mask' ? masks?.get(piece.filter) : undefined;
           if (debug === 'direct' || (filters[piece.filter]?.kind === 'mask' && (!mask || open.has(piece.filter)))) { paint(piece.pieces, target, within); continue; }
           if (mask) {
             // The object on one picture, its mask on another: only where the mask lets anything through.
             const rect = rectOf(piece.filter, within);
             if (!rect || !rect[2] || !rect[3]) continue;
-            const fresh = () => {
-              const picture = take('painted');
-              clip(picture, null);
-              renderer.setRenderTarget(picture);
-              renderer.setClearColor(0x000000, 0);
-              renderer.clear();
-              return picture;
-            };
             const object = fresh();
             paint(piece.pieces, object, rect);
             const window = fresh();
             open.add(piece.filter);
             paint(piecesOf(mask.meshes, mask.wraps), window, rect);
             open.delete(piece.filter);
-            working = rect;
-            lo.value.set((rect[0] + 0.5) / size.x, (rect[1] + 0.5) / size.y);
-            hi.value.set((rect[0] + rect[2] - 0.5) / size.x, (rect[1] + rect[3] - 0.5) / size.y);
+            work(rect);
             masking.src.value = object.texture;
             masking.mask.value = window.texture;
             masking.invert.value = filters[piece.filter]!.mask!.invert ? 1 : 0;
@@ -567,7 +655,22 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.clear();
       clip(null, null);
-      paint(piecesOf(meshes, wraps), null, null);
+      if (blends?.size && debug !== 'direct') {
+        // Blending reads what is behind: the frame on a picture, then onto the canvas.
+        const stage = take('painted');
+        clip(stage, null);
+        renderer.setRenderTarget(stage);
+        renderer.clear();
+        paint(piecesOf(meshes, wraps), stage, null);
+        work([0, 0, size.x, size.y]);
+        renderer.setClearColor(0x000000, 0);
+        clip(null, null);
+        renderer.setRenderTarget(null);
+        renderer.clear();
+        copy.src.value = stage.texture;
+        run(copy.material, null, null);
+        give(stage);
+      } else paint(piecesOf(meshes, wraps), null, null);
       clip(null, null);
       for (const mesh of meshes) mesh.visible = true;
       // What draws the masks is only ever painted on their pictures.
@@ -581,7 +684,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       all.length = 0;
       free.painted.length = free.plain.length = 0;
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, lay, masking, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, lay, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
+      for (const m of blendings.values()) m.dispose();
       tables.dispose();
     },
   };
