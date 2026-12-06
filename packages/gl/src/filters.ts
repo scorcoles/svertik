@@ -120,13 +120,32 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     } else m.blending = NoBlending;
     return m;
   };
-  const run = (m: NodeMaterial, target: RenderTarget | null) => {
+  /** A rectangle of the picture in pixels (x, y from the top left), or null for all of it. */
+  type Rect = [number, number, number, number] | null;
+  /** Limits what is painted on `target` (the canvas: null) to a rectangle. */
+  const clip = (target: RenderTarget | null, rect: Rect) => {
+    if (target) {
+      target.scissorTest = !!rect;
+      if (rect) target.scissor.set(...rect);
+    } else {
+      const ratio = renderer.getPixelRatio();
+      renderer.setScissorTest(!!rect);
+      if (rect) renderer.setScissor(rect[0] / ratio, rect[1] / ratio, rect[2] / ratio, rect[3] / ratio);
+    }
+  };
+  let working: Rect = null;
+  const run = (m: NodeMaterial, target: RenderTarget | null, rect: Rect = working) => {
+    clip(target, rect);
     renderer.setRenderTarget(target);
     quad.material = m;
     quad.render(renderer);
   };
   const map = (): N => texture(blank);
   const at = uv() as N;
+  // A group's passes only work on its rectangle of the picture (the engine's filter region): what is read is
+  // kept inside it (`lo`, `hi`, in the picture, half a pixel in), since outside it the pictures hold other things.
+  const lo = uniform(new Vector2(0, 0)) as N, hi = uniform(new Vector2(1, 1)) as N;
+  const read = (source: N, where: N): N => source.sample(clamp(where, lo, hi));
 
   // A blur along one axis: `step` between samples (in the picture, 0–1), `spread` the deviation in samples.
   const blur = (() => {
@@ -134,7 +153,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     let sum: N = vec4(0), total: N = float(0);
     for (let k = -TAPS; k <= TAPS; k++) {
       const w = exp(float(-k * k).div(spread.mul(spread).mul(2)));
-      sum = sum.add(src.sample(at.add(step.mul(k))).mul(w));
+      sum = sum.add(read(src, at.add(step.mul(k))).mul(w));
       total = total.add(w);
     }
     return { src, step, spread, material: material(sum.div(total)) };
@@ -142,36 +161,36 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // Thicken: the largest (or smallest) of the samples along one axis; `step` reaches its radius in TAPS samples.
   const morph = (grow: boolean) => {
     const src = map(), step = uniform(new Vector2()) as N;
-    let acc: N = src.sample(at);
-    for (let k = -TAPS; k <= TAPS; k++) if (k) acc = (grow ? max : min)(acc, src.sample(at.add(step.mul(k))));
+    let acc: N = read(src, at);
+    for (let k = -TAPS; k <= TAPS; k++) if (k) acc = (grow ? max : min)(acc, read(src, at.add(step.mul(k))));
     return { src, step, material: material(acc) };
   };
   const dilate = morph(true), erode = morph(false);
   // A colour behind the picture, where `shade`'s opacity says (moved by `offset`): Shadow, Glow, Thicken's outline.
   const under = (() => {
     const src = map(), shade = map(), offset = uniform(new Vector2()) as N, color = uniform(new Vector4()) as N, layers = uniform(1) as N;
-    const own = src.sample(at);
+    const own = read(src, at);
     // Several layers of the same halo, one over another.
-    const a = float(1).sub(pow(float(1).sub(clamp(shade.sample(at.sub(offset)).a.mul(color.w), 0, 1)), layers));
+    const a = float(1).sub(pow(float(1).sub(clamp(read(shade, at.sub(offset)).a.mul(color.w), 0, 1)), layers));
     return { src, shade, offset, color, layers, material: material(own.add(vec4(color.xyz.mul(a), a).mul(float(1).sub(own.a)))) };
   })();
   // Inner shadow, first: what is outside the picture (moved by `offset`), as opacity.
   const outside = (() => {
     const src = map(), offset = uniform(new Vector2()) as N;
-    const a = float(1).sub(src.sample(at.sub(offset)).a);
+    const a = float(1).sub(read(src, at.sub(offset)).a);
     return { src, offset, material: material(vec4(a, a, a, a)) };
   })();
   // …then that, blurred, as a colour over the picture, only inside it.
   const inner = (() => {
     const src = map(), shade = map(), color = uniform(new Vector4()) as N;
-    const own = src.sample(at);
-    const a = shade.sample(at).a.mul(color.w).mul(own.a);
+    const own = read(src, at);
+    const a = read(shade, at).a.mul(color.w).mul(own.a);
     return { src, shade, color, material: material(vec4(color.xyz.mul(a), a).add(own.mul(float(1).sub(a)))) };
   })();
   // Tone: on the colours as they are (not multiplied by the opacity), as SVG's component transfer.
   const tone = (make: (c: N) => N) => {
     const src = map();
-    const own = src.sample(at);
+    const own = read(src, at);
     const c = own.xyz.div(max(own.a, float(1e-5)));
     return { src, material: material(vec4(clamp(make(c), 0, 1).mul(own.a), own.a)) };
   };
@@ -197,14 +216,14 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const m = mix(ends.y, ends.x, inside);
     return { before, after, view, shape, band, ends, material: (() => {
       // As the engine's SVG writes it: the effect where the area says, laid over the rest of the picture.
-      const effect = after.sample(at).mul(m);
-      return material(effect.add(before.sample(at).mul(float(1).sub(m)).mul(float(1).sub(effect.a))));
+      const effect = read(after, at).mul(m);
+      return material(effect.add(read(before, at).mul(float(1).sub(m)).mul(float(1).sub(effect.a))));
     })() };
   })();
   // A picture onto the canvas (or onto the group it is in).
   const lay = (() => {
     const src = map();
-    return { src, material: material(src.sample(at), true) };
+    return { src, material: material(read(src, at), true) };
   })();
 
   const tint = material(vec4(0.5, 0, 0.25, 0.5), true);
@@ -347,22 +366,38 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         for (const mesh of meshes) mesh.visible = false;
         if (list) for (const mesh of list) mesh.visible = true;
       };
-      const paint = (pieces: Piece<Object3D>[], target: RenderTarget | null) => {
+      /** A group's rectangle on the picture: its region and two pixels more, inside `within`. */
+      const rectOf = (id: string, within: Rect): Rect => {
+        const [x, y, w, h] = filters[id]!.region;
+        const outer = within ?? [0, 0, size.x, size.y];
+        const x0 = Math.max(outer[0], Math.floor(((x - view[0]) / view[2]) * size.x) - 2), y0 = Math.max(outer[1], Math.floor(((y - view[1]) / view[3]) * size.y) - 2);
+        const x1 = Math.min(outer[0] + outer[2], Math.ceil(((x + w - view[0]) / view[2]) * size.x) + 2), y1 = Math.min(outer[1] + outer[3], Math.ceil(((y + h - view[1]) / view[3]) * size.y) + 2);
+        return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
+      };
+      const paint = (pieces: Piece<Object3D>[], target: RenderTarget | null, within: Rect) => {
         for (const piece of pieces) {
           if ('items' in piece) {
             show(piece.items);
+            clip(target, within);
             renderer.setRenderTarget(target);
             renderer.render(scene, camera);
             continue;
           }
-          if (debug === 'direct') { paint(piece.pieces, target); continue; }
-          if (debug === 'tint') { run(tint, target); continue; }
+          if (debug === 'direct') { paint(piece.pieces, target, within); continue; }
+          const rect = rectOf(piece.filter, within);
+          // Nothing of it on the canvas.
+          if (!rect || !rect[2] || !rect[3]) continue;
+          if (debug === 'tint') { run(tint, target, rect); continue; }
           // The group alone on a transparent picture, its filters over it, and the result where the group goes.
           const painted = take('painted');
+          clip(painted, null);
           renderer.setRenderTarget(painted);
           renderer.setClearColor(0x000000, 0);
           renderer.clear();
-          paint(piece.pieces, painted);
+          paint(piece.pieces, painted, rect);
+          working = rect;
+          lo.value.set((rect[0] + 0.5) / size.x, (rect[1] + 0.5) / size.y);
+          hi.value.set((rect[0] + rect[2] - 0.5) / size.x, (rect[1] + rect[3] - 0.5) / size.y);
           let current: RenderTarget = painted;
           for (const s of filters[piece.filter]?.steps ?? []) {
             if (raw || !DONE.has(s.type)) continue;
@@ -371,15 +406,18 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
             current = next;
           }
           lay.src.value = current.texture;
-          run(lay.material, target);
+          run(lay.material, target, rect);
           if (current !== painted) give(current);
           give(painted);
         }
       };
+      clip(null, null);
       renderer.setRenderTarget(null);
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.clear();
-      paint(piecesOf(meshes, wraps), null);
+      clip(null, null);
+      paint(piecesOf(meshes, wraps), null, null);
+      clip(null, null);
       for (const mesh of meshes) mesh.visible = true;
       renderer.setRenderTarget(null);
       renderer.setClearColor(clearColor, clearAlpha);
