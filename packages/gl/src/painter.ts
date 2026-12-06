@@ -9,16 +9,20 @@
 // - A shape whose Noise was left to the GPU (`Shape.deform`, see deform.ts) is moved in the vertex shader.
 // - An Each left whole to the GPU (`Shape.batch`, see each.ts) is one draw: its copies' floats in a buffer written
 //   when they change, the frame's values as uniforms, and a shader that does the rest (batch.ts).
+// - Single shapes that need no stencil (see `build`) and follow one another in painting order go together in one
+//   mesh, a "sheet": their triangles stay on the GPU, each vertex saying which shape it is of, and a small table
+//   (a row per shape: its matrix and colours) is all that is written each frame. three's cost is per mesh drawn.
 // - Anything else is built for its frame only.
 import { bounds, instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry, InstancedInterleavedBuffer,
-  InvertStencilOp, KeepStencilOp, Matrix4, Mesh, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
+  InvertStencilOp, KeepStencilOp, Matrix4, Mesh, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
   type MeshBasicMaterial,
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { attribute, int, ivec2, mix, texture, varying, vec3 } from 'three/tsl';
 import { createNoiseTables, type NoiseTables } from './deform';
-import { copyGeometry, coverGeometry, fanGeometry, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, type Paint, type Pass } from './meshes';
+import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, type Paint, type Pass } from './meshes';
 import { instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
@@ -44,6 +48,11 @@ interface Built {
   strokeGradient: GradientPass | null;
   /** Fill painted with a picture (an image, or the Image effect's): updated each frame. */
   fillImage: ImagePass | null;
+  /**
+   * Fill and stroke in one mesh, each vertex with its colour (see `tinted`): the colours it holds, to write
+   * them again only when they change.
+   */
+  tint: { colours: BufferAttribute; fill: number; last: string; rgba: Float32Array } | null;
   /** Copies it can hold (0: a plain mesh for one shape, see shader.ts for the others). */
   capacity: number;
   /** Its stroke's copies are at their own depths. */
@@ -97,13 +106,29 @@ interface BuildOptions {
   opaqueStroke: boolean;
   /** Copies of a stroke each at its own depth (see the run in `update`). */
   depthStroke: boolean;
+  /** Kept between frames (worth a longer look at its outline when built). */
+  kept: boolean;
   /** Copies with Noise: the tables, how long pieces may be, and the cover's margin. */
   deform: { tables: NoiseTables; maxLength: number; pad: number } | null;
 }
 
-function build(drawing: Shape, detail: number, signature: string, { capacity, opaqueStroke, depthStroke, deform }: BuildOptions): Built | null {
+/**
+ * One material for every shape drawn in a single mesh (see `build`): the colour comes with each vertex. three's
+ * cost is per mesh drawn, and less for meshes that share their material.
+ */
+let tintedMaterial: MeshBasicMaterial | null = null;
+const tinted = (): MeshBasicMaterial => {
+  if (!tintedMaterial) {
+    const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp }) as never);
+    m.colorNode = attribute('tint', 'vec4') as never;
+    tintedMaterial = m as unknown as MeshBasicMaterial;
+  }
+  return tintedMaterial;
+};
+
+function build(drawing: Shape, detail: number, signature: string, { capacity, opaqueStroke, depthStroke, kept, deform }: BuildOptions): Built | null {
   const meshes: PassMesh[] = [];
-  let fillMesh: PassMesh | null = null, strokeMesh: PassMesh | null = null;
+  let fillMesh_: PassMesh | null = null, strokeMesh: PassMesh | null = null;
   const data = capacity ? instanceData(capacity) : null;
   const positions = new Map<boolean, ReturnType<typeof instancePosition>>();
   let colourOf: 'fill' | 'stroke' = 'fill';
@@ -145,19 +170,52 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   };
   const maxLength = deform?.maxLength ?? Infinity;
   const fill = drawing.image ? { color: WHITE, opacity: 1 } : paintOf(drawing, drawing.style.fill ?? '#000000');
-  const fan = fill ? fanGeometry(drawing, detail, maxLength) : null;
+  // A fill whose outline doesn't cross itself: its triangles, in one draw. (three's cost is per draw: the
+  // stencil way takes three for a fill.) Not for a fill the GPU bends, which may come to cross itself.
+  const flat = fill && !deform ? fillMesh(drawing, detail, Infinity, true, kept ? 3000 : 400) : null;
+  const stroke = drawing.image ? null : paintOf(drawing, drawing.style.stroke);
+  // A single shape that needs no stencil (a fill that doesn't cross itself, an opaque stroke) and no picture or
+  // gradient: fill and stroke in one mesh, the stroke's triangles after the fill's (drawn over it).
+  if (!data && !deform && !pictured && !gradients.fill && !gradients.stroke && (!fill || flat) && (!stroke || opaqueStroke) && (fill || stroke)) {
+    const strip = stroke ? strokeGeometry(drawing, detail, maxLength) : null;
+    const line = strip ? (strip.getAttribute('position').array as Float32Array) : null;
+    const inside = flat ? flat.index.length : 0;
+    const count = inside + (line ? line.length / 3 : 0);
+    if (count) {
+      const position = new Float32Array(count * 3);
+      for (let i = 0; i < inside; i++) { const v = flat!.index[i]! * 2; position[i * 3] = flat!.points[v]!; position[i * 3 + 1] = flat!.points[v + 1]!; }
+      if (line) position.set(line, inside * 3);
+      strip?.dispose();
+      const geometry = new Geometry3();
+      geometry.setAttribute('position', new BufferAttribute(position, 3));
+      const colours = new BufferAttribute(new Float32Array(count * 4), 4);
+      geometry.setAttribute('tint', colours);
+      const mesh = new Mesh(geometry, tinted());
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      return { signature, meshes: [mesh], fill: null, stroke: null, fillGradient: null, strokeGradient: null, fillImage: null, tint: { colours, fill: inside, last: '', rgba: new Float32Array(8) }, capacity, depth: false, data: null, frame: 0 };
+    }
+  }
+  const fan = fill && !flat ? fanGeometry(drawing, detail, maxLength) : null;
   // The cover must still cover the shape once the noise has moved it.
   const cover = fan ? coverGeometry(drawing, deform?.pad ?? 0) : null;
-  if (fill && fan && cover) {
+  if (fill && flat) {
+    const triangles = new Geometry3();
+    const position = new Float32Array((flat.points.length / 2) * 3);
+    for (let i = 0, j = 0; i < flat.points.length; i += 2, j += 3) { position[j] = flat.points[i]!; position[j + 1] = flat.points[i + 1]!; }
+    triangles.setAttribute('position', new BufferAttribute(position, 3));
+    triangles.setIndex(flat.index);
+    colourOf = 'fill';
+    fillMesh_ = add(triangles, { color: fill, func: AlwaysStencilFunc, op: KeepStencilOp });
+  } else if (fill && fan && cover) {
     if (drawing.style['fill-rule'] === 'evenodd') add(fan, { func: AlwaysStencilFunc, op: InvertStencilOp });
     else {
       add(fan, { side: FrontSide, func: AlwaysStencilFunc, op: IncrementWrapStencilOp });
       add(fan.clone(), { side: BackSide, func: AlwaysStencilFunc, op: DecrementWrapStencilOp });
     }
     colourOf = 'fill';
-    fillMesh = add(cover, { color: fill, func: NotEqualStencilFunc, ref: 0, op: ZeroStencilOp });
+    fillMesh_ = add(cover, { color: fill, func: NotEqualStencilFunc, ref: 0, op: ZeroStencilOp });
   }
-  const stroke = drawing.image ? null : paintOf(drawing, drawing.style.stroke);
   // Copies: the stroke's frame, widened per copy; when it can't be made, as wide as the first copy's.
   colourOf = 'stroke';
   const frame = stroke && data ? strokeFrame(drawing, detail, maxLength) : null;
@@ -172,13 +230,13 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     }
   }
   if (!meshes.length) return null;
-  return { signature, meshes, fill: fillMesh, stroke: strokeMesh, fillGradient: gradientPasses.fill, strokeGradient: gradientPasses.stroke, fillImage: picturePass, capacity, depth: depthStroke, data, frame: 0 };
+  return { signature, meshes, fill: fillMesh_, stroke: strokeMesh, fillGradient: gradientPasses.fill, strokeGradient: gradientPasses.stroke, fillImage: picturePass, tint: null, capacity, depth: depthStroke, data, frame: 0 };
 }
 
 function free(built: Built) {
   for (const mesh of built.meshes) {
     mesh.geometry.dispose();
-    mesh.material.dispose();
+    if (mesh.material !== tintedMaterial) mesh.material.dispose();
   }
 }
 
@@ -202,6 +260,9 @@ function scaleOf(m: Matrix4): { scale: number; uniform: boolean; perspective: bo
   const uniform = Math.abs(sx - sy) <= 1e-4 * Math.max(sx, sy) && Math.abs(a * c + b * d) <= 1e-4 * sx * sy;
   return { scale: Math.sqrt(Math.abs(a * d - b * c)) / w, uniform, perspective };
 }
+
+/** Whether a matrix keeps a drawing flat on the page (no perspective, nothing out of the plane that shows). */
+const flatMatrix = (m: Matrix4) => { const e = m.elements; return Math.abs(e[3]!) < 1e-12 && Math.abs(e[7]!) < 1e-12 && Math.abs(e[15]! - 1) < 1e-12; };
 
 const scale2D = (m: readonly number[]) => Math.sqrt(Math.abs(m[0]! * m[3]! - m[1]! * m[2]!));
 
@@ -268,6 +329,33 @@ export function createPainter(tag = ''): Painter {
   const tables = createNoiseTables();
   let transient: Built[] = [];
   let frame = 0;
+  // Sheets: meshes that hold the single shapes drawn together. Their geometry is made again only when the
+  // shapes on them change; their table (four texels a shape: its matrix, its fill, its stroke) every frame.
+  interface Sheet { mesh: PassMesh; members: Built[]; table: ReturnType<typeof texture>; data: Float32Array; rows: number }
+  const sheets: Sheet[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type N = any;
+  const tableOf = (rows: number, data: Float32Array) => {
+    const t = new DataTexture(data, 4, rows, RGBAFormat, FloatType);
+    t.magFilter = t.minFilter = NearestFilter;
+    t.needsUpdate = true;
+    return t;
+  };
+  const newSheet = (): Sheet => {
+    const rows = 64, data = new Float32Array(rows * 16);
+    const table = texture(tableOf(rows, data));
+    const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp }) as never);
+    // Each vertex: which shape (its row of the table) and which part of it (0 its fill, 1 its stroke).
+    const part = attribute('part', 'vec2') as N, row = int(part.x);
+    const at = (column: number): N => (table as N).load(ivec2(column, row));
+    const local = attribute('position', 'vec3') as N, ab = at(0), xy = at(1);
+    m.positionNode = vec3(ab.x.mul(local.x).add(ab.z.mul(local.y)).add(xy.x), ab.y.mul(local.x).add(ab.w.mul(local.y)).add(xy.y), 0) as never;
+    m.colorNode = varying(mix(at(2), at(3), part.y)) as never;
+    const mesh = new Mesh(new Geometry3(), m as unknown as MeshBasicMaterial);
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    return { mesh, members: [], table, data, rows };
+  };
 
   const sourceBox = (source: SubPath[]) => {
     let box = boxes.get(source);
@@ -280,8 +368,8 @@ export function createPainter(tag = ''): Painter {
     return box;
   };
 
-  const plain = (shape: Shape, scale: number, matrix: Matrix4 | null = null, key: object | null = null, drawing = shape, detail = bucket(scale), look = ''): Item => ({
-    shape, key, drawing, shared: false, matrix, detail, look, group: '', box: null, freeOrder: false, opaqueStroke: false,
+  const plain = (shape: Shape, scale: number, opaqueStroke: boolean, matrix: Matrix4 | null = null, key: object | null = null, drawing = shape, detail = bucket(scale), look = ''): Item => ({
+    shape, key, drawing, shared: false, matrix, detail, look, group: '', box: null, freeOrder: false, opaqueStroke,
     inst: IDENTITY, after: IDENTITY, mesh: null, width: 0, deform: null, maxLength: Infinity, pad: 0,
   });
 
@@ -294,6 +382,8 @@ export function createPainter(tag = ''): Painter {
     const hasFill = !!paints.fill || !!shape.image;
     const hasStroke = !!paints.stroke && !shape.image;
     const width = number(style['stroke-width'], 1);
+    // An opaque stroke looks the same where it lies over itself: drawn as it comes, without the stencil.
+    const opaqueStroke = hasStroke && paints.stroke!.opacity >= 1 && !gradientOf(shape, style.stroke);
     const local = shape.local;
     let base: Matrix4 | null = local ? localMatrix(local) : null;
     // Kept only if the matrix really takes the local drawing where the engine drew it (first point).
@@ -316,21 +406,20 @@ export function createPainter(tag = ''): Painter {
     // and is drawn without it).
     const deform = base || ref ? own.deform?.[0] ?? null : null;
     const whole = ref ? (base ?? new Matrix4()).clone().multiply(affine4(ref.matrix)) : base;
-    if (!whole) return plain(shape, scale);
+    if (!whole) return plain(shape, scale, opaqueStroke);
     // A gradient is laid on the shape's own box: a copy can't share it (drawn alone, built for its frame).
     const graded = !!gradientOf(shape, style.fill) || !!gradientOf(shape, style.stroke);
-    if ((graded || pictured) && (ref || deform)) return plain(shape, scale);
+    if ((graded || pictured) && (ref || deform)) return plain(shape, scale, opaqueStroke);
     // The engine doesn't scale strokes with their shape: drawn thinner by the scale (a stretched one can't be kept).
     const { scale: s, uniform, perspective } = scaleOf(whole);
-    if (hasStroke && !uniform && !perspective) return plain(shape, scale);
-    const opaqueStroke = hasStroke && paints.stroke!.opacity >= 1 && !gradientOf(shape, style.stroke);
+    if (hasStroke && !uniform && !perspective) return plain(shape, scale, opaqueStroke);
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
     const look = [style['fill-rule'], hasFill, hasStroke, graded, pictured, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], opaqueStroke].join('|');
     if (!ref && !deform) {
       // Kept as a whole: one mesh, its stroke built as wide as it is drawn.
       const drawing: Shape = hasStroke ? { ...own, style: { ...style, 'stroke-width': String(localWidth) } } : own;
-      return plain(shape, scale, whole, own, drawing, detail, `${look}|${Math.round(localWidth * 1000) / 1000}|${detail}`);
+      return plain(shape, scale, opaqueStroke, whole, own, drawing, detail, `${look}|${Math.round(localWidth * 1000) / 1000}|${detail}`);
     }
     // Deformed: built at the copy's size when Noise ran, the noise's wave cut in pieces of a sixteenth (in steps, so
     // copies whose boxes differ a little share a build), the cover's margin rounded up.
@@ -378,6 +467,51 @@ export function createPainter(tag = ''): Painter {
       let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
       let depth = 0;
+      // The sheet being filled: the shapes waiting to go on it, and how many sheets the frame has used.
+      let waiting: { built: Built; matrix: Matrix4 | null }[] = [], waitingVertices = 0, used = 0;
+      const closeSheet = () => {
+        if (!waiting.length) return;
+        const sheet = (sheets[used] ??= newSheet());
+        used++;
+        const n = waiting.length;
+        if (sheet.members.length !== n || waiting.some((w, i) => w.built !== sheet.members[i])) {
+          // Other shapes than last frame: their triangles one after another, each vertex with its row and part.
+          const position = new Float32Array(waitingVertices * 3), part = new Float32Array(waitingVertices * 2);
+          let at = 0;
+          waiting.forEach(({ built }, row) => {
+            const from = built.meshes[0]!.geometry.getAttribute('position').array as Float32Array;
+            position.set(from, at * 3);
+            const count = from.length / 3, inside = built.tint!.fill;
+            for (let i = 0; i < count; i++) { part[(at + i) * 2] = row; part[(at + i) * 2 + 1] = i < inside ? 0 : 1; }
+            at += count;
+          });
+          sheet.mesh.geometry.dispose();
+          const geometry = new Geometry3();
+          geometry.setAttribute('position', new BufferAttribute(position, 3));
+          geometry.setAttribute('part', new BufferAttribute(part, 2));
+          sheet.mesh.geometry = geometry;
+          sheet.members = waiting.map((w) => w.built);
+        }
+        if (sheet.rows < n) {
+          sheet.rows = 2 ** Math.ceil(Math.log2(n));
+          sheet.data = new Float32Array(sheet.rows * 16);
+          sheet.table.value.dispose();
+          sheet.table.value = tableOf(sheet.rows, sheet.data);
+        }
+        const data = sheet.data;
+        waiting.forEach(({ built, matrix }, row) => {
+          const o = row * 16, e = matrix?.elements;
+          data[o] = e ? e[0]! : 1; data[o + 1] = e ? e[1]! : 0; data[o + 2] = e ? e[4]! : 0; data[o + 3] = e ? e[5]! : 1;
+          data[o + 4] = e ? e[12]! : 0; data[o + 5] = e ? e[13]! : 0;
+          data.set(built.tint!.rgba, o + 8);
+        });
+        sheet.table.value.needsUpdate = true;
+        sheet.mesh.renderOrder = order++;
+        sheet.mesh.userData.wrap = wrap;
+        group.add(sheet.mesh);
+        waiting = [];
+        waitingVertices = 0;
+      };
 
       /** Draws items: a shape that isn't shared, or a group of shared ones (copies). */
       const draw = (items: Item[]) => {
@@ -393,7 +527,7 @@ export function createPainter(tag = ''): Painter {
         const maxLength = Math.min(...items.map((i) => i.maxLength));
         const pad = Math.max(...items.map((i) => i.pad));
         const signature = shared ? `${first.look}|${detail}|${first.deform ? `${maxLength}|${pad}` : ''}` : first.look;
-        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, deform: first.deform ? { tables, maxLength, pad } : null };
+        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, kept: !!first.key, deform: first.deform ? { tables, maxLength, pad } : null };
         let built: Built | undefined;
         if (first.key) {
           const pool = pools.get(first.key) ?? [];
@@ -430,12 +564,33 @@ export function createPainter(tag = ''): Painter {
           const shape = first.shape, own = number(shape.style.opacity, 1);
           const fillGradient = built.fillGradient && gradientOf(shape, shape.style.fill);
           const strokeGradient = built.strokeGradient && gradientOf(shape, shape.style.stroke);
-          if (built.fillImage) built.fillImage.update(shape, own * (shape.image ? 1 : number(shape.style['fill-opacity'], 1)));
+          if (built.tint) {
+            // Its colours, written when they change.
+            const f = p.fill, k = p.stroke;
+            const key = `${f ? `${f.color.r},${f.color.g},${f.color.b},${f.opacity}` : ''}|${k ? `${k.color.r},${k.color.g},${k.color.b},${k.opacity}` : ''}`;
+            if (key !== built.tint.last) {
+              built.tint.last = key;
+              const a = built.tint.colours.array as Float32Array, split = built.tint.fill * 4;
+              for (let i = 0; i < a.length; i += 4) {
+                const c = i < split ? f : k;
+                a[i] = c?.color.r ?? 0; a[i + 1] = c?.color.g ?? 0; a[i + 2] = c?.color.b ?? 0; a[i + 3] = c?.opacity ?? 0;
+              }
+              built.tint.colours.needsUpdate = true;
+              built.tint.rgba.set([f?.color.r ?? 0, f?.color.g ?? 0, f?.color.b ?? 0, f?.opacity ?? 0, k?.color.r ?? 0, k?.color.g ?? 0, k?.color.b ?? 0, k?.opacity ?? 0]);
+            }
+          } else if (built.fillImage) built.fillImage.update(shape, own * (shape.image ? 1 : number(shape.style['fill-opacity'], 1)));
           else if (fillGradient) built.fillGradient!.update(shape, fillGradient, own * number(shape.style['fill-opacity'], 1));
           else if (built.fill && p.fill) { built.fill.material.color.copy(p.fill.color); built.fill.material.opacity = p.fill.opacity; }
           if (strokeGradient) built.strokeGradient!.update(shape, strokeGradient, own * number(shape.style['stroke-opacity'], 1));
           else if (built.stroke && p.stroke) { built.stroke.material.color.copy(p.stroke.color); built.stroke.material.opacity = p.stroke.opacity; }
         }
+        // A single shape in one mesh, flat (no perspective): on the sheet, with the others.
+        if (built.tint && (!first.matrix || flatMatrix(first.matrix))) {
+          waiting.push({ built, matrix: first.matrix });
+          waitingVertices += built.meshes[0]!.geometry.getAttribute('position').count;
+          return;
+        }
+        closeSheet();
         const own = shared ? first.mesh : first.matrix;
         for (const mesh of built.meshes) {
           mesh.renderOrder = order++;
@@ -544,6 +699,7 @@ export function createPainter(tag = ''): Painter {
         uniforms.fillOpacity.value = paints.fill?.opacity ?? 0;
         uniforms.strokeOpacity.value = paints.stroke?.opacity ?? 0;
         (mesh.geometry as InstancedBufferGeometry).instanceCount = layout.count;
+        closeSheet();
         mesh.renderOrder = order++;
         mesh.matrix.copy(base);
         mesh.matrixWorldNeedsUpdate = true;
@@ -622,6 +778,7 @@ export function createPainter(tag = ''): Painter {
         }
         if (groups !== wrap && (groups.length !== wrap.length || groups.some((id, i) => id !== wrap[i]))) {
           flush();
+          closeSheet();
           wrap = groups;
         }
         const batch = eachBatchOf(shape);
@@ -643,6 +800,7 @@ export function createPainter(tag = ''): Painter {
         else startRun(item);
       }
       flush();
+      closeSheet();
       // Builds not drawn this frame are gone (their object changed, or left).
       for (const [key, pool] of pools) {
         const live = pool.filter((b) => b.frame === frame);
@@ -664,6 +822,8 @@ export function createPainter(tag = ''): Painter {
       batchPools.clear();
       transient = [];
       tables.dispose();
+      for (const sheet of sheets) { sheet.mesh.geometry.dispose(); sheet.mesh.material.dispose(); sheet.table.value.dispose(); }
+      sheets.length = 0;
       group.clear();
     },
   };

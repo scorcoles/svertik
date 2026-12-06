@@ -372,7 +372,7 @@ const MAX_CHECKED = 3000;
  * With `maxLength` (a fill the GPU will bend), no piece of the outline is longer than it and the triangles inside
  * are cut to eight times that, so they follow the bend.
  */
-export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = false): FillMesh | null {
+export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = false, checked = MAX_CHECKED): FillMesh | null {
   const contours: { pts: number[]; sign: number }[] = [];
   for (const sub of shape.subpaths) {
     if (!sub.segs.length) continue;
@@ -398,7 +398,7 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
       for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) { pieces.push(pts[j]!, pts[j + 1]!, pts[i]!, pts[i + 1]!); owner.push(c); }
     });
     const n = owner.length;
-    if (n > MAX_CHECKED) return null;
+    if (n > checked) return null;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       if (crossing(pieces[i * 4]!, pieces[i * 4 + 1]!, pieces[i * 4 + 2]!, pieces[i * 4 + 3]!, pieces[j * 4]!, pieces[j * 4 + 1]!, pieces[j * 4 + 2]!, pieces[j * 4 + 3]!)) return null;
     }

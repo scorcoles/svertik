@@ -95,9 +95,9 @@ describe('svertikGL instances', () => {
     const painter = createPainter();
     const stats = painter.update(engine.evaluateDocument(grid(2.5)).geometry, 1);
     expect(stats).toEqual({ kept: 0, built: 1, batches: 1 });
-    // Fill: two stencil passes and the colour, each an instanced mesh with all 100.
+    // Fill: its triangles (an outline that doesn't cross itself needs no stencil), one instanced mesh with all 100.
     const meshes = painter.group.children as unknown as { geometry: { instanceCount?: number } }[];
-    expect(meshes).toHaveLength(3);
+    expect(meshes).toHaveLength(1);
     expect(meshes.every((m) => m.geometry.instanceCount === 100)).toBe(true);
     painter.dispose();
   });
@@ -107,7 +107,7 @@ describe('svertikGL instances', () => {
     const stats = painter.update(engine.evaluateDocument(grid(0.5)).geometry, 1);
     // Only neighbours in painting order that don't touch go together (a row's end and the next row's start).
     expect(stats.batches).toBeLessThan(10);
-    expect(painter.group.children.length).toBeGreaterThan(250);
+    expect(painter.group.children.length).toBeGreaterThan(80);
     expect(painter.update(engine.evaluateDocument(grid(0.5)).geometry, 1).built).toBe(0);
     painter.dispose();
   });
@@ -116,6 +116,46 @@ describe('svertikGL instances', () => {
     const painter = createPainter();
     const stats = painter.update(engine.evaluateDocument(grid(2.5, [{ id: 'w', type: 'twist', params: { angle: 90 } }])).geometry, 1);
     expect(stats.batches).toBe(0);
+    painter.dispose();
+  });
+});
+
+describe('svertikGL sheets', () => {
+  const shapes = (translucent: boolean): SceneV1 => ({
+    version: 1,
+    document: { width: 600, height: 600 },
+    objects: [0, 1, 2, 3].map((i) => ({
+      kind: 'shape', id: `s${i}`, name: `S${i}`, shape: i % 2 ? 'star' : 'rectangle',
+      params: { radius: 40, width: 60, height: 50, fill: true, fillColor: '#4d8dff', stroke: true, strokeColor: '#ff9d6c', strokeWidth: 3 },
+      transform: { x: -200 + i * 120, y: 0, rotation: i * 10 },
+      ...(translucent && i === 1 ? { opacity: 0.5 } : {}),
+      stack: [],
+    })),
+  } as SceneV1);
+
+  it('single shapes one after another go in one mesh; its geometry is kept while they only move', () => {
+    const engine = createEngine(builtins, { locals: true });
+    const painter = createPainter();
+    painter.update(engine.evaluateDocument(shapes(false)).geometry, 1);
+    expect(painter.group.children).toHaveLength(1);
+    const mesh = painter.group.children[0] as unknown as { geometry: object };
+    const geometry = mesh.geometry;
+    const moved = shapes(false);
+    (moved.objects[2] as { transform: { rotation: number } }).transform.rotation = 77;
+    painter.update(engine.evaluateDocument(moved).geometry, 1);
+    expect(painter.group.children).toHaveLength(1);
+    expect((painter.group.children[0] as unknown as { geometry: object }).geometry).toBe(geometry);
+    painter.dispose();
+  });
+
+  it('a shape that needs the stencil (a translucent stroke) is drawn apart, between two sheets', () => {
+    const engine = createEngine(builtins, { locals: true });
+    const painter = createPainter();
+    painter.update(engine.evaluateDocument(shapes(true)).geometry, 1);
+    // A sheet (the first), the translucent one (its fill, its stroke and the stencil's clearing), a sheet (the last two).
+    expect(painter.group.children).toHaveLength(5);
+    const orders = painter.group.children.map((m) => m.renderOrder);
+    expect(orders).toEqual([...orders].sort((a, b) => a - b));
     painter.dispose();
   });
 });
