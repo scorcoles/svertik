@@ -29,7 +29,7 @@ describe('svertikGL filters', () => {
   it('groups: only filters done on the GPU count, masks never', () => {
     const filters: Record<string, FilterDef> = {
       a: { markup: '', region: [0, 0, 1, 1], steps: [{ type: 'blur', params: {}, size: 1, rotation: 0 }] },
-      g: { markup: '', region: [0, 0, 1, 1], steps: [{ type: 'grain', params: {}, size: 1, rotation: 0 }] },
+      g: { markup: '', region: [0, 0, 1, 1], steps: [{ type: 'unheard-of', params: {}, size: 1, rotation: 0 }] },
       m: { markup: '', region: [0, 0, 1, 1], kind: 'mask' },
     };
     expect(wrapOf(['m', 'a', 'g'], filters)).toEqual(['a']);

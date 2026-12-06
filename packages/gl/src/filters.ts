@@ -8,22 +8,23 @@
 // work the same way, one level in.
 //
 // Pictures hold colours multiplied by their opacity (what blending onto transparent leaves), as SVG filters work.
-// Filters without a GPU version yet (Grain, Displace, Bevel) are skipped: the group is drawn without them.
-// Masks are not done here.
+// They keep what each effect means and its controls, not SVG's arithmetic: a grain has the same size and
+// character as the SVG renderer's, not the same pixels. Masks are not done here.
 import { parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
 import {
   CustomBlending, DataTexture, LinearFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, RenderTarget, Vector2, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { dot, exp, float, floor, length, max, min, mix, pow, texture, uniform, uv, vec3, vec4, clamp } from 'three/tsl';
+import { dot, exp, float, floor, fract, length, max, min, mix, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
+import { createTurbulenceTables, turbulenceNode } from './turbulence';
 
 // TSL's node types are too strict to write this with; it works on untyped nodes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'innershadow', 'thicken', 'tone']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'innershadow', 'thicken', 'tone', 'grain', 'displace', 'bevel']);
 
 /** The groups a mesh is painted in (ids of filters done here), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
@@ -228,6 +229,60 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
 
   const tint = material(vec4(0.5, 0, 0.25, 0.5), true);
 
+  // Where a pixel is in the document (`frame`: the document's rectangle on the picture), and a pixel's size.
+  const frame = uniform(new Vector4(0, 0, 1, 1)) as N, pixel = uniform(new Vector2(1, 1)) as N;
+  const point: N = frame.xy.add(at.mul(frame.zw));
+  const tables = createTurbulenceTables();
+  // Grain › Tone: fine noise that lightens and darkens the drawing, only inside it. `amount`, `frequency`.
+  const grainTone = (() => {
+    const src = map(), table = map(), amount = uniform(0.35) as N, frequency = uniform(0.9) as N;
+    const own = read(src, at);
+    // The noise crowds around the middle grey: stretched to the whole range.
+    const g: N = clamp(turbulenceNode(table, point, frequency, 2).xyz.mul(4).sub(1.5), 0, 1);
+    const lit = clamp(own.add(vec4(g, 1).sub(0.5).mul(amount)), 0, 1);
+    return { src, table, amount, frequency, material: material(lit.mul(own.a)) };
+  })();
+  // Grain › Stipple, first: a seed in each document pixel, the more likely the more opaque the drawing is there.
+  // `shape`: gain, curve, seed.
+  const stippleSeeds = (() => {
+    const src = map(), shape = uniform(new Vector4(1, 2, 1, 0)) as N;
+    const cell: N = floor(point);
+    const chance: N = fract(sin(dot(cell.add(shape.z.mul(17.13)), vec2(12.9898, 78.233))).mul(43758.5453));
+    const on: N = edge(chance, pow(read(src, at).a, shape.y).mul(shape.x).sub(0.0005));
+    return { src, shape, material: material(vec4(on, on, on, on)) };
+  })();
+  // …then the drawing's own colour at full strength on the dots (`cut`: from which opacity of `dots` it is one).
+  const stippleDots = (() => {
+    const src = map(), dots = map(), cut = uniform(0.5) as N;
+    const own = read(src, at);
+    const on = edge(cut, read(dots, at).a);
+    return { src, dots, cut, material: material(vec4(own.xyz.div(max(own.a, float(1e-5))).mul(on), on)) };
+  })();
+  // Displace: every pixel taken from somewhere near, as two channels of noise say. `reach`: in the picture.
+  const displace = [1, 2, 3, 4, 5, 6].map((octaves) => {
+    const src = map(), table = map(), reach = uniform(new Vector2()) as N, frequency = uniform(0.025) as N;
+    const n = turbulenceNode(table, point, frequency, octaves);
+    return { src, table, reach, frequency, material: material(read(src, at.add(n.xy.sub(0.5).mul(reach)))) };
+  });
+  // Bevel: light and shade from the slope of `height` (the drawing's opacity, blurred). `light`: its direction;
+  // `shape`: how much it stands out, strength, shine, shininess; `flat`: what a flat area is lit by (kept as it is).
+  const bevel = (() => {
+    const src = map(), height = map(), source = map(), light = uniform(new Vector4(0, 0, 1, 0)) as N, shape = uniform(new Vector4(3, 0.8, 0.5, 20)) as N;
+    const h = (dx: number, dy: number): N => read(height, at.add(pixel.mul(vec2(dx, dy)))).a;
+    // Sobel: the slope along each axis.
+    const sx = h(1, -1).add(h(1, 0).mul(2)).add(h(1, 1)).sub(h(-1, -1)).sub(h(-1, 0).mul(2)).sub(h(-1, 1)).mul(-0.25).mul(shape.x);
+    const sy = h(-1, 1).add(h(0, 1).mul(2)).add(h(1, 1)).sub(h(-1, -1)).sub(h(0, -1).mul(2)).sub(h(1, -1)).mul(-0.25).mul(shape.x);
+    const normal: N = normalize(vec3(sx, sy, 1));
+    const diffuse: N = max(dot(normal, light.xyz), 0);
+    const half: N = normalize(light.xyz.add(vec3(0, 0, 1)));
+    const specular: N = pow(max(dot(normal, half), 0), shape.w);
+    const own = read(src, at);
+    // Flat areas keep their colour (the light's elevation would darken them): the diffuse light over the flat one.
+    const lit = own.mul(mix(float(1), diffuse.div(max(light.z, float(0.05))), shape.y));
+    const shine = specular.mul(shape.z).mul(read(source, at).a);
+    return { src, height, source, light, shape, material: material(vec4(min(lit.xyz.add(shine), own.a), own.a)) };
+  })();
+
   /** A picture blurred by `sx`, `sy` (deviations in canvas pixels). Takes a new picture when it does anything. */
   const blurred = (input: Texture, sx: number, sy: number): { texture: Texture; target: RenderTarget | null } => {
     let current = input, held: RenderTarget | null = null;
@@ -329,6 +384,54 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       out = take('plain');
       pass.src.value = input.texture;
       run(pass.material, out);
+    } else if (s.type === 'grain') {
+      const grain = Math.max(0.25, num(p.size, 1));
+      if (p.mode === 'stipple') {
+        // Dots of `size`: single-pixel seeds, grown and rounded off; as many as cover the same share whatever the size.
+        const r = Math.max(0, Math.round((grain - 1) / 2));
+        const first = take('plain');
+        stippleSeeds.src.value = input.texture;
+        stippleSeeds.shape.value.set((2 * num(p.amount, 0.35)) / (2 * r + 1) ** 2, Math.max(0.5, num(p.curve, 2)), Math.round(num(p.seed, 1)), 0);
+        run(stippleSeeds.material, first);
+        const grown = morphed(first.texture, r * scale, true);
+        const soft = r > 0 ? blurred(grown.texture, r * 0.5 * scale, r * 0.5 * scale) : { texture: grown.texture, target: null };
+        out = take('plain');
+        stippleDots.src.value = input.texture;
+        stippleDots.dots.value = soft.texture;
+        run(stippleDots.material, out);
+        give(first);
+        give(grown.target);
+        give(soft.target);
+      } else {
+        out = take('plain');
+        grainTone.src.value = input.texture;
+        grainTone.table.value = tables.of(num(p.seed, 1));
+        grainTone.amount.value = num(p.amount, 0.35);
+        grainTone.frequency.value = 0.9 / grain;
+        run(grainTone.material, out);
+      }
+    } else if (s.type === 'displace') {
+      const pass = displace[Math.max(1, Math.min(6, Math.round(num(p.detail, 2)))) - 1]!;
+      const amount = num(p.amount, 12) * scale;
+      out = take('plain');
+      pass.src.value = input.texture;
+      pass.table.value = tables.of(num(p.seed, 1));
+      pass.reach.value.set(amount / size.x, amount / size.y);
+      pass.frequency.value = 1 / Math.max(2, num(p.scale, 40));
+      run(pass.material, out);
+    } else if (s.type === 'bevel') {
+      const sigma = (Math.max(0.25, num(p.depth, 4)) / 2) * scale;
+      const made = blurred(source.texture, sigma, sigma);
+      const turn = (num(p.angle, -135) * Math.PI) / 180, lift = (Math.max(5, Math.min(85, num(p.elevation, 45))) * Math.PI) / 180;
+      out = take('plain');
+      bevel.src.value = input.texture;
+      bevel.height.value = made.texture;
+      bevel.source.value = source.texture;
+      bevel.light.value.set(Math.cos(turn) * Math.cos(lift), Math.sin(turn) * Math.cos(lift), Math.sin(lift), 0);
+      // The slope is read a pixel apart: the same relief at any size of the canvas.
+      bevel.shape.value.set(num(p.height, 3) * scale, Math.max(0, Math.min(1, num(p.strength, 0.8))), num(p.shine, 0.5), Math.max(1, Math.min(128, num(p.shininess, 20))));
+      run(bevel.material, out);
+      give(made.target);
     }
     // Area: only inside its circle or band.
     if (out !== input && (p.area === 'radial' || p.area === 'band') && s.center) {
@@ -350,6 +453,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   return {
     render(scene, camera, meshes, wraps, filters, scale, view) {
       renderer.getDrawingBufferSize(size);
+      frame.value.set(...view);
+      pixel.value.set(1 / size.x, 1 / size.y);
       // Pictures of another size (the canvas changed) are of no use.
       for (let i = all.length - 1; i >= 0; i--) {
         const target = all[i]!;
@@ -428,7 +533,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       all.length = 0;
       free.painted.length = free.plain.length = 0;
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, lay]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, lay, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
+      tables.dispose();
     },
   };
 }
