@@ -108,6 +108,8 @@ interface BuildOptions {
   depthStroke: boolean;
   /** Kept between frames (worth a longer look at its outline when built). */
   kept: boolean;
+  /** It goes on a sheet, where a stroke never paints a pixel twice (see the sheets in createPainter). */
+  sheet: boolean;
   /** Copies with Noise: the tables, how long pieces may be, and the cover's margin. */
   deform: { tables: NoiseTables; maxLength: number; pad: number } | null;
 }
@@ -126,7 +128,7 @@ const tinted = (): MeshBasicMaterial => {
   return tintedMaterial;
 };
 
-function build(drawing: Shape, detail: number, signature: string, { capacity, opaqueStroke, depthStroke, kept, deform }: BuildOptions): Built | null {
+function build(drawing: Shape, detail: number, signature: string, { capacity, opaqueStroke, depthStroke, kept, sheet, deform }: BuildOptions): Built | null {
   const meshes: PassMesh[] = [];
   let fillMesh_: PassMesh | null = null, strokeMesh: PassMesh | null = null;
   const data = capacity ? instanceData(capacity) : null;
@@ -174,9 +176,9 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   // stencil way takes three for a fill.) Not for a fill the GPU bends, which may come to cross itself.
   const flat = fill && !deform ? fillMesh(drawing, detail, Infinity, true, kept ? 3000 : 400) : null;
   const stroke = drawing.image ? null : paintOf(drawing, drawing.style.stroke);
-  // A single shape that needs no stencil (a fill that doesn't cross itself, an opaque stroke) and no picture or
-  // gradient: fill and stroke in one mesh, the stroke's triangles after the fill's (drawn over it).
-  if (!data && !deform && !pictured && !gradients.fill && !gradients.stroke && (!fill || flat) && (!stroke || opaqueStroke) && (fill || stroke)) {
+  // A single shape that needs no stencil (a fill that doesn't cross itself; a stroke that is opaque, or on a sheet)
+  // and no picture or gradient: fill and stroke in one mesh, the stroke's triangles after the fill's (drawn over it).
+  if (!data && !deform && !pictured && !gradients.fill && !gradients.stroke && (!fill || flat) && (!stroke || opaqueStroke || sheet) && (fill || stroke)) {
     const strip = stroke ? strokeGeometry(drawing, detail, maxLength) : null;
     const line = strip ? (strip.getAttribute('position').array as Float32Array) : null;
     const inside = flat ? flat.index.length : 0;
@@ -288,6 +290,8 @@ interface Item {
    */
   freeOrder: boolean;
   opaqueStroke: boolean;
+  /** Not shared, flat on the page (no perspective): it can go on a sheet. */
+  sheet: boolean;
   /** Shared: its matrix (when Noise ran, for a deformed one), what follows Noise, the object's matrix (the mesh's). */
   inst: Mat2D;
   after: Mat2D;
@@ -330,7 +334,7 @@ export function createPainter(tag = ''): Painter {
   let transient: Built[] = [];
   let frame = 0;
   // Sheets: meshes that hold the single shapes drawn together. Their geometry is made again only when the
-  // shapes on them change; their table (four texels a shape: its matrix, its fill, its stroke) every frame.
+  // shapes on them change; their table (four texels a shape: its matrix and depth, its fill, its stroke) every frame.
   interface Sheet { mesh: PassMesh; members: Built[]; table: ReturnType<typeof texture>; data: Float32Array; rows: number }
   const sheets: Sheet[] = [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -344,12 +348,15 @@ export function createPainter(tag = ''): Painter {
   const newSheet = (): Sheet => {
     const rows = 64, data = new Float32Array(rows * 16);
     const table = texture(tableOf(rows, data));
-    const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp }) as never);
+    // Every fill and stroke at its own depth, nearer than all before it, and painted only where it is nearer than
+    // what is there: it covers what came before, as in SVG, and a translucent stroke never paints a pixel of its
+    // own twice (where it lies over itself), without the stencil.
+    const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }) as never);
     // Each vertex: which shape (its row of the table) and which part of it (0 its fill, 1 its stroke).
     const part = attribute('part', 'vec2') as N, row = int(part.x);
     const at = (column: number): N => (table as N).load(ivec2(column, row));
     const local = attribute('position', 'vec3') as N, ab = at(0), xy = at(1);
-    m.positionNode = vec3(ab.x.mul(local.x).add(ab.z.mul(local.y)).add(xy.x), ab.y.mul(local.x).add(ab.w.mul(local.y)).add(xy.y), 0) as never;
+    m.positionNode = vec3(ab.x.mul(local.x).add(ab.z.mul(local.y)).add(xy.x), ab.y.mul(local.x).add(ab.w.mul(local.y)).add(xy.y), xy.z.add(part.y.mul(DEPTH_STEP))) as never;
     m.colorNode = varying(mix(at(2), at(3), part.y)) as never;
     const mesh = new Mesh(new Geometry3(), m as unknown as MeshBasicMaterial);
     mesh.frustumCulled = false;
@@ -369,7 +376,8 @@ export function createPainter(tag = ''): Painter {
   };
 
   const plain = (shape: Shape, scale: number, opaqueStroke: boolean, matrix: Matrix4 | null = null, key: object | null = null, drawing = shape, detail = bucket(scale), look = ''): Item => ({
-    shape, key, drawing, shared: false, matrix, detail, look, group: '', box: null, freeOrder: false, opaqueStroke,
+    shape, key, drawing, shared: false, matrix, detail, look: look && `${look}|${!matrix || flatMatrix(matrix)}`, group: '', box: null, freeOrder: false, opaqueStroke,
+    sheet: !matrix || flatMatrix(matrix),
     inst: IDENTITY, after: IDENTITY, mesh: null, width: 0, deform: null, maxLength: Infinity, pad: 0,
   });
 
@@ -447,7 +455,7 @@ export function createPainter(tag = ''): Painter {
     }
     const flat = !perspective && !(mesh && scaleOf(mesh).perspective);
     return {
-      shape, key, drawing, shared: true, matrix: null, detail, look, group, box, freeOrder: !hasFill && hasStroke && flat, opaqueStroke,
+      shape, key, drawing, shared: true, matrix: null, detail, look, group, box, freeOrder: !hasFill && hasStroke && flat, opaqueStroke, sheet: false,
       inst, after, mesh, width: localWidth, deform, maxLength, pad,
     };
   };
@@ -503,6 +511,8 @@ export function createPainter(tag = ''): Painter {
           const o = row * 16, e = matrix?.elements;
           data[o] = e ? e[0]! : 1; data[o + 1] = e ? e[1]! : 0; data[o + 2] = e ? e[4]! : 0; data[o + 3] = e ? e[5]! : 1;
           data[o + 4] = e ? e[12]! : 0; data[o + 5] = e ? e[13]! : 0;
+          data[o + 6] = -900 + depth * DEPTH_STEP;
+          depth += 2;
           data.set(built.tint!.rgba, o + 8);
         });
         sheet.table.value.needsUpdate = true;
@@ -527,7 +537,7 @@ export function createPainter(tag = ''): Painter {
         const maxLength = Math.min(...items.map((i) => i.maxLength));
         const pad = Math.max(...items.map((i) => i.pad));
         const signature = shared ? `${first.look}|${detail}|${first.deform ? `${maxLength}|${pad}` : ''}` : first.look;
-        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, kept: !!first.key, deform: first.deform ? { tables, maxLength, pad } : null };
+        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, kept: !!first.key, sheet: first.sheet, deform: first.deform ? { tables, maxLength, pad } : null };
         let built: Built | undefined;
         if (first.key) {
           const pool = pools.get(first.key) ?? [];
@@ -585,7 +595,7 @@ export function createPainter(tag = ''): Painter {
           else if (built.stroke && p.stroke) { built.stroke.material.color.copy(p.stroke.color); built.stroke.material.opacity = p.stroke.opacity; }
         }
         // A single shape in one mesh, flat (no perspective): on the sheet, with the others.
-        if (built.tint && (!first.matrix || flatMatrix(first.matrix))) {
+        if (built.tint && first.sheet) {
           waiting.push({ built, matrix: first.matrix });
           waitingVertices += built.meshes[0]!.geometry.getAttribute('position').count;
           return;

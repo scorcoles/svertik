@@ -148,14 +148,13 @@ describe('svertikGL sheets', () => {
     painter.dispose();
   });
 
-  it('a shape that needs the stencil (a translucent stroke) is drawn apart, between two sheets', () => {
+  it('a translucent stroke goes on the sheet too (each part at its own depth: no pixel of its own painted twice)', () => {
     const engine = createEngine(builtins, { locals: true });
     const painter = createPainter();
     painter.update(engine.evaluateDocument(shapes(true)).geometry, 1);
-    // A sheet (the first), the translucent one (its fill, its stroke and the stencil's clearing), a sheet (the last two).
-    expect(painter.group.children).toHaveLength(5);
-    const orders = painter.group.children.map((m) => m.renderOrder);
-    expect(orders).toEqual([...orders].sort((a, b) => a - b));
+    expect(painter.group.children).toHaveLength(1);
+    const material = (painter.group.children[0] as unknown as { material: { depthTest: boolean; depthWrite: boolean } }).material;
+    expect(material.depthTest && material.depthWrite).toBe(true);
     painter.dispose();
   });
 });
