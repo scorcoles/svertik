@@ -11,8 +11,10 @@
 // They keep what each effect means and its controls, not SVG's arithmetic: a grain has the same size and
 // character as the SVG renderer's, not the same pixels.
 // A shape with a blend mode is a group too: painted alone, then mixed with what is behind it by the mode's formula
-// (CSS Compositing and Blending). With any of them the frame is painted on a picture first, since the canvas
-// can't be read.
+// (CSS Compositing and Blending). What is behind a blending shape is painted on a picture of its own, since
+// what is being painted can't be read: a plain one (no smoothing; it is only read, never shown), while the
+// painting itself goes on in one pass with the blending shapes among the others. No picture is painted on twice
+// (a phone's GPU stores and loads all of one to go back to it), and none as large as the frame is smoothed.
 // A group's pictures are only as large as its rectangle of the frame, and a group's result is laid where it goes
 // as one more mesh of the painting it belongs to: the canvas is painted in one go. (A phone's GPU pays for the
 // whole of a picture every time anything is painted on it, however small.)
@@ -107,12 +109,14 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   let tick = 0;
   const free = new Map<string, RenderTarget[]>();
   const all = new Map<RenderTarget, { key: string; used: number }>();
-  const take = (kind: 'painted' | 'plain'): RenderTarget => {
-    const key = `${kind}:${space[2]}x${space[3]}`;
+  /** `painted`: for shapes, smoothed; `flat`: for shapes, not smoothed (only read); `plain`: for passes. */
+  const take = (kind: 'painted' | 'flat' | 'plain'): RenderTarget => {
+    const samples = kind === 'painted' ? 4 : 0;
+    const key = `${kind}:${space[2]}x${space[3]}:${samples}`;
     let target = free.get(key)?.pop();
     if (!target) {
-      target = kind === 'painted'
-        ? new RenderTarget(space[2], space[3], { samples: 4, depthBuffer: true, stencilBuffer: true })
+      target = kind !== 'plain'
+        ? new RenderTarget(space[2], space[3], { samples, depthBuffer: true, stencilBuffer: true })
         : new RenderTarget(space[2], space[3], { depthBuffer: false });
       target.texture.minFilter = target.texture.magFilter = LinearFilter;
       target.texture.generateMipmaps = false;
@@ -164,7 +168,11 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     } else renderer.setScissorTest(false);
     renderer.setRenderTarget(target);
     quad.material = m;
+    // A pass covers its whole picture: nothing of what was there is kept (nor loaded).
+    const keep = renderer.autoClear;
+    renderer.autoClear = !!target && !scissor;
     quad.render(renderer);
+    renderer.autoClear = keep;
     if (target) target.scissorTest = false;
   };
   const map = (): N => texture(blank);
@@ -177,11 +185,12 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   corners.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
   corners.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
   corners.setIndex([0, 1, 2, 0, 2, 3]);
-  // A blending shape goes the same way: its mesh takes the shape's picture and a copy of what was behind it
-  // (`backAt`: the mesh's rectangle in that copy), and replaces what is there with the mix.
+  // A blending shape goes the same way: its mesh takes the shape's picture and the picture of what is behind it
+  // (`backAt`: the mesh's rectangle in that picture).
   interface Laid { mesh: Mesh; src: N; back: N; backAt: N; pool: Laid[] }
   const laidAll: Laid[] = [];
   const pools = new Map<string, Laid[]>();
+  /** `mode`: null for a group's result, 'base' for what was painted before (replaces what is there), or a blend mode. */
   const takeLaid = (mode: string | null = null): Laid => {
     const key = mode ?? '';
     let pool = pools.get(key);
@@ -189,9 +198,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     let l = pool.pop();
     if (!l) {
       const src = map(), back = map(), backAt = uniform(new Vector4(0, 0, 1, 1)) as N;
-      const m = material(mode === null ? src.sample(uv()) : blended(mode, src.sample(uv()), back.sample(backAt.xy.add((uv() as N).mul(backAt.zw)))), true);
+      const m = material(mode === null || mode === 'base' ? src.sample(uv()) : blended(mode, src.sample(uv()), back.sample(backAt.xy.add((uv() as N).mul(backAt.zw)))), true);
       // (Still in the list of see-through meshes, where the order of painting is kept.)
-      if (mode !== null) m.blendDst = m.blendDstAlpha = ZeroFactor;
+      if (mode === 'base') m.blendDst = m.blendDstAlpha = ZeroFactor;
       m.side = DoubleSide;
       const mesh = new Mesh(corners, m as never);
       mesh.frustumCulled = false;
@@ -327,9 +336,10 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         default: return cs;
       }
     })();
-    // Where only one of them is, that one; where both, the mix.
-    const rgb: N = s.xyz.mul(float(1).sub(b.a)).add(b.xyz.mul(float(1).sub(s.a))).add(clamp(mixed, 0, 1).mul(s.a.mul(b.a)));
-    return vec4(rgb, s.a.add(b.a).sub(s.a.mul(b.a)));
+    // Laid over what is there: the shape where nothing is behind, the mix where both are (what is behind alone
+    // is already there).
+    const rgb: N = s.xyz.mul(float(1).sub(b.a)).add(clamp(mixed, 0, 1).mul(s.a.mul(b.a)));
+    return vec4(rgb, s.a);
   };
 
   const tint = material(vec4(0.5, 0, 0.25, 0.5));
@@ -571,6 +581,10 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         all.delete(target);
       }
       if (overlay.parent !== scene) scene.add(overlay);
+      // Where every mesh is, worked out once: three does it again for each painting otherwise.
+      const autoUpdate = scene.matrixWorldAutoUpdate;
+      scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
       const whole: Rect = [0, 0, size.x, size.y];
       const lens = camera as Camera & { setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void; clearViewOffset(): void };
       const autoClear = renderer.autoClear;
@@ -610,13 +624,23 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         return [x0, y0, round(x1 - x0), round(y1 - y0)];
       };
       /** A transparent picture of the rectangle being worked on, to paint on. */
-      const fresh = () => {
-        const picture = take('painted');
+      // A picture is cleared by the painting that first goes on it, in the same pass: cleared apart, a phone's
+      // GPU stores all of it (every sample of a smoothed one) and loads it back to paint.
+      const unclear = new Map<RenderTarget | null, Stage['clear'] | null>();
+      const fresh = (clear?: Stage['clear'], kind: 'painted' | 'flat' = 'painted') => {
+        const picture = take(kind);
         picture.scissorTest = false;
-        renderer.setRenderTarget(picture);
-        renderer.setClearColor(0x000000, 0);
-        renderer.clear();
+        unclear.set(picture, clear ?? null);
         return picture;
+      };
+      /** Clears on its own a picture nothing was painted on. */
+      const settled = (target: RenderTarget | null) => {
+        if (!unclear.has(target)) return;
+        const clear = unclear.get(target);
+        unclear.delete(target);
+        renderer.setRenderTarget(target);
+        if (clear) renderer.setClearColor(clear[0], clear[1]); else renderer.setClearColor(0x000000, 0);
+        renderer.clear();
       };
       const orderOf = (pieces: Piece<Object3D>[]): number => {
         for (const piece of pieces) {
@@ -624,60 +648,85 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         }
         return Infinity;
       };
-      interface Stage { target: RenderTarget | null; rect: Rect }
+      /** `clear`: what the target was cleared with (absent: transparent). */
+      interface Stage { target: RenderTarget | null; rect: Rect; clear?: [Color, number] }
       /** Paints pieces on a picture (or the canvas) holding `rect`: their meshes and their groups' results, in one go. */
       const compose = (pieces: Piece<Object3D>[], stage: Stage) => {
-        let shown: Object3D[] = [];
-        let laid: Laid[] = [], held: RenderTarget[] = [];
-        const flush = () => {
-          if (shown.length || laid.length) {
-            hideAll();
-            for (const mesh of shown) mesh.visible = true;
-            for (const l of laid) l.mesh.visible = true;
-            if (stage.target) lens.setViewOffset(size.x, size.y, stage.rect[0], stage.rect[1], stage.rect[2], stage.rect[3]); else lens.clearViewOffset();
-            if (stage.target) stage.target.scissorTest = false;
-            renderer.setRenderTarget(stage.target);
-            renderer.render(scene, camera);
+        // Everything of this painting, and what has come since the last picture of "what is behind".
+        const shown: Object3D[] = [], laid: Laid[] = [], held: RenderTarget[] = [];
+        let since: Object3D[] = [], sinceLaid: Laid[] = [];
+        // What is behind the next run of blending shapes: the last such picture and what came after it.
+        let base: RenderTarget | null = null;
+        const paint = (target: RenderTarget | null, meshes: readonly Object3D[], overlays: readonly Laid[]) => {
+          hideAll();
+          for (const mesh of meshes) mesh.visible = true;
+          for (const l of overlays) l.mesh.visible = true;
+          if (target) { lens.setViewOffset(size.x, size.y, stage.rect[0], stage.rect[1], stage.rect[2], stage.rect[3]); target.scissorTest = false; } else lens.clearViewOffset();
+          renderer.setRenderTarget(target);
+          if (unclear.has(target)) {
+            const clear = unclear.get(target);
+            unclear.delete(target);
+            if (clear) renderer.setClearColor(clear[0], clear[1]); else renderer.setClearColor(0x000000, 0);
+            renderer.autoClear = true;
           }
+          renderer.render(scene, camera);
+          renderer.autoClear = false;
+        };
+        /** The picture of what is behind, brought up to date. */
+        const behind = () => {
+          if (base && !since.length && !sinceLaid.length) return;
+          space = stage.rect;
+          const next = fresh(stage.clear, 'flat');
+          const overlays = [...sinceLaid];
+          let first: Laid | null = null;
+          if (base) {
+            first = takeLaid('base');
+            first.src.value = base.texture;
+            place(first.mesh, stage.rect);
+            first.mesh.renderOrder = -Infinity;
+            overlays.push(first);
+            held.push(base);
+          }
+          paint(next, since, overlays);
+          if (first) { first.mesh.visible = false; first.pool.push(first); }
+          base = next;
+          since = []; sinceLaid = [];
+        };
+        const finish = () => {
+          if (shown.length || laid.length) paint(stage.target, shown, laid);
           for (const l of laid) { l.mesh.visible = false; l.pool.push(l); }
           for (const target of held) give(target);
-          shown = []; laid = []; held = [];
+          give(base);
         };
         const place = (mesh: Mesh, rect: Rect) => {
           mesh.position.set(view[0] + (rect[0] / size.x) * view[2], view[1] + (rect[1] / size.y) * view[3], 0);
           mesh.scale.set((rect[2] / size.x) * view[2], (rect[3] / size.y) * view[3], 1);
+          mesh.updateMatrixWorld();
         };
-        // Blending shapes one after another that don't touch share one copy of what is behind them, and are
-        // painted with what follows: a picture is costly to go back to (a phone's GPU loads and stores all of it).
+        // Blending shapes one after another that don't touch read the same picture of what is behind them, and
+        // are painted together with what follows.
         let pending: { rect: Rect; shape: RenderTarget; mode: string; order: number }[] = [];
         const settle = () => {
-          if (!pending.length) return;
-          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-          for (const { rect } of pending) { x0 = Math.min(x0, rect[0]); y0 = Math.min(y0, rect[1]); x1 = Math.max(x1, rect[0] + rect[2]); y1 = Math.max(y1, rect[1] + rect[3]); }
-          const around: Rect = [x0, y0, round(x1 - x0), round(y1 - y0)];
-          space = around;
-          const behind = take('plain');
-          copy.src.value = stage.target!.texture;
-          run(copy.material, behind, around, stage.rect);
+          const [bx, by, bw, bh] = stage.rect;
           for (const p of pending) {
             const l = takeLaid(p.mode);
             l.src.value = p.shape.texture;
-            l.back.value = behind.texture;
-            l.backAt.value.set((p.rect[0] - around[0]) / around[2], (p.rect[1] - around[1]) / around[3], p.rect[2] / around[2], p.rect[3] / around[3]);
+            l.back.value = base!.texture;
+            l.backAt.value.set((p.rect[0] - bx) / bw, (p.rect[1] - by) / bh, p.rect[2] / bw, p.rect[3] / bh);
             place(l.mesh, p.rect);
             l.mesh.renderOrder = p.order;
             laid.push(l);
+            sinceLaid.push(l);
             held.push(p.shape);
           }
-          held.push(behind);
           pending = [];
         };
         const walk = (list: Piece<Object3D>[]) => {
           for (const piece of list) {
-            if ('items' in piece) { settle(); shown.push(...piece.items); continue; }
+            if ('items' in piece) { settle(); shown.push(...piece.items); since.push(...piece.items); continue; }
             const blend = blends?.get(piece.filter);
             const def = filters[piece.filter];
-            if (debug === 'direct' || (blend && !stage.target) || (def?.kind === 'mask' && (!masks?.get(piece.filter) || open.has(piece.filter)))) { walk(piece.pieces); continue; }
+            if (debug === 'direct' || (def?.kind === 'mask' && (!masks?.get(piece.filter) || open.has(piece.filter)))) { walk(piece.pieces); continue; }
             const rect = rectOf(piece.filter, stage.rect);
             // Nothing of it here.
             if (!rect) continue;
@@ -688,7 +737,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
               // lies over another of its run.
               const touches = pending.some(({ rect: r }) => rect[0] < r[0] + r[2] && r[0] < rect[0] + rect[2] && rect[1] < r[1] + r[3] && r[1] < rect[1] + rect[3]);
               if (touches) settle();
-              if (!pending.length) flush();
+              if (!pending.length) behind();
               space = rect;
               const shape = fresh();
               compose(piece.pieces, { target: shape, rect });
@@ -704,12 +753,14 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
             place(l.mesh, rect);
             l.mesh.renderOrder = orderOf(piece.pieces);
             laid.push(l);
+            sinceLaid.push(l);
             held.push(result);
           }
         };
         walk(pieces);
         settle();
-        flush();
+        finish();
+        settled(stage.target);
       };
       /** A group's result: itself alone on a picture of `rect`, through its filters or its mask. */
       const produce = (piece: { filter: string; pieces: Piece<Object3D>[] }, rect: Rect): RenderTarget | null => {
@@ -753,28 +804,10 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       };
 
       const pieces = piecesOf(meshes, wraps);
-      if (blends?.size && debug !== 'direct') {
-        // Blending reads what is behind: the frame on a picture, then onto the canvas.
-        space = whole;
-        const stage = take('painted');
-        stage.scissorTest = false;
-        renderer.setRenderTarget(stage);
-        renderer.setClearColor(clearColor, clearAlpha);
-        renderer.clear();
-        compose(pieces, { target: stage, rect: whole });
-        renderer.setRenderTarget(null);
-        renderer.setClearColor(0x000000, 0);
-        renderer.clear();
-        copy.src.value = stage.texture;
-        run(copy.material, null, whole, whole);
-        give(stage);
-      } else {
-        renderer.setRenderTarget(null);
-        renderer.setClearColor(clearColor, clearAlpha);
-        renderer.clear();
-        compose(pieces, { target: null, rect: whole });
-      }
+      unclear.set(null, [clearColor, clearAlpha]);
+      compose(pieces, { target: null, rect: whole, clear: [clearColor, clearAlpha] });
       lens.clearViewOffset();
+      scene.matrixWorldAutoUpdate = autoUpdate;
       for (const mesh of meshes) mesh.visible = true;
       // What draws the masks, and the groups' results, are only ever painted here.
       if (masks) for (const m of masks.values()) for (const mesh of m.meshes) mesh.visible = false;

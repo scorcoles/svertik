@@ -14,7 +14,7 @@ Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
 
 ## 2. Comprobar donde importa
 
-- [ ] Redmi Note 15: rellenos, filtros, máscaras, imágenes y modos de fusión, en https://www.vertik.net/demos/gl-tests/ (se vuelve a publicar con `sh private/gl-tests/publish.sh`). Aquí se ve qué pesa de verdad; decide el orden del punto 3.
+- [x] Redmi Note 15: rellenos, filtros, máscaras, imágenes, modos de fusión y burst a 55–60 fps (fusión 40–59). Se mide desde aquí con el móvil por USB (`private/gl-tests/phone.mjs`, `prof.mjs`, `shot.mjs`; ver su cabecera) o en https://www.vertik.net/demos/gl-tests/ (`sh private/gl-tests/publish.sh`).
 - [ ] WebGL2 (navegadores sin WebGPU): filtros y máscaras sin probar.
 
 ## 3. Rendimiento conocido
@@ -25,8 +25,11 @@ Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 - [ ] Clone animado: las copias se colocan en la CPU (unos 10 ms por fotograma con 2.800 anillos).
 - [ ] Copias con degradado o imagen: una a una, no en lote, y cada una con su propio material (unas 90 celdas de Voronoi con imagen: 5,6 ms de pintado).
 - [x] Filtros en el móvil (Redmi Note 15, 2026-12-06): de 5–6 fps a 28–50 (filters-1) y 55 (filters-2). Cada grupo trabaja en imágenes de su propio tamaño y su resultado se coloca como una malla más: el canvas se pinta de una vez. Los primeros segundos van lentos (three prepara cada malla para cada imagen en que se pinta).
-- [ ] Máscaras (12 fps en el móvil) y modos de fusión (10 fps): las máscaras invertidas o con filtros trabajaban a pantalla completa (ahora, en la caja del objeto: `mask.within`); cada forma que mezcla volvía a la imagen del fotograma (ahora las que no se tocan comparten una copia del fondo y se pintan en una pasada). Por volver a medir.
-- [ ] Filtros: desenfoques muy grandes pierden calidad; una escena con modos de fusión sigue pintando el fotograma en una imagen del tamaño del canvas.
+- [x] Máscaras (12 → 60 fps en el móvil): las invertidas o con filtros trabajaban a pantalla completa; ahora, en la caja del objeto (`mask.within`).
+- [x] Modos de fusión (10 → 40–59 fps en el móvil, 16 formas que mezclan sobre 80 objetos): el canvas se pinta directo en una pasada; lo que hay detrás de las formas que mezclan va en una imagen sin suavizar que solo se lee. Formas que mezclan y se solapan entre sí: una imagen de fondo más por cada tanda.
+- [ ] **Coste de three por objeto** (medido en el móvil, 2026-12-06): unos 13 ms por pasada con 80 objetos sueltos (unas 250 mallas), todo CPU. Es lo que limita ya cualquier escena con muchos objetos distintos, con o sin filtros. Camino: juntar formas quietas en menos mallas.
+- [ ] Lo aprendido del móvil (GPU por baldosas): no volver a pintar sobre una imagen ya pintada, no limpiarla en una pasada aparte, y nada suavizado a pantalla completa fuera del canvas. Cada una de esas costaba decenas de ms.
+- [ ] Filtros: desenfoques muy grandes pierden calidad.
 - [ ] A prueba en la dirección de Play: `&glnoise=fast` (ruido sin tablas, otro dibujo que el del motor). La mitad de piezas por onda ya es el valor por defecto (`&glpieces=16` para comparar): burst pasó de 25–33 fps a 40 (tocando) – 60.
 - [ ] Burst baja a 40 fps al tocar: coste de CPU por mirar (fórmulas con el puntero), por medir.
 - [x] Noise en el shader de vértices era lo que más pesaba en el móvil (Redmi Note 15, 2026-12-06): 2.800 anillos con relleno iban a 15 fps con 1.252 triángulos por copia (ahora unos 260 y 60 fps), y burst con 6.000 filamentos (unos 150 triángulos cada uno, 900.000 en total) va a 25–33 fps. Cada vértice lee la tabla de ruido unas 16 veces; un ruido sin tablas sería más rápido pero no daría el mismo dibujo que el motor.
