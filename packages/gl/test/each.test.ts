@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
+import { builtins, createEngine, isPendingCopy, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
 import { deferredNoise } from '../src/deform';
 import { copyOf, deferredEach, eachBatchOf } from '../src/each';
 import { glModifiers } from '../src/modifiers';
@@ -174,6 +174,27 @@ describe('svertikGL Each', () => {
       const m = multiply(g.shapes[0]!.local!.matrix as Mat, multiply(copy.after, copy.before));
       const [x, y] = [m[0] * source[0] + m[2] * source[1] + m[4], m[1] * source[0] + m[3] * source[1] + m[5]];
       close([x, y], shape.subpaths[0]!.start);
+    });
+  });
+
+  it('a Clone that changes every frame: its copies reach Each without their points being made', () => {
+    const moving = { ...clone, params: { mode: 'grid', columns: 8, rows: 5, spacing: [{ $expr: '1 + scene.time', fallback: 1 }, 1] } };
+    const seen: boolean[] = [];
+    const spy = glModifiers(builtins).map((d) => (d.type === 'each' ? { ...d, apply(geo: Geometry, p: never, ctx: never) { const out = d.apply(geo, p, ctx); seen.push(geo.shapes.filter(isPendingCopy).length >= geo.shapes.length - 1); return out; } } : d));
+    const engine = createEngine(spy as typeof builtins, { locals: true });
+    const s = scene([moving, each([turn, palette])]);
+    const a = at(engine, s, 0), b = at(engine, s, 0.5);
+    expect(seen).toEqual([true, true]);
+    const [first, second] = [eachBatchOf(a.shapes[0])!, eachBatchOf(b.shapes[0])!];
+    expect(second.binding.layout.count).toBe(40);
+    // The copies moved apart: the second frame's are placed as the engine's own Each places them.
+    expect(second.binding.layout.matrices[1]![4]).not.toBeCloseTo(first.binding.layout.matrices[1]![4], 1);
+    const c = at(cpu(), s, 0.5);
+    c.shapes.forEach((shape, i) => {
+      const copy = copyOf(second, i);
+      const [x, y] = shape.instance!.source[0]!.start;
+      const m = multiply(copy.after, copy.before);
+      close([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], shape.local!.shape.subpaths[0]!.start, 3);
     });
   });
 

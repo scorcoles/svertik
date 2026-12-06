@@ -523,6 +523,36 @@ export function bounds(geo: Geometry): Bounds {
     if (p[1] > y1) y1 = p[1];
   };
   for (const shape of geo.shapes) {
+    const copy = pending.get(shape);
+    if (copy) {
+      // A placed copy whose points nobody asked for yet: its source's box as its matrix turns and scales it
+      // (kept: the copies of a grid all share it), moved to where the copy is.
+      const [a, b, c, d, e, f] = copy.matrix;
+      let box = turned.get(copy.from);
+      if (!box || box.a !== a || box.b !== b || box.c !== c || box.d !== d) {
+        box = { a, b, c, d, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        const own = box;
+        const moved = (p: Vec2) => {
+          const x = a * p[0] + c * p[1], y = b * p[0] + d * p[1];
+          if (x < own.x0) own.x0 = x;
+          if (y < own.y0) own.y0 = y;
+          if (x > own.x1) own.x1 = x;
+          if (y > own.y1) own.y1 = y;
+        };
+        for (const sp of copy.from) {
+          moved(sp.start);
+          for (const s of sp.segs) { moved(s.c1); moved(s.c2); moved(s.p); }
+        }
+        turned.set(copy.from, box);
+      }
+      if (box.x0 !== Infinity) {
+        if (box.x0 + e < x0) x0 = box.x0 + e;
+        if (box.y0 + f < y0) y0 = box.y0 + f;
+        if (box.x1 + e > x1) x1 = box.x1 + e;
+        if (box.y1 + f > y1) y1 = box.y1 + f;
+      }
+      continue;
+    }
     for (const sp of shape.subpaths) {
       add(sp.start);
       for (const s of sp.segs) {
@@ -658,6 +688,43 @@ export function transformWinds(winds: WindSpec[], m: readonly number[]): WindSpe
   return winds.map((wind) => ({ ...wind, velocity: [m[0]! * wind.velocity[0] + m[2]! * wind.velocity[1], m[1]! * wind.velocity[0] + m[3]! * wind.velocity[1]], scale: wind.scale * scale }));
 }
 
+/** A drawing's box as last turned and scaled (a b c d of a copy's matrix): see `bounds`. */
+const turned = new WeakMap<SubPath[], { a: number; b: number; c: number; d: number; x0: number; y0: number; x1: number; y1: number }>();
+
+/** Placed copies whose points are still to be made (see `placedCopy`). */
+const pending = new WeakMap<Shape, { from: SubPath[]; matrix: Mat; exact: boolean }>();
+
+/**
+ * A copy of a drawing (`from`) placed by `matrix`, with the rest of the shape as given. Its points are made
+ * only when something reads `subpaths`: thousands of copies that go straight to a renderer that draws them as
+ * instances (or to `bounds`) never build them. A copy of it (`{ ...shape }`) is an ordinary shape. `exact`: its
+ * `instance` describes these same points (false when the source had already been bent after an earlier Clone).
+ */
+export function placedCopy(rest: Omit<Shape, 'subpaths'>, from: SubPath[], matrix: Mat, exact: boolean): Shape {
+  const shape = rest as Shape;
+  pending.set(shape, { from, matrix, exact });
+  Object.defineProperty(shape, 'subpaths', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const [a, b, c, d, e, f] = matrix;
+      const at = (p: Vec2): Vec2 => [a * p[0] + c * p[1] + e, b * p[0] + d * p[1] + f];
+      const made: SubPath[] = from.map((sp) => ({ start: at(sp.start), segs: sp.segs.map((s) => ({ c1: at(s.c1), c2: at(s.c2), p: at(s.p) })), closed: sp.closed }));
+      pending.delete(shape);
+      Object.defineProperty(shape, 'subpaths', { value: made, enumerable: true, configurable: true, writable: true });
+      return made;
+    },
+    set(value: SubPath[]) {
+      pending.delete(shape);
+      Object.defineProperty(shape, 'subpaths', { value, enumerable: true, configurable: true, writable: true });
+    },
+  });
+  return shape;
+}
+
+/** Whether a shape is a placed copy whose points nobody has read (see `placedCopy`). */
+export const isPendingCopy = (shape: Shape): boolean => pending.has(shape);
+
 /** The shape moved by `m` as a whole: if it is a placed copy, its matrix follows (its points are moved apart). */
 export function placeInstance(shape: Shape, m: Mat): Shape {
   return shape.instance ? { ...shape, instance: { source: shape.instance.source, matrix: multiply(m, shape.instance.matrix) } } : shape;
@@ -670,6 +737,8 @@ export function placeInstance(shape: Shape, m: Mat): Shape {
 export function instanceOf(shape: Shape): InstanceRef | null {
   const ref = shape.instance;
   if (!ref) return null;
+  // Its points were never made: nothing can have bent them.
+  if (pending.get(shape)?.exact) return ref;
   const { source, matrix: [a, b, c, d, e, f] } = ref;
   const subpaths = shape.subpaths;
   if (subpaths.length !== source.length) return null;

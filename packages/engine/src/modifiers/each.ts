@@ -1,4 +1,4 @@
-import { bounds, mapPoints, type Geometry, type Shape } from '../geometry';
+import { bounds, mapPoints, type Bounds, type Geometry, type Shape } from '../geometry';
 import { defineModifier, type ModifierContext, type ResolvedModifier } from '../modifier';
 import { evaluateForElement, type ElementValues, type EventValues } from '../expression';
 import { rng } from '../random';
@@ -32,6 +32,8 @@ export interface DrawingElement {
   key: number;
   shapes: Shape[];
   element: ElementValues;
+  /** The box around its shapes. */
+  box: Bounds;
 }
 
 /**
@@ -49,22 +51,29 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
   });
   const parts = [...byKey].sort((a, b) => a[0] - b[0]);
 
-  // Where each element is: its centre, its grid cell. Distance is from the centre of all of them.
-  const centres = parts.map(([, shapes]) => {
-    const b = bounds({ viewBox: geo.viewBox, shapes });
-    return [b.x + b.width / 2, b.y + b.height / 2] as const;
+  // Where each element is: its box and centre, its grid cell. Distance is from the centre of all of them.
+  const boxes = parts.map(([, shapes]) => bounds({ viewBox: geo.viewBox, shapes }));
+  const centres = boxes.map((b) => [b.x + b.width / 2, b.y + b.height / 2] as const);
+  let mx = 0, my = 0, far = 0, rows = 0, cols = 0;
+  for (const c of centres) { mx += c[0]; my += c[1]; }
+  mx /= centres.length || 1;
+  my /= centres.length || 1;
+  for (const c of centres) far = Math.max(far, Math.hypot(c[0] - mx, c[1] - my));
+  // Its cell and span: of its first shape that says so.
+  const cells = parts.map(([, shapes]) => {
+    let row: number | undefined, column: number | undefined, span: number | undefined;
+    for (const s of shapes) {
+      row ??= s.gridRow;
+      column ??= s.gridColumn;
+      span ??= s.gridSpan;
+    }
+    if (row !== undefined) rows = Math.max(rows, row + 1);
+    if (column !== undefined) cols = Math.max(cols, column + 1);
+    return { row, column, span: span ?? 1 };
   });
-  const mx = centres.reduce((s, c) => s + c[0], 0) / (centres.length || 1);
-  const my = centres.reduce((s, c) => s + c[1], 0) / (centres.length || 1);
-  const far = centres.reduce((m, c) => Math.max(m, Math.hypot(c[0] - mx, c[1] - my)), 0);
-  const rowOf = (shapes: Shape[]) => shapes.find((s) => s.gridRow !== undefined)?.gridRow;
-  const columnOf = (shapes: Shape[]) => shapes.find((s) => s.gridColumn !== undefined)?.gridColumn;
-  const spanOf = (shapes: Shape[]) => shapes.find((s) => s.gridSpan !== undefined)?.gridSpan ?? 1;
-  const rows = parts.reduce((n, [, shapes]) => Math.max(n, (rowOf(shapes) ?? -1) + 1), 0);
-  const cols = parts.reduce((n, [, shapes]) => Math.max(n, (columnOf(shapes) ?? -1) + 1), 0);
 
   return parts.map(([key, shapes], index) => {
-    const row = rowOf(shapes), column = columnOf(shapes);
+    const { row, column, span } = cells[index]!;
     const along = parts.length > 1 ? index / (parts.length - 1) : 0.5;
     const grid = row !== undefined && column !== undefined;
     const [cx, cy] = centres[index]!;
@@ -80,8 +89,9 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
         v: grid ? (rows > 1 ? row! / (rows - 1) : 0.5) : along,
         distance: far > 0 ? Math.hypot(cx - mx, cy - my) / far : 0,
         random: rng(seed * 7919 + index + 1)(),
-        span: spanOf(shapes),
+        span,
       },
+      box: boxes[index]!,
     };
   });
 }

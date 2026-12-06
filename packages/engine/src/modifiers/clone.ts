@@ -1,4 +1,4 @@
-import { bounds, flatten, insidePolygons, mapPoints, type Geometry, type Shape, type Vec2 } from '../geometry';
+import { bounds, flatten, insidePolygons, isPendingCopy, placedCopy, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { pointAt, polylines } from '../paths';
 import { rng } from '../random';
 import { defineModifier, deg } from '../modifier';
@@ -210,34 +210,42 @@ export const clone = defineModifier({
     }
 
     const shapes: Shape[] = [];
+    // What each source drawing gives its copies, read once: its centre and its shapes without their points.
+    const sources = new Map<Geometry, { x: number; y: number; parts: { rest: Omit<Shape, 'subpaths'>; from: Shape['subpaths']; exact: boolean; shape: Shape }[] }>();
+    const sourceOf = (source: Geometry) => {
+      let hit = sources.get(source);
+      if (!hit) {
+        const box = bounds(source);
+        hit = { x: box.x + box.width / 2, y: box.y + box.height / 2, parts: source.shapes.map((shape) => {
+          // Its `instance` still says what its points are when it has none, or when nothing has touched it.
+          const exact = !shape.instance || isPendingCopy(shape);
+          const { subpaths: from, ...rest } = shape;
+          return { rest, from, exact, shape };
+        }) };
+        sources.set(source, hit);
+      }
+      return hit;
+    };
     for (const [index, k] of copies.entries()) {
       const c = Math.cos(k.rot);
       const s = Math.sin(k.rot);
       const sx = k.scale, sy = k.sy ?? k.scale;
-      const source = ctx.copySource?.(index) ?? geo;
-      const sourceBox = bounds(source);
-      const sourceX = sourceBox.x + sourceBox.width / 2;
-      const sourceY = sourceBox.y + sourceBox.height / 2;
-      const moved = mapPoints(source, ([x, y]) => {
-        const ux = (x - sourceX) * sx;
-        const uy = (y - sourceY) * sy;
-        return [cx + ux * c - uy * s + k.dx, cy + ux * s + uy * c + k.dy];
-      });
+      const { x: sourceX, y: sourceY, parts } = sourceOf(ctx.copySource?.(index) ?? geo);
       const matrix: Mat = [sx * c, sx * s, -sy * s, sy * c, cx - sx * c * sourceX + sy * s * sourceY + k.dx, cy - sx * s * sourceX - sy * c * sourceY + k.dy];
-      shapes.push(...moved.shapes.map((shape, j) => ({
-        ...shape,
-        // A placed copy of its source shape (or of what that one already was a copy of): drawn as a <use>.
-        instance: source.shapes[j]!.instance
-          ? { source: source.shapes[j]!.instance!.source, matrix: multiply(matrix, source.shapes[j]!.instance!.matrix) }
-          : { source: source.shapes[j]!.subpaths, matrix },
-        ...(shape.imageFill
-          ? { patternTransform: multiply(matrix, shape.patternTransform ?? IDENTITY) }
-          : { materialTransform: multiply(matrix, shape.materialTransform ?? IDENTITY) }),
-        clone: index,
-        gridRow: k.row,
-        gridColumn: k.column,
-        ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
-      })));
+      for (const { rest, from, exact, shape } of parts) {
+        shapes.push(placedCopy({
+          ...rest,
+          // A placed copy of its source shape (or of what that one already was a copy of): drawn as a <use>.
+          instance: shape.instance ? { source: shape.instance.source, matrix: multiply(matrix, shape.instance.matrix) } : { source: from, matrix },
+          ...(shape.imageFill
+            ? { patternTransform: multiply(matrix, shape.patternTransform ?? IDENTITY) }
+            : { materialTransform: multiply(matrix, shape.materialTransform ?? IDENTITY) }),
+          clone: index,
+          gridRow: k.row,
+          gridColumn: k.column,
+          ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
+        }, from, matrix, exact));
+      }
     }
 
     const out: Geometry = { viewBox: geo.viewBox, shapes };

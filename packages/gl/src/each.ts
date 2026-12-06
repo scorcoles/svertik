@@ -48,10 +48,6 @@ export const elementSlot = (field: keyof ElementValues) => COPY.element + ELEMEN
 
 const hasFormula = (value: unknown): boolean => isNumericExpression(value) || (Array.isArray(value) && value.some(hasFormula));
 const number = (value: unknown, wanted: number) => typeof value === 'number' && value === wanted;
-const rgbOf = (value: unknown): RGB | null => {
-  const c = typeof value === 'string' ? parseColor(value) : null;
-  return c ? [c[0] / 255, c[1] / 255, c[2] / 255] : null;
-};
 
 function compile(children: readonly ResolvedModifier[]): EachProgram | null {
   const formulas = createFormulas();
@@ -115,6 +111,16 @@ export interface EachLayout {
 const STYLE_KEYS = ['fill', 'fill-rule', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'stroke-opacity'] as const;
 const unpainted = (value: string | undefined) => value === 'none' || value === 'transparent';
 
+/** Whether a drawing's fill can be drawn for many copies at once (asked once per drawing and fill rule). */
+const fillables = new WeakMap<SubPath[], Map<string, boolean>>();
+function fillable(source: SubPath[], rule = 'nonzero'): boolean {
+  let byRule = fillables.get(source);
+  if (!byRule) fillables.set(source, (byRule = new Map()));
+  let ok = byRule.get(rule);
+  if (ok === undefined) byRule.set(rule, (ok = !!fillMesh({ subpaths: source, style: { 'fill-rule': rule } }, 1, Infinity, true)));
+  return ok;
+}
+
 function layoutOf(geo: Geometry, seed: number): EachLayout | null {
   const parts = elementsOf(geo, seed);
   if (!parts.length || parts.length !== geo.shapes.length) return null;
@@ -124,14 +130,14 @@ function layoutOf(geo: Geometry, seed: number): EachLayout | null {
   // Plain colours; a fill the GPU can draw for many copies at once.
   const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
   if (!source || (!fill && !stroke) || (fill && !parseColor(style.fill ?? '#000000')) || (stroke && !parseColor(style.stroke))) return null;
-  if (fill && !fillMesh({ subpaths: source, style }, 1, Infinity, true)) return null;
+  if (fill && !fillable(source, style['fill-rule'])) return null;
   const matrices: Mat[] = [], boxes: Bounds[] = [], shapes: Shape[] = [];
-  for (const { shapes: [shape] } of parts) {
+  for (const { shapes: [shape], box } of parts) {
     const ref = shape && instanceOf(shape);
     if (!ref || ref.source !== source || shape.image || shape.imageFill || shape.deform?.length || shape.softBody || shape.cloth) return null;
     if (shape.style !== style && STYLE_KEYS.some((key) => shape.style[key] !== style[key])) return null;
     matrices.push(ref.matrix);
-    boxes.push(bounds({ viewBox: geo.viewBox, shapes: [shape] }));
+    boxes.push(box);
     shapes.push(shape);
   }
   const b = bounds(geo);
@@ -167,22 +173,28 @@ function bind(layout: EachLayout, program: EachProgram, ctx: ModifierContext): E
   const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
   const fillAlpha = alphaOf(own.fill ?? '#000000'), strokeAlpha = alphaOf(own.stroke);
   const fills: string[] = [], strokes: string[] = [];
+  const fixed = program.fixedColors.length > 0;
   for (let i = 0; i < layout.count; i++) {
-    // The engine's Color, a copy at a time as inside Each, for the colours that never change.
-    let geo: Geometry = { viewBox: [0, 0, 0, 0], shapes: [layout.shapes[i]!] };
-    for (const c of program.fixedColors) geo = c.def.apply(geo, c.params, { ...ctx, children: [] });
-    const style = geo.shapes[0]?.style ?? own;
+    const shape = layout.shapes[i]!;
+    let style = shape.style;
+    if (fixed) {
+      // The engine's Color, a copy at a time as inside Each, for the colours that never change. (Only what
+      // Color reads of the copy: making a copy of the shape itself would build its points.)
+      let geo: Geometry = { viewBox: [0, 0, 0, 0], shapes: [{ subpaths: layout.drawing.subpaths, style, clone: shape.clone, emission: shape.emission }] };
+      for (const c of program.fixedColors) geo = c.def.apply(geo, c.params, { ...ctx, children: [] });
+      style = geo.shapes[0]?.style ?? own;
+    }
     const fill = style.fill ?? '#000000', stroke = style.stroke ?? '';
     const f = layout.fill ? parseColor(fill) : null, s = layout.stroke ? parseColor(stroke) : null;
     if ((layout.fill && (!f || f[3] !== fillAlpha)) || (layout.stroke && (!s || s[3] !== strokeAlpha))) return null;
     fills.push(fill);
     strokes.push(stroke);
-    const o = i * stride, box = layout.boxes[i]!, element = layout.elements[i]!;
-    data.set(layout.matrices[i]!, o + COPY.matrix);
-    data.set([box.x, box.y, box.width, box.height], o + COPY.box);
-    ELEMENT_ORDER.forEach((field, k) => { data[o + COPY.element + k] = element[field]; });
-    if (s) data.set([s[0] / 255, s[1] / 255, s[2] / 255], o + COPY.color);
-    if (f) data.set([f[0] / 255, f[1] / 255, f[2] / 255], o + COPY.fill);
+    const o = i * stride, box = layout.boxes[i]!, element = layout.elements[i]!, m = layout.matrices[i]!;
+    for (let k = 0; k < 6; k++) data[o + COPY.matrix + k] = m[k]!;
+    data[o + COPY.box] = box.x; data[o + COPY.box + 1] = box.y; data[o + COPY.box + 2] = box.width; data[o + COPY.box + 3] = box.height;
+    for (let k = 0; k < ELEMENT_ORDER.length; k++) data[o + COPY.element + k] = element[ELEMENT_ORDER[k]!];
+    if (s) { data[o + COPY.color] = s[0] / 255; data[o + COPY.color + 1] = s[1] / 255; data[o + COPY.color + 2] = s[2] / 255; }
+    if (f) { data[o + COPY.fill] = f[0] / 255; data[o + COPY.fill + 1] = f[1] / 255; data[o + COPY.fill + 2] = f[2] / 255; }
   }
   return { layout, program, data, fills, strokes, version: 1, columns: { values: new Float32Array(0), ok: [] }, columnsKey: '', seeds: null, seedsKey: '', seedsVersion: 0 };
 }
