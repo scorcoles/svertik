@@ -695,7 +695,7 @@ function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | nu
 
 // ── Styles on a Clone's batch ────────────────────────────────────────────────────────────────────────────────────
 
-interface Restyled { fills: string[]; strokes: string[]; rgb: Float32Array; style: Shape['style'] }
+interface Restyled { fills: string[]; strokes: string[]; rgb: Float32Array; style: Shape['style']; /** Whether the copies have a fill and a stroke after it (a Paint may add or remove them). */ fill: boolean; stroke: boolean }
 /** What a style effect gave a Clone's copies, by the colours they had, while the effect and their paint stay the same. */
 const restyled = new WeakMap<string[], Map<string, Restyled | null>>();
 /** Each such effect's own copy of the batch's floats (the Clone's are its own: it may not run again when this does). */
@@ -747,6 +747,9 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
         const style = made[0]?.style;
         const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
         let ok = made.length === firsts.length && !!style && !style['stroke-dasharray'] && !style['paint-order'];
+        // What the copies are painted with after it: the same in all of them.
+        const painted = (next: Shape['style']) => !!next.stroke && !unpainted(next.stroke) && Number.parseFloat(next['stroke-width'] ?? '1') > 0;
+        const hasFill = !!style && !unpainted(style.fill), hasStroke = !!style && painted(style);
         if (ok) {
           const fillAlpha = alphaOf(style!.fill ?? '#000000'), strokeAlpha = alphaOf(style!.stroke);
           const keys = Object.keys(style!).filter((k) => k !== 'fill' && k !== 'stroke');
@@ -756,14 +759,14 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
             // Only their colours may differ, as opaque in all (the batch has one opacity and one stroke).
             if (!Object.keys(shape).every((k) => STAND_IN.has(k)) || (next !== style && (Object.keys(next).length - (next.fill === undefined ? 0 : 1) - (next.stroke === undefined ? 0 : 1) !== keys.length || keys.some((k) => next[k] !== style![k])))) { ok = false; break; }
             const fill = next.fill ?? '#000000', stroke = next.stroke ?? '';
-            const f = layout.fill ? parseColor(fill) : null, s = layout.stroke ? parseColor(stroke) : null;
-            const stroked = !!next.stroke && !unpainted(next.stroke) && Number.parseFloat(next['stroke-width'] ?? '1') > 0;
-            if ((layout.fill ? !f || f[3] !== fillAlpha : !unpainted(next.fill)) || (layout.stroke ? !stroked || !s || s[3] !== strokeAlpha : stroked)) { ok = false; break; }
+            const f = hasFill ? parseColor(fill) : null, s = hasStroke ? parseColor(stroke) : null;
+            const stroked = painted(next);
+            if ((hasFill ? !f || f[3] !== fillAlpha : !unpainted(next.fill)) || (hasStroke ? !stroked || !s || s[3] !== strokeAlpha : stroked)) { ok = false; break; }
             fills[i] = fill; strokes[i] = stroke;
             if (s) { rgb[i * 6] = s[0] / 255; rgb[i * 6 + 1] = s[1] / 255; rgb[i * 6 + 2] = s[2] / 255; }
             if (f) { rgb[i * 6 + 3] = f[0] / 255; rgb[i * 6 + 4] = f[1] / 255; rgb[i * 6 + 5] = f[2] / 255; }
           }
-          if (ok) found = { fills, strokes, rgb, style: style! };
+          if (ok && (hasFill || hasStroke)) found = { fills, strokes, rgb, style: style!, fill: hasFill, stroke: hasStroke };
         }
         if (emission === undefined) {
           if (byKey.size > 16) byKey.clear();
@@ -771,6 +774,19 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
         }
       }
       if (!found) return whole();
+      if (found.fill !== layout.fill || found.stroke !== layout.stroke) {
+        // A fill or a stroke added or taken away: the batch drawn with what there is now, if it can be (a fill
+        // that can be drawn for many copies at once, a stroke on copies that keep their shape; and not woven
+        // with other batches, whose steps of depth count on what each had).
+        if (from.weave || (found.fill && !layout.fill && !fillable(source, found.style['fill-rule']))) return whole();
+        if (found.stroke && !layout.stroke && layout.placed) {
+          const m = layout.placed;
+          for (let i = 0; i < m.length; i += 6) {
+            const sx = Math.hypot(m[i]!, m[i + 1]!), sy = Math.hypot(m[i + 2]!, m[i + 3]!);
+            if (Math.abs(sx - sy) > 1e-4 * Math.max(sx, sy) || Math.abs(m[i]! * m[i + 2]! + m[i + 1]! * m[i + 3]!) > 1e-4 * sx * sy) return whole();
+          }
+        }
+      }
       const { stride } = program, { rgb } = found;
       let mine = painted.get(source);
       if (!mine) painted.set(source, (mine = new Map()));
@@ -787,7 +803,7 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
         data[o + COPY.fill] = rgb[r + 3]!; data[o + COPY.fill + 1] = rgb[r + 4]!; data[o + COPY.fill + 2] = rgb[r + 5]!;
       }
       const drawing = { ...layout.drawing, style: found.style };
-      const batch: EachBatch = { ...from, binding: { ...binding, layout: { ...layout, drawing }, data, fills: found.fills, strokes: found.strokes }, expand: whole };
+      const batch: EachBatch = { ...from, binding: { ...binding, layout: { ...layout, drawing, fill: found.fill, stroke: found.stroke }, data, fills: found.fills, strokes: found.strokes }, expand: whole };
       shapes.push({ ...standing, style: found.style, batch });
       }
       return { viewBox: geo.viewBox, shapes };

@@ -715,6 +715,8 @@ export function createDocumentEvaluator(
         inScene(world);
         let refs: StackRefs = {};
         let result = inner;
+        // A group's effects are told too when nothing else reads what its stack makes (see ModifierContext.final).
+        if (options.locals && direct && !node.composition && !shared.has(node.id)) stack = stack.map((inst) => ({ ...inst, final: true }));
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.

@@ -204,6 +204,26 @@ describe('svertikGL Each', () => {
     expect(tintedBatch.tints![0]!.values[3]).toBeCloseTo(0.3, 6);
     close(tintedBatch.tints![0]!.values.slice(0, 3), [0.6279553639214311, 0.2576833038053608, 0.5102285304994111], 4);
     expect(copyOf(tintedBatch, 7).paints.stroke).toBe(plainOnes.shapes[7]!.style.stroke);
+    // A Paint that adds a stroke to filled copies: still the batch, now with both.
+    const boxes = (stack: unknown[]) => ({ ...scene(stack), objects: [{ ...(scene(stack).objects[0] as object), shape: 'rectangle', params: { width: 40, height: 30, fill: true, fillColor: '#243b6b', stroke: false } }] }) as unknown as SceneV1;
+    const outlined = boxes([grid, { id: 'p', type: 'paint', params: { fill: false, stroke: true, strokeColor: '#09fdd1', strokeWidth: 3 } }]);
+    const both = eachBatchOf(at(a, outlined, 0).shapes[0])!;
+    expect([both.binding.layout.fill, both.binding.layout.stroke]).toEqual([true, true]);
+    expect(copyOf(both, 3).paints).toEqual({ fill: at(b, outlined, 0).shapes[3]!.style.fill, stroke: '#09fdd1' });
+    expect(at(a, outlined, 0).shapes[0]!.style['stroke-width']).toBe('3');
+    // A group's stack: its children are the drawing (a batch per child, woven).
+    const pair = { version: 1, document: { width: 1000, height: 1000 }, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [grid, random], children: [
+      { kind: 'shape', id: 'g1', name: 'A', shape: 'line', params: { length: 40, stroke: true, strokeColor: '#ffbfa3', strokeWidth: 2 }, stack: [] },
+      { kind: 'shape', id: 'g2', name: 'B', shape: 'line', params: { length: 30, stroke: true, strokeColor: '#09fdd1', strokeWidth: 2 }, transform: { y: 12 }, stack: [] },
+    ] }] } as unknown as SceneV1;
+    const grouped = at(a, pair, 0), flat = at(b, pair, 0);
+    expect(grouped.shapes).toHaveLength(2);
+    expect(flat.shapes).toHaveLength(60);
+    grouped.shapes.forEach((shape, part) => {
+      const batch = eachBatchOf(shape)!;
+      expect(batch.weave!.stride).toBe(2);
+      for (const i of [0, 7, 29]) expect(copyOf(batch, i).paints.stroke).toBe(flat.shapes[i * 2 + part]!.style.stroke);
+    });
     // What a batch can't draw (a fill added to lines, a gradient): the engine's shapes.
     expect(at(a, scene([grid, { id: 'p', type: 'paint', params: { fill: true, fillEmpty: true } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
     expect(at(a, scene([grid, { id: 'g', type: 'gradient', params: { target: 'stroke' } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
