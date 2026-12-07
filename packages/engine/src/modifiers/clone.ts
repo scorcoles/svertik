@@ -211,10 +211,7 @@ export const clone = defineModifier({
 
     // A renderer that draws the copies itself asked for them packed (see ModifierContext.packed): their matrices in
     // one block, no shape per copy (thousands of copies that change every frame would leave as many behind).
-    if (ctx.packed && !ctx.copySource && geo.shapes.length === 1 && copies.length) {
-      const shape = geo.shapes[0]!;
-      const { subpaths: from, ...rest } = shape;
-      const source = shape.instance ? shape.instance.source : from;
+    if (ctx.packed && !ctx.copySource && geo.shapes.length && copies.length) {
       const sourceBox = bounds(geo);
       const sourceX = sourceBox.x + sourceBox.width / 2, sourceY = sourceBox.y + sourceBox.height / 2;
       const matrices = new Float64Array(copies.length * 6);
@@ -230,10 +227,18 @@ export const clone = defineModifier({
           const px = a * x + c2 * y + e, py = b2 * x + d * y + f;
           if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
         }
-        const m: Mat = shape.instance ? multiply([a, b2, c2, d, e, f], shape.instance.matrix) : [a, b2, c2, d, e, f];
-        matrices.set(m, index * 6);
+        matrices.set([a, b2, c2, d, e, f], index * 6);
       });
-      return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes: [{ ...rest, subpaths: [], packed: { source, matrices, box: [x0, y0, x1, y1] } }] };
+      const box: [number, number, number, number] = [x0, y0, x1, y1];
+      // One shape per shape of the drawing, all with the copies' matrices (its own before them if it was a copy).
+      const shapes = geo.shapes.map((shape) => {
+        const { subpaths: from, ...rest } = shape;
+        if (!shape.instance) return { ...rest, subpaths: [], packed: { source: from, matrices, box } };
+        const own = new Float64Array(matrices.length);
+        for (let i = 0; i < copies.length; i++) own.set(multiply(Array.from(matrices.subarray(i * 6, i * 6 + 6)) as unknown as Mat, shape.instance.matrix), i * 6);
+        return { ...rest, subpaths: [], packed: { source: shape.instance.source, matrices: own, box } };
+      });
+      return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
     }
 
     const shapes: Shape[] = [];

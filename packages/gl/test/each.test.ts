@@ -206,6 +206,37 @@ describe('svertikGL Each', () => {
     }
   });
 
+  it('a Clone of a drawing with several shapes: a batch per shape, woven in depth copy by copy', () => {
+    // (Two shapes before the Clone: copies themselves, each with its own matrix.)
+    const s = scene([
+      { id: 'pair', type: 'clone', params: { mode: 'linear', count: 2, offset: [0.2, 3] } },
+      { id: 'c', type: 'clone', params: { mode: 'grid', columns: 5, rows: 4, spacing: [1.2, 1.3], rotateJitter: { $expr: '20 * scene.time', fallback: 0 } } },
+      { id: 'k', type: 'color', params: { mode: 'random', seed: 4, variation: 0.6, target: 'stroke' } },
+      { id: 'o', type: 'opacity', params: { opacity: 0.5 } },
+    ], {}, { length: 40 });
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const t of [0, 0.6]) {
+      const g = at(a, s, t), c = at(b, s, t);
+      expect(c.shapes).toHaveLength(40);
+      expect(g.shapes).toHaveLength(2);
+      const batches = g.shapes.map((shape) => eachBatchOf(shape)!);
+      expect(batches.map((batch) => [batch.weave!.offset, batch.weave!.stride])).toEqual([[0, 2], [1, 2]]);
+      expect(batches[0]!.weave!.group).toBe(batches[1]!.weave!.group);
+      batches.forEach((batch, part) => {
+        expect(batch.binding.layout.count).toBe(20);
+        expect(g.shapes[part]!.style.opacity).toBe(c.shapes[part]!.style.opacity);
+        for (let i = 0; i < 20; i++) {
+          const shape = c.shapes[i * 2 + part]!;
+          close(copyOf(batch, i).before, (shape.local?.shape ?? shape).instance!.matrix, 6);
+          expect(copyOf(batch, i).paints.stroke).toBe(shape.style.stroke);
+        }
+      });
+    }
+    const painter = createPainter();
+    expect(painter.update(at(a, s, 0), 1).batches).toBe(2);
+    painter.dispose();
+  });
+
   it('Noise is the engine\'s when an effect after it works on the points', () => {
     const marked = (g: Geometry) => g.shapes.filter((shape) => shape.deform?.length || shape.local?.shape.deform?.length).length;
     const trim = { id: 't', type: 'trim', params: { end: 0.5 } };

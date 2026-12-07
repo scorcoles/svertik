@@ -476,6 +476,7 @@ export function createPainter(tag = ''): Painter {
       let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
       let depth = 0;
+      const woven = new Map<object, number>();
       // The sheet being filled: the shapes waiting to go on it, and how many sheets the frame has used.
       let waiting: { built: Built; matrix: Matrix4 | null }[] = [], waitingVertices = 0, used = 0;
       const closeSheet = () => {
@@ -722,9 +723,15 @@ export function createPainter(tag = ''): Painter {
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         // A copy with fill and stroke takes two steps of depth: its stroke over its fill.
         const layers = filled && stroked ? 2 : 1;
-        uniforms.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;
+        const weave = batch.weave;
+        // (Woven batches share their steps of depth: taken by the first of them that is drawn.)
+        let from = depth;
+        if (!weave) depth += layout.count * layers + 1;
+        else if (woven.has(weave.group)) from = woven.get(weave.group)!;
+        else { woven.set(weave.group, from); depth += layout.count * weave.stride + 1; }
+        uniforms.depth.value = flat ? -900 + (from + (weave?.offset ?? 0)) * DEPTH_STEP : 0;
         uniforms.layers.value = layers;
-        depth += layout.count * layers + 1;
+        uniforms.stride.value = weave?.stride || layers;
         uniforms.width.value = width;
         uniforms.scale.value = baseScale;
         uniforms.fillOpacity.value = paints.fill?.opacity ?? 0;

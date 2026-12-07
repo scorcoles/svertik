@@ -20,6 +20,8 @@ export interface BatchUniforms {
   /** The first copy's depth (each next one a little nearer, see painter.ts), and the steps a copy takes: 2 with fill and stroke. */
   depth: N;
   layers: N;
+  /** The steps of depth from a copy to the next (more than `layers` when other batches' copies go between). */
+  stride: N;
   /** The opacity of fills and of strokes. */
   fillOpacity: N;
   strokeOpacity: N;
@@ -35,6 +37,7 @@ export function batchUniforms(program: EachProgram): BatchUniforms {
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
     layers: uniform(1),
+    stride: uniform(1),
     fillOpacity: uniform(1),
     strokeOpacity: uniform(1),
     width: uniform(1),
@@ -153,7 +156,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       y = after[1].mul(tx).add(after[3].mul(ty)).add(after[5]);
     }
     // A copy's stroke is over its own fill, and both under the next copy.
-    return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.layers).add(layer).mul(DEPTH_STEP)));
+    return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.stride).add(layer).mul(DEPTH_STEP)));
   })();
 
   // Each colour: the copy's own, or the entry at its index (floored, wrapping) of the last palette for it.

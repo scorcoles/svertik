@@ -364,6 +364,11 @@ export interface EachBatch {
   expand(): Geometry;
   /** A Clone's copies as they are (no Each): only what the painter needs of them is filled in. */
   plain?: boolean;
+  /**
+   * One of the shapes of a Clone's drawing: which, and where its copies go in depth among the others' (a copy
+   * takes `stride` steps in all, this shape's from `offset`).
+   */
+  weave?: { group: object; offset: number; stride: number };
 }
 
 export const eachBatchOf = (shape: Shape | undefined): EachBatch | null => {
@@ -595,9 +600,8 @@ const sourceBoxes = new WeakMap<SubPath[], Bounds>();
  */
 const kept = new WeakMap<SubPath[], Map<string, { data: Float32Array; fills: string[]; strokes: string[] }>>();
 
-function plainBatch(made: Geometry, id: string, expand: () => Geometry): { batch: EachBatch; outline: SubPath[] } | null {
-  const first = made.shapes[0];
-  const packed = made.shapes.length === 1 ? first?.packed : undefined;
+function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry): { batch: EachBatch; outline: SubPath[] } | null {
+  const packed = first?.packed;
   if (!first || !packed) return null;
   const { source, matrices: placed } = packed, count = placed.length / 6;
   if (count < MIN_COPIES || first.image || first.imageFill || first.deform?.length || first.softBody || first.cloth || first.batch) return null;
@@ -650,8 +654,20 @@ export const deferredClone: ModifierDef<any> = {
     const shapes = () => realClone.apply(geo, p, ctx);
     const made = realClone.apply(geo, p, { ...ctx, packed: true });
     if (!made.shapes.some((shape) => shape.packed)) return made;
-    const found = plainBatch(made, ctx.id ?? '', shapes);
-    return found ? { viewBox: made.viewBox, shapes: [{ subpaths: found.outline, style: found.batch.binding.layout.drawing.style, batch: found.batch }] } : shapes();
+    if (made.shapes.length > MAX_DRAWINGS) return shapes();
+    const out: Shape[] = [];
+    let steps = 0;
+    const group = {};
+    for (const [part, shape] of made.shapes.entries()) {
+      const found = plainBatch(shape, `${ctx.id ?? ''}|${part}`, shapes);
+      if (!found) return shapes();
+      const { layout } = found.batch.binding;
+      // Several shapes per copy: woven in depth, so a copy's shapes stay together over the copies before it.
+      if (made.shapes.length > 1) { found.batch.weave = { group, offset: steps, stride: 0 }; steps += layout.fill && layout.stroke ? 2 : 1; }
+      out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch });
+    }
+    for (const shape of out) { const weave = eachBatchOf(shape)!.weave; if (weave) weave.stride = steps; }
+    return { viewBox: made.viewBox, shapes: out };
   },
 };
 
@@ -679,9 +695,12 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       const first = eachBatchOf(geo.shapes[0]);
       if (!first || !geo.shapes.every((shape) => eachBatchOf(shape))) return real.apply(geo, p, ctx);
       const whole = () => real.apply(first.expand(), p, ctx);
-      if (geo.shapes.length > 1 || !first.plain) return whole();
-      const { binding } = first, { layout, program } = binding, { count } = layout;
-      const source = layout.drawing.subpaths, own = geo.shapes[0]!.style, emission = layout.drawing.emission;
+      if (!geo.shapes.every((shape) => eachBatchOf(shape)!.plain)) return whole();
+      const shapes: Shape[] = [];
+      for (const [part, standing] of geo.shapes.entries()) {
+      const from = eachBatchOf(standing)!;
+      const { binding } = from, { layout, program } = binding, { count } = layout;
+      const source = layout.drawing.subpaths, own = standing.style, emission = layout.drawing.emission;
       const key = JSON.stringify([ctx.id, real.type, p, count, own]);
       let byKey = restyled.get(binding.fills);
       if (!byKey) restyled.set(binding.fills, (byKey = new Map()));
@@ -733,10 +752,11 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       const { stride } = program, { rgb } = found;
       let mine = painted.get(source);
       if (!mine) painted.set(source, (mine = new Map()));
-      let data = mine.get(ctx.id ?? real.type);
+      const mineKey = `${ctx.id ?? real.type}|${part}`;
+      let data = mine.get(mineKey);
       if (!data || data.length !== binding.data.length) {
         if (mine.size > 8) mine.clear();
-        mine.set(ctx.id ?? real.type, (data = new Float32Array(binding.data.length)));
+        mine.set(mineKey, (data = new Float32Array(binding.data.length)));
       }
       data.set(binding.data);
       for (let i = 0; i < count; i++) {
@@ -745,8 +765,10 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
         data[o + COPY.fill] = rgb[r + 3]!; data[o + COPY.fill + 1] = rgb[r + 4]!; data[o + COPY.fill + 2] = rgb[r + 5]!;
       }
       const drawing = { ...layout.drawing, style: found.style };
-      const batch: EachBatch = { ...first, binding: { ...binding, layout: { ...layout, drawing }, data, fills: found.fills, strokes: found.strokes }, expand: whole };
-      return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, style: found.style, batch }] };
+      const batch: EachBatch = { ...from, binding: { ...binding, layout: { ...layout, drawing }, data, fills: found.fills, strokes: found.strokes }, expand: whole };
+      shapes.push({ ...standing, style: found.style, batch });
+      }
+      return { viewBox: geo.viewBox, shapes };
     },
   };
 }

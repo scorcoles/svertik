@@ -131,8 +131,8 @@ export interface ModifierContext {
    */
   final?: boolean;
   /**
-   * Asked by a renderer's version of Clone: the copies of a single shape come as one shape with their matrices
-   * (`Shape.packed`) instead of a shape per copy. Only for a result nothing else reads as shapes.
+   * Asked by a renderer's version of Clone: the copies come as one shape per shape of the drawing, with the
+   * copies' matrices (`Shape.packed`), instead of a shape per copy. Only for a result nothing else reads as shapes.
    */
   packed?: boolean;
   /**
