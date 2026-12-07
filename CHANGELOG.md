@@ -11,6 +11,7 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 
 - svertikGL: a fill that is rebuilt every frame (Damage growing, pieces of an Explosion) is triangulated only when its outline is short; a long one is painted with the stencil, which costs nothing to build. The Shatter demo goes from 26 to 50 fps on a CPU 5× slower.
+- svertikGL triangulates fills faster: contours far apart are not compared with each other, a convex outline is a fan and a ring a band of triangles (no ears to look for). A grid of 165 rings rebuilt every frame goes from 27 to 39 fps on a CPU 5× slower.
 
 ### Fixed
 

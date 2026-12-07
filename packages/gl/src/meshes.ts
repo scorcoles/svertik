@@ -11,9 +11,11 @@ import { parseColor, type Geometry, type Shape, type SubPath } from '@svertik/en
 import {
   AlwaysStencilFunc, BackSide, BufferAttribute, BufferGeometry, Color, DecrementWrapStencilOp, DoubleSide,
   FrontSide, Group, IncrementWrapStencilOp, InvertStencilOp, KeepStencilOp, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, NotEqualStencilFunc, Path,
-  LessDepth, ReplaceStencilOp, ShapeUtils, Vector2, ZeroStencilOp, type Side, type StencilOp,
+  LessDepth, ReplaceStencilOp,  ZeroStencilOp, type Side, type StencilOp,
 } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+// three's own triangulator (earcut), on plain numbers: its ShapeUtils wraps every point in an object first.
+import earcut from 'three/src/extras/lib/earcut.js';
 
 /** A paint the GPU can draw: a colour and its opacity (gradients and patterns: their first colour for now). */
 export interface Paint { color: Color; opacity: number }
@@ -405,6 +407,54 @@ function crossing(ax: number, ay: number, bx: number, by: number, cx: number, cy
   return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
 }
 
+/** Whether a contour (x, y pairs) turns one way all along, once around: convex. */
+function convex(pts: number[]): boolean {
+  const n = pts.length;
+  let sign = 0, turned = 0;
+  for (let i = 0; i < n; i += 2) {
+    const j = (i + 2) % n, k = (i + 4) % n;
+    const ux = pts[j]! - pts[i]!, uy = pts[j + 1]! - pts[i + 1]!, vx = pts[k]! - pts[j]!, vy = pts[k + 1]! - pts[j + 1]!;
+    const cross = ux * vy - uy * vx;
+    if (cross > 1e-12) { if (sign < 0) return false; sign = 1; } else if (cross < -1e-12) { if (sign > 0) return false; sign = -1; }
+    turned += Math.abs(Math.atan2(cross, ux * vx + uy * vy));
+  }
+  // More than one turn: a star polygon that winds twice.
+  return turned < 2 * Math.PI + 1e-3;
+}
+
+/**
+ * The triangles between a convex outline and a convex hole inside it (x, y pairs; their points start at `base`
+ * and `hole`): both walked round the hole's centre, a triangle each time one of them steps on.
+ */
+function band(outer: number[], inner: number[], base: number, hole: number, index: number[]): void {
+  const n = outer.length / 2, m = inner.length / 2;
+  let cx = 0, cy = 0;
+  for (let i = 0; i < m; i++) { cx += inner[i * 2]!; cy += inner[i * 2 + 1]!; }
+  cx /= m; cy /= m;
+  // Each contour's points by angle, counter-clockwise from its first one at or after -π.
+  const round = (pts: number[], count: number) => {
+    let area = 0;
+    for (let i = 0, j = count - 1; i < count; j = i, i++) area += pts[j * 2]! * pts[i * 2 + 1]! - pts[i * 2]! * pts[j * 2 + 1]!;
+    const step = area > 0 ? 1 : -1;
+    let first = 0, least = Infinity;
+    const angle = (i: number) => Math.atan2(pts[i * 2 + 1]! - cy, pts[i * 2]! - cx);
+    for (let i = 0; i < count; i++) { const a = angle(i); if (a < least) { least = a; first = i; } }
+    const order: number[] = [], angles: number[] = [];
+    for (let k = 0; k <= count; k++) {
+      const i = (((first + step * k) % count) + count) % count;
+      order.push(i);
+      angles.push(k === count ? least + 2 * Math.PI : angle(i));
+    }
+    return { order, angles };
+  };
+  const A = round(outer, n), B = round(inner, m);
+  let a = 0, b = 0;
+  while (a < n || b < m) {
+    if (a < n && (b >= m || A.angles[a + 1]! <= B.angles[b + 1]!)) { index.push(base + A.order[a]!, base + A.order[a + 1]!, hole + B.order[b]!); a++; }
+    else { index.push(base + A.order[a]!, hole + B.order[b + 1]!, hole + B.order[b]!); b++; }
+  }
+}
+
 /** Whether (x, y) is inside a contour (x, y pairs). */
 function inside(pts: number[], x: number, y: number): boolean {
   let hit = false;
@@ -444,21 +494,45 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
     contours.push({ pts, sign: area > 0 ? 1 : -1 });
   }
   if (!contours.length) return null;
+  // Each contour's box: contours apart (many shapes drawn as one: a grid of rings) are never compared point by point.
+  const boxes = contours.map(({ pts }) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) { const x = pts[i]!, y = pts[i + 1]!; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return [x0, y0, x1, y1] as const;
+  });
   if (check) {
-    const pieces: number[] = [];
-    const owner: number[] = [];
-    contours.forEach(({ pts }, c) => {
-      for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) { pieces.push(pts[j]!, pts[j + 1]!, pts[i]!, pts[i + 1]!); owner.push(c); }
-    });
-    const n = owner.length;
-    if (n > checked) return null;
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      if (crossing(pieces[i * 4]!, pieces[i * 4 + 1]!, pieces[i * 4 + 2]!, pieces[i * 4 + 3]!, pieces[j * 4]!, pieces[j * 4 + 1]!, pieces[j * 4 + 2]!, pieces[j * 4 + 3]!)) return null;
+    // `checked`: the comparisons of two pieces it may make, as many as an outline of that many pieces would take.
+    let left = (checked * checked) / 2;
+    for (let a = 0; a < contours.length; a++) for (let b = a; b < contours.length; b++) {
+      const A = boxes[a]!, B = boxes[b]!;
+      if (A[0] > B[2] || B[0] > A[2] || A[1] > B[3] || B[1] > A[3]) continue;
+      const p = contours[a]!.pts, q = contours[b]!.pts;
+      // A convex contour (a circle, a box) doesn't cross itself.
+      if (a === b && convex(p)) continue;
+      if ((left -= (p.length * q.length) / (a === b ? 8 : 4)) < 0) return null;
+      for (let i = 0, i0 = p.length - 2; i < p.length; i0 = i, i += 2) {
+        const ax = p[i0]!, ay = p[i0 + 1]!, bx = p[i]!, by = p[i + 1]!;
+        // A piece outside the other contour's box crosses nothing of it.
+        if (a !== b && ((ax < B[0] && bx < B[0]) || (ax > B[2] && bx > B[2]) || (ay < B[1] && by < B[1]) || (ay > B[3] && by > B[3]))) continue;
+        const lx = ax < bx ? ax : bx, hx = ax < bx ? bx : ax, ly = ay < by ? ay : by, hy = ay < by ? by : ay;
+        for (let j = a === b ? i + 2 : 0, j0 = a === b ? i : q.length - 2; j < q.length; j0 = j, j += 2) {
+          const cx = q[j0]!, cy = q[j0 + 1]!, dx = q[j]!, dy = q[j + 1]!;
+          if ((cx < lx && dx < lx) || (cx > hx && dx > hx) || (cy < ly && dy < ly) || (cy > hy && dy > hy)) continue;
+          if (crossing(ax, ay, bx, by, cx, cy, dx, dy)) return null;
+        }
+      }
     }
   }
   // Each contour's containers; the fill rule then says which side of it is painted.
   const evenodd = shape.style['fill-rule'] === 'evenodd';
-  const around = contours.map((c, i) => contours.map((_, j) => j).filter((j) => j !== i && inside(contours[j]!.pts, c.pts[0]!, c.pts[1]!)));
+  const around = contours.map((c, i) => {
+    const x = c.pts[0]!, y = c.pts[1]!, out: number[] = [];
+    for (let j = 0; j < contours.length; j++) {
+      const B = boxes[j]!;
+      if (j !== i && x >= B[0] && x <= B[2] && y >= B[1] && y <= B[3] && inside(contours[j]!.pts, x, y)) out.push(j);
+    }
+    return out;
+  });
   const role = contours.map((c, i) => {
     const out = evenodd ? around[i]!.length : around[i]!.reduce((w, j) => w + contours[j]!.sign, 0);
     const within = evenodd ? out + 1 : out + c.sign;
@@ -466,7 +540,6 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
     return painted(within) === painted(out) ? 'none' : painted(within) ? 'outer' : 'hole';
   });
   const points: number[] = [], index: number[] = [];
-  const vectors = (pts: number[]) => { const out: Vector2[] = []; for (let i = 0; i < pts.length; i += 2) out.push(new Vector2(pts[i], pts[i + 1])); return out; };
   contours.forEach((c, i) => {
     if (role[i] !== 'outer') return;
     // Its holes: the ones right inside it (their nearest painted container is this one).
@@ -478,10 +551,26 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
       return nearest === i;
     });
     const base = points.length / 2;
-    const faces = ShapeUtils.triangulateShape(vectors(c.pts), holes.map((h) => vectors(h.pts)));
-    points.push(...c.pts);
-    for (const h of holes) points.push(...h.pts);
-    for (const f of faces) index.push(base + f[0]!, base + f[1]!, base + f[2]!);
+    for (let k = 0; k < c.pts.length; k++) points.push(c.pts[k]!);
+    if (!holes.length && convex(c.pts)) {
+      // Convex and whole: a fan from its first point.
+      for (let k = 1; k + 1 < c.pts.length / 2; k++) index.push(base, base + k, base + k + 1);
+      return;
+    }
+    if (holes.length === 1 && convex(c.pts) && convex(holes[0]!.pts)) {
+      // A ring (a convex hole in a convex outline): a band of triangles around the hole, no ears to look for.
+      const h = holes[0]!.pts, hole = points.length / 2;
+      for (let k = 0; k < h.length; k++) points.push(h[k]!);
+      band(c.pts, h, base, hole, index);
+      return;
+    }
+    const data = holes.length ? c.pts.slice() : c.pts, starts: number[] = [];
+    for (const h of holes) {
+      starts.push(data.length / 2);
+      for (let k = 0; k < h.pts.length; k++) { data.push(h.pts[k]!); points.push(h.pts[k]!); }
+    }
+    const faces = earcut(data, starts, 2);
+    for (let k = 0; k < faces.length; k++) index.push(base + faces[k]!);
   });
   if (!index.length) return null;
   if (Number.isFinite(maxLength)) refine(points, index, maxLength * INNER, maxLength);

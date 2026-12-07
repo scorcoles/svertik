@@ -30,6 +30,11 @@ describe('fillMesh', () => {
     expect(area(fillMesh(shape(inner(true)))!)).toBeCloseTo(7500, 6);
     expect(area(fillMesh(shape(inner(false)))!)).toBeCloseTo(10000, 6);
     expect(area(fillMesh(shape(inner(false), 'evenodd'))!)).toBeCloseTo(7500, 6);
+    // A ring (a band of triangles, no ears): a hole off centre, and a round one in a round outline.
+    expect(area(fillMesh(shape(inner(true).slice(0, 1).concat([square(60, 10, 30, true)])))!)).toBeCloseTo(9100, 6);
+    const round = (r: number, n: number, back: boolean) => polygon(Array.from({ length: n }, (_, i) => { const t = ((back ? -i : i) / n) * 2 * Math.PI + 0.3; return [50 + r * Math.cos(t), 40 + r * Math.sin(t)] as [number, number]; }));
+    const ngon = (r: number, n: number) => (n * r * r * Math.sin((2 * Math.PI) / n)) / 2;
+    expect(area(fillMesh(shape([round(40, 37, false), round(22, 11, true)]))!)).toBeCloseTo(ngon(40, 37) - ngon(22, 11), 6);
     // An island in the hole is painted again.
     expect(area(fillMesh(shape([...inner(true), square(40, 40, 20)]))!)).toBeCloseTo(7900, 6);
     expect(area(fillMesh(shape([...inner(false), square(40, 40, 20)], 'evenodd'))!)).toBeCloseTo(7900, 6);
