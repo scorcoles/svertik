@@ -490,7 +490,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `facing`: angle, default `0`
    - `amount`: number, default `1`, 0..1
    - `pivot`: point, default `[0.5,0.5]`, fraction
-26. **`swarm`** (Swarm, menu Motion): Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
+26. **`swarm`** (Swarm, menu Motion): Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
    - `goals`: nodes, default `[]`, not animatable
    - `speed`: number, default `120`, 0..2000, px/s
    - `turn`: number, default `0.06`, 0..1
@@ -499,6 +499,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `alignment`: number, default `0`, 0..1
    - `cohesion`: number, default `0`, 0..1
    - `range`: number, default `60`, 0..1000, px
+   - `arrive`: number, default `0`, 0..2000, px
+   - `clumps`: number, default `0`, 0..1
    - `orient`: boolean, default `true`, not animatable
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
    - `seed` (**Random seed**): seed, default `1`

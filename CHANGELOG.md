@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Swarm › Arrive and Clumps: the elements slow down near their goal and fill a cloud around it, and fly closer together in drifting patches (denser and lighter zones).
 - Swarm › Alignment, Cohesion and Range: each element heads the way its neighbours within Range do and stays with them, so the swarm turns together like a flock of starlings or a school of fish.
 - ƒx: `$name` is short for `scene.custom.name` (`$orbit * cos(scene.time * $pace)`); both work. The editor inserts and copies the short form, and renaming a document variable now rewrites the formulas and texts that read it.
 - Swarm (Motion): every element (Clone copy, letter, piece) travels at Speed towards the nearest of its Goals (other objects, wherever they are now), turning little by little (Turn) and wandering (Twitch); Separation keeps them apart, so they make a cloud around the goal instead of piling up on it. A simulation: it steps on from the frame before.

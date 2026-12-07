@@ -1157,6 +1157,8 @@ export const ES: Record<string, string> = {
   'Speed': 'Velocidad',
   'Turn': 'Giro',
   'Separation': 'Separación',
+  'Arrive': 'Llegada',
+  'Clumps': 'Grumos',
   'Alignment': 'Alineación',
   'Cohesion': 'Cohesión',
   'Range': 'Alcance',

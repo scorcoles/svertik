@@ -86,4 +86,26 @@ describe('Swarm', () => {
     };
     expect(order(scene(0.8, 'aligned'))).toBeGreaterThan(order(scene(0, 'loose')) + 0.3);
   });
+
+  it('Arrive gathers them around the goal instead of circling it', () => {
+    const scene = (arrive: number, id: string) => ({
+      version: 1, document: { width: 800, height: 600 }, animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] },
+      objects: [
+        { kind: 'shape', id: 'dots', name: 'Dots', shape: 'ellipse', params: { width: 4, height: 4 }, stack: [
+          { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 8, rows: 8, spacing: [10, 10] } },
+          { id, type: 'swarm', params: { goals: ['lure'], speed: 300, turn: 0.05, twitch: 0, arrive } }] },
+        { kind: 'shape', id: 'lure', name: 'Lure', shape: 'ellipse', params: { width: 4, height: 4 }, visible: false, stack: [] },
+      ],
+    }) as unknown as SceneV1;
+    // How far from the goal they are, on average, after a while.
+    const spread = (s: SceneV1) => {
+      const engine = createEngine(builtins);
+      let geo = engine.evaluateDocument(sampleScene(s, 0)).geometry;
+      for (let f = 1; f <= 240; f++) geo = engine.evaluateDocument(sampleScene(s, f / 30)).geometry;
+      let sum = 0;
+      for (const shape of geo.shapes) { const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] }); sum += Math.hypot(b.x + b.width / 2, b.y + b.height / 2); }
+      return sum / geo.shapes.length;
+    };
+    expect(spread(scene(300, 'arriving'))).toBeLessThan(spread(scene(0, 'circling')) * 0.6);
+  });
 });

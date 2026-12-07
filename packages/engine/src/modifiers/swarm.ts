@@ -29,7 +29,7 @@ interface Flock {
 const flocks = new Map<string, Flock>();
 
 /** What a Swarm needs of its settings (see the effect's parameters). */
-export interface SwarmSettings { speed: number; turn: number; twitch: number; separation: number; alignment?: number; cohesion?: number; range?: number; time: number; seed: number }
+export interface SwarmSettings { speed: number; turn: number; twitch: number; separation: number; alignment?: number; cohesion?: number; range?: number; arrive?: number; clumps?: number; time: number; seed: number }
 
 /**
  * Where the goals are now: the centres of those objects (the ones there are). Null when goals are named and none
@@ -80,7 +80,7 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
   const align = Math.min(1, Math.max(0, p.alignment ?? 0)), cohere = Math.min(1, Math.max(0, p.cohesion ?? 0));
   const range = align > 0 || cohere > 0 ? Math.max(0, p.range ?? 0) : 0;
   // Who is near whom: a grid of cells as wide as the Separation, and another as wide as the Range.
-  const reach2 = reach * reach, range2 = range * range;
+  const range2 = range * range;
   const cellOf = (x: number, y: number, size: number) => Math.floor(x / size) * 73856093 + Math.floor(y / size) * 19349663;
   const gridOf = (size: number) => {
     const cells = new Map<number, number[]>();
@@ -91,6 +91,9 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
     }
     return cells;
   };
+  const arrive = Math.max(0, p.arrive ?? 0), clumps = reach > 0 ? Math.min(1, Math.max(0, p.clumps ?? 0)) : 0;
+  // (Clumps: patches some twenty Separations wide, drifting, where they fly closer.)
+  const patch = 1 / Math.max(120, reach * 20), field = clumps > 0 ? noise2D(p.seed + 101) : null;
   const hx = range > 0 ? new Float64Array(n) : null, hy = range > 0 ? new Float64Array(n) : null;
   while (steps-- > 0) {
     flock.time += STEP;
@@ -109,6 +112,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       const far = Math.hypot(dx, dy) || 1;
       dx /= far; dy /= far;
       if (close) {
+        // How close it lets the others come: less inside a clump.
+        const own = field ? reach * (1 - 0.8 * clumps * (0.5 + 0.5 * field(x * patch + flock.time * 0.07, y * patch))) : reach, own2 = own * own;
         for (let cx = -1; cx <= 1; cx++) for (let cy = -1; cy <= 1; cy++) {
           const list = close.get(cellOf(x + cx * reach, y + cy * reach, reach));
           if (!list) continue;
@@ -118,8 +123,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
             const j = list[q]!;
             if (j === i) continue;
             const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!, d2 = ox * ox + oy * oy;
-            if (d2 >= reach2 || d2 < 1e-18) continue;
-            const d = Math.sqrt(d2), push = (2 * skip * (1 - d / reach)) / d;
+            if (d2 >= own2 || d2 < 1e-18) continue;
+            const d = Math.sqrt(d2), push = (2 * skip * (1 - d / own)) / d;
             dx += ox * push; dy += oy * push;
           }
         }
@@ -150,8 +155,10 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       // (As much as Twitch at each step, to one side or the other: a smooth wander, its own for each element.)
       rot += twitch * noise(i * 17.31, flock.time * 2.2);
       heading[i] = rot;
-      at[i * 2] = x + Math.cos(rot) * p.speed * STEP;
-      at[i * 2 + 1] = y + Math.sin(rot) * p.speed * STEP;
+      // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
+      const pace = p.speed * STEP * (arrive > 0 ? Math.max(0.12, Math.min(1, far / arrive)) : 1);
+      at[i * 2] = x + Math.cos(rot) * pace;
+      at[i * 2 + 1] = y + Math.sin(rot) * pace;
     }
   }
   return flock;
@@ -161,7 +168,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
  * Swarm: every element (Clone copy, letter, piece) travels at Speed towards the nearest goal (the Goals: other
  * objects, wherever they are now), turning towards it little by little (Turn) and wandering (Twitch); with
  * Separation they steer away from the ones closer than that; Alignment makes each head the way its neighbours
- * within Range do and Cohesion draws it to where they are (a flock that turns together). Without goals each one circles its own place. It is a
+ * within Range do and Cohesion draws it to where they are (a flock that turns together); Arrive slows them near
+ * their goal (they fill a cloud around it) and Clumps lets them fly closer in drifting patches (denser zones). Without goals each one circles its own place. It is a
  * simulation: it steps on from the frame before, and a step back in time starts it again from the start.
  */
 export const swarm = defineModifier({
@@ -177,6 +185,8 @@ export const swarm = defineModifier({
     alignment: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Alignment', ramp: false },
     cohesion: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Cohesion', ramp: false },
     range: { type: 'number', default: 60, min: 0, max: 1000, step: 1, unit: 'px', label: 'Range', ramp: false },
+    arrive: { type: 'number', default: 0, min: 0, max: 2000, step: 1, unit: 'px', label: 'Arrive', ramp: false },
+    clumps: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Clumps', ramp: false },
     orient: { type: 'boolean', default: true, label: 'Orient', animatable: false },
     time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false },
     seed: { type: 'seed', default: 1, label: 'Random seed' },
