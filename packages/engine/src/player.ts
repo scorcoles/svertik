@@ -18,6 +18,7 @@ export { wireColors, wireBodyKinds, updateWirePatterns, wireCSS, installWire, ty
 export { effectGuides, drawGuides, type EffectGuide } from './guides';
 export { isScene, viewportFit, adaptedDocument, VIEWPORT_ASPECT, POINTER_FIELDS, CLOCK_FIELDS, type ScenePointer, type SceneRuntime, type ViewportFit, type SceneV1, type SceneNode, type ShapeNode, type ObjectNode, type GroupNode } from './scene';
 export { effectTypes } from './modifiers/manifest';
+export { startStackProfile, stopStackProfile, type StackCost } from './stack-profile';
 // The heavy kernels (WebAssembly). `prepareScene` loads them when the scene needs them; this is for
 // whoever builds the engine by hand.
 export { initKernels, kernels, type Kernels } from './kernels';

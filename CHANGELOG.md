@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Play › debug panel (D) lists the effects that take the engine's time, in ms per frame, as the scene runs with the renderer it really uses (svertikGL included; what the GPU does is not in it). Copy takes it too. The editor's debug report carries its last performance profile, with the same breakdown for the canvas.
 - Debug › performance profile says where the time went: each effect's part of an average frame (object › effect, ms and share), the most expensive first, and what is left for building shapes and drawing.
 - svertikGL: Swarm runs on the GPU (a compute shader, with WebGPU): each copy's place and heading stay there, so a flock of twelve thousand keeps 60 fps where the CPU's managed a few thousand. After a Clone, or a Clone and an Each (every copy its own size). Not the same numbers as the engine's simulation, the same behaviour.
 - The formula editor knows `$name`: coloured as a variable and completed from the document's variables.
@@ -26,6 +27,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- The performance profile no longer freezes the editor on a slow scene: the page gets a turn between frames, and a slow scene is measured at fewer frames (the run takes some twenty seconds, not minutes).
 - Swarm: a single frame far ahead (a still render, a jump in the timeline) steps towards its goals; it used to wander as if it had none when they came later in the scene.
 - Opening a project whose scene has something the editor doesn't know (an effect from a newer version, a wrong value) says what, instead of "That file is not a svertik project".
 - `svertik info` takes a node written without a `stack` (it stopped with an error).

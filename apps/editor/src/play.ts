@@ -70,7 +70,7 @@ async function sceneFile(): Promise<{ state: SharedState } | null> {
 }
 
 async function start(m: typeof import('@svertik/engine/player')) {
-  const { createEngine, createPlayer, prepareScene, effectTypes, sceneEffectTypes, evaluateSceneVariables, describeSceneVariables } = m;
+  const { startStackProfile, stopStackProfile, createEngine, createPlayer, prepareScene, effectTypes, sceneEffectTypes, evaluateSceneVariables, describeSceneVariables } = m;
   // #p=…: the scene itself; #l=…: a short link's scene, fetched from the link service.
   if (location.hash.startsWith('#l=')) say('Loading scene…', 0);
   // No scene in the address: a web export (Export › Web), whose scene is the scene.json next to the page.
@@ -118,7 +118,7 @@ async function start(m: typeof import('@svertik/engine/player')) {
     history.replaceState(null, '', url);
     location.reload();
   };
-  const meter = createFpsMeter(document.body, query.has('debug') && query.get('debug') !== 'line', { onRenderer: choose, onWire: () => wire.toggle(), line: query.get('debug') === 'line' });
+  const meter = createFpsMeter(document.body, query.has('debug') && query.get('debug') !== 'line', { costs: () => { const rows = stopStackProfile(scene); startStackProfile(); return rows; }, onRenderer: choose, onWire: () => wire.toggle(), line: query.get('debug') === 'line' });
   onGL = (info) => meter.gl(info);
   addEventListener('keydown', (e) => e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey && meter.toggle());
   // Wire (W, or ?wire in the URL): outlines only, as in the editor's canvas.

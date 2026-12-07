@@ -30,6 +30,8 @@ export interface FpsMeterOptions {
   onWire?: () => void;
   /** Show the one-line summary (the panel then opens with a tap on it, and closing it goes back to the line). */
   line?: boolean;
+  /** What each effect cost since the last call (the engine's stack profile), asked once a second while the panel shows. */
+  costs?: () => { node: string; effect: string; ms: number }[];
 }
 
 /** Frame time health, by average ms per computed frame: up to 16 (60 fps), up to 33 (30 fps), slower. */
@@ -171,6 +173,14 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
   });
   // svertikGL's share of the last second: painting time, and builds made in it.
   let glSum = 0, glFrames = 0, glBatches = 0, glBuilt = 0;
+  // Where the engine's time went in the last second: each effect's part of a frame, the most expensive first
+  // (what the GPU does is not in it: only what is computed here).
+  const effectLines = (): string[] => {
+    if (!options.costs || panel.style.display === 'none') return [];
+    const rows = options.costs().filter((c) => c.ms / Math.max(1, computed) >= 0.05).slice(0, 6);
+    if (!rows.length || !computed) return [];
+    return ['', 'effects (ms per frame)', ...rows.map((c) => `  ${(c.ms / computed).toFixed(2).padStart(6)}  ${sum > 0 ? `${Math.round((c.ms / sum) * 100)}%`.padStart(4) : ''}  ${c.node}${c.node ? ' › ' : ''}${c.effect}`)];
+  };
   let raf = requestAnimationFrame(function tick(now) {
     screen++;
     if (now - last >= 1000) {
@@ -186,6 +196,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
         ...(painted ? [`renderer ${painted}${chosen === 'auto' ? ' (auto)' : ''}`] : []),
         ...(objects !== null ? [`objects  ${objects} · ${shapes} shapes drawn`] : []),
         ...(glFrames ? [`gl       ${(glSum / glFrames).toFixed(1)} ms paint · ${glBatches} batches · ${glBuilt} built`] : []),
+        ...effectLines(),
       ].join('\n');
       render();
       if (options.line) {

@@ -163,7 +163,7 @@
     const duration = Math.max(0.1, editor.animation?.duration ?? (sceneDuration(sourceScene) || 3));
     const fps = Math.max(1, Math.min(120, Math.round(editor.animation?.fps ?? 30)));
     const totalFrames = Math.ceil(duration * fps) + 1;
-    const total = Math.min(totalFrames, 600);
+    let total = Math.min(totalFrames, 600);
     const frameIndex = (i: number) => total === totalFrames ? i : Math.round(i * (totalFrames - 1) / (total - 1));
     profile = { running: true, samples: [], frame: 0, total, totalFrames, fps, duration, costs: [] };
     startStackProfile();
@@ -191,7 +191,17 @@
           if (profileRunId === runId) addDiagnostic('Performance', 'error', 'Could not capture a canvas frame. Make sure the canvas is visible and try again.');
           break;
         }
+        // A slow scene is measured at fewer frames, so the whole run takes some twenty seconds and not minutes
+        // (sixty at least: the frames between are skipped, as a player that falls behind would).
+        // (Judged by the slowest of the first three: the first frame alone may be the cheapest.)
+        if (i === 2 && profile.samples.length === 3) {
+          total = Math.max(Math.min(total, 60), Math.min(total, Math.floor(20000 / Math.max(1, ...profile.samples))));
+          profile = { ...profile, total };
+        }
         await tick();
+        // The page gets a turn between frames (frames slower than their time never wait below): the panel shows
+        // the run as it goes, and it can be stopped.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         if (i + 1 < total) {
           const nextTime = Math.min(duration, frameIndex(i + 1) / fps);
           const target = playbackStarted + nextTime * 1000;
@@ -320,6 +330,19 @@
       } : null,
       scene: summarizeScene(scene),
       mostRecentSvgImport: latestSvg,
+      // The last performance profile (the canvas: SVG and the CPU engine), and where its time went.
+      performanceProfile: profile.samples.length && !profile.running ? (() => {
+        const frames = profile.samples.length, total = profile.samples.reduce((sum, ms) => sum + ms, 0), sorted = [...profile.samples].sort((x, y) => x - y);
+        const round = (n: number) => Math.round(n * 100) / 100;
+        const spent = profile.costs.reduce((sum, c) => sum + c.ms, 0);
+        return {
+          renderer: 'editor canvas (SVG, CPU engine)',
+          frames, duration: profile.duration, fps: profile.fps,
+          frameMs: { average: round(total / frames), p95: round(sorted[Math.min(frames - 1, Math.floor(frames * 0.95))]!), peak: round(sorted[frames - 1]!) },
+          byEffect: profile.costs.slice(0, 20).map((c) => ({ object: c.node, effect: c.effect, type: c.type, msPerFrame: round(c.ms / frames), share: round(c.ms / Math.max(1e-9, total)), runs: c.calls })),
+          everythingElse: { msPerFrame: round(Math.max(0, total - spent) / frames), share: round(Math.max(0, total - spent) / Math.max(1e-9, total)) },
+        };
+      })() : null,
       recentEvents: activities,
       diagnostics: diagnostics.map(({ time, ...entry }) => ({ time: new Date(time).toISOString(), ...entry })),
     };
