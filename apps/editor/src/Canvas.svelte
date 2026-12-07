@@ -48,8 +48,12 @@
   let glHost = $state<HTMLDivElement>();
   let gl = $state.raw<{ painter: GLPainter; engine: ReturnType<typeof createEngine> } | null>(null);
   const glOn = $derived(!!gl && !editor.showWire && !editor.editingText);
+  /** svertikGL is starting: nothing is painted meanwhile (a heavy scene would be drawn in SVG, slowly, for nothing). */
+  let glStarting = $state(false);
   if (typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl') {
+    glStarting = true;
     void createGLPainter(builtins).then((painter) => {
+      glStarting = false;
       if (!painter) return;
       painter.painter.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
       gl = { painter, engine: createEngine(painter.effects, { locals: true }) };
@@ -91,6 +95,11 @@
   let smoothCost: number | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let slowReported = false;
+  /** Redraws left of the warm-up (see the paint effect), and how many it takes. */
+  const WARM_UP = 4;
+  let warmUp = -1;
+  /** Whether the last redraw was svertikGL's: a change of renderer warms up again. */
+  let paintedWith = false;
   let impactAudio: ImpactAudio | null = null;
   onDestroy(() => impactAudio?.dispose());
   let lastSceneDiagnostic = '';
@@ -125,7 +134,7 @@
   // ── Pintar
 
   $effect(() => {
-    if (!editor.scene || !result) return;
+    if (!editor.scene || !result || glStarting) return;
     // A profile frame can request a fresh render even when it lands at the same playhead time.
     void profileFrame?.index;
     void editor.fontsTick; // when a font arrives, the text is drawn again
@@ -212,9 +221,15 @@
       const ms = performance.now() - t0;
       // The warning follows a smoothed cost (one spike is not "slow"), restarted after the canvas has been
       // still: the first redraw after a pause (which may build caches) doesn't weigh on the ones after it.
-      const prev = untrack(() => (idle ? null : smoothCost));
-      const nextCost = prev === null ? ms : prev * 0.7 + ms * 0.3;
-      smoothCost = nextCost;
+      // Its first redraws after being still are a warm-up (shaders compiled, buffers and caches built, a simulation
+      // caught up): they are not counted, so opening a scene or pressing play doesn't warn by itself.
+      if (untrack(() => idle) || warmUp < 0 || paintedWith !== !!onGl) { warmUp = WARM_UP; smoothCost = null; }
+      paintedWith = !!onGl;
+      const warming = warmUp > 0 && !profileFrame;
+      if (warming) warmUp--;
+      const prev = smoothCost;
+      const nextCost = warming ? 0 : prev === null ? ms : prev * 0.7 + ms * 0.3;
+      smoothCost = warming ? null : nextCost;
       // The readout shows what the last redraw really took.
       cost = ms;
       // The readout says when the canvas has gone still (the cost stays as "last redraw").
@@ -227,7 +242,7 @@
         const detail = candidates.length ? ` Inspect: ${candidates.join(' · ')}.` : ' Inspect imported path and text complexity.';
         ondiagnostic?.('warning', `Render time is ${Math.round(nextCost)} ms (warning threshold: ${SLOW} ms).${detail}`);
         slowReported = true;
-      } else if (nextCost <= SLOW) slowReported = false;
+      } else if (nextCost <= SLOW && !warming) slowReported = false;
     } catch (e) {
       renderError = e instanceof Error ? e.message : String(e);
       ondiagnostic?.('error', renderError, e instanceof Error ? e.stack : undefined);

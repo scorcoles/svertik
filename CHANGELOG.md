@@ -29,6 +29,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- The canvas no longer warns of a slow render on the first redraws after it has been still (opening a scene, pressing play): they are a warm-up and are not counted.
 - The performance profile no longer freezes the editor on a slow scene: the page gets a turn between frames, and a slow scene is measured at fewer frames (the run takes some twenty seconds, not minutes).
 - Swarm: a single frame far ahead (a still render, a jump in the timeline) steps towards its goals; it used to wander as if it had none when they came later in the scene.
 - Opening a project whose scene has something the editor doesn't know (an effect from a newer version, a wrong value) says what, instead of "That file is not a svertik project".
