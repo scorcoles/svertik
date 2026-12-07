@@ -141,4 +141,13 @@ describe('expression functions', () => {
     expect(engine.toSVG(scene)).toBe(engine.toSVG(plain));
     expect(engine.toSVG(scene)).not.toBe(engine.toSVG({ ...scene, custom: { ...scene.custom, a: 5 } }));
   });
+
+  it('scene.mouse.moving: from the pointer speed, 0 outside the document', () => {
+    const mouse = (inside: number, velX: number) => ({ ...ctx(0), mouse: { inside, velX, velY: 0 } }) as unknown as ExpressionContext;
+    expect(evaluateExpression('scene.mouse.moving', mouse(1, 100))).toBeCloseTo(0.5);
+    expect(evaluateExpression('scene.mouse.moving', mouse(1, 900))).toBe(1);
+    expect(evaluateExpression('scene.mouse.moving', mouse(1, 0))).toBe(0);
+    expect(evaluateExpression('scene.mouse.moving', mouse(0, 900))).toBe(0);
+    expect(evaluateExpression('scene.mouse.moving', ctx(0))).toBe(0);
+  });
 });

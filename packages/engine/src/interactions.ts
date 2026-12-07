@@ -836,7 +836,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   const touchAction = svg.style.touchAction;
   // A formula that follows the pointer (its position, speed or "inside"): a finger dragging over the scene moves it,
   // instead of scrolling or zooming the page (which would cancel the pointer mid-gesture).
-  const followsPointer = /scene\.mouse\.(posX|posY|fracX|fracY|velX|velY|inside)/.test(sceneText);
+  const followsPointer = /scene\.mouse\.(posX|posY|fracX|fracY|velX|velY|inside|moving)/.test(sceneText);
   if (pokesOn || sweepOn || followsPointer) svg.style.touchAction = sweepOn || followsPointer || sceneText.includes('"drag":true') ? 'none' : 'manipulation';
   if (sweepOn) {
     svg.addEventListener('pointermove', sweepMove);

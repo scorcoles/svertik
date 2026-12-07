@@ -1,6 +1,6 @@
 import { noise2D, rng } from './random';
 import { copyScene } from './scene-copy';
-import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, neutralPointer, neutralRuntime, POINTER_FIELDS, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
+import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
 import { objectValues, readsObjects, sceneNames } from './object-names';
 
@@ -356,6 +356,11 @@ function compileVariable(name: string): Compiled {
     };
   }
   if (name.startsWith('scene.mouse.')) {
+    // How much the pointer is moving over the document, 0–1: from its speed, 0 when it stops or leaves.
+    if (name === 'scene.mouse.moving') return (c) => {
+      const m = c.mouse;
+      return m?.inside ? Math.min(1, Math.hypot(m.velX || 0, m.velY || 0) / POINTER_MOVING) : 0;
+    };
     const key = name.slice('scene.mouse.'.length) as keyof ScenePointer;
     return (c) => {
       const value = c.mouse?.[key];
@@ -900,6 +905,7 @@ const VARIABLE_ABOUT: Record<string, string> = {
   'mouse.inside': '1 while the pointer is over the document',
   'mouse.velX': 'Horizontal pointer speed in px/s (smoothed)',
   'mouse.velY': 'Vertical pointer speed in px/s (smoothed)',
+  'mouse.moving': 'How much the pointer is moving over the document, 0–1 (0 when it stops or leaves); wrap it in smooth() for a soft change',
   'mouse.downMs': 'Milliseconds the primary button has been held (the last press after release)',
   'mouse.rightDown': '1 while the right button is pressed',
   'mouse.middleDown': '1 while the middle button is pressed',

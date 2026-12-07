@@ -312,7 +312,9 @@ export interface ScenePointer {
   /** Milliseconds the primary button has been held; after release, how long the last press lasted (0 before any). */
   downMs: number;
 }
-export const POINTER_FIELDS = ['posX', 'posY', 'fracX', 'fracY', 'down', 'inside', 'velX', 'velY', 'downMs', 'rightDown', 'middleDown', 'clicks', 'clickMs', 'rightClicks', 'rightDownMs', 'wheel'] as const;
+export const POINTER_FIELDS = ['posX', 'posY', 'fracX', 'fracY', 'down', 'inside', 'velX', 'velY', 'downMs', 'rightDown', 'middleDown', 'clicks', 'clickMs', 'rightClicks', 'rightDownMs', 'wheel', 'moving'] as const;
+/** Pointer speed (px/s) that counts as fully moving, for `scene.mouse.moving`. */
+export const POINTER_MOVING = 200;
 
 /** The pointer before it has moved: the centre of the document, not pressed, not inside. */
 export const neutralPointer = (scene: Pick<SceneV1, 'document'>): ScenePointer => ({

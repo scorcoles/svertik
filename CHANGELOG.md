@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- ƒx: `scene.mouse.moving` (0–1), how much the pointer is moving over the document: 0 when it stops or leaves. `lerp(own, scene.mouse.posX, smooth(scene.mouse.moving, 1))` follows the pointer while it moves and goes back to its own when it stops.
 - Swarm › Arrive and Clumps: the elements slow down near their goal and fill a cloud around it, and fly closer together in drifting patches (denser and lighter zones).
 - Swarm › Alignment, Cohesion and Range: each element heads the way its neighbours within Range do and stays with them, so the swarm turns together like a flock of starlings or a school of fish.
 - ƒx: `$name` is short for `scene.custom.name` (`$orbit * cos(scene.time * $pace)`); both work. The editor inserts and copies the short form, and renaming a document variable now rewrites the formulas and texts that read it.
