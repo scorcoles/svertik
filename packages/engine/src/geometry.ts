@@ -581,17 +581,39 @@ export function bounds(geo: Geometry): Bounds {
       }
       continue;
     }
-    for (const sp of shape.subpaths) {
-      add(sp.start);
-      for (const s of sp.segs) {
-        add(s.c1);
-        add(s.c2);
-        add(s.p);
-      }
-    }
+    // An outline's box is kept with it: a drawing that stays the same from frame to frame (what the engine keeps
+    // of each object) is measured once, not point by point every time something asks.
+    const box = outlineBox(shape.subpaths);
+    if (box[0] < x0) x0 = box[0];
+    if (box[1] < y0) y0 = box[1];
+    if (box[2] > x1) x1 = box[2];
+    if (box[3] > y1) y1 = box[3];
   }
   if (x0 === Infinity) return { x: 0, y: 0, width: 0, height: 0 };
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+type Box4 = [number, number, number, number];
+const outlineBoxes = new WeakMap<SubPath[], { n: number; last: number; box: Box4 }>();
+/** The box of an outline's points (x0, y0, x1, y1; infinite when it has none), kept while it has the same pieces. */
+export function outlineBox(subpaths: SubPath[]): Box4 {
+  const n = subpaths.length, last = n ? subpaths[n - 1]!.segs.length : 0;
+  const kept = outlineBoxes.get(subpaths);
+  if (kept && kept.n === n && kept.last === last) return kept.box;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (p: Vec2) => {
+    if (p[0] < x0) x0 = p[0];
+    if (p[1] < y0) y0 = p[1];
+    if (p[0] > x1) x1 = p[0];
+    if (p[1] > y1) y1 = p[1];
+  };
+  for (const sp of subpaths) {
+    add(sp.start);
+    for (const s of sp.segs) { add(s.c1); add(s.c2); add(s.p); }
+  }
+  const box: Box4 = [x0, y0, x1, y1];
+  outlineBoxes.set(subpaths, { n, last, box });
+  return box;
 }
 
 /** Cubic evaluated at t. */

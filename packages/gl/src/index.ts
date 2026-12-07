@@ -9,3 +9,4 @@ export { glModifiers } from './modifiers';
 export { deferredEach, copyOf, eachBatchOf, type EachBatch, type EachCopy } from './each';
 export { deferredEvent } from './event';
 export { createFormulas, evaluateFormula, formulaNode, type Formula, type Formulas, type FormulaNodes, type Columns, type ElementField, type Op } from './formula';
+export { wireGeometry, type WireOptions } from './wire';

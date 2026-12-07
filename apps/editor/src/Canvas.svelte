@@ -47,7 +47,7 @@
   // typed. It follows the renderer chosen in Play's debug panel, where the browser has WebGPU.
   let glHost = $state<HTMLDivElement>();
   let gl = $state.raw<{ painter: GLPainter; engine: ReturnType<typeof createEngine> } | null>(null);
-  const glOn = $derived(!!gl && !editor.showWire && !editor.editingText);
+  const glOn = $derived(!!gl && !editor.editingText);
   /** svertikGL is starting: nothing is painted meanwhile (a heavy scene would be drawn in SVG, slowly, for nothing). */
   let glStarting = $state(false);
   if (typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl') {
@@ -79,6 +79,8 @@
    * Paints the frame on the GPU's canvas: the part of the document the stage shows now, found through the SVG
    * result's own placement (so pan, zoom and rulers need nothing else). Hide outside clips the canvas to the document.
    */
+  /** Each object's line colour in Wire (its kind's; a physics body's). */
+  let wireLook = new Map<string, string>();
   function presentGL() {
     const on = glOn && glHost ? gl : null;
     if (!on || !glHost || !glFrame || !result) return;
@@ -86,7 +88,9 @@
     if (!at || box.width <= 0 || box.height <= 0) return;
     const inverse = at.inverse();
     const a = new DOMPoint(box.left, box.top).matrixTransform(inverse), b = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
-    on.painter.painter.paint({ ...glFrame, viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
+    // Wire: the same frame as outlines, a pixel of the screen wide whatever the zoom.
+    const frame = editor.showWire ? on.painter.wire(glFrame, (node) => wireLook.get(node ?? '') ?? '#22d3ee', 1 / Math.max(Math.hypot(at.a, at.b), 1e-6)) : glFrame;
+    on.painter.painter.paint({ ...frame, viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
     if (editor.hideOutside) {
       const [x, y, w, h] = docViewBox;
       const p = new DOMPoint(x, y).matrixTransform(at), q = new DOMPoint(x + w, y + h).matrixTransform(at);
@@ -216,6 +220,10 @@
       if (onGl && glHost) {
         // The SVG result empty, and the frame on the GPU's canvas. What is being duplicated by dragging is dimmed.
         const { background: _background, ...frame } = doc.geometry;
+        if (editor.showWire) {
+          const kinds = wireBodyKinds(scene);
+          wireLook = new Map([...wireColors(scene)].map(([id, color]) => [id, kinds.get(id) === 'fixed' ? '#facc15' : kinds.get(id) === 'mobile' ? '#22d3ee' : color]));
+        }
         renderInto(result, { ...frame, shapes: [], filters: undefined }, { instances: false });
         result.setAttribute('viewBox', viewBox.join(' '));
         const faint = new Set(dimmedNodes);
@@ -1853,7 +1861,7 @@
       <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
         {#if !glOn}{@render under()}{/if}
         <svg class="result" class:wire={editor.showWire} bind:this={result} role="img" aria-label={t('Result')}></svg>
-        {#if editor.showWire}<svg class="wire-hits" bind:this={wireHits} aria-hidden="true"></svg>{/if}
+        {#if editor.showWire && !glOn}<svg class="wire-hits" bind:this={wireHits} aria-hidden="true"></svg>{/if}
         {#if editor.showBounds}
           {@const [bx, by, bw, bh] = docViewBox}
           {@const fixed = !!editor.scene.document}

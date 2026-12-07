@@ -487,6 +487,26 @@ describe('svertikGL Each', () => {
     expect(at(gpu(), scene([clone, each([turn, shift]), { id: 'x', type: 'color', params: { mode: 'shift', hue: 40, target: 'stroke' } }]), 0).shapes).toHaveLength(RAYS);
   });
 
+  it('an instance with its own values for its source\'s props is a batch of its own, and the hidden source no work', () => {
+    const base = scene([clone, each([{ id: 'r', type: 'transform', params: { rotation: { $expr: 'props.turn * element.index + scene.time * 10', fallback: 0 } } }])]).objects[0]!;
+    const s = { ...scene([]), objects: [
+      { kind: 'instance', id: 'i1', name: 'One', of: 'b', props: { turn: 5 }, transform: { x: -200, y: 0 }, stack: [] },
+      { kind: 'instance', id: 'i2', name: 'Two', of: 'b', props: { turn: 9 }, transform: { x: 200, y: 0 }, stack: [{ id: 'bl', type: 'blur', params: { radius: 2 } }] },
+      { ...base, props: { turn: 1 }, visible: false },
+    ] } as unknown as SceneV1;
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const t of [0, 0.5]) {
+      const g = at(a, s, t), c = at(b, s, t);
+      for (const id of ['i1', 'i2']) {
+        const mine = g.shapes.filter((x) => x.node === id), theirs = c.shapes.filter((x) => x.node === id);
+        expect(mine).toHaveLength(1);
+        expect(theirs).toHaveLength(RAYS);
+        const batch = eachBatchOf(mine[0])!;
+        theirs.forEach((shape, i) => close(copyOf(batch, i).before, (shape.local?.shape ?? shape).instance!.matrix, 3));
+      }
+    }
+  });
+
   it('stays with the engine when something else reads its copies, or the GPU can\'t do it', () => {
     const copies = (s: SceneV1) => at(gpu(), s, 0.3).shapes.filter((x) => x.node === 'b' || x.node === 'g');
     const whole = each([turn, palette]);

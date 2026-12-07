@@ -1728,6 +1728,8 @@ The runtime collection has the generator's ID, so references can address its eva
 
 Press **W** in the editor or either player to switch the evaluated geometry to Wire. The views share body classification, palette and screen-sized hatch patterns: mobile bodies use cyan, fixed bodies use yellow. Wire changes presentation only. Its invisible interaction geometry retains the original fills, stroke widths, opacity and masks, so selecting, dragging and clicking use the same areas as normal rendering. Wire is never saved as scene paint or exported.
 
+On the editor's canvas, where svertikGL paints, Wire is painted by it too (`wireGeometry` of `@svertik/gl`): each shape becomes a line one screen pixel wide in its object's colour (cyan and yellow for physics bodies), without fills, gradients, pictures, filters, masks or blending, and copies drawn together stay one draw. Picking works as outside Wire. The hatching of physics bodies and the Range highlight belong to the SVG view (Play, and the editor without WebGPU).
+
 In the editor, selecting a Range in the stack highlights only the elements that Range affects. Five stable colours distinguish different Ranges, one active highlight at a time; no new random colour is sampled during playback. Switching to an object or a different kind of effect clears the Range highlight. Range preview also works before adding children. View zoom changes pattern scale, not evaluated scene geometry.
 
 In Wire, in the editor and in both players, every visible object with Bones shows its chain (bones and joints, root marked) as it is in that frame, following formulas and playback. The evaluated document gives them as `doc.guides()` (document coordinates; `effectGuides` and `drawGuides` are exported for custom hosts). In the editor, selecting a Bones effect draws its chain as an actuator: drag a joint to turn the bone that ends there (⇧ snaps to 15°); with IK, move Target instead.
@@ -1796,6 +1798,37 @@ The JSON representation extends the existing instance node:
 All targets belong to the same scene scope. Duplicating or creating a composition preserves/remaps
 these references. A Mouse Instance can use Random Instance as its source: each birth chooses a stable,
 independent source (and, with Clone, a new distribution). Authored JSON remains unchanged.
+
+## Instances with their own values
+
+An object's `props` are its own parameters. Each is a number, a formula or a number with a range, written as the
+document's variables are: `{ "value": 40, "min": 10, "max": 200, "step": 1, "label": "Size", "unit": "px" }`. The
+object's own formulas read them as `props.name` (shape values, placement, opacity and effects, nested ones and Each
+included), and so do its descendants'.
+
+An instance that gives values for props its source declares draws the source **made again with those values**:
+
+```json
+{ "kind": "shape", "id": "dot", "name": "Dot", "shape": "ellipse", "visible": false,
+  "props": { "size": { "value": 40, "min": 10, "max": 200 }, "copies": 3 },
+  "params": { "width": { "$expr": "props.size", "fallback": 40 }, "height": { "$expr": "props.size", "fallback": 40 } },
+  "stack": [{ "id": "c", "type": "clone", "params": { "mode": "linear", "count": { "$expr": "props.copies", "fallback": 3 } } }] },
+{ "kind": "instance", "id": "big", "name": "Big", "of": "dot", "props": { "size": 120, "copies": 7 }, "stack": [] }
+```
+
+- Only names the source declares count; what the instance doesn't give stays as the source has it. The instance's
+  values may be formulas (evaluated where the instance is), and its own placement and effects come on top as always.
+- The source's formulas are evaluated for that instance where the instance is in the tree (its parent's values are
+  what `props.rotation` and the like read).
+- For many variations from one number, declare a `seed` and derive the rest:
+  `random(lo, hi, props.seed * 100 + k)`, with a different `k` per value. Two instances with the same seed are equal.
+- Cost: each instance with values of its own runs the source's stack once more (in svertikGL it keeps a batch of
+  its own). An instance without them shares what the source made. A hidden source that only has such instances
+  costs next to nothing.
+- Values are numeric. Mouse Instances and Random Instances don't take them. Compositions keep their own scope.
+- Editor: the object's **Props** section (ranges with the slider button), and on an instance **Props of <original>**,
+  one field per declared prop (the name lights up when the instance has its own value; the arrow goes back to the
+  original's).
 
 ## svertikGL: painting with the GPU
 

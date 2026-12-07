@@ -121,8 +121,17 @@ const elementKey = (element: number, inner: number): number => {
   return 1e10 + ((h ^ (h >>> 13)) >>> 0) * 1000 + (Math.floor(inner) % 1000);
 };
 
+/** What a drawing became under a matrix the last time: the same drawing moved the same way is not moved again. */
+const movedGeos = new WeakMap<Geometry, { shapes: Shape[]; m: Mat; out: Geometry }>();
 const transformGeo = (geo: Geometry, m: Mat): Geometry => {
   if (m.every((v, i) => v === IDENTITY[i])) return geo;
+  const kept = movedGeos.get(geo);
+  if (kept && kept.shapes === geo.shapes && kept.m.every((v, i) => v === m[i])) return kept.out;
+  const out = transformGeoNow(geo, m);
+  movedGeos.set(geo, { shapes: geo.shapes, m: [...m] as Mat, out });
+  return out;
+};
+const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
   const moved = mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
   moved.shapes = moved.shapes.map((shape) => {
     let out = placeInstance(shape, m);
@@ -144,8 +153,17 @@ const transformGeo = (geo: Geometry, m: Mat): Geometry => {
 
 /** The box of the drawing with `m` applied: the same as `bounds(transformGeo(geo, m))`, without
  *  building the transformed drawing (this runs per node and per pass, and the drawing can be big). */
+const movedBoxes = new WeakMap<Geometry, { shapes: Shape[]; m: Mat; box: Bounds }>();
 const boundsOf = (geo: Geometry, m: Mat): Bounds => {
   if (m.every((v, i) => v === IDENTITY[i])) return bounds(geo);
+  // (The same drawing under the same matrix as the last time: measured already.)
+  const kept = movedBoxes.get(geo);
+  if (kept && kept.shapes === geo.shapes && kept.m.every((v, i) => v === m[i])) return { ...kept.box };
+  const box = boundsOfNow(geo, m);
+  movedBoxes.set(geo, { shapes: geo.shapes, m: [...m] as Mat, box });
+  return { ...box };
+};
+const boundsOfNow = (geo: Geometry, m: Mat): Bounds => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (x: number, y: number) => {
     const tx = m[0] * x + m[2] * y + m[4];
@@ -272,6 +290,7 @@ export function createDocumentEvaluator(
   const cache = new Map<string, { key: string; source: Geometry; result: Geometry; dynamic: boolean; deps: [string, number][]; refs: StackRefs; volatile?: boolean }>();
   const groupCache = new Map<string, { key: string; result: Geometry; refs: StackRefs }>();
   const groupInputs = new Map<string, { key: string; geo: Geometry }>();
+  let liveSources = 0;
   /** What came out last time (matrix and geometry of each node): the first pass starts from there. */
   let last = new Map<string, { world: Mat; geo: Geometry }>();
 
@@ -367,7 +386,8 @@ export function createDocumentEvaluator(
       const effects = (stack: ModifierInstance[]) => { for (const inst of stack) { strings(options.references ? options.references(inst) : inst.params); if (inst.children?.length) effects(inst.children); } };
       for (const node of byId.values()) {
         effects(stackOf(node));
-        if (node.kind === 'instance') strings([node.of, node.random?.targets, node.mouse?.target]);
+        // (An instance with values of its own for its source's props makes the source again: it doesn't read what the source made.)
+        if (node.kind === 'instance') strings([node.variant ? undefined : node.of, node.random?.targets, node.mouse?.target]);
       }
     }
     const imageFillSources = new Set<string>();
@@ -579,6 +599,20 @@ export function createDocumentEvaluator(
           if (node.kind === 'instance') {
             const ids = node.random ? node.random.targets : [node.of];
             const sources: Geometry[] = [];
+            // With values of its own for its source's props: the source made again with them (see InstanceNode.variant),
+            // here and now. Its effects may leave work to the renderer when this instance only places what they make.
+            let live = false;
+            if (node.variant && !node.random && !broken.has(node.id)) {
+              const variant = node.variant;
+              evalNode(variant, IDENTITY, direct && !shared.has(node.id) && !node.children?.length && !stack.some((inst) => inst.enabled !== false && !options.passive?.(inst)));
+              const made = results.get(variant.id);
+              // (It is no object of the scene: nothing else is to find it.)
+              for (const { node: part } of walkNodes([variant])) { nodes.delete(part.id); heads.delete(part.id); results.delete(part.id); }
+              if (made) {
+                live = made.shapes.some((shape) => shape.batch);
+                sources.push({ ...made, shapes: made.shapes.map(({ node: _n, wrap: _w, ...shape }) => shape) });
+              }
+            } else
             for (const id of ids) {
               let geo: Geometry | null = null;
               if (!broken.has(node.id)) {
@@ -598,7 +632,8 @@ export function createDocumentEvaluator(
             const selected = sources[Math.floor(rng(seed)() * sources.length)];
             const clean: Geometry = selected ?? { viewBox: [0, 0, 0, 0], shapes: [] };
             if (node.random && sources.length) alternatives = { sources, seed };
-            instSrc = { geo: clean, key: node.random ? `random:${JSON.stringify([ids, seed, sources])}` : `inst:${node.of}:${hashGeo(clean)}` };
+            // (A shape that stands for work left to the renderer carries this frame's values: never kept.)
+            instSrc = { geo: clean, key: node.random ? `random:${JSON.stringify([ids, seed, sources])}` : live ? `live:${++liveSources}` : `inst:${node.of}:${hashGeo(clean)}` };
           }
           const childShapes: Shape[] = [];
           for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) childShapes.push(...evalNode(node.children![i]!, IDENTITY, false));
@@ -1172,16 +1207,34 @@ function hashGeo(geo: Geometry): number {
     }
     if (s.materialTransform) for (const value of s.materialTransform) add(value);
     if (s.impulse) for (const char of JSON.stringify(s.impulse)) { h ^= char.charCodeAt(0); h = Math.imul(h, 16777619); }
-    for (const sp of s.subpaths) {
-      add(sp.start[0]);
-      add(sp.start[1]);
-      add(sp.closed ? 1 : 0);
-      for (const g of sp.segs) {
-        add(g.c1[0]); add(g.c1[1]); add(g.c2[0]); add(g.c2[1]); add(g.p[0]); add(g.p[1]);
-      }
-    }
+    // (An outline's own fingerprint is kept with it: see outlineHash.)
+    h ^= outlineHash(s.subpaths);
+    h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+const outlineHashes = new WeakMap<Shape['subpaths'], { n: number; last: number; h: number }>();
+/** The fingerprint of an outline's points, kept while it has the same pieces (drawings that stay are read once). */
+function outlineHash(subpaths: Shape['subpaths']): number {
+  const n = subpaths.length, last = n ? subpaths[n - 1]!.segs.length : 0;
+  const kept = outlineHashes.get(subpaths);
+  if (kept && kept.n === n && kept.last === last) return kept.h;
+  let h = 2166136261;
+  const add = (v: number) => {
+    h ^= Math.round(v * 1000) | 0;
+    h = Math.imul(h, 16777619);
+  };
+  for (const sp of subpaths) {
+    add(sp.start[0]);
+    add(sp.start[1]);
+    add(sp.closed ? 1 : 0);
+    for (const g of sp.segs) {
+      add(g.c1[0]); add(g.c1[1]); add(g.c2[0]); add(g.c2[1]); add(g.p[0]); add(g.p[1]);
+    }
+  }
+  outlineHashes.set(subpaths, { n, last, h });
+  return h;
 }
 
 /** The geometry's fingerprint, together with the matrix of whoever looks at it. */

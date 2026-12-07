@@ -35,7 +35,11 @@ export interface NodeBase {
   stack: ModifierInstance[];
   /** Child objects inherit this node's placement. */
   children?: SceneNode[];
-  /** Numeric custom props explicitly forwarded to descendants. Native values are read from the direct parent. */
+  /**
+   * The object's own parameters: numbers, formulas or numbers with a range (as the document's `custom`). Its own
+   * formulas and its descendants' read them as `props.name`; an instance of it gives its own values for them (its
+   * `props`), and draws the object as it is with those. Native values are read from the direct parent.
+   */
   props?: Record<string, unknown>;
   /** Prevent editing this node and its descendants in the editor. */
   locked?: boolean;
@@ -119,6 +123,11 @@ export interface InstanceNode extends NodeBase {
   random?: { targets: string[]; seed?: number | { $expr: string; fallback: number } };
   /** Generates copies from canvas input during playback; draws nothing at rest. */
   mouse?: Record<string, unknown>;
+  /**
+   * Runtime only (never authored): its source with this instance's values for the source's props, formulas
+   * evaluated, when it gives any. The instance draws this instead of what the source itself made.
+   */
+  variant?: SceneNode;
 }
 
 /**

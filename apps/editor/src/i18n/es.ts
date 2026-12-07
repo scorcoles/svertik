@@ -1341,4 +1341,9 @@ export const ES: Record<string, string> = {
   'yesterday': 'ayer',
   '{count} days ago': 'hace {count} días',
   'Open recent': 'Abrir reciente',
+  'Props of {name}': 'Props de {name}',
+  'The values its original declares in Props. Change one here and this instance draws the original made with it; the others stay as the original has them.': 'Los valores que su original declara en Props. Cambia uno aquí y esta instancia dibuja el original hecho con él; los demás siguen como los tiene el original.',
+  'The object\'s own values: its formulas and its descendants\' read them as props.name, and an instance of it can give its own. Map a parent value with an expression such as props.rotation; direct-parent native values do not pass through automatically.': 'Los valores propios del objeto: sus fórmulas y las de sus descendientes los leen como props.name, y una instancia suya puede dar los suyos. Trae un valor del padre con una expresión como props.rotation; los valores nativos del padre directo no pasan solos.',
+  '{reference} · click to copy': '{reference} · clic para copiar',
+  'Back to the original\'s {name}': 'Volver al {name} del original',
 };

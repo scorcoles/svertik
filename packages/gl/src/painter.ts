@@ -66,6 +66,9 @@ interface Built {
 /** An Each's copies on the GPU: one mesh, its copies' floats and the frame's uniforms. */
 interface BatchBuilt {
   signature: string;
+  /** What its shader was made for, and the object it draws. */
+  look: string;
+  owner: string | undefined;
   mesh: PassMesh;
   buffer: InstancedInterleavedBuffer;
   capacity: number;
@@ -696,12 +699,28 @@ export function createPainter(tag = ''): Painter {
         // (the copies of its own object included, unlike SVG, which blends the object as a whole): no picture of
         // the object nor of what is behind it, which a pass per object would need.
         const lit = style['mix-blend-mode'] === 'screen';
-        const signature = [sourceId(layout.drawing.subpaths), filled, style['fill-rule'], stroked, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat, warpKinds.join(), tintTargets.join(), lit].join('|');
+        // What its shader depends on, and with the outline, what its mesh does.
+        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit].join('|');
+        const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
-        let built = pool.find((b) => b.frame !== frame && b.signature === signature && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count : !b.flock && b.capacity >= layout.count));
+        const fits = (b: BatchBuilt) => b.frame !== frame && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count : !b.flock && b.capacity >= layout.count);
+        let built = pool.find((b) => b.signature === signature && fits(b));
         if (built) reused += layout.count;
-        else {
+        // The same object with another outline (it is being edited, or is seen at another size): its shader stays,
+        // which is what takes long to make, and only its mesh is made again.
+        else if ((built = pool.find((b) => b.look === look && b.owner === shape.node && fits(b)))) {
+          const strip = copyGeometry({ ...layout.drawing, style }, detail, maxLength, { fill: filled, stroke: stroked });
+          if (!strip) return;
+          const copies = new InstancedBufferGeometry();
+          copies.index = strip.index;
+          for (const [name, a] of Object.entries(strip.attributes)) copies.setAttribute(name, a);
+          strip.dispose();
+          built.mesh.geometry.dispose();
+          built.mesh.geometry = copies;
+          built.signature = signature;
+          made++;
+        } else {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
@@ -733,7 +752,7 @@ export function createPainter(tag = ''): Painter {
           mesh.matrixAutoUpdate = false;
           mesh.userData.batch = buffer;
           mesh.userData.uniforms = uniforms;
-          built = { signature, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, flock, frame: 0 };
+          built = { signature, look, owner: shape.node, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, flock, frame: 0 };
           pool.push(built);
           batchPools.set(program, pool);
           made++;

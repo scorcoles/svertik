@@ -1,6 +1,6 @@
 import { noise2D, rng } from './random';
 import { copyScene } from './scene-copy';
-import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
+import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
 import { objectValues, readsObjects, sceneNames } from './object-names';
 
@@ -730,6 +730,22 @@ export function evaluateSceneExpressions(scene: SceneV1, options: FormulaOptions
   return evaluateOnce(scene, { ...options, objects });
 }
 
+/** A copy of an object and what hangs from it, every id under a prefix (contours and other data shared, as copyScene). */
+function variantOf(node: SceneNode, prefix: string): SceneNode {
+  const copy = copyScene({ version: 1, objects: [node] } as SceneV1).objects[0]!;
+  const renamed = new Map<string, string>();
+  const stack = (items?: SceneNode['stack']) => { for (const item of items ?? []) { renamed.set(item.id, prefix + item.id); item.id = prefix + item.id; stack(item.children); } };
+  const walk = (item: SceneNode) => { renamed.set(item.id, prefix + item.id); item.id = prefix + item.id; stack(item.stack); for (const child of item.children ?? []) walk(child); };
+  walk(copy);
+  // What it says of its own parts (an instance of a child, an effect's target among them) follows them.
+  const point = (item: SceneNode) => {
+    if (item.kind === 'instance' && renamed.has(item.of)) item.of = renamed.get(item.of)!;
+    for (const child of item.children ?? []) point(child);
+  };
+  point(copy);
+  return copy;
+}
+
 function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Record<string, number> }): SceneV1 {
   if (!sceneHasExpressions(scene)) return scene;
   // Formulas never write into path contours: they are shared with the scene (see copyScene).
@@ -753,6 +769,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
     const out: Record<string, number> = {};
     for (const [key, value] of Object.entries(values ?? {})) {
       if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
+      else if (isRangedVariable(value)) { if (Number.isFinite(value.value)) out[key] = value.value; }
       else if (isNumericExpression(value)) {
         try { out[key] = evaluateExpression(value.$expr, ctx); }
         catch { out[key] = value.fallback; }
@@ -783,6 +800,11 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
     }
   };
   const parentNativeById = new Map<string, Record<string, number>>();
+  // The scene's objects as they are written (formulas and all), for an instance to make its source's again.
+  const originals = new Map<string, SceneNode>();
+  const collect = (items: SceneNode[]) => { for (const node of items) { originals.set(node.id, node); if (node.children) collect(node.children); } };
+  collect(scene.objects);
+  const making = new Set<string>();
   const nodes = (items: SceneNode[], inheritedCustom: Record<string, number> = {}) => {
     for (const node of items) {
       // `props.*` receives the direct parent's native values plus explicitly forwarded custom values.
@@ -794,7 +816,11 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         Object.assign(childValues, numericValues(child.transform as Record<string, unknown>), numericValues(child.opacity === undefined ? undefined : { opacity: child.opacity }), numericValues(child.props));
         directChildren[child.id] = childValues;
       }
-      const nodeContext: ExpressionContext = { ...context, props: { ...parentNative, ...inheritedCustom }, children: directChildren };
+      const outer: ExpressionContext = { ...context, props: { ...parentNative, ...inheritedCustom }, children: directChildren };
+      // Its own props (formulas read what comes from above), which its own values read too.
+      const ownCustom = numericValues(node.props, outer);
+      if (node.props) node.props = ownCustom;
+      const nodeContext: ExpressionContext = { ...outer, props: { ...outer.props, ...ownCustom } };
       // Shape values, placement and opacity resolve together, so `this.name` reads any of them.
       const opacity = node.opacity === undefined ? undefined : { opacity: node.opacity as unknown };
       resolveTogether(
@@ -803,9 +829,27 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         { x: 0, y: 0, scale: 1, rotation: 0, ...(node.kind === 'shape' ? options.defaults?.('shape', node.shape) : undefined) },
       );
       if (opacity) node.opacity = opacity.opacity as number;
-      const ownCustom = numericValues(node.props, nodeContext);
-      if (node.props) node.props = ownCustom;
       const outgoingCustom = { ...inheritedCustom, ...ownCustom };
+      if (node.kind === 'instance' && !node.mouse && !node.random) {
+        // An instance that gives values for props its source declares: the source once more, as this instance's
+        // own (ids apart), with those values and its formulas evaluated where the instance is.
+        const source = originals.get(node.of);
+        const given = Object.keys(ownCustom).filter((key) => source?.props && key in source.props);
+        if (source && given.length && !making.has(node.id) && making.size < 8) {
+          const variant = variantOf(source, `${node.id}::`);
+          variant.props = { ...variant.props, ...Object.fromEntries(given.map((key) => [key, ownCustom[key]])) };
+          delete variant.transform;
+          delete variant.opacity;
+          delete variant.blend;
+          variant.visible = true;
+          making.add(node.id);
+          parentNativeById.set(variant.id, parentNative);
+          nodes([variant], inheritedCustom);
+          parentNativeById.delete(variant.id);
+          making.delete(node.id);
+          node.variant = variant;
+        }
+      }
       if (node.kind === 'shape') {
         if (node.shape === 'text' && hasTextExpressions(node.params.text)) {
           // Dynamic values such as clocks can change the string width as digits are added. Pin the

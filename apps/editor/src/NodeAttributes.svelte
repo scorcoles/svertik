@@ -1,7 +1,7 @@
 <script lang="ts">
   import PresetStrip from './PresetStrip.svelte';
   import { setFormulaWhere, t } from '@svertik/ui';
-import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, placementOf, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode, DEFAULT_DURATION } from '@svertik/engine';
+import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, isRangedVariable, placementOf, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode, DEFAULT_DURATION } from '@svertik/engine';
   import FontField from './FontField.svelte';
   import VariableList from './VariableList.svelte';
   import InfoTip from './InfoTip.svelte';
@@ -111,6 +111,18 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   const layers = $derived(editor.scene ? layerOf(editor.scene.objects) : new Map<string, string>());
   const sources = $derived(others.filter((n) => n.kind !== 'effector' && !(n.kind === 'instance' && n.mouse)).map((n) => ({ id: n.id, label: n.name, group: layers.get(n.id) })));
   const original = $derived(node.kind === 'instance' ? others.find((n) => n.id === node.of) : undefined);
+  // An instance gives its own values for the props its original declares (the original is made again with them).
+  const declared = $derived(node.kind === 'instance' && !node.mouse && !node.random ? (original?.props ?? {}) : {});
+  const declaredNames = $derived(Object.keys(declared));
+  const given = $derived(declaredNames.filter((name) => node.props && name in node.props));
+  /** Each declared prop as this instance has it: its own value (a number keeps the original's range), or the original's. */
+  const declaredValues = $derived(Object.fromEntries(declaredNames.map((name) => {
+    const from = declared[name], own = node.props?.[name];
+    if (own === undefined) return [name, from];
+    return [name, typeof own === 'number' && isRangedVariable(from) ? { ...from, value: own } : own];
+  })));
+  function setDeclaredProp(name: string, value: unknown) { setCustomProp(name, isRangedVariable(value) ? value.value : value); }
+  const ownProps = $derived(Object.fromEntries(Object.entries(node.props ?? {}).filter(([name]) => !declaredNames.includes(name))));
   // Primitives: their parameters (shape ones at the top; style, in its section).
   const shapeDef = $derived(node.kind === 'shape' ? shapeRegistry.get(node.shape) : undefined);
   const shapeMain = $derived(Object.entries(shapeDef?.params ?? {}).filter(([n, s]) => !s.group && s.type !== 'path' && n !== 'text' && (n !== 'updateRate' || (node.kind === 'shape' && node.shape === 'text' && hasTextExpressions(node.params.text)))));
@@ -354,8 +366,13 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
       <Checkbox id="node-vis" checked={node.visible !== false} onchange={(v) => editor.setNode(node.id, 'visible', v, true)} />
     </ParamRow>
   </Section>
-  <VariableList title={t('Props')} values={node.props ?? {}} namespace="props" prefix="prop" addLabel="Add custom prop" reserved={reservedProps} showInfo={editor.showInfo}
-    info={t('Custom numeric values are forwarded to descendants. Map a parent value with an expression such as props.rotation; direct-parent native values do not pass through automatically.')}
+  {#if declaredNames.length}
+    <VariableList title={t('Props of {name}', { name: original?.name ?? '' })} values={declaredValues} namespace="props" allowRanges fixed changed={given} showInfo={editor.showInfo}
+      info={t('The values its original declares in Props. Change one here and this instance draws the original made with it; the others stay as the original has them.')}
+      onchange={setDeclaredProp} onremove={removeCustomProp} onrename={() => {}} />
+  {/if}
+  <VariableList title={t('Props')} values={ownProps} namespace="props" prefix="prop" addLabel="Add custom prop" reserved={[...reservedProps, ...declaredNames]} allowRanges showInfo={editor.showInfo}
+    info={t('The object\'s own values: its formulas and its descendants\' read them as props.name, and an instance of it can give its own. Map a parent value with an expression such as props.rotation; direct-parent native values do not pass through automatically.')}
     onchange={setCustomProp} onremove={removeCustomProp} onrename={renameCustomProp} />
   <Section title={t('Interactions')}>
     {#snippet action()}{#if editor.showInfo}<InfoTip text="Hover acts while the pointer is over the drawing. Click toggles. Enter triggers when the drawing scrolls into view. Pointer makes a value follow the mouse or finger in Play." />{/if}{/snippet}

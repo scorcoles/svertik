@@ -16,13 +16,17 @@
     addLabel?: string;
     reserved?: string[];
     allowRanges?: boolean;
+    /** The names are given (another object's): none is added or renamed, and removing one is going back to its value there. */
+    fixed?: boolean;
+    /** With `fixed`: the names that have a value of their own here (only those can go back). */
+    changed?: string[];
     showInfo?: boolean;
     info: string;
     onchange: (name: string, value: CustomVariable | unknown) => void;
     onremove: (name: string) => void;
     onrename: (from: string, to: string) => void;
   }
-  let { title, open = $bindable(true), values, namespace, prefix = 'var', addLabel = `Add ${title.toLowerCase().replace(/s$/, '')}`, reserved = [], allowRanges = false, info, showInfo = true, onchange, onremove, onrename }: Props = $props();
+  let { title, open = $bindable(true), values, namespace, prefix = 'var', addLabel = `Add ${title.toLowerCase().replace(/s$/, '')}`, reserved = [], allowRanges = false, fixed = false, changed = [], info, showInfo = true, onchange, onremove, onrename }: Props = $props();
   const NAME = /^[A-Za-z_][A-Za-z_0-9]*$/;
   let renaming = $state<string | null>(null);
   let rangeOpen = $state<Record<string, boolean>>({});
@@ -64,7 +68,7 @@
 </script>
 
 <Section {title} bind:open>
-  {#snippet action()}<div class="section-actions">{#if showInfo}<InfoTip text={info} />{/if}<IconButton icon="plus" label={addLabel} onclick={add} /></div>{/snippet}
+  {#snippet action()}<div class="section-actions">{#if showInfo}<InfoTip text={info} />{/if}{#if !fixed}<IconButton icon="plus" label={addLabel} onclick={add} />{/if}</div>{/snippet}
   {#each Object.entries(values) as [name, value] (name)}
     {@const expression = isNumericExpression(value) ? value : null}
     {@const expressionError = expression ? validateExpression(expression.$expr) : null}
@@ -76,7 +80,7 @@
           onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') rename(name, e.currentTarget.value); else if (e.key === 'Escape') renaming = null; }}
           onblur={(e) => rename(name, e.currentTarget.value)} />
       {:else}
-        <button class="var-name" type="button" title={t('{reference} · click to copy, double-click to rename', { reference: referenceOf(name) })} onclick={() => void copy(name)} ondblclick={() => (renaming = name)}>{name}</button>
+        <button class="var-name" type="button" data-changed={fixed && changed.includes(name) ? '' : undefined} title={fixed ? t('{reference} · click to copy', { reference: referenceOf(name) }) : t('{reference} · click to copy, double-click to rename', { reference: referenceOf(name) })} onclick={() => void copy(name)} ondblclick={() => { if (!fixed) renaming = name; }}>{ranged?.label ?? name}</button>
       {/if}
       <div class="var-control">
         {#if expression}
@@ -94,8 +98,9 @@
           {/if}
         {/if}
         <span class="var-actions" data-pinned={rangeOpen[name] || undefined}>
-          {#if allowRanges && !expression}<IconButton icon="range" label={rangeOpen[name] ? t('Hide {name} range', { name }) : t('Set a range for {name} (slider)', { name })} active={!!rangeOpen[name]} onclick={() => (rangeOpen = { ...rangeOpen, [name]: !rangeOpen[name] })} />{/if}
-          <IconButton icon="trash" label={t('Remove {name}', { name })} onclick={() => onremove(name)} />
+          {#if allowRanges && !expression && !fixed}<IconButton icon="range" label={rangeOpen[name] ? t('Hide {name} range', { name }) : t('Set a range for {name} (slider)', { name })} active={!!rangeOpen[name]} onclick={() => (rangeOpen = { ...rangeOpen, [name]: !rangeOpen[name] })} />{/if}
+          {#if !fixed}<IconButton icon="trash" label={t('Remove {name}', { name })} onclick={() => onremove(name)} />
+          {:else if changed.includes(name)}<IconButton icon="undo" label={t('Back to the original\'s {name}', { name })} onclick={() => onremove(name)} />{/if}
         </span>
       </div>
     </div>
@@ -120,6 +125,7 @@
   .var { display: flex; flex-direction: column; align-items: stretch; gap: var(--sv-space-2); min-height: var(--sv-size-row); padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-6); }
   .var-name { flex: none; width: 100%; padding: 0; font: inherit; color: var(--sv-text-secondary); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; cursor: copy; }
   .var-name:hover { color: var(--sv-text-primary); }
+  .var-name[data-changed] { color: var(--sv-accent-text); }
   .var-rename { flex: none; width: 100%; height: 20px; padding: 0 var(--sv-space-4); box-sizing: border-box; font: inherit; color: var(--sv-text-primary); text-align: left; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-accent-fill); outline: none; }
   .var-control { flex: none; width: 100%; display: flex; align-items: center; gap: var(--sv-space-4); min-width: 0; }
   .var-actions { display: flex; margin-left: auto; visibility: hidden; }
