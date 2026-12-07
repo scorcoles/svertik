@@ -11,9 +11,9 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, bounds, builtins, elementsOf, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToOklab, toHex,
+  IDENTITY, bounds, builtins, elementsOf, flockAt, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToOklab, swarmGoals, toHex,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
-  type ResolvedModifier, type Shape, type SubPath,
+  type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
 import { createFormulas, evaluateFormula, type Columns, type Formula, type Formulas } from './formula';
 import { fillMesh } from './meshes';
@@ -955,6 +955,68 @@ function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => 
     },
   };
 }
+
+// ── Swarm on a Clone's batch ─────────────────────────────────────────────────────────────────────────────────────
+
+const realSwarm = realOf('swarm');
+/** Each Swarm's own copy of the batch's floats and matrices (the Clone's are its own: see `painted`). */
+const swarmed = new WeakMap<SubPath[], Map<string, { data: Float32Array; placed: Float64Array }>>();
+
+/**
+ * The engine's Swarm for a Clone's batch: the simulation is the engine's (flockAt, on the copies' centres) and each
+ * copy's matrix is moved and turned in the batch, the copies never made into shapes. One plain batch only; anything
+ * else (several drawings per copy, deformers before it): the engine's shapes.
+ */
+export const deferredSwarm: ModifierDef<any> = {
+  ...realSwarm,
+  batches: true,
+  apply(geo, p, ctx) {
+    const from = geo.shapes.length === 1 ? eachBatchOf(geo.shapes[0]) : null;
+    const whole = () => realSwarm.apply(geo.shapes.some((shape) => eachBatchOf(shape)) ? eachBatchOf(geo.shapes.find((shape) => eachBatchOf(shape)))!.expand() : geo, p, ctx);
+    const was = from?.binding.layout.placed;
+    if (!from || !was || !from.plain || from.weave || from.warps?.length || from.tints?.length) return whole();
+    const { binding } = from, { layout, program } = binding, { count } = layout, source = layout.drawing.subpaths;
+    let box = sourceBoxes.get(source);
+    if (!box) sourceBoxes.set(source, (box = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: source, style: {} }] })));
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const centres = new Float64Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const m = i * 6;
+      centres[i * 2] = was[m]! * cx + was[m + 2]! * cy + was[m + 4]!;
+      centres[i * 2 + 1] = was[m + 1]! * cx + was[m + 3]! * cy + was[m + 5]!;
+    }
+    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, swarmGoals(p.goals, ctx.target));
+    let mine = swarmed.get(source);
+    if (!mine) swarmed.set(source, (mine = new Map()));
+    const key = ctx.id ?? 'swarm';
+    let held = mine.get(key);
+    if (!held || held.data.length !== binding.data.length) {
+      if (mine.size > 8) mine.clear();
+      mine.set(key, (held = { data: new Float32Array(binding.data.length), placed: new Float64Array(was.length) }));
+    }
+    const { data, placed } = held, { stride } = program;
+    data.set(binding.data);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const m = i * 6, o = i * stride;
+      const cos = p.orient ? Math.cos(heading[i]!) : 1, sin = p.orient ? Math.sin(heading[i]!) : 0;
+      const a = was[m]!, b = was[m + 1]!, c = was[m + 2]!, d = was[m + 3]!, e = was[m + 4]! - home[i * 2]!, f = was[m + 5]! - home[i * 2 + 1]!;
+      const x = at[i * 2]!, y = at[i * 2 + 1]!;
+      placed[m] = cos * a - sin * b; placed[m + 1] = sin * a + cos * b;
+      placed[m + 2] = cos * c - sin * d; placed[m + 3] = sin * c + cos * d;
+      placed[m + 4] = x + cos * e - sin * f; placed[m + 5] = y + sin * e + cos * f;
+      for (let k = 0; k < 6; k++) data[o + k] = placed[m + k]!;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    // Where the copies are now, for whoever asks the shape that stands for them (bounds, filters' regions).
+    const reach = Math.hypot(box.width, box.height) * Math.max(1, Math.hypot(was[0]!, was[1]!));
+    x0 -= reach; y0 -= reach; x1 += reach; y1 += reach;
+    const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
+    const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
+    const batch: EachBatch = { ...from, binding: { ...binding, layout: { ...layout, placed, outline }, data }, expand: whole };
+    return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, subpaths: outline, batch }] };
+  },
+};
 
 /** The deformers that keep a batch, by type. */
 export const deferredWarps: Record<string, ModifierDef<any>> = {

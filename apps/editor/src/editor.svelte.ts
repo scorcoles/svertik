@@ -3728,10 +3728,13 @@ export class Editor {
     return before - this.missingSvgs.length;
   }
 
+  /** Why the last `openProject` refused a file that is a project (what its scene has that this editor doesn't know); null otherwise. */
+  openProblem: string | null = null;
   /** Opens a saved project. Returns false if the text is not a svertik project. */
   /** `fileName`: the file it came from; a scene saved without a name takes it (without .json). */
   openProject(text: string, fileName?: string): boolean {
     let data: { svertik?: string; name?: string; canvas?: string; script?: string; embedSources?: boolean; scene?: unknown };
+    this.openProblem = null;
     try {
       data = JSON.parse(text);
     } catch {
@@ -3743,6 +3746,7 @@ export class Editor {
     const report = validateScene(scene, builtins);
     if (report.errors.length) {
       console.error('svertik: the project cannot be opened:', report.errors);
+      this.openProblem = report.errors[0]!;
       return false;
     }
     if (report.warnings.length) console.warn(`svertik: ${report.warnings.length} problem(s) in the project:\n${report.warnings.join('\n')}`);

@@ -6,6 +6,7 @@ export const ES: Record<string, string> = {
   'Each Clone copy chooses a target. Seed keeps the choices reproducible.': 'Cada copia de Clone elige un destino. Seed permite reproducir las elecciones.',
   'Opened {name}': 'Abierto {name}',
   'That file is not a svertik project.': 'Ese archivo no es un proyecto de svertik.',
+  'This project cannot be opened: {reason}': 'Este proyecto no se puede abrir: {reason}',
   'Attached 1 SVG': '1 SVG adjuntado',
   'Attached {count} SVGs': '{count} SVG adjuntados',
   ', {count} still missing': ', faltan {count}',

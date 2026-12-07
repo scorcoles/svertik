@@ -370,7 +370,7 @@
           missingDismissed = false;
           recordActivity('Opened project');
           say(t('Opened {name}', { name: file.name }));
-        } else editor.error = t('That file is not a svertik project.');
+        } else editor.error = editor.openProblem ? t('This project cannot be opened: {reason}', { reason: editor.openProblem }) : t('That file is not a svertik project.');
       });
       return;
     }

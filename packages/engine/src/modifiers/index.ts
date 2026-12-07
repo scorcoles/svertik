@@ -190,3 +190,4 @@ export const builtins = [
 ];
 export { elementsOf, type DrawingElement } from './each';
 export { eventChanges, fireEvent, type Fired, type Look } from './event';
+export { flockAt, swarmGoals, type SwarmSettings } from './swarm';

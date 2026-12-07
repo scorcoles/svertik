@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, isPendingCopy, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
+import { bounds, builtins, createEngine, isPendingCopy, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
 import { deferredNoise } from '../src/deform';
 import { copyOf, deferredEach, eachBatchOf, shapeOf, warpPoint } from '../src/each';
 import { glModifiers } from '../src/modifiers';
@@ -218,6 +218,25 @@ describe('svertikGL Each', () => {
     const fieldBatch = eachBatchOf(fielded.shapes.find((shape) => eachBatchOf(shape))!)!;
     expect(new Set(plainly.map((shape) => shape.style.stroke)).size).toBeGreaterThan(3);
     for (const i of [0, 7, 14, 29]) expect(copyOf(fieldBatch, i).paints.stroke).toBe(plainly[i]!.style.stroke);
+    // Swarm after the Clone: the engine's simulation on the copies' centres, their matrices moved in the batch.
+    const flocked = { ...scene([grid, { id: 'sw-gl', type: 'swarm', params: { goals: ['lure'], speed: 200, turn: 0.2, twitch: 5, separation: 20 } }]) } as SceneV1;
+    const lure = { kind: 'shape', id: 'lure', name: 'Lure', shape: 'ellipse', params: { width: 10, height: 10 }, transform: { x: 300, y: 100 }, visible: false, stack: [] };
+    flocked.objects = [...flocked.objects, lure] as SceneV1['objects'];
+    // (The engine's own, asked apart: another id, the same flock.)
+    const flockedPlain = JSON.parse(JSON.stringify(flocked).replace('sw-gl', 'sw-cpu')) as SceneV1;
+    let swum = at(a, flocked, 0), swumPlain = at(b, flockedPlain, 0);
+    for (let f = 1; f <= 20; f++) { swum = at(a, flocked, f / 30); swumPlain = at(b, flockedPlain, f / 30); }
+    expect(swum.shapes).toHaveLength(1);
+    const flock = eachBatchOf(swum.shapes[0])!;
+    for (const i of [0, 7, 29]) {
+      // (In the object's own frame: the engine's shapes say what they were before its placement.)
+      const plain = swumPlain.shapes[i]!, box = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: (plain.local?.shape ?? plain).subpaths, style: {} }] });
+      const own = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: flock.binding.layout.drawing.subpaths, style: {} }] }), ox = own.x + own.width / 2, oy = own.y + own.height / 2;
+      const m = flock.binding.layout.placed!, o = i * 6;
+      const mid = [m[o]! * ox + m[o + 2]! * oy + m[o + 4]!, m[o + 1]! * ox + m[o + 3]! * oy + m[o + 5]!];
+      expect(mid[0]).toBeCloseTo(box.x + box.width / 2, 0);
+      expect(mid[1]).toBeCloseTo(box.y + box.height / 2, 0);
+    }
     // A group's stack: its children are the drawing (a batch per child, woven).
     const pair = { version: 1, document: { width: 1000, height: 1000 }, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [grid, random], children: [
       { kind: 'shape', id: 'g1', name: 'A', shape: 'line', params: { length: 40, stroke: true, strokeColor: '#ffbfa3', strokeWidth: 2 }, stack: [] },
