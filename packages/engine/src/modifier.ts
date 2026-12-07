@@ -131,6 +131,11 @@ export interface ModifierContext {
    */
   final?: boolean;
   /**
+   * Asked by a renderer's version of Clone: the copies of a single shape come as one shape with their matrices
+   * (`Shape.packed`) instead of a shape per copy. Only for a result nothing else reads as shapes.
+   */
+  packed?: boolean;
+  /**
    * The types of the enabled effects that work on this one's result after it, in its stack (and, nested in an
    * Each or Event, after it there): what a renderer's version looks at before leaving work to the renderer that
    * a later effect could not see. Absent when not known.

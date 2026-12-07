@@ -209,6 +209,8 @@ export interface EachLayout {
   keys: number[];
   elements: ElementValues[];
   matrices: Mat[];
+  /** A Clone's own batch: its copies' matrices, six numbers each, instead of `matrices` (and no shapes). */
+  placed?: Float64Array;
   boxes: Bounds[];
   /** A box around them all: the outline of the shape that stands for them. */
   outline: SubPath[];
@@ -492,7 +494,7 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
   const box = layout.boxes[i]!;
   const o = i * program.stride;
   let project: Projection | null = null;
-  let before = layout.matrices[i]!, after: Mat = IDENTITY;
+  let before: Mat = layout.placed ? (Array.from(layout.placed.subarray(i * 6, i * 6 + 6)) as unknown as Mat) : layout.matrices[i]!, after: Mat = IDENTITY;
   const stretch: [number, number] = [1, 1];
   let noise: EachCopy['noise'] = null;
   let stroke: RGB = [data[o + COPY.color]!, data[o + COPY.color + 1]!, data[o + COPY.color + 2]!];
@@ -593,20 +595,19 @@ const sourceBoxes = new WeakMap<SubPath[], Bounds>();
  */
 const kept = new WeakMap<SubPath[], Map<string, { data: Float32Array; fills: string[]; strokes: string[] }>>();
 
-function plainBatch(geo: Geometry, id: string): { batch: EachBatch; outline: SubPath[] } | null {
-  const shapes = geo.shapes, count = shapes.length;
-  if (count < MIN_COPIES) return null;
-  const first = shapes[0]!;
-  const source = first.instance?.source;
+function plainBatch(made: Geometry, id: string, expand: () => Geometry): { batch: EachBatch; outline: SubPath[] } | null {
+  const first = made.shapes[0];
+  const packed = made.shapes.length === 1 ? first?.packed : undefined;
+  if (!first || !packed) return null;
+  const { source, matrices: placed } = packed, count = placed.length / 6;
+  if (count < MIN_COPIES || first.image || first.imageFill || first.deform?.length || first.softBody || first.cloth || first.batch) return null;
   const style = first.style;
   const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
-  if (!source || (!fill && !stroke)) return null;
+  if (!fill && !stroke) return null;
   const f = fill ? parseColor(style.fill ?? '#000000') : null, k = stroke ? parseColor(style.stroke) : null;
   if ((fill && !f) || (stroke && !k) || (fill && !fillable(source, style['fill-rule']))) return null;
   const program = programOf([], null);
   if (!program) return null;
-  let box = sourceBoxes.get(source);
-  if (!box) sourceBoxes.set(source, (box = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: source, style: {} }] })));
   const { stride } = program;
   let byClone = kept.get(source);
   if (!byClone) kept.set(source, (byClone = new Map()));
@@ -617,46 +618,40 @@ function plainBatch(geo: Geometry, id: string): { batch: EachBatch; outline: Sub
     byClone.set(id, (held = { data: new Float32Array(count * stride), fills: new Array(count).fill(fillText), strokes: new Array(count).fill(strokeText) }));
   }
   const data = held.data;
-  const matrices: Mat[] = new Array(count);
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const fr = f ? f[0] / 255 : 0, fg = f ? f[1] / 255 : 0, fb = f ? f[2] / 255 : 0, kr = k ? k[0] / 255 : 0, kg = k ? k[1] / 255 : 0, kb = k ? k[2] / 255 : 0;
   for (let i = 0; i < count; i++) {
-    const shape = shapes[i]!;
-    const ref = instanceOf(shape);
-    if (!ref || ref.source !== source || shape.image || shape.imageFill || shape.deform?.length || shape.softBody || shape.cloth || shape.batch) return null;
-    if (shape.style !== style && STYLE_KEYS.some((key) => shape.style[key] !== style[key])) return null;
-    const m = ref.matrix, [a, b, c, d, e, g] = m;
+    const o = i * stride, m = i * 6;
+    const a = placed[m]!, b = placed[m + 1]!, c = placed[m + 2]!, d = placed[m + 3]!;
     // A stroke is as wide all round only on a copy that keeps its shape.
     if (stroke) {
       const sx = Math.hypot(a, b), sy = Math.hypot(c, d);
       if (Math.abs(sx - sy) > 1e-4 * Math.max(sx, sy) || Math.abs(a * c + b * d) > 1e-4 * sx * sy) return null;
     }
-    matrices[i] = m;
-    const o = i * stride;
-    data[o] = a; data[o + 1] = b; data[o + 2] = c; data[o + 3] = d; data[o + 4] = e; data[o + 5] = g;
-    if (k) { data[o + COPY.color] = k[0] / 255; data[o + COPY.color + 1] = k[1] / 255; data[o + COPY.color + 2] = k[2] / 255; }
-    if (f) { data[o + COPY.fill] = f[0] / 255; data[o + COPY.fill + 1] = f[1] / 255; data[o + COPY.fill + 2] = f[2] / 255; }
-    // The drawing's box, where the copy puts it.
-    for (let corner = 0; corner < 4; corner++) {
-      const x = box.x + (corner & 1 ? box.width : 0), y = box.y + (corner & 2 ? box.height : 0);
-      const px = a * x + c * y + e, py = b * x + d * y + g;
-      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
-    }
+    data[o] = a; data[o + 1] = b; data[o + 2] = c; data[o + 3] = d; data[o + 4] = placed[m + 4]!; data[o + 5] = placed[m + 5]!;
+    data[o + COPY.color] = kr; data[o + COPY.color + 1] = kg; data[o + COPY.color + 2] = kb;
+    data[o + COPY.fill] = fr; data[o + COPY.fill + 1] = fg; data[o + COPY.fill + 2] = fb;
   }
+  const [x0, y0, x1, y1] = packed.box;
   if (!Number.isFinite(x0 + y0 + x1 + y1)) return null;
   const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
   const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
-  const layout: EachLayout = { count, drawing: { ...first, subpaths: source }, fill, stroke, shapes, keys: [], elements: [], matrices, boxes: [], outline };
+  const { packed: _packed, ...rest } = first;
+  const layout: EachLayout = { count, drawing: { ...rest, subpaths: source }, fill, stroke, shapes: [], keys: [], elements: [], matrices: [], placed, boxes: [], outline };
   const binding: EachBinding = { layout, program, data, fills: held.fills, strokes: held.strokes, stretch: [], version: 1, columns: { values: new Float32Array(0), ok: [] }, columnsKey: '', seeds: null, seedsKey: '', seedsVersion: 0 };
-  return { batch: { kind: 'each', binding, frame: new Float32Array(program.formulas.slots), expand: () => geo, plain: true }, outline };
+  return { batch: { kind: 'each', binding, frame: new Float32Array(program.formulas.slots), expand, plain: true }, outline };
 }
 
 /** The engine's Clone, its copies left whole to the GPU when nothing else reads them. */
 export const deferredClone: ModifierDef<any> = {
   ...realClone,
   apply(geo, p, ctx) {
-    const made = realClone.apply(geo, p, ctx);
-    const found = ctx.final ? plainBatch(made, ctx.id ?? '') : null;
-    return found ? { viewBox: made.viewBox, shapes: [{ subpaths: found.outline, style: found.batch.binding.layout.drawing.style, batch: found.batch }] } : made;
+    if (!ctx.final) return realClone.apply(geo, p, ctx);
+    // Asked for its copies packed: their matrices, no shape per copy. What can't be drawn so: the shapes.
+    const shapes = () => realClone.apply(geo, p, ctx);
+    const made = realClone.apply(geo, p, { ...ctx, packed: true });
+    if (!made.shapes.some((shape) => shape.packed)) return made;
+    const found = plainBatch(made, ctx.id ?? '', shapes);
+    return found ? { viewBox: made.viewBox, shapes: [{ subpaths: found.outline, style: found.batch.binding.layout.drawing.style, batch: found.batch }] } : shapes();
   },
 };
 
@@ -682,14 +677,14 @@ export const deferredColor: ModifierDef<any> = {
     const { binding } = first, { layout, program } = binding, { count } = layout;
     const source = layout.drawing.subpaths, own = layout.drawing.style;
     // (Mouse copies choose their colour by the input that made them: asked every time.)
-    const lasting = layout.shapes.every((shape) => shape.emission === undefined);
+    const lasting = layout.drawing.emission === undefined;
     const key = JSON.stringify([ctx.id, p, count, own.fill, own.stroke]);
     let byKey = coloured.get(source);
     if (!byKey) coloured.set(source, (byKey = new Map()));
     let found = lasting ? byKey.get(key) : undefined;
     if (found === undefined) {
       found = null;
-      const stand: Geometry = { viewBox: geo.viewBox, shapes: layout.shapes.map((shape) => ({ subpaths: source, style: shape.style, clone: shape.clone, emission: shape.emission })) };
+      const stand: Geometry = { viewBox: geo.viewBox, shapes: Array.from({ length: count }, (_, clone) => ({ subpaths: source, style: own, clone, emission: layout.drawing.emission })) };
       const made = realColor.apply(stand, p, ctx).shapes;
       const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
       const fillAlpha = alphaOf(own.fill ?? '#000000'), strokeAlpha = alphaOf(own.stroke);

@@ -209,6 +209,33 @@ export const clone = defineModifier({
       k.rot += (r * 2 - 1) * deg(p.rotateJitter);
     }
 
+    // A renderer that draws the copies itself asked for them packed (see ModifierContext.packed): their matrices in
+    // one block, no shape per copy (thousands of copies that change every frame would leave as many behind).
+    if (ctx.packed && !ctx.copySource && geo.shapes.length === 1 && copies.length) {
+      const shape = geo.shapes[0]!;
+      const { subpaths: from, ...rest } = shape;
+      const source = shape.instance ? shape.instance.source : from;
+      const sourceBox = bounds(geo);
+      const sourceX = sourceBox.x + sourceBox.width / 2, sourceY = sourceBox.y + sourceBox.height / 2;
+      const matrices = new Float64Array(copies.length * 6);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      copies.forEach((k, index) => {
+        const c = Math.cos(k.rot), s = Math.sin(k.rot);
+        const sx = k.scale, sy = k.sy ?? k.scale;
+        const a = sx * c, b2 = sx * s, c2 = -sy * s, d = sy * c;
+        const e = cx - a * sourceX - c2 * sourceY + k.dx, f = cy - b2 * sourceX - d * sourceY + k.dy;
+        // The drawing's box where the copy puts it (a little more than its points when it is turned).
+        for (let corner = 0; corner < 4; corner++) {
+          const x = sourceBox.x + (corner & 1 ? sourceBox.width : 0), y = sourceBox.y + (corner & 2 ? sourceBox.height : 0);
+          const px = a * x + c2 * y + e, py = b2 * x + d * y + f;
+          if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+        }
+        const m: Mat = shape.instance ? multiply([a, b2, c2, d, e, f], shape.instance.matrix) : [a, b2, c2, d, e, f];
+        matrices.set(m, index * 6);
+      });
+      return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes: [{ ...rest, subpaths: [], packed: { source, matrices, box: [x0, y0, x1, y1] } }] };
+    }
+
     const shapes: Shape[] = [];
     // What each source drawing gives its copies, read once: its centre and its shapes without their points.
     const sources = new Map<Geometry, { x: number; y: number; parts: { rest: Omit<Shape, 'subpaths'>; from: Shape['subpaths']; exact: boolean; shape: Shape }[] }>();
