@@ -5,7 +5,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
-  import { objectsAt } from './hit-test';
+  import { objectsAt, type Places } from './hit-test';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
@@ -68,8 +68,46 @@
     const p = clientToDoc(x, y);
     if (!p) return [];
     if (editor.hideOutside && (p[0] < docViewBox[0] || p[0] > docViewBox[0] + docViewBox[2] || p[1] < docViewBox[1] || p[1] > docViewBox[1] + docViewBox[3])) return [];
-    return objectsAt(paintedGeometry, p[0], p[1], 3 / Math.max(view.zoom * fit, 0.001));
+    return objectsAt(paintedGeometry, p[0], p[1], 3 / Math.max(view.zoom * fit, 0.001), flown);
   }
+  /** The frame svertikGL paints (the document's, less its background: the editor's own shows under the canvas). */
+  let glFrame: Geometry | null = null;
+  /** Where the GPU's simulations have their copies (a Swarm), read back once the canvas is still: to pick them. */
+  let flown: Places | undefined;
+  let flownTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Paints the frame on the GPU's canvas: the part of the document the stage shows now, found through the SVG
+   * result's own placement (so pan, zoom and rulers need nothing else). Hide outside clips the canvas to the document.
+   */
+  function presentGL() {
+    const on = glOn && glHost ? gl : null;
+    if (!on || !glHost || !glFrame || !result) return;
+    const at = result.getScreenCTM(), box = glHost.getBoundingClientRect();
+    if (!at || box.width <= 0 || box.height <= 0) return;
+    const inverse = at.inverse();
+    const a = new DOMPoint(box.left, box.top).matrixTransform(inverse), b = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
+    on.painter.painter.paint({ ...glFrame, viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
+    if (editor.hideOutside) {
+      const [x, y, w, h] = docViewBox;
+      const p = new DOMPoint(x, y).matrixTransform(at), q = new DOMPoint(x + w, y + h).matrixTransform(at);
+      glHost.style.clipPath = `inset(${p.y - box.top}px ${box.right - q.x}px ${box.bottom - q.y}px ${p.x - box.left}px)`;
+    } else glHost.style.clipPath = '';
+    readFlown();
+  }
+  /** Asks where the GPU's simulations are, once the canvas has been still a moment (playing, it is not asked). */
+  function readFlown() {
+    clearTimeout(flownTimer);
+    const on = gl;
+    if (!on || editor.playing) return;
+    flownTimer = setTimeout(() => { void on.painter.flocks().then((places) => { flown = places.size ? places : undefined; }); }, 150);
+  }
+  $effect(() => { if (!editor.playing) untrack(readFlown); });
+  // The view moved (pan, zoom, the stage's size, the rulers): the same frame, seen from there.
+  $effect(() => {
+    void view.pan.x; void view.pan.y; void view.zoom; void stageSize; void viewBox; void editor.showRulers; void editor.hideOutside;
+    untrack(presentGL);
+  });
+  onDestroy(() => clearTimeout(flownTimer));
   $effect(() => { if (gl && glHost && gl.painter.painter.canvas.parentNode !== glHost) glHost.append(gl.painter.painter.canvas); });
   onDestroy(() => gl?.painter.dispose());
   let result = $state<SVGSVGElement>();
@@ -176,18 +214,14 @@
       }
       // Clone copies as <use>, except in Wire (its CSS styles paths); reading showWire repaints on toggle.
       if (onGl && glHost) {
-        // The SVG result empty, and the frame on the GPU's canvas: the part of the document the stage shows now
-        // (found through the result's own placement, so pan and zoom need nothing else). The document's
-        // background stays the editor's own, under the canvas.
+        // The SVG result empty, and the frame on the GPU's canvas. What is being duplicated by dragging is dimmed.
         const { background: _background, ...frame } = doc.geometry;
         renderInto(result, { ...frame, shapes: [], filters: undefined }, { instances: false });
         result.setAttribute('viewBox', viewBox.join(' '));
-        const placed = result.getScreenCTM(), box = glHost.getBoundingClientRect();
-        if (placed && box.width > 0 && box.height > 0) {
-          const inverse = placed.inverse();
-          const a = new DOMPoint(box.left, box.top).matrixTransform(inverse), b = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
-          onGl.painter.painter.paint({ ...frame, viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
-        }
+        const faint = new Set(dimmedNodes);
+        const fainter = <S extends { style: Record<string, string | undefined> }>(shape: S): S => ({ ...shape, style: { ...shape.style, opacity: String(Number(shape.style.opacity ?? 1) * 0.35) } });
+        glFrame = faint.size ? { ...frame, shapes: frame.shapes.map((shape) => shape.node && faint.has(shape.node) ? { ...fainter(shape), ...(shape.local ? { local: { ...shape.local, shape: fainter(shape.local.shape) } } : {}) } : shape) } : frame;
+        untrack(presentGL);
       } else renderInto(result, doc.geometry, { instances: !editor.showWire });
       paintedGeometry = doc.geometry;
       const colors = wireColors(scene);
@@ -1803,14 +1837,21 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the canvas takes focus for its keyboard shortcuts. -->
     <div class="stage" bind:this={stage} tabindex="0" aria-label={t('Canvas workspace. Press W to toggle Wire view.')} data-space={space || undefined} data-panning={panning || undefined} data-tool={editor.tool || undefined} data-over-text={overText || undefined} onpointerdown={pointerdown} onpointermove={hoverText} onpointerleave={() => (overText = false)} onkeydown={canvasKeydown} ondblclick={dblclick}>
-      <div class="gl" bind:this={glHost} style:visibility={glOn ? 'visible' : 'hidden'} aria-hidden="true"></div>
-      <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
+      {#snippet under()}
         {#if editor.showOriginal}<svg class="ghost" bind:this={ghost} aria-hidden="true"></svg>{/if}
         {#if editor.onionSkin && editor.animation && !editor.playing}
           {#each ONION as offset, i (offset)}
             <svg class="onion" data-side={offset < 0 ? 'before' : 'after'} style:opacity={Math.abs(offset) === 1 ? 0.32 : 0.14} bind:this={onion[i]} aria-hidden="true"></svg>
           {/each}
         {/if}
+      {/snippet}
+      <!-- Under svertikGL's canvas, what goes under the result: the original and the onion skin, in a view of their own. -->
+      {#if glOn}
+        <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">{@render under()}</div>
+      {/if}
+      <div class="gl" bind:this={glHost} style:visibility={glOn ? 'visible' : 'hidden'} aria-hidden="true"></div>
+      <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
+        {#if !glOn}{@render under()}{/if}
         <svg class="result" class:wire={editor.showWire} bind:this={result} role="img" aria-label={t('Result')}></svg>
         {#if editor.showWire}<svg class="wire-hits" bind:this={wireHits} aria-hidden="true"></svg>{/if}
         {#if editor.showBounds}

@@ -1,6 +1,6 @@
 {
   "name": "@svertik/gl",
-  "version": "0.0.44",
+  "version": "0.0.45",
   "description": "svertikGL: paints svertik scenes with the GPU (three.js, WebGPU with a WebGL2 fallback).",
   "license": "MIT",
   "type": "module",

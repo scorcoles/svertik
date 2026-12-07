@@ -2,13 +2,21 @@
 // same answer the SVG's own hit-testing gives (a fill inside its outline, a stroke on its line), front first.
 import { toPathData, type Geometry, type Shape, type SubPath } from '@svertik/engine';
 
-interface Zone { node: string; path: Path2D; fill: boolean; rule: CanvasFillRule; stroke: number; box: [number, number, number, number] }
+interface Zone {
+  node: string; path: Path2D; fill: boolean; rule: CanvasFillRule; stroke: number; box: [number, number, number, number];
+  /** A small flying copy: within `reach` of it counts too (it is a few pixels across). */
+  small?: boolean;
+}
 
 /** Copies a batch is still exact for: past these, its box stands for them all. */
 const EXPAND_UP_TO = 20000;
 
 let scratch: CanvasRenderingContext2D | null | undefined;
-const kept = new WeakMap<Geometry, Zone[]>();
+const kept = new WeakMap<Geometry, { places: Places | undefined; zones: Zone[] }>();
+
+/** Where the copies of the GPU's simulations are (a Swarm), by its id: x, y, and two more numbers, per copy. */
+export type Places = Map<string, Float32Array>;
+type Matrix = readonly [number, number, number, number, number, number];
 
 const boxOf = (subpaths: readonly SubPath[]): [number, number, number, number] => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -17,36 +25,60 @@ const boxOf = (subpaths: readonly SubPath[]): [number, number, number, number] =
   return [x0, y0, x1, y1];
 };
 
-function zonesOf(geo: Geometry): Zone[] {
+function zonesOf(geo: Geometry, places: Places | undefined): Zone[] {
   const found = kept.get(geo);
-  if (found) return found;
+  if (found && found.places === places) return found.zones;
   const zones: Zone[] = [];
-  const add = (shape: Shape, node: string | undefined) => {
+  const placed = (path: Path2D, box: [number, number, number, number], m: Matrix | null): { path: Path2D; box: [number, number, number, number] } => {
+    if (!m) return { path, box };
+    const moved = new Path2D();
+    moved.addPath(path, { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] });
+    const xs = [box[0], box[2], box[0], box[2]].map((x, k) => m[0] * x + m[2] * (k < 2 ? box[1] : box[3]) + m[4]);
+    const ys = [box[0], box[2], box[0], box[2]].map((x, k) => m[1] * x + m[3] * (k < 2 ? box[1] : box[3]) + m[5]);
+    return { path: moved, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  };
+  const add = (shape: Shape, node: string | undefined, at: Matrix | null) => {
     if (!node) return;
-    const batch = shape.batch as { expand?: () => Geometry; flock?: unknown; binding?: { count?: number } } | undefined;
-    // Copies the GPU draws: each of them, while they are where the engine put them and not too many; else their box.
-    if (batch?.expand && !batch.flock && (batch.binding?.count ?? 0) <= EXPAND_UP_TO) {
-      try { for (const copy of batch.expand().shapes) add({ ...copy, batch: undefined }, copy.node ?? node); return; } catch { /* its box then */ }
+    type Batch = { expand?: () => Geometry; flock?: { key: string; count: number }; binding?: { count?: number } };
+    const local = shape.local;
+    const batch = (shape.batch ?? local?.shape.batch) as Batch | undefined;
+    // Copies the GPU draws, in their object's own coordinates: each of them where it is (a Swarm on the GPU: where
+    // the simulation has it), while they are not too many and the object is only placed; else their box.
+    if (batch?.expand && !at) {
+      const own = local ? (local.tail.some((step) => step.enabled !== false) ? null : local.matrix as unknown as Matrix) : ([1, 0, 0, 1, 0, 0] as const);
+      const flown = batch.flock ? places?.get(batch.flock.key) : undefined;
+      if (own && (batch.binding?.count ?? batch.flock?.count ?? 0) <= EXPAND_UP_TO && (!batch.flock || flown)) {
+        try {
+          const copies = batch.expand().shapes;
+          if (flown) {
+            // Each copy as a disc its own size, around where it flies.
+            copies.forEach((copy, k) => {
+              const i = copy.clone ?? k;
+              if (i * 4 + 1 >= flown.length || !copy.subpaths.length) return;
+              const b = boxOf(copy.subpaths), r = Math.max(b[2] - b[0], b[3] - b[1]) / 2, x = flown[i * 4]!, y = flown[i * 4 + 1]!;
+              const disc = new Path2D();
+              disc.arc(x, y, Math.max(r, 1e-3), 0, Math.PI * 2);
+              zones.push({ node: copy.node ?? node, ...placed(disc, [x - r, y - r, x + r, y + r], own), fill: true, rule: 'nonzero', stroke: 0, small: true });
+            });
+          } else for (const copy of copies) add({ ...copy, batch: undefined, local: undefined }, copy.node ?? node, own);
+          return;
+        } catch { /* its box then */ }
+      }
     }
     if (shape.packed) {
       const { source, matrices } = shape.packed;
-      const d = toPathData({ subpaths: source, style: {} } as Shape);
-      const [sx0, sy0, sx1, sy1] = boxOf(source);
-      const once = new Path2D(d);
+      const once = new Path2D(toPathData({ subpaths: source, style: {} } as Shape)), box = boxOf(source);
       for (let i = 0; i + 5 < matrices.length; i += 6) {
-        const m = { a: matrices[i]!, b: matrices[i + 1]!, c: matrices[i + 2]!, d: matrices[i + 3]!, e: matrices[i + 4]!, f: matrices[i + 5]! };
-        const path = new Path2D();
-        path.addPath(once, m);
-        const xs = [sx0, sx1, sx0, sx1].map((x, k) => m.a * x + m.c * (k < 2 ? sy0 : sy1) + m.e), ys = [sx0, sx1, sx0, sx1].map((x, k) => m.b * x + m.d * (k < 2 ? sy0 : sy1) + m.f);
-        zones.push({ node, path, ...paintOf(shape, false), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+        const copy = placed(once, box, [matrices[i]!, matrices[i + 1]!, matrices[i + 2]!, matrices[i + 3]!, matrices[i + 4]!, matrices[i + 5]!]);
+        zones.push({ node, ...(at ? placed(copy.path, copy.box, at) : copy), ...paintOf(shape, false) });
       }
       return;
     }
     if (!shape.subpaths.length) return;
-    zones.push({ node, path: new Path2D(toPathData(shape)), ...paintOf(shape, !!batch || !!shape.image), box: boxOf(shape.subpaths) });
+    zones.push({ node, ...placed(new Path2D(toPathData(shape)), boxOf(shape.subpaths), at), ...paintOf(shape, !!batch || !!shape.image) });
   };
-  for (const shape of geo.shapes) add(shape, shape.node);
-  kept.set(geo, zones);
+  for (const shape of geo.shapes) add(shape, shape.node, null);
+  kept.set(geo, { places, zones });
   return zones;
 }
 
@@ -58,19 +90,21 @@ function paintOf(shape: Shape, solid: boolean): { fill: boolean; rule: CanvasFil
 
 /**
  * The objects whose drawing is under (x, y), front first, each once. `reach`: how far from a line still counts
- * (document units; a few screen pixels, so a hairline can be clicked).
+ * (document units; a few screen pixels, so a hairline can be clicked). `places`: where the GPU's simulations have
+ * their copies, when known (else such a Swarm is its copies' box).
  */
-export function objectsAt(geo: Geometry, x: number, y: number, reach = 0): string[] {
+export function objectsAt(geo: Geometry, x: number, y: number, reach = 0, places?: Places): string[] {
   if (scratch === undefined) scratch = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
   const ctx = scratch;
   if (!ctx) return [];
-  const zones = zonesOf(geo), out: string[] = [], seen = new Set<string>();
+  const zones = zonesOf(geo, places), out: string[] = [], seen = new Set<string>();
   for (let i = zones.length - 1; i >= 0; i--) {
     const z = zones[i]!;
     if (seen.has(z.node)) continue;
-    const pad = z.stroke ? Math.max(z.stroke / 2, reach) : 0;
+    const pad = z.stroke ? Math.max(z.stroke / 2, reach) : z.small ? reach : 0;
     if (x < z.box[0] - pad || x > z.box[2] + pad || y < z.box[1] - pad || y > z.box[3] + pad) continue;
     let hit = z.fill && ctx.isPointInPath(z.path, x, y, z.rule);
+    if (!hit && z.small) hit = Math.hypot(x - (z.box[0] + z.box[2]) / 2, y - (z.box[1] + z.box[3]) / 2) <= reach + (z.box[2] - z.box[0]) / 2;
     if (!hit && z.stroke) { ctx.lineWidth = Math.max(z.stroke, reach * 2); hit = ctx.isPointInStroke(z.path, x, y); }
     if (hit) { seen.add(z.node); out.push(z.node); }
   }

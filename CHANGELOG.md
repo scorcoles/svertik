@@ -4,8 +4,11 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.45
+
 ### Added
 
+- The player is driven from the page: `play()` returns (and leaves on the `<svg>` as `svg.svertik`) `play`, `pause`, `paused`, `seek`, `restart`, `time`, `duration`, `set(name, value)` for a document variable and `variables()`; `createPlayer` gains `time`, `duration`, `seek`, `setVariable` and `variables`. A scene in an `<iframe>` (the Play page) takes the same as `postMessage` messages (`{ svertik: 'seek', time }`…) and answers with its state.
 - MP4 export paints its frames with svertikGL where the canvas does (the editor and Play): each frame is evaluated and drawn on the GPU as in Play, instead of drawn as an SVG and decoded as a picture, so a heavy scene exports many times faster and the video is what was on screen (GPU simulations included).
 - A click on the editor's canvas while it plays stops the playback.
 - When the top bar runs out of room, the effect menus take a row of their own: the first keeps the document's name in full, the file and history buttons and, at its right end, full screen and Play. In the status bar, the panel buttons stay together on one line and drop to a line below, at the left, when they don't fit.
@@ -31,6 +34,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- The editor's canvas painted by svertikGL follows pan, zoom and the rulers while paused, is clipped by View → Hide outside, keeps the original and the onion skin under the drawing, and picks the copies of a Swarm simulated on the GPU where they fly.
 - The canvas no longer warns of a slow render on the first redraws after it has been still (opening a scene, pressing play): they are a warm-up and are not counted.
 - The performance profile no longer freezes the editor on a slow scene: the page gets a turn between frames, and a slow scene is measured at fewer frames (the run takes some twenty seconds, not minutes).
 - Swarm: a single frame far ahead (a still render, a jump in the timeline) steps towards its goals; it used to wander as if it had none when they came later in the scene.

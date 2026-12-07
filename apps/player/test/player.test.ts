@@ -31,6 +31,36 @@ describe('reproductor', () => {
     playing.stop();
   });
 
+  it('is driven from the page: pause, seek, a document variable', async () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    document.body.appendChild(svg);
+    const sized: SceneV1 = {
+      version: 1,
+      custom: { size: 40 },
+      objects: [{ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: { $expr: '$size', fallback: 40 }, height: 20 }, stack: [] }],
+      animation: { duration: 4, fps: 30, tracks: [{ id: 'k', node: 'box', on: 'node', param: 'x', keys: [{ t: 0, value: 0 }, { t: 4, value: 400 }] }] },
+    };
+    const playing = await play(sized, svg);
+    expect((svg as SVGSVGElement & { svertik?: unknown }).svertik).toBe(playing);
+    expect(playing.duration()).toBe(4);
+    playing.pause();
+    expect(playing.paused()).toBe(true);
+    const drawn = () => svg.querySelector('path')!.getAttribute('d')!;
+    const start = drawn();
+    playing.seek(2);
+    expect(playing.time()).toBeCloseTo(2, 1);
+    expect(playing.paused()).toBe(true);
+    const moved = drawn();
+    expect(moved).not.toBe(start);
+    // A wider box, still at 2 s.
+    expect(playing.set('nothing', 1)).toBe(false);
+    expect(playing.set('size', 120)).toBe(true);
+    expect(playing.variables()).toEqual({ size: 120 });
+    expect(drawn()).not.toBe(moved);
+    expect(playing.time()).toBeCloseTo(2, 1);
+    playing.stop();
+  });
+
   it('takes a selector and makes the <svg> when the target is a container', async () => {
     const div = document.createElement('div');
     div.id = 'destino';

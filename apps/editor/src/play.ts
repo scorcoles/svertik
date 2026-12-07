@@ -135,6 +135,22 @@ meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial)
     const values = evaluateSceneVariables(scene, t);
     meter.variables(describeSceneVariables(values, pointer, runtime), values.custom);
   } });
+  // Driven by the page that embeds Play in an <iframe>: it posts { svertik: 'play' | 'pause' | 'restart' | 'seek' |
+  // 'set' | 'state', time?, name?, value? } and is answered with the state; the parent is told once when it is ready.
+  const live = player;
+  const stateNow = (kind: 'ready' | 'state') => ({ svertik: kind, time: live.time(), duration: live.duration(), paused: live.held(), variables: live.variables() });
+  addEventListener('message', (event) => {
+    const data = event.data as { svertik?: unknown; time?: unknown; name?: unknown; value?: unknown } | null;
+    if (!data || typeof data !== 'object' || typeof data.svertik !== 'string') return;
+    if (data.svertik === 'play') live.resume();
+    else if (data.svertik === 'pause') live.hold();
+    else if (data.svertik === 'restart') { live.resume(); live.seek(0); }
+    else if (data.svertik === 'seek' && typeof data.time === 'number') live.seek(data.time);
+    else if (data.svertik === 'set' && typeof data.name === 'string' && typeof data.value === 'number') live.setVariable(data.name, data.value);
+    else if (data.svertik !== 'state') return;
+    (event.source as Window | null)?.postMessage(stateNow('state'), { targetOrigin: '*' });
+  });
+  if (parent !== window) parent.postMessage(stateNow('ready'), '*');
   // The scene's sounds (Event › Sound): a button only when it has some; the editor's setting, remembered.
   if (player.sounds()) {
     const soundButton = document.getElementById('sound') as HTMLButtonElement;

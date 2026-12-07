@@ -37,6 +37,23 @@ export interface Playing {
   svg: SVGSVGElement;
   /** Paints again (if the scene changed). */
   refresh(): void;
+  /** Carries on after `pause`, from the same time. */
+  play(): void;
+  /** Freezes the frame on screen: the clock, the simulations and the pointer stop until `play`. */
+  pause(): void;
+  /** Whether it is paused. */
+  paused(): boolean;
+  /** The scene's time now, and its timeline's length, in seconds. */
+  time(): number;
+  duration(): number;
+  /** Goes to a time of the timeline (seconds); paused, it shows that frame and stays paused. */
+  seek(seconds: number): void;
+  /** Starts the timeline again from zero. */
+  restart(): void;
+  /** Gives a document variable (what formulas read as `$name`) another value. False when the scene has none so named. */
+  set(name: string, value: number): boolean;
+  /** The document variables that are plain numbers, with their values now. */
+  variables(): Record<string, number>;
   /** Stops the animation and removes its listeners. */
   stop(): void;
 }
@@ -75,7 +92,8 @@ export async function loadScene(url: string): Promise<SceneV1> {
 
 /**
  * Prepares the scene (downloads only its effects and, if needed, its fonts) and plays it.
- * Returns the player, to stop it or paint again.
+ * Returns the player, to drive it from the page: pause and play, go to a time, change a document variable, stop.
+ * The same object is left on the <svg> as `svg.svertik`, for scenes mounted from markup.
  */
 export async function play(scene: SceneV1, target: string | Element, options: PlayOptions = {}): Promise<Playing> {
   if (!isScene(scene)) throw new Error('svertik: not a valid scene');
@@ -85,7 +103,21 @@ export async function play(scene: SceneV1, target: string | Element, options: Pl
   const { wire: _wire, ...playerOptions } = options;
   const player = createPlayer(engine, svg, scene, { renderer: 'auto', ...playerOptions });
   const wire = options.wire ? installWire(svg, scene, options.wire === true ? {} : options.wire) : null;
-  return { scene, svg, refresh: player.refresh, stop() { wire?.dispose(); player.stop(); } };
+  const playing: Playing = {
+    scene, svg, refresh: player.refresh,
+    play: () => player.resume(),
+    pause: () => player.hold(),
+    paused: () => player.held(),
+    time: () => player.time(),
+    duration: () => player.duration(),
+    seek: (seconds) => player.seek(seconds),
+    restart: () => { player.resume(); player.seek(0); },
+    set: (name, value) => player.setVariable(name, value),
+    variables: () => player.variables(),
+    stop() { wire?.dispose(); player.stop(); },
+  };
+  (svg as SVGSVGElement & { svertik?: Playing }).svertik = playing;
+  return playing;
 }
 
 /**

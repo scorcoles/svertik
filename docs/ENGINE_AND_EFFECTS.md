@@ -1181,6 +1181,10 @@ In the editor, click a keyframe to select it without moving the playhead. Drag e
 
 ## 9. Realtime Interactions
 
+### Driving the player from the page
+
+`createPlayer` returns, besides `start`, `pause`, `hold`, `resume` and `stop`: `time()` (seconds, as `scene.time`), `duration()`, `seek(seconds)` (goes there and carries on; held, it shows that frame and stays held), `setVariable(name, value)` (a document variable of `custom`, the ones formulas read as `$name`; false when there is none so named) and `variables()` (the ones that are plain numbers). The web player's `play()` (`apps/player`) wraps them as `play`, `pause`, `paused`, `seek`, `restart`, `time`, `duration`, `set`, `variables` and `stop`, and leaves that object on the `<svg>` as `svg.svertik`. The Play page in an `<iframe>` takes `postMessage({ svertik: 'play' | 'pause' | 'restart' | 'seek' | 'set' | 'state', time?, name?, value? })` and answers `{ svertik: 'state', time, duration, paused, variables }`; it posts `{ svertik: 'ready', … }` to its parent once. Simulations that only step forwards (Physics, Swarm) start again when the time goes back.
+
 Interactions execute inside browser runtimes (`createPlayer` or editor Play mode):
 
 ```json

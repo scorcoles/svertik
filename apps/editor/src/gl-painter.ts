@@ -28,6 +28,8 @@ export interface GLPainter {
   painter: ExternalPainter;
   /** The engine's effects as svertikGL needs them (create the engine with them and `{ locals: true }`). */
   effects: ModifierDef<any>[];
+  /** Where the copies of the last frame's GPU simulations are (see GLView.flocks). */
+  flocks(): Promise<Map<string, Float32Array>>;
   dispose(): void;
 }
 
@@ -56,6 +58,7 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
         },
       },
       effects: gl.glModifiers(effects),
+      flocks: () => view.flocks(),
       dispose: () => view.dispose(),
     };
   } catch (error) {

@@ -23,6 +23,11 @@ export interface GLView {
    * exactly that many, whatever the element or the screen: for frames that are read back (video).
    */
   resize(pixels?: { width: number; height: number }): void;
+  /**
+   * Where the copies of the last frame's GPU simulations are (Swarm): per Swarm id, x, y and heading (a unit
+   * vector) for each copy, in its object's own coordinates. Read back from the GPU, so it takes a moment.
+   */
+  flocks(): Promise<Map<string, Float32Array>>;
   dispose(): void;
 }
 
@@ -126,6 +131,13 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       return { ms: performance.now() - t0, ...stats };
     },
     resize: (pixels) => resize(pixels),
+    async flocks() {
+      const out = new Map<string, Float32Array>();
+      for (const flock of [...painter.flocks]) {
+        try { out.set(flock.key, new Float32Array(await renderer.getArrayBufferAsync(flock.state.value))); } catch { /* not this time */ }
+      }
+      return out;
+    },
     dispose() {
       arrived();
       last = null;

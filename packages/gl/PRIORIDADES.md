@@ -73,10 +73,11 @@ Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 
 - [ ] Clics sobre objetos: los fotogramas pintados por GL no detectan sobre qué objeto se hace clic.
 - [x] Lienzo del editor: lo pinta svertikGL siempre, en pausa también (2026-12-07: un canvas del tamaño del escenario bajo los tiradores, con su propio motor; la región visible sale del CTM del SVG; el objeto bajo el puntero se busca en la geometría evaluada, `apps/editor/src/hit-test.ts`). SVG queda para Wire y mientras se escribe un texto.
-  - [ ] Ocultar lo de fuera (View → Hide outside) no recorta el canvas de GL.
-  - [ ] Un Swarm en la GPU se selecciona por la caja de su Clone, no por donde vuelan las copias.
-  - [ ] Original (fantasma) y piel de cebolla siguen en SVG y quedan por encima del dibujo.
-  - [ ] Atenuar la selección al duplicar arrastrando (Alt) no se ve en GL.
+  - [x] Ocultar lo de fuera recorta el canvas; el dibujo sigue a pan, zoom y reglas en pausa (2026-12-07: antes solo se repintaba al cambiar la escena).
+  - [x] Un Swarm en la GPU se selecciona por donde vuelan sus copias: se leen de la GPU al quedar quieto el lienzo (`GLView.flocks`).
+  - [x] Original (fantasma) y piel de cebolla van en una vista propia bajo el canvas de GL.
+  - [x] Atenuar la selección al duplicar arrastrando (Alt).
+  - [x] MP4 pintado por svertikGL (`createGLFrames`).
 - Exportaciones: siguen por el motor de CPU (decidido, no es tarea).
 
 ## 5. Lo que aún no existe

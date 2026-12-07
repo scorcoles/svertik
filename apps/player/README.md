@@ -31,13 +31,35 @@ player.stop();                               // stops the animation and removes 
 
 Or install it (`npm install svertik`) and `import { play } from 'svertik'` with a bundler.
 
-- `play(scene, target, options?)` plays a scene and returns `{ scene, svg, refresh, stop }`. Options:
+- `play(scene, target, options?)` plays a scene and returns its player (below). Options:
   `renderer` (`'auto'` by default: a canvas for frames with many shapes, SVG otherwise; or `'svg'`, `'canvas'`),
   `wire` (`true` toggles an outline view with the W key; off by default so an embedded scene takes no keys),
   `onFrame` (how long each frame took).
 - `loadScene(url)` reads a scene: a project file or a bare scene, with the SVGs it keeps apart (`href`)
   resolved relative to the JSON.
 - `mountAll(root?)` plays every marked `<svg>` under `root` (it runs by itself when the page loads).
+
+## Driving it from the page
+
+`play()` returns the player, and leaves it on the `<svg>` as `svg.svertik` too (for scenes mounted from markup):
+
+```js
+const player = await play(scene, '#logo');
+player.pause();                 // freezes the frame: clock, simulations and pointer stop
+player.play();                  // carries on from the same time
+player.seek(1.5);               // goes to 1.5 s (paused, it shows that frame and stays paused)
+player.restart();               // from zero
+player.time(); player.duration(); player.paused();
+player.set('density', 0.8);     // a document variable (what formulas read as $density); false if there is none
+player.variables();             // { density: 0.8, … }: the document variables that are plain numbers
+player.stop();                  // stops it for good and removes its listeners
+```
+
+A scene in an `<iframe>` (the editor's Play page) takes the same as messages:
+`frame.contentWindow.postMessage({ svertik: 'seek', time: 1.5 }, '*')`, with `'play'`, `'pause'`, `'restart'`,
+`'set'` (`name`, `value`) and `'state'`. Each is answered with
+`{ svertik: 'state', time, duration, paused, variables }`, and the page is told `{ svertik: 'ready', … }` once
+the scene plays.
 
 The scene is the same JSON the editor saves (`SceneV1`): objects, their effect stacks, the animation and the
 interactions, including pointer gestures such as Mouse Instance and Physics' click, drag and double-click.

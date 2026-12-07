@@ -937,6 +937,48 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     },
     /** Whether `hold` froze it. */
     held: () => heldAt !== null,
+    /** The scene's time now, in seconds (as `scene.time`). */
+    time: () => clockAt(heldAt ?? performance.now()),
+    /** The length of the scene's timeline, in seconds (0 without animation). */
+    duration: () => anim?.duration ?? 0,
+    /**
+     * Goes to a time of the timeline (seconds) and carries on from there; held, it shows that frame and stays held.
+     * Simulations (Physics, Swarm) that only step forwards start again when the time goes back.
+     */
+    seek(seconds: number) {
+      if (!anim || !Number.isFinite(seconds)) return;
+      const at = heldAt;
+      autoplay = true;
+      t0 = (at ?? performance.now()) - Math.max(0, seconds) * 1000;
+      shown = null;
+      if (at === null) { wake(); return; }
+      // Held: this one frame, then still again.
+      heldAt = null;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      draw(at);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      heldAt = at;
+    },
+    /**
+     * Gives a document variable (`custom`, read in formulas as `$name`) another value while it plays: a number.
+     * Returns false when the scene has no such variable (none is created).
+     */
+    setVariable(name: string, value: number): boolean {
+      if (!scene.custom || !(name in scene.custom) || !Number.isFinite(value)) return false;
+      scene = { ...scene, custom: { ...scene.custom, [name]: value } };
+      shown = null;
+      if (heldAt === null) wake();
+      else this.seek(clockAt(heldAt));
+      return true;
+    },
+    /** The document variables that are plain numbers, with their values now. */
+    variables(): Record<string, number> {
+      const out: Record<string, number> = {};
+      for (const [name, value] of Object.entries(scene.custom ?? {})) if (typeof value === 'number') out[name] = value;
+      return out;
+    },
     /** The chosen renderer (see `PlayerOptions.renderer`). */
     renderer: (): Renderer => live.renderer?.() ?? 'svg',
     /**
