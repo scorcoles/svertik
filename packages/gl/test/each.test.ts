@@ -112,7 +112,7 @@ describe('svertikGL Each', () => {
     expect(at(a, shaped('rectangle', { width: 30, height: 30, strokeJoin: 'miter', stroke: false }, size), 0).shapes).toHaveLength(1);
   });
 
-  it('Transform 3D nested in the Each: each copy tilted as the engine tilts it (fills; strokes stay with the engine)', () => {
+  it('Transform 3D nested in the Each: each copy tilted as the engine tilts it (fills, and strokes with no corners to redo)', () => {
     const tilted = (params: Record<string, unknown>, children: unknown[]): SceneV1 => ({
       version: 1,
       document: { width: 1000, height: 1000 },
@@ -145,7 +145,10 @@ describe('svertikGL Each', () => {
         });
       }
     }
-    expect(at(a, tilted({ stroke: true, strokeColor: '#ffbfa3' }, [flip]), 0).shapes.length).toBeGreaterThan(1);
+    // A stroke stays as wide all over the tilted copy (the shader pushes it across the outline as it ends up):
+    // with round joins, the default; joins with corners would have to be redone, and stay with the engine.
+    expect(at(a, tilted({ stroke: true, strokeColor: '#ffbfa3' }, [flip]), 0).shapes).toHaveLength(1);
+    expect(at(a, tilted({ stroke: true, strokeColor: '#ffbfa3', strokeJoin: 'miter' }, [flip]), 0).shapes.length).toBeGreaterThan(1);
   });
 
   it('a Clone nothing else reads hands its copies over whole: one shape, each copy where the engine puts it', () => {
@@ -435,6 +438,55 @@ describe('svertikGL Each', () => {
     });
   });
 
+  it('a Transform that stretches each copy (Scale X, Scale Y), strokes included', () => {
+    const squash = { id: 'q', type: 'transform', params: { rotation: { $expr: 'element.index * 7', fallback: 0 }, scale: 0.9, scaleX: { $expr: 'cos(element.u * 3 + scene.time)', fallback: 1 }, scaleY: { $expr: '1 + element.v', fallback: 1 }, x: { $expr: 'element.index', fallback: 0 }, pivot: [0.3, 0.5] } };
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const s of [scene([clone, each([squash])]), scene([clone, each([turn, squash, nudge])])]) {
+      for (const t of [0, 0.7]) {
+        const g = at(a, s, t), c = at(b, s, t);
+        expect(g.shapes).toHaveLength(1);
+        const batch = eachBatchOf(g.shapes[0])!;
+        c.shapes.forEach((shape, i) => close(copyOf(batch, i).before, (shape.local?.shape ?? shape).instance!.matrix, 3));
+      }
+    }
+    // Corners in a stroke would have to be redone; after a Noise the stroke is bent already.
+    const cornered = (join: string) => at(gpu(), scene([clone, each([squash])], {}, { strokeJoin: join }), 0).shapes.length;
+    expect(at(gpu(), { ...scene([clone, each([squash])]), objects: [{ ...scene([clone, each([squash])]).objects[0]!, shape: 'rectangle', params: { width: 40, height: 30, fill: false, stroke: true, strokeColor: '#ffbfa3', strokeJoin: 'miter' } }] } as SceneV1, 0).shapes.length).toBeGreaterThan(1);
+    expect(cornered('miter')).toBe(1);
+    expect(at(gpu(), scene([clone, each([noise, squash])]), 0).shapes.length).toBeGreaterThan(1);
+  });
+
+  it('colours: a Shift by formulas nested in it, and a Color before or after it', () => {
+    const shift = { id: 'h', type: 'color', params: { mode: 'shift', hue: { $expr: '200 * element.u + scene.time * 30', fallback: 0 }, saturation: -0.1, lightness: { $expr: '0.2 * sin(element.u * 3)', fallback: 0 }, target: 'stroke' } };
+    const gradient = { id: 'k', type: 'color', params: { mode: 'gradient', from: '#ff3fa4', to: '#3a7bd5', target: 'stroke' } };
+    const fade = { id: 'o', type: 'opacity', params: { opacity: 0.4 } };
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const stack of [[clone, each([turn, shift])], [clone, each([palette, shift])], [clone, gradient, each([turn])], [clone, gradient, each([turn, shift])], [clone, each([turn]), gradient], [clone, each([turn]), gradient, fade]]) {
+      const s = scene(stack);
+      for (const t of [0, 1.3]) {
+        const g = at(a, s, t), c = at(b, s, t);
+        expect(g.shapes).toHaveLength(1);
+        expect(c.shapes).toHaveLength(RAYS);
+        const batch = eachBatchOf(g.shapes[0])!;
+        expect(g.shapes[0]!.style.opacity).toBe(c.shapes[0]!.style.opacity);
+        c.shapes.forEach((shape, i) => {
+          // (A formula's value comes from the copies' floats: a step of the colour's last digit at most.)
+          close(copyOf(batch, i).stroke, rgb(shape), 2);
+        });
+      }
+    }
+    // Under a group whose stack is only a filter the copies are still left to the GPU; another effect there reads them.
+    const under = (stack: unknown[]): SceneV1 => ({ ...scene([]), objects: [{ kind: 'group', id: 'g', name: 'G', stack, children: scene([clone, gradient, each([turn, shift])]).objects }] } as unknown as SceneV1);
+    for (const t of [0, 0.5]) {
+      const kept = at(a, under([{ id: 'gr', type: 'grain', params: { amount: 0.2 } }]), t);
+      expect(kept.shapes).toHaveLength(1);
+      expect(eachBatchOf(kept.shapes[0])!.frame).toEqual(eachBatchOf(at(gpu(), scene([clone, gradient, each([turn, shift])]), t).shapes[0])!.frame);
+    }
+    expect(at(gpu(), under([{ id: 'tw', type: 'twist', params: { angle: 20 } }]), 0).shapes).toHaveLength(RAYS);
+    // A Color after an Each that colours its copies itself reads what the shader would make: the engine's.
+    expect(at(gpu(), scene([clone, each([turn, shift]), { id: 'x', type: 'color', params: { mode: 'shift', hue: 40, target: 'stroke' } }]), 0).shapes).toHaveLength(RAYS);
+  });
+
   it('stays with the engine when something else reads its copies, or the GPU can\'t do it', () => {
     const copies = (s: SceneV1) => at(gpu(), s, 0.3).shapes.filter((x) => x.node === 'b' || x.node === 'g');
     const whole = each([turn, palette]);
@@ -442,8 +494,7 @@ describe('svertikGL Each', () => {
     expect(copies(scene([clone, whole, { id: 'o', type: 'opacity', params: {} }]))).toHaveLength(RAYS);
     // A filled drawing (overlapping fills can't be drawn together).
     expect(copies(scene([clone, whole], {}, { fill: true, fillColor: '#ff0000' })).length).toBe(RAYS);
-    // A stretch, a formula the GPU can't run, an effect it doesn't have.
-    expect(copies(scene([clone, each([{ id: 'r', type: 'transform', params: { scaleX: 2 } }])]))).toHaveLength(RAYS);
+    // A formula the GPU can't run, an effect it doesn't have.
     expect(copies(scene([clone, each([{ id: 'r', type: 'transform', params: { rotation: { $expr: 'smooth(element.index * scene.time)', fallback: 0 } } }])]))).toHaveLength(RAYS);
     expect(copies(scene([clone, each([{ id: 't', type: 'twist', params: { angle: { $expr: 'element.index', fallback: 0 } } }])]))).toHaveLength(RAYS);
     // Another object draws it again.

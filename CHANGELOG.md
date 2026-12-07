@@ -4,6 +4,10 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Changed
+
+- svertikGL keeps an Each as one draw in more cases: a nested Transform with Scale X / Scale Y, a nested Transform 3D on stroked drawings (strokes keep their width on stretched and tilted copies; round joins or no corners), a nested Color › Shift whose hue, saturation or lightness are formulas, a Color before the Each (copies of different colours) and Color, Opacity, Tint or Paint after it. A group whose own stack is only filters or a mask no longer sends its children's copies back to the CPU. A study of 30 ribbons of 260 lines each (fold in depth, gradient along the band, hue by formula, Grain over the group) went from 1–5 fps to 60.
+
 ## 0.0.45
 
 ### Added

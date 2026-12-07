@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, bounds, builtins, elementsOf, flockAt, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToOklab, swarmGoals, toHex,
+  IDENTITY, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -29,7 +29,8 @@ type Rebuilt = { source: SubPath[]; rebuild: (params: Record<string, number>) =>
 
 /** A nested effect, compiled. */
 export type EachStep =
-  | { type: 'transform'; x: Formula; y: Formula; rotation: Formula; scale: Formula; pivot: [Formula, Formula] }
+  /** `even`: Scale X and Scale Y are both 1 (the copy keeps its shape). */
+  | { type: 'transform'; x: Formula; y: Formula; rotation: Formula; scale: Formula; scaleX: Formula; scaleY: Formula; even: boolean; pivot: [Formula, Formula] }
   | { type: 'noise'; amount: Formula; scale: Formula; evolution: Formula; seed: Formula }
   | { type: 'opacity'; opacity: Formula }
   /** Transform 3D: the copy turned in space about a pivot of its box and seen in perspective (fills only). */
@@ -39,6 +40,8 @@ export type EachStep =
    * depends on the drawing as it is (it may change every frame): it is the binding's, not the program's.
    */
   | { type: 'stretch'; parts: { value: Formula; key: string; axis: Axis }[]; uniform: boolean }
+  /** Color › Shift with formulas: the copy's colour moved in HSL (hue in degrees). */
+  | { type: 'shift'; hue: Formula; saturation: Formula; lightness: Formula; target: 'fill' | 'stroke' | 'both' }
   | { type: 'palette'; index: Formula; target: 'fill' | 'stroke' | 'both'; colors: RGB[]; /** As the engine's Color writes them. */ hex: string[] };
 
 /** An Each's nested effects, compiled once per way of writing them. */
@@ -145,11 +148,13 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
     if (child.children.length) return null;
     const p = child.params;
     if (child.def.type === 'transform') {
-      // A stretched copy would need its stroke built again: only the same scale along both axes.
-      if (!number(p.scaleX, 1) || !number(p.scaleY, 1) || !Array.isArray(p.pivot)) return null;
-      const [x, y, rotation, scale, fx, fy] = [p.x, p.y, p.rotation, p.scale, p.pivot[0], p.pivot[1]].map(add);
-      if (!x || !y || !rotation || !scale || !fx || !fy) return null;
-      steps.push({ type: 'transform', x, y, rotation, scale, pivot: [fx, fy] });
+      if (!Array.isArray(p.pivot)) return null;
+      const even = number(p.scaleX, 1) && number(p.scaleY, 1);
+      // Stretched after Noise: the stroke, bent already, would be stretched with it.
+      if (!even && noise) return null;
+      const [x, y, rotation, scale, scaleX, scaleY, fx, fy] = [p.x, p.y, p.rotation, p.scale, p.scaleX, p.scaleY, p.pivot[0], p.pivot[1]].map(add);
+      if (!x || !y || !rotation || !scale || !scaleX || !scaleY || !fx || !fy) return null;
+      steps.push({ type: 'transform', x, y, rotation, scale, scaleX, scaleY, even, pivot: [fx, fy] });
     } else if (child.def.type === 'noise') {
       if (noise || steps.some((s) => s.type === 'project')) return null;
       const [amount, scale, evolution, seed] = [p.amount, p.scale, p.evolution, p.seed].map(add);
@@ -179,19 +184,27 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       if (!opacity) return null;
       steps.push({ type: 'opacity', opacity });
     } else if (child.def.type === 'color') {
-      const colours = steps.some((s) => s.type === 'palette');
+      const colours = steps.some((s) => s.type === 'palette' || s.type === 'shift');
       if (!Object.values(p).some(hasFormula)) {
         if (colours) return null;
         fixedColors.push(child);
         continue;
       }
-      // With formulas: a palette chosen by its index.
+      const target = p.target === 'stroke' || p.target === 'both' ? p.target : 'fill';
+      // With formulas: a Shift by them…
+      if (p.mode === 'shift' && Object.entries(p).every(([key, value]) => key === 'hue' || key === 'saturation' || key === 'lightness' || !hasFormula(value))) {
+        const [hue, saturation, lightness] = [p.hue, p.saturation, p.lightness].map(add);
+        if (!hue || !saturation || !lightness) return null;
+        steps.push({ type: 'shift', hue, saturation, lightness, target });
+        continue;
+      }
+      // …or a palette chosen by its index.
       if (p.mode !== 'palette' || p.paletteMode !== 'index' || Object.entries(p).some(([key, value]) => key !== 'index' && hasFormula(value))) return null;
       const parsed = (Array.isArray(p.palette) ? p.palette : []).map((c) => (typeof c === 'string' ? parseColor(c) : null)).filter((c) => c !== null);
       if (!parsed.length) continue;
       const index = add(p.index);
       if (!index || parsed.length > 32) return null;
-      steps.push({ type: 'palette', index, target: p.target === 'stroke' || p.target === 'both' ? p.target : 'fill', colors: parsed.map((c) => [c[0] / 255, c[1] / 255, c[2] / 255]), hex: parsed.map((c) => toHex(c)) });
+      steps.push({ type: 'palette', index, target, colors: parsed.map((c) => [c[0] / 255, c[1] / 255, c[2] / 255]), hex: parsed.map((c) => toHex(c)) });
     } else return null;
   }
   // A draw has 16 vertex attributes: the copy's own seven, the drawing's two, and the columns four at a time.
@@ -218,7 +231,7 @@ export interface EachLayout {
   outline: SubPath[];
 }
 
-const STYLE_KEYS = ['fill', 'fill-rule', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'stroke-opacity'] as const;
+const STYLE_KEYS = ['fill-rule', 'fill-opacity', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'stroke-opacity'] as const;
 const unpainted = (value: string | undefined) => value === 'none' || value === 'transparent';
 
 /** Whether a drawing's fill can be drawn for many copies at once (asked once per drawing and fill rule). */
@@ -273,7 +286,8 @@ function layoutOf(geo: Geometry, parts: Part[]): EachLayout | null {
   for (const { shapes: [shape], box } of parts) {
     const ref = shape && instanceOf(shape);
     if (!ref || ref.source !== source || shape.image || shape.imageFill || shape.deform?.length || shape.softBody || shape.cloth) return null;
-    if (shape.style !== style && STYLE_KEYS.some((key) => shape.style[key] !== style[key])) return null;
+    // Only their colours may differ (a Color before the Each): `bind` reads each one's, plain and as opaque as the first.
+    if (shape.style !== style && (STYLE_KEYS.some((key) => shape.style[key] !== style[key]) || unpainted(shape.style.fill) === fill || (!!shape.style.stroke && !unpainted(shape.style.stroke)) !== (!!style.stroke && !unpainted(style.stroke)))) return null;
     matrices.push(ref.matrix);
     boxes.push(box);
     shapes.push(shape);
@@ -308,8 +322,9 @@ export interface EachBinding {
 /** Null when a fixed Color gives something that isn't a plain colour of the drawing's own opacity. */
 function bind(layout: EachLayout, program: EachProgram, ctx: ModifierContext): EachBinding | null {
   const { stride } = program;
-  // Transform 3D: a stroke would have to stay as wide all over the tilted copy.
-  if (layout.stroke && program.steps.some((step) => step.type === 'project')) return null;
+  // A copy tilted (Transform 3D) or stretched more one way than the other keeps its stroke as wide all along (the
+  // shader pushes it across the outline as it ends up): only with no joins to redo.
+  if (layout.stroke && program.steps.some((step) => step.type === 'project' || (step.type === 'transform' && !step.even)) && layout.drawing.style['stroke-linejoin'] !== 'round' && !smooth(layout.drawing.subpaths)) return null;
   const stretch = program.steps.find((step) => step.type === 'stretch');
   const per: number[] = [];
   if (stretch) {
@@ -497,6 +512,15 @@ export function projected(p: Projection, x0: number, y0: number): [number, numbe
   return [px + x * f, py + y * f];
 }
 
+/** A colour through Color › Shift, as the engine writes it; and a colour as the shader's three numbers. */
+const shifted = (paint: string, [hue, saturation, lightness]: readonly [number, number, number]): string => {
+  const c = parseColor(paint);
+  if (!c) return paint;
+  const [h, s, l] = rgbToHsl(c);
+  return toHex(hslToRgb(h + hue, s + saturation, l + lightness, c[3]));
+};
+const unit = (paint: string): RGB => { const c = parseColor(paint); return c ? [c[0] / 255, c[1] / 255, c[2] / 255] : [0, 0, 0]; };
+
 const wrapped = (index: number, n: number) => { const k = Number.isFinite(index) ? Math.floor(index) : 0; return ((k % n) + n) % n; };
 
 export function copyOf(batch: EachBatch, i: number): EachCopy {
@@ -518,8 +542,10 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
     if (step.type === 'transform') {
       const px = box.x + value(step.pivot[0]) * box.width, py = box.y + value(step.pivot[1]) * box.height;
       const turn = (value(step.rotation) * Math.PI) / 180, scale = value(step.scale);
-      const a = Math.cos(turn) * scale, b = Math.sin(turn) * scale;
-      const t: Mat = [a, b, -b, a, px - a * px + b * py + value(step.x), py - b * px - a * py + value(step.y)];
+      // As the engine's Transform: scaled along the drawing's axes, turned, then moved.
+      const sx = scale * value(step.scaleX), sy = scale * value(step.scaleY);
+      const a = Math.cos(turn) * sx, b = Math.sin(turn) * sx, c = -Math.sin(turn) * sy, d = Math.cos(turn) * sy;
+      const t: Mat = [a, b, c, d, px - a * px - c * py + value(step.x), py - b * px - d * py + value(step.y)];
       if (noise || project) after = multiply(t, after); else before = multiply(t, before);
     } else if (step.type === 'noise') {
       noise = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution), seed: binding.seeds![i]!, bounds: box };
@@ -533,6 +559,10 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
       }
     } else if (step.type === 'project') {
       project = { rotateX: value(step.rotateX), rotateY: value(step.rotateY), rotateZ: value(step.rotateZ), translateZ: value(step.translateZ), perspective: value(step.perspective), pivot: [value(step.pivot[0]), value(step.pivot[1])], bounds: box };
+    } else if (step.type === 'shift') {
+      const by = [value(step.hue), value(step.saturation), value(step.lightness)] as const;
+      if (step.target !== 'stroke' && layout.fill) { paints.fill = shifted(paints.fill, by); fill = unit(paints.fill); }
+      if (step.target !== 'fill' && layout.stroke) { paints.stroke = shifted(paints.stroke, by); stroke = unit(paints.stroke); }
     } else {
       const k = wrapped(value(step.index), step.colors.length);
       if (step.target !== 'stroke' && layout.fill) { fill = step.colors[k]!; paints.fill = step.hex[k]!; }
@@ -549,8 +579,9 @@ export function paintOf(batch: EachBatch, i: number): string {
   let paint = filled ? binding.fills[i]! : binding.strokes[i]!;
   let values: ReturnType<typeof valuesOf> | null = null;
   for (const step of binding.program.steps) {
-    if (step.type !== 'palette' || step.target === (filled ? 'stroke' : 'fill')) continue;
-    paint = step.hex[wrapped(evaluateFormula(step.index, (values ??= valuesOf(binding, frame, i))), step.hex.length)]!;
+    if ((step.type !== 'palette' && step.type !== 'shift') || step.target === (filled ? 'stroke' : 'fill')) continue;
+    values ??= valuesOf(binding, frame, i);
+    paint = step.type === 'shift' ? shifted(paint, [evaluateFormula(step.hue, values), evaluateFormula(step.saturation, values), evaluateFormula(step.lightness, values)]) : step.hex[wrapped(evaluateFormula(step.index, values), step.hex.length)]!;
   }
   return paint;
 }
@@ -722,7 +753,9 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       const first = eachBatchOf(geo.shapes[0]);
       if (!first || !geo.shapes.every((shape) => eachBatchOf(shape))) return real.apply(geo, p, ctx);
       const whole = () => real.apply(first.expand(), p, ctx);
-      if (!geo.shapes.every((shape) => eachBatchOf(shape)!.plain)) return whole();
+      // An Each's batch too, while its own effects leave the copies' colours as they came (what this one reads).
+      const recoloured = (batch: EachBatch) => batch.binding.program.steps.some((step) => step.type === 'palette' || step.type === 'shift');
+      if (!geo.shapes.every((shape) => { const batch = eachBatchOf(shape)!; return batch.plain || (!recoloured(batch) && !batch.flock && !batch.warps && !batch.tints); })) return whole();
       const shapes: Shape[] = [];
       for (const [part, standing] of geo.shapes.entries()) {
       const from = eachBatchOf(standing)!;
@@ -793,6 +826,8 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       }
       if (!found) return whole();
       if (found.fill !== layout.fill || found.stroke !== layout.stroke) {
+        // (An Each's copies were checked for what they had: `bind`.)
+        if (!from.plain) return whole();
         // A fill or a stroke added or taken away: the batch drawn with what there is now, if it can be (a fill
         // that can be drawn for many copies at once, a stroke on copies that keep their shape; and not woven
         // with other batches, whose steps of depth count on what each had).

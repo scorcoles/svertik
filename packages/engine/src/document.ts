@@ -701,7 +701,9 @@ export function createDocumentEvaluator(
         const childShapes: Shape[] = [];
         for (let i = node.children.length - 1; i >= 0; i--) {
           const child = node.children[i]!;
-          const out = evalNode(child, IDENTITY, direct && !stack.some((inst) => inst.enabled !== false));
+          // (Filters and masks leave the geometry as it is: under a group that has only those, a child's effects
+          // are still the last to read what they make, and may leave it to the renderer.)
+          const out = evalNode(child, IDENTITY, direct && !stack.some((inst) => inst.enabled !== false && !options.passive?.(inst)));
           const element = child.kind === 'group' ? child.elementIndex ?? i : i;
           childShapes.push(...out.map(s => ({ ...s, ...(pokesOf.has(s.node ?? '') ? { pokes: pokesOf.get(s.node!) } : {}), ...(burstsOf.has(s.node ?? '') ? { bursts: burstsOf.get(s.node!) } : {}), ...(dragsOf.has(s.node ?? '') ? { drags: dragsOf.get(s.node!) } : {}), clone: elementKey(element, s.clone ?? 0), ...(s.bodyGroup !== undefined ? { bodyGroup: elementKey(element, s.bodyGroup) } : {}), ...(child.kind === 'group' && child.eventIndex !== undefined ? { emission: child.eventIndex } : {}) })));
         }
@@ -723,7 +725,9 @@ export function createDocumentEvaluator(
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.
           const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background], s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
           const gkey = JSON.stringify([resolution, stack]) + '|' + childrenKey;
-          const hit = groupCache.get(node.id);
+          // (A shape that stands for work left to the renderer carries this frame's values: never yesterday's.)
+          const live = childShapes.some((s) => s.batch);
+          const hit = live ? undefined : groupCache.get(node.id);
           if (hit && hit.key === gkey) {
             result = hit.result;
             refs = hit.refs;
@@ -735,10 +739,10 @@ export function createDocumentEvaluator(
             // The children as one geometry, the same object while they don't change: the step memo recognises it,
             // so when only a later effect of the stack changes (an animated Gradient after a Metaball) the ones
             // before it are not redone.
-            let base = groupInputs.get(node.id);
+            let base = live ? undefined : groupInputs.get(node.id);
             if (!base || base.key !== childrenKey) groupInputs.set(node.id, (base = { key: childrenKey, geo: inner }));
             result = runStack(base.geo, stack, ref, resolution, lookupFor(node.id), memoOf(node.id), refs, undefined, historyFor(node.id, () => (reads = true)));
-            if (!asked && !reads) groupCache.set(node.id, { key: gkey, result, refs });
+            if (!asked && !reads && !live) groupCache.set(node.id, { key: gkey, result, refs });
             else groupCache.delete(node.id);
             asked = asked || before;
           }

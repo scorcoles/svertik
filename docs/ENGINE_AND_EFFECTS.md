@@ -1826,3 +1826,13 @@ and every export (SVG, PNG, frames, video, Lottie, Web) stay on the CPU engine a
 
 For a scene that must run on phones, prefer one Clone with Each over hundreds of separate objects: 3,200 animated
 copies are a single draw, while each separate object costs its own evaluation and draw.
+
+**What keeps an Each one draw.** Nested in it: Transform (Scale X and Scale Y too), one Noise, one Transform 3D,
+Opacity, Shape (values that only stretch the drawing) and Color (fixed values, a palette by a formula's `index`, or
+Shift with formulas for `hue`, `saturation` and `lightness`). Strokes keep their width on copies that are stretched
+or tilted, as long as the drawing has round joins (the default) or no corners; with mitre or bevel joins those
+copies go back to the engine. A Color before the Each (a Gradient along the Clone's copies) and Color, Opacity,
+Tint or Paint after it keep the draw as well, and so does a group around the object whose own stack is only filters
+or a mask (Grain, Blur over all of it). What sends the copies back to the CPU: any other effect nested in the Each
+or after it, a formula the shader can't run (`smooth`, `spring`), a Transform that stretches after a Noise, or
+another object reading the copies. A blend mode on the object keeps the draw but costs a full pass per object.

@@ -240,8 +240,10 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       if (step.type === 'transform') {
         const px = box.x.add(value(step.pivot[0]).mul(box.z)).toVar(), py = box.y.add(value(step.pivot[1]).mul(box.w)).toVar();
         const turn = value(step.rotation).mul(Math.PI / 180).toVar(), scale = value(step.scale).toVar();
-        const a = cos(turn).mul(scale).toVar(), b = sin(turn).mul(scale).toVar();
-        const t: M6 = [a, b, b.negate(), a, px.sub(a.mul(px)).add(b.mul(py)).add(value(step.x)), py.sub(b.mul(px)).sub(a.mul(py)).add(value(step.y))];
+        // (As the engine's Transform: scaled along the drawing's axes, turned, then moved.)
+        const sx = step.even ? scale : scale.mul(value(step.scaleX)).toVar(), sy = step.even ? scale : scale.mul(value(step.scaleY)).toVar();
+        const a = cos(turn).mul(sx).toVar(), b = sin(turn).mul(sx).toVar(), c = sin(turn).mul(sy).negate().toVar(), d = cos(turn).mul(sy).toVar();
+        const t: M6 = [a, b, c, d, px.sub(a.mul(px)).sub(c.mul(py)).add(value(step.x)), py.sub(b.mul(px)).sub(d.mul(py)).add(value(step.y))];
         if (after) after = compose(t, after); else before = compose(t, before);
       } else if (step.type === 'project') {
         tilt = step;
@@ -280,9 +282,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const far: N = length(push.xy).div(max(length(way), float(1e-9))).mul(width);
       src = vec2(centre.x.mul(stretch[0]).add(way.x.mul(far)), centre.y.mul(stretch[1]).add(way.y.mul(far))).toVar();
     } else src = centre.add(push.mul(width));
-    const place = (src: N): [N, N] => {
-    let x: N = before[0].mul(src.x).add(before[2].mul(src.y)).add(before[4]).toVar();
-    let y: N = before[1].mul(src.x).add(before[3].mul(src.y)).add(before[5]).toVar();
+    const first = (src: N): [N, N] => [before[0].mul(src.x).add(before[2].mul(src.y)).add(before[4]).toVar(), before[1].mul(src.x).add(before[3].mul(src.y)).add(before[5]).toVar()];
+    const rest = (x0: N, y0: N): [N, N] => {
+    let x: N = x0, y: N = y0;
     if (bend && after) {
       // Noise, as the engine's (modifiers/noise.ts): on the copy's box, by its size.
       const noise = noiseNode(tables);
@@ -310,14 +312,47 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     }
     return [x, y];
     };
-    let [x, y] = place(src);
+    const place = (src: N): [N, N] => rest(...first(src));
+    let x: N, y: N;
+    // Where the outline's own point goes, when it is already known (what a warp moves).
+    let centred: [N, N] | null = null;
+    const uneven = program.steps.some((step) => step.type === 'transform' && !step.even);
+    if (tilt || uneven) {
+      // A copy tilted or stretched more one way than the other: its stroke stays as wide all along it (the engine
+      // strokes the outline as it ends up). The outline's point is placed, and the stroke's pushed from it as far
+      // as it is wide, across the outline as placed: the push, which is across it, turns as what is across does.
+      const edge = (wx: N, wy: N, det: N, wide: N): [N, N] => {
+        const side = select(det.lessThan(0), float(-1), float(1));
+        // (A copy that shrinks to nothing takes its stroke with it, as the others do.)
+        const far = length(push.xy).mul(min(wide, uniforms.width.mul(20).mul(sqrt(abs(det))))).mul(side).div(max(length(vec2(wx, wy)), float(1e-12)));
+        return [wx.mul(far), wy.mul(far)];
+      };
+      const sx: N = stretch ? stretch[0] : float(1), sy: N = stretch ? stretch[1] : float(1);
+      if (tilt) {
+        // How the tilt turns things there, measured a short step away along each axis of the drawing.
+        const step = max(box.z, box.w).mul(2e-3).div(max(scaleOf(before).mul(max(sx, sy)), float(1e-6))).toVar();
+        const at = place(mid), alongX = place(vec2(mid.x.add(step), mid.y)), alongY = place(vec2(mid.x, mid.y.add(step)));
+        const cx: N = at[0].toVar(), cy: N = at[1].toVar();
+        const jxx = alongX[0].sub(cx).div(step).toVar(), jxy = alongX[1].sub(cy).div(step).toVar(), jyx = alongY[0].sub(cx).div(step).toVar(), jyy = alongY[1].sub(cy).div(step).toVar();
+        const off = edge(jyy.mul(push.x).sub(jxy.mul(push.y)), jxx.mul(push.y).sub(jyx.mul(push.x)), jxx.mul(jyy).sub(jyx.mul(jxy)), uniforms.width.div(max(float(1e-6), uniforms.scale)));
+        centred = [cx, cy];
+        x = cx.add(off[0]);
+        y = cy.add(off[1]);
+      } else {
+        // The copy's matrix says it; what comes after it (Noise) takes the stroke along as it does the rest.
+        const jxx = before[0].mul(sx), jxy = before[1].mul(sx), jyx = before[2].mul(sy), jyy = before[3].mul(sy);
+        const at = first(mid);
+        const off = edge(jyy.mul(push.x).sub(jxy.mul(push.y)), jxx.mul(push.y).sub(jyx.mul(push.x)), jxx.mul(jyy).sub(jyx.mul(jxy)), uniforms.width.div(max(float(1e-6), (after ? scaleOf(after) : float(1)).mul(uniforms.scale))));
+        [x, y] = rest(at[0].add(off[0]).toVar(), at[1].add(off[1]).toVar());
+      }
+    } else [x, y] = place(src);
     if (warps.length) {
       // Warps move the outline, and the stroke stays as wide as it was along it (as the engine's, which strokes
       // the moved outline): the outline's point warped, and the stroke's pushed from it as far as before, the way
       // the warp turns it.
       // How the warp turns things at that point is measured a short step away (the stroke's own width may be
       // a good part of a wave), and the push, which is across the outline, turns as what is across it does.
-      const placed = place(mid);
+      const placed = centred ?? place(mid);
       const cx: N = placed[0].toVar(), cy: N = placed[1].toVar();
       const ox = x.sub(cx).toVar(), oy = y.sub(cy).toVar();
       const wide = length(vec2(ox, oy)).toVar();
@@ -336,18 +371,39 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.stride).add(layer).mul(DEPTH_STEP)));
   })();
 
-  // Each colour: the copy's own, or the entry at its index (floored, wrapping) of the last palette for it.
+  // Each colour: the copy's own through the Each's colourings in order: the entry at its index (floored, wrapping)
+  // of a palette, or moved in HSL by a Shift (the engine's rgbToHsl and hslToRgb, color.ts).
   const colourOf = (at: number, target: 'fill' | 'stroke'): N => {
-    let palette: (EachStep & { type: 'palette' }) | undefined;
-    for (const step of program.steps) if (step.type === 'palette' && (step.target === target || step.target === 'both')) palette = step;
-    if (!palette) return vec3(part(at), part(at + 1), part(at + 2));
-    const { colors, index } = palette, n = colors.length;
-    return Fn(() => {
-      const i = floor(value(index)).toVar();
-      const k = i.sub(floor(i.div(n)).mul(n)).toVar();
-      const entries: N[] = colors.map((c) => vec3(c[0], c[1], c[2]));
-      return entries.slice(0, -1).reduceRight((rest: N, c: N, at: number) => select(k.lessThan(at + 0.5), c, rest), entries[n - 1]);
-    })();
+    let colour: N = vec3(part(at), part(at + 1), part(at + 2));
+    for (const step of program.steps) {
+      if ((step.type !== 'palette' && step.type !== 'shift') || (step.target !== target && step.target !== 'both')) continue;
+      if (step.type === 'palette') {
+        const { colors, index } = step, n = colors.length;
+        colour = Fn(() => {
+          const i = floor(value(index)).toVar();
+          const k = i.sub(floor(i.div(n)).mul(n)).toVar();
+          const entries: N[] = colors.map((c) => vec3(c[0], c[1], c[2]));
+          return entries.slice(0, -1).reduceRight((rest: N, c: N, at: number) => select(k.lessThan(at + 0.5), c, rest), entries[n - 1]);
+        })();
+      } else {
+        const c: N = colour.toVar();
+        colour = Fn(() => {
+          const hi = max(max(c.x, c.y), c.z).toVar(), lo = min(min(c.x, c.y), c.z).toVar();
+          const l = hi.add(lo).mul(0.5).toVar(), d = hi.sub(lo).toVar(), safe = max(d, float(1e-9));
+          const grey = d.lessThan(1e-9);
+          const s = select(grey, float(0), select(l.greaterThan(0.5), d.div(max(float(2).sub(hi).sub(lo), float(1e-9))), d.div(max(hi.add(lo), float(1e-9)))));
+          const h = select(grey, float(0), select(c.x.greaterThanEqual(hi), c.y.sub(c.z).div(safe).add(select(c.y.lessThan(c.z), float(6), float(0))), select(c.y.greaterThanEqual(hi), c.z.sub(c.x).div(safe).add(2), c.x.sub(c.y).div(safe).add(4)))).mul(60);
+          const h2 = h.add(value(step.hue)).toVar(), s2 = s.add(value(step.saturation)).clamp(0, 1).toVar(), l2 = l.add(value(step.lightness)).clamp(0, 1).toVar();
+          const a = s2.mul(min(l2, float(1).sub(l2))).toVar();
+          const channel = (n: number): N => {
+            const k0 = h2.div(30).add(n).toVar(), k = k0.sub(floor(k0.div(12)).mul(12)).toVar();
+            return l2.sub(a.mul(max(float(-1), min(min(k.sub(3), float(9).sub(k)), float(1)))));
+          };
+          return vec3(channel(0), channel(8), channel(4));
+        })();
+      }
+    }
+    return colour;
   };
   let color: N = mix(colourOf(COPY.fill, 'fill'), colourOf(COPY.color, 'stroke'), layer);
   // Tint after it: on the fill's vertices, the stroke's or both.
