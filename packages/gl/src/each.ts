@@ -360,6 +360,8 @@ export interface EachBatch {
   frame: Float32Array;
   /** The copies as shapes, as the engine's Each makes them: for what can't work with the batch. */
   expand(): Geometry;
+  /** A Clone's copies as they are (no Each): only what the painter needs of them is filled in. */
+  plain?: boolean;
 }
 
 export const eachBatchOf = (shape: Shape | undefined): EachBatch | null => {
@@ -572,5 +574,88 @@ export const deferredEach: ModifierDef<any> = {
     const batches = ctx.final ? batchesOf(geo, p.seed, ctx, () => (expanded ??= realEach.apply(geo, p, ctx))) : null;
     if (!batches) return realEach.apply(geo, p, ctx);
     return { viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch })) };
+  },
+};
+
+// ── A Clone's copies, as they are ────────────────────────────────────────────────────────────────────────────────
+// A Clone nothing else reads (`ctx.final`) whose copies are of one drawing hands them over the same way: one shape
+// that stands for them, drawn in one go with each copy's matrix. What a Clone that changes every frame costs is
+// then its own placing of the copies, not a shape per copy through the document and the painter.
+
+const realClone = builtins.find((d) => d.type === 'clone')!;
+/** Fewer copies than this are drawn as shapes (they share a mesh anyway). */
+const MIN_COPIES = 16;
+const sourceBoxes = new WeakMap<SubPath[], Bounds>();
+
+/**
+ * The copies' floats and colours, kept from frame to frame per Clone and drawing (a Clone that changes every frame
+ * would otherwise leave a few hundred kB behind each time, and the collector's pauses show).
+ */
+const kept = new WeakMap<SubPath[], Map<string, { data: Float32Array; fills: string[]; strokes: string[] }>>();
+
+function plainBatch(geo: Geometry, id: string): { batch: EachBatch; outline: SubPath[] } | null {
+  const shapes = geo.shapes, count = shapes.length;
+  if (count < MIN_COPIES) return null;
+  const first = shapes[0]!;
+  const source = first.instance?.source;
+  const style = first.style;
+  const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
+  if (!source || (!fill && !stroke)) return null;
+  const f = fill ? parseColor(style.fill ?? '#000000') : null, k = stroke ? parseColor(style.stroke) : null;
+  if ((fill && !f) || (stroke && !k) || (fill && !fillable(source, style['fill-rule']))) return null;
+  const program = programOf([], null);
+  if (!program) return null;
+  let box = sourceBoxes.get(source);
+  if (!box) sourceBoxes.set(source, (box = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: source, style: {} }] })));
+  const { stride } = program;
+  let byClone = kept.get(source);
+  if (!byClone) kept.set(source, (byClone = new Map()));
+  let held = byClone.get(id);
+  const fillText = style.fill ?? '#000000', strokeText = style.stroke ?? '';
+  if (!held || held.data.length !== count * stride || held.fills[0] !== fillText || held.strokes[0] !== strokeText) {
+    if (byClone.size > 8) byClone.clear();
+    byClone.set(id, (held = { data: new Float32Array(count * stride), fills: new Array(count).fill(fillText), strokes: new Array(count).fill(strokeText) }));
+  }
+  const data = held.data;
+  const matrices: Mat[] = new Array(count);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const shape = shapes[i]!;
+    const ref = instanceOf(shape);
+    if (!ref || ref.source !== source || shape.image || shape.imageFill || shape.deform?.length || shape.softBody || shape.cloth || shape.batch) return null;
+    if (shape.style !== style && STYLE_KEYS.some((key) => shape.style[key] !== style[key])) return null;
+    const m = ref.matrix, [a, b, c, d, e, g] = m;
+    // A stroke is as wide all round only on a copy that keeps its shape.
+    if (stroke) {
+      const sx = Math.hypot(a, b), sy = Math.hypot(c, d);
+      if (Math.abs(sx - sy) > 1e-4 * Math.max(sx, sy) || Math.abs(a * c + b * d) > 1e-4 * sx * sy) return null;
+    }
+    matrices[i] = m;
+    const o = i * stride;
+    data[o] = a; data[o + 1] = b; data[o + 2] = c; data[o + 3] = d; data[o + 4] = e; data[o + 5] = g;
+    if (k) { data[o + COPY.color] = k[0] / 255; data[o + COPY.color + 1] = k[1] / 255; data[o + COPY.color + 2] = k[2] / 255; }
+    if (f) { data[o + COPY.fill] = f[0] / 255; data[o + COPY.fill + 1] = f[1] / 255; data[o + COPY.fill + 2] = f[2] / 255; }
+    // The drawing's box, where the copy puts it.
+    for (let corner = 0; corner < 4; corner++) {
+      const x = box.x + (corner & 1 ? box.width : 0), y = box.y + (corner & 2 ? box.height : 0);
+      const px = a * x + c * y + e, py = b * x + d * y + g;
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+    }
+  }
+  if (!Number.isFinite(x0 + y0 + x1 + y1)) return null;
+  const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
+  const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
+  const layout: EachLayout = { count, drawing: { ...first, subpaths: source }, fill, stroke, shapes, keys: [], elements: [], matrices, boxes: [], outline };
+  const binding: EachBinding = { layout, program, data, fills: held.fills, strokes: held.strokes, stretch: [], version: 1, columns: { values: new Float32Array(0), ok: [] }, columnsKey: '', seeds: null, seedsKey: '', seedsVersion: 0 };
+  return { batch: { kind: 'each', binding, frame: new Float32Array(program.formulas.slots), expand: () => geo, plain: true }, outline };
+}
+
+/** The engine's Clone, its copies left whole to the GPU when nothing else reads them. */
+export const deferredClone: ModifierDef<any> = {
+  ...realClone,
+  apply(geo, p, ctx) {
+    const made = realClone.apply(geo, p, ctx);
+    const found = ctx.final ? plainBatch(made, ctx.id ?? '') : null;
+    return found ? { viewBox: made.viewBox, shapes: [{ subpaths: found.outline, style: found.batch.binding.layout.drawing.style, batch: found.batch }] } : made;
   },
 };

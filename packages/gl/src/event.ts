@@ -18,6 +18,8 @@ export const deferredEvent: ModifierDef<any> = {
     const first = eachBatchOf(geo.shapes[0]);
     if (first && geo.shapes.length > 1 && geo.shapes.every((shape) => eachBatchOf(shape))) return realEvent.apply(first.expand(), p, ctx);
     if (!standing || !batch) return realEvent.apply(geo, p, ctx);
+    // A Clone's own batch has no elements to look at: on its copies.
+    if (batch.plain) return realEvent.apply(batch.expand(), p, ctx);
     const children = ctx.children.filter((c) => c.enabled);
     // Nothing nested, or an Impact (a batch has no bodies): as it is.
     if (!children.length || p.trigger === 'impact' || !ctx.history) return geo;

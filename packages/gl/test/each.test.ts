@@ -147,6 +147,31 @@ describe('svertikGL Each', () => {
     expect(at(a, tilted({ stroke: true, strokeColor: '#ffbfa3' }, [flip]), 0).shapes.length).toBeGreaterThan(1);
   });
 
+  it('a Clone nothing else reads hands its copies over whole: one shape, each copy where the engine puts it', () => {
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 5, spacing: [{ $expr: '1.2 + 0.1 * sin(scene.time)', fallback: 1.2 }, 1.3], jitter: [0.2, 0.2], rotateJitter: 30 } };
+    const s = scene([grid], {}, { length: 40 });
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const t of [0, 0.7]) {
+      const g = at(a, s, t), c = at(b, s, t);
+      expect(g.shapes).toHaveLength(1);
+      const batch = eachBatchOf(g.shapes[0])!;
+      expect(batch.plain).toBe(true);
+      expect(batch.binding.layout.count).toBe(30);
+      expect(c.shapes).toHaveLength(30);
+      c.shapes.forEach((shape, i) => close(copyOf(batch, i).before, (shape.local?.shape ?? shape).instance!.matrix, 6));
+      // The shape that stands for them is placed as the object is.
+      expect(g.shapes[0]!.local!.matrix).toEqual(c.shapes[0]!.local!.matrix);
+    }
+    // One draw, built once while the copies move.
+    const painter = createPainter();
+    expect(painter.update(at(a, s, 0), 1)).toEqual({ kept: 0, built: 1, batches: 1 });
+    expect(painter.update(at(a, s, 0.5), 1)).toEqual({ kept: 30, built: 0, batches: 1 });
+    painter.dispose();
+    // Few copies, something that reads them after, or an Event on them: the engine's shapes.
+    expect(at(a, scene([{ id: 'c', type: 'clone', params: { mode: 'linear', count: 5 } }]), 0).shapes).toHaveLength(5);
+    expect(at(a, scene([grid, { id: 'k', type: 'color', params: { mode: 'random' } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
+  });
+
   it('Noise is the engine\'s when an effect after it works on the points', () => {
     const marked = (g: Geometry) => g.shapes.filter((shape) => shape.deform?.length || shape.local?.shape.deform?.length).length;
     const trim = { id: 't', type: 'trim', params: { end: 0.5 } };
