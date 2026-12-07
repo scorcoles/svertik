@@ -1,18 +1,20 @@
 import { hslToRgb, mixColor, parseColor, rgbToHsl, toHex } from '../color';
-import type { Shape, Style } from '../geometry';
+import { bounds, type Shape, type Style } from '../geometry';
 import { defineModifier } from '../modifier';
 import { rng } from '../random';
 
 /**
  * Colour variation per element (Clone copies; without Clone, each shape):
- * shift rotates the hue and adjusts saturation and lightness; gradient spreads a gradient; random varies at random.
+ * shift rotates the hue and adjusts saturation and lightness; gradient spreads a gradient; random varies at random;
+ * field colours each element by how near it is to other objects (Points): each point gives its own colour, full at
+ * its centre and none at Radius, and an element between several takes their colours by nearness.
  */
 export const color = defineModifier({
   type: 'color',
   label: 'Color',
   kind: 'style',
   params: {
-    mode: { type: 'enum', default: 'shift', options: ['solid', 'shift', 'gradient', 'random', 'palette'] as const, animatable: false },
+    mode: { type: 'enum', default: 'shift', options: ['solid', 'shift', 'gradient', 'random', 'palette', 'field'] as const, animatable: false },
     palette: { type: 'palette', default: ['#ff6b5e', '#ffc857', '#09fdd1', '#4d8dff', '#b894f6'], label: 'Colors', group: 'Palette', animatable: false, showIf: { mode: ['palette'] } },
     paletteMode: { type: 'enum', default: 'random', options: ['random', 'index'] as const, label: 'Choose', group: 'Palette', animatable: false, showIf: { mode: ['palette'] } },
     index: { type: 'number', default: 0, step: 1, label: 'Index', group: 'Palette', showIf: { mode: ['palette'], paletteMode: ['index'] } },
@@ -20,13 +22,15 @@ export const color = defineModifier({
     hue: { type: 'angle', default: 30, label: 'Hue', random: [-180, 180], showIf: { mode: ['shift'] } },
     saturation: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, random: [-0.4, 0.4], showIf: { mode: ['shift'] } },
     lightness: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, random: [-0.3, 0.3], showIf: { mode: ['shift'] } },
+    points: { type: 'nodes', default: [], label: 'Points', group: 'Field', animatable: false, random: false, showIf: { mode: ['field'] } },
+    radius: { type: 'number', default: 300, min: 1, max: 4000, step: 1, unit: 'px', label: 'Radius', group: 'Field', ramp: false, showIf: { mode: ['field'] } },
     from: { type: 'color', solid: true, default: '#09fdd1', group: 'Gradient' },
     to: { type: 'color', solid: true, default: '#ff6b5e', group: 'Gradient' },
     variation: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, group: 'Random' },
     seed: { type: 'seed', default: 1, group: 'Random' },
     target: { type: 'enum', default: 'fill', options: ['fill', 'stroke', 'both'] as const, animatable: false },
   },
-  apply(geo, p) {
+  apply(geo, p, ctx) {
     const tagged = geo.shapes.some((s) => s.clone !== undefined);
     const keyOf = (s: Shape, i: number) => (tagged ? (s.clone ?? -1) : i);
     const keys = [...new Set(geo.shapes.map(keyOf))].filter((k) => k >= 0).sort((a, b) => a - b);
@@ -49,6 +53,44 @@ export const color = defineModifier({
     const from = parseColor(p.from) ?? [0, 0, 0, 1];
     const to = parseColor(p.to) ?? [255, 255, 255, 1];
 
+    // Field: where each point is and what colour it gives (its fill, or its stroke without one).
+    const points: { x: number; y: number; rgb: [number, number, number] }[] = [];
+    const centres = new Map<number, [number, number]>();
+    if (p.mode === 'field') {
+      for (const id of new Set(Array.isArray(p.points) ? p.points : [])) {
+        const other = ctx.target?.(id);
+        const painted = other?.shapes.map((s) => parseColor(s.style.fill === 'none' ? s.style.stroke : s.style.fill ?? '#000000')).find((c) => c);
+        if (!other || !painted) continue;
+        const b = bounds(other);
+        points.push({ x: b.x + b.width / 2, y: b.y + b.height / 2, rgb: [painted[0], painted[1], painted[2]] });
+      }
+      // Each element's centre: of all its shapes together.
+      const boxes = new Map<number, [number, number, number, number]>();
+      geo.shapes.forEach((shape, si) => {
+        const key = keyOf(shape, si);
+        if (key < 0 || !shape.subpaths.length) return;
+        const b = bounds({ viewBox: geo.viewBox, shapes: [shape] });
+        const was = boxes.get(key);
+        boxes.set(key, was ? [Math.min(was[0], b.x), Math.min(was[1], b.y), Math.max(was[2], b.x + b.width), Math.max(was[3], b.y + b.height)] : [b.x, b.y, b.x + b.width, b.y + b.height]);
+      });
+      for (const [key, b] of boxes) centres.set(key, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
+    }
+    const radius = Math.max(1e-6, p.radius);
+    /** The field's colour at an element and how much of it (0: too far from every point). */
+    const fieldAt = (key: number): { rgb: [number, number, number]; amount: number } | null => {
+      const c = centres.get(key);
+      if (!c) return null;
+      let r = 0, g = 0, b = 0, sum = 0, most = 0;
+      for (const point of points) {
+        const w = 1 - Math.hypot(point.x - c[0], point.y - c[1]) / radius;
+        if (!(w > 0)) continue;
+        r += point.rgb[0] * w; g += point.rgb[1] * w; b += point.rgb[2] * w;
+        sum += w;
+        if (w > most) most = w;
+      }
+      return sum > 0 ? { rgb: [r / sum, g / sum, b / sum], amount: most } : null;
+    };
+
     const recolor = (value: string | undefined, prop: string, i: number, key: number, emission?: number): string | undefined => {
       if (p.mode === 'palette') {
         const pick = paletteColor(key, emission);
@@ -58,6 +100,10 @@ export const color = defineModifier({
       // Without a declared fill, SVG paints black.
       const c = parseColor(value ?? (prop === 'fill' ? '#000000' : undefined));
       if (!c) return value;
+      if (p.mode === 'field') {
+        const at = fieldAt(key);
+        return at ? toHex(mixColor(c, [at.rgb[0], at.rgb[1], at.rgb[2], c[3]], at.amount)) : value;
+      }
       if (p.mode === 'gradient') return toHex(mixColor(from, to, n > 1 ? i / (n - 1) : 0));
       const [h, s, l] = rgbToHsl(c);
       if (p.mode === 'random') {

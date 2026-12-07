@@ -1,0 +1,46 @@
+# Swarm
+
+`type: "swarm"` · Deformer: moves the points of the drawing. · Editor menu: **Motion**.
+
+Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
+
+## Parameters
+
+| Param | Type | Default | Range | Notes |
+| --- | --- | --- | --- | --- |
+| `goals` | nodes | `[]` | array of node ids | not animatable |
+| `speed` | number | `120` | min 0, max 2000, step 1 | unit: px/s |
+| `turn` | number | `0.06` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `twitch` | angle | `12` | degrees |  |
+| `separation` | number | `0` | min 0, max 500, step 1 | unit: px |
+| `orient` | boolean | `true` |  | not animatable |
+| `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time` |
+| `seed` | seed | `1` | integer | label: Random seed |
+
+Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
+
+## In a scene
+
+Inside a node's `stack` (effects run top to bottom):
+
+```json
+{
+  "id": "swarm-1",
+  "type": "swarm",
+  "params": {
+    "goals": [],
+    "speed": 120,
+    "turn": 0.06,
+    "twitch": 12,
+    "separation": 0,
+    "orient": true,
+    "time": {
+      "$expr": "scene.time",
+      "fallback": 0
+    },
+    "seed": 1
+  }
+}
+```
+
+Generated from the schema of `@svertik/engine`. See [the index](../index.md).

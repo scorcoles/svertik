@@ -388,7 +388,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Movement, simulation and following other objects.
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',
-  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion',
+  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
   cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', flowfield: 'Experimental', vectorgrain: 'Experimental',

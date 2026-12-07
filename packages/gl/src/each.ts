@@ -728,7 +728,10 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       let byKey = restyled.get(binding.fills);
       if (!byKey) restyled.set(binding.fills, (byKey = new Map()));
       // (Mouse copies choose their colour by the input that made them: asked every time.)
-      let found = emission === undefined ? byKey.get(key) : undefined;
+      // Color › Field reads where each copy is (and where its points are): asked every time, with the copies' places.
+      const positional = real.type === 'color' && p.mode === 'field';
+      if (positional && !layout.placed) return whole();
+      let found = emission === undefined && !positional ? byKey.get(key) : undefined;
       if (found === undefined) {
         found = null;
         // Only Color reads which copy it is: the others are asked once per colour the copies have.
@@ -743,7 +746,16 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
             which[i] = at;
           }
         }
-        const stand: Geometry = { viewBox: geo.viewBox, shapes: firsts.map((clone) => ({ subpaths: source, style: { ...own, fill: binding.fills[clone]!, ...(layout.stroke ? { stroke: binding.strokes[clone]! } : {}) }, clone, ...(emission === undefined ? {} : { emission }) }) as Shape) };
+        // A copy's place for what asks: a point at the centre of its drawing, where the Clone put it.
+        let at: ((clone: number) => SubPath[]) | null = null;
+        if (positional) {
+          const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: source, style: {} }] }), cx = b.x + b.width / 2, cy = b.y + b.height / 2, m = layout.placed!;
+          at = (clone) => {
+            const o = clone * 6, x = m[o]! * cx + m[o + 2]! * cy + m[o + 4]!, y = m[o + 1]! * cx + m[o + 3]! * cy + m[o + 5]!;
+            return [{ start: [x, y], closed: false, segs: [{ c1: [x, y], c2: [x, y], p: [x, y] }] } as SubPath];
+          };
+        }
+        const stand: Geometry = { viewBox: geo.viewBox, shapes: firsts.map((clone) => ({ subpaths: at ? at(clone) : source, style: { ...own, fill: binding.fills[clone]!, ...(layout.stroke ? { stroke: binding.strokes[clone]! } : {}) }, clone, ...(emission === undefined ? {} : { emission }) }) as Shape) };
         const made = real.apply(stand, p, ctx).shapes;
         const style = made[0]?.style;
         const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
@@ -769,7 +781,7 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
           }
           if (ok && (hasFill || hasStroke)) found = { fills, strokes, rgb, style: style!, fill: hasFill, stroke: hasStroke };
         }
-        if (emission === undefined) {
+        if (emission === undefined && !positional) {
           if (byKey.size > 16) byKey.clear();
           byKey.set(key, found);
         }

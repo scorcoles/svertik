@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, createExpressionMemory, evaluateExpression, type ExpressionContext, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, createExpressionMemory, evaluateExpression, type ExpressionContext, type SceneV1 } from '../src';
 
 const ctx = (time = 0, extra: Partial<ExpressionContext> = {}): ExpressionContext => ({ time, frame: 0, fps: 30, duration: 1, progress: 0, seedGenerator: 1, custom: {}, ...extra });
 const ev = (e: string, c = ctx()) => evaluateExpression(e, c);
@@ -80,5 +80,28 @@ describe('expression functions', () => {
     const w = width(1 / 30, 200);
     expect(w).toBeGreaterThan(10);
     expect(w).toBeLessThan(200);
+  });
+
+  it('inside an Each every element follows on its own: a trail of copies, each with its own lag', () => {
+    const scene = (t: number, x: number): SceneV1 => ({
+      version: 1, at: t, custom: { goal: x },
+      objects: [{ kind: 'shape', id: 'dot', name: 'dot', shape: 'ellipse', params: { width: 10, height: 10 }, stack: [
+        { id: 'row', type: 'clone', params: { mode: 'linear', count: 3, offset: [0, 2] } },
+        { id: 'each', type: 'each', params: {}, children: [{ id: 'move', type: 'transform', params: { x: { $expr: 'smooth(scene.custom.goal, 0.1 + element.index * 0.4)', fallback: 0 } } }] },
+      ] }],
+    } as unknown as SceneV1);
+    const engine = createEngine(builtins);
+    const xs = (t: number, x: number) => engine.evaluateDocument(scene(t, x)).geometry.shapes.map((shape) => bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] }).x);
+    const start = xs(0, 0);
+    let now = start;
+    for (let f = 1; f <= 6; f++) now = xs(f / 30, 100);
+    const moved = now.map((x, i) => x - start[i]!);
+    // All on their way, the first (the shortest lag) furthest; none there yet, none still.
+    expect(moved[0]!).toBeGreaterThan(moved[1]!);
+    expect(moved[1]!).toBeGreaterThan(moved[2]!);
+    expect(moved[2]!).toBeGreaterThan(1);
+    expect(moved[0]!).toBeLessThan(100);
+    // The same frame asked again: nobody steps twice.
+    expect(xs(6 / 30, 100)).toEqual(now);
   });
 });

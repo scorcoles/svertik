@@ -211,6 +211,13 @@ describe('svertikGL Each', () => {
     expect([both.binding.layout.fill, both.binding.layout.stroke]).toEqual([true, true]);
     expect(copyOf(both, 3).paints).toEqual({ fill: at(b, outlined, 0).shapes[3]!.style.fill, stroke: '#09fdd1' });
     expect(at(a, outlined, 0).shapes[0]!.style['stroke-width']).toBe('3');
+    // Color › Field: each copy coloured by where the Clone put it, the batch kept.
+    const pointed = { ...scene([grid, { id: 'cf', type: 'color', params: { mode: 'field', points: ['warm'], radius: 260, target: 'stroke' } }]) } as SceneV1;
+    pointed.objects = [...pointed.objects, { kind: 'shape', id: 'warm', name: 'Warm', shape: 'ellipse', params: { width: 10, height: 10, fill: true, fillColor: '#ff8800' }, transform: { x: 80, y: -40 }, stack: [] }] as SceneV1['objects'];
+    const fielded = at(a, pointed, 0), plainly = at(b, pointed, 0).shapes.filter((shape) => shape.node !== 'warm');
+    const fieldBatch = eachBatchOf(fielded.shapes.find((shape) => eachBatchOf(shape))!)!;
+    expect(new Set(plainly.map((shape) => shape.style.stroke)).size).toBeGreaterThan(3);
+    for (const i of [0, 7, 14, 29]) expect(copyOf(fieldBatch, i).paints.stroke).toBe(plainly[i]!.style.stroke);
     // A group's stack: its children are the drawing (a batch per child, woven).
     const pair = { version: 1, document: { width: 1000, height: 1000 }, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [grid, random], children: [
       { kind: 'shape', id: 'g1', name: 'A', shape: 'line', params: { length: 40, stroke: true, strokeColor: '#ffbfa3', strokeWidth: 2 }, stack: [] },

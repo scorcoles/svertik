@@ -6,6 +6,9 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Swarm (Motion): every element (Clone copy, letter, piece) travels at Speed towards the nearest of its Goals (other objects, wherever they are now), turning little by little (Turn) and wandering (Twitch); Separation keeps them apart, so they make a cloud around the goal instead of piling up on it. A simulation: it steps on from the frame before.
+- Color › Mode Field: each element coloured by how near it is to other objects (Points): each gives its own colour, full at its centre and none at Radius; between several, an element takes their colours by nearness. The points are objects: move or animate them and the colours follow. Kept in svertikGL's batch (a Clone's copies).
+- `smooth()` and `spring()` inside an Each follow per element: `spring(scene.mouse.posX, 0.2 + element.index * 0.05)` on a nested Transform makes a trail of copies, each with its own lag (before, they gave their target there).
 - Play page: `?hold=<seconds>` in the address freezes the frame at that time (to compare renderers on the same frame).
 
 ### Changed
@@ -15,6 +18,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- `svertik info` takes a node written without a `stack` (it stopped with an error).
 - svertikGL draws dashed strokes (`stroke-dasharray`); they were drawn solid.
 - svertikGL: a deformer after a few separate shapes (a Clone of fewer than 16 copies, then Wave, then Color) lost the colours and thickened the copies.
 - svertikGL: an object of many blended shapes (a Halftone, a Vector Grain or a Crosshatch with a blend mode) is blended as one; a pass per shape lost the GPU device and left the scene blank. Where its own shapes overlap they don't blend with each other, unlike SVG.

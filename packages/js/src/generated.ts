@@ -1158,6 +1158,30 @@ export function lookAt(params?: LookAtParams, ...rest: EffectRest<LookAtParams>)
 export function lookAt(name: string, params?: LookAtParams, ...rest: EffectRest<LookAtParams>): Effect<LookAtParams>;
 export function lookAt(...args: unknown[]): Effect<LookAtParams> { return effect<LookAtParams>("lookat", ...(args as [])); }
 
+export interface SwarmParams {
+  /** Goals. Default []. */
+  goals?: Ref[];
+  /** Speed. Default 120. 0 to 2000. In px/s. */
+  speed?: Num;
+  /** Turn. Default 0.06. 0 to 1. */
+  turn?: Num;
+  /** Twitch. Default 12. 0 to 180. */
+  twitch?: Num;
+  /** Separation. Default 0. 0 to 500. In px. */
+  separation?: Num;
+  /** Orient. Default true. */
+  orient?: boolean;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+  /** Random seed. Default 1. */
+  seed?: Num;
+}
+
+/** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
+export function swarm(params?: SwarmParams, ...rest: EffectRest<SwarmParams>): Effect<SwarmParams>;
+export function swarm(name: string, params?: SwarmParams, ...rest: EffectRest<SwarmParams>): Effect<SwarmParams>;
+export function swarm(...args: unknown[]): Effect<SwarmParams> { return effect<SwarmParams>("swarm", ...(args as [])); }
+
 export interface MorphParams {
   /** To. Default "". */
   target?: Ref;
@@ -2309,7 +2333,7 @@ export function rigidPieces(...args: unknown[]): Effect<RigidPiecesParams> { ret
 
 export interface ColorParams {
   /** Default "shift". */
-  mode?: "solid" | "shift" | "gradient" | "random" | "palette";
+  mode?: "solid" | "shift" | "gradient" | "random" | "palette" | "field";
   /** Colors. Only when mode is palette. */
   palette?: string[];
   /** Choose. Default "random". Only when mode is palette. */
@@ -2324,6 +2348,10 @@ export interface ColorParams {
   saturation?: Num;
   /** Default 0. -1 to 1. Only when mode is shift. */
   lightness?: Num;
+  /** Points. Default []. Only when mode is field. */
+  points?: Ref[];
+  /** Radius. Default 300. 1 to 4000. In px. Only when mode is field. */
+  radius?: Num;
   /** Default "#09fdd1". */
   from?: string;
   /** Default "#ff6b5e". */
@@ -2336,7 +2364,7 @@ export interface ColorParams {
   target?: "fill" | "stroke" | "both";
 }
 
-/** Color. Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. */
+/** Color. Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own. */
 export function color(params?: ColorParams, ...rest: EffectRest<ColorParams>): Effect<ColorParams>;
 export function color(name: string, params?: ColorParams, ...rest: EffectRest<ColorParams>): Effect<ColorParams>;
 export function color(...args: unknown[]): Effect<ColorParams> { return effect<ColorParams>("color", ...(args as [])); }
@@ -2784,6 +2812,9 @@ declare module './core' {
     /** Look At. Turns the object so that it faces another one (its center), around `pivot`. `facing` says which side is the front (0 right, -90 up, 90 down, 180 left); `amount`, how much it turns. If the other moves, it keeps looking. */
     lookAt(params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
     lookAt(name: string, params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
+    /** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
+    swarm(params?: SwarmParams, ...rest: EffectRest<SwarmParams>): this;
+    swarm(name: string, params?: SwarmParams, ...rest: EffectRest<SwarmParams>): this;
     /** Morph. Morphs this drawing into another object's shape. Paths are paired (largest with largest), resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements. */
     morph(params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
     morph(name: string, params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
@@ -2925,7 +2956,7 @@ declare module './core' {
     /** Rigid Pieces (effector: nested effects go after the parameters). Marks each current element as a rigid piece. Amount blends normal pointwise deformation with whole-piece motion: 0 bends normally, 1 preserves the piece shape. Nested Transform and Transform 3D wait until a downstream deformer actually moves the piece. Transform 3D also moves each piece along camera Z, projecting that depth into scale. Nest Color, Tint, Opacity, Paint, Gradient or Feather to style pieces individually; Pivot sets the shared rotation anchor. */
     rigidPieces(params?: RigidPiecesParams, ...rest: EffectRest<RigidPiecesParams>): this;
     rigidPieces(name: string, params?: RigidPiecesParams, ...rest: EffectRest<RigidPiecesParams>): this;
-    /** Color. Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. */
+    /** Color. Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own. */
     color(params?: ColorParams, ...rest: EffectRest<ColorParams>): this;
     color(name: string, params?: ColorParams, ...rest: EffectRest<ColorParams>): this;
     /** Tint. Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens). */
@@ -3014,6 +3045,7 @@ export const EFFECT_METHODS = {
   spirograph: "spirograph",
   trace: "trace",
   lookAt: "lookat",
+  swarm: "swarm",
   morph: "morph",
   trim: "trim",
   crack: "crack",

@@ -26,6 +26,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   envelope: one(() => import('./envelope'), 'envelope'),
   followpath: one(() => import('./followpath'), 'followpath'),
   lookat: one(() => import('./lookat'), 'lookat'),
+  swarm: one(() => import('./swarm'), 'swarm'),
   melt: one(() => import('./melt'), 'melt'),
   noise: one(() => import('./noise'), 'noise'),
   pathwrap: one(() => import('./pathwrap'), 'pathwrap'),

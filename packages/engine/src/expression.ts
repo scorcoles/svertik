@@ -41,6 +41,8 @@ export interface ExpressionContext {
   runtime?: Partial<SceneRuntime>;
   /** Where smooth() and spring() keep their value between frames; without it they return their target. */
   memory?: ExpressionMemory;
+  /** Inside an Each or Event: its id, so each of its elements keeps its own smooth() and spring() (see follow). */
+  memoryScope?: string;
 }
 
 /** What `element.*` gives inside Each, for the copy being built. */
@@ -80,7 +82,7 @@ interface FollowState { t: number; v: number; vel: number }
  * The state of smooth() and spring() between frames, by call (each formula's parsed call) and random salt.
  * One per engine: only its frame-by-frame evaluation uses it, never a look at other times (trails, history).
  */
-export type ExpressionMemory = WeakMap<object, Map<number, FollowState>>;
+export type ExpressionMemory = WeakMap<object, Map<number | string, FollowState>>;
 export const createExpressionMemory = (): ExpressionMemory => new WeakMap();
 
 export interface SceneExpressionValues extends ExpressionContext {
@@ -479,7 +481,9 @@ function follow(tree: Expr, args: number[], context: ExpressionContext): number 
   if (!memory || !Number.isFinite(target) || !Number.isFinite(context.time)) return target;
   let byCall = memory.get(tree);
   if (!byCall) memory.set(tree, (byCall = new Map()));
-  const salt = context.randomSalt ?? 0;
+  // Inside an Each, each element follows on its own (a trail of copies, each with its own lag).
+  const index = context.element?.index;
+  const salt = index === undefined ? context.randomSalt ?? 0 : `${context.memoryScope ?? ''}|${context.randomSalt ?? 0}|${index}`;
   const s = byCall.get(salt);
   const dt = s ? context.time - s.t : -1;
   if (!s || dt < 0 || dt > 1) {
@@ -759,7 +763,10 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
       if (item.type === 'each' || item.type === 'event') {
         // Each and Event evaluate their children's formulas per element (element.*, event.*): keep them, with the
         // context they run in.
-        const { memory: _memory, ...plain } = ctx;
+        const { memory, ...plain } = ctx;
+        // The followers' memory goes along out of sight: the context is part of the effect's key (as JSON), and
+        // what it remembers is not.
+        if (memory) Object.defineProperties(plain, { memory: { value: memory, enumerable: false }, memoryScope: { value: item.id, enumerable: false } });
         item.eachContext = plain;
         continue;
       }

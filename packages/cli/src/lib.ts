@@ -199,7 +199,7 @@ export function describeScene(scene: SceneV1): string {
   const walk = (nodes: SceneNode[], depth: number) => {
     for (const node of nodes) {
       const what = node.kind === 'shape' ? node.shape : node.kind;
-      const stack = node.stack.map((m) => m.type + (m.children?.length ? `(${m.children.map((c) => c.type).join(', ')})` : '')).join(' → ');
+      const stack = (node.stack ?? []).map((m) => m.type + (m.children?.length ? `(${m.children.map((c) => c.type).join(', ')})` : '')).join(' → ');
       lines.push(`${'  '.repeat(depth)}${node.name} [${what}]${stack ? `: ${stack}` : ''}`);
       if (node.kind === 'group') walk(node.children, depth + 1);
     }
