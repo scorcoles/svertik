@@ -784,9 +784,9 @@ export const deferredStyles: Record<string, ModifierDef<any>> = Object.fromEntri
 /**
  * A deformer of the engine that follows an Each or a Clone left to the GPU, left to it too: it moves every point
  * of the drawing by where it is, so the shader does it after placing each copy (batch.ts `warped`). `values`:
- * its four numbers there, in the drawing's own units.
+ * its numbers there (six at most), in the drawing's own units.
  */
-export interface Warp { type: 'spherize'; values: [number, number, number, number]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
+export interface Warp { type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend'; values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
 
 /** A deformer for batches: `warp` gives its numbers from its values and the bounds it works on, or null when it does nothing. */
 function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | null): ModifierDef<any> {
@@ -796,7 +796,8 @@ function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => 
     apply(geo, p, ctx) {
       const batches = geo.shapes.map((shape) => eachBatchOf(shape));
       const first = batches[0];
-      if (!first || batches.some((batch) => !batch)) return real.apply(geo, p, ctx);
+      // (Pieces marked rigid are moved whole by the engine's deformers: its own work.)
+      if (!first || batches.some((batch) => !batch || batch.binding.layout.drawing.rigidGroup !== undefined)) return real.apply(geo, p, ctx);
       const found = warp(p, ctx.bounds);
       if (!found) return geo;
       let whole: Geometry | undefined;
@@ -812,5 +813,29 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
     const radius = p.radius * Math.max(b.width, b.height);
     if (!(radius > 0) || !p.strength) return null;
     return { type: 'spherize', values: [b.x + p.center[0] * b.width, b.y + p.center[1] * b.height, radius, p.strength], size: radius };
+  }),
+  twist: deferredWarp(realOf('twist'), (p, b) => {
+    const radius = p.radius * Math.max(b.width, b.height);
+    if (!(radius > 0) || !p.angle) return null;
+    return { type: 'twist', values: [b.x + p.center[0] * b.width, b.y + p.center[1] * b.height, radius, (p.angle * Math.PI) / 180], size: radius / Math.max(1, Math.abs(p.angle) / 90) };
+  }),
+  cylinder: deferredWarp(realOf('cylinder'), (p, b) => {
+    const width = b.width || 1;
+    const radius = width / (2 * Math.PI * Math.max(0.01, p.wrap));
+    return { type: 'cylinder', values: [b.x + width / 2, b.y + b.height / 2, radius, (p.rotation * Math.PI) / 180, p.perspective], size: radius };
+  }),
+  wave: deferredWarp(realOf('wave'), (p, b) => {
+    const size = Math.max(b.width, b.height), amplitude = p.amplitude * size, length = p.wavelength * size;
+    if (!amplitude || !(length > 0)) return null;
+    return { type: 'wave', values: [amplitude, (2 * Math.PI) / length, (p.direction * Math.PI) / 180, (p.phase * Math.PI) / 180], size: length / 2 };
+  }),
+  bend: deferredWarp(realOf('bend'), (p, b) => {
+    const theta = (p.angle * Math.PI) / 180;
+    if (Math.abs(theta) < 1e-6) return null;
+    const along = p.axis !== 'vertical';
+    const radius = (along ? b.width : b.height) / theta;
+    // (Nothing along the axis to bend.)
+    if (!radius) return null;
+    return { type: 'bend', values: [b.x + b.width / 2, b.y + b.height / 2, radius, along ? 1 : 0], size: Math.abs(radius) };
   }),
 };

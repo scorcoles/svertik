@@ -30,7 +30,7 @@ export interface BatchUniforms {
   scale: N;
   /** Shape: how much each of its values stretches the drawing, per unit (the binding's). */
   stretch: N[];
-  /** The warps after the copies are placed (each.ts Warp), four numbers each: see `warped`. */
+  /** The warps after the copies are placed (each.ts Warp), six numbers each: see `warped`. */
   warps: N[][];
 }
 
@@ -45,7 +45,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     width: uniform(1),
     scale: uniform(1),
     stretch: (program.steps.find((step) => step.type === 'stretch')?.parts ?? []).map(() => uniform(1)),
-    warps: warps.map(() => [uniform(0), uniform(0), uniform(1), uniform(0)]),
+    warps: warps.map(() => [uniform(0), uniform(0), uniform(1), uniform(0), uniform(0), uniform(0)]),
   };
 }
 
@@ -66,9 +66,13 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
 
 /**
  * A warp of the whole drawing, after its copies are placed (the engine's deformers that follow an Each or a Clone,
- * left to the GPU: each.ts Warp). `u`: its four numbers.
+ * left to the GPU: each.ts Warp). `u`: its numbers (six at most).
  * - spherize (modifiers/spherize.ts): centre x and y, radius, strength (signed). Inside the circle a point goes
  *   out (or in) along its radius by the engine's profile; the edge stays.
+ * - twist (twist.ts): centre x and y, radius, angle (radians). Turned about the centre, most at it, nothing at the edge.
+ * - cylinder (cylinder.ts): centre x and y, the cylinder's radius, its turn (radians), perspective.
+ * - wave (wave.ts): amplitude, 2π / wavelength, direction and phase (radians). Moved across the direction.
+ * - bend (bend.ts): centre x and y, the bend's radius, 1 along x or 0 along y.
  */
 function warped(kind: string, u: N[], x: N, y: N): [N, N] {
   if (kind === 'spherize') {
@@ -80,6 +84,32 @@ function warped(kind: string, u: N[], x: N, y: N): [N, N] {
     const f = d.add(bulge.sub(d).mul(k)).mul(u[2]).div(max(r, float(1e-9)));
     const by = select(r.lessThan(u[2]).and(r.greaterThan(0)), f, float(1)).toVar();
     return [u[0].add(dx.mul(by)).toVar(), u[1].add(dy.mul(by)).toVar()];
+  }
+  if (kind === 'twist') {
+    const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
+    const t = max(float(1).sub(length(vec2(dx, dy)).div(max(u[2], float(1e-9)))), float(0)).toVar();
+    const th = u[3].mul(t).mul(t).mul(float(3).sub(t.mul(2))).toVar();
+    const c = cos(th).toVar(), s = sin(th).toVar();
+    return [u[0].add(dx.mul(c)).sub(dy.mul(s)).toVar(), u[1].add(dx.mul(s)).add(dy.mul(c)).toVar()];
+  }
+  if (kind === 'cylinder') {
+    const theta = x.sub(u[0]).div(u[2]).add(u[3]).toVar();
+    // (1 in front, −1 behind: what is behind is drawn smaller.)
+    const k = float(1).add(u[4].mul(cos(theta).sub(1)).mul(0.5)).toVar();
+    return [u[0].add(u[2].mul(sin(theta)).mul(k)).toVar(), u[1].add(y.sub(u[1]).mul(k)).toVar()];
+  }
+  if (kind === 'wave') {
+    const ux = cos(u[2]).toVar(), uy = sin(u[2]).toVar();
+    const off = u[0].mul(sin(x.mul(ux).add(y.mul(uy)).mul(u[1]).add(u[3]))).toVar();
+    return [x.sub(uy.mul(off)).toVar(), y.add(ux.mul(off)).toVar()];
+  }
+  if (kind === 'bend') {
+    const along = u[3].greaterThan(0.5);
+    // Along the axis and across it.
+    const a = select(along, x.sub(u[0]), y.sub(u[1])).toVar(), v = select(along, y.sub(u[1]), u[0].sub(x)).toVar();
+    const phi = a.div(u[2]).toVar(), r = u[2].sub(v).toVar();
+    const na = r.mul(sin(phi)).toVar(), nv = u[2].sub(r.mul(cos(phi))).toVar();
+    return [select(along, u[0].add(na), u[0].sub(nv)).toVar(), select(along, u[1].add(nv), u[1].add(na)).toVar()];
   }
   return [x, y];
 }

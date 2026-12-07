@@ -724,7 +724,7 @@ export function createPainter(tag = ''): Painter {
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
-        uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j]!; }));
+        uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
         // A copy with fill and stroke takes two steps of depth: its stroke over its fill.
         const layers = filled && stroked ? 2 : 1;
         const weave = batch.weave;

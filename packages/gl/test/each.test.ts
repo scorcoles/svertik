@@ -252,7 +252,7 @@ describe('svertikGL Each', () => {
       expect(g.shapes).toHaveLength(1);
       const batch = eachBatchOf(g.shapes[0])!;
       expect(batch.warps).toHaveLength(1);
-      const [cx, cy, radius, strength] = batch.warps![0]!.values;
+      const [cx, cy, radius, strength] = batch.warps![0]!.values as [number, number, number, number];
       expect(strength).toBeCloseTo(0.6, 6);
       // The circle the engine's Spherize uses: what it leaves alone and what it moves say where it is.
       const before = at(b, scene(stack.slice(0, -1), {}, { length: 40 }), 1), after = at(b, s, 1);
@@ -271,6 +271,21 @@ describe('svertikGL Each', () => {
     }
     // A shape that is not a batch: the engine's Spherize.
     expect(eachBatchOf(at(a, scene([lens]), 0).shapes[0])).toBeNull();
+    // The other deformers of a point by where it is: kept too, with their own numbers; one after another, in order.
+    const more = [
+      { id: 't', type: 'twist', params: { angle: 120, radius: 0.5 } },
+      { id: 'y', type: 'cylinder', params: { wrap: 0.4, rotation: 20, perspective: 0.3 } },
+      { id: 'w', type: 'wave', params: { amplitude: 0.05, wavelength: 0.3, direction: 30, phase: 45 } },
+      { id: 'd', type: 'bend', params: { angle: 90 } },
+    ];
+    const all = eachBatchOf(at(a, scene([clone, each([turn]), ...more], {}, { length: 40 }), 0).shapes[0])!;
+    expect(all.warps!.map((warp) => warp.type)).toEqual(['twist', 'cylinder', 'wave', 'bend']);
+    expect(all.warps![0]!.values[3]).toBeCloseTo((120 * Math.PI) / 180, 6);
+    expect(all.warps![1]!.values.slice(3)).toEqual([(20 * Math.PI) / 180, 0.3]);
+    expect(all.warps![3]!.values[3]).toBe(1);
+    for (const warp of all.warps!) expect(warp.values.every(Number.isFinite) && warp.size > 0).toBe(true);
+    // One that does nothing leaves the batch as it was.
+    expect(eachBatchOf(at(a, scene([clone, each([turn]), { id: 't', type: 'twist', params: { angle: 0 } }], {}, { length: 40 }), 0).shapes[0])!.warps).toBeUndefined();
   });
 
   it('Noise is the engine\'s when an effect after it works on the points', () => {
