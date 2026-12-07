@@ -271,6 +271,7 @@ export function createDocumentEvaluator(
   // where both were). While it doesn't change, the result holds: touching something else doesn't redo it.
   const cache = new Map<string, { key: string; source: Geometry; result: Geometry; dynamic: boolean; deps: [string, number][]; refs: StackRefs; volatile?: boolean }>();
   const groupCache = new Map<string, { key: string; result: Geometry; refs: StackRefs }>();
+  const groupInputs = new Map<string, { key: string; geo: Geometry }>();
   /** What came out last time (matrix and geometry of each node): the first pass starts from there. */
   let last = new Map<string, { world: Mat; geo: Geometry }>();
 
@@ -720,7 +721,8 @@ export function createDocumentEvaluator(
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.
-          const gkey = JSON.stringify([resolution, stack]) + '|' + hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background], s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
+          const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background], s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
+          const gkey = JSON.stringify([resolution, stack]) + '|' + childrenKey;
           const hit = groupCache.get(node.id);
           if (hit && hit.key === gkey) {
             result = hit.result;
@@ -730,7 +732,12 @@ export function createDocumentEvaluator(
             asked = false;
             // What reads its past is redone each time: the past can change while the input now doesn't.
             let reads = false;
-            result = runStack(inner, stack, ref, resolution, lookupFor(node.id), undefined, refs, undefined, historyFor(node.id, () => (reads = true)));
+            // The children as one geometry, the same object while they don't change: the step memo recognises it,
+            // so when only a later effect of the stack changes (an animated Gradient after a Metaball) the ones
+            // before it are not redone.
+            let base = groupInputs.get(node.id);
+            if (!base || base.key !== childrenKey) groupInputs.set(node.id, (base = { key: childrenKey, geo: inner }));
+            result = runStack(base.geo, stack, ref, resolution, lookupFor(node.id), memoOf(node.id), refs, undefined, historyFor(node.id, () => (reads = true)));
             if (!asked && !reads) groupCache.set(node.id, { key: gkey, result, refs });
             else groupCache.delete(node.id);
             asked = asked || before;
@@ -809,6 +816,7 @@ export function createDocumentEvaluator(
     }
     for (const id of [...cache.keys()]) if (!seen.has(id)) cache.delete(id);
     for (const id of [...groupCache.keys()]) if (!seen.has(id)) groupCache.delete(id);
+    for (const id of [...groupInputs.keys()]) if (!seen.has(id)) groupInputs.delete(id);
     for (const map of [sources, memos]) for (const id of [...map.keys()]) if (!seen.has(id)) map.delete(id);
 
     // A hidden object used as a mask isn't drawn, so its own filters weren't kept: the mask still needs them.

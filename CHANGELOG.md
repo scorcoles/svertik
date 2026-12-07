@@ -34,6 +34,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- Wire view shows the outlines without the objects' filters (a Blur smeared the lines), in the editor and in Play.
+- A group's stack keeps what each of its effects made, as an object's does: an effect over the group's children (Metaball, Boolean) is no longer redone on every frame when only a later effect changes (an animated Gradient after it). A scene with a Metaball at quality 200 under an animated gradient went from about 170 ms per frame to a few.
 - The editor's canvas painted by svertikGL follows pan, zoom and the rulers while paused, is clipped by View → Hide outside, keeps the original and the onion skin under the drawing, and picks the copies of a Swarm simulated on the GPU where they fly.
 - The canvas no longer warns of a slow render on the first redraws after it has been still (opening a scene, pressing play): they are a warm-up and are not counted.
 - The performance profile no longer freezes the editor on a slow scene: the page gets a turn between frames, and a slow scene is measured at fewer frames (the run takes some twenty seconds, not minutes).

@@ -2465,6 +2465,8 @@
     opacity: 0.78;
     vector-effect: non-scaling-stroke;
   }
+  /* Outlines only: no filter (a Blur would smear the lines). */
+  .wire :global(g[filter]) { filter: none !important; }
   .wire :global(path[data-svertik-shape][data-wire-body]) { fill: var(--wire-fill) !important; }
   .wire :global(path[data-svertik-shape][data-wire-selected]) { stroke: var(--wire-selection-color, #ff6b9d) !important; }
   .wire :global(path[data-svertik-shape][data-wire-body][data-wire-selected]) { fill: url(#wire-hatch-selected) !important; }
