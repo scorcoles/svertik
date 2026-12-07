@@ -667,7 +667,7 @@ export function createPainter(tag = ''): Painter {
           }
         }
         // A warp bends straight pieces too: none longer than a small part of what it bends across.
-        for (const warp of warps) maxLength = Math.min(maxLength, bucket(warp.size / 24 / (largest || 1)));
+        for (const warp of warps) if (Number.isFinite(warp.size)) maxLength = Math.min(maxLength, bucket(warp.size / 24 / (largest || 1)));
         const detail = bucket(scale * baseScale * (largest || 1));
         // …but no shorter than a few pixels on the screen: finer than that is not seen, and every vertex is bent.
         if (Number.isFinite(maxLength)) maxLength = Math.max(maxLength, bucket(BENT_PIECE / detail));

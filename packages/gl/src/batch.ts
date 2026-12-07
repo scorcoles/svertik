@@ -3,7 +3,7 @@
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
-import { Fn, abs, attribute, cos, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, select, sin, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { Fn, abs, attribute, clamp, cos, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, pow, select, sin, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { COPY, elementSlot, type EachProgram, type EachStep } from './each';
@@ -30,7 +30,7 @@ export interface BatchUniforms {
   scale: N;
   /** Shape: how much each of its values stretches the drawing, per unit (the binding's). */
   stretch: N[];
-  /** The warps after the copies are placed (each.ts Warp), six numbers each: see `warped`. */
+  /** The warps after the copies are placed (each.ts Warp), eight numbers each: see `warped`. */
   warps: N[][];
 }
 
@@ -45,7 +45,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     width: uniform(1),
     scale: uniform(1),
     stretch: (program.steps.find((step) => step.type === 'stretch')?.parts ?? []).map(() => uniform(1)),
-    warps: warps.map(() => [uniform(0), uniform(0), uniform(1), uniform(0), uniform(0), uniform(0)]),
+    warps: warps.map(() => Array.from({ length: 8 }, () => uniform(0))),
   };
 }
 
@@ -66,13 +66,20 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
 
 /**
  * A warp of the whole drawing, after its copies are placed (the engine's deformers that follow an Each or a Clone,
- * left to the GPU: each.ts Warp). `u`: its numbers (six at most).
+ * left to the GPU: each.ts Warp). `u`: its numbers (eight at most).
  * - spherize (modifiers/spherize.ts): centre x and y, radius, strength (signed). Inside the circle a point goes
  *   out (or in) along its radius by the engine's profile; the edge stays.
  * - twist (twist.ts): centre x and y, radius, angle (radians). Turned about the centre, most at it, nothing at the edge.
  * - cylinder (cylinder.ts): centre x and y, the cylinder's radius, its turn (radians), perspective.
  * - wave (wave.ts): amplitude, 2π / wavelength, direction and phase (radians). Moved across the direction.
  * - bend (bend.ts): centre x and y, the bend's radius, 1 along x or 0 along y.
+ * - ripple (ripple.ts): amplitude, 2π / wavelength, phase (radians), decay per unit of distance, centre x and y.
+ * - taper (taper.ts): where its axis starts, 1 / its length, amount, the curve's exponent (1: none), the centre
+ *   across it, 1 along y or 0 along x.
+ * - shear (shear.ts): the tangents of both angles, centre x and y.
+ * - compress (compress.ts): where the squeezed axis starts and its length, where the other starts and 1 / its
+ *   length, start, end, the profile's power (negative: the other way), 1 along x or 0 along y.
+ * - perspective (perspective.ts): a b c d e f g h of the map x' = (ax + by + c) / (gx + hy + 1), y' likewise with d e f.
  */
 function warped(kind: string, u: N[], x: N, y: N): [N, N] {
   if (kind === 'spherize') {
@@ -110,6 +117,39 @@ function warped(kind: string, u: N[], x: N, y: N): [N, N] {
     const phi = a.div(u[2]).toVar(), r = u[2].sub(v).toVar();
     const na = r.mul(sin(phi)).toVar(), nv = u[2].sub(r.mul(cos(phi))).toVar();
     return [select(along, u[0].add(na), u[0].sub(nv)).toVar(), select(along, u[1].add(nv), u[1].add(na)).toVar()];
+  }
+  if (kind === 'ripple') {
+    const dx = x.sub(u[4]).toVar(), dy = y.sub(u[5]).toVar();
+    const r = length(vec2(dx, dy)).toVar();
+    const off = u[0].mul(sin(r.mul(u[1]).sub(u[2]))).mul(exp(r.mul(u[3]).negate())).div(max(r, float(1e-9))).toVar();
+    return [x.add(dx.mul(off)).toVar(), y.add(dy.mul(off)).toVar()];
+  }
+  if (kind === 'taper') {
+    const upright = u[5].greaterThan(0.5);
+    const t = select(upright, y, x).sub(u[0]).mul(u[1]).toVar();
+    const shaped = select(abs(u[3].sub(1)).lessThan(1e-6), t, pow(max(t, float(0)), u[3]));
+    const f = max(float(1).sub(u[2].mul(shaped)), float(0)).toVar();
+    return [select(upright, u[4].add(x.sub(u[4]).mul(f)), x).toVar(), select(upright, y, u[4].add(y.sub(u[4]).mul(f))).toVar()];
+  }
+  if (kind === 'shear') return [x.add(u[0].mul(y.sub(u[3]))).toVar(), y.add(u[1].mul(x.sub(u[2]))).toVar()];
+  if (kind === 'compress') {
+    const along = u[7].greaterThan(0.5);
+    // t: place across the squeezed axis; s: along the other one (where the centre goes from start to end).
+    const t = select(along, x, y).sub(u[0]).div(u[1]).toVar();
+    const s = clamp(select(along, y, x).sub(u[2]).mul(u[3]), 0, 1);
+    const c = clamp(u[4].add(u[5].sub(u[4]).mul(s)), 0, 1).toVar();
+    const k = abs(u[6]);
+    const profile = (v: N): N => { const w = clamp(v, 0, 1).toVar(); return select(u[6].greaterThan(0), pow(w, k), float(1).sub(pow(float(1).sub(w), k))); };
+    const side = float(1).sub(c).toVar();
+    const above = select(side.greaterThan(0), c.add(profile(t.sub(c).div(max(side, float(1e-9)))).mul(side)), t);
+    const below = select(c.greaterThan(0), c.sub(profile(c.sub(t).div(max(c, float(1e-9)))).mul(c)), t);
+    const t2 = select(t.greaterThan(0).and(t.lessThan(1)), select(t.greaterThanEqual(c), above, below), t).toVar();
+    const moved = u[0].add(t2.mul(u[1])).toVar();
+    return [select(along, moved, x).toVar(), select(along, y, moved).toVar()];
+  }
+  if (kind === 'perspective') {
+    const den = u[6].mul(x).add(u[7].mul(y)).add(1).toVar();
+    return [u[0].mul(x).add(u[1].mul(y)).add(u[2]).div(den).toVar(), u[3].mul(x).add(u[4].mul(y)).add(u[5]).div(den).toVar()];
   }
   return [x, y];
 }

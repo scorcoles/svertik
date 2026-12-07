@@ -602,11 +602,11 @@ const sourceBoxes = new WeakMap<SubPath[], Bounds>();
  */
 const kept = new WeakMap<SubPath[], Map<string, { data: Float32Array; fills: string[]; strokes: string[] }>>();
 
-function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry): { batch: EachBatch; outline: SubPath[] } | null {
+function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry, least = MIN_COPIES): { batch: EachBatch; outline: SubPath[] } | null {
   const packed = first?.packed;
   if (!first || !packed) return null;
   const { source, matrices: placed } = packed, count = placed.length / 6;
-  if (count < MIN_COPIES || first.image || first.imageFill || first.deform?.length || first.softBody || first.cloth || first.batch) return null;
+  if (count < least || first.image || first.imageFill || first.deform?.length || first.softBody || first.cloth || first.batch) return null;
   const style = first.style;
   const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
   if (!fill && !stroke) return null;
@@ -656,22 +656,40 @@ export const deferredClone: ModifierDef<any> = {
     const shapes = () => realClone.apply(geo, p, ctx);
     const made = realClone.apply(geo, p, { ...ctx, packed: true });
     if (!made.shapes.some((shape) => shape.packed)) return made;
-    if (made.shapes.length > MAX_DRAWINGS) return shapes();
-    const out: Shape[] = [];
-    let steps = 0;
-    const group = {};
-    for (const [part, shape] of made.shapes.entries()) {
-      const found = plainBatch(shape, `${ctx.id ?? ''}|${part}`, shapes);
-      if (!found) return shapes();
-      const { layout } = found.batch.binding;
-      // Several shapes per copy: woven in depth, so a copy's shapes stay together over the copies before it.
-      if (made.shapes.length > 1) { found.batch.weave = { group, offset: steps, stride: 0 }; steps += layout.fill && layout.stroke ? 2 : 1; }
-      out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch });
-    }
-    for (const shape of out) { const weave = eachBatchOf(shape)!.weave; if (weave) weave.stride = steps; }
-    return { viewBox: made.viewBox, shapes: out };
+    const out = plainBatches(made.shapes, ctx.id ?? '', shapes);
+    return out ? { viewBox: made.viewBox, shapes: out } : shapes();
   },
 };
+
+/** Packed shapes (see Shape.packed) as batches, one each, or null when any can't be one. */
+function plainBatches(packed: Shape[], id: string, expand: () => Geometry, least = MIN_COPIES): Shape[] | null {
+  if (!packed.length || packed.length > MAX_DRAWINGS) return null;
+  const out: Shape[] = [];
+  let steps = 0;
+  const group = {};
+  for (const [part, shape] of packed.entries()) {
+    const found = plainBatch(shape, `${id}|${part}`, expand, least);
+    if (!found) return null;
+    const { layout } = found.batch.binding;
+    // Several shapes per copy: woven in depth, so a copy's shapes stay together over the copies before it.
+    if (packed.length > 1) { found.batch.weave = { group, offset: steps, stride: 0 }; steps += layout.fill && layout.stroke ? 2 : 1; }
+    out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch });
+  }
+  for (const shape of out) { const weave = eachBatchOf(shape)!.weave; if (weave) weave.stride = steps; }
+  return out;
+}
+
+const ONE = new Float64Array([1, 0, 0, 1, 0, 0]);
+/** Ordinary shapes as batches of one copy each (what a deformer left to the GPU works on), or null. */
+function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | null {
+  if (geo.shapes.some((shape) => shape.rigidGroup !== undefined || shape.packed || !shape.subpaths.length)) return null;
+  const packed = geo.shapes.map((shape): Shape => {
+    const b = bounds({ viewBox: geo.viewBox, shapes: [shape] });
+    const { instance: _instance, ...rest } = shape;
+    return { ...rest, subpaths: [], packed: { source: shape.subpaths, matrices: ONE, box: [b.x, b.y, b.x + b.width, b.y + b.height] } };
+  });
+  return plainBatches(packed, id, expand, 1);
+}
 
 // ── Styles on a Clone's batch ────────────────────────────────────────────────────────────────────────────────────
 
@@ -784,25 +802,95 @@ export const deferredStyles: Record<string, ModifierDef<any>> = Object.fromEntri
 /**
  * A deformer of the engine that follows an Each or a Clone left to the GPU, left to it too: it moves every point
  * of the drawing by where it is, so the shader does it after placing each copy (batch.ts `warped`). `values`:
- * its numbers there (six at most), in the drawing's own units.
+ * its numbers there (eight at most), in the drawing's own units.
  */
-export interface Warp { type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend'; values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
+export interface Warp { type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective'; values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
 
-/** A deformer for batches: `warp` gives its numbers from its values and the bounds it works on, or null when it does nothing. */
-function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | null): ModifierDef<any> {
+/** Where a warp takes a point: batch.ts `warped` on the CPU, case by case (change them together). */
+export function warpPoint({ type, values: u }: Warp, x: number, y: number): [number, number] {
+  const n = (i: number) => u[i] ?? 0;
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  if (type === 'spherize') {
+    const dx = x - n(0), dy = y - n(1), r = Math.hypot(dx, dy);
+    if (!(r > 0) || r >= n(2)) return [x, y];
+    const d = r / n(2), k = Math.min(1, Math.abs(n(3)));
+    const f = ((d + ((n(3) > 0 ? Math.sin((d * Math.PI) / 2) : 1 - Math.cos((d * Math.PI) / 2)) - d) * k) * n(2)) / r;
+    return [n(0) + dx * f, n(1) + dy * f];
+  }
+  if (type === 'twist') {
+    const dx = x - n(0), dy = y - n(1), t = Math.max(0, 1 - Math.hypot(dx, dy) / n(2));
+    const th = n(3) * t * t * (3 - 2 * t), c = Math.cos(th), s = Math.sin(th);
+    return [n(0) + dx * c - dy * s, n(1) + dx * s + dy * c];
+  }
+  if (type === 'cylinder') {
+    const theta = (x - n(0)) / n(2) + n(3), k = 1 + n(4) * (Math.cos(theta) - 1) * 0.5;
+    return [n(0) + n(2) * Math.sin(theta) * k, n(1) + (y - n(1)) * k];
+  }
+  if (type === 'wave') {
+    const ux = Math.cos(n(2)), uy = Math.sin(n(2)), off = n(0) * Math.sin((x * ux + y * uy) * n(1) + n(3));
+    return [x - uy * off, y + ux * off];
+  }
+  if (type === 'bend') {
+    const along = n(3) > 0.5;
+    const a = along ? x - n(0) : y - n(1), v = along ? y - n(1) : n(0) - x;
+    const phi = a / n(2), r = n(2) - v, na = r * Math.sin(phi), nv = n(2) - r * Math.cos(phi);
+    return along ? [n(0) + na, n(1) + nv] : [n(0) - nv, n(1) + na];
+  }
+  if (type === 'ripple') {
+    const dx = x - n(4), dy = y - n(5), r = Math.hypot(dx, dy);
+    const off = (n(0) * Math.sin(r * n(1) - n(2)) * Math.exp(-r * n(3))) / Math.max(r, 1e-9);
+    return [x + dx * off, y + dy * off];
+  }
+  if (type === 'taper') {
+    const upright = n(5) > 0.5, t = ((upright ? y : x) - n(0)) * n(1);
+    const f = Math.max(0, 1 - n(2) * (Math.abs(n(3) - 1) < 1e-6 ? t : Math.max(0, t) ** n(3)));
+    return upright ? [n(4) + (x - n(4)) * f, y] : [x, n(4) + (y - n(4)) * f];
+  }
+  if (type === 'shear') return [x + n(0) * (y - n(3)), y + n(1) * (x - n(2))];
+  if (type === 'compress') {
+    const along = n(7) > 0.5, t = ((along ? x : y) - n(0)) / n(1);
+    if (t <= 0 || t >= 1) return [x, y];
+    const c = clamp01(n(4) + (n(5) - n(4)) * clamp01(((along ? y : x) - n(2)) * n(3)));
+    const k = Math.abs(n(6)), profile = (v: number) => (n(6) > 0 ? clamp01(v) ** k : 1 - (1 - clamp01(v)) ** k);
+    const t2 = t >= c ? (1 - c > 0 ? c + profile((t - c) / (1 - c)) * (1 - c) : t) : c > 0 ? c - profile((c - t) / c) * c : t;
+    return along ? [n(0) + t2 * n(1), y] : [x, n(0) + t2 * n(1)];
+  }
+  if (type === 'perspective') {
+    const den = n(6) * x + n(7) * y + 1;
+    return [(n(0) * x + n(1) * y + n(2)) / den, (n(3) * x + n(4) * y + n(5)) / den];
+  }
+  return [x, y];
+}
+
+/**
+ * A deformer for batches: `warp` gives its numbers from its values and the bounds it works on; null when it does
+ * nothing, undefined when the shader can't do it. Shapes that are not batches become batches of one copy when
+ * nothing else reads them (`ctx.final`).
+ */
+function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | null | undefined): ModifierDef<any> {
   return {
     ...real,
     batches: true,
     apply(geo, p, ctx) {
-      const batches = geo.shapes.map((shape) => eachBatchOf(shape));
-      const first = batches[0];
-      // (Pieces marked rigid are moved whole by the engine's deformers: its own work.)
-      if (!first || batches.some((batch) => !batch || batch.binding.layout.drawing.rigidGroup !== undefined)) return real.apply(geo, p, ctx);
       const found = warp(p, ctx.bounds);
-      if (!found) return geo;
+      if (found === null) return geo;
+      let shapes = geo.shapes;
       let whole: Geometry | undefined;
+      if (found && shapes.length && !shapes.some((shape) => eachBatchOf(shape))) {
+        // Ordinary shapes: each a batch of one, if nothing else reads them and they can be drawn so.
+        const made = ctx.final ? single(geo, ctx.id ?? real.type, () => (whole ??= real.apply(geo, p, ctx))) : null;
+        if (!made) return real.apply(geo, p, ctx);
+        return { viewBox: geo.viewBox, shapes: made.map((shape) => ({ ...shape, batch: { ...eachBatchOf(shape)!, warps: [found] } })) };
+      }
+      const batches = shapes.map((shape) => eachBatchOf(shape));
+      const first = batches[0];
+      if (!first) return real.apply(geo, p, ctx);
+      // (Pieces marked rigid are moved whole by the engine's deformers: its own work.)
+      if (!found || batches.some((batch) => !batch || batch.binding.layout.drawing.rigidGroup !== undefined)) {
+        return batches.every((batch) => batch) ? real.apply(first.expand(), p, ctx) : real.apply(geo, p, ctx);
+      }
       const expand = () => (whole ??= real.apply(first.expand(), p, ctx));
-      return { viewBox: geo.viewBox, shapes: geo.shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), found], expand } })) };
+      return { viewBox: geo.viewBox, shapes: shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), found], expand } })) };
     },
   };
 }
@@ -837,5 +925,51 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
     // (Nothing along the axis to bend.)
     if (!radius) return null;
     return { type: 'bend', values: [b.x + b.width / 2, b.y + b.height / 2, radius, along ? 1 : 0], size: Math.abs(radius) };
+  }),
+  ripple: deferredWarp(realOf('ripple'), (p, b) => {
+    const size = Math.max(b.width, b.height), amplitude = p.amplitude * size, length = p.wavelength * size;
+    if (!amplitude || !(length > 0)) return null;
+    return { type: 'ripple', values: [amplitude, (2 * Math.PI) / length, (p.phase * Math.PI) / 180, p.decay / size, b.x + p.center[0] * b.width, b.y + p.center[1] * b.height], size: length / 2 };
+  }),
+  taper: deferredWarp(realOf('taper'), (p, b) => {
+    if (!p.amount) return null;
+    const upright = p.axis !== 'horizontal';
+    const length = (upright ? b.height : b.width) || 1;
+    return { type: 'taper', values: [upright ? b.y : b.x, 1 / length, p.amount, p.curve === 0 ? 1 : 2 ** (-p.curve * 2), upright ? b.x + b.width / 2 : b.y + b.height / 2, upright ? 1 : 0], size: Math.max(b.width, b.height) / 2 || 1 };
+  }),
+  shear: deferredWarp(realOf('shear'), (p, b) => {
+    if (!p.x && !p.y) return null;
+    const tangent = (angle: number) => Math.tan((Math.max(-85, Math.min(85, angle)) * Math.PI) / 180);
+    // (Straight stays straight: nothing to cut shorter.)
+    return { type: 'shear', values: [tangent(p.x), tangent(p.y), b.x + b.width / 2, b.y + b.height / 2], size: Infinity };
+  }),
+  compress: deferredWarp(realOf('compress'), (p, b) => {
+    if (!p.strength) return null;
+    const along = p.axis !== 'y';
+    const size = along ? b.width : b.height;
+    if (!(size > 0)) return null;
+    const power = (1 + 5 * Math.min(1, Math.abs(p.strength))) * Math.sign(p.strength);
+    return { type: 'compress', values: [along ? b.x : b.y, size, along ? b.y : b.x, 1 / ((along ? b.height : b.width) || 1), p.start, p.end, power, along ? 1 : 0], size: size / 4 };
+  }),
+  perspective: deferredWarp(realOf('perspective'), (p, b) => {
+    if (!b.width || !b.height) return null;
+    // The one map of the plane that takes the unit square's corners to the four points (as the engine's
+    // squareToQuad), after the one that takes the bounds to that square.
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = [p.topLeft, p.topRight, p.bottomRight, p.bottomLeft].map((q: [number, number]) => [b.x + q[0] * b.width, b.y + q[1] * b.height]) as [[number, number], [number, number], [number, number], [number, number]];
+    const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+    let g = 0, h = 0;
+    if (Math.abs(sx) > 1e-12 || Math.abs(sy) > 1e-12) {
+      const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, den = dx1 * dy2 - dx2 * dy1;
+      if (Math.abs(den) < 1e-12) return undefined;
+      g = (sx * dy2 - dx2 * sy) / den;
+      h = (dx1 * sy - sx * dy1) / den;
+    }
+    const m = [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+    // (x, y) → (u, v) = ((x − b.x) / w, (y − b.y) / h) first.
+    const row = (a: number, c: number, e: number) => [a / b.width, c / b.height, e - (a * b.x) / b.width - (c * b.y) / b.height];
+    const rows = [row(m[0]!, m[1]!, m[2]!), row(m[3]!, m[4]!, m[5]!), row(m[6]!, m[7]!, m[8]!)];
+    const last = rows[2]![2]!;
+    if (Math.abs(last) < 1e-9) return undefined;
+    return { type: 'perspective', values: [...rows[0]!, ...rows[1]!, rows[2]![0]!, rows[2]![1]!].map((v) => v / last), size: Math.min(b.width, b.height) / 2 };
   }),
 };

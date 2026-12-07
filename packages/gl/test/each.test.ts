@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, isPendingCopy, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
 import { deferredNoise } from '../src/deform';
-import { copyOf, deferredEach, eachBatchOf, shapeOf } from '../src/each';
+import { copyOf, deferredEach, eachBatchOf, shapeOf, warpPoint } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
 
@@ -269,8 +269,10 @@ describe('svertikGL Each', () => {
       // What the engine would have made, if something needs the shapes after all.
       expect(batch.expand().shapes.length).toBe(at(b, s, 1).shapes.length);
     }
-    // A shape that is not a batch: the engine's Spherize.
-    expect(eachBatchOf(at(a, scene([lens]), 0).shapes[0])).toBeNull();
+    // A shape on its own: a batch of one copy, when nothing else reads it.
+    const alone = eachBatchOf(at(a, scene([lens], {}, { length: 40 }), 0).shapes[0])!;
+    expect([alone.binding.layout.count, alone.warps!.length]).toEqual([1, 1]);
+    expect(eachBatchOf(at(a, scene([lens, { id: 'm', type: 'mirror', params: {} }], {}, { length: 40 }), 0).shapes[0])).toBeNull();
     // The other deformers of a point by where it is: kept too, with their own numbers; one after another, in order.
     const more = [
       { id: 't', type: 'twist', params: { angle: 120, radius: 0.5 } },
@@ -286,6 +288,39 @@ describe('svertikGL Each', () => {
     for (const warp of all.warps!) expect(warp.values.every(Number.isFinite) && warp.size > 0).toBe(true);
     // One that does nothing leaves the batch as it was.
     expect(eachBatchOf(at(a, scene([clone, each([turn]), { id: 't', type: 'twist', params: { angle: 0 } }], {}, { length: 40 }), 0).shapes[0])!.warps).toBeUndefined();
+  });
+
+  it('every deformer left to the GPU moves a point where the engine\'s does', () => {
+    const box = (stack: unknown[]) => {
+      const s = scene(stack);
+      return { ...s, objects: [{ ...(s.objects[0] as object), shape: 'rectangle', params: { width: 60, height: 40, fill: false, stroke: true, strokeColor: '#ffbfa3', strokeWidth: 2 } }] } as unknown as SceneV1;
+    };
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 5, spacing: [1.2, 1.3], rotateJitter: 25 } };
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    const before = at(b, box([grid]), 0);
+    const cases: [string, Record<string, unknown>][] = [
+      ['spherize', { center: [0.4, 0.6], radius: 0.4, strength: -0.7 }], ['spherize', { radius: 0.5, strength: 0.8 }],
+      ['twist', { angle: 130, radius: 0.5, center: [0.45, 0.5] }], ['cylinder', { wrap: 0.4, rotation: 25, perspective: 0.3 }],
+      ['wave', { amplitude: 0.06, wavelength: 0.35, direction: 20, phase: 40 }], ['bend', { angle: 110 }], ['bend', { angle: -80, axis: 'vertical' }],
+      ['ripple', { amplitude: 0.04, wavelength: 0.2, phase: 30, decay: 1.5, center: [0.4, 0.55] }],
+      ['taper', { amount: 0.6 }], ['taper', { amount: -0.5, curve: 0.4, axis: 'horizontal' }], ['shear', { x: 25, y: -10 }],
+      ['compress', { strength: 0.7, start: 0.3, end: 0.8 }], ['compress', { strength: -0.6, axis: 'y', start: 0.6, end: 0.2 }],
+      ['perspective', { topLeft: [0.15, 0.05], topRight: [0.9, -0.1], bottomRight: [1.1, 1], bottomLeft: [-0.1, 0.9] }], ['perspective', { topLeft: [0.1, 0], topRight: [1.1, 0], bottomRight: [1, 1], bottomLeft: [0, 1] }],
+    ];
+    for (const [type, params] of cases) {
+      const s = box([grid, { id: 'w', type, params }]);
+      const g = at(a, s, 0), c = at(b, s, 0);
+      expect(g.shapes, type).toHaveLength(1);
+      const warp = eachBatchOf(g.shapes[0])!.warps![0]!;
+      expect(warp.type).toBe(type);
+      before.shapes.forEach((shape, i) => {
+        const p = shape.subpaths[0]!.start, q = c.shapes[i]!.subpaths[0]!.start;
+        const m = shape.local!.matrix, det = m[0] * m[3] - m[1] * m[2];
+        // (In the stack's own units, where the deformer works, and back.)
+        const [x, y] = warpPoint(warp, (m[3] * (p[0] - m[4]) - m[2] * (p[1] - m[5])) / det, (m[0] * (p[1] - m[5]) - m[1] * (p[0] - m[4])) / det);
+        close([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], q, 4);
+      });
+    }
   });
 
   it('Noise is the engine\'s when an effect after it works on the points', () => {
