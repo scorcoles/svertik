@@ -15,7 +15,7 @@
 // - Anything else is built for its frame only.
 import { bounds, instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
-  AlwaysStencilFunc, BackSide, Color, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry, InstancedInterleavedBuffer,
+  AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
   type MeshBasicMaterial,
 } from 'three';
@@ -692,7 +692,11 @@ export function createPainter(tag = ''): Painter {
         const style = shape.style, width = number(style['stroke-width'], 1);
         // Overlapping strokes together: each copy at its own depth (see `draw`); a tilted drawing has no depth to use.
         const flat = !perspective;
-        const signature = [sourceId(layout.drawing.subpaths), filled, style['fill-rule'], stroked, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat, warpKinds.join(), tintTargets.join()].join('|');
+        // Screen on copies drawn together: the GPU's own blending, each copy adding its light to what is there
+        // (the copies of its own object included, unlike SVG, which blends the object as a whole): no picture of
+        // the object nor of what is behind it, which a pass per object would need.
+        const lit = style['mix-blend-mode'] === 'screen';
+        const signature = [sourceId(layout.drawing.subpaths), filled, style['fill-rule'], stroked, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat, warpKinds.join(), tintTargets.join(), lit].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
         let built = pool.find((b) => b.frame !== frame && b.signature === signature && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count : !b.flock && b.capacity >= layout.count));
@@ -711,6 +715,15 @@ export function createPainter(tag = ''): Painter {
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
           node.opacityNode = nodes.opacity as never;
+          if (lit) {
+            // Screen: what is there plus the copy's light where there is none yet: S + D · (1 − S), S times its opacity.
+            node.colorNode = (nodes.color as never as { mul(n: unknown): unknown }).mul(nodes.opacity) as never;
+            node.blending = CustomBlending;
+            node.blendSrc = OneMinusDstColorFactor;
+            node.blendDst = OneFactor;
+            node.blendSrcAlpha = OneFactor;
+            node.blendDstAlpha = OneMinusSrcAlphaFactor;
+          }
           const copies = new InstancedBufferGeometry();
           copies.index = strip.index;
           for (const [name, a] of Object.entries(strip.attributes)) copies.setAttribute(name, a);
@@ -832,7 +845,8 @@ export function createPainter(tag = ''): Painter {
         let groups = wrapOf(shape.wrap, geo.filters);
         // A shape that blends with what is behind is a group of its own, the innermost.
         const mode = shape.style['mix-blend-mode'];
-        if (mode && mode !== 'normal') {
+        // (Copies in one draw that blend as light are blended by the GPU itself as they are drawn: see `lit`.)
+        if (mode && mode !== 'normal' && !(mode === 'screen' && eachBatchOf(shape))) {
           const boxOf = (one: Shape): Blend['box'] => {
             // Where it paints: its box and its stroke (copies in one draw: anywhere).
             if (eachBatchOf(one)) return null;

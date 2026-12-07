@@ -1835,4 +1835,4 @@ copies go back to the engine. A Color before the Each (a Gradient along the Clon
 Tint or Paint after it keep the draw as well, and so does a group around the object whose own stack is only filters
 or a mask (Grain, Blur over all of it). What sends the copies back to the CPU: any other effect nested in the Each
 or after it, a formula the shader can't run (`smooth`, `spring`), a Transform that stretches after a Noise, or
-another object reading the copies. A blend mode on the object keeps the draw but costs a full pass per object.
+another object reading the copies. Screen as the object's blend mode is the GPU's own blending there: every copy adds its light to what is already painted, the copies of its own object included (SVG blends the object as a whole, so its own lines don't brighten each other), at no extra cost. Any other blend mode keeps the draw but costs a full pass per object.

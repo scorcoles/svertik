@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 
+- svertikGL: an object drawn as one batch of copies (a Clone, an Each) with Screen as its blend mode is blended by the GPU as it is drawn, each copy adding its light to what is there, instead of a full pass per object: 30 such objects went from 2 fps to 57. Its own copies now brighten each other where they cross (SVG blends the object as a whole).
 - svertikGL keeps an Each as one draw in more cases: a nested Transform with Scale X / Scale Y, a nested Transform 3D on stroked drawings (strokes keep their width on stretched and tilted copies; round joins or no corners), a nested Color › Shift whose hue, saturation or lightness are formulas, a Color before the Each (copies of different colours) and Color, Opacity, Tint or Paint after it. A group whose own stack is only filters or a mask no longer sends its children's copies back to the CPU. A study of 30 ribbons of 260 lines each (fold in depth, gradient along the band, hue by formula, Grain over the group) went from 1–5 fps to 60.
 
 ## 0.0.45
