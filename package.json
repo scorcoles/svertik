@@ -11,7 +11,6 @@
     "typecheck": "pnpm -r typecheck",
     "demos": "pnpm --filter @svertik/demos dev",
     "storybook": "pnpm --filter @svertik/ui storybook",
-    "tokens": "pnpm --filter @svertik/ui tokens",
     "editor": "pnpm --filter @svertik/editor dev",
     "player": "pnpm --filter svertik dev",
     "size": "node scripts/size.mjs",

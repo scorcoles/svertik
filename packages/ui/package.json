@@ -13,7 +13,6 @@
     "./base.css": "./src/lib/base.css"
   },
   "scripts": {
-    "tokens": "node scripts/tokens.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
