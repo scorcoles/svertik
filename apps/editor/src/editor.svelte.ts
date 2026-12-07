@@ -951,6 +951,8 @@ export class Editor {
     writePref('svertik.bounds', on ? '' : 'off');
   }
   /** Clip artwork to the document frame in the editor; this does not affect exports. */
+  /** What paints the canvas now: svertikGL (the GPU) or SVG. Set by the canvas. */
+  canvasRenderer = $state<'gl' | 'svg'>('svg');
   #hideOutside = $state(readPref('svertik.hideOutside') === 'on');
   get hideOutside() { return this.#hideOutside; }
   set hideOutside(on: boolean) {

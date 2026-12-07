@@ -336,7 +336,7 @@
         const round = (n: number) => Math.round(n * 100) / 100;
         const spent = profile.costs.reduce((sum, c) => sum + c.ms, 0);
         return {
-          renderer: 'editor canvas (SVG, CPU engine)',
+          renderer: editor.canvasRenderer === 'gl' ? 'editor canvas (svertikGL)' : 'editor canvas (SVG, CPU engine)',
           frames, duration: profile.duration, fps: profile.fps,
           frameMs: { average: round(total / frames), p95: round(sorted[Math.min(frames - 1, Math.floor(frames * 0.95))]!), peak: round(sorted[frames - 1]!) },
           byEffect: profile.costs.slice(0, 20).map((c) => ({ object: c.node, effect: c.effect, type: c.type, msPerFrame: round(c.ms / frames), share: round(c.ms / Math.max(1e-9, total)), runs: c.calls })),
@@ -1118,7 +1118,11 @@
   .canvas-status .size:hover { color: var(--sv-text-primary); text-decoration: underline; }
   .canvas-status .cost[data-slow] { color: var(--sv-signal-error); }
   .canvas-status .cost[data-idle] { color: var(--sv-text-muted); }
-  .status-actions { display: flex; align-items: center; gap: var(--sv-space-4); margin-left: auto; }
+  /* The panels follow the other groups, all on one line: when they don't fit there they go, together, to a line below, at the left. */
+  .status-actions { display: flex; flex: none; align-items: center; gap: var(--sv-space-4); }
+  .status-actions button { flex: none; white-space: nowrap; }
+  /* No rule before the panels: on a line of their own it would hang there alone. */
+  .status-group + .status-actions.status-group { padding-left: 0; border-left: 0; }
   .status-actions button { height: 20px; padding: 0 var(--sv-space-6); font: inherit; color: var(--sv-text-secondary); background: none; border: var(--sv-border-1) solid var(--sv-rule-default); cursor: pointer; }
   .status-actions button:hover { color: var(--sv-text-primary); border-color: var(--sv-text-muted); }
   .status-actions button[aria-pressed='true'] { color: var(--sv-accent-text); border-color: var(--sv-accent-fill); }

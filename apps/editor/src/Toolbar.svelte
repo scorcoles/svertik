@@ -55,8 +55,29 @@
   let playButton = $state<HTMLButtonElement>();
   let compactPlay = $state(false);
   let playWidth = 0;
+  // When the effect menus don't fit beside the rest, they take a row of their own under it: the first row keeps
+  // the document's name (in full), the file and history buttons and, at its right end, full screen and Play.
+  // Back to one row once the bar is wider than it was when they dropped.
+  let stacked = $state(false);
+  let stackedAt = 0;
+  $effect(() => { void editor.name; void editor.scene; void editor.showEffectMenus; void editor.compositionPath.length; stacked = false; });
+  function fitRows() {
+    if (!header) return;
+    const first = header.firstElementChild as HTMLElement | null, menus = header.querySelector<HTMLElement>(':scope > .effects');
+    if (!first || !menus) { stacked = false; return; }
+    if (!stacked) {
+      const below = (el: HTMLElement | undefined) => !!el && el.offsetTop > first.offsetTop + first.offsetHeight / 2;
+      if (below(menus) || below(playButton)) { stackedAt = header.clientWidth; stacked = true; }
+    } else if (header.clientWidth > stackedAt + 4) stacked = false;
+  }
   function fitPlay() {
+    fitRows();
     if (!header || !playButton || !spacer) return;
+    if (stacked) {
+      // (Its word goes while the first row is that short.)
+      compactPlay = playButton.offsetTop > (header.firstElementChild as HTMLElement).offsetTop + 8 || (compactPlay && spacer.offsetWidth < 60);
+      return;
+    }
     const first = header.firstElementChild as HTMLElement | null;
     const wrapped = !!first && playButton.offsetTop > first.offsetTop + first.offsetHeight / 2;
     if (!compactPlay) {
@@ -69,10 +90,12 @@
   }
   $effect(() => {
     if (!header) return;
-    const watch = new ResizeObserver(() => fitPlay());
+    // (On the next frame: changing the layout inside the observer's own callback is a "ResizeObserver loop" error.)
+    let frame = 0;
+    const watch = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => fitPlay()); });
     watch.observe(header);
     for (const child of header.children) watch.observe(child);
-    return () => watch.disconnect();
+    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
   });
   const toggleFullscreen = () => fullscreen ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.();
 </script>
@@ -80,7 +103,7 @@
 <svelte:window onfullscreenchange={() => (fullscreen = !!document.fullscreenElement)} />
 
 <div class="toolbar-area">
-<header class="toolbar" class:command-in-slot={editor.commandInEffectsSlot} bind:this={header}>
+<header class="toolbar" class:stacked class:command-in-slot={editor.commandInEffectsSlot} bind:this={header}>
   <div class="doc">
     <AppMenu {editor} {onnew} onopen={onimport} {onsave} {onsaveas} {onshare} {ontour} {ondemo} {onrecent} onexportsvg={onexport} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {onexportweb} {oncopyjson} />
     {#if editor.scene}
@@ -209,6 +232,9 @@
   .name:focus-visible, .rename-strip :focus-visible { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
   .rule { flex: none; width: 1px; height: 20px; margin: 0 var(--sv-space-6); background: var(--sv-rule-default); }
   .spacer { flex: 1; }
+  .toolbar.stacked > :global(.effects) { order: 1; flex-basis: 100%; }
+  .toolbar.stacked .doc { flex-shrink: 1; min-width: 0; }
+  .toolbar.stacked .name { max-width: none; }
   .toolbar.command-in-slot .spacer { flex: 0 1 0; }
   .play-button {
     display: flex;

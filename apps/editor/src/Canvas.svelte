@@ -5,6 +5,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
+  import { objectsAt } from './hit-test';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
@@ -40,23 +41,31 @@
     if (gl) gl = { ...gl, engine: createEngine(gl.painter.effects, { locals: true }) };
     editor.fontsTick++;
   }
-  // svertikGL paints the scene while it plays, with its own engine and a canvas the size of the stage under the
-  // overlays (a heavy scene plays as it does in Play). Paused, the SVG result is back: selecting and editing work
-  // on its paths. It follows the renderer chosen in Play's debug panel, where the browser has WebGPU.
+  // svertikGL paints the scene, with its own engine and a canvas the size of the stage under the overlays: a heavy
+  // scene moves here as it does in Play. Nothing of it is in the DOM, so what is under the pointer is found in the
+  // evaluated geometry (hit-test.ts). The SVG result is kept for what works on its paths: Wire, and a text being
+  // typed. It follows the renderer chosen in Play's debug panel, where the browser has WebGPU.
   let glHost = $state<HTMLDivElement>();
   let gl = $state.raw<{ painter: GLPainter; engine: ReturnType<typeof createEngine> } | null>(null);
-  let glAsked = false;
-  const glWanted = typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl';
-  const glOn = $derived(editor.playing && !!gl && !editor.showWire && !editor.preview);
-  $effect(() => {
-    if (!editor.playing || glAsked || !glWanted) return;
-    glAsked = true;
+  const glOn = $derived(!!gl && !editor.showWire && !editor.editingText);
+  if (typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl') {
     void createGLPainter(builtins).then((painter) => {
       if (!painter) return;
       painter.painter.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
       gl = { painter, engine: createEngine(painter.effects, { locals: true }) };
     });
-  });
+  }
+  $effect(() => { editor.canvasRenderer = glOn ? 'gl' : 'svg'; });
+  /** The objects drawn under a client point, front first. */
+  function drawnAt(x: number, y: number): string[] {
+    if (!glOn || !paintedGeometry) {
+      return document.elementsFromPoint(x, y).filter((el) => el.matches('path[data-node], image[data-node]')).map((el) => el.getAttribute('data-node')!);
+    }
+    const p = clientToDoc(x, y);
+    if (!p) return [];
+    if (editor.hideOutside && (p[0] < docViewBox[0] || p[0] > docViewBox[0] + docViewBox[2] || p[1] < docViewBox[1] || p[1] > docViewBox[1] + docViewBox[3])) return [];
+    return objectsAt(paintedGeometry, p[0], p[1], 3 / Math.max(view.zoom * fit, 0.001));
+  }
   $effect(() => { if (gl && glHost && gl.painter.painter.canvas.parentNode !== glHost) glHost.append(gl.painter.painter.canvas); });
   onDestroy(() => gl?.painter.dispose());
   let result = $state<SVGSVGElement>();
@@ -478,9 +487,8 @@
   /** The text object under a client point (with the Text tool: it is edited, not drawn over), or null. */
   function textAt(x: number, y: number): string | null {
     if (!editor.scene) return null;
-    for (const el of document.elementsFromPoint(x, y)) {
-      const id = el.matches('path[data-node], image[data-node]') ? el.getAttribute('data-node') : null;
-      if (id && isText(locateNode(editor.scene.objects, id)?.node) && !editor.isLocked(id)) return id;
+    for (const id of drawnAt(x, y)) {
+      if (isText(locateNode(editor.scene.objects, id)?.node) && !editor.isLocked(id)) return id;
     }
     return null;
   }
@@ -494,8 +502,7 @@
     if (editor.tool === 'pen') { e.preventDefault(); finishPen(); return; }
     // What is under the pointer (not e.target: on press the stage captures the pointer to drag
     // and the double-click reaches it, not the letter).
-    const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('path[data-node], image[data-node]'));
-    const id = hit?.getAttribute('data-node');
+    const id = drawnAt(e.clientX, e.clientY)[0];
     if (id && editCanvasNode(id)) { e.preventDefault(); e.stopPropagation(); }
   }
   function keyup(e: KeyboardEvent) {
@@ -1307,7 +1314,7 @@
       if (id && at) { e.preventDefault(); overText = false; editor.editText(id, [at[0], at[1]]); return; }
     }
     if (editor.tool && editor.tool !== 'nodes') return drawShape(e);
-    let id = (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node');
+    let id: string | null | undefined = glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node');
     if (!id && paintedGeometry) {
       const p = clientToDoc(e.clientX, e.clientY);
       const insideClip = p && (!editor.hideOutside || (p[0] >= docViewBox[0] && p[0] <= docViewBox[0] + docViewBox[2] && p[1] >= docViewBox[1] && p[1] <= docViewBox[1] + docViewBox[3]));
