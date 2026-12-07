@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, builtins, createEngine, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, sampleScene, type SceneV1 } from '../src';
 
 const scene = (t: number, extra: Record<string, unknown> = {}, goalX = 400): SceneV1 => ({
   version: 1, at: t, document: { width: 1200, height: 800 },
@@ -47,5 +47,43 @@ describe('Swarm', () => {
     expect(nearest(together)).toBeLessThan(1);
     expect(nearest(apart)).toBeGreaterThan(5);
     expect(spread(apart)).toBeGreaterThan(spread(together) * 5);
+  });
+
+  it('a single frame far ahead steps towards its goals, also when they come later in the scene', () => {
+    const scene = {
+      version: 1, document: { width: 800, height: 600 }, animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] },
+      objects: [
+        { kind: 'shape', id: 'dots', name: 'Dots', shape: 'ellipse', params: { width: 4, height: 4 }, stack: [
+          { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 10, rows: 10, spacing: [10, 10] } },
+          { id: 'far-swarm', type: 'swarm', params: { goals: ['lure'], speed: 200, turn: 0.1, twitch: 2 } }] },
+        { kind: 'shape', id: 'lure', name: 'Lure', shape: 'ellipse', params: { width: 4, height: 4 }, transform: { x: 150, y: 50 }, visible: false, stack: [] },
+      ],
+    } as unknown as SceneV1;
+    const box = bounds(createEngine(builtins).evaluateDocument(sampleScene(scene, 8)).geometry);
+    expect(box.width).toBeLessThan(200);
+    expect(Math.abs(box.x + box.width / 2 - 150)).toBeLessThan(60);
+  });
+
+  it('Alignment makes neighbours head the same way', () => {
+    // (A flock small enough for all to see each other: larger ones agree patch by patch. No goals: each would
+    // circle its own place.)
+    const scene = (alignment: number, id: string) => ({
+      version: 1, document: { width: 800, height: 600 }, animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] },
+      objects: [
+        { kind: 'shape', id: 'darts', name: 'Darts', shape: 'rectangle', params: { width: 8, height: 2 }, stack: [
+          { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 4, rows: 4, spacing: [1.5, 5] } },
+          { id, type: 'swarm', params: { speed: 100, turn: 0.1, twitch: 3, alignment, range: 200 } }] },
+      ],
+    }) as unknown as SceneV1;
+    // How much the darts agree on where they head: the length of their mean direction (1: all the same way).
+    const order = (s: SceneV1) => {
+      const engine = createEngine(builtins);
+      let geo = engine.evaluateDocument(sampleScene(s, 0)).geometry;
+      for (let f = 1; f <= 90; f++) geo = engine.evaluateDocument(sampleScene(s, f / 30)).geometry;
+      let x = 0, y = 0;
+      for (const shape of geo.shapes.slice(0, 16)) { const [a, b] = [shape.subpaths[0]!.start, shape.subpaths[0]!.segs[0]!.p]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; x += (b[0] - a[0]) / l; y += (b[1] - a[1]) / l; }
+      return Math.hypot(x, y) / 16;
+    };
+    expect(order(scene(0.8, 'aligned'))).toBeGreaterThan(order(scene(0, 'loose')) + 0.3);
   });
 });

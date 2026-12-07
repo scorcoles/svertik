@@ -5,13 +5,20 @@ import { perElement } from './each';
 
 /** The simulation's step, in seconds: the same whatever the frame rate. */
 const STEP = 1 / 60;
-/** Steps taken at most to reach a time asked from the start (a jump far ahead): two minutes. */
-const MAX_STEPS = 7200;
+/** Steps taken at most to reach a time asked from the start (a jump far ahead): five seconds, enough to gather. */
+const MAX_STEPS = 300;
+/** Steps a frame takes at most while playing (10 fps), and the gap from which it is a jump instead (half a second). */
+const LAG = 6;
+const JUMP = 30;
+/** Neighbours looked at per cell, at most (the rest are skipped evenly). */
+const CROWD = 12;
 
 interface Flock {
   /** What it was started with: another number of elements or seed starts it again. */
   key: string;
   time: number;
+  /** Its last frame was a jump ahead (the frame after it comes late for that alone: not another jump). */
+  jumped?: boolean;
   /** Where each element started (its centre), where it is, and where it heads (radians). */
   home: Float64Array;
   at: Float64Array;
@@ -22,10 +29,13 @@ interface Flock {
 const flocks = new Map<string, Flock>();
 
 /** What a Swarm needs of its settings (see the effect's parameters). */
-export interface SwarmSettings { speed: number; turn: number; twitch: number; separation: number; time: number; seed: number }
+export interface SwarmSettings { speed: number; turn: number; twitch: number; separation: number; alignment?: number; cohesion?: number; range?: number; time: number; seed: number }
 
-/** Where the goals are now: the centres of those objects (the ones there are). */
-export function swarmGoals(ids: unknown, target: ((id: string) => Geometry | null) | undefined): [number, number][] {
+/**
+ * Where the goals are now: the centres of those objects (the ones there are). Null when goals are named and none
+ * is there yet (the first pass of a frame, before the objects after this one are known): the flock waits.
+ */
+export function swarmGoals(ids: unknown, target: ((id: string) => Geometry | null) | undefined): [number, number][] | null {
   const goals: [number, number][] = [];
   for (const id of new Set(Array.isArray(ids) ? (ids as string[]) : [])) {
     const other = target?.(id);
@@ -33,7 +43,7 @@ export function swarmGoals(ids: unknown, target: ((id: string) => Geometry | nul
     const b = bounds(other);
     goals.push([b.x + b.width / 2, b.y + b.height / 2]);
   }
-  return goals;
+  return goals.length || !(Array.isArray(ids) && ids.length) ? goals : null;
 }
 
 /**
@@ -41,7 +51,7 @@ export function swarmGoals(ids: unknown, target: ((id: string) => Geometry | nul
  * when it is new, has another number of elements or seed, or time went back). `home`: where each started; `at`:
  * where it is; `heading`: where it heads, in radians. For hosts that place the elements themselves (svertikGL).
  */
-export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][]): { home: Float64Array; at: Float64Array; heading: Float64Array } {
+export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null): { home: Float64Array; at: Float64Array; heading: Float64Array } {
   const n = centres.length / 2;
   const key = `${n}|${p.seed}`;
   const time = Math.max(0, p.time);
@@ -54,24 +64,39 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
     flocks.set(id, (flock = { key, time: 0, home, at: home.slice(), heading }));
   }
   const { home, at, heading } = flock;
+  // Its goals not known yet: it stays where it was, and steps when they are (never towards nothing).
+  if (!goals) return flock;
   const noise = noise2D(p.seed);
   const turn = Math.min(1, Math.max(0, p.turn)), twitch = deg(p.twitch), reach = Math.max(0, p.separation);
-  let steps = Math.min(MAX_STEPS, Math.floor((time - flock.time) / STEP + 1e-6));
-  // (A jump further ahead than it can step: it gets as far as it gets, and the clock is taken as reached.)
-  if ((time - flock.time) / STEP > MAX_STEPS) flock.time = time - MAX_STEPS * STEP;
+  let steps = Math.floor((time - flock.time) / STEP + 1e-6);
+  // A player that falls behind (a frame took longer than LAG steps) doesn't make up for it: the flock slows down
+  // instead, or each late frame would cost more than the one before. A jump ahead runs MAX_STEPS at most, and the
+  // clock is taken as reached either way.
+  const jump = steps > JUMP && !flock.jumped;
+  const most = jump ? MAX_STEPS : LAG;
+  // (A frame is asked more than once, the later times with nothing to step: those say nothing.)
+  if (steps > 0) flock.jumped = jump;
+  if (steps > most) { flock.time = time - most * STEP; steps = most; }
+  const align = Math.min(1, Math.max(0, p.alignment ?? 0)), cohere = Math.min(1, Math.max(0, p.cohesion ?? 0));
+  const range = align > 0 || cohere > 0 ? Math.max(0, p.range ?? 0) : 0;
+  // Who is near whom: a grid of cells as wide as the Separation, and another as wide as the Range.
+  const reach2 = reach * reach, range2 = range * range;
+  const cellOf = (x: number, y: number, size: number) => Math.floor(x / size) * 73856093 + Math.floor(y / size) * 19349663;
+  const gridOf = (size: number) => {
+    const cells = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      const k = cellOf(at[i * 2]!, at[i * 2 + 1]!, size);
+      const list = cells.get(k);
+      if (list) list.push(i); else cells.set(k, [i]);
+    }
+    return cells;
+  };
+  const hx = range > 0 ? new Float64Array(n) : null, hy = range > 0 ? new Float64Array(n) : null;
   while (steps-- > 0) {
     flock.time += STEP;
-    // Who is near whom: a grid of cells as wide as the separation.
-    let cells: Map<number, number[]> | null = null;
-    const cell = (x: number, y: number) => Math.floor(x / reach) * 73856093 + Math.floor(y / reach) * 19349663;
-    if (reach > 0 && n > 1) {
-      cells = new Map();
-      for (let i = 0; i < n; i++) {
-        const k = cell(at[i * 2]!, at[i * 2 + 1]!);
-        const list = cells.get(k);
-        if (list) list.push(i); else cells.set(k, [i]);
-      }
-    }
+    const close = reach > 0 && n > 1 ? gridOf(reach) : null, around = range > 0 && n > 1 ? gridOf(range) : null;
+    // (Where each one heads as the step starts: what its neighbours copy.)
+    if (hx && hy) for (let i = 0; i < n; i++) { hx[i] = Math.cos(heading[i]!); hy[i] = Math.sin(heading[i]!); }
     for (let i = 0; i < n; i++) {
       const x = at[i * 2]!, y = at[i * 2 + 1]!;
       // The nearest goal; with none, its own place.
@@ -83,16 +108,42 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       let dx = gx - x, dy = gy - y;
       const far = Math.hypot(dx, dy) || 1;
       dx /= far; dy /= far;
-      if (cells) {
+      if (close) {
         for (let cx = -1; cx <= 1; cx++) for (let cy = -1; cy <= 1; cy++) {
-          for (const j of cells.get(cell(x + cx * reach, y + cy * reach)) ?? []) {
+          const list = close.get(cellOf(x + cx * reach, y + cy * reach, reach));
+          if (!list) continue;
+          // (A cell packed far tighter than the Separation allows: a few of them push as well as all would.)
+          const skip = list.length > CROWD ? Math.ceil(list.length / CROWD) : 1;
+          for (let q = skip > 1 ? i % skip : 0; q < list.length; q += skip) {
+            const j = list[q]!;
             if (j === i) continue;
-            const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!, d = Math.hypot(ox, oy);
-            if (d >= reach || d < 1e-9) continue;
-            const push = (2 * (1 - d / reach)) / d;
+            const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!, d2 = ox * ox + oy * oy;
+            if (d2 >= reach2 || d2 < 1e-18) continue;
+            const d = Math.sqrt(d2), push = (2 * skip * (1 - d / reach)) / d;
             dx += ox * push; dy += oy * push;
           }
         }
+      }
+      if (around) {
+        // Its neighbours within Range: where they head (Alignment) and where they are (Cohesion). A bird looks at
+        // a handful of them, not at every one in a dense flock (CROWD per cell, taken evenly).
+        let ax = 0, ay = 0, mx = 0, my = 0;
+        for (let cx = -1; cx <= 1; cx++) for (let cy = -1; cy <= 1; cy++) {
+          const list = around.get(cellOf(x + cx * range, y + cy * range, range));
+          if (!list) continue;
+          const skip = list.length > CROWD ? Math.ceil(list.length / CROWD) : 1;
+          for (let q = skip > 1 ? i % skip : 0; q < list.length; q += skip) {
+            const j = list[q]!;
+            if (j === i) continue;
+            const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!;
+            if (ox * ox + oy * oy >= range2) continue;
+            ax += hx![j]!; ay += hy![j]!; mx -= ox; my -= oy;
+          }
+        }
+        // (Each as a direction of its own weight: 1 pulls four times as hard as the goal does.)
+        const al = Math.hypot(ax, ay), ml = Math.hypot(mx, my);
+        if (align > 0 && al > 1e-9) { dx += (4 * align * ax) / al; dy += (4 * align * ay) / al; }
+        if (cohere > 0 && ml > 1e-9) { dx += (4 * cohere * mx) / ml; dy += (4 * cohere * my) / ml; }
       }
       const wanted = Math.atan2(dy, dx) - heading[i]!;
       let rot = heading[i]! + turn * Math.atan2(Math.sin(wanted), Math.cos(wanted));
@@ -109,7 +160,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
 /**
  * Swarm: every element (Clone copy, letter, piece) travels at Speed towards the nearest goal (the Goals: other
  * objects, wherever they are now), turning towards it little by little (Turn) and wandering (Twitch); with
- * Separation they steer away from the ones closer than that. Without goals each one circles its own place. It is a
+ * Separation they steer away from the ones closer than that; Alignment makes each head the way its neighbours
+ * within Range do and Cohesion draws it to where they are (a flock that turns together). Without goals each one circles its own place. It is a
  * simulation: it steps on from the frame before, and a step back in time starts it again from the start.
  */
 export const swarm = defineModifier({
@@ -122,6 +174,9 @@ export const swarm = defineModifier({
     turn: { type: 'number', display: 'percent', default: 0.06, min: 0, max: 1, step: 0.01, label: 'Turn', ramp: false },
     twitch: { type: 'angle', default: 12, min: 0, max: 180, label: 'Twitch', ramp: false },
     separation: { type: 'number', default: 0, min: 0, max: 500, step: 1, unit: 'px', label: 'Separation', ramp: false },
+    alignment: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Alignment', ramp: false },
+    cohesion: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Cohesion', ramp: false },
+    range: { type: 'number', default: 60, min: 0, max: 1000, step: 1, unit: 'px', label: 'Range', ramp: false },
     orient: { type: 'boolean', default: true, label: 'Orient', animatable: false },
     time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false },
     seed: { type: 'seed', default: 1, label: 'Random seed' },

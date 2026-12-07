@@ -1169,6 +1169,12 @@ export interface SwarmParams {
   twitch?: Num;
   /** Separation. Default 0. 0 to 500. In px. */
   separation?: Num;
+  /** Alignment. Default 0. 0 to 1. */
+  alignment?: Num;
+  /** Cohesion. Default 0. 0 to 1. */
+  cohesion?: Num;
+  /** Range. Default 60. 0 to 1000. In px. */
+  range?: Num;
   /** Orient. Default true. */
   orient?: boolean;
   /** Time. Default 0. 0 to …. In s. */
@@ -1177,7 +1183,7 @@ export interface SwarmParams {
   seed?: Num;
 }
 
-/** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
+/** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
 export function swarm(params?: SwarmParams, ...rest: EffectRest<SwarmParams>): Effect<SwarmParams>;
 export function swarm(name: string, params?: SwarmParams, ...rest: EffectRest<SwarmParams>): Effect<SwarmParams>;
 export function swarm(...args: unknown[]): Effect<SwarmParams> { return effect<SwarmParams>("swarm", ...(args as [])); }
@@ -2812,7 +2818,7 @@ declare module './core' {
     /** Look At. Turns the object so that it faces another one (its center), around `pivot`. `facing` says which side is the front (0 right, -90 up, 90 down, 180 left); `amount`, how much it turns. If the other moves, it keeps looking. */
     lookAt(params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
     lookAt(name: string, params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
-    /** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
+    /** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
     swarm(params?: SwarmParams, ...rest: EffectRest<SwarmParams>): this;
     swarm(name: string, params?: SwarmParams, ...rest: EffectRest<SwarmParams>): this;
     /** Morph. Morphs this drawing into another object's shape. Paths are paired (largest with largest), resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements. */

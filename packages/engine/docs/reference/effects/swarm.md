@@ -2,7 +2,7 @@
 
 `type: "swarm"` · Deformer: moves the points of the drawing. · Editor menu: **Motion**.
 
-Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
+Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
 
 ## Parameters
 
@@ -13,6 +13,9 @@ Every element (Clone copy, letter, piece) travels at `speed` towards the nearest
 | `turn` | number | `0.06` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `twitch` | angle | `12` | degrees |  |
 | `separation` | number | `0` | min 0, max 500, step 1 | unit: px |
+| `alignment` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `cohesion` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `range` | number | `60` | min 0, max 1000, step 1 | unit: px |
 | `orient` | boolean | `true` |  | not animatable |
 | `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time` |
 | `seed` | seed | `1` | integer | label: Random seed |
@@ -33,6 +36,9 @@ Inside a node's `stack` (effects run top to bottom):
     "turn": 0.06,
     "twitch": 12,
     "separation": 0,
+    "alignment": 0,
+    "cohesion": 0,
+    "range": 60,
     "orient": true,
     "time": {
       "$expr": "scene.time",
