@@ -1787,7 +1787,7 @@ and every export (SVG, PNG, frames, video, Lottie, Web) stay on the CPU engine a
 - **Choosing the renderer**: the Play debug panel offers GL, Auto, SVG and Canvas (kept in the browser), and
   `?renderer=gl|auto|svg|canvas` in the address overrides it. Without WebGPU Play starts on Auto; `?renderer=gl`
   still asks for svertikGL there (three's WebGL2 fallback, not checked; `&webgl` forces it).
-- **What it draws**: fills (nonzero and evenodd), strokes, gradients, the ten filters as its own shaders, masks,
+- **What it draws**: fills (nonzero and evenodd), strokes (dashed too), gradients, the ten filters as its own shaders, masks,
   images and Image Fill, and the fifteen blend modes. It looks like SVG, not pixel for pixel: Grain's stipple uses
   another noise, and color-dodge follows the specification where Chrome's SVG doesn't.
 - **Copies in one draw**: what makes it fast. These stay on the GPU with thousands of copies, moving each frame:
