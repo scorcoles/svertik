@@ -684,7 +684,8 @@ function plainBatches(packed: Shape[], id: string, expand: () => Geometry, least
 const ONE = new Float64Array([1, 0, 0, 1, 0, 0]);
 /** Ordinary shapes as batches of one copy each (what a deformer left to the GPU works on), or null. */
 function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | null {
-  if (geo.shapes.some((shape) => shape.rigidGroup !== undefined || shape.packed || !shape.subpaths.length)) return null;
+  // One shape only: several (a few Clone copies, letters) are elements the styles after it number one by one.
+  if (geo.shapes.length !== 1 || geo.shapes.some((shape) => shape.rigidGroup !== undefined || shape.packed || !shape.subpaths.length || shape.style['stroke-dasharray'])) return null;
   const packed = geo.shapes.map((shape): Shape => {
     const b = bounds({ viewBox: geo.viewBox, shapes: [shape] });
     const { instance: _instance, ...rest } = shape;

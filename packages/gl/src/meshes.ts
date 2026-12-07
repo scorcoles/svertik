@@ -255,6 +255,55 @@ export function strokeFrame(shape: Shape, scale = 1, maxLength = Infinity): Buff
   return geometry;
 }
 
+/**
+ * A dashed stroke's outline cut into its dashes (`stroke-dasharray`, `stroke-dashoffset`): each an open subpath of
+ * straight pieces, drawn as any stroke (its caps are the dashes' caps). Null when the stroke isn't dashed.
+ */
+export function dashes(shape: Shape, scale = 1, maxLength = Infinity): SubPath[] | null {
+  const text = shape.style['stroke-dasharray'];
+  if (!text || text === 'none') return null;
+  let pattern = String(text).split(/[\s,]+/).filter(Boolean).map(Number);
+  if (!pattern.length || pattern.some((v) => !(v >= 0)) || !pattern.some((v) => v > 0)) return null;
+  if (pattern.length % 2) pattern = [...pattern, ...pattern];
+  const total = pattern.reduce((sum, v) => sum + v, 0);
+  const offset = number(shape.style['stroke-dashoffset'], 0);
+  const out: SubPath[] = [];
+  for (const sub of shape.subpaths) {
+    if (!sub.segs.length) continue;
+    const flat = flatten(sub, scale, maxLength);
+    if (sub.closed && (flat[0] !== flat[flat.length - 2] || flat[1] !== flat[flat.length - 1])) flat.push(flat[0]!, flat[1]!);
+    // Where in the pattern the outline starts.
+    let at = ((offset % total) + total) % total, k = 0;
+    while (at >= pattern[k]!) { at -= pattern[k]!; k = (k + 1) % pattern.length; }
+    let left = pattern[k]! - at, on = k % 2 === 0;
+    let points: [number, number][] = on ? [[flat[0]!, flat[1]!]] : [];
+    const close = () => {
+      if (points.length > 1) out.push({ start: points[0]!, closed: false, segs: points.slice(1).map((q) => ({ c1: q, c2: q, p: q })) } as SubPath);
+      points = [];
+    };
+    for (let i = 2; i < flat.length; i += 2) {
+      let x = flat[i - 2]!, y = flat[i - 1]!;
+      const x1 = flat[i]!, y1 = flat[i + 1]!;
+      let length = Math.hypot(x1 - x, y1 - y);
+      while (length > left) {
+        const t = left / length;
+        x += (x1 - x) * t; y += (y1 - y) * t;
+        length -= left;
+        if (on) { points.push([x, y]); close(); } else points = [[x, y]];
+        k = (k + 1) % pattern.length;
+        left = pattern[k]!;
+        on = !on;
+        // A pattern of zeros where it stands: nothing to walk.
+        if (!(left > 0) && !(pattern[(k + 1) % pattern.length]! > 0)) break;
+      }
+      left -= length;
+      if (on) points.push([x1, y1]);
+    }
+    close();
+  }
+  return out;
+}
+
 /** The ribbon of strokeFrame as plain numbers: three per vertex of `center` and `push`, three indices per triangle. */
 function ribbon(shape: Shape, scale: number, maxLength: number): { center: number[]; push: number[]; index: number[] } | null {
   const join = shape.style['stroke-linejoin'] ?? 'miter', cap = shape.style['stroke-linecap'] ?? 'butt';
@@ -274,7 +323,7 @@ function ribbon(shape: Shape, scale: number, maxLength: number): { center: numbe
       last = next;
     }
   };
-  for (const sub of shape.subpaths) {
+  for (const sub of dashes(shape, scale, maxLength) ?? shape.subpaths) {
     if (!sub.segs.length) continue;
     const flat = flatten(sub, scale, maxLength);
     const xs: number[] = [], ys: number[] = [];

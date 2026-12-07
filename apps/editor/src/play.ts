@@ -96,6 +96,7 @@ async function start(m: typeof import('@svertik/engine/player')) {
   // svertikGL (the GPU) paints unless told otherwise: ?renderer=gl|auto|svg|canvas in the URL chooses, or else
   // what the debug panel last chose. Without it, heavy frames paint on a canvas (auto).
   const asked = startRenderer(query.get('renderer'));
+  const holdAt = Number(query.get('hold')) || 0;
   let onGL: ((info: { ms: number; batches: number; built: number }) => void) | undefined;
   const gl = asked === 'gl' ? await createGLPainter(effects, { forceWebGL: query.has('webgl'), onFrame: (info) => onGL?.(info) }) : null;
   const initial: 'svg' | 'canvas' | 'auto' | 'gl' = gl ? 'gl' : asked === 'gl' ? 'auto' : asked;
@@ -124,6 +125,8 @@ async function start(m: typeof import('@svertik/engine/player')) {
   const wire = m.installWire(stage, scene, { initial: query.has('wire'), onChange: (on) => { document.body.classList.toggle('wire', on); meter.wire(on); } });
   player = createPlayer(createEngine(engineEffects, engineOptions), stage, scene, { renderer: initial, painter, muted: (() => { try { return localStorage.getItem('svertik.soundMuted') === '1'; } catch { return false; } })(), pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
     meter.frame(ms);
+    // ?hold=<seconds> in the address freezes the frame at that time: to compare renderers on the same frame.
+    if (holdAt > 0 && t >= holdAt) player?.hold();
     // The browser keeps sound off until a gesture: say so once while a note is waiting for it.
     const blocked = player?.soundBlocked() ?? false;
     if (blocked !== soundHint) { soundHint = blocked; if (blocked) say('Click or tap to hear the sound', 0); else msg.hidden = true; }

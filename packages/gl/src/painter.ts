@@ -323,6 +323,9 @@ export interface Painter {
   dispose(): void;
 }
 
+/** An object's shapes blend one by one up to this many in a row; more are blended together (see draw). */
+const BLEND_TOGETHER = 12;
+
 /** `tag`: told apart from other painters' blend groups in the same frame (a mask's painter). */
 export function createPainter(tag = ''): Painter {
   const blends = new Map<string, Blend>();
@@ -424,7 +427,7 @@ export function createPainter(tag = ''): Painter {
     if (hasStroke && !uniform && !perspective) return plain(shape, scale, opaqueStroke);
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
-    const look = [style['fill-rule'], hasFill, hasStroke, graded, pictured, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], opaqueStroke].join('|');
+    const look = [style['fill-rule'], hasFill, hasStroke, graded, pictured, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], style['stroke-dasharray'], style['stroke-dashoffset'], opaqueStroke].join('|');
     if (!ref && !deform) {
       // Kept as a whole: one mesh, its stroke built as wide as it is drawn.
       const drawing: Shape = hasStroke ? { ...own, style: { ...style, 'stroke-width': String(localWidth) } } : own;
@@ -804,23 +807,48 @@ export function createPainter(tag = ''): Painter {
         add(item);
       };
 
-      for (const shape of geo.shapes) {
+      // An object of many blended shapes (a Halftone's dots, a hatch): blended as one, not a pass per shape (where
+      // its own shapes overlap they don't blend with each other, unlike SVG).
+      let shared: { id: string; left: number } | null = null;
+      for (const [at, shape] of geo.shapes.entries()) {
         // Shapes of different filter groups are never drawn together.
         let groups = wrapOf(shape.wrap, geo.filters);
         // A shape that blends with what is behind is a group of its own, the innermost.
         const mode = shape.style['mix-blend-mode'];
         if (mode && mode !== 'normal') {
-          const id = `blend:${tag}${blends.size}`;
-          // Where it paints: its box and its stroke (copies in one draw: anywhere).
-          let box: Blend['box'] = null;
-          if (!eachBatchOf(shape)) {
-            const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] });
-            const reach = shape.style.stroke && shape.style.stroke !== 'none' ? number(shape.style['stroke-width'], 1) * Math.max(1, number(shape.style['stroke-miterlimit'], 4)) : 0;
-            box = [b.x - reach, b.y - reach, b.width + reach * 2, b.height + reach * 2];
+          const boxOf = (one: Shape): Blend['box'] => {
+            // Where it paints: its box and its stroke (copies in one draw: anywhere).
+            if (eachBatchOf(one)) return null;
+            const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [one] });
+            const reach = one.style.stroke && one.style.stroke !== 'none' ? number(one.style['stroke-width'], 1) * Math.max(1, number(one.style['stroke-miterlimit'], 4)) : 0;
+            return [b.x - reach, b.y - reach, b.width + reach * 2, b.height + reach * 2];
+          };
+          if (shared && shared.left > 0) shared.left--;
+          else {
+            const id = `blend:${tag}${blends.size}`;
+            let box = boxOf(shape);
+            // The shapes after it of the same object, blended the same way and in the same groups.
+            let end = at + 1;
+            while (end < geo.shapes.length) {
+              const next = geo.shapes[end]!;
+              if (next.node !== shape.node || next.style['mix-blend-mode'] !== mode || (next.wrap ?? []).join('|') !== (shape.wrap ?? []).join('|')) break;
+              end++;
+            }
+            shared = null;
+            if (end - at > BLEND_TOGETHER) {
+              for (let i = at + 1; i < end && box; i++) {
+                const other = boxOf(geo.shapes[i]!);
+                if (!other) { box = null; break; }
+                const x0 = Math.min(box[0], other[0]), y0 = Math.min(box[1], other[1]);
+                box = [x0, y0, Math.max(box[0] + box[2], other[0] + other[2]) - x0, Math.max(box[1] + box[3], other[1] + other[3]) - y0];
+              }
+              shared = { id, left: end - at - 1 };
+            }
+            blends.set(id, { mode, box });
+            if (!shared) shared = { id, left: 0 };
           }
-          blends.set(id, { mode, box });
-          groups = [...groups, id];
-        }
+          groups = [...groups, shared.id];
+        } else shared = null;
         if (groups !== wrap && (groups.length !== wrap.length || groups.some((id, i) => id !== wrap[i]))) {
           flush();
           closeSheet();

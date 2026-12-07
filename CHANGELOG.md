@@ -2,6 +2,18 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+
+- Play page: `?hold=<seconds>` in the address freezes the frame at that time (to compare renderers on the same frame).
+
+### Fixed
+
+- svertikGL draws dashed strokes (`stroke-dasharray`); they were drawn solid.
+- svertikGL: a deformer after a few separate shapes (a Clone of fewer than 16 copies, then Wave, then Color) lost the colours and thickened the copies.
+- svertikGL: an object of many blended shapes (a Halftone, a Vector Grain or a Crosshatch with a blend mode) is blended as one; a pass per shape lost the GPU device and left the scene blank. Where its own shapes overlap they don't blend with each other, unlike SVG.
+
 ## 0.0.44
 
 ### Added

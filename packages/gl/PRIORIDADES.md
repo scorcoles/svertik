@@ -19,6 +19,8 @@ Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
 
 ## 3. Rendimiento conocido
 
+- [ ] **Formas que cambian en cada fotograma** (2026-12-07, lo primero): en las demos de la web GL va más lento que SVG donde la geometría cambia cada fotograma (shatter 26 frente a 60 fps con la CPU 5× más lenta, cells 11/22, title 24/30, orrery 22/26, plotter 117/60 ms, printlab 1.200/570 ms): GL triangula rellenos y trazos de nuevo cada vez y SVG solo escribe el trazado. Las escenas están en `private/gl-demos/`; `pair.mjs` (scratch) compara GL y SVG en el mismo instante con `?hold=`.
+
 Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 
 - [ ] Each en GPU acepta dentro Transform (escala uniforme), un Noise, Color, Opacity, Shape cuando sus valores solo estiran el dibujo en torno a su centro (ancho y alto de elipse o rectángulo, radio de polígono; el trazo conserva su grosor) y un Transform 3D (solo rellenos, y no junto con Noise): con otro efecto vuelve a la CPU. Shape no entra con un valor que cambia otra cosa (radio interior de Donut, redondeo de esquinas), con copias giradas antes del Each, ni con trazo de uniones en inglete estirado de forma desigual. Faltan Wavelines (9) y Trim (6): en las escenas que hay, a Trim le sigue Compress o Cylinder (el Each no llega a la GPU de todos modos) y Wavelines genera geometría nueva por copia.
