@@ -53,6 +53,14 @@ const formatNumber = (n: number | undefined) => (n === undefined ? undefined : S
  * functions and where names start. `before` is the formula up to the caret.
  */
 export function completionsAt(before: string, scope: CompletionScope): Completions | null {
+  // `$`: the document's variables, the short way (`$name`).
+  const short = /\$([A-Za-z_0-9]*)$/.exec(before);
+  if (short) {
+    const q = short[1]!.toLowerCase(), names = Object.keys(scope.scene?.custom ?? {});
+    const found = [...names.filter((k) => k.toLowerCase().startsWith(q)), ...names.filter((k) => q && !k.toLowerCase().startsWith(q) && k.toLowerCase().includes(q))];
+    if (!found.length || (found.length === 1 && found[0] === short[1])) return null;
+    return { from: before.length - short[0].length, items: found.slice(0, 50).map((k) => ({ label: `$${k}`, insert: `$${k}`, detail: 'Document variable' })) };
+  }
   const typed = /([A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_0-9]*)*)$|(?:^|[^A-Za-z_0-9.])$/.exec(before);
   const chain = typed?.[1] ?? '';
   // Right after a number, or in the middle of one (1.5), there is nothing to suggest.

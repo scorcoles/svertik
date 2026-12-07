@@ -4,6 +4,7 @@ import { deferredNoise } from '../src/deform';
 import { copyOf, deferredEach, eachBatchOf, shapeOf, warpPoint } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
+import { tuning } from '../src/tuning';
 
 const RAYS = 40;
 const each = (children: unknown[]) => ({ id: 'e', type: 'each', params: {}, children });
@@ -237,6 +238,22 @@ describe('svertikGL Each', () => {
       expect(mid[0]).toBeCloseTo(box.x + box.width / 2, 0);
       expect(mid[1]).toBeCloseTo(box.y + box.height / 2, 0);
     }
+    // With compute shaders (WebGPU) the simulation is the painter's: the batch as the Clone left it, and what
+    // the flock needs (flock.ts).
+    tuning.compute = true;
+    try {
+      const onGpu = at(gpu(), JSON.parse(JSON.stringify(flocked).replace('sw-gl', 'sw-gpu')) as SceneV1, 0.5);
+      expect(onGpu.shapes).toHaveLength(1);
+      const spec = eachBatchOf(onGpu.shapes[0])!.flock!;
+      expect(spec).toMatchObject({ key: 'sw-gpu', count: 30, speed: 200, separation: 20, time: 0.5, orient: true });
+      expect(spec.home).toHaveLength(60);
+      expect(spec.goals).toHaveLength(2);
+      const painter = createPainter();
+      painter.update(onGpu, 1);
+      expect(painter.flocks).toHaveLength(1);
+      expect(painter.flocks[0]!.steps).toBeGreaterThan(0);
+      painter.dispose();
+    } finally { tuning.compute = false; }
     // A group's stack: its children are the drawing (a batch per child, woven).
     const pair = { version: 1, document: { width: 1000, height: 1000 }, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [grid, random], children: [
       { kind: 'shape', id: 'g1', name: 'A', shape: 'line', params: { length: 40, stroke: true, strokeColor: '#ffbfa3', strokeWidth: 2 }, stack: [] },

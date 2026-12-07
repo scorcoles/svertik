@@ -60,6 +60,8 @@
     totalFrames: number;
     fps: number;
     duration: number;
+    /** What each effect cost over the run (the engine's stack profile), the most expensive first. */
+    costs: { node: string; effect: string; ms: number; calls: number }[];
   }
   let { editor, dock, ondock, entries, sceneSummary, latestSvg, activities, profile, maximized, onmaximize, onclose, onclear, oncopy, report, onbundle, onprofile }: {
     editor: Editor;
@@ -99,6 +101,17 @@
   });
 
   // When the current measurement started, to place it in the stream.
+  // Where the time went: each effect's part of an average frame, and what is left (building shapes, drawing).
+  const profileCosts = $derived.by(() => {
+    const frames = profile.samples.length;
+    if (!frames) return null;
+    const total = profile.samples.reduce((sum, ms) => sum + ms, 0);
+    if (!(total > 0)) return null;
+    const spent = profile.costs.reduce((sum, c) => sum + c.ms, 0);
+    const rows = profile.costs.filter((c) => c.ms / total >= 0.005).slice(0, 8).map((c) => ({ node: c.node, effect: c.effect, perFrame: c.ms / frames, share: c.ms / total }));
+    const rest = Math.max(0, total - spent);
+    return { rows, rest: rest / frames, restShare: rest / total };
+  });
   let profileAt = $state(0);
   $effect(() => { if (profile.running) profileAt = Date.now(); });
   let input = $state('');
@@ -185,6 +198,14 @@
           {#if profilePath}<path class="trace" d={profilePath} />{/if}
         </svg>
         <div class="profile-axis"><span>0 s</span><span>{profile.duration.toFixed(2)} s</span><span>16.7 ms target · 50 ms threshold · scale 0–{profileMax} ms</span></div>
+        {#if !profile.running && profileCosts}
+          <ol class="profile-costs" aria-label={t('Time by effect')}>
+            {#each profileCosts.rows as row}
+              <li><span class="who">{row.node}{row.node ? ' › ' : ''}{row.effect}</span><span>{row.perFrame.toFixed(2)} ms</span><span>{Math.round(row.share * 100)}%</span></li>
+            {/each}
+            <li><span class="who">{t('Everything else (shapes, drawing)')}</span><span>{profileCosts.rest.toFixed(2)} ms</span><span>{Math.round(profileCosts.restShare * 100)}%</span></li>
+          </ol>
+        {/if}
       </section>
     {/if}
   </article>
@@ -293,6 +314,9 @@
   .profile line.budget { stroke: var(--sv-accent-text); stroke-dasharray: 3 5; opacity: 0.55; }
   .profile line.warning { stroke: var(--sv-signal-warning); stroke-dasharray: 3 5; opacity: 0.65; }
   .profile .trace { fill: none; stroke: var(--sv-accent-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .profile-costs { margin: 4px 0 2px; padding: 0; list-style: none; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); font-variant-numeric: tabular-nums; }
+  .profile-costs li { display: grid; grid-template-columns: minmax(0, 1fr) 8ch 5ch; gap: 8px; text-align: right; }
+  .profile-costs .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--sv-text-primary); }
   .profile-axis { display: flex; gap: 10px; color: var(--sv-text-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
   .profile-axis span:last-child { margin-left: auto; }
   .shell {

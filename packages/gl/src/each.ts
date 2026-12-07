@@ -15,6 +15,8 @@ import {
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
+import type { FlockSpec } from './flock';
+import { tuning } from './tuning';
 import { createFormulas, evaluateFormula, type Columns, type Formula, type Formulas } from './formula';
 import { fillMesh } from './meshes';
 
@@ -373,6 +375,8 @@ export interface EachBatch {
    * takes `stride` steps in all, this shape's from `offset`).
    */
   weave?: { group: object; offset: number; stride: number };
+  /** A Swarm after it left to the GPU: the copies are moved by a simulation there (flock.ts). */
+  flock?: FlockSpec;
 }
 
 export const eachBatchOf = (shape: Shape | undefined): EachBatch | null => {
@@ -730,7 +734,8 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       // (Mouse copies choose their colour by the input that made them: asked every time.)
       // Color › Field reads where each copy is (and where its points are): asked every time, with the copies' places.
       const positional = real.type === 'color' && p.mode === 'field';
-      if (positional && !layout.placed) return whole();
+      // (Copies a simulation on the GPU moves are not known here.)
+      if (positional && (!layout.placed || from.flock)) return whole();
       let found = emission === undefined && !positional ? byKey.get(key) : undefined;
       if (found === undefined) {
         found = null;
@@ -974,18 +979,31 @@ export const deferredSwarm: ModifierDef<any> = {
     const from = geo.shapes.length === 1 ? eachBatchOf(geo.shapes[0]) : null;
     const whole = () => realSwarm.apply(geo.shapes.some((shape) => eachBatchOf(shape)) ? eachBatchOf(geo.shapes.find((shape) => eachBatchOf(shape)))!.expand() : geo, p, ctx);
     const was = from?.binding.layout.placed;
-    if (!from || !was || !from.plain || from.weave || from.warps?.length || from.tints?.length) return whole();
+    if (!from || from.weave || from.warps?.length || from.tints?.length || from.flock) return whole();
+    // (Its own matrices moved here need a plain Clone's; the GPU's simulation takes an Each's copies too.)
+    if (!tuning.compute && (!was || !from.plain)) return whole();
     const { binding } = from, { layout, program } = binding, { count } = layout, source = layout.drawing.subpaths;
     let box = sourceBoxes.get(source);
     if (!box) sourceBoxes.set(source, (box = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: source, style: {} }] })));
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
     const centres = new Float64Array(count * 2);
     for (let i = 0; i < count; i++) {
-      const m = i * 6;
-      centres[i * 2] = was[m]! * cx + was[m + 2]! * cy + was[m + 4]!;
-      centres[i * 2 + 1] = was[m + 1]! * cx + was[m + 3]! * cy + was[m + 5]!;
+      const m = was ? i * 6 : 0, w = was ?? layout.matrices[i]!;
+      centres[i * 2] = w[m]! * cx + w[m + 2]! * cy + w[m + 4]!;
+      centres[i * 2 + 1] = w[m + 1]! * cx + w[m + 3]! * cy + w[m + 5]!;
     }
-    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, swarmGoals(p.goals, ctx.target));
+    const goals = swarmGoals(p.goals, ctx.target);
+    if (tuning.compute) {
+      // On the GPU: the batch as it is, and what the simulation needs (the painter runs it).
+      const flock: FlockSpec = {
+        key: ctx.id ?? 'swarm', count, home: Float32Array.from(centres), goals: goals ? goals.flat() : null, time: p.time, seed: p.seed,
+        speed: p.speed, turn: p.turn, twitch: (p.twitch * Math.PI) / 180, separation: p.separation, alignment: p.alignment, cohesion: p.cohesion,
+        range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient,
+      };
+      return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...from, flock, expand: whole } }] };
+    }
+    if (!was) return whole();
+    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, goals);
     let mine = swarmed.get(source);
     if (!mine) swarmed.set(source, (mine = new Map()));
     const key = ctx.id ?? 'swarm';

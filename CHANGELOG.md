@@ -6,6 +6,9 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Debug › performance profile says where the time went: each effect's part of an average frame (object › effect, ms and share), the most expensive first, and what is left for building shapes and drawing.
+- svertikGL: Swarm runs on the GPU (a compute shader, with WebGPU): each copy's place and heading stay there, so a flock of twelve thousand keeps 60 fps where the CPU's managed a few thousand. After a Clone, or a Clone and an Each (every copy its own size). Not the same numbers as the engine's simulation, the same behaviour.
+- The formula editor knows `$name`: coloured as a variable and completed from the document's variables.
 - ƒx: `scene.mouse.moving` (0–1), how much the pointer is moving over the document: 0 when it stops or leaves. `lerp(own, scene.mouse.posX, smooth(scene.mouse.moving, 1))` follows the pointer while it moves and goes back to its own when it stops.
 - Swarm › Arrive and Clumps: the elements slow down near their goal and fill a cloud around it, and fly closer together in drifting patches (denser and lighter zones).
 - Swarm › Alignment, Cohesion and Range: each element heads the way its neighbours within Range do and stays with them, so the swarm turns together like a flock of starlings or a school of fish.

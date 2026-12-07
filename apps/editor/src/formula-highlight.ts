@@ -10,7 +10,7 @@ export interface FormulaToken {
 const FUNCTIONS = new Set(expressionReference().functions.map((f) => f.name.replace(/\(.*$/, '')));
 /** Where variables start: `scene.time`, `element.index`, `props.x`, `this.radius`, `children["id"].y`. */
 const ROOTS = new Set(['scene', 'element', 'props', 'this', 'children']);
-const PIECE = /(\s+)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z_0-9]*)|(\*\*|[+\-*/%^,])|([()[\]])|(\.)|([\s\S])/g;
+const PIECE = /(\s+)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)|(\$?[A-Za-z_][A-Za-z_0-9]*)|(\*\*|[+\-*/%^,])|([()[\]])|(\.)|([\s\S])/g;
 
 /**
  * A formula cut into coloured pieces, the way the expression language reads it: function calls, variables
@@ -29,6 +29,8 @@ export function tokenizeFormula(source: string, calls?: ReadonlySet<string>): Fo
     if (number !== undefined) { out.push({ text, kind: 'number' }); continue; }
     if (dot) { out.push({ text, kind: chain ? 'variable' : 'operator' }); continue; }
     if (name !== undefined) {
+      // `$name`: a document variable, the short way.
+      if (name.startsWith('$')) { out.push({ text, kind: 'variable' }); chain = false; continue; }
       const rest = source.slice(m.index! + text.length).trimStart();
       let before = out.length - 1;
       while (before >= 0 && out[before]!.kind === 'space') before--;

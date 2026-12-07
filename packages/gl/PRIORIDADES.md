@@ -80,7 +80,11 @@ Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 Funciones nuevas: preguntar antes de empezar cada una.
 
 - [ ] Fórmulas en GPU: el compilador (`formula.ts`) está escrito pero sin conectar al pintor.
-- [ ] Física y partículas en GPU (compute shaders).
+- [x] Swarm en GPU (`flock.ts`, 2026-12-07): un compute shader por paso, estado (posición y rumbo) en un buffer que lee el shader de vértices del lote. 12.000 pájaros a 60 fps (en CPU, 3.600 costaban 3,3 ms por paso). Cada uno mira a todos los demás; desde 4.096 copias, una muestra uniforme distinta en cada paso.
+  - [ ] Efectos que necesitan el sitio de cada copia tras el Swarm (Color › Field) devuelven la simulación a la CPU: llevar el campo de color al shader.
+  - [ ] Sin WebGPU (WebGL2) sigue la simulación de CPU.
+  - [ ] Varias decenas de miles: rejilla de vecinos en GPU en vez de mirar a todos.
+- [ ] Física y partículas en GPU (compute shaders): el camino de `flock.ts` (estado en buffers, pasos antes de pintar) sirve de base.
 - [ ] 3D más allá de Transform 3D: el objetivo de fondo de la rama.
 
 ## Hecho

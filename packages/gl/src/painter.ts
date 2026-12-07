@@ -29,6 +29,7 @@ import { gradientOf, gradientPass, type GradientPass } from './gradient';
 import { imagePass, sweepImages, type ImagePass } from './image';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
+import { createFlock, updateFlock, type Flock } from './flock';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
 import { wrapOf, type Blend } from './filters';
 
@@ -73,6 +74,8 @@ interface BatchBuilt {
   binding: EachBinding | null;
   version: number;
   seedsVersion: number;
+  /** A Swarm's simulation on the GPU, when its copies are moved by one. */
+  flock: Flock | null;
   frame: number;
 }
 
@@ -318,6 +321,8 @@ export interface Painter {
   readonly group: Group;
   /** The frame's shapes that blend with what is behind them, by the group their meshes say (see filters.ts). */
   readonly blends: ReadonlyMap<string, Blend>;
+  /** The simulations this frame's batches read (flock.ts): the view runs their steps before drawing. */
+  readonly flocks: readonly Flock[];
   /** Lays out a frame (`scale`: screen px per document unit). */
   update(geo: Geometry, scale: number): PainterStats;
   dispose(): void;
@@ -335,6 +340,7 @@ const BLEND_TOGETHER = 12;
 /** `tag`: told apart from other painters' blend groups in the same frame (a mask's painter). */
 export function createPainter(tag = ''): Painter {
   const blends = new Map<string, Blend>();
+  const flocks: Flock[] = [];
   const group = new Group();
   const pools = new Map<object, Built[]>();
   const batchPools = new Map<EachProgram, BatchBuilt[]>();
@@ -473,6 +479,7 @@ export function createPainter(tag = ''): Painter {
   return {
     group,
     blends,
+    flocks,
     update(geo, scale) {
       frame++;
       sweepImages();
@@ -481,6 +488,7 @@ export function createPainter(tag = ''): Painter {
       group.clear();
       let order = 0, reused = 0, made = 0, batches = 0;
       blends.clear();
+      flocks.length = 0;
       // The filter groups of the shapes being drawn (see filters.ts): every mesh says which it is in.
       let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
@@ -686,7 +694,8 @@ export function createPainter(tag = ''): Painter {
         const flat = !perspective;
         const signature = [sourceId(layout.drawing.subpaths), filled, style['fill-rule'], stroked, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat, warpKinds.join(), tintTargets.join()].join('|');
         const pool = batchPools.get(program) ?? [];
-        let built = pool.find((b) => b.frame !== frame && b.signature === signature && b.capacity >= layout.count);
+        const swarm = batch.flock ?? null;
+        let built = pool.find((b) => b.frame !== frame && b.signature === signature && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count : !b.flock && b.capacity >= layout.count));
         if (built) reused += layout.count;
         else {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
@@ -696,7 +705,8 @@ export function createPainter(tag = ''): Painter {
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets);
+          const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -710,7 +720,7 @@ export function createPainter(tag = ''): Painter {
           mesh.matrixAutoUpdate = false;
           mesh.userData.batch = buffer;
           mesh.userData.uniforms = uniforms;
-          built = { signature, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, frame: 0 };
+          built = { signature, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, flock, frame: 0 };
           pool.push(built);
           batchPools.set(program, pool);
           made++;
@@ -731,6 +741,7 @@ export function createPainter(tag = ''): Painter {
           built.version = binding.version;
           built.seedsVersion = binding.seedsVersion;
         }
+        if (built.flock && swarm) { updateFlock(built.flock, swarm); flocks.push(built.flock); }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });

@@ -17,6 +17,7 @@ describe('formula colouring', () => {
     expect(kinds('scene.countDown(10)').slice(0, 3)).toEqual(['scene:variable', '.:variable', 'countDown:function']);
   });
   it('marks names the language does not know', () => {
+    expect(kinds('$orbit * 2')).toEqual(['$orbit:variable', '*:operator', '2:number']);
     expect(kinds('foo + sinn(1)')).toEqual(['foo:unknown', '+:operator', 'sinn:unknown', '(:bracket0', '1:number', '):bracket0']);
   });
   it('gives back the exact text, line breaks and all, escaped', () => {

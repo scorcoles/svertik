@@ -119,7 +119,7 @@ Example shared controls in scene JSON:
 
 ## svertikGL (GPU painting in Play)
 
-Play paints with the GPU where the browser has WebGPU (`?renderer=gl|auto|svg|canvas` overrides; exports and the editor canvas stay on SVG). Nothing to author: scenes are the same. For thousands of animated copies, write one Clone (optionally followed by Each, Color, Opacity, Tint, Paint and point deformers such as Spherize or Twist): it is one draw on the GPU, while hundreds of separate objects each cost their own. See svertikGL in `docs/ENGINE_AND_EFFECTS.md`.
+Play paints with the GPU where the browser has WebGPU (`?renderer=gl|auto|svg|canvas` overrides; exports and the editor canvas stay on SVG). Nothing to author: scenes are the same. For thousands of animated copies, write one Clone (optionally followed by Each, Color, Opacity, Tint, Paint and point deformers such as Spherize or Twist): it is one draw on the GPU, while hundreds of separate objects each cost their own. A Swarm after that Clone (or Clone and Each) is simulated on the GPU too (WebGPU): thousands to tens of thousands of elements; put Color › Field or other effects that need each copy's place before it, not after (those bring the simulation back to the CPU). See svertikGL in `docs/ENGINE_AND_EFFECTS.md`.
 
 ## Project files and external SVGs
 

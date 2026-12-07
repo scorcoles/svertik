@@ -6,6 +6,7 @@ import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createFilters, type Blend, type MaskMeshes } from './filters';
 import { onImage } from './image';
+import { stepFlock } from './flock';
 import { tuning } from './tuning';
 import { createPainter, type Painter, type PainterStats } from './painter';
 
@@ -42,6 +43,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   renderer.outputColorSpace = LinearSRGBColorSpace;
   await renderer.init();
   const backend: GLView['backend'] = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+  tuning.compute = backend === 'webgpu';
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -1000, 1000);
   const painter = createPainter();
@@ -81,6 +83,8 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       else renderer.setClearColor(0x000000, 0);
       const scale = fit * renderer.getPixelRatio();
       const stats = painter.update(geo, scale);
+      // The simulations the frame reads take their steps first (flock.ts).
+      for (const flock of painter.flocks) stepFlock(flock, (node) => { void renderer.compute(node as never); });
       // With filters or masks, the frame is painted in pieces (see filters.ts); without, at once.
       const meshes = painter.group.children;
       const wrapsOf = (list: readonly { userData: Record<string, unknown> }[]) => list.map((mesh) => mesh.userData.wrap as string[]);

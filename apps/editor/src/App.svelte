@@ -6,7 +6,7 @@
   import WebExportDialog from './WebExportDialog.svelte';
   import { onMount, tick } from 'svelte';
   import type { Component } from 'svelte';
-  import { createEngine, hasFont, sceneDuration, sceneFonts, stripPackGeometry, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
+  import { createEngine, hasFont, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, stripPackGeometry, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
   import { BUNDLED, ensureFont, loadBundled } from './fonts';
   // The version, from one place: the editor's package.json.
@@ -116,8 +116,8 @@
   const warningCount = $derived(diagnostics.filter(entry => entry.level === 'warning').length);
   let activities = $state<ActivityEntry[]>([]);
   let latestSvg = $state<SvgComplexity | null>(null);
-  type PerformanceProfile = { running: boolean; samples: number[]; frame: number; total: number; totalFrames: number; fps: number; duration: number };
-  let profile = $state<PerformanceProfile>({ running: false, samples: [], frame: 0, total: 0, totalFrames: 0, fps: 30, duration: 0 });
+  type PerformanceProfile = { running: boolean; samples: number[]; frame: number; total: number; totalFrames: number; fps: number; duration: number; costs: StackCost[] };
+  let profile = $state<PerformanceProfile>({ running: false, samples: [], frame: 0, total: 0, totalFrames: 0, fps: 30, duration: 0, costs: [] });
   let profileFrame = $state<{ runId: number; index: number } | null>(null);
   let profileRunId = 0;
   let profilePending: { runId: number; index: number; timer: ReturnType<typeof setTimeout>; setupMs: number; resolve: (ms: number | null) => void } | null = null;
@@ -150,7 +150,7 @@
       pending.resolve(null);
     }
     profileFrame = null;
-    profile = { ...profile, running: false };
+    profile = { ...profile, running: false, costs: editor.scene ? stopStackProfile(editor.scene) : [] };
     editor.playing = false;
     recordActivity('Performance profile stopped');
   }
@@ -165,7 +165,8 @@
     const totalFrames = Math.ceil(duration * fps) + 1;
     const total = Math.min(totalFrames, 600);
     const frameIndex = (i: number) => total === totalFrames ? i : Math.round(i * (totalFrames - 1) / (total - 1));
-    profile = { running: true, samples: [], frame: 0, total, totalFrames, fps, duration };
+    profile = { running: true, samples: [], frame: 0, total, totalFrames, fps, duration, costs: [] };
+    startStackProfile();
     editor.playing = false;
     recordActivity('Performance profile started', `${duration.toFixed(2)} s · ${total} samples`);
     const playbackStarted = performance.now();
@@ -204,7 +205,7 @@
         profileFrame = null;
         editor.playing = false;
         editor.setTime(duration);
-        profile = { ...profile, running: false };
+        profile = { ...profile, running: false, costs: stopStackProfile(sourceScene) };
         if (profile.samples.length) recordActivity('Performance profile complete', `${profile.samples.length} frames measured`);
       }
     }

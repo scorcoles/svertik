@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, builtins, createEngine, sampleScene, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, sampleScene, startStackProfile, stopStackProfile, type SceneV1 } from '../src';
 
 const scene = (t: number, extra: Record<string, unknown> = {}, goalX = 400): SceneV1 => ({
   version: 1, at: t, document: { width: 1200, height: 800 },
@@ -107,5 +107,23 @@ describe('Swarm', () => {
       return sum / geo.shapes.length;
     };
     expect(spread(scene(300, 'arriving'))).toBeLessThan(spread(scene(0, 'circling')) * 0.6);
+  });
+
+  it('the stack profile says what each effect cost, by object and effect', () => {
+    const scene = {
+      version: 1, animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] }, objects: [{ kind: 'shape', id: 'dots', name: 'Dots', shape: 'ellipse', params: { width: 4, height: 4 }, stack: [
+        { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 10, rows: 10, spacing: [10, 10] } },
+        { id: 'profiled-swarm', type: 'swarm', name: 'Flock', params: { speed: 200, separation: 10 } }] }],
+    } as unknown as SceneV1;
+    const engine = createEngine(builtins);
+    startStackProfile();
+    for (let f = 0; f <= 10; f++) engine.evaluateDocument(sampleScene(scene, f / 30));
+    const costs = stopStackProfile(scene);
+    expect(costs.map((c) => `${c.node} > ${c.effect}`).sort()).toEqual(['Dots > Flock', 'Dots > clone']);
+    expect(costs.find((c) => c.type === 'swarm')!.calls).toBeGreaterThanOrEqual(11);
+    expect(costs.every((c) => c.ms >= 0)).toBe(true);
+    // (Stopped: nothing more is added.)
+    engine.evaluateDocument(sampleScene(scene, 1));
+    expect(stopStackProfile(scene)).toEqual([]);
   });
 });

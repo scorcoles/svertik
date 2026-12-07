@@ -12,4 +12,9 @@ export const tuning = {
    * same on a screen and halves the vertices (6,000 filaments on a phone: 25-33 fps with 16, 40-60 with 8).
    */
   wavePieces: 8,
+  /**
+   * Simulations as compute shaders (Swarm: flock.ts). Set by the view once it knows it paints with WebGPU; off,
+   * the engine's own run on the CPU (WebGL2, and tests).
+   */
+  compute: false,
 };

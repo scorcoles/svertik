@@ -208,7 +208,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N } | null = null): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -258,6 +258,13 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         bend = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution).toVar() };
         after = [float(1), float(0), float(0), float(1), float(0), float(0)];
       }
+    }
+    if (flock) {
+      // Swarm (flock.ts): the copy turned the way it heads about its own centre, and taken to where it is now.
+      const at: N = flock.state.toAttribute(), from: N = flock.home.toAttribute();
+      const c: N = mix(float(1), at.z, flock.orient).toVar(), s: N = at.w.mul(flock.orient).toVar();
+      const t: M6 = [c, s, s.negate(), c, at.x.sub(c.mul(from.x)).add(s.mul(from.y)), at.y.sub(s.mul(from.x)).sub(c.mul(from.y))];
+      if (after) after = compose(t, after); else before = compose(t, before);
     }
     // The engine doesn't scale strokes with their shape: each copy's is made thinner by all that scales it.
     const scale = scaleOf(before).mul(after ? scaleOf(after) : 1).mul(uniforms.scale);
