@@ -5,6 +5,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
+  import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
@@ -36,8 +37,28 @@
   let engine = $state.raw(createEngine(builtins));
   function redraw() {
     engine = createEngine(builtins);
+    if (gl) gl = { ...gl, engine: createEngine(gl.painter.effects, { locals: true }) };
     editor.fontsTick++;
   }
+  // svertikGL paints the scene while it plays, with its own engine and a canvas the size of the stage under the
+  // overlays (a heavy scene plays as it does in Play). Paused, the SVG result is back: selecting and editing work
+  // on its paths. It follows the renderer chosen in Play's debug panel, where the browser has WebGPU.
+  let glHost = $state<HTMLDivElement>();
+  let gl = $state.raw<{ painter: GLPainter; engine: ReturnType<typeof createEngine> } | null>(null);
+  let glAsked = false;
+  const glWanted = typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl';
+  const glOn = $derived(editor.playing && !!gl && !editor.showWire && !editor.preview);
+  $effect(() => {
+    if (!editor.playing || glAsked || !glWanted) return;
+    glAsked = true;
+    void createGLPainter(builtins).then((painter) => {
+      if (!painter) return;
+      painter.painter.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+      gl = { painter, engine: createEngine(painter.effects, { locals: true }) };
+    });
+  });
+  $effect(() => { if (gl && glHost && gl.painter.painter.canvas.parentNode !== glHost) glHost.append(gl.painter.painter.canvas); });
+  onDestroy(() => gl?.painter.dispose());
   let result = $state<SVGSVGElement>();
   let wireHits = $state<SVGSVGElement>();
   let paintedGeometry = $state.raw<Geometry | null>(null);
@@ -106,7 +127,8 @@
     scene.at = editor.time;
     try {
       const t0 = performance.now();
-      const doc = engine.evaluateDocument(scene);
+      const onGl = glOn && glHost ? gl : null;
+      const doc = (onGl?.engine ?? engine).evaluateDocument(scene);
       evaluatedDocument = doc;
       // Event › Sound: while playing, the notes whose time came (muted or paused, none).
       if (editor.hasSound) {
@@ -135,7 +157,20 @@
         framed = true;
       }
       // Clone copies as <use>, except in Wire (its CSS styles paths); reading showWire repaints on toggle.
-      renderInto(result, doc.geometry, { instances: !editor.showWire });
+      if (onGl && glHost) {
+        // The SVG result empty, and the frame on the GPU's canvas: the part of the document the stage shows now
+        // (found through the result's own placement, so pan and zoom need nothing else). The document's
+        // background stays the editor's own, under the canvas.
+        const { background: _background, ...frame } = doc.geometry;
+        renderInto(result, { ...frame, shapes: [], filters: undefined }, { instances: false });
+        result.setAttribute('viewBox', viewBox.join(' '));
+        const placed = result.getScreenCTM(), box = glHost.getBoundingClientRect();
+        if (placed && box.width > 0 && box.height > 0) {
+          const inverse = placed.inverse();
+          const a = new DOMPoint(box.left, box.top).matrixTransform(inverse), b = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
+          onGl.painter.painter.paint({ ...frame, viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
+        }
+      } else renderInto(result, doc.geometry, { instances: !editor.showWire });
       paintedGeometry = doc.geometry;
       const colors = wireColors(scene);
       const bodyKinds = wireBodyKinds(scene);
@@ -1744,6 +1779,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the canvas takes focus for its keyboard shortcuts. -->
     <div class="stage" bind:this={stage} tabindex="0" aria-label={t('Canvas workspace. Press W to toggle Wire view.')} data-space={space || undefined} data-panning={panning || undefined} data-tool={editor.tool || undefined} data-over-text={overText || undefined} onpointerdown={pointerdown} onpointermove={hoverText} onpointerleave={() => (overText = false)} onkeydown={canvasKeydown} ondblclick={dblclick}>
+      <div class="gl" bind:this={glHost} style:visibility={glOn ? 'visible' : 'hidden'} aria-hidden="true"></div>
       <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
         {#if editor.showOriginal}<svg class="ghost" bind:this={ghost} aria-hidden="true"></svg>{/if}
         {#if editor.onionSkin && editor.animation && !editor.playing}
@@ -2167,6 +2203,7 @@
   .draft .outline { fill: none; stroke: var(--sv-accent-fill); stroke-width: 1px; vector-effect: non-scaling-stroke; }
   .draft .inner { fill: none; stroke: var(--sv-accent-fill); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
   .stage[data-panning] { cursor: grabbing; }
+  .gl { position: absolute; inset: 0; pointer-events: none; }
   .view { position: absolute; inset: 48px 48px 56px; transform-origin: 0 0; }
   .view svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .view[data-hide-outside] svg:not(.bounds) { clip-path: var(--document-clip); }

@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- The editor's canvas plays with svertikGL (where the browser has WebGPU and Play's renderer is GL): a heavy scene plays in the editor as it does in Play. Paused, it is drawn in SVG as before, for selecting and editing.
 - Play › debug panel (D) lists the effects that take the engine's time, in ms per frame, as the scene runs with the renderer it really uses (svertikGL included; what the GPU does is not in it). Copy takes it too. The editor's debug report carries its last performance profile, with the same breakdown for the canvas.
 - Debug › performance profile says where the time went: each effect's part of an average frame (object › effect, ms and share), the most expensive first, and what is left for building shapes and drawing.
 - svertikGL: Swarm runs on the GPU (a compute shader, with WebGPU): each copy's place and heading stay there, so a flock of twelve thousand keeps 60 fps where the CPU's managed a few thousand. After a Clone, or a Clone and an Each (every copy its own size). Not the same numbers as the engine's simulation, the same behaviour.

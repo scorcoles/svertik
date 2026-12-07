@@ -72,7 +72,9 @@ Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 ## 4. Fuera de Play
 
 - [ ] Clics sobre objetos: los fotogramas pintados por GL no detectan sobre qué objeto se hace clic.
-- [ ] Lienzo del editor: sigue en SVG.
+- [ ] Lienzo del editor: al reproducir pinta svertikGL (2026-12-07: un canvas del tamaño del escenario bajo los tiradores, con su propio motor; la región visible sale del CTM del SVG). En pausa sigue en SVG, porque seleccionar, Wire, piel de cebolla y los tiradores trabajan sobre sus trazados.
+  - [ ] Al parar, las simulaciones (Swarm) saltan al estado del motor de CPU: no es el mismo que se veía.
+  - [ ] Pausa en GL: hace falta saber sobre qué objeto se hace clic sin los trazados del SVG.
 - Exportaciones: siguen por el motor de CPU (decidido, no es tarea).
 
 ## 5. Lo que aún no existe
