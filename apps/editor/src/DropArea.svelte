@@ -190,7 +190,7 @@
   .row-label { margin-right: var(--sv-space-4); color: var(--sv-text-primary); }
   .new-document-controls { display: flex; align-items: center; justify-content: center; gap: var(--sv-space-8); }
   .dimension { display: flex; align-items: center; gap: 5px; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
-  .dimension input { width: 64px; height: 20px; padding: 0 var(--sv-space-6); color: var(--sv-text-primary); background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); font: inherit; font-variant-numeric: tabular-nums; }
+  .dimension input { width: 64px; height: 20px; padding: 0 var(--sv-space-6); color: var(--sv-text-primary); background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); font: inherit; font-variant-numeric: tabular-nums; }
   .dimension input:hover { border-color: var(--sv-rule-strong); }
   .dimension input:focus { border-color: var(--sv-accent-fill); outline: none; }
   .times, .unit { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }

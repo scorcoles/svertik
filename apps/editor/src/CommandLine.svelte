@@ -498,7 +498,7 @@
     height: var(--sv-size-row);
     padding: 0 var(--sv-space-6);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     font-size: var(--sv-font-size-11);
   }
   .command.compact { flex: 1 1 0; order: 0; min-width: 160px; height: var(--sv-size-row); }

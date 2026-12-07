@@ -29,15 +29,16 @@
     flex: none;
     max-width: 100%;
     font: inherit;
-    font-weight: var(--sv-font-weight-bold);
+    /* A quiet block, as a field is: it must not weigh more than the values around it (the primary one does). */
     border-radius: var(--sv-radius-none);
     cursor: pointer;
-    border: var(--sv-border-1) solid var(--sv-rule-strong);
-    background: var(--sv-surface-panel);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
+    background: var(--sv-surface-field);
     color: var(--sv-text-primary);
   }
-  .sv-button:hover { background: var(--sv-surface-hover); }
+  .sv-button:hover { background: var(--sv-surface-raised); border-color: var(--sv-surface-raised); }
   .sv-button[data-kind='primary'] {
+    font-weight: var(--sv-font-weight-bold);
     background: var(--sv-accent-fill);
     border-color: var(--sv-accent-fill);
     color: var(--sv-accent-on);

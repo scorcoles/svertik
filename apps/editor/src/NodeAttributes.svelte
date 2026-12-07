@@ -157,15 +157,18 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   }
   const shapeKey = (param: string) => (void editor.time, void editor.animation?.tracks.length, editor.keyState({ node: node.id, on: 'shape', param }));
   const nodeKey = (param: string) => (void editor.time, void editor.animation?.tracks.length, editor.keyState({ node: node.id, on: 'node', param }));
-  const toggleNode = (...params: string[]) => {
+  /** A diamond of the object's own values; with `step`, its arrow to the key before or after. */
+  const toggleNode = (step: -1 | 1 | undefined, ...params: string[]) => {
+    if (step) return editor.stepKey(params.map((param) => ({ node: node.id, on: 'node' as const, param })), step);
     for (const param of params) editor.toggleKey({ node: node.id, on: 'node', param });
   };
+  const toggleShape = (param: string, step?: -1 | 1) => (step ? editor.stepKey([{ node: node.id, on: 'shape', param }], step) : editor.toggleKey({ node: node.id, on: 'shape', param }));
   // Position: one track for x and y (its keys draw a curved path); an older scene's separate x/y tracks still work.
   const separate = () => nodeKey('x') !== 'none' || nodeKey('y') !== 'none';
   const positionKey = () => (separate() && nodeKey('position') === 'none' ? (nodeKey('x') === 'key' || nodeKey('y') === 'key' ? 'key' : 'animated') : nodeKey('position'));
   /** How the position is animated: one curved path, separate x/y tracks, or not at all. */
   const positionPath = () => (nodeKey('position') !== 'none' ? 'curve' : separate() ? 'separate' : 'none');
-  const togglePosition = () => (separate() && nodeKey('position') === 'none' ? toggleNode('x', 'y') : toggleNode('position'));
+  const togglePosition = (step?: -1 | 1) => (separate() && nodeKey('position') === 'none' ? toggleNode(step, 'x', 'y') : toggleNode(step, 'position'));
   // Fill and stroke are edited on the rail (bottom left); the rest of the style here.
   const shapeStyle = $derived(Object.entries(shapeDef?.params ?? {}).filter(([n, s]) => s.group === 'Style' && n !== 'fillColor' && n !== 'strokeColor' && !(shapeDef?.timeDriven && n === 'fill')));
   // Typography first, followed by layout; text playback is the final advanced section.
@@ -269,25 +272,25 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   {#if node.kind === 'shape' && shapeDef}
     {#if shapeMain.length || isText}
       <Section title={shapeDef.section ?? shapeDef.label}>
-        <ParamList swatches={editor.docColors} params={beforeFont} values={node.params} schema={Object.entries(shapeDef.params)} unitContext={{ document: editor.scene?.document ?? null }} keyOf={shapeKey} onkey={(n) => editor.toggleKey({ node: node.id, on: 'shape', param: n })} onchange={setShapeParam} />
+        <ParamList swatches={editor.docColors} params={beforeFont} values={node.params} schema={Object.entries(shapeDef.params)} unitContext={{ document: editor.scene?.document ?? null }} keyOf={shapeKey} onkey={toggleShape} onchange={setShapeParam} />
         {#if isText}
           <FontField {editor} {node} />
-          <ParamList swatches={editor.docColors} params={afterFont} values={node.params} schema={Object.entries(shapeDef.params)} unitContext={{ document: editor.scene?.document ?? null }} keyOf={shapeKey} onkey={(n) => editor.toggleKey({ node: node.id, on: 'shape', param: n })} onchange={setShapeParam} />
+          <ParamList swatches={editor.docColors} params={afterFont} values={node.params} schema={Object.entries(shapeDef.params)} unitContext={{ document: editor.scene?.document ?? null }} keyOf={shapeKey} onkey={toggleShape} onchange={setShapeParam} />
         {/if}
       </Section>
     {/if}
     {#if isText && node.kind === 'shape'}
-      <Section title={t('Text layout')}><ParamList params={textLayout} values={node.params} keyOf={shapeKey} onkey={(n) => editor.toggleKey({ node: node.id, on: 'shape', param: n })} onchange={setShapeParam} /></Section>
+      <Section title={t('Text layout')}><ParamList params={textLayout} values={node.params} keyOf={shapeKey} onkey={toggleShape} onchange={setShapeParam} /></Section>
       <Section title={t('Dynamic text')}><div class="actions"><Button label={t('Text ƒx')} onclick={() => editor.openTextFx(node.id)} /></div></Section>
     {/if}
     {#if shapeStyle.length}
       <Section title={t('Style')}>
-        <ParamList swatches={editor.docColors} params={shapeStyle} values={node.params} keyOf={shapeKey} onkey={(n) => editor.toggleKey({ node: node.id, on: 'shape', param: n })} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
+        <ParamList swatches={editor.docColors} params={shapeStyle} values={node.params} keyOf={shapeKey} onkey={toggleShape} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
       </Section>
     {/if}
     {#if shapeGenerator.length}
       <Section title={t('Generator')}>
-        <ParamList swatches={editor.docColors} params={shapeGenerator} values={node.params} keyOf={shapeKey} onkey={(n) => editor.toggleKey({ node: node.id, on: 'shape', param: n })} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
+        <ParamList swatches={editor.docColors} params={shapeGenerator} values={node.params} keyOf={shapeKey} onkey={toggleShape} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
       </Section>
     {/if}
   {/if}
@@ -324,7 +327,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
         {/if}
       </ParamRow>
     {/if}
-    <ParamRow label={t('Scale')} for="node-scale" keyState={nodeKey('scale')} onkey={() => toggleNode('scale')} scrub={formulaOf('scale') ? undefined : { value: p.scale, step: 0.01, min: 0, onchange: changeScale }}>
+    <ParamRow label={t('Scale')} for="node-scale" keyState={nodeKey('scale')} onkey={(step) => toggleNode(step, 'scale')} scrub={formulaOf('scale') ? undefined : { value: p.scale, step: 0.01, min: 0, onchange: changeScale }}>
       {#if formulaOf('scale')}<NodeFormula label={t('Scale')} value={formulaOf('scale')!} onchange={setFormula('scale')} />{:else}
       <NumberField id="node-scale" value={p.scale} step={0.01} min={0} trailingAction={toFormula('scale', t('Scale'), p.scale)} onchange={changeScale} />
       <Slider value={p.scale} min={0} max={scaleSliderMax} step={0.01} curve="quadratic" label={t('Scale')} onchange={changeScale} />{/if}
@@ -332,7 +335,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
     <ParamRow label={t('Stretch')} for="node-stretch">
       <PointField id="node-stretch" label={t('Stretch')} step={0.01} value={p.stretch ?? [1, 1]} onchange={(v) => editor.setNode(node.id, 'stretch', v)} />
     </ParamRow>
-    <ParamRow label={t('Rotation')} for="node-rot" keyState={nodeKey('rotation')} onkey={() => toggleNode('rotation')} scrub={formulaOf('rotation') ? undefined : { value: p.rotation, step: 1, onchange: (v) => editor.setNode(node.id, 'rotation', v) }}>
+    <ParamRow label={t('Rotation')} for="node-rot" keyState={nodeKey('rotation')} onkey={(step) => toggleNode(step, 'rotation')} scrub={formulaOf('rotation') ? undefined : { value: p.rotation, step: 1, onchange: (v) => editor.setNode(node.id, 'rotation', v) }}>
       {#if formulaOf('rotation')}<NodeFormula label={t('Rotation')} value={formulaOf('rotation')!} onchange={setFormula('rotation')} />{:else}
       <NumberField id="node-rot" value={p.rotation} step={1} unit="°" trailingAction={toFormula('rotation', t('Rotation'), p.rotation)} onchange={(v) => editor.setNode(node.id, 'rotation', v)} />{/if}
     </ParamRow>
@@ -354,7 +357,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   </Section>
   {/if}
   <Section title={t('Display')}>
-    <ParamRow label={t('Opacity')} for="node-op" keyState={nodeKey('opacity')} onkey={() => toggleNode('opacity')}>
+    <ParamRow label={t('Opacity')} for="node-op" keyState={nodeKey('opacity')} onkey={(step) => toggleNode(step, 'opacity')}>
       {#if formulaOf('opacity')}<NodeFormula label={t('Opacity')} value={formulaOf('opacity')!} onchange={setFormula('opacity')} />{:else}
       <NumberField id="node-op" value={node.opacity ?? 1} step={0.01} min={0} max={1} percent trailingAction={toFormula('opacity', t('Opacity'), node.opacity ?? 1)} onchange={(v) => editor.setNode(node.id, 'opacity', v)} />
       <Slider value={node.opacity ?? 1} min={0} max={1} step={0.01} label={t('Opacity')} onchange={(v) => editor.setNode(node.id, 'opacity', v)} />{/if}
@@ -562,7 +565,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
 </div>
 
 <style>
-  header { display: flex; align-items: center; gap: var(--sv-space-8); height: 28px; padding: 0 var(--sv-space-8); }
+  header { display: flex; align-items: center; gap: var(--sv-space-8); height: 28px; padding: 0 var(--sv-space-12); }
   .name {
     flex: 1;
     min-width: 0;
@@ -589,14 +592,14 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   .path-label { margin-right: auto; color: var(--sv-text-secondary); }
   .dim { color: var(--sv-text-muted); }
   .interaction { margin: 0 0 var(--sv-space-6); padding-bottom: var(--sv-space-4); border-bottom: var(--sv-border-1) solid var(--sv-rule-default); }
-  .presets { display: flex; flex-wrap: wrap; gap: var(--sv-space-4); padding: var(--sv-space-4) var(--sv-space-8) 0 100px; }
+  .presets { display: flex; flex-wrap: wrap; gap: var(--sv-space-4); padding: var(--sv-space-4) var(--sv-space-8) 0 120px; }
   .mini :global(.sv-icon-button) { width: 18px; height: 18px; }
-  .params { padding: var(--sv-space-6) 0; }
+  .params { padding: 0 0 var(--sv-space-6); }
   /* Clear of the action buttons above it. */
   .axis { flex: none; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .formula-values { margin-top: var(--sv-space-12); }
-  .this-list { padding: 0 var(--sv-space-8) var(--sv-space-8); }
-  .props-list { padding: 0 var(--sv-space-8) var(--sv-space-4) 100px; }
+  .this-list { padding: 0 var(--sv-space-12) var(--sv-space-8); }
+  .props-list { padding: 0 var(--sv-space-8) var(--sv-space-4) 120px; }
   .prop-row { display: flex; justify-content: space-between; gap: var(--sv-space-8); padding: 2px 0; color: var(--sv-text-secondary); font-size: var(--sv-font-size-10); }
   .prop-row code { color: var(--sv-accent-text); }
   /* The composition's buttons: the top one as wide as the pair below, space between them and before the fields. */
@@ -607,5 +610,5 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   .params :global(.row-button) { flex: none; min-width: 0; height: var(--sv-size-row); }
   .row-buttons-pair :global(.row-button) { flex: 1 1 0; }
   .params :global(.row-button > span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); padding: var(--sv-space-8) var(--sv-space-8) 0 100px; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); padding: var(--sv-space-8) var(--sv-space-8) 0 120px; }
 </style>

@@ -55,7 +55,7 @@
   header span { flex: 1; color: var(--sv-text-muted); }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 35%); gap: 8px; min-height: 0; flex: 1; padding: 0 8px 8px; }
   .template-editor { position: relative; min-height: 0; }
-  textarea { height: 100%; resize: none; width: 100%; min-height: 0; padding: 8px; font: inherit; line-height: 1.5; border: 1px solid var(--sv-rule-default); background: var(--sv-surface-field); color: var(--sv-text-primary); }
+  textarea { height: 100%; resize: none; width: 100%; min-height: 0; padding: 8px; font: inherit; line-height: 1.5; border: 1px solid var(--sv-rule-field); background: var(--sv-surface-field); color: var(--sv-text-primary); }
   aside { overflow: auto; }
   .presets { display: flex; flex-wrap: wrap; gap: 4px; }
   button { border: 1px solid var(--sv-rule-strong); border-radius: 0; color: var(--sv-text-primary); background: var(--sv-surface-panel); font: inherit; padding: 4px 6px; cursor: pointer; }

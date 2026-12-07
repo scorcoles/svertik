@@ -2544,6 +2544,13 @@ export class Editor {
     const eps = 0.5 / (this.animation?.fps ?? 30);
     return tr.keys.some((k) => Math.abs(k.t - this.time) <= eps) ? 'key' : 'animated';
   }
+  /** The playhead to the key before (−1) or after (1) the current time, among those tracks' keys; it stays when there is none. */
+  stepKey(targets: TrackTarget[], direction: -1 | 1) {
+    const eps = 0.5 / (this.animation?.fps ?? 30);
+    const times = targets.flatMap((t) => this.track(t)?.keys.map((k) => k.t) ?? []);
+    const beyond = times.filter((t) => (direction > 0 ? t > this.time + eps : t < this.time - eps));
+    if (beyond.length) this.setTime(direction > 0 ? Math.min(...beyond) : Math.max(...beyond));
+  }
   /**
    * Diamond: not animated, it starts animating with a key here; with a key here, it removes it (and if it
    * was the last, the parameter stops being animated); animated without a key here, it adds one with the current value.

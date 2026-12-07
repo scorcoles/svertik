@@ -2,6 +2,7 @@
   import { t } from './i18n';
   import type { Snippet } from 'svelte';
   import { scrub as scrubValue } from './scrub';
+  import { placePopup } from './popup';
 
   interface Props {
     label: string;
@@ -11,7 +12,8 @@
     tall?: boolean;
     /** Animation: a diamond on the left (not animated, animated, or with a key at this time). */
     keyState?: 'none' | 'animated' | 'key';
-    onkey?: () => void;
+    /** The diamond (no argument), or one of its arrows: to the key before (−1) or after (1) the current time. */
+    onkey?: (step?: -1 | 1) => void;
     scrub?: { value: number; step: number; min?: number; max?: number; onchange: (value: number) => void };
     /** Small help tooltip placed beside the row label. */
     info?: string;
@@ -43,24 +45,30 @@
 </script>
 
 <div class="sv-param" data-tall={tall || undefined} data-keyed={onkey ? true : undefined}>
-  {#if onkey}
-    <button
-      type="button"
-      class="key"
-      data-state={keyState ?? 'none'}
-      title={keyState === 'key' ? t('Remove keyframe here') : keyState === 'animated' ? t('Add keyframe here') : t('Animate: add a keyframe here')}
-      aria-label={`${label}: ${keyState === 'key' ? 'remove keyframe' : 'add keyframe'}`}
-      onclick={onkey}
-    ></button>
-  {/if}
   <div class="label-cell">
     <label for={htmlFor} title={label} data-scrubbable={!!scrub || undefined} onpointerdown={scrubDown} onpointermove={scrubMove} onpointerup={scrubUp} onpointercancel={scrubUp}>{label}</label>
     {#if info && showInfo}
       <span class="row-info" role="group" aria-label={t('More information about {name}', { name: label })} onpointerenter={() => (infoOpen = true)} onpointerleave={() => (infoOpen = false)} onfocusin={() => (infoOpen = true)} onfocusout={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) infoOpen = false;
       }}>
-        <button class="info-trigger" type="button" aria-label={t('More information about {name}', { name: label })} aria-expanded={infoOpen} title={t('More information about {name}', { name: label })} onclick={() => (infoOpen = !infoOpen)}>i</button>
-        {#if infoOpen}<span class="info-popup" role="tooltip">{info}</span>{/if}
+        <button class="info-trigger" type="button" aria-label={t('More information about {name}', { name: label })} aria-expanded={infoOpen} onclick={() => (infoOpen = !infoOpen)}>i</button>
+        {#if infoOpen}<span class="info-popup" role="tooltip" use:placePopup>{info}</span>{/if}
+      </span>
+    {/if}
+    {#if onkey}
+      {@const moving = keyState === 'animated' || keyState === 'key'}
+      <span class="keys">
+        {#if moving}<button type="button" class="key-step" title={t('Go to the previous keyframe')} aria-label={t('{name}: previous keyframe', { name: label })} onclick={() => onkey(-1)}>‹</button>{/if}
+        <button
+          type="button"
+          class="key"
+          data-state={keyState ?? 'none'}
+          title={keyState === 'key' ? t('Remove keyframe here') : keyState === 'animated' ? t('Add keyframe here') : t('Animate: add a keyframe here')}
+          aria-label={`${label}: ${keyState === 'key' ? 'remove keyframe' : 'add keyframe'}`}
+          onclick={() => onkey()}
+        ></button>
+        <!-- (Its place is kept on every row, so the diamonds stay in one column.) -->
+        <button type="button" class="key-step" data-hidden={!moving || undefined} tabindex={moving ? 0 : -1} title={t('Go to the next keyframe')} aria-label={t('{name}: next keyframe', { name: label })} onclick={() => onkey(1)}>›</button>
       </span>
     {/if}
   </div>
@@ -69,15 +77,18 @@
 
 <style>
   .sv-param { position: relative; }
-  /* Animation diamond: empty (not animated), turquoise outline (animated), filled (key here). */
+  /* Animation, at the end of the label's column: the diamond (empty: not animated; turquoise outline: animated;
+     filled: a key here) and, once animated, the arrows to the key before and after. */
+  .keys { flex: none; display: inline-flex; align-items: center; }
+  .key-step[data-hidden] { visibility: hidden; }
+  .key-step { width: 9px; height: 16px; padding: 0; font: inherit; line-height: 1; color: var(--sv-text-secondary); background: none; border: 0; cursor: pointer; }
+  .key-step:hover, .key-step:focus-visible { color: var(--sv-accent-text); outline: none; }
   .key {
-    position: absolute;
-    left: 4px;
-    top: 50%;
+    flex: none;
     width: 7px;
     height: 7px;
+    margin: 0 2px;
     padding: 0;
-    translate: 0 -50%;
     rotate: 45deg;
     background: none;
     border: 1px solid var(--sv-text-muted);
@@ -91,30 +102,28 @@
   .key:hover { border-color: var(--sv-text-primary); }
   .key[data-state='animated'] { border-color: var(--sv-accent-fill); }
   .key[data-state='key'] { border-color: var(--sv-accent-fill); background: var(--sv-accent-fill); }
-  .sv-param[data-tall] .key { top: 12px; }
   .sv-param {
     display: flex;
     align-items: center;
     gap: var(--sv-space-8);
     min-height: var(--sv-size-row);
-    padding: 0 var(--sv-space-8);
+    padding: 0 var(--sv-space-12);
   }
-  .sv-param[data-keyed] .label-cell { padding-left: var(--sv-space-8); }
   .sv-param[data-tall] { height: auto; align-items: flex-start; padding-top: var(--sv-space-4); padding-bottom: var(--sv-space-4); }
   .sv-param[data-tall] label { padding-top: var(--sv-space-2); }
-  /* The label column grows with the panel (84 px at the usual width, up to 150 px when it is widened), so long
+  /* The label column grows with the panel (about 100 px at the usual width, up to 150 px when it is widened), so long
      labels stay on one line. */
-  .label-cell { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--sv-space-4); width: clamp(84px, 30%, 150px); min-width: 0; }
+  .label-cell { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: var(--sv-space-4); width: clamp(100px, 34%, 150px); min-width: 0; }
   .row-info { position: relative; display: inline-flex; flex: none; }
   .info-trigger { display: inline-grid; place-items: center; width: 12px; height: 12px; padding: 0; color: var(--sv-text-secondary); opacity: .5; background: transparent; border: 1px solid currentColor; border-radius: 50%; font: inherit; font-size: 8px; font-weight: 600; line-height: 1; cursor: help; }
   .info-trigger:hover, .info-trigger:focus-visible { color: var(--sv-accent-text); opacity: 1; outline: none; }
-  .info-popup { position: absolute; z-index: 1000; top: calc(100% + 6px); left: -4px; width: max-content; max-width: min(300px, 70vw); padding: 8px 10px; color: var(--sv-text-primary); background: var(--sv-surface-panel); border: 1px solid var(--sv-rule-strong); box-shadow: 0 4px 14px rgb(0 0 0 / 28%); font-size: var(--sv-font-size-11); font-weight: 400; line-height: 1.45; white-space: normal; text-align: left; }
+  .info-popup { position: fixed; z-index: 1000; left: 0; top: 0; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 8px 10px; color: var(--sv-text-primary); background: var(--sv-surface-panel); border: 1px solid var(--sv-rule-strong); box-shadow: 0 4px 14px rgb(0 0 0 / 28%); font-size: var(--sv-font-size-11); font-weight: 400; line-height: 1.45; white-space: normal; text-align: left; }
   label {
     flex: none;
     width: auto;
     min-width: 0;
     flex: 1;
-    text-align: right;
+    text-align: left;
     color: var(--sv-text-secondary);
     /* Long labels wrap to a second line instead of being cut; beyond two lines they end in an ellipsis. */
     display: -webkit-box;

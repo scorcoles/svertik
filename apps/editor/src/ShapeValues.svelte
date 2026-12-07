@@ -75,7 +75,7 @@
   .note { margin: 0; padding: var(--sv-space-4) var(--sv-space-8); color: var(--sv-text-secondary); }
   .row { display: flex; flex-direction: column; gap: var(--sv-space-4); padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-6); }
   .formula { display: flex; align-items: center; gap: var(--sv-space-4); }
-  .variable-expression { display: flex; flex: 1 1 auto; align-items: center; height: 20px; min-width: 0; padding: 0 var(--sv-space-6); box-sizing: border-box; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); }
+  .variable-expression { display: flex; flex: 1 1 auto; align-items: center; height: 20px; min-width: 0; padding: 0 var(--sv-space-6); box-sizing: border-box; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); }
   .variable-expression:focus-within { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
   .variable-expression[data-invalid] { border-color: var(--sv-signal-error); }
   /* Always a formula: the same ƒx mark the other formula fields show, in the accent colour. */

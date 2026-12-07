@@ -56,7 +56,7 @@
     font: inherit;
     color: var(--sv-text-primary);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     border-radius: var(--sv-radius-none);
     cursor: pointer;
   }

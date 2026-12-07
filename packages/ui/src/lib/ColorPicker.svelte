@@ -185,7 +185,7 @@
     padding: 0 var(--sv-space-6);
     color: var(--sv-text-secondary);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     font: inherit;
     cursor: pointer;
   }

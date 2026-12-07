@@ -44,7 +44,7 @@
 <style>
   .field { display: flex; flex-direction: column; gap: var(--sv-space-4); margin-bottom: var(--sv-space-8); }
   .label { margin: 0; }
-  input { height: 24px; padding: 0 var(--sv-space-6); color: var(--sv-text-primary); background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); font: inherit; }
+  input { height: 24px; padding: 0 var(--sv-space-6); color: var(--sv-text-primary); background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); font: inherit; }
   input:hover { border-color: var(--sv-rule-strong); }
   input:focus { border-color: var(--sv-accent-fill); outline: none; }
   input[aria-invalid='true'] { border-color: var(--sv-signal-error); }

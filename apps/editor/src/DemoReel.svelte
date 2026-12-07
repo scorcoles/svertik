@@ -84,7 +84,7 @@
     border: 0;
     cursor: pointer;
   }
-  svg { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); }
+  svg { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); }
   .tile:hover svg, .tile:focus-visible svg { border-color: var(--sv-accent-fill); }
   .tile:hover .title, .tile:focus-visible .title { color: var(--sv-accent-text); }
   .tile:focus-visible { outline: none; }

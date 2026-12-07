@@ -26,7 +26,8 @@
     fonts?: string[];
     /** Animation: each parameter's diamond state and what to do when it is clicked. */
     keyOf?: (name: string) => 'none' | 'animated' | 'key';
-    onkey?: (name: string) => void;
+    /** The diamond of a value; with `step`, its arrow to the key before (−1) or after (1). */
+    onkey?: (name: string, step?: -1 | 1) => void;
     /** What percentages are measured against (the document): enables the px ↔ % switch on fields that take them. */
     unitContext?: UnitContext;
   }
@@ -38,7 +39,7 @@
     onchange(name, convertUnit(spec, values?.[name] ?? spec.default, to, px, unitContext));
   }
   const unitFor = (name: string, spec: ParamSpec) => (unitContext && spec.type === 'number' && spec.percentOf ? { onunit: (to: 'px' | '%') => switchUnit(name, spec, to) } : {});
-  const k = (name: string, spec: ParamSpec) => (onkey && spec.animatable !== false ? { keyState: keyOf?.(name), onkey: () => onkey(name) } : {});
+  const k = (name: string, spec: ParamSpec) => (onkey && spec.animatable !== false ? { keyState: keyOf?.(name), onkey: (step?: -1 | 1) => onkey(name, step) } : {});
 
   type Item = { name: string; spec: ParamSpec; color?: string; pair?: { name: string; spec: ParamSpec }; links?: NonNullable<ParamSpec['links']> };
   // Parejas enlazadas (ancho ↔ alto), por nombre del primero.
@@ -113,7 +114,7 @@
     if (!onkey) return {};
     const states = names.map((n) => keyOf?.(n) ?? 'none');
     const keyState = states.every((s) => s === 'key') ? 'key' : states.some((s) => s !== 'none') ? 'animated' : 'none';
-    return { keyState, onkey: () => names.forEach((n) => onkey(n)) } as const;
+    return { keyState, onkey: (step?: -1 | 1) => (step ? onkey(names.find((n) => (keyOf?.(n) ?? 'none') !== 'none') ?? names[0]!, step) : names.forEach((n) => onkey(n))) } as const;
   };
 </script>
 

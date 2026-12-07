@@ -22,6 +22,7 @@ export { default as Slider } from './Slider.svelte';
 export { default as StackItem } from './StackItem.svelte';
 export { default as Tabs } from './Tabs.svelte';
 export * from './scrub';
+export * from './popup';
 export * from './palettes';
 export { expandFormula, formulaEditor, formulaField, formulaWhereOf, setFormulaWhere, formulaTarget, insertFormula, type FormulaEditing, type FormulaFieldOptions } from './formula-target.svelte';
 export { default as FormulaButton } from './FormulaButton.svelte';

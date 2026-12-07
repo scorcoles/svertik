@@ -181,7 +181,7 @@
     height: 20px;
     padding: 0 var(--sv-space-6);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
   }
   .sv-field:hover { border-color: var(--sv-rule-strong); }
   .sv-field[data-state='scrub'] { border-color: var(--sv-accent-fill); }

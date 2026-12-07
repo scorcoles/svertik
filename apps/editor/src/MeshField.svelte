@@ -135,7 +135,7 @@
 
 <style>
   .mesh { padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-8); }
-  svg { display: block; width: 100%; max-width: 280px; aspect-ratio: 1; margin: 0 auto; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); touch-action: none; }
+  svg { display: block; width: 100%; max-width: 280px; aspect-ratio: 1; margin: 0 auto; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); touch-action: none; }
   .rest { fill: none; stroke: var(--sv-text-muted); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
   .net { fill: none; stroke: var(--sv-text-muted); stroke-width: 1px; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
   .grid { fill: none; stroke: var(--sv-accent-fill); stroke-width: 1px; opacity: 0.55; vector-effect: non-scaling-stroke; }

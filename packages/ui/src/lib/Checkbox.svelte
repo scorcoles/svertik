@@ -33,7 +33,8 @@
     width: 12px;
     height: 12px;
     padding: 0;
-    border: var(--sv-border-1) solid var(--sv-rule-strong);
+    /* (An empty box must still read as a control on the panel: a step brighter than the rules.) */
+    border: var(--sv-border-1) solid var(--sv-text-disabled);
     border-radius: var(--sv-radius-none);
     background: none;
     cursor: pointer;

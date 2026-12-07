@@ -47,10 +47,11 @@
 [data-sv-theme='dark'] {
   --sv-surface-app: var(--sv-gray-900);
   --sv-surface-panel: var(--sv-gray-850);
-  --sv-surface-field: var(--sv-gray-950);
+  --sv-surface-field: #282828;
   --sv-surface-hover: var(--sv-gray-800);
   --sv-surface-raised: var(--sv-gray-700);
   --sv-rule-default: var(--sv-gray-700);
+  --sv-rule-field: #282828;
   --sv-rule-strong: var(--sv-gray-600);
   --sv-text-primary: var(--sv-gray-100);
   --sv-text-secondary: var(--sv-gray-300);
@@ -97,6 +98,7 @@
   --sv-surface-hover: #d8d8d2;
   --sv-surface-raised: #d0d0c9;
   --sv-rule-default: #d0d0c9;
+  --sv-rule-field: #ebebe7;
   --sv-rule-strong: #aaaaa1;
   --sv-text-primary: #202522;
   --sv-text-secondary: #505950;

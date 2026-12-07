@@ -11,17 +11,17 @@ it.each([false, true])('Full can be toggled by clicking in Document (fixed: %s)'
   const component = mount(DocumentAttributes, { target, props: { editor } });
   flushSync();
   try {
-    const control = target.querySelector<HTMLInputElement>('#doc-full-viewport')!;
+    const control = target.querySelector<HTMLElement>('#doc-full-viewport')!;
     expect(control).not.toBeNull();
-    expect(control.checked).toBe(false);
+    expect(control.getAttribute('aria-checked')).toBe('false');
     control.click();
     flushSync();
     expect(editor.scene.fullViewport).toBe(true);
-    expect(control.checked).toBe(true);
+    expect(control.getAttribute('aria-checked')).toBe('true');
     control.click();
     flushSync();
     expect(editor.scene.fullViewport).toBeUndefined();
-    expect(control.checked).toBe(false);
+    expect(control.getAttribute('aria-checked')).toBe('false');
     const labels = [...target.querySelectorAll('label')].map(n => n.textContent?.trim());
     if (fixed) expect(labels.indexOf('Full')).toBeGreaterThan(labels.indexOf('Height'));
   } finally { await unmount(component); target.remove(); }
@@ -49,17 +49,17 @@ it('Full affects only Play and preserves the editor frame, margins and bounds', 
     flushSync();
     resize([{ contentRect: { width: 800, height: 600 } }]);
     flushSync();
-    const input = target.querySelector<HTMLInputElement>('#doc-full-viewport')!;
+    const input = target.querySelector<HTMLElement>('#doc-full-viewport')!;
     input.click();
     flushSync();
-    expect(input.checked).toBe(true);
+    expect(input.getAttribute('aria-checked')).toBe('true');
     expect(target.querySelector('svg.result')?.getAttribute('viewBox')).toBe('-960 -540 1920 1080');
     expect(target.querySelector('.bounds .frame')?.getAttribute('width')).toBe('1920');
     expect(target.querySelector('.bounds .frame')?.getAttribute('height')).toBe('1080');
     expect((target.querySelector('.view') as HTMLElement).style.inset).toBe('48px 48px 56px');
     input.click();
     flushSync();
-    expect(input.checked).toBe(false);
+    expect(input.getAttribute('aria-checked')).toBe('false');
   } finally {
     await unmount(canvas); await unmount(doc); target.remove(); vi.unstubAllGlobals();
   }

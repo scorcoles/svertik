@@ -304,7 +304,7 @@
   .spacer { flex: 1; }
   .summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sv-space-4) var(--sv-space-12); color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .last-svg { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .profile { flex: none; min-height: 0; padding: 4px 6px 2px; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); }
+  .profile { flex: none; min-height: 0; padding: 4px 6px 2px; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); }
   .profile-meta { display: flex; justify-content: space-between; gap: 8px; min-width: 0; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .profile-meta strong, .profile-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .profile-meta strong { color: var(--sv-text-primary); font-weight: var(--sv-font-weight-medium); }
@@ -328,7 +328,7 @@
     overflow: hidden auto;
     padding: var(--sv-space-6);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     cursor: text;
   }
   .shell [role='log'] > :global(* + *) { margin-top: var(--sv-space-4); }

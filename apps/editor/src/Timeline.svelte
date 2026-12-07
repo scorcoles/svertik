@@ -552,7 +552,7 @@
   .markers { padding: 4px 8px; border-bottom: 1px solid var(--sv-rule-default); color: var(--sv-text-secondary); flex: none; max-height: 150px; overflow-y: auto; }
   .markers summary { cursor: pointer; }
   .marker-editor { display: flex; align-items: center; gap: 6px; padding-top: 4px; }
-  .marker-editor input { width: 140px; min-width: 0; font: inherit; color: var(--sv-text-primary); background: var(--sv-surface-field); border: 1px solid var(--sv-rule-default); }
+  .marker-editor input { width: 140px; min-width: 0; font: inherit; color: var(--sv-text-primary); background: var(--sv-surface-field); border: 1px solid var(--sv-rule-field); }
   .marker { position: absolute; bottom: 0; z-index: 2; width: 8px; height: 9px; padding: 0; translate: -50% 0; background: var(--sv-accent-fill); border: 0; clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); cursor: pointer; }
   .marker:focus-visible { outline: 2px solid var(--sv-text-primary); clip-path: none; }
   .body { display: grid; grid-template-columns: 220px 1fr; flex: 1; min-height: 0; overflow-y: auto; }

@@ -84,7 +84,7 @@
 </div>
 
 <style>
-  .bezier { display: flex; flex-direction: column; align-items: center; gap: var(--sv-space-4); align-self: stretch; justify-content: center; padding: var(--sv-space-4) var(--sv-space-6); border-right: var(--sv-border-1) solid var(--sv-rule-default); }
+  .bezier { display: flex; flex-direction: column; align-items: center; gap: var(--sv-space-4); align-self: stretch; justify-content: center; padding: var(--sv-space-4) var(--sv-space-6); border-right: var(--sv-border-1) solid var(--sv-rule-field); }
   svg { display: block; background: var(--sv-surface-field); touch-action: none; }
   .box { fill: none; stroke: var(--sv-rule-strong); stroke-width: 1; }
   .diagonal { stroke: var(--sv-text-muted); stroke-width: 1; stroke-dasharray: 2 3; }

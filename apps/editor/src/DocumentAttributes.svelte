@@ -92,26 +92,22 @@
         <span class="swap"><IconButton icon="swap" label={t('Swap document width and height')} onclick={() => editor.setDocument({ width: doc.height, height: doc.width })} /></span>
       </div>
     {/if}
-    <div class="full-viewport-row" title={t('In Play, the scene fills the whole screen instead of showing at its document size. Fit, below, decides how.')}>
-      <label for="doc-full-viewport">{t('Full')}</label>
-      <input id="doc-full-viewport" type="checkbox" aria-label={t('Full viewport')} checked={!!editor.viewportFit} onchange={(event) => editor.setFullViewport(event.currentTarget.checked)} />
-    </div>
+    <ParamRow label={t('Full')} for="doc-full-viewport" info={t('In Play, the scene fills the whole screen instead of showing at its document size. Fit, below, decides how.')} showInfo={editor.showInfo}>
+      <Checkbox id="doc-full-viewport" label={t('Full viewport')} checked={!!editor.viewportFit} onchange={(value) => editor.setFullViewport(value)} />
+    </ParamRow>
     {#if doc}
-      <div class="full-viewport-row" title={t('In Play, hides whatever lies outside the document; by default it overflows onto the rest of the screen.')}>
-        <label for="doc-clip">{t('Clip')}</label>
-        <input id="doc-clip" type="checkbox" aria-label={t('Clip to the document in Play')} checked={editor.scene?.clipToDocument === true} onchange={(event) => editor.setClipToDocument(event.currentTarget.checked)} />
-      </div>
+      <ParamRow label={t('Clip')} for="doc-clip" info={t('In Play, hides whatever lies outside the document; by default it overflows onto the rest of the screen.')} showInfo={editor.showInfo}>
+        <Checkbox id="doc-clip" label={t('Clip to the document in Play')} checked={editor.scene?.clipToDocument === true} onchange={(value) => editor.setClipToDocument(value)} />
+      </ParamRow>
     {/if}
     {#if doc}
-      <div class="full-viewport-row" title={t('The document\'s edges become walls for every Physics: bodies bounce off them instead of leaving (with Adapt, the screen\'s edges).')}>
-        <label for="doc-physics-bounds">{t('Walls')}</label>
-        <input id="doc-physics-bounds" type="checkbox" aria-label={t('Document edges are physics walls')} checked={editor.scene?.physicsBounds === true} onchange={(event) => editor.setPhysicsBounds(event.currentTarget.checked)} />
-      </div>
+      <ParamRow label={t('Walls')} for="doc-physics-bounds" info={t('The document\'s edges become walls for every Physics: bodies bounce off them instead of leaving (with Adapt, the screen\'s edges).')} showInfo={editor.showInfo}>
+        <Checkbox id="doc-physics-bounds" label={t('Document edges are physics walls')} checked={editor.scene?.physicsBounds === true} onchange={(value) => editor.setPhysicsBounds(value)} />
+      </ParamRow>
     {/if}
-    <div class="full-viewport-row" title={t('Save imported SVGs inside the project file. Off: the project keeps only their file names, and the SVGs stay next to it')}>
-      <label for="doc-embed-svgs">{t('SVGs')}</label>
-      <input id="doc-embed-svgs" type="checkbox" aria-label={t('Embed SVG files in the project')} checked={editor.embedSources} onchange={(event) => (editor.embedSources = event.currentTarget.checked)} />
-    </div>
+    <ParamRow label={t('SVGs')} for="doc-embed-svgs" info={t('Save imported SVGs inside the project file. Off: the project keeps only their file names, and the SVGs stay next to it')} showInfo={editor.showInfo}>
+      <Checkbox id="doc-embed-svgs" label={t('Embed SVG files in the project')} checked={editor.embedSources} onchange={(value) => (editor.embedSources = value)} />
+    </ParamRow>
     {#if editor.viewportFit}
       <ParamRow label={t('Fit')} info={t('In Play, Contain shows the whole document, Cover fills and crops, and Stretch fills both axes. Adapt gives the document the screen\'s shape, so formulas and physics walls see the screen\'s size. The editor and exports keep the document size.')} showInfo={editor.showInfo}>
         <!-- As CSS object-fit: Contain shows it all, Cover fills and crops, Stretch fills and distorts. Adapt resizes the document. -->
@@ -206,28 +202,26 @@
 
 <style>
   .background-actions { display: inline-flex; align-items: center; gap: 0; }
-  header { display: flex; align-items: center; gap: var(--sv-space-8); height: 28px; padding: 0 var(--sv-space-8); }
+  header { display: flex; align-items: center; gap: var(--sv-space-8); height: 28px; padding: 0 var(--sv-space-12); }
   h2 { margin: 0; font-size: var(--sv-font-size-11); color: var(--sv-text-primary); }
   .meta { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .spacer { flex: 1; }
-  .full-viewport-row { display: flex; align-items: center; gap: var(--sv-space-8); height: var(--sv-size-row); padding: 0 var(--sv-space-8); }
-  .full-viewport-row label { flex: none; width: clamp(84px, 30%, 150px); text-align: right; color: var(--sv-text-secondary); cursor: pointer; }
-  .full-viewport-row input { width: 12px; height: 12px; margin: 0; accent-color: var(--sv-accent-fill); cursor: pointer; }
   .dimensions { position: relative; }
   /* Just after the fields, wherever they are: a row's padding (8) + its label column (ParamRow's clamp, 30% of the
      row inside its padding) + gap (8) + the number field (72) + 4. */
-  .swap { position: absolute; left: calc(clamp(84px, (100% - 16px) * 0.3, 150px) + 92px); top: 50%; translate: 0 -50%; display: flex; }
-  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sv-space-8); padding: var(--sv-space-12) var(--sv-space-8) var(--sv-space-4); }
-  .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-4) 100px; }
+  .swap { position: absolute; left: calc(clamp(100px, (100% - 24px) * 0.34, 150px) + 100px); top: 50%; translate: 0 -50%; display: flex; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-4) var(--sv-space-8); padding: var(--sv-space-8) var(--sv-space-12) var(--sv-space-4); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-4) 120px; }
   .chip { width: 14px; height: 14px; box-shadow: 0 0 0 1px var(--sv-rule-strong), inset 0 0 0 1px var(--sv-overlay-light-soft); }
   .name {
-    width: 96px;
+    flex: 1 1 0;
+    min-width: 0;
     height: 20px;
     padding: 0 var(--sv-space-6);
     font: inherit;
     color: var(--sv-text-primary);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     outline: none;
     box-sizing: border-box;
   }

@@ -130,14 +130,14 @@
     font: inherit;
     color: var(--sv-text-primary);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     cursor: pointer;
   }
   :global(.sv-font-trigger:hover) { border-color: var(--sv-rule-strong); }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 12px; }
   .caret { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   :global(.sv-menu.sv-font-menu) { width: 260px; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-  .search { margin: var(--sv-space-8); padding: var(--sv-space-4) var(--sv-space-6); font: inherit; color: var(--sv-text-primary); background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); }
+  .search { margin: var(--sv-space-8); padding: var(--sv-space-4) var(--sv-space-6); font: inherit; color: var(--sv-text-primary); background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); }
   .search:focus { outline: 1px solid var(--sv-accent-text); outline-offset: -1px; }
   .cats { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 var(--sv-space-8) var(--sv-space-6); }
   .cats button { padding: 1px var(--sv-space-6); font: inherit; font-size: var(--sv-font-size-10); color: var(--sv-text-secondary); background: none; border: var(--sv-border-1) solid var(--sv-rule-default); cursor: pointer; }

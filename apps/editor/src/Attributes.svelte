@@ -37,7 +37,7 @@
   // Animation: the diamond of each effect parameter (a track on this effect of this object).
   const target = (param: string) => ({ node: editor.activeNode?.id ?? '', on: 'modifier' as const, modifier: m?.id, param });
   const keyOf = (param: string) => (void editor.time, void editor.animation?.tracks.length, editor.keyState(target(param)));
-  const onkey = (param: string) => editor.toggleKey(target(param));
+  const onkey = (param: string, step?: -1 | 1) => (step ? editor.stepKey([target(param)], step) : editor.toggleKey(target(param)));
   function numericProps(values?: Record<string, unknown>) {
     return Object.fromEntries(Object.entries(values ?? {}).flatMap(([key, value]) => {
       if (typeof value === 'number' && Number.isFinite(value)) return [[key, value]];
@@ -236,25 +236,26 @@
   .mesh-actions { display: flex; justify-content: center; padding: 0 var(--sv-space-8) var(--sv-space-8); }
   .mesh-toggle { height: 20px; padding: 0 var(--sv-space-6); font: inherit; font-size: var(--sv-font-size-10); color: var(--sv-text-secondary); background: none; border: var(--sv-border-1) solid var(--sv-rule-default); border-radius: 0; cursor: pointer; }
   .mesh-toggle:hover { color: var(--sv-text-primary); border-color: var(--sv-text-muted); }
-  .attrs { flex: 1; min-height: 0; overflow-y: auto; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: var(--sv-space-8); height: 28px; padding: 0 var(--sv-space-4) 0 var(--sv-space-8); }
+  /* (Room under the last control: it never sits on the panel's edge.) */
+  .attrs { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--sv-space-12); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: var(--sv-space-8); height: 28px; padding: 0 var(--sv-space-4) 0 var(--sv-space-12); }
   .meta { margin-left: auto; }
   h2 { margin: 0; font-size: var(--sv-font-size-11); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
-  .params { padding: var(--sv-space-6) 0; }
-  .info { display: grid; grid-template-columns: 84px 1fr; gap: var(--sv-space-6) var(--sv-space-8); margin: 0; padding: var(--sv-space-12) var(--sv-space-8); }
-  .info dt { color: var(--sv-text-secondary); text-align: right; }
+  .params { padding: var(--sv-space-6) 0 var(--sv-space-8); }
+  .info { display: grid; grid-template-columns: 100px 1fr; gap: var(--sv-space-6) var(--sv-space-8); margin: 0; padding: var(--sv-space-12); }
+  .info dt { color: var(--sv-text-secondary); text-align: left; }
   .info dd { margin: 0; color: var(--sv-text-primary); }
   .info .about { color: var(--sv-text-secondary); line-height: 1.5; }
   .info .about:not(.expanded) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; line-clamp: 6; -webkit-line-clamp: 6; }
   .about-actions button { padding: 0; color: var(--sv-accent-text); background: none; border: 0; font: inherit; cursor: pointer; }
-  .incoming-info { margin: 0; padding: 0 var(--sv-space-8) var(--sv-space-12); }
+  .incoming-info { margin: 0; padding: 0 var(--sv-space-12) var(--sv-space-12); }
   .incoming-info h3 { margin: var(--sv-space-4) 0 var(--sv-space-8); padding-top: var(--sv-space-8); color: var(--sv-text-secondary); border-top: var(--sv-border-1) solid var(--sv-rule-default); font: inherit; }
   .incoming-row { display: flex; justify-content: space-between; gap: var(--sv-space-8); min-height: 20px; align-items: center; }
   .incoming-row span { color: var(--sv-text-primary); text-align: right; }
   .prop-reference { padding: 0; color: var(--sv-accent-text); background: transparent; border: 0; font: inherit; text-align: left; cursor: copy; }
   .prop-reference:hover { color: var(--sv-text-primary); text-decoration: underline; }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); padding: 0 var(--sv-space-8) var(--sv-space-12) 100px; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); padding: 0 var(--sv-space-8) var(--sv-space-12) 120px; }
   .boolean-path-actions { margin-top: var(--sv-space-12); }
   .empty { margin: 0; padding: var(--sv-space-12); color: var(--sv-text-muted); font-size: var(--sv-font-size-11); line-height: 1.5; }
   /* A limit the effect hit (the same text as the mark on its row). */

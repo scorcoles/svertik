@@ -94,7 +94,7 @@
             trailingAction={{ label: t('Use an expression for {name}', { name }), title: t('Use an expression with incoming props, child values, scene variables, and math functions'), onclick: () => { opening = name; onchange(name, { $expr: String(n), fallback: n }); } }}
             onchange={(v) => setNumber(name, value, v)} />
           {#if ranged && ranged.min !== undefined && ranged.max !== undefined}
-            <Slider value={n} min={ranged.min} max={ranged.max} step={ranged.step ?? 0.01} label={name} width="56px" onchange={(v) => setNumber(name, value, v)} />
+            <Slider value={n} min={ranged.min} max={ranged.max} step={ranged.step ?? 0.01} label={name} width="auto" onchange={(v) => setNumber(name, value, v)} />
           {/if}
         {/if}
         <span class="var-actions" data-pinned={rangeOpen[name] || undefined}>
@@ -122,16 +122,20 @@
 
 <style>
   .section-actions { display: inline-flex; align-items: center; gap: var(--sv-space-4); }
-  .var { display: flex; flex-direction: column; align-items: stretch; gap: var(--sv-space-2); min-height: var(--sv-size-row); padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-6); }
-  .var-name { flex: none; width: 100%; padding: 0; font: inherit; color: var(--sv-text-secondary); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; cursor: copy; }
+  /* A variable is a row as any other value of the inspector: its name in the labels' column, its value beside it. */
+  .var { display: flex; align-items: center; gap: var(--sv-space-8); min-height: var(--sv-size-row); padding: 0 var(--sv-space-12); }
+  .var-name, .var-rename, .var-name-spacer { flex: none; width: clamp(100px, 34%, 150px); }
+  .var-name { padding: 0; font: inherit; color: var(--sv-text-secondary); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; cursor: copy; }
   .var-name:hover { color: var(--sv-text-primary); }
   .var-name[data-changed] { color: var(--sv-accent-text); }
-  .var-rename { flex: none; width: 100%; height: 20px; padding: 0 var(--sv-space-4); box-sizing: border-box; font: inherit; color: var(--sv-text-primary); text-align: left; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-accent-fill); outline: none; }
-  .var-control { flex: none; width: 100%; display: flex; align-items: center; gap: var(--sv-space-4); min-width: 0; }
-  .var-actions { display: flex; margin-left: auto; visibility: hidden; }
-  .var:hover .var-actions, .var:focus-within .var-actions, .var-actions[data-pinned] { visibility: visible; }
+  .var-rename { height: 20px; padding: 0 var(--sv-space-4); box-sizing: border-box; font: inherit; color: var(--sv-text-primary); text-align: left; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-accent-fill); outline: none; }
+  .var-control { flex: 1; display: flex; align-items: center; gap: var(--sv-space-4); min-width: 0; }
+  /* Its actions take no room until the row is pointed at: the value and its slider have the whole row. */
+  .var-actions { display: none; margin-left: auto; }
+  .var:hover .var-actions, .var:focus-within .var-actions, .var-actions[data-pinned] { display: flex; }
   .var-actions :global(.sv-icon-button) { width: 20px; height: 20px; }
-  .variable-expression { position: relative; display: flex; flex: 1 1 auto; align-items: center; gap: var(--sv-space-4); height: 20px; min-width: 0; padding: 0 var(--sv-space-6); box-sizing: border-box; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-default); }
+  .var-control > :global(.sv-slider) { flex: 1 1 auto; min-width: 40px; }
+  .variable-expression { position: relative; display: flex; flex: 1 1 auto; align-items: center; gap: var(--sv-space-4); height: 20px; min-width: 0; padding: 0 var(--sv-space-6); box-sizing: border-box; background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); }
   .variable-expression:focus-within { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
   .variable-expression[data-invalid] { border-color: var(--sv-signal-error); }
   .expression-toggle { flex: none; width: 18px; height: 16px; padding: 0; color: var(--sv-text-muted); background: none; border: 0; font: inherit; font-size: 9px; line-height: 1; cursor: pointer; }

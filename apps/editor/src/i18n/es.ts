@@ -1346,4 +1346,8 @@ export const ES: Record<string, string> = {
   'The object\'s own values: its formulas and its descendants\' read them as props.name, and an instance of it can give its own. Map a parent value with an expression such as props.rotation; direct-parent native values do not pass through automatically.': 'Los valores propios del objeto: sus fórmulas y las de sus descendientes los leen como props.name, y una instancia suya puede dar los suyos. Trae un valor del padre con una expresión como props.rotation; los valores nativos del padre directo no pasan solos.',
   '{reference} · click to copy': '{reference} · clic para copiar',
   'Back to the original\'s {name}': 'Volver al {name} del original',
+  'Go to the previous keyframe': 'Ir a la clave anterior',
+  'Go to the next keyframe': 'Ir a la clave siguiente',
+  '{name}: previous keyframe': '{name}: clave anterior',
+  '{name}: next keyframe': '{name}: clave siguiente',
 };

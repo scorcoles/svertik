@@ -35,7 +35,7 @@
     /** Width shared by linked numeric fields. */
     fieldWidth?: string;
     keyState?: 'none' | 'animated' | 'key';
-    onkey?: () => void;
+    onkey?: (step?: -1 | 1) => void;
     /** Numbers that accept percentages: switch to the other unit, keeping the drawing as it is. */
     onunit?: (to: 'px' | '%') => void;
   }
@@ -273,7 +273,7 @@
     font: inherit;
     color: var(--sv-text-primary);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     outline: none;
   }
   .sv-font { height: 20px; }
@@ -303,7 +303,7 @@
     padding: 0 var(--sv-space-6);
     box-sizing: border-box;
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
   }
   .expression-field:focus-within { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
   .expression-field[data-invalid] { border-color: var(--sv-signal-error); }

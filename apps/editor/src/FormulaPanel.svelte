@@ -113,7 +113,7 @@
   .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 30%); gap: 8px; min-height: 0; flex: 1; padding: 0 8px 8px; }
   .editor { position: relative; min-height: 0; font-family: var(--sv-font-mono); background: none; }
   /* The coloured layer and the field share every metric, so each letter sits exactly over its colour. */
-  textarea, .layer { box-sizing: border-box; height: 100%; width: 100%; min-height: 0; margin: 0; padding: 8px; font: inherit; font-variant-ligatures: none; line-height: 1.5; tab-size: 2; white-space: pre-wrap; scrollbar-gutter: stable; overflow-wrap: anywhere; border: 1px solid var(--sv-rule-default); }
+  textarea, .layer { box-sizing: border-box; height: 100%; width: 100%; min-height: 0; margin: 0; padding: 8px; font: inherit; font-variant-ligatures: none; line-height: 1.5; tab-size: 2; white-space: pre-wrap; scrollbar-gutter: stable; overflow-wrap: anywhere; border: 1px solid var(--sv-rule-field); }
   textarea { position: relative; resize: none; background: var(--sv-surface-field); color: var(--sv-text-primary); }
   .coloured textarea { background: transparent; color: transparent; caret-color: var(--sv-accent-fill); }
   .coloured textarea::selection { color: transparent; background: color-mix(in srgb, var(--sv-text-primary) 30%, transparent); }

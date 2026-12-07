@@ -59,7 +59,7 @@
     padding: var(--sv-space-6);
     color: var(--sv-text-primary);
     background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-default);
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     outline: none;
     font: inherit;
     line-height: 1.5;

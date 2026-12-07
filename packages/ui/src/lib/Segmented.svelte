@@ -25,7 +25,7 @@
 </ToggleGroup.Root>
 
 <style>
-  :global(.sv-segmented) { display: inline-flex; border: var(--sv-border-1) solid var(--sv-rule-default); }
+  :global(.sv-segmented) { display: inline-flex; border: var(--sv-border-1) solid var(--sv-rule-field); }
   :global(.sv-segment) {
     min-width: 32px;
     height: 18px;
