@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, builtins, createEngine, createExpressionMemory, evaluateExpression, type ExpressionContext, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, createExpressionMemory, evaluateExpression, renameVariable, type ExpressionContext, type SceneV1 } from '../src';
 
 const ctx = (time = 0, extra: Partial<ExpressionContext> = {}): ExpressionContext => ({ time, frame: 0, fps: 30, duration: 1, progress: 0, seedGenerator: 1, custom: {}, ...extra });
 const ev = (e: string, c = ctx()) => evaluateExpression(e, c);
@@ -103,5 +103,42 @@ describe('expression functions', () => {
     expect(moved[0]!).toBeLessThan(100);
     // The same frame asked again: nobody steps twice.
     expect(xs(6 / 30, 100)).toEqual(now);
+  });
+
+  it('$name is short for scene.custom.name', () => {
+    const c = ctx(0, { custom: { orbit: 620, pace: 0.5 } });
+    expect(evaluateExpression('$orbit * $pace', c)).toBe(310);
+    expect(evaluateExpression('$orbit * $pace', c)).toBe(evaluateExpression('scene.custom.orbit * scene.custom.pace', c));
+    expect(evaluateExpression('lerp(0, $orbit, 50%) - $pace', c)).toBe(309.5);
+    // A name that isn't there fails as the long form does; `$` alone is not a name.
+    expect(() => evaluateExpression('$missing', c)).toThrow();
+    expect(() => evaluateExpression('$ + 1', c)).toThrow();
+    expect(() => evaluateExpression('$1', c)).toThrow();
+  });
+
+  it('renaming a document variable rewrites what reads it, in the form it was written', () => {
+    const scene = {
+      version: 1, custom: { orbit: 10, orbital: 3, twice: { $expr: '$orbit * 2 + $orbital', fallback: 0 } },
+      objects: [{ kind: 'shape', id: 'a', name: 'A', shape: 'text', params: { text: 'r {{$orbit}} {{ scene.custom.orbit }}', size: { $expr: 'scene . custom . orbit + $orbit', fallback: 1 } }, stack: [] }],
+    } as unknown as SceneV1;
+    expect(renameVariable(scene, 'orbit', 'ring')).toBe(5);
+    expect((scene.custom!.twice as { $expr: string }).$expr).toBe('$ring * 2 + $orbital');
+    const params = (scene.objects[0] as unknown as { params: { text: string; size: { $expr: string } } }).params;
+    expect(params.text).toBe('r {{$ring}} {{ scene.custom.ring }}');
+    expect(params.size.$expr).toBe('scene.custom.ring + $ring');
+  });
+
+  it('$name works between document variables, in parameters and in texts', () => {
+    const scene = {
+      version: 1, custom: { b: { $expr: '$a * 3', fallback: 0 }, a: 2 },
+      objects: [
+        { kind: 'shape', id: 't', name: 'T', shape: 'text', params: { text: '{{$b}}', size: 20 }, stack: [] },
+        { kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: { $expr: '$b * 10', fallback: 1 }, height: 10 }, stack: [] },
+      ],
+    } as unknown as SceneV1;
+    const engine = createEngine(builtins);
+    const plain = JSON.parse(JSON.stringify(scene).replaceAll('$a', 'scene.custom.a').replaceAll('$b', 'scene.custom.b')) as SceneV1;
+    expect(engine.toSVG(scene)).toBe(engine.toSVG(plain));
+    expect(engine.toSVG(scene)).not.toBe(engine.toSVG({ ...scene, custom: { ...scene.custom, a: 5 } }));
   });
 });

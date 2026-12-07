@@ -109,6 +109,22 @@ export function renameReferences(scene: SceneV1, before: SceneNames, after: Scen
   return count;
 }
 
+/**
+ * Rewrites the references to a document variable after it is renamed (`$from` and `scene.custom.from`, each kept
+ * in the form it was written), in this scene's own formulas and texts: a composition has its own variables.
+ * Edits `scene` in place; returns how many references were rewritten.
+ */
+export function renameVariable(scene: SceneV1, from: string, to: string): number {
+  if (from === to || !/^[A-Za-z_][A-Za-z_0-9]*$/.test(from) || !/^[A-Za-z_][A-Za-z_0-9]*$/.test(to)) return 0;
+  const pattern = new RegExp(`(\\$|\\bscene\\s*\\.\\s*custom\\s*\\.\\s*)${from}(?![A-Za-z_0-9])`, 'g');
+  let count = 0;
+  eachFormula(scene, (text) => text.replace(pattern, (_whole, lead: string) => {
+    count++;
+    return `${lead === '$' ? '$' : 'scene.custom.'}${to}`;
+  }));
+  return count;
+}
+
 /** Does any formula of the scene read other objects (`scene.object.…`)? */
 export function readsObjects(scene: SceneV1): boolean {
   let found = false;

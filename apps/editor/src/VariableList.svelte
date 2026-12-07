@@ -54,8 +54,10 @@
     if (n === undefined) delete base[key]; else base[key] = n;
     onchange(name, base.min === undefined && base.max === undefined && base.step === undefined ? base.value : base);
   }
+  // A document variable is written the short way in a formula: `$name` (`scene.custom.name` works too).
+  const referenceOf = (name: string) => (namespace === 'scene.custom' ? `$${name}` : `${namespace}.${name}`);
   async function copy(name: string) {
-    const ref = `${namespace}.${name}`;
+    const ref = referenceOf(name);
     try { await navigator.clipboard.writeText(ref); }
     catch { /* The visible reference remains available in the inspector. */ }
   }
@@ -74,7 +76,7 @@
           onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') rename(name, e.currentTarget.value); else if (e.key === 'Escape') renaming = null; }}
           onblur={(e) => rename(name, e.currentTarget.value)} />
       {:else}
-        <button class="var-name" type="button" title={t('{reference} · click to copy, double-click to rename', { reference: `${namespace}.${name}` })} onclick={() => void copy(name)} ondblclick={() => (renaming = name)}>{name}</button>
+        <button class="var-name" type="button" title={t('{reference} · click to copy, double-click to rename', { reference: referenceOf(name) })} onclick={() => void copy(name)} ondblclick={() => (renaming = name)}>{name}</button>
       {/if}
       <div class="var-control">
         {#if expression}

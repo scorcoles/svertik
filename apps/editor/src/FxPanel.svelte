@@ -34,7 +34,7 @@
     {
       title: t('Custom'),
       note: 'Document → Variables',
-      rows: Object.keys(editor.scene?.custom ?? {}).map((key) => variable({ name: `scene.custom.${key}`, about: '' })),
+      rows: Object.keys(editor.scene?.custom ?? {}).map((key) => variable({ name: `$${key}`, about: '' })),
     },
     {
       title: t('This'),

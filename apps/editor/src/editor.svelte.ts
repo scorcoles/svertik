@@ -69,6 +69,7 @@ import {
   type Palette,
   type ParamSchema,
   renameReferences,
+  renameVariable,
   sceneNames,
   type SceneNames,
   menuOf,
@@ -1873,6 +1874,14 @@ export class Editor {
     if (!this.scene) return;
     if (values === null) delete this.scene.custom;
     else this.scene.custom = values;
+    this.record();
+  }
+  /** Renames a document variable, and what reads it (`$from`, `scene.custom.from`) in this scene's formulas. */
+  renameCustomVariable(from: string, to: string) {
+    const custom = this.scene?.custom;
+    if (!this.scene || !custom || !(from in custom) || to in custom) return;
+    this.scene.custom = Object.fromEntries(Object.entries(custom).map(([key, value]) => [key === from ? to : key, value]));
+    renameVariable(this.scene, from, to);
     this.record();
   }
   /** Link every numeric seed in this scene to its scene seed, retaining its current value as an offset. */

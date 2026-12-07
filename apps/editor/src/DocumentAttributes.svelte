@@ -52,7 +52,7 @@
     const next = { ...custom }; delete next[name]; editor.setCustomVariables(Object.keys(next).length ? next : null);
   }
   function renameVariable(from: string, to: string) {
-    editor.setCustomVariables(Object.fromEntries(Object.entries(custom).map(([key, value]) => [key === from ? to : key, value])));
+    editor.renameCustomVariable(from, to);
   }
   function setAllSections(open: boolean) {
     sectionOpen = { size: open, time: open, seed: open, canvas: open, sound: open, palette: open, variables: open };

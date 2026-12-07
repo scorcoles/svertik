@@ -147,7 +147,7 @@ const parsed = new Map<string, Expr>();
 
 function parse(source: string): Expr {
   if (source.length > 4096) throw new Error('Expression is too long (maximum 4096 characters).');
-  const tokens = source.match(/\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*|\*\*|[\[\]()+\-*/%^.,])/gy);
+  const tokens = source.match(/\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\$?[A-Za-z_][A-Za-z_0-9]*|\*\*|[\[\]()+\-*/%^.,])/gy);
   if (!tokens) throw new Error('Enter an expression.');
   const list = tokens.map((t) => t.trim()).filter(Boolean);
   const consumed = tokens.join('').length;
@@ -175,6 +175,8 @@ function parse(source: string): Expr {
     if (!token) throw new Error('Expected a number, variable, or function.');
     if (/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(token)) return { kind: 'number', value: Number(token) };
     if (token === '(') { const e = additive(); expect(')'); return e; }
+    // `$name`: short for `scene.custom.name` (the same variable in the tree: nothing else knows the difference).
+    if (token.startsWith('$')) return { kind: 'variable', name: `scene.custom.${token.slice(1)}` };
     if (/^[A-Za-z_]/.test(token)) {
       if (token === 'children') {
         const unquote = (value: string | undefined) => value && (/^"/.test(value) || /^'/.test(value)) ? value.slice(1, -1).replace(/\\([\\"'])/g, '$1') : null;

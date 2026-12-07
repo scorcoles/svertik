@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- ƒx: `$name` is short for `scene.custom.name` (`$orbit * cos(scene.time * $pace)`); both work. The editor inserts and copies the short form, and renaming a document variable now rewrites the formulas and texts that read it.
 - Swarm (Motion): every element (Clone copy, letter, piece) travels at Speed towards the nearest of its Goals (other objects, wherever they are now), turning little by little (Turn) and wandering (Twitch); Separation keeps them apart, so they make a cloud around the goal instead of piling up on it. A simulation: it steps on from the frame before.
 - Color › Mode Field: each element coloured by how near it is to other objects (Points): each gives its own colour, full at its centre and none at Radius; between several, an element takes their colours by nearness. The points are objects: move or animate them and the colours follow. Kept in svertikGL's batch (a Clone's copies).
 - svertikGL: Swarm after a Clone moves the copies in the batch (the simulation is the engine's): hundreds of elements stay one draw.
