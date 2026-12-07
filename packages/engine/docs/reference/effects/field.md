@@ -2,7 +2,7 @@
 
 `type: "field"` · Effector: acts per element (letters, copies, pieces…), usually through nested effects. · Editor menu: **Effect**.
 
-Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane or box). Circle and Box take Width and Height; Linear fades over Distance. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition. In an Effector node the field is one place in the scene (fractions of the document) for all its targets.
+Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box or another object). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets.
 
 Takes nested effects (`children`), weighted per element by its position. Nested effectors are not allowed.
 
@@ -10,16 +10,21 @@ Takes nested effects (`children`), weighted per element by its position. Nested 
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `shape` | enum | `"circle"` | `circle`, `linear`, `box` | not animatable |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
+| `shape` | enum | `"circle"` | `circle`, `linear`, `box`, `object` | not animatable |
+| `target` | node | `""` | id of another node | only when `shape` is `object`; label: Object |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `shape` is `circle` or `linear` or `box` |
 | `width` | number | `0.7` | min 0.01, max 4, step 0.01 | fraction of the drawing size; only when `shape` is `circle` or `box` |
 | `height` | number | `0.7` | min 0.01, max 4, step 0.01 | fraction of the drawing size; only when `shape` is `circle` or `box` |
-| `distance` | number | `0.35` | min 0.01, max 2, step 0.01 | fraction of the drawing size; only when `shape` is `linear` |
+| `distance` | number | `0.35` | min 0.01, max 2, step 0.01 | fraction of the drawing size; only when `shape` is `linear` or `object` |
 | `contain` | enum | `"center"` | `center`, `full`, `partial` | not animatable |
 | `softness` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
-| `angle` | angle | `0` | degrees |  |
+| `curve` | enum | `"smooth"` | `smooth`, `linear`, `ease-in`, `ease-out`, `ease-in-out`, `expo-in`, `expo-out`, `bounce-out` | not animatable |
+| `angle` | angle | `0` | degrees | only when `shape` is `circle` or `linear` or `box` |
 | `invert` | boolean | `false` |  | not animatable |
 | `amount` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `decay` | number | `0` | min 0, max 10, step 0.01 | unit: s; group: Decay |
+| `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time`; group: Decay |
+| `blend` | enum | `"normal"` | `normal`, `add`, `subtract`, `multiply`, `min`, `max` | not animatable |
 | `unit` | enum | `"elements"` | `elements`, `words`, `lines` | not animatable |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
@@ -34,6 +39,7 @@ Inside a node's `stack` (effects run top to bottom):
   "type": "field",
   "params": {
     "shape": "circle",
+    "target": "",
     "center": [
       0.5,
       0.5
@@ -43,9 +49,16 @@ Inside a node's `stack` (effects run top to bottom):
     "distance": 0.35,
     "contain": "center",
     "softness": 0.5,
+    "curve": "smooth",
     "angle": 0,
     "invert": false,
     "amount": 1,
+    "decay": 0,
+    "time": {
+      "$expr": "scene.time",
+      "fallback": 0
+    },
+    "blend": "normal",
     "unit": "elements"
   },
   "children": [

@@ -62,7 +62,8 @@ export interface EachProgram {
  */
 export const COPY = { matrix: 0, rows: 6, box: 8, element: 12, color: 21, fill: 24, columns: 28 } as const;
 const ELEMENT_ORDER = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span'] as const;
-export const elementSlot = (field: keyof ElementValues) => COPY.element + ELEMENT_ORDER.indexOf(field);
+/** Where a copy's `element.*` is among its floats (`x` and `y` are not kept: the shader reads them off its box). */
+export const elementSlot = (field: (typeof ELEMENT_ORDER)[number]) => COPY.element + ELEMENT_ORDER.indexOf(field);
 
 const hasFormula = (value: unknown): boolean => isNumericExpression(value) || (Array.isArray(value) && value.some(hasFormula));
 const number = (value: unknown, wanted: number) => typeof value === 'number' && value === wanted;

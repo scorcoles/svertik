@@ -113,6 +113,8 @@ export const color = defineModifier({
       return toHex(hslToRgb(h + p.hue, s + p.saturation, l + p.lightness, c[3]));
     };
 
+    const whole = p.mode === 'solid' || p.mode === 'gradient' || p.mode === 'palette';
+    const partial = whole && ctx.weight !== undefined ? Math.max(0, Math.min(1, ctx.weight)) : 1;
     const shapes = geo.shapes.map((shape, si) => {
       const key = keyOf(shape, si);
       const i = index.get(key);
@@ -120,7 +122,12 @@ export const color = defineModifier({
       const style: Style = { ...shape.style };
       for (const prop of props) {
         if (prop === 'stroke' && !style.stroke) continue;
-        const next = recolor(style[prop], prop, i, key, shape.emission);
+        let next = recolor(style[prop], prop, i, key, shape.emission);
+        // A colour given whole (not a shift of the element's own) comes in by the weight a Field or Range gives.
+        if (partial < 1 && next !== undefined && next !== style[prop]) {
+          const was = parseColor(style[prop] ?? (prop === 'fill' ? '#000000' : undefined)), now = parseColor(next);
+          if (was && now) next = toHex(mixColor(was, now, partial));
+        }
         if (next !== undefined) style[prop] = next;
       }
       return { ...shape, style };

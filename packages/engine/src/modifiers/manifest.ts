@@ -68,6 +68,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   expand: one(() => import('./expand'), 'expand'),
   mirror: one(() => import('./mirror'), 'mirror'),
   morph: one(() => import('./morph'), 'morph'),
+  arrange: one(() => import('./arrange'), 'arrange'),
   mosaic: one(() => import('./mosaic'), 'mosaic'),
   voronoi: one(() => import('./voronoi'), 'voronoi'),
   wavelines: one(() => import('./wavelines'), 'wavelines'),

@@ -1,38 +1,77 @@
 import { bounds, flatten, insidePolygons, type Geometry, type Vec2 } from '../geometry';
+import { ease, type Ease } from '../animation';
 import { apply } from '../matrix';
 import { defineModifier, fromFraction } from '../modifier';
 import { applyWeighted, keyFor, smooth } from './weighted';
 
 /**
  * Field: the nested effects act more or less on each element
- * depending on where it is relative to a shape (ellipse, plane or box). Moving the field sweeps the drawing.
+ * depending on where it is relative to a shape (ellipse, plane, box, or another object of the scene). Moving the field sweeps the drawing.
  * Circle and Box take Width and Height (and turn with Angle); Linear fades over Distance in the direction of Angle.
+ * Object: full inside the outline of that object (as it is drawn now: it may move, be hidden, be a text or a
+ * drawing) and fading over Distance outside it.
  * Contain says when an element is inside: its centre, all of it (full) or any part of it (partial).
  * Softness: how much of the edge is a transition (0, a hard cut; 1, all gradient).
+ * Curve: how the weight goes across that transition (Smooth by default; the others, the timeline's curves).
+ * Blend: how its weight meets the one the Field before it in the stack gave each element (Normal: its own alone).
+ * So two Fields make one area: a circle Multiplied by a plane is half a circle; Subtract cuts a hole. A Field with
+ * nothing nested only gives its weight to the next one.
+ * Decay (seconds): an element the field has left keeps its weight and loses it over that time, so a moving field
+ * leaves a wake. It remembers the frame before, as smooth() does: only while the scene plays on, frame after frame.
  * From an Effector node, the field is a place in the scene (fractions of the document) shared by all its targets.
  */
+/**
+ * Decay's memory: each element's weight at the last time seen, per Field. `now` is being written for this time;
+ * `before` is the time before it (kept apart, so the same frame worked out again gives the same answer).
+ */
+interface Wake { t: number; now: Map<number, number>; before: Map<number, number> | null; tBefore: number }
+const wakes = new Map<string, Wake>();
+function wakeOf(id: string, time: number): { now: Map<number, number>; before: Map<number, number> | null; elapsed: number } {
+  let wake = wakes.get(id);
+  // Nothing remembered, a step back in time or a jump of more than a second: it starts again from what there is.
+  if (!wake || !Number.isFinite(time) || time < wake.t - 1e-9 || time - wake.t > 1) {
+    if (wakes.size > 64) wakes.clear();
+    wakes.set(id, (wake = { t: time, now: new Map(), before: null, tBefore: time }));
+  } else if (time > wake.t + 1e-9) {
+    wake.before = wake.now;
+    wake.tBefore = wake.t;
+    wake.t = time;
+  }
+  wake.now = new Map();
+  return { now: wake.now, before: wake.before, elapsed: wake.t - wake.tBefore };
+}
+
+/** How the weight crosses the soft edge: Smooth (the usual one) or one of the timeline's curves. */
+const CURVES = ['smooth', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'expo-in', 'expo-out', 'bounce-out'] as const;
+
 export const field = defineModifier({
   type: 'field',
   label: 'Field',
   kind: 'effector',
   params: {
-    shape: { type: 'enum', default: 'circle', options: ['circle', 'linear', 'box'] as const, animatable: false },
-    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center' },
+    shape: { type: 'enum', default: 'circle', options: ['circle', 'linear', 'box', 'object'] as const, animatable: false },
+    target: { type: 'node', default: '', label: 'Object', showIf: { shape: ['object'] } },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { shape: ['circle', 'linear', 'box'] } },
     width: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Width', ramp: false, showIf: { shape: ['circle', 'box'] } },
     height: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Height', ramp: false, showIf: { shape: ['circle', 'box'] } },
-    distance: { type: 'number', default: 0.35, min: 0.01, max: 2, step: 0.01, unit: 'fraction', label: 'Distance', ramp: false, showIf: { shape: ['linear'] } },
+    distance: { type: 'number', default: 0.35, min: 0.01, max: 2, step: 0.01, unit: 'fraction', label: 'Distance', ramp: false, showIf: { shape: ['linear', 'object'] } },
     contain: { type: 'enum', default: 'center', options: ['center', 'full', 'partial'] as const, label: 'Contain', animatable: false },
     softness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', ramp: false },
-    angle: { type: 'angle', default: 0, ramp: false, label: 'Angle' },
+    curve: { type: 'enum', default: 'smooth', options: CURVES, label: 'Curve', animatable: false },
+    angle: { type: 'angle', default: 0, ramp: false, label: 'Angle', showIf: { shape: ['circle', 'linear', 'box'] } },
     invert: { type: 'boolean', default: false, label: 'Invert', animatable: false },
     amount: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', ramp: false },
+    decay: { type: 'number', default: 0, min: 0, max: 10, step: 0.01, unit: 's', label: 'Decay', group: 'Decay', ramp: false },
+    time: { type: 'number', default: 0, defaultExpr: 'scene.time', idleWhen: { decay: 0 }, min: 0, step: 0.01, unit: 's', group: 'Decay', label: 'Time', random: false, ramp: false },
+    blend: { type: 'enum', default: 'normal', options: ['normal', 'add', 'subtract', 'multiply', 'min', 'max'] as const, label: 'Blend', animatable: false },
     unit: { type: 'enum', default: 'elements', options: ['elements', 'words', 'lines'] as const, animatable: false },
   },
   apply(geo, p, ctx) {
     // Where the field is measured: the scene's document (from an Effector node) or this drawing's box.
     const space = ctx.scene;
     const b = space?.frame ?? ctx.bounds;
-    const toField = space ? (q: Vec2) => apply(space.world, q) : (q: Vec2) => q;
+    // Another object's outline comes in this drawing's own coordinates: measured there.
+    const toField = space && p.shape !== 'object' ? (q: Vec2) => apply(space.world, q) : (q: Vec2) => q;
     const size = Math.max(b.width, b.height) || 1;
     const c = fromFraction(b, p.center);
     // Half extents of the circle/box and the fade distance of the plane, in px.
@@ -41,8 +80,32 @@ export const field = defineModifier({
     const D = Math.max(1e-6, p.distance * size);
     const a = (p.angle * Math.PI) / 180;
     const [ux, uy] = [Math.cos(a), Math.sin(a)];
+    // Object: its outlines as polylines; inside the closed ones is the field at full.
+    let outlines: { points: Vec2[]; closed: boolean }[] = [], solid: Vec2[][] = [];
+    if (p.shape === 'object') {
+      const other = p.target ? ctx.target?.(p.target) : null;
+      if (!other) return geo;
+      outlines = other.shapes.flatMap((s) => s.subpaths.map((sp) => ({ points: flatten(sp), closed: !!sp.closed }))).filter((o) => o.points.length > 1);
+      solid = outlines.filter((o) => o.closed).map((o) => o.points);
+      if (!outlines.length) return geo;
+    }
+    const outside = (q: Vec2) => {
+      if (insidePolygons(solid, q)) return 0;
+      let best = Infinity;
+      for (const { points, closed } of outlines) {
+        for (let i = closed ? 0 : 1, j = closed ? points.length - 1 : 0; i < points.length; j = i++) {
+          const [ax, ay] = points[j]!, [bx, by] = points[i]!;
+          const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+          const t = len > 0 ? Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / len)) : 0;
+          const ex = q[0] - ax - t * dx, ey = q[1] - ay - t * dy;
+          best = Math.min(best, ex * ex + ey * ey);
+        }
+      }
+      return Math.sqrt(best) / D;
+    };
     // Normalised distance of a point (0 at the centre of the shape, 1 at its edge).
     const distance = ([px, py]: Vec2) => {
+      if (p.shape === 'object') return outside([px, py]);
       const [x, y] = [px - c[0], py - c[1]];
       if (p.shape === 'linear') {
         // Plane: full behind the line (in the direction of the angle) and fading over Distance.
@@ -64,7 +127,7 @@ export const field = defineModifier({
       if (!ds.length) return Infinity;
       if (p.contain === 'full') return Math.max(...ds);
       // The field can also sit inside the element without touching its outline.
-      if (p.shape !== 'linear' && insidePolygons(polys, c)) return 0;
+      if ((p.shape === 'circle' || p.shape === 'box') && insidePolygons(polys, c)) return 0;
       return Math.min(...ds);
     };
     // Normalised distance → weight, with a softened edge.
@@ -72,17 +135,38 @@ export const field = defineModifier({
       const inner = 1 - Math.max(0, Math.min(1, p.softness));
       if (d <= inner) return 1;
       if (d >= 1) return 0;
-      return smooth(1 - (d - inner) / (1 - inner || 1));
+      const t = 1 - (d - inner) / (1 - inner || 1);
+      return p.curve === 'smooth' ? smooth(t) : Math.max(0, Math.min(1, ease(p.curve as Ease, t)));
     };
+    const wake = p.decay > 0 ? wakeOf(`${ctx.id ?? ''}|${p.unit}|${space ? space.world.join(',') : ''}`, p.time) : null;
     return applyWeighted(
       geo,
       ctx,
       keyFor(geo, p.unit),
-      (_k, _i, _n, part) => {
+      (key, _i, _n, part) => {
         const w = falloff(elementDistance(part));
-        return p.invert ? 1 - w : w;
+        let reach = p.invert ? 1 - w : w;
+        if (wake) {
+          // What it had the frame before, less what that time takes away.
+          if (wake.before) reach = Math.max(reach, (wake.before.get(key) ?? 0) - wake.elapsed / p.decay);
+          wake.now.set(key, reach);
+        }
+        const own = reach * p.amount;
+        // What the Field before left on this element; the first Field of a stack has nothing to blend with.
+        const before = p.blend === 'normal' ? undefined : geo.weights?.get(part.shapes[0]!);
+        if (before === undefined) return own;
+        switch (p.blend) {
+          case 'add': return before + own;
+          case 'subtract': return before - own;
+          case 'multiply': return before * own;
+          case 'min': return Math.min(before, own);
+          default: return Math.max(before, own);
+        }
       },
-      p.amount,
+      1,
+      [0, 1],
+      undefined,
+      true,
     );
   },
 });

@@ -5,7 +5,7 @@ import { rng } from '../random';
 
 /**
  * Each: applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with
- * formulas that read the element: `element.index`, `count`, `row`, `column`, `u`, `v`, `distance`, `random` and `span`.
+ * formulas that read the element: `element.index`, `count`, `row`, `column`, `u`, `v`, `distance`, `random`, `span`, `x` and `y`.
  * Like Step, but the per-element value comes from a formula instead of the element's order. A Shape inside it
  * rebuilds each copy of a shape object with other values for its own parameters (Inner, Outer…).
  */
@@ -20,7 +20,7 @@ export const each = defineModifier({
     const children = ctx.children.filter((c) => c.enabled);
     if (!children.length) return geo;
     return perElement(geo, p.seed, (part, element) => {
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [] };
+      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [], element: { index: element.index, count: element.count } };
       children.forEach((c, i) => { part = applyFor(c, part, element, followed(local, children, i, ctx), ctx.expressions); });
       return part;
     });
@@ -90,6 +90,8 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
         distance: far > 0 ? Math.hypot(cx - mx, cy - my) / far : 0,
         random: rng(seed * 7919 + index + 1)(),
         span,
+        x: cx,
+        y: cy,
       },
       box: boxes[index]!,
     };

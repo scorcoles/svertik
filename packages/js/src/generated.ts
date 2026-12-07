@@ -1210,6 +1210,22 @@ export function morph(params?: MorphParams, ...rest: EffectRest<MorphParams>): E
 export function morph(name: string, params?: MorphParams, ...rest: EffectRest<MorphParams>): Effect<MorphParams>;
 export function morph(...args: unknown[]): Effect<MorphParams> { return effect<MorphParams>("morph", ...(args as [])); }
 
+export interface ArrangeParams {
+  /** To. Default "". */
+  target?: Ref;
+  /** Amount. Default 0.5. 0 to 1. */
+  amount?: Num;
+  /** Turn. Default true. */
+  turn?: boolean;
+  /** Resize. Default true. */
+  resize?: boolean;
+}
+
+/** Arrange. Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested). */
+export function arrange(params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): Effect<ArrangeParams>;
+export function arrange(name: string, params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): Effect<ArrangeParams>;
+export function arrange(...args: unknown[]): Effect<ArrangeParams> { return effect<ArrangeParams>("arrange", ...(args as [])); }
+
 export interface TrimParams {
   /** Start. Default 0. 0 to 1. */
   start?: Num;
@@ -1923,7 +1939,7 @@ export interface EachParams {
   seed?: Num;
 }
 
-/** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) and element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. */
+/** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. */
 export function each(params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): Effect<EachParams>;
 export function each(name: string, params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): Effect<EachParams>;
 export function each(...args: unknown[]): Effect<EachParams> { return effect<EachParams>("each", ...(args as [])); }
@@ -2091,30 +2107,40 @@ export function range(...args: unknown[]): Effect<RangeParams> { return effect<R
 
 export interface FieldParams {
   /** Default "circle". */
-  shape?: "circle" | "linear" | "box";
-  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  shape?: "circle" | "linear" | "box" | "object";
+  /** Object. Default "". Only when shape is object. */
+  target?: Ref;
+  /** Center. Default [0.5,0.5]. In fractions of the size. Only when shape is circle or linear or box. */
   center?: [Num, Num];
   /** Width. Default 0.7. 0.01 to 4. In fractions of the size. Only when shape is circle or box. */
   width?: Num;
   /** Height. Default 0.7. 0.01 to 4. In fractions of the size. Only when shape is circle or box. */
   height?: Num;
-  /** Distance. Default 0.35. 0.01 to 2. In fractions of the size. Only when shape is linear. */
+  /** Distance. Default 0.35. 0.01 to 2. In fractions of the size. Only when shape is linear or object. */
   distance?: Num;
   /** Contain. Default "center". */
   contain?: "center" | "full" | "partial";
   /** Softness. Default 0.5. 0 to 1. */
   softness?: Num;
-  /** Angle. Default 0. */
+  /** Curve. Default "smooth". */
+  curve?: "smooth" | "linear" | "ease-in" | "ease-out" | "ease-in-out" | "expo-in" | "expo-out" | "bounce-out";
+  /** Angle. Default 0. Only when shape is circle or linear or box. */
   angle?: Num;
   /** Invert. Default false. */
   invert?: boolean;
   /** Amount. Default 1. 0 to 1. */
   amount?: Num;
+  /** Decay. Default 0. 0 to 10. In s. */
+  decay?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+  /** Blend. Default "normal". */
+  blend?: "normal" | "add" | "subtract" | "multiply" | "min" | "max";
   /** Default "elements". */
   unit?: "elements" | "words" | "lines";
 }
 
-/** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane or box). Circle and Box take Width and Height; Linear fades over Distance. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition. In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
+/** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box or another object). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
 export function field(params?: FieldParams, ...rest: EffectRest<FieldParams>): Effect<FieldParams>;
 export function field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): Effect<FieldParams>;
 export function field(...args: unknown[]): Effect<FieldParams> { return effect<FieldParams>("field", ...(args as [])); }
@@ -2828,6 +2854,9 @@ declare module './core' {
     /** Morph. Morphs this drawing into another object's shape. Paths are paired (largest with largest), resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements. */
     morph(params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
     morph(name: string, params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
+    /** Arrange. Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested). */
+    arrange(params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): this;
+    arrange(name: string, params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): this;
     /** Trim. Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects. */
     trim(params?: TrimParams, ...rest: EffectRest<TrimParams>): this;
     trim(name: string, params?: TrimParams, ...rest: EffectRest<TrimParams>): this;
@@ -2912,7 +2941,7 @@ declare module './core' {
     /** Step (effector: nested effects go after the parameters). Incremental effector: applies the modifiers nested in it to each element separately, with their numbers multiplied by the element's position. A 10° Twist under Step turns the first copy 10°, the second 20°… */
     step(params?: StepParams, ...rest: EffectRest<StepParams>): this;
     step(name: string, params?: StepParams, ...rest: EffectRest<StepParams>): this;
-    /** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) and element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. */
+    /** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. */
     each(params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): this;
     each(name: string, params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): this;
     /** Shape. Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style. */
@@ -2936,7 +2965,7 @@ declare module './core' {
     /** Range (effector: nested effects go after the parameters). Selects elements, text words/lines or Clone grid rows/columns for nested effects. Select: All, Even, Odd or CSS-style An+B (one-based). Start/End/Offset limit the selection; Falloff (stored as shape) controls strength, with Square applying a uniform amount. Odd grid rows are 1, 3, 5… and keep their original indices through partial grids. In Wire, only the Range selected in the stack highlights its affected elements, using a stable five-colour palette. */
     range(params?: RangeParams, ...rest: EffectRest<RangeParams>): this;
     range(name: string, params?: RangeParams, ...rest: EffectRest<RangeParams>): this;
-    /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane or box). Circle and Box take Width and Height; Linear fades over Distance. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition. In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
+    /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box or another object). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
     field(params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     /** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. */
@@ -3057,6 +3086,7 @@ export const EFFECT_METHODS = {
   lookAt: "lookat",
   swarm: "swarm",
   morph: "morph",
+  arrange: "arrange",
   trim: "trim",
   crack: "crack",
   radialCut: "radialcut",

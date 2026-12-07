@@ -37,6 +37,7 @@ import { melt } from './melt';
 import { metaball } from './metaball';
 import { expand } from './expand';
 import { mirror } from './mirror';
+import { arrange } from './arrange';
 import { morph } from './morph';
 import { mosaic } from './mosaic';
 import { paint } from './paint';
@@ -85,7 +86,7 @@ import { twist } from './twist';
 import { wave } from './wave';
 
 export { bevel, blocks, blur, displace, glow, grain, innershadow, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
-export { pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, explosion, expand, feather, gravity, softbody, cloth, pin, wind, physics, rigidbody, rigidpieces, field, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, taper, tint, trace, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
+export { pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, explosion, expand, feather, gravity, softbody, cloth, pin, wind, physics, rigidbody, rigidpieces, field, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, taper, tint, trace, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
 
 /** Every built-in modifier. For a lighter bundle, import only the ones you need. */
 export const builtins = [
@@ -124,6 +125,7 @@ export const builtins = [
   lookat,
   swarm,
   morph,
+  arrange,
   trim,
   crack,
   radialcut,

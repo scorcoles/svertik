@@ -63,8 +63,11 @@ export interface ElementValues {
   random: number;
   /** Grid cells the copy covers along each side: 2 for a packed 2×2 copy, 1 otherwise. */
   span: number;
+  /** The centre of its box, in px: the drawing's own coordinates, as a nested Transform's x and y move it. */
+  x: number;
+  y: number;
 }
-export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span'] as const;
+export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y'] as const;
 /** What `event.*` gives inside an Event, for the event that fired on this element. */
 export interface EventValues {
   /** 0–1: how hard (an Impact's speed over the Event's Full). */
@@ -915,6 +918,8 @@ const ELEMENT_ABOUT: Record<(typeof ELEMENT_FIELDS)[number], string> = {
   distance: 'Each only: distance from the centre of the copies, 0 at the centre to 1 at the furthest',
   random: 'Each only: a fixed random number from 0 to 1 for the copy',
   span: 'Each only: grid cells the copy covers along each side, 2 for a packed 2×2 copy and 1 otherwise',
+  x: 'Each only: the centre of the copy across the drawing, px',
+  y: 'Each only: the centre of the copy down the drawing, px',
 };
 
 /** What each `scene.*` variable means, keyed like `describeSceneVariables` (`time`, `mouse.posX`…). */

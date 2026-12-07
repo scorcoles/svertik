@@ -14,30 +14,48 @@ export function applyWeighted(
   /** Weight range: Range and Field go from 0 to 1; Stagger lets it overshoot (back, elastic curves). */
   limits: [number, number] = [0, 1],
   selectionId?: string,
+  /** Leave each element's weight beside the shapes (`Geometry.weights`), for a Field after this one to blend with. */
+  carry = false,
 ): Geometry {
   const children = ctx.children.filter((c) => c.enabled);
-  if (!children.length && !selectionId) return geo;
-  const keys = [...new Set(geo.shapes.map(keyOf))].filter((k) => k >= 0).sort((a, b) => a - b);
+  if (!children.length && !selectionId && !carry) return geo;
+  // Each element's shapes, grouped in one pass (thousands of copies: not a scan of them all per element).
+  const byKey = new Map<number, Shape[]>();
+  const loose: Shape[] = [];
+  geo.shapes.forEach((s, i) => {
+    const key = keyOf(s, i);
+    if (key < 0) { loose.push(s); return; }
+    const list = byKey.get(key);
+    if (list) list.push(s); else byKey.set(key, [s]);
+  });
+  const keys = [...byKey.keys()].sort((a, b) => a - b);
   const out: Shape[] = [];
+  const weights = carry ? new Map<Shape, number>() : null;
   let inner = geo.inner;
   keys.forEach((key, index) => {
-    const own = geo.shapes.filter((s, i) => keyOf(s, i) === key);
+    const own = byKey.get(key)!;
     let part: Geometry = { viewBox: geo.viewBox, shapes: own };
     const w = Math.max(limits[0], Math.min(limits[1], weightOf(key, index, keys.length, part))) * amount;
-    if (Math.abs(w) > 1e-6) {
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [] };
+    // Nothing to apply (no weight, or nothing nested): the element stays as it is, the very same shapes.
+    if (Math.abs(w) > 1e-6 && (children.length || selectionId)) {
+      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [], weight: w, element: { index, count: keys.length } };
       for (const c of children) part = c.def.apply(part, weightParams(c.def.params, c.params, w), { ...local, id: c.id, children: c.children });
       // What comes out keeps its element (and its word and line tags).
       const tag = own[0]!;
       const commonSelections = (tag.rangeSelections ?? []).filter((id) => own.every((s) => s.rangeSelections?.includes(id)));
+      const from = out.length;
       out.push(...part.shapes.map((s) => ({ ...s, clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn, gridSpan: s.gridSpan ?? tag.gridSpan,
         ...(selectionId ? { rangeSelections: [...new Set([...(s.rangeSelections ?? commonSelections), selectionId])] } : {}),
       })));
+      if (weights) for (let i = from; i < out.length; i++) weights.set(out[i]!, w);
       if (part.inner) inner = { ...inner, ...part.inner };
-    } else out.push(...own);
+    } else {
+      out.push(...own);
+      if (weights) for (const s of own) weights.set(s, w);
+    }
   });
-  geo.shapes.forEach((s, i) => keyOf(s, i) < 0 && out.push(s));
-  return { viewBox: geo.viewBox, shapes: out, ...(inner ? { inner } : {}) };
+  out.push(...loose);
+  return { viewBox: geo.viewBox, shapes: out, ...(inner ? { inner } : {}), ...(weights ? { weights } : {}) };
 }
 
 /** Elements: copies or letters (clone); without them, each shape. By words or lines, if the text tags them. */

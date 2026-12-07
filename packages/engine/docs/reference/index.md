@@ -74,7 +74,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Event](effects/event.md) | `event` | Applies the effects nested in it to an element when something happens to it, for Decay seconds. |
 | [Sound](effects/sound.md) | `sound` | Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. |
 | [Step](effects/step.md) | `step` | Incremental effector: applies the modifiers nested in it to each element separately, with their numbers multiplied by the element's position. |
-| [Each](effects/each.md) | `each` | Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) and element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise). |
+| [Each](effects/each.md) | `each` | Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). |
 | [Shape](effects/shapevalues.md) | `shapevalues` | Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). |
 | [Oscillate](effects/oscillate.md) | `oscillate` | Periodic modulation of nested effects: sine, triangle, square or saw. |
 | [Wiggle](effects/wiggle.md) | `wiggle` | Smooth seeded random modulation of nested effects. |
@@ -82,7 +82,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Shake](effects/shake.md) | `shake` | A seeded one-shot impact that loses strength and returns exactly to neutral at Duration. |
 | [Stagger](effects/stagger.md) | `stagger` | Each element makes its own transition, with its curve, a little after the previous one. |
 | [Range](effects/range.md) | `range` | Selects elements, text words/lines or Clone grid rows/columns for nested effects. |
-| [Field](effects/field.md) | `field` | Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane or box). |
+| [Field](effects/field.md) | `field` | Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box or another object). |
 | [Rigid Pieces](effects/rigidpieces.md) | `rigidpieces` | Marks each current element as a rigid piece. |
 
 ### Motion
@@ -92,6 +92,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Follow Path](effects/followpath.md) | `followpath` | Moves the whole object, without bending it, to a point on another object's path: `position` is the fraction of the way (0 start, 1 end; closed paths loop). |
 | [Look At](effects/lookat.md) | `lookat` | Turns the object so that it faces another one (its center), around `pivot`. |
 | [Swarm](effects/swarm.md) | `swarm` | Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). |
+| [Arrange](effects/arrange.md) | `arrange` | Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). |
 | [Explosion](effects/explosion.md) | `explosion` | Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. |
 | [Gravity](effects/gravity.md) | `gravity` | Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. |
 | [Soft Body](effects/softbody.md) | `softbody` | Elastic material for open fibres and closed bodies. |

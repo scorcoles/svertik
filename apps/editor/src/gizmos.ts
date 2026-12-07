@@ -566,6 +566,8 @@ Object.assign(builders, {
   },
 
   field(p: Params, b: Bounds): Gizmo {
+    // Another object as its shape: that object is what is moved and edited, nothing to draw or drag here.
+    if (p.shape === 'object') return { lines: [], handles: [] };
     // The field: its shape (outer edge) and, dashed, where the transition starts (Softness).
     const c = at(b, p.center);
     const size = sizeOf(b);

@@ -120,6 +120,13 @@ export interface ModifierContext {
   event?: { key: string; at: number; strength: number; speed: number; point: [number, number]; size: number };
   /** Only for effects an Effector node adds: where this stack sits in the scene, to measure there (Field). */
   scene?: SceneSpace;
+  /**
+   * Inside a Range, Field or Stagger: how much of this effect the element gets (its numbers already come scaled by
+   * it). For what has no number to scale: Color mixes its colour in by it.
+   */
+  weight?: number;
+  /** Inside a Range, Field, Stagger or Each: which element this is of how many (Arrange pairs it by its order). */
+  element?: { index: number; count: number };
   /** Inside a group with Physics: that Physics owns the simulation (Gravity hands it its forces). */
   inWorld?: boolean;
   /** Each: the context its children's formulas run in (scene values, props), from the scene's formula pass. */
@@ -388,7 +395,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Movement, simulation and following other objects.
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',
-  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion',
+  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
   cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', flowfield: 'Experimental', vectorgrain: 'Experimental',

@@ -221,7 +221,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   const nodes: FormulaNodes = {
     frame: (s) => uniforms.frame[s],
     column: (s) => part(COPY.columns + s),
-    element: (field) => part(elementSlot(field)),
+    // A copy's centre is its box's: no floats of its own.
+    element: (field) => (field === 'x' ? part(COPY.box).add(part(COPY.box + 2).mul(0.5)) : field === 'y' ? part(COPY.box + 1).add(part(COPY.box + 3).mul(0.5)) : part(elementSlot(field))),
   };
   const value = (formula: Formula): N => formulaNode(formula, nodes);
   /** 0 on the fill's vertices, 1 on the stroke's. */
@@ -418,4 +419,4 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
 }
 
 // Keeps the element order the shader reads in step with the engine's list.
-if (ELEMENT_FIELDS.length !== 9) throw new Error('svertikGL: element.* changed; update each.ts COPY');
+if (ELEMENT_FIELDS.length !== 11) throw new Error('svertikGL: element.* changed; update each.ts COPY');

@@ -301,6 +301,11 @@ export interface Gradient {
 
 export interface Geometry {
   shapes: Shape[];
+  /**
+   * Runtime: the weight (0–1) the last Field gave each of these shapes, for a Field right after it to blend its own
+   * with. Beside the shapes, not on them: the ones a Field leaves alone stay the same objects.
+   */
+  weights?: Map<Shape, number>;
   /** Runtime diagnostics from effects, collected by the document evaluator for editor feedback. */
   diagnostics?: { code: string; effectId?: string; message: string; count?: number }[];
   /** viewBox of the source SVG: [x, y, width, height]. */

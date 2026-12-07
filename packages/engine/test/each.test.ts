@@ -37,6 +37,15 @@ describe('Each', () => {
     expect(r.map((c) => c.x)).toEqual(plain.map((c) => c.x));
   });
 
+  it('element.x and element.y are the centre of each copy, in the drawing\'s px', () => {
+    const before = copies(grid([]));
+    // Moved back by its own x, every copy lands on the same place: x = 0.
+    const after = copies(grid([{ id: 't', type: 'transform', params: { x: { $expr: '-element.x', fallback: 0 } } }]));
+    expect(new Set(before.map((c) => c.x)).size).toBe(3);
+    expect(new Set(after.map((c) => c.x))).toEqual(new Set([0]));
+    expect(validateExpression('element.x + element.y')).toBeNull();
+  });
+
   it('element.span is 2 for a packed 2×2 copy and 1 for the rest', () => {
     const packed = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 4, rows: 4, packLarge: '2x2', largeRatio: 0.5, gridSeed: 2, gap: 0 } };
     /** The outer width of every copy, rounded. */
