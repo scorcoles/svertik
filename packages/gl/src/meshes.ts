@@ -15,7 +15,11 @@ import {
 } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 // three's own triangulator (earcut), on plain numbers: its ShapeUtils wraps every point in an object first.
-import earcut from 'three/src/extras/lib/earcut.js';
+// (three ships no types for it: declared here, so every package that checks this file sees them.)
+// @ts-ignore
+import earcutUntyped from 'three/src/extras/lib/earcut.js';
+/** Triangles (three indices each) of a polygon given as x, y pairs, its holes starting at `holeIndices`. */
+const earcut = earcutUntyped as (data: ArrayLike<number>, holeIndices?: ArrayLike<number> | null, dim?: number) => number[];
 
 /** A paint the GPU can draw: a colour and its opacity (gradients and patterns: their first colour for now). */
 export interface Paint { color: Color; opacity: number }
