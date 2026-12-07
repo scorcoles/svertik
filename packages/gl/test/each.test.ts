@@ -169,7 +169,19 @@ describe('svertikGL Each', () => {
     painter.dispose();
     // Few copies, something that reads them after, or an Event on them: the engine's shapes.
     expect(at(a, scene([{ id: 'c', type: 'clone', params: { mode: 'linear', count: 5 } }]), 0).shapes).toHaveLength(5);
-    expect(at(a, scene([grid, { id: 'k', type: 'color', params: { mode: 'random' } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
+    expect(at(a, scene([grid, { id: 'o', type: 'opacity', params: { opacity: 0.5 } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
+    // Color after it: each copy's colour in the batch, as the engine's Color gives it.
+    for (const colour of [{ mode: 'random', seed: 4, variation: 0.6, target: 'stroke' }, { mode: 'palette', palette: ['#ffbfa3', '#09fdd1', '#4d8dff'], paletteMode: 'random', seed: 2, target: 'stroke' }, { mode: 'gradient', from: '#ff0000', to: '#0000ff', target: 'both' }]) {
+      const tinted = scene([grid, { id: 'k', type: 'color', params: colour }], {}, { length: 40 });
+      const g = at(a, tinted, 0.3), c = at(b, tinted, 0.3);
+      expect(g.shapes).toHaveLength(1);
+      const batch = eachBatchOf(g.shapes[0])!;
+      c.shapes.forEach((shape, i) => {
+        const copy = copyOf(batch, i);
+        expect(copy.paints.stroke).toBe(shape.style.stroke);
+        close(Array.from(batch.binding.data.slice(i * batch.binding.program.stride + 21, i * batch.binding.program.stride + 24)), rgb(shape), 6);
+      });
+    }
   });
 
   it('Noise is the engine\'s when an effect after it works on the points', () => {

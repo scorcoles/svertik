@@ -659,3 +659,67 @@ export const deferredClone: ModifierDef<any> = {
     return found ? { viewBox: made.viewBox, shapes: [{ subpaths: found.outline, style: found.batch.binding.layout.drawing.style, batch: found.batch }] } : made;
   },
 };
+
+// ── Color on a Clone's batch ─────────────────────────────────────────────────────────────────────────────────────
+
+const realColor = builtins.find((d) => d.type === 'color')!;
+/** The colours a Color gave a Clone's copies, while the Color and the copies' number and paint stay the same. */
+const coloured = new WeakMap<SubPath[], Map<string, { fills: string[]; strokes: string[]; rgb: Float32Array } | null>>();
+
+/**
+ * The engine's Color, for a Clone's batch (see plainBatch): each copy's colour written in the batch, the copies
+ * never made into shapes. Color only reads a copy's style and its number, so it runs on stand-ins without points;
+ * its result is kept while nothing it reads changes (the Clone may move its copies every frame).
+ */
+export const deferredColor: ModifierDef<any> = {
+  ...realColor,
+  batches: true,
+  apply(geo, p, ctx) {
+    const first = eachBatchOf(geo.shapes[0]);
+    if (!first || !geo.shapes.every((shape) => eachBatchOf(shape))) return realColor.apply(geo, p, ctx);
+    const whole = () => realColor.apply(first.expand(), p, ctx);
+    if (geo.shapes.length > 1 || !first.plain) return whole();
+    const { binding } = first, { layout, program } = binding, { count } = layout;
+    const source = layout.drawing.subpaths, own = layout.drawing.style;
+    // (Mouse copies choose their colour by the input that made them: asked every time.)
+    const lasting = layout.shapes.every((shape) => shape.emission === undefined);
+    const key = JSON.stringify([ctx.id, p, count, own.fill, own.stroke]);
+    let byKey = coloured.get(source);
+    if (!byKey) coloured.set(source, (byKey = new Map()));
+    let found = lasting ? byKey.get(key) : undefined;
+    if (found === undefined) {
+      found = null;
+      const stand: Geometry = { viewBox: geo.viewBox, shapes: layout.shapes.map((shape) => ({ subpaths: source, style: shape.style, clone: shape.clone, emission: shape.emission })) };
+      const made = realColor.apply(stand, p, ctx).shapes;
+      const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
+      const fillAlpha = alphaOf(own.fill ?? '#000000'), strokeAlpha = alphaOf(own.stroke);
+      const fills: string[] = new Array(count), strokes: string[] = new Array(count), rgb = new Float32Array(count * 6);
+      let ok = made.length === count;
+      for (let i = 0; ok && i < count; i++) {
+        const style = made[i]!.style;
+        // Only its colours may differ, and as opaque as the drawing's (the batch has one opacity).
+        if (STYLE_KEYS.some((k) => k !== 'fill' && k !== 'stroke' && style[k] !== own[k])) { ok = false; break; }
+        const fill = style.fill ?? '#000000', stroke = style.stroke ?? '';
+        const f = layout.fill ? parseColor(fill) : null, s = layout.stroke ? parseColor(stroke) : null;
+        if ((layout.fill ? !f || f[3] !== fillAlpha : !unpainted(style.fill)) || (layout.stroke ? !s || s[3] !== strokeAlpha : !!style.stroke && !unpainted(style.stroke))) { ok = false; break; }
+        fills[i] = fill; strokes[i] = stroke;
+        if (s) { rgb[i * 6] = s[0] / 255; rgb[i * 6 + 1] = s[1] / 255; rgb[i * 6 + 2] = s[2] / 255; }
+        if (f) { rgb[i * 6 + 3] = f[0] / 255; rgb[i * 6 + 4] = f[1] / 255; rgb[i * 6 + 5] = f[2] / 255; }
+      }
+      if (ok) found = { fills, strokes, rgb };
+      if (lasting) {
+        if (byKey.size > 16) byKey.clear();
+        byKey.set(key, found);
+      }
+    }
+    if (!found) return whole();
+    const { data } = binding, { stride } = program, { rgb } = found;
+    for (let i = 0; i < count; i++) {
+      const o = i * stride, r = i * 6;
+      data[o + COPY.color] = rgb[r]!; data[o + COPY.color + 1] = rgb[r + 1]!; data[o + COPY.color + 2] = rgb[r + 2]!;
+      data[o + COPY.fill] = rgb[r + 3]!; data[o + COPY.fill + 1] = rgb[r + 4]!; data[o + COPY.fill + 2] = rgb[r + 5]!;
+    }
+    const batch: EachBatch = { ...first, binding: { ...binding, fills: found.fills, strokes: found.strokes }, expand: whole };
+    return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch }] };
+  },
+};
