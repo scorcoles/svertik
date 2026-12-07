@@ -1776,3 +1776,33 @@ The JSON representation extends the existing instance node:
 All targets belong to the same scene scope. Duplicating or creating a composition preserves/remaps
 these references. A Mouse Instance can use Random Instance as its source: each birth chooses a stable,
 independent source (and, with Clone, a new distribution). Authored JSON remains unchanged.
+
+## svertikGL: painting with the GPU
+
+Play (the Play page, shared links and the editor's Play) paints with **svertikGL** where the browser has WebGPU:
+the same engine evaluates the scene and the GPU draws it (three.js `WebGPURenderer`, package `@svertik/gl`).
+Nothing changes in the scene: there is no GL field in `SceneV1` and nothing to author. The editor's canvas, the CLI
+and every export (SVG, PNG, frames, video, Lottie, Web) stay on the CPU engine and SVG.
+
+- **Choosing the renderer**: the Play debug panel offers GL, Auto, SVG and Canvas (kept in the browser), and
+  `?renderer=gl|auto|svg|canvas` in the address overrides it. Without WebGPU Play starts on Auto; `?renderer=gl`
+  still asks for svertikGL there (three's WebGL2 fallback, not checked; `&webgl` forces it).
+- **What it draws**: fills (nonzero and evenodd), strokes, gradients, the ten filters as its own shaders, masks,
+  images and Image Fill, and the fifteen blend modes. It looks like SVG, not pixel for pixel: Grain's stipple uses
+  another noise, and color-dodge follows the specification where Chrome's SVG doesn't.
+- **Copies in one draw**: what makes it fast. These stay on the GPU with thousands of copies, moving each frame:
+  - a Clone (Grid, Radial, Linear, Object) of a shape, of text or on a group's stack, up to 16 drawings per copy;
+  - Each with Transform (uniform scale), one Noise, Color, Opacity and Shape nested in it;
+  - Color, Opacity, Tint and Paint after them;
+  - the point deformers after them, or on a shape of its own: Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper,
+    Shear, Compress, Perspective;
+  - Event › Sound on those copies.
+- **What goes copy by copy** (correct, only slower): a Gradient, Feather or Image Fill after a Clone, copies with
+  unequal opacities, more than 16 drawings per copy, a Random Instance without Each, a stroke added to stretched
+  copies, an object another one reads (`node` / `nodes` parameters) or uses as a mask. Where copies of different
+  drawings overlap in an Each over a Random Instance, the order may differ from the engine's.
+- **Known limits**: a line folded onto itself by an extreme deformer has no round join at the fold; remote images
+  need CORS; the first second can stutter while shaders compile.
+
+For a scene that must run on phones, prefer one Clone with Each over hundreds of separate objects: 3,200 animated
+copies are a single draw, while each separate object costs its own evaluation and draw.

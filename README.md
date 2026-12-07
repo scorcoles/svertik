@@ -1,6 +1,6 @@
 # svertik
 
-**Alpha 0.0.43 — Non-destructive SVG design and motion.** Non-destructive SVG editor: an SVG (or a primitive, or text) and a stack of effects recalculated live by a JS engine. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
+**Alpha 0.0.44 — Non-destructive SVG design and motion.** Non-destructive SVG editor: an SVG (or a primitive, or text) and a stack of effects recalculated live by a JS engine. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
 
 An experiment by [VERTIK](https://www.vertik.net).  
 **For AI Agents & Headless Engine Use:** [AGENTS.md](AGENTS.md) · [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md) · [Scene Recipes](docs/SCENE_RECIPES.md).
@@ -22,6 +22,7 @@ An experiment by [VERTIK](https://www.vertik.net).
 - **Animation:** keyframes on any value, easing curves (including back, elastic, bounce), and letter entrance presets.
 - **JSON projects:** save (⌘S, ⇧⌘S to save as) and reopen (⌘O or dragging the file). Imported SVGs go inside the file, or, with **Document → SVGs** off, stay next to it as separate files. Export to SVG and PNG. The "svertik" menu includes built-in demos.
 - **Strictly SVG:** exports pure, standard SVG.
+- **svertikGL:** Play paints with the GPU where the browser has WebGPU (three.js): thousands of animated copies of a Clone, with Each, colours and deformers, as one draw. Exports and the editor's canvas stay SVG. See svertikGL in the [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md).
 
 ## Getting Started
 

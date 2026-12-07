@@ -10,7 +10,7 @@ Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
 - [x] Modos de fusión (blend): los quince, comprobados contra SVG. Color-dodge sigue la norma; Chrome en SVG da otro resultado donde el color de encima llega al máximo.
 - [x] Máscaras anidadas y dos objetos que se enmascaran entre sí: vistas, iguales que en SVG.
 - [x] Copias con imagen (Clone, celdas de Voronoi): vistas, iguales que en SVG.
-- [ ] Documentación y web: svertikGL no aparece en el changelog, los docs ni la web (todo describe `main`). Escribirlo cuando la rama se vaya a publicar; el changelog sí lleva los cambios del motor que también valen para SVG.
+- [x] Documentación y web (2026-12-07, 0.0.44, rama fusionada en `main`): changelog, sección «svertikGL» en `docs/ENGINE_AND_EFFECTS.md`, README y AGENTS. Antes: Escribirlo cuando la rama se vaya a publicar; el changelog sí lleva los cambios del motor que también valen para SVG.
 
 ## 2. Comprobar donde importa
 

@@ -117,6 +117,10 @@ Example shared controls in scene JSON:
 }
 ```
 
+## svertikGL (GPU painting in Play)
+
+Play paints with the GPU where the browser has WebGPU (`?renderer=gl|auto|svg|canvas` overrides; exports and the editor canvas stay on SVG). Nothing to author: scenes are the same. For thousands of animated copies, write one Clone (optionally followed by Each, Color, Opacity, Tint, Paint and point deformers such as Spherize or Twist): it is one draw on the GPU, while hundreds of separate objects each cost their own. See svertikGL in `docs/ENGINE_AND_EFFECTS.md`.
+
 ## Project files and external SVGs
 
 Projects are JSON (`{ svertik: "project", version: 1, name, script, embedSources?, scene }`, or a bare SceneV1). An object may keep its SVG outside: `source: ""` plus `href: "logo.svg"` (relative to the project file). The CLI reads it next to the file, the player fetches it relative to the JSON, and the editor asks for it on open. When generating scenes, embed `source` unless asked otherwise. See Project files in `docs/ENGINE_AND_EFFECTS.md`.

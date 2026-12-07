@@ -2,10 +2,12 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.44
 
 ### Added
 
+- svertikGL: Play (the Play page, shared links and the editor's Play) paints with the GPU where the browser has WebGPU, with three.js. It draws what the SVG renderer draws: fills, strokes, gradients, the ten filters, masks, images and the fifteen blend modes. The debug panel chooses the renderer (GL, Auto, SVG, Canvas; kept in the browser) and `?renderer=gl|auto|svg|canvas` in the address overrides it; without WebGPU it starts on Auto. The editor's canvas and every export stay on the CPU engine and SVG.
+- svertikGL keeps thousands of copies on the GPU as one draw: a Clone (Grid, Radial, Linear, Object; of one shape, of text or of a group, up to 16 drawings) with its copies moving each frame; Each with Transform, Noise, Color, Opacity and Shape inside; Color, Opacity, Tint and Paint after them; and the ten point deformers (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) after a Clone, an Each or on a shape of its own. Event › Sound works on them. What it can't keep (a Gradient or Image Fill after a Clone, copies of unequal opacity, more than 16 drawings) is drawn copy by copy, as before: slower, not different.
 - Export › Web (.zip) carries a link preview: it asks for the page's address (optional, remembered), saves the current frame as preview.jpg (1200 × 630) and writes the Open Graph and Twitter tags, with the scene's name as the page title.
 
 ### Changed

@@ -6,11 +6,15 @@ import type { RendererChoice } from './fpsmeter';
 const KEY = 'svertik.renderer';
 const CHOICES: readonly RendererChoice[] = ['gl', 'auto', 'svg', 'canvas'];
 
-/** The renderer to start with: `asked` (an address's ?renderer=) if it is one, else the one kept, else svertikGL. */
+/**
+ * The renderer to start with: `asked` (an address's ?renderer=) if it is one, else the one kept, else svertikGL where
+ * the browser has WebGPU and the automatic one where it hasn't (WebGL2 is three's fallback, not checked: ask for it).
+ */
 export function startRenderer(asked?: string | null): RendererChoice {
   const kept = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
-  const choice = (asked ?? kept ?? 'gl') as RendererChoice;
-  return CHOICES.includes(choice) ? choice : 'gl';
+  const fallback: RendererChoice = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'gl' : 'auto';
+  const choice = (asked ?? kept ?? fallback) as RendererChoice;
+  return CHOICES.includes(choice) ? choice : fallback;
 }
 
 export function keepRenderer(choice: RendererChoice) {
