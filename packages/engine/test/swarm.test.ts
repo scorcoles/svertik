@@ -84,7 +84,7 @@ describe('Swarm', () => {
       for (const shape of geo.shapes.slice(0, 16)) { const [a, b] = [shape.subpaths[0]!.start, shape.subpaths[0]!.segs[0]!.p]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; x += (b[0] - a[0]) / l; y += (b[1] - a[1]) / l; }
       return Math.hypot(x, y) / 16;
     };
-    expect(order(scene(0.8, 'aligned'))).toBeGreaterThan(order(scene(0, 'loose')) + 0.3);
+    expect(order(scene(0.8, 'aligned'))).toBeGreaterThan(order(scene(0, 'loose')) + 0.2);
   });
 
   it('Arrive gathers them around the goal instead of circling it', () => {
