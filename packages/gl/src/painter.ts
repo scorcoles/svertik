@@ -176,7 +176,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   const fill = drawing.image ? { color: WHITE, opacity: 1 } : paintOf(drawing, drawing.style.fill ?? '#000000');
   // A fill whose outline doesn't cross itself: its triangles, in one draw. (three's cost is per draw: the
   // stencil way takes three for a fill.) Not for a fill the GPU bends, which may come to cross itself.
-  const flat = fill && !deform ? fillMesh(drawing, detail, Infinity, true, kept ? 3000 : 400) : null;
+  const flat = fill && !deform ? fillMesh(drawing, detail, Infinity, true, kept ? 3000 : VOLATILE_CHECKED) : null;
   const stroke = drawing.image ? null : paintOf(drawing, drawing.style.stroke);
   // A single shape that needs no stencil (a fill that doesn't cross itself; a stroke that is opaque, or on a sheet)
   // and no picture or gradient: fill and stroke in one mesh, the stroke's triangles after the fill's (drawn over it).
@@ -322,6 +322,12 @@ export interface Painter {
   update(geo: Geometry, scale: number): PainterStats;
   dispose(): void;
 }
+
+/**
+ * A fill rebuilt every frame is triangulated only when its outline is this short (in pieces): looking for crossings
+ * and cutting ears cost more each frame than the stencil's three draws (see build).
+ */
+const VOLATILE_CHECKED = 64;
 
 /** An object's shapes blend one by one up to this many in a row; more are blended together (see draw). */
 const BLEND_TOGETHER = 12;

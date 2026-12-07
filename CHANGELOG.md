@@ -8,6 +8,10 @@ svertik is alpha software. Save project files regularly.
 
 - Play page: `?hold=<seconds>` in the address freezes the frame at that time (to compare renderers on the same frame).
 
+### Changed
+
+- svertikGL: a fill that is rebuilt every frame (Damage growing, pieces of an Explosion) is triangulated only when its outline is short; a long one is painted with the stencil, which costs nothing to build. The Shatter demo goes from 26 to 50 fps on a CPU 5× slower.
+
 ### Fixed
 
 - svertikGL draws dashed strokes (`stroke-dasharray`); they were drawn solid.
