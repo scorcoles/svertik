@@ -3,7 +3,7 @@
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
-import { Fn, abs, attribute, clamp, cos, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, pow, select, sin, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { Fn, abs, atan, attribute, cbrt, clamp, cos, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, pow, select, sin, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { COPY, elementSlot, type EachProgram, type EachStep } from './each';
@@ -32,9 +32,11 @@ export interface BatchUniforms {
   stretch: N[];
   /** The warps after the copies are placed (each.ts Warp), eight numbers each: see `warped`. */
   warps: N[][];
+  /** The tints over the copies' colours (each.ts Tint), four numbers each: see `tinted`. */
+  tints: N[][];
 }
 
-export function batchUniforms(program: EachProgram, warps: readonly string[] = []): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = []): BatchUniforms {
   return {
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
@@ -46,6 +48,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     scale: uniform(1),
     stretch: (program.steps.find((step) => step.type === 'stretch')?.parts ?? []).map(() => uniform(1)),
     warps: warps.map(() => Array.from({ length: 8 }, () => uniform(0))),
+    tints: tints.map(() => Array.from({ length: 4 }, () => uniform(0))),
   };
 }
 
@@ -155,10 +158,57 @@ function warped(kind: string, u: N[], x: N, y: N): [N, N] {
 }
 
 /**
+ * A colour pushed towards another, as the engine's Tint does it (color.ts mixColor): mixed in OKLCH with the hue
+ * along the short way, a grey taking the other's hue, and the chroma lowered until the result fits in sRGB.
+ * `u`: the other colour's lightness, chroma and hue (radians), and how much (0–1).
+ */
+function tinted(c: N, u: N[], t: N): N {
+  const lin = (v: N): N => select(v.lessThanEqual(0.04045), v.div(12.92), pow(v.add(0.055).div(1.055), float(2.4)));
+  const gam = (v: N): N => select(v.lessThanEqual(0.0031308), v.mul(12.92), pow(v, float(1 / 2.4)).mul(1.055).sub(0.055));
+  const R = lin(c.x).toVar(), G = lin(c.y).toVar(), B = lin(c.z).toVar();
+  const l = cbrt(R.mul(0.4122214708).add(G.mul(0.5363325363)).add(B.mul(0.0514459929))).toVar();
+  const m = cbrt(R.mul(0.2119034982).add(G.mul(0.6806995451)).add(B.mul(0.1073969566))).toVar();
+  const s = cbrt(R.mul(0.0883024619).add(G.mul(0.2817188376)).add(B.mul(0.6299787005))).toVar();
+  const La = l.mul(0.2104542553).add(m.mul(0.793617785)).sub(s.mul(0.0040720468)).toVar();
+  const Aa = l.mul(1.9779984951).sub(m.mul(2.428592205)).add(s.mul(0.4505937099)).toVar();
+  const Ba = l.mul(0.0259040371).add(m.mul(0.7827717662)).sub(s.mul(0.808675766)).toVar();
+  const GRAY = 0.02;
+  const Ca = length(vec2(Aa, Ba)).toVar();
+  const ha = select(Ca.lessThan(GRAY), u[2], atan(Ba, Aa)).toVar();
+  const hb = select(u[1].lessThan(GRAY), ha, u[2]);
+  const d0 = hb.sub(ha).toVar();
+  const d1 = select(d0.greaterThan(Math.PI), d0.sub(2 * Math.PI), d0).toVar();
+  const dh = select(d1.lessThan(-Math.PI), d1.add(2 * Math.PI), d1);
+  const L = mix(La, u[0], t).toVar(), C = mix(Ca, u[1], t).toVar(), h = ha.add(dh.mul(t)).toVar();
+  const ch = cos(h).toVar(), sh = sin(h).toVar();
+  const linear = (chroma: N): N => {
+    const a = chroma.mul(ch), b = chroma.mul(sh);
+    const l3 = L.add(a.mul(0.3963377774)).add(b.mul(0.2158037573)).toVar(), m3 = L.sub(a.mul(0.1055613458)).sub(b.mul(0.0638541728)).toVar(), s3 = L.sub(a.mul(0.0894841775)).sub(b.mul(1.291485548)).toVar();
+    const lc = l3.mul(l3).mul(l3), mc = m3.mul(m3).mul(m3), sc = s3.mul(s3).mul(s3);
+    return vec3(
+      lc.mul(4.0767416621).sub(mc.mul(3.3077115913)).add(sc.mul(0.2309699292)),
+      lc.mul(-1.2684380046).add(mc.mul(2.6097574011)).sub(sc.mul(0.3413193965)),
+      lc.mul(-0.0041960863).sub(mc.mul(0.7034186147)).add(sc.mul(1.707614701)),
+    ).toVar();
+  };
+  const fits = (v: N): N => min(min(v.x, v.y), v.z).greaterThanEqual(-1e-4).and(max(max(v.x, v.y), v.z).lessThanEqual(1 + 1e-4));
+  // Out of sRGB: the most chroma that fits, halving the range a few times.
+  let lo: N = float(0).toVar(), hi: N = C;
+  for (let i = 0; i < 12; i++) {
+    const mid = lo.add(hi).mul(0.5).toVar(), ok = fits(linear(mid));
+    lo = select(ok, mid, lo).toVar();
+    hi = select(ok, hi, mid).toVar();
+  }
+  const whole = linear(C);
+  const out: N = select(fits(whole), whole, linear(lo)).clamp(0, 1).toVar();
+  return select(t.lessThanEqual(0), c, vec3(gam(out.x), gam(out.y), gam(out.z)));
+}
+
+/**
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -258,13 +308,20 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       // Warps move the outline, and the stroke stays as wide as it was along it (as the engine's, which strokes
       // the moved outline): the outline's point warped, and the stroke's pushed from it as far as before, the way
       // the warp turns it.
-      const [cx, cy] = place(mid);
-      const px: N = x.toVar(), py: N = y.toVar();
-      const wide = length(vec2(px.sub(cx), py.sub(cy))).toVar();
-      let at: [N, N] = [cx.toVar(), cy.toVar()], out: [N, N] = [px, py];
-      warps.forEach((kind, i) => { at = warped(kind, uniforms.warps[i]!, at[0], at[1]); out = warped(kind, uniforms.warps[i]!, out[0], out[1]); });
-      const wx = out[0].sub(at[0]).toVar(), wy = out[1].sub(at[1]).toVar();
-      const far = wide.div(max(length(vec2(wx, wy)), float(1e-9)));
+      // How the warp turns things at that point is measured a short step away (the stroke's own width may be
+      // a good part of a wave), and the push, which is across the outline, turns as what is across it does.
+      const placed = place(mid);
+      const cx: N = placed[0].toVar(), cy: N = placed[1].toVar();
+      const ox = x.sub(cx).toVar(), oy = y.sub(cy).toVar();
+      const wide = length(vec2(ox, oy)).toVar();
+      const step = max(wide.mul(0.05), float(0.01)).toVar();
+      const all = (ax: N, ay: N): [N, N] => warps.reduce((p: [N, N], kind, i) => warped(kind, uniforms.warps[i]!, p[0], p[1]), [ax, ay]);
+      const at = all(cx, cy), alongX = all(cx.add(step), cy), alongY = all(cx, cy.add(step));
+      const jxx = alongX[0].sub(at[0]).toVar(), jxy = alongX[1].sub(at[1]).toVar(), jyx = alongY[0].sub(at[0]).toVar(), jyy = alongY[1].sub(at[1]).toVar();
+      // (Mirrored by the warp: the push still goes outwards.)
+      const side = select(jxx.mul(jyy).sub(jyx.mul(jxy)).lessThan(0), float(-1), float(1));
+      const wx = jyy.mul(ox).sub(jxy.mul(oy)).mul(side).toVar(), wy = jxx.mul(oy).sub(jyx.mul(ox)).mul(side).toVar();
+      const far = wide.div(max(length(vec2(wx, wy)), float(1e-12)));
       x = at[0].add(wx.mul(far));
       y = at[1].add(wy.mul(far));
     }
@@ -285,7 +342,12 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       return entries.slice(0, -1).reduceRight((rest: N, c: N, at: number) => select(k.lessThan(at + 0.5), c, rest), entries[n - 1]);
     })();
   };
-  const color = mix(colourOf(COPY.fill, 'fill'), colourOf(COPY.color, 'stroke'), layer);
+  let color: N = mix(colourOf(COPY.fill, 'fill'), colourOf(COPY.color, 'stroke'), layer);
+  // Tint after it: on the fill's vertices, the stroke's or both.
+  tints.forEach((target, i) => {
+    const u = uniforms.tints[i]!;
+    color = tinted(color.toVar(), u, target === 'both' ? u[3] : target === 'fill' ? u[3].mul(float(1).sub(layer)) : u[3].mul(layer));
+  });
   // Opacity nested in the Each: each one keeps that much of what there is.
   let opacity: N = mix(uniforms.fillOpacity, uniforms.strokeOpacity, layer);
   for (const step of program.steps) if (step.type === 'opacity') opacity = opacity.mul(value(step.opacity).clamp(0, 1));

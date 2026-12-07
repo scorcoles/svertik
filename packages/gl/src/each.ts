@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, bounds, builtins, elementsOf, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, toHex,
+  IDENTITY, bounds, builtins, elementsOf, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToOklab, toHex,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ResolvedModifier, type Shape, type SubPath,
 } from '@svertik/engine';
@@ -366,6 +366,8 @@ export interface EachBatch {
   plain?: boolean;
   /** Deformers after it left to the GPU too: the whole drawing warped once its copies are placed (see Warp). */
   warps?: Warp[];
+  /** Tints after it left to the GPU: the copies' colours pushed towards another in the shader (see Tint). */
+  tints?: Tint[];
   /**
    * One of the shapes of a Clone's drawing: which, and where its copies go in depth among the others' (a copy
    * takes `stride` steps in all, this shape's from `offset`).
@@ -796,6 +798,36 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
 const realOf = (type: string) => builtins.find((d) => d.type === type)!;
 /** The style effects that keep a Clone's batch, by type. */
 export const deferredStyles: Record<string, ModifierDef<any>> = Object.fromEntries(['color', 'opacity', 'tint', 'paint'].map((type) => [type, deferredStyle(realOf(type))]));
+
+/**
+ * A Tint left to the shader: the colour it pushes towards as OKLCH (lightness, chroma, hue in radians) and how
+ * much (batch.ts `tinted`).
+ */
+export interface Tint { target: 'fill' | 'stroke' | 'both'; values: [number, number, number, number] }
+
+const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
+const cpuTint = deferredStyles.tint!;
+/**
+ * Tint: in the shader when nothing after it reads the colours it gives (only more Tints, Opacity, deformers and
+ * filters follow), so an animated Tint over thousands of colours costs the CPU nothing. Otherwise as the other
+ * styles: each colour asked of the engine's Tint.
+ */
+deferredStyles.tint = {
+  ...cpuTint,
+  apply(geo, p, ctx) {
+    const batches = geo.shapes.map((shape) => eachBatchOf(shape));
+    const first = batches[0];
+    const later = ctx.following ?? [];
+    if (!first || batches.some((batch) => !batch) || later.some((type) => type !== 'tint' && type !== 'opacity' && !FILTERS.has(type) && !(type in deferredWarps))) return cpuTint.apply(geo, p, ctx);
+    const to = parseColor(p.color);
+    if (!to || !(p.amount > 0)) return geo;
+    const [L, A, B] = rgbToOklab(to);
+    const tint: Tint = { target: p.target, values: [L, Math.hypot(A, B), Math.atan2(B, A), Math.min(1, p.amount)] };
+    let whole: Geometry | undefined;
+    const expand = () => (whole ??= realOf('tint').apply(first.expand(), p, ctx));
+    return { viewBox: geo.viewBox, shapes: geo.shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, tints: [...(batches[i]!.tints ?? []), tint], expand } })) };
+  },
+};
 
 // ── Deformers after a batch ──────────────────────────────────────────────────────────────────────────────────────
 

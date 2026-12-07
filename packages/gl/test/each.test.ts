@@ -180,7 +180,7 @@ describe('svertikGL Each', () => {
     const random = { id: 'k', type: 'color', params: { mode: 'random', seed: 4, variation: 0.6, target: 'stroke' } };
     for (const styles of [
       [{ id: 'o', type: 'opacity', params: { opacity: { $expr: '0.3 + 0.2 * scene.time', fallback: 0.3 } } }],
-      [random, { id: 't', type: 'tint', params: { color: '#ffffff', amount: 0.4, target: 'stroke' } }, { id: 'o', type: 'opacity', params: { opacity: 0.5 } }],
+      [{ id: 't', type: 'tint', params: { color: '#ffffff', amount: 0.4, target: 'stroke' } }, random, { id: 'o', type: 'opacity', params: { opacity: 0.5 } }],
       [random, { id: 'p', type: 'paint', params: { fill: false, stroke: true, strokeColor: '#09fdd1', strokeWidth: 3 } }],
     ]) {
       const styled = scene([grid, ...styles], {}, { length: 40 });
@@ -195,6 +195,15 @@ describe('svertikGL Each', () => {
         });
       }
     }
+    // A Tint nothing reads the colours of is the shader's: the copies' own colours stay, the tint apart.
+    const last = at(a, scene([grid, random, { id: 't', type: 'tint', params: { color: '#ff0000', amount: { $expr: '0.2 + 0.1 * scene.time', fallback: 0.2 }, target: 'stroke' } }, { id: 'o', type: 'opacity', params: { opacity: 0.5 } }], {}, { length: 40 }), 1);
+    const plainOnes = at(b, scene([grid, random], {}, { length: 40 }), 1);
+    const tintedBatch = eachBatchOf(last.shapes[0])!;
+    expect(tintedBatch.tints).toHaveLength(1);
+    expect(tintedBatch.tints![0]!.target).toBe('stroke');
+    expect(tintedBatch.tints![0]!.values[3]).toBeCloseTo(0.3, 6);
+    close(tintedBatch.tints![0]!.values.slice(0, 3), [0.6279553639214311, 0.2576833038053608, 0.5102285304994111], 4);
+    expect(copyOf(tintedBatch, 7).paints.stroke).toBe(plainOnes.shapes[7]!.style.stroke);
     // What a batch can't draw (a fill added to lines, a gradient): the engine's shapes.
     expect(at(a, scene([grid, { id: 'p', type: 'paint', params: { fill: true, fillEmpty: true } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
     expect(at(a, scene([grid, { id: 'g', type: 'gradient', params: { target: 'stroke' } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
