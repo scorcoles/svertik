@@ -1,6 +1,6 @@
 // svertikGL (the GPU) for the players: the Play page and the editor's Play. It paints unless told otherwise; the
 // debug panel's choice of renderer is kept in this browser. svertikGL itself is loaded only when it paints.
-import type { ExternalPainter, ModifierDef } from '@svertik/engine';
+import type { ExternalPainter, Geometry, ModifierDef } from '@svertik/engine';
 import type { RendererChoice } from './fpsmeter';
 
 const KEY = 'svertik.renderer';
@@ -60,6 +60,38 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
     };
   } catch (error) {
     console.warn('svertik: svertikGL could not start; painting as usual', error);
+    return null;
+  }
+}
+
+/** svertikGL painting frames of an exact size to be read back, one after another (the video export). */
+export interface GLFrames {
+  /** The engine's effects as svertikGL needs them (create the engine with them and `{ locals: true }`). */
+  effects: ModifierDef<any>[];
+  canvas: HTMLCanvasElement;
+  /** Paints a frame, `width` × `height` px; the canvas holds it until the browser's next task. */
+  paint(geo: Geometry, width: number, height: number): void;
+  dispose(): void;
+}
+
+/** A svertikGL of its own for frames (its simulations start from zero), or null when it can't. */
+export async function createGLFrames(effects: readonly ModifierDef<any>[], options: { forceWebGL?: boolean } = {}): Promise<GLFrames | null> {
+  try {
+    const gl = await import('@svertik/gl');
+    const canvas = document.createElement('canvas');
+    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL });
+    let size = '';
+    return {
+      effects: gl.glModifiers(effects),
+      canvas,
+      paint(geo, width, height) {
+        if (size !== `${width}x${height}`) { size = `${width}x${height}`; view.resize({ width, height }); }
+        view.render(geo);
+      },
+      dispose: () => view.dispose(),
+    };
+  } catch (error) {
+    console.warn('svertik: svertikGL could not start for the frames', error);
     return null;
   }
 }

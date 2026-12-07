@@ -1,5 +1,7 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { hasSound, renderImpactAudio, sampleScene, type Engine, type SceneV1 } from '@svertik/engine/player';
+
+type Geometry = ReturnType<Engine['evaluateDocument']>['geometry'];
 import { sceneDuration } from '@svertik/engine/scene';
 import { t } from '@svertik/ui/i18n';
 
@@ -17,6 +19,11 @@ interface VideoOptions {
     width: number; height: number; pixelRatio: number;
     scene: { x: number; y: number; width: number; height: number };
   };
+  /**
+   * svertikGL to paint the frames with (see createGLFrames), and an engine made with its effects: each frame is
+   * evaluated and painted on the GPU as in Play, instead of drawn as an SVG and decoded as a picture.
+   */
+  gl?: { engine: Engine; canvas: HTMLCanvasElement; paint(geo: Geometry, width: number, height: number): void };
   signal?: AbortSignal;
   onProgress?: (progress: number) => void;
   /**
@@ -41,7 +48,15 @@ export async function downloadMP4(engine: Engine, original: SceneV1, options: Vi
   // Event › Sound: the notes of every frame, rendered as the clip's audio at the end (whatever the mute button says).
   const sounding = hasSound(scene);
   const cues: NonNullable<ReturnType<Engine['evaluateDocument']>['geometry']['shapes'][number]['sounds']> = [];
+  const gl = options.gl;
+  const geometryAt = (t: number) => {
+    const geo = gl!.engine.evaluateDocument({ ...sampleScene(scene, t), at: t }).geometry;
+    if (sounding) for (const shape of geo.shapes) cues.push(...(shape.sounds ?? []));
+    return geo;
+  };
+  const firstGeometry = gl ? geometryAt(0) : null;
   const frameAt = (t: number) => {
+    if (firstGeometry) return `<svg viewBox="${firstGeometry.viewBox.join(' ')}"/>`;
     const frame = sampleScene(scene, t);
     if (sounding) for (const shape of engine.evaluateDocument({ ...frame, at: t }).geometry.shapes) cues.push(...(shape.sounds ?? []));
     return engine.toSVG({ ...frame, at: t });
@@ -75,6 +90,24 @@ export async function downloadMP4(engine: Engine, original: SceneV1, options: Vi
     for (let i = 0; i < count; i++) {
       options.signal?.throwIfAborted();
       const t = i / fps;
+      if (gl) {
+        const geo = i === 0 ? firstGeometry! : geometryAt(t);
+        // The part of the document the frame shows: its first viewBox, or what the player's screen showed.
+        let box = dimensions as [number, number, number, number];
+        if (viewport) {
+          const rect = viewport.scene, fit = Math.min(rect.width / box[2], rect.height / box[3]);
+          const cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2;
+          box = [cx - (rect.x + rect.width / 2) / fit, cy - (rect.y + rect.height / 2) / fit, viewport.width / fit, viewport.height / fit];
+        }
+        gl.paint({ ...geo, viewBox: box }, width, height);
+        ctx.fillStyle = options.background;
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(gl.canvas, 0, 0, width, height);
+        await source.add(t, Math.min(1 / fps, duration - t));
+        options.onProgress?.((i + 1) / count);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        continue;
+      }
       let svg = (i === 0 ? first : frameAt(t)).replace(/viewBox="[^"]+"/, `viewBox="${viewBox}"`);
       if (viewport) {
         const rect = viewport.scene;

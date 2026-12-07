@@ -6,6 +6,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- MP4 export paints its frames with svertikGL where the canvas does (the editor and Play): each frame is evaluated and drawn on the GPU as in Play, instead of drawn as an SVG and decoded as a picture, so a heavy scene exports many times faster and the video is what was on screen (GPU simulations included).
+- A click on the editor's canvas while it plays stops the playback.
 - When the top bar runs out of room, the effect menus take a row of their own: the first keeps the document's name in full, the file and history buttons and, at its right end, full screen and Play. In the status bar, the panel buttons stay together on one line and drop to a line below, at the left, when they don't fit.
 - The editor's canvas is painted by svertikGL (where the browser has WebGPU and Play's renderer is GL), playing and paused: a heavy scene moves, scrubs and edits in the editor as fast as it plays in Play, and the performance profile measures that. Wire view and a text being typed stay in SVG.
 - Play › debug panel (D) lists the effects that take the engine's time, in ms per frame, as the scene runs with the renderer it really uses (svertikGL included; what the GPU does is not in it). Copy takes it too. The editor's debug report carries its last performance profile, with the same breakdown for the canvas.

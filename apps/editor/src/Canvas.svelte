@@ -532,6 +532,8 @@
     // Resize document ends with a click anywhere on the canvas but its handles (which stop the event).
     if (editor.resizingDocument && e.button === 0 && !space) editor.resizingDocument = false;
     if (e.button === 0 && !shortcutBlocked(e)) { e.preventDefault(); takeFocus(); }
+    // A click on the canvas while it plays stops the playback, and does nothing else (what was under it was moving).
+    if (editor.playing && e.button === 0 && !space) { editor.playing = false; return; }
     if (!(space || e.button === 1)) return pick(e);
     e.preventDefault();
     if (space) spacePanned = true;

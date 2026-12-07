@@ -492,9 +492,13 @@
     const background = DEFAULT_CANVAS;
     const controller = new AbortController();
     videoExport = { progress: 0, controller };
+    let frames: Awaited<ReturnType<typeof import('./gl-painter').createGLFrames>> = null;
     try {
       const { downloadMP4 } = await import('./video');
+      // Painted by svertikGL where the canvas is (its own, so its simulations start from zero).
+      frames = editor.canvasRenderer === 'gl' ? await (await import('./gl-painter')).createGLFrames(builtins) : null;
       await downloadMP4(createEngine(builtins), scene, {
+        ...(frames ? { gl: { engine: createEngine(frames.effects, { locals: true }), canvas: frames.canvas, paint: frames.paint } } : {}),
         background, name, signal: controller.signal, ...(duration !== undefined ? { duration } : {}),
         onProgress: progress => { if (videoExport) videoExport.progress = progress; },
       });
@@ -503,6 +507,7 @@
     } catch (error) {
       say(controller.signal.aborted ? 'MP4 export cancelled' : error instanceof Error ? error.message : t('Could not export MP4.'));
     } finally {
+      frames?.dispose();
       videoExport = null;
     }
   }

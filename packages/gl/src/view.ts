@@ -18,8 +18,11 @@ export interface GLView {
    * they only move. Returns how long building and submitting it took (ms), and how many shapes were kept or built.
    */
   render(geo: Geometry): { ms: number } & PainterStats;
-  /** The canvas's size in CSS px (it follows its element by default; call after a layout change). */
-  resize(): void;
+  /**
+   * The canvas's size in CSS px (it follows its element by default; call after a layout change). With `pixels`,
+   * exactly that many, whatever the element or the screen: for frames that are read back (video).
+   */
+  resize(pixels?: { width: number; height: number }): void;
   dispose(): void;
 }
 
@@ -53,11 +56,11 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   const maskPainters = new Map<string, Painter>();
   let width = 0, height = 0;
 
-  const resize = () => {
-    const rect = canvas.getBoundingClientRect();
+  const resize = (pixels?: { width: number; height: number }) => {
+    const rect = pixels ?? canvas.getBoundingClientRect();
     width = Math.max(1, Math.round(rect.width));
     height = Math.max(1, Math.round(rect.height));
-    renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
+    renderer.setPixelRatio(pixels ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
     renderer.setSize(width, height, false);
   };
   resize();
@@ -122,7 +125,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       else renderer.render(scene, camera);
       return { ms: performance.now() - t0, ...stats };
     },
-    resize,
+    resize: (pixels) => resize(pixels),
     dispose() {
       arrived();
       last = null;

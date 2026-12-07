@@ -7,7 +7,7 @@ import { t } from '@svertik/ui/i18n';
 import { loadLocale } from './i18n';
 import { runStages, type BootStage } from './stages';
 import { createFpsMeter } from './fpsmeter';
-import { createGLPainter, keepRenderer, startRenderer } from './gl-painter';
+import { createGLFrames, createGLPainter, keepRenderer, startRenderer, type GLFrames } from './gl-painter';
 import { downloadFrame } from './capture';
 import { stateFromHash, type SharedState } from './share';
 
@@ -172,10 +172,14 @@ meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial)
     video.setAttribute('aria-label', t('Cancel MP4 export'));
     video.title = t('Cancel MP4 export');
     say('Preparing MP4…', 0);
+    let frames: GLFrames | null = null;
     try {
       // Keep the encoder out of the normal playback download.
       const { downloadMP4 } = await import('./video');
+      // Painted by svertikGL when the scene is (its own, so its simulations start from zero).
+      frames = gl ? await createGLFrames(effects, { forceWebGL: query.has('webgl') }) : null;
       await downloadMP4(createEngine(effects), scene, {
+        ...(frames ? { gl: { engine: createEngine(frames.effects, { locals: true }), canvas: frames.canvas, paint: frames.paint } } : {}),
         background: getComputedStyle(document.body).backgroundColor,
         name: sceneName,
         viewport,
@@ -186,6 +190,7 @@ meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial)
     } catch (error) {
       say(controller.signal.aborted ? 'MP4 export cancelled' : error instanceof Error ? error.message : 'Could not export MP4.');
     } finally {
+      frames?.dispose();
       exportController = null;
       video.replaceChildren(...videoIcon);
       video.setAttribute('aria-label', t('Export one cycle as MP4'));
