@@ -234,6 +234,8 @@ export function createDocumentEvaluator(
     locals?: boolean;
     /** Effects that leave the geometry as it is (filters, masks): see splitTail. */
     passive?: (inst: ModifierInstance) => boolean;
+    /** The values of an effect's parameters that name other objects (its `node` and `nodes` parameters). */
+    references?: (inst: ModifierInstance) => unknown[];
   } = {},
 ): DocumentEvaluator {
   const maskOf = options.maskOf ?? (() => null);
@@ -360,7 +362,8 @@ export function createDocumentEvaluator(
         else if (Array.isArray(value)) value.forEach(strings);
         else if (value && typeof value === 'object') Object.values(value).forEach(strings);
       };
-      const effects = (stack: ModifierInstance[]) => { for (const inst of stack) { strings(inst.params); if (inst.children?.length) effects(inst.children); } };
+      // (Only the parameters that are references: an object called `grid` is not what a Clone's `mode: 'grid'` names.)
+      const effects = (stack: ModifierInstance[]) => { for (const inst of stack) { strings(options.references ? options.references(inst) : inst.params); if (inst.children?.length) effects(inst.children); } };
       for (const node of byId.values()) {
         effects(stackOf(node));
         if (node.kind === 'instance') strings([node.of, node.random?.targets, node.mouse?.target]);

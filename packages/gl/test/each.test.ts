@@ -167,6 +167,12 @@ describe('svertikGL Each', () => {
     expect(painter.update(at(a, s, 0), 1)).toEqual({ kept: 0, built: 1, batches: 1 });
     expect(painter.update(at(a, s, 0.5), 1)).toEqual({ kept: 30, built: 0, batches: 1 });
     painter.dispose();
+    // An object named as one of an effect's options is not thereby read by it (only by what names it as an object).
+    const named = (stack: unknown[]) => ({ ...s, objects: [{ ...(s.objects[0] as object), id: 'grid', stack }, { kind: 'shape', id: 'other', name: 'Other', shape: 'rectangle', params: {}, stack: [] }] }) as unknown as SceneV1;
+    expect(at(a, named([grid]), 0).shapes.filter((shape) => eachBatchOf(shape))).toHaveLength(1);
+    const read = named([grid]);
+    (read.objects[1] as { stack: unknown[] }).stack = [{ id: 'm', type: 'mirror', params: { reference: 'grid' } }];
+    expect(at(a, read, 0).shapes.filter((shape) => eachBatchOf(shape))).toHaveLength(0);
     // Few copies, something that reads them after, or an Event on them: the engine's shapes.
     expect(at(a, scene([{ id: 'c', type: 'clone', params: { mode: 'linear', count: 5 } }]), 0).shapes).toHaveLength(5);
     expect(at(a, scene([grid, { id: 'm', type: 'mirror', params: {} }], {}, { length: 40 }), 0).shapes.length).toBeGreaterThan(1);
@@ -235,6 +241,36 @@ describe('svertikGL Each', () => {
     const painter = createPainter();
     expect(painter.update(at(a, s, 0), 1).batches).toBe(2);
     painter.dispose();
+  });
+
+  it('Spherize after an Each or a Clone stays on the GPU: the batch kept, its circle and strength for the shader', () => {
+    const lens = { id: 'lens', type: 'spherize', params: { center: [0.3, 0.6], radius: 0.25, strength: { $expr: '0.5 + 0.1 * scene.time', fallback: 0.5 } } };
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    for (const stack of [[clone, each([turn, noise]), lens], [{ id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 5, spacing: [1.2, 1.3] } }, lens]]) {
+      const s = scene(stack, {}, { length: 40 });
+      const g = at(a, s, 1);
+      expect(g.shapes).toHaveLength(1);
+      const batch = eachBatchOf(g.shapes[0])!;
+      expect(batch.warps).toHaveLength(1);
+      const [cx, cy, radius, strength] = batch.warps![0]!.values;
+      expect(strength).toBeCloseTo(0.6, 6);
+      // The circle the engine's Spherize uses: what it leaves alone and what it moves say where it is.
+      const before = at(b, scene(stack.slice(0, -1), {}, { length: 40 }), 1), after = at(b, s, 1);
+      let moved = 0;
+      before.shapes.forEach((shape, i) => shape.subpaths.forEach((sub, j) => {
+        const p = sub.start, q = after.shapes[i]!.subpaths[j]!.start;
+        const m = shape.local!.matrix, det = m[0] * m[3] - m[1] * m[2];
+        // (Back to the stack's own units, where the circle is.)
+        const x = (m[3] * (p[0] - m[4]) - m[2] * (p[1] - m[5])) / det, y = (m[0] * (p[1] - m[5]) - m[1] * (p[0] - m[4])) / det;
+        const inside = Math.hypot(x - cx, y - cy) < radius - 1e-6;
+        if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6) { moved++; expect(inside).toBe(true); }
+      }));
+      expect(moved).toBeGreaterThan(0);
+      // What the engine would have made, if something needs the shapes after all.
+      expect(batch.expand().shapes.length).toBe(at(b, s, 1).shapes.length);
+    }
+    // A shape that is not a batch: the engine's Spherize.
+    expect(eachBatchOf(at(a, scene([lens]), 0).shapes[0])).toBeNull();
   });
 
   it('Noise is the engine\'s when an effect after it works on the points', () => {

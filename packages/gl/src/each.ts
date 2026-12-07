@@ -364,6 +364,8 @@ export interface EachBatch {
   expand(): Geometry;
   /** A Clone's copies as they are (no Each): only what the painter needs of them is filled in. */
   plain?: boolean;
+  /** Deformers after it left to the GPU too: the whole drawing warped once its copies are placed (see Warp). */
+  warps?: Warp[];
   /**
    * One of the shapes of a Clone's drawing: which, and where its copies go in depth among the others' (a copy
    * takes `stride` steps in all, this shape's from `offset`).
@@ -776,3 +778,39 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
 const realOf = (type: string) => builtins.find((d) => d.type === type)!;
 /** The style effects that keep a Clone's batch, by type. */
 export const deferredStyles: Record<string, ModifierDef<any>> = Object.fromEntries(['color', 'opacity', 'tint', 'paint'].map((type) => [type, deferredStyle(realOf(type))]));
+
+// ── Deformers after a batch ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A deformer of the engine that follows an Each or a Clone left to the GPU, left to it too: it moves every point
+ * of the drawing by where it is, so the shader does it after placing each copy (batch.ts `warped`). `values`:
+ * its four numbers there, in the drawing's own units.
+ */
+export interface Warp { type: 'spherize'; values: [number, number, number, number]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
+
+/** A deformer for batches: `warp` gives its numbers from its values and the bounds it works on, or null when it does nothing. */
+function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | null): ModifierDef<any> {
+  return {
+    ...real,
+    batches: true,
+    apply(geo, p, ctx) {
+      const batches = geo.shapes.map((shape) => eachBatchOf(shape));
+      const first = batches[0];
+      if (!first || batches.some((batch) => !batch)) return real.apply(geo, p, ctx);
+      const found = warp(p, ctx.bounds);
+      if (!found) return geo;
+      let whole: Geometry | undefined;
+      const expand = () => (whole ??= real.apply(first.expand(), p, ctx));
+      return { viewBox: geo.viewBox, shapes: geo.shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), found], expand } })) };
+    },
+  };
+}
+
+/** The deformers that keep a batch, by type. */
+export const deferredWarps: Record<string, ModifierDef<any>> = {
+  spherize: deferredWarp(realOf('spherize'), (p, b) => {
+    const radius = p.radius * Math.max(b.width, b.height);
+    if (!(radius > 0) || !p.strength) return null;
+    return { type: 'spherize', values: [b.x + p.center[0] * b.width, b.y + p.center[1] * b.height, radius, p.strength], size: radius };
+  }),
+};

@@ -635,6 +635,7 @@ export function createPainter(tag = ''): Painter {
       const drawBatch = (shape: Shape, batch: EachBatch) => {
         const { binding } = batch;
         const { layout, program } = binding;
+        const warps = batch.warps ?? [], warpKinds = warps.map((warp) => warp.type);
         const paints = colours(shape);
         const filled = layout.fill && !!paints.fill, stroked = layout.stroke && !!paints.stroke;
         if ((!filled && !stroked) || !(number(shape.style.opacity, 1) > 0)) return;
@@ -665,13 +666,15 @@ export function createPainter(tag = ''): Painter {
             if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * tuning.wavePieces)) / ((scale2D(copy.before) || 1) * stretched)));
           }
         }
+        // A warp bends straight pieces too: none longer than a small part of what it bends across.
+        for (const warp of warps) maxLength = Math.min(maxLength, bucket(warp.size / 24 / (largest || 1)));
         const detail = bucket(scale * baseScale * (largest || 1));
         // …but no shorter than a few pixels on the screen: finer than that is not seen, and every vertex is bent.
         if (Number.isFinite(maxLength)) maxLength = Math.max(maxLength, bucket(BENT_PIECE / detail));
         const style = shape.style, width = number(style['stroke-width'], 1);
         // Overlapping strokes together: each copy at its own depth (see `draw`); a tilted drawing has no depth to use.
         const flat = !perspective;
-        const signature = [sourceId(layout.drawing.subpaths), filled, style['fill-rule'], stroked, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat].join('|');
+        const signature = [sourceId(layout.drawing.subpaths), filled, style['fill-rule'], stroked, style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, flat, warpKinds.join()].join('|');
         const pool = batchPools.get(program) ?? [];
         let built = pool.find((b) => b.frame !== frame && b.signature === signature && b.capacity >= layout.count);
         if (built) reused += layout.count;
@@ -679,11 +682,11 @@ export function createPainter(tag = ''): Painter {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
-          const uniforms = batchUniforms(program);
+          const uniforms = batchUniforms(program, warpKinds);
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
-          const nodes = batchNodes(program, buffer, uniforms, tables);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -721,6 +724,7 @@ export function createPainter(tag = ''): Painter {
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
+        uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j]!; }));
         // A copy with fill and stroke takes two steps of depth: its stroke over its fill.
         const layers = filled && stroked ? 2 : 1;
         const weave = batch.weave;

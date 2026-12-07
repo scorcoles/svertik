@@ -260,7 +260,13 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
 
   /** Filters and masks: they apply after the geometry, and leave it as it is. */
   const passive = (inst: ModifierInstance) => { const def = registry.get(inst.type); return def?.kind === 'filter' || !!def?.mask; };
-  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, locals: !!engineOptions.locals });
+  // What an effect's parameters say of other objects: its `node` and `nodes` values (all of them for an unknown effect).
+  const references = (inst: ModifierInstance): unknown[] => {
+    const def = registry.get(inst.type);
+    if (!def) return [inst.params];
+    return Object.entries(def.params as Record<string, { type: string }>).filter(([, spec]) => spec.type === 'node' || spec.type === 'nodes').map(([name]) => inst.params?.[name]);
+  };
+  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, references, locals: !!engineOptions.locals });
   // Packs saved without their geometry are rebuilt from their original, with an evaluator of their own
   // (so the scene's caches keep the scene's nodes) and once per pack.
   const packDocuments = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive });

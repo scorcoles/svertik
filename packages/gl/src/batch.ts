@@ -30,9 +30,11 @@ export interface BatchUniforms {
   scale: N;
   /** Shape: how much each of its values stretches the drawing, per unit (the binding's). */
   stretch: N[];
+  /** The warps after the copies are placed (each.ts Warp), four numbers each: see `warped`. */
+  warps: N[][];
 }
 
-export function batchUniforms(program: EachProgram): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = []): BatchUniforms {
   return {
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
@@ -43,6 +45,7 @@ export function batchUniforms(program: EachProgram): BatchUniforms {
     width: uniform(1),
     scale: uniform(1),
     stretch: (program.steps.find((step) => step.type === 'stretch')?.parts ?? []).map(() => uniform(1)),
+    warps: warps.map(() => [uniform(0), uniform(0), uniform(1), uniform(0)]),
   };
 }
 
@@ -62,10 +65,30 @@ const compose = (a: M6, b: M6): M6 => [
 const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
 
 /**
+ * A warp of the whole drawing, after its copies are placed (the engine's deformers that follow an Each or a Clone,
+ * left to the GPU: each.ts Warp). `u`: its four numbers.
+ * - spherize (modifiers/spherize.ts): centre x and y, radius, strength (signed). Inside the circle a point goes
+ *   out (or in) along its radius by the engine's profile; the edge stays.
+ */
+function warped(kind: string, u: N[], x: N, y: N): [N, N] {
+  if (kind === 'spherize') {
+    const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
+    const r = length(vec2(dx, dy)).toVar();
+    const d = min(r.div(max(u[2], float(1e-9))), float(1)).toVar();
+    const k = min(abs(u[3]), float(1));
+    const bulge = select(u[3].greaterThan(0), sin(d.mul(Math.PI / 2)), float(1).sub(cos(d.mul(Math.PI / 2))));
+    const f = d.add(bulge.sub(d).mul(k)).mul(u[2]).div(max(r, float(1e-9)));
+    const by = select(r.lessThan(u[2]).and(r.greaterThan(0)), f, float(1)).toVar();
+    return [u[0].add(dx.mul(by)).toVar(), u[1].add(dy.mul(by)).toVar()];
+  }
+  return [x, y];
+}
+
+/**
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -121,6 +144,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const width = min(uniforms.width.mul(20), uniforms.width.div(max(float(1e-6), scale)));
     const centre = attribute('position', 'vec3') as N, push = attribute('push', 'vec3') as N;
     let src: N;
+    // (The outline's own point, without the stroke's push: what a warp moves.)
+    const mid: N = stretch ? vec2(centre.x.mul(stretch[0]), centre.y.mul(stretch[1])) : centre;
     if (stretch) {
       // The outline stretched; the stroke still as wide all along it: pushed along the stretched outline's
       // normal (the old one, squeezed the other way), as far as before.
@@ -128,6 +153,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const far: N = length(push.xy).div(max(length(way), float(1e-9))).mul(width);
       src = vec2(centre.x.mul(stretch[0]).add(way.x.mul(far)), centre.y.mul(stretch[1]).add(way.y.mul(far))).toVar();
     } else src = centre.add(push.mul(width));
+    const place = (src: N): [N, N] => {
     let x: N = before[0].mul(src.x).add(before[2].mul(src.y)).add(before[4]).toVar();
     let y: N = before[1].mul(src.x).add(before[3].mul(src.y)).add(before[5]).toVar();
     if (bend && after) {
@@ -154,6 +180,23 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const tx = px.add(x3.mul(f)).toVar(), ty = py.add(y2.mul(f)).toVar();
       x = after[0].mul(tx).add(after[2].mul(ty)).add(after[4]);
       y = after[1].mul(tx).add(after[3].mul(ty)).add(after[5]);
+    }
+    return [x, y];
+    };
+    let [x, y] = place(src);
+    if (warps.length) {
+      // Warps move the outline, and the stroke stays as wide as it was along it (as the engine's, which strokes
+      // the moved outline): the outline's point warped, and the stroke's pushed from it as far as before, the way
+      // the warp turns it.
+      const [cx, cy] = place(mid);
+      const px: N = x.toVar(), py: N = y.toVar();
+      const wide = length(vec2(px.sub(cx), py.sub(cy))).toVar();
+      let at: [N, N] = [cx.toVar(), cy.toVar()], out: [N, N] = [px, py];
+      warps.forEach((kind, i) => { at = warped(kind, uniforms.warps[i]!, at[0], at[1]); out = warped(kind, uniforms.warps[i]!, out[0], out[1]); });
+      const wx = out[0].sub(at[0]).toVar(), wy = out[1].sub(at[1]).toVar();
+      const far = wide.div(max(length(vec2(wx, wy)), float(1e-9)));
+      x = at[0].add(wx.mul(far));
+      y = at[1].add(wy.mul(far));
     }
     // A copy's stroke is over its own fill, and both under the next copy.
     return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.stride).add(layer).mul(DEPTH_STEP)));
