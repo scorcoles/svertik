@@ -169,7 +169,29 @@ describe('svertikGL Each', () => {
     painter.dispose();
     // Few copies, something that reads them after, or an Event on them: the engine's shapes.
     expect(at(a, scene([{ id: 'c', type: 'clone', params: { mode: 'linear', count: 5 } }]), 0).shapes).toHaveLength(5);
-    expect(at(a, scene([grid, { id: 'o', type: 'opacity', params: { opacity: 0.5 } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
+    expect(at(a, scene([grid, { id: 'm', type: 'mirror', params: {} }], {}, { length: 40 }), 0).shapes.length).toBeGreaterThan(1);
+    // Styles after it keep the batch: the colours in it, the rest on the shape that stands for the copies.
+    const random = { id: 'k', type: 'color', params: { mode: 'random', seed: 4, variation: 0.6, target: 'stroke' } };
+    for (const styles of [
+      [{ id: 'o', type: 'opacity', params: { opacity: { $expr: '0.3 + 0.2 * scene.time', fallback: 0.3 } } }],
+      [random, { id: 't', type: 'tint', params: { color: '#ffffff', amount: 0.4, target: 'stroke' } }, { id: 'o', type: 'opacity', params: { opacity: 0.5 } }],
+      [random, { id: 'p', type: 'paint', params: { fill: false, stroke: true, strokeColor: '#09fdd1', strokeWidth: 3 } }],
+    ]) {
+      const styled = scene([grid, ...styles], {}, { length: 40 });
+      for (const t of [0.3, 0.3, 1]) {
+        const g = at(a, styled, t), c = at(b, styled, t);
+        expect(g.shapes).toHaveLength(1);
+        const batch = eachBatchOf(g.shapes[0])!;
+        for (const k of ['opacity', 'stroke-width', 'stroke-opacity', 'stroke-linejoin'] as const) expect(g.shapes[0]!.style[k]).toBe(c.shapes[0]!.style[k]);
+        c.shapes.forEach((shape, i) => {
+          expect(copyOf(batch, i).paints.stroke).toBe(shape.style.stroke);
+          close(Array.from(batch.binding.data.slice(i * batch.binding.program.stride + 21, i * batch.binding.program.stride + 24)), rgb(shape), 6);
+        });
+      }
+    }
+    // What a batch can't draw (a fill added to lines, a gradient): the engine's shapes.
+    expect(at(a, scene([grid, { id: 'p', type: 'paint', params: { fill: true, fillEmpty: true } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
+    expect(at(a, scene([grid, { id: 'g', type: 'gradient', params: { target: 'stroke' } }], {}, { length: 40 }), 0).shapes).toHaveLength(30);
     // Color after it: each copy's colour in the batch, as the engine's Color gives it.
     for (const colour of [{ mode: 'random', seed: 4, variation: 0.6, target: 'stroke' }, { mode: 'palette', palette: ['#ffbfa3', '#09fdd1', '#4d8dff'], paletteMode: 'random', seed: 2, target: 'stroke' }, { mode: 'gradient', from: '#ff0000', to: '#0000ff', target: 'both' }]) {
       const tinted = scene([grid, { id: 'k', type: 'color', params: colour }], {}, { length: 40 });

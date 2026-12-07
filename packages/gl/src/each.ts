@@ -655,66 +655,102 @@ export const deferredClone: ModifierDef<any> = {
   },
 };
 
-// ── Color on a Clone's batch ─────────────────────────────────────────────────────────────────────────────────────
+// ── Styles on a Clone's batch ────────────────────────────────────────────────────────────────────────────────────
 
-const realColor = builtins.find((d) => d.type === 'color')!;
-/** The colours a Color gave a Clone's copies, while the Color and the copies' number and paint stay the same. */
-const coloured = new WeakMap<SubPath[], Map<string, { fills: string[]; strokes: string[]; rgb: Float32Array } | null>>();
+interface Restyled { fills: string[]; strokes: string[]; rgb: Float32Array; style: Shape['style'] }
+/** What a style effect gave a Clone's copies, by the colours they had, while the effect and their paint stay the same. */
+const restyled = new WeakMap<string[], Map<string, Restyled | null>>();
+/** Each such effect's own copy of the batch's floats (the Clone's are its own: it may not run again when this does). */
+const painted = new WeakMap<SubPath[], Map<string, Float32Array>>();
+const STAND_IN = new Set(['subpaths', 'style', 'clone', 'emission']);
 
 /**
- * The engine's Color, for a Clone's batch (see plainBatch): each copy's colour written in the batch, the copies
- * never made into shapes. Color only reads a copy's style and its number, so it runs on stand-ins without points;
- * its result is kept while nothing it reads changes (the Clone may move its copies every frame).
+ * A style effect of the engine (Color, Opacity, Tint, Paint) for a Clone's batch (see plainBatch): each copy's
+ * colour written in the batch and the rest of the style on the shape that stands for them, the copies never made
+ * into shapes. These effects only read a copy's style and its number, so they run on stand-ins without points;
+ * the result is kept while nothing they read changes (the Clone may move its copies every frame). What a batch
+ * can't draw (copies of different opacity or stroke, a stroke added or removed, dashes): the engine's shapes.
  */
-export const deferredColor: ModifierDef<any> = {
-  ...realColor,
-  batches: true,
-  apply(geo, p, ctx) {
-    const first = eachBatchOf(geo.shapes[0]);
-    if (!first || !geo.shapes.every((shape) => eachBatchOf(shape))) return realColor.apply(geo, p, ctx);
-    const whole = () => realColor.apply(first.expand(), p, ctx);
-    if (geo.shapes.length > 1 || !first.plain) return whole();
-    const { binding } = first, { layout, program } = binding, { count } = layout;
-    const source = layout.drawing.subpaths, own = layout.drawing.style;
-    // (Mouse copies choose their colour by the input that made them: asked every time.)
-    const lasting = layout.drawing.emission === undefined;
-    const key = JSON.stringify([ctx.id, p, count, own.fill, own.stroke]);
-    let byKey = coloured.get(source);
-    if (!byKey) coloured.set(source, (byKey = new Map()));
-    let found = lasting ? byKey.get(key) : undefined;
-    if (found === undefined) {
-      found = null;
-      const stand: Geometry = { viewBox: geo.viewBox, shapes: Array.from({ length: count }, (_, clone) => ({ subpaths: source, style: own, clone, emission: layout.drawing.emission })) };
-      const made = realColor.apply(stand, p, ctx).shapes;
-      const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
-      const fillAlpha = alphaOf(own.fill ?? '#000000'), strokeAlpha = alphaOf(own.stroke);
-      const fills: string[] = new Array(count), strokes: string[] = new Array(count), rgb = new Float32Array(count * 6);
-      let ok = made.length === count;
-      for (let i = 0; ok && i < count; i++) {
-        const style = made[i]!.style;
-        // Only its colours may differ, and as opaque as the drawing's (the batch has one opacity).
-        if (STYLE_KEYS.some((k) => k !== 'fill' && k !== 'stroke' && style[k] !== own[k])) { ok = false; break; }
-        const fill = style.fill ?? '#000000', stroke = style.stroke ?? '';
-        const f = layout.fill ? parseColor(fill) : null, s = layout.stroke ? parseColor(stroke) : null;
-        if ((layout.fill ? !f || f[3] !== fillAlpha : !unpainted(style.fill)) || (layout.stroke ? !s || s[3] !== strokeAlpha : !!style.stroke && !unpainted(style.stroke))) { ok = false; break; }
-        fills[i] = fill; strokes[i] = stroke;
-        if (s) { rgb[i * 6] = s[0] / 255; rgb[i * 6 + 1] = s[1] / 255; rgb[i * 6 + 2] = s[2] / 255; }
-        if (f) { rgb[i * 6 + 3] = f[0] / 255; rgb[i * 6 + 4] = f[1] / 255; rgb[i * 6 + 5] = f[2] / 255; }
+function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
+  return {
+    ...real,
+    batches: true,
+    apply(geo, p, ctx) {
+      const first = eachBatchOf(geo.shapes[0]);
+      if (!first || !geo.shapes.every((shape) => eachBatchOf(shape))) return real.apply(geo, p, ctx);
+      const whole = () => real.apply(first.expand(), p, ctx);
+      if (geo.shapes.length > 1 || !first.plain) return whole();
+      const { binding } = first, { layout, program } = binding, { count } = layout;
+      const source = layout.drawing.subpaths, own = geo.shapes[0]!.style, emission = layout.drawing.emission;
+      const key = JSON.stringify([ctx.id, real.type, p, count, own]);
+      let byKey = restyled.get(binding.fills);
+      if (!byKey) restyled.set(binding.fills, (byKey = new Map()));
+      // (Mouse copies choose their colour by the input that made them: asked every time.)
+      let found = emission === undefined ? byKey.get(key) : undefined;
+      if (found === undefined) {
+        found = null;
+        // Only Color reads which copy it is: the others are asked once per colour the copies have.
+        const which = new Int32Array(count), firsts: number[] = [];
+        if (real.type === 'color') for (let i = 0; i < count; i++) { which[i] = i; firsts.push(i); }
+        else {
+          const seen = new Map<string, number>();
+          for (let i = 0; i < count; i++) {
+            const pair = `${binding.fills[i]}|${binding.strokes[i]}`;
+            let at = seen.get(pair);
+            if (at === undefined) { seen.set(pair, (at = firsts.length)); firsts.push(i); }
+            which[i] = at;
+          }
+        }
+        const stand: Geometry = { viewBox: geo.viewBox, shapes: firsts.map((clone) => ({ subpaths: source, style: { ...own, fill: binding.fills[clone]!, ...(layout.stroke ? { stroke: binding.strokes[clone]! } : {}) }, clone, ...(emission === undefined ? {} : { emission }) }) as Shape) };
+        const made = real.apply(stand, p, ctx).shapes;
+        const style = made[0]?.style;
+        const alphaOf = (value: string | undefined) => parseColor(value)?.[3] ?? 1;
+        let ok = made.length === firsts.length && !!style && !style['stroke-dasharray'] && !style['paint-order'];
+        if (ok) {
+          const fillAlpha = alphaOf(style!.fill ?? '#000000'), strokeAlpha = alphaOf(style!.stroke);
+          const keys = Object.keys(style!).filter((k) => k !== 'fill' && k !== 'stroke');
+          const fills: string[] = new Array(count), strokes: string[] = new Array(count), rgb = new Float32Array(count * 6);
+          for (let i = 0; ok && i < count; i++) {
+            const shape = made[which[i]!]!, next = shape.style;
+            // Only their colours may differ, as opaque in all (the batch has one opacity and one stroke).
+            if (!Object.keys(shape).every((k) => STAND_IN.has(k)) || (next !== style && (Object.keys(next).length - (next.fill === undefined ? 0 : 1) - (next.stroke === undefined ? 0 : 1) !== keys.length || keys.some((k) => next[k] !== style![k])))) { ok = false; break; }
+            const fill = next.fill ?? '#000000', stroke = next.stroke ?? '';
+            const f = layout.fill ? parseColor(fill) : null, s = layout.stroke ? parseColor(stroke) : null;
+            const stroked = !!next.stroke && !unpainted(next.stroke) && Number.parseFloat(next['stroke-width'] ?? '1') > 0;
+            if ((layout.fill ? !f || f[3] !== fillAlpha : !unpainted(next.fill)) || (layout.stroke ? !stroked || !s || s[3] !== strokeAlpha : stroked)) { ok = false; break; }
+            fills[i] = fill; strokes[i] = stroke;
+            if (s) { rgb[i * 6] = s[0] / 255; rgb[i * 6 + 1] = s[1] / 255; rgb[i * 6 + 2] = s[2] / 255; }
+            if (f) { rgb[i * 6 + 3] = f[0] / 255; rgb[i * 6 + 4] = f[1] / 255; rgb[i * 6 + 5] = f[2] / 255; }
+          }
+          if (ok) found = { fills, strokes, rgb, style: style! };
+        }
+        if (emission === undefined) {
+          if (byKey.size > 16) byKey.clear();
+          byKey.set(key, found);
+        }
       }
-      if (ok) found = { fills, strokes, rgb };
-      if (lasting) {
-        if (byKey.size > 16) byKey.clear();
-        byKey.set(key, found);
+      if (!found) return whole();
+      const { stride } = program, { rgb } = found;
+      let mine = painted.get(source);
+      if (!mine) painted.set(source, (mine = new Map()));
+      let data = mine.get(ctx.id ?? real.type);
+      if (!data || data.length !== binding.data.length) {
+        if (mine.size > 8) mine.clear();
+        mine.set(ctx.id ?? real.type, (data = new Float32Array(binding.data.length)));
       }
-    }
-    if (!found) return whole();
-    const { data } = binding, { stride } = program, { rgb } = found;
-    for (let i = 0; i < count; i++) {
-      const o = i * stride, r = i * 6;
-      data[o + COPY.color] = rgb[r]!; data[o + COPY.color + 1] = rgb[r + 1]!; data[o + COPY.color + 2] = rgb[r + 2]!;
-      data[o + COPY.fill] = rgb[r + 3]!; data[o + COPY.fill + 1] = rgb[r + 4]!; data[o + COPY.fill + 2] = rgb[r + 5]!;
-    }
-    const batch: EachBatch = { ...first, binding: { ...binding, fills: found.fills, strokes: found.strokes }, expand: whole };
-    return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch }] };
-  },
-};
+      data.set(binding.data);
+      for (let i = 0; i < count; i++) {
+        const o = i * stride, r = i * 6;
+        data[o + COPY.color] = rgb[r]!; data[o + COPY.color + 1] = rgb[r + 1]!; data[o + COPY.color + 2] = rgb[r + 2]!;
+        data[o + COPY.fill] = rgb[r + 3]!; data[o + COPY.fill + 1] = rgb[r + 4]!; data[o + COPY.fill + 2] = rgb[r + 5]!;
+      }
+      const drawing = { ...layout.drawing, style: found.style };
+      const batch: EachBatch = { ...first, binding: { ...binding, layout: { ...layout, drawing }, data, fills: found.fills, strokes: found.strokes }, expand: whole };
+      return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, style: found.style, batch }] };
+    },
+  };
+}
+
+const realOf = (type: string) => builtins.find((d) => d.type === type)!;
+/** The style effects that keep a Clone's batch, by type. */
+export const deferredStyles: Record<string, ModifierDef<any>> = Object.fromEntries(['color', 'opacity', 'tint', 'paint'].map((type) => [type, deferredStyle(realOf(type))]));
