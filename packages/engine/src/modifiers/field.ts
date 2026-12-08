@@ -2,7 +2,8 @@ import { bounds, flatten, insidePolygons, type Geometry, type Vec2 } from '../ge
 import { ease, type Ease } from '../animation';
 import { apply } from '../matrix';
 import { defineModifier, fromFraction } from '../modifier';
-import { applyWeighted, keyFor, smooth } from './weighted';
+import { noise2D } from '../random';
+import { applyWeighted, keyFor, smooth, weightsBefore } from './weighted';
 
 /**
  * Field: the nested effects act more or less on each element
@@ -10,6 +11,8 @@ import { applyWeighted, keyFor, smooth } from './weighted';
  * Circle and Box take Width and Height (and turn with Angle); Linear fades over Distance in the direction of Angle.
  * Object: full inside the outline of that object (as it is drawn now: it may move, be hidden, be a text or a
  * drawing) and fading over Distance outside it.
+ * Noise: a soft random pattern over the drawing instead of a place: Frequency is how fine it is, Coverage how much
+ * of the drawing it reaches, and Speed makes it change in time (patches that come and go, without moving sideways).
  * Contain says when an element is inside: its centre, all of it (full) or any part of it (partial).
  * Softness: how much of the edge is a transition (0, a hard cut; 1, all gradient).
  * Curve: how the weight goes across that transition (Smooth by default; the others, the timeline's curves).
@@ -49,12 +52,16 @@ export const field = defineModifier({
   label: 'Field',
   kind: 'effector',
   params: {
-    shape: { type: 'enum', default: 'circle', options: ['circle', 'linear', 'box', 'object'] as const, animatable: false },
+    shape: { type: 'enum', default: 'circle', options: ['circle', 'linear', 'box', 'object', 'noise'] as const, animatable: false },
     target: { type: 'node', default: '', label: 'Object', showIf: { shape: ['object'] } },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { shape: ['circle', 'linear', 'box'] } },
     width: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Width', ramp: false, showIf: { shape: ['circle', 'box'] } },
     height: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Height', ramp: false, showIf: { shape: ['circle', 'box'] } },
     distance: { type: 'number', default: 0.35, min: 0.01, max: 2, step: 0.01, unit: 'fraction', label: 'Distance', ramp: false, showIf: { shape: ['linear', 'object'] } },
+    frequency: { type: 'number', default: 3, min: 0.1, max: 40, step: 0.1, label: 'Frequency', ramp: false, showIf: { shape: ['noise'] } },
+    coverage: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Coverage', ramp: false, showIf: { shape: ['noise'] } },
+    speed: { type: 'number', default: 0, min: 0, max: 10, step: 0.01, label: 'Speed', ramp: false, showIf: { shape: ['noise'] } },
+    seed: { type: 'seed', default: 1, showIf: { shape: ['noise'] } },
     contain: { type: 'enum', default: 'center', options: ['center', 'full', 'partial'] as const, label: 'Contain', animatable: false },
     softness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', ramp: false },
     curve: { type: 'enum', default: 'smooth', options: CURVES, label: 'Curve', animatable: false },
@@ -62,7 +69,7 @@ export const field = defineModifier({
     invert: { type: 'boolean', default: false, label: 'Invert', animatable: false },
     amount: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', ramp: false },
     decay: { type: 'number', default: 0, min: 0, max: 10, step: 0.01, unit: 's', label: 'Decay', group: 'Decay', ramp: false },
-    time: { type: 'number', default: 0, defaultExpr: 'scene.time', idleWhen: { decay: 0 }, min: 0, step: 0.01, unit: 's', group: 'Decay', label: 'Time', random: false, ramp: false },
+    time: { type: 'number', default: 0, defaultExpr: 'scene.time', idleWhen: { decay: 0, speed: 0 }, min: 0, step: 0.01, unit: 's', group: 'Decay', label: 'Time', random: false, ramp: false },
     blend: { type: 'enum', default: 'normal', options: ['normal', 'add', 'subtract', 'multiply', 'min', 'max'] as const, label: 'Blend', animatable: false },
     unit: { type: 'enum', default: 'elements', options: ['elements', 'words', 'lines'] as const, animatable: false },
   },
@@ -103,9 +110,20 @@ export const field = defineModifier({
       }
       return Math.sqrt(best) / D;
     };
+    // Noise: two patterns, the one of this moment of its evolution and the next, crossed over as time goes by.
+    const turn = p.speed * p.time, step = Math.floor(turn), between = smooth(turn - step);
+    const patterns = p.shape === 'noise' ? [noise2D(p.seed * 7919 + step), noise2D(p.seed * 7919 + step + 1)] as const : null;
+    const f = Math.max(0.1, p.frequency) / size;
+    const share = Math.max(1e-6, Math.min(1, p.coverage));
     // Normalised distance of a point (0 at the centre of the shape, 1 at its edge).
     const distance = ([px, py]: Vec2) => {
       if (p.shape === 'object') return outside([px, py]);
+      if (patterns) {
+        const u = (px - b.x) * f, v = (py - b.y) * f;
+        const n = patterns[0](u, v) * (1 - between) + patterns[1](u, v) * between;
+        // The noise's values gather around 0: spread, so Coverage is about the share of the drawing it reaches.
+        return (1 - Math.max(0, Math.min(1, 0.5 + n * 1.2))) / share;
+      }
       const [x, y] = [px - c[0], py - c[1]];
       if (p.shape === 'linear') {
         // Plane: full behind the line (in the direction of the angle) and fading over Distance.
@@ -138,6 +156,7 @@ export const field = defineModifier({
       const t = 1 - (d - inner) / (1 - inner || 1);
       return p.curve === 'smooth' ? smooth(t) : Math.max(0, Math.min(1, ease(p.curve as Ease, t)));
     };
+    const earlier = p.blend === 'normal' ? undefined : weightsBefore(geo, ctx.id);
     const wake = p.decay > 0 ? wakeOf(`${ctx.id ?? ''}|${p.unit}|${space ? space.world.join(',') : ''}`, p.time) : null;
     return applyWeighted(
       geo,
@@ -153,7 +172,7 @@ export const field = defineModifier({
         }
         const own = reach * p.amount;
         // What the Field before left on this element; the first Field of a stack has nothing to blend with.
-        const before = p.blend === 'normal' ? undefined : geo.weights?.get(part.shapes[0]!);
+        const before = earlier?.get(part.shapes[0]!);
         if (before === undefined) return own;
         switch (p.blend) {
           case 'add': return before + own;

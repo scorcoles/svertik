@@ -11,13 +11,13 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
-  type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
+  type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
 import type { FlockSpec } from './flock';
 import { tuning } from './tuning';
-import { createFormulas, evaluateFormula, type Columns, type Formula, type Formulas } from './formula';
+import { createFormulas, evaluateFormula, weightedBy, type Columns, type Formula, type Formulas, type Op } from './formula';
 import { fillMesh } from './meshes';
 
 const realEach = builtins.find((d) => d.type === 'each')!;
@@ -53,6 +53,10 @@ export interface EachProgram {
   noise: (EachStep & { type: 'noise' }) | null;
   /** Floats per copy (see COPY). */
   stride: number;
+  /** The column that holds each copy's weight (Range, Field, Stagger), or -1. */
+  weight: number;
+  /** Arrange nested in it: where each copy's move is kept (four columns from `slot`: x, y, turn, growth). */
+  arranges: { target: string; turn: boolean; resize: boolean; slot: number }[];
 }
 
 /**
@@ -143,7 +147,17 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
   const steps: EachStep[] = [];
   const fixedColors: ResolvedModifier[] = [];
   let noise: EachProgram['noise'] = null;
-  const add = (value: unknown) => (typeof value === 'number' || isNumericExpression(value) ? formulas.add(value) : null);
+  let weight = -1;
+  const arranges: EachProgram['arranges'] = [];
+  // A value marked `weighted` (see weighGL) goes from that neutral to itself by the copy's weight.
+  const add = (value: unknown) => {
+    if (typeof value !== 'number' && !isNumericExpression(value)) return null;
+    const formula = formulas.add(value);
+    const neutral = (value as { weighted?: number } | null)?.weighted;
+    if (!formula || typeof neutral !== 'number') return formula;
+    if (weight < 0) weight = formulas.reserve();
+    return weightedBy(formula, neutral, weight);
+  };
   for (const child of children) {
     if (!child.enabled) continue;
     if (child.children.length) return null;
@@ -180,6 +194,20 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       const [rotateX, rotateY, rotateZ, translateZ, perspective, fx, fy] = [p.rotateX, p.rotateY, p.rotateZ, p.translateZ, p.perspective, p.pivot[0], p.pivot[1]].map(add);
       if (!rotateX || !rotateY || !rotateZ || !translateZ || !perspective || !fx || !fy) return null;
       steps.push({ type: 'project', rotateX, rotateY, rotateZ, translateZ, perspective, pivot: [fx, fy] });
+    } else if (child.def.type === 'arrange') {
+      // Each copy's way to its counterpart, kept per copy (see arranged); Amount takes it that far along.
+      const amount = add(p.amount);
+      if (!amount || typeof p.target !== 'string' || !p.target) return null;
+      const slot = formulas.reserve();
+      for (let k = 1; k < 4; k++) formulas.reserve();
+      const along: Op = { op: 'call', name: 'clamp', args: [amount.root, { op: 'const', value: 0 }, { op: 'const', value: 1 }] };
+      const part = (k: number, from: number): Formula => {
+        const moved: Op = { op: '*', a: { op: 'column', slot: slot + k }, b: along };
+        return { root: from ? { op: '+', a: { op: 'const', value: from }, b: moved } : moved, fallback: from, valid: amount.valid, reads: amount.reads };
+      };
+      const fixed = (value: number): Formula => ({ root: { op: 'const', value }, fallback: value, valid: -1, reads: [] });
+      steps.push({ type: 'transform', x: part(0, 0), y: part(1, 0), rotation: part(2, 0), scale: part(3, 1), scaleX: fixed(1), scaleY: fixed(1), even: true, pivot: [fixed(0.5), fixed(0.5)] });
+      arranges.push({ target: p.target, turn: p.turn !== false, resize: p.resize !== false, slot });
     } else if (child.def.type === 'opacity') {
       const opacity = add(p.opacity);
       if (!opacity) return null;
@@ -210,7 +238,7 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
   }
   // A draw has 16 vertex attributes: the copy's own seven, the drawing's two, and the columns four at a time.
   if (formulas.columns > 28) return null;
-  return { formulas, steps, fixedColors, noise, stride: COPY.columns + 4 * Math.ceil(formulas.columns / 4) };
+  return { formulas, steps, fixedColors, noise, stride: COPY.columns + 4 * Math.ceil(formulas.columns / 4), weight, arranges };
 }
 
 /** The copies an Each works on, as the GPU needs them. Kept while its input (what Clone made) is the same object. */
@@ -621,6 +649,122 @@ export const deferredEach: ModifierDef<any> = {
     const batches = ctx.final ? batchesOf(geo, p.seed, ctx, () => (expanded ??= realEach.apply(geo, p, ctx))) : null;
     if (!batches) return realEach.apply(geo, p, ctx);
     return { viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch })) };
+  },
+};
+
+// ── Range, Field, Stagger and Arrange ────────────────────────────────────────────────────────────────────────────
+// The engine's Range, Field and Stagger apply their nested effects to every element with a weight, making each
+// copy again every frame. Left to draw their result (`ctx.final`), svertikGL only works out the weights (the
+// effect's own rule: a Field's shape, wake and blend, a Stagger's turns…) and writes one float per copy; the
+// shader takes each nested value from its neutral towards itself by that weight. Arrange (alone, or nested in
+// them) keeps each copy's way to its counterpart per copy, and the shader takes it Amount of the way.
+
+/** Nested effects with their weighted values as the frame's (so the program is the same from frame to frame). */
+function weightedChildren(children: readonly ResolvedModifier[]): { children: ResolvedModifier[]; custom: Record<string, number> } | null {
+  const custom: Record<string, number> = {};
+  const out: ResolvedModifier[] = [];
+  let k = 0;
+  for (const child of children) {
+    if (!child.enabled) continue;
+    const type = child.def.type;
+    // A Color that gives a whole colour mixes it in by the weight (the engine's); a Shape is all or nothing.
+    if (child.children.length || type === 'shapevalues' || (type === 'color' && child.params.mode !== 'shift')) return null;
+    const params: Record<string, unknown> = { ...child.params };
+    for (const [name, spec] of Object.entries(child.def.params as Record<string, { type: string; ramp?: boolean; neutral?: number }>)) {
+      const value = child.params[name];
+      if ((spec.type !== 'number' && spec.type !== 'angle') || spec.ramp === false || typeof value !== 'number') continue;
+      if (type === 'color' && name !== 'hue' && name !== 'saturation' && name !== 'lightness') continue;
+      const key = `w${k++}`, neutral = spec.neutral ?? 0;
+      custom[key] = value;
+      params[name] = { $expr: `scene.custom.${key}`, fallback: neutral, weighted: neutral };
+    }
+    out.push({ ...child, params });
+  }
+  return out.length ? { children: out, custom } : null;
+}
+
+/** Writes a column of a batch's copies; the painter sends them again only if one changed. */
+function writeColumn(binding: EachBinding, slot: number, value: (i: number) => number): void {
+  const { data, layout, program } = binding;
+  let changed = false;
+  for (let i = 0, o = COPY.columns + slot; i < layout.count; i++, o += program.stride) {
+    const v = Math.fround(value(i));
+    if (data[o] !== v) { data[o] = v; changed = true; }
+  }
+  if (changed) binding.version++;
+}
+
+const movesOf = new WeakMap<EachBinding, Map<number, { other: Geometry | null; moves: ArrangeMove[] | null }>>();
+
+/** Each copy's way to its counterpart in the Arrange's other object (see the engine's arrangeMoves). */
+function arranged(batches: EachBatch[], geo: Geometry, ctx: ModifierContext): void {
+  for (const { binding } of batches) {
+    for (const arrange of binding.program.arranges) {
+      const other = ctx.target?.(arrange.target) ?? null;
+      const { layout } = binding;
+      // The same copies towards the same drawing of the other object: the same moves.
+      let known = movesOf.get(binding);
+      if (!known) movesOf.set(binding, (known = new Map()));
+      let held = known.get(arrange.slot);
+      if (!held || held.other !== other) {
+        held = { other, moves: other ? arrangeMoves(layout.shapes.map((shape, i) => ({ shapes: [shape], index: layout.elements[i]!.index })), geo.viewBox, other, arrange.turn, arrange.resize).moves : null };
+        known.set(arrange.slot, held);
+      }
+      const { moves } = held;
+      writeColumn(binding, arrange.slot, (i) => moves?.[i]!.x ?? 0);
+      writeColumn(binding, arrange.slot + 1, (i) => moves?.[i]!.y ?? 0);
+      writeColumn(binding, arrange.slot + 2, (i) => moves?.[i]!.rotation ?? 0);
+      writeColumn(binding, arrange.slot + 3, (i) => moves?.[i]!.scale ?? 0);
+    }
+  }
+}
+
+const drawn = (geo: Geometry, batches: EachBatch[]): Geometry => ({ viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch })) });
+
+/** Range, Field and Stagger's nested effects by weight, for the engine's `ctx.weigh`. */
+export const weighGL: NonNullable<ModifierContext['weigh']> = (geo, ctx, keyOf, weightOf, amount, limits, cpu) => {
+  const prepared = weightedChildren(ctx.children);
+  if (!prepared) return null;
+  const context: ExpressionContext = { ...BARE, custom: prepared.custom };
+  let expanded: Geometry | undefined;
+  const batches = batchesOf(geo, 1, { ...ctx, children: prepared.children, expressions: context, rebuild: undefined }, () => (expanded ??= cpu()));
+  if (!batches) return null;
+  // The weight of each element (a copy, or a word, a row… of them), as the engine's applyWeighted asks for it.
+  const keyOfShape = new Map<Shape, number>();
+  const parts = new Map<number, Shape[]>();
+  geo.shapes.forEach((shape, i) => {
+    const key = keyOf(shape, i);
+    keyOfShape.set(shape, key);
+    if (key < 0) return;
+    const list = parts.get(key);
+    if (list) list.push(shape); else parts.set(key, [shape]);
+  });
+  const keys = [...parts.keys()].sort((a, b) => a - b);
+  const weights = new Map<number, number>();
+  keys.forEach((key, index) => weights.set(key, Math.max(limits[0], Math.min(limits[1], weightOf(key, index, keys.length, { viewBox: geo.viewBox, shapes: parts.get(key)! }))) * amount));
+  for (const { binding } of batches) {
+    if (binding.program.weight < 0) continue;
+    const { shapes } = binding.layout;
+    writeColumn(binding, binding.program.weight, (i) => weights.get(keyOfShape.get(shapes[i]!) ?? -1) ?? 0);
+  }
+  arranged(batches, geo, ctx);
+  return drawn(geo, batches);
+};
+
+const realArrange = builtins.find((d) => d.type === 'arrange')!;
+/** An Arrange nothing else reads: its copies stay one draw, each taken Amount of its way by the shader. */
+export const deferredArrange: ModifierDef<any> = {
+  ...realArrange,
+  apply(geo, p, ctx) {
+    const other = ctx.final && !ctx.element && p.target ? ctx.target?.(p.target) : null;
+    // The other object's spare elements grow in as new copies: the engine's.
+    if (!other || elementsOf(other, 1).length > elementsOf(geo, 1).length) return realArrange.apply(geo, p, ctx);
+    const child: ResolvedModifier = { def: realArrange, enabled: true, children: [], params: { ...p, amount: { $expr: 'scene.custom.amount', fallback: 0 } } };
+    let expanded: Geometry | undefined;
+    const batches = batchesOf(geo, 1, { ...ctx, children: [child], expressions: { ...BARE, custom: { amount: p.amount } }, rebuild: undefined }, () => (expanded ??= realArrange.apply(geo, p, ctx)));
+    if (!batches) return realArrange.apply(geo, p, ctx);
+    arranged(batches, geo, ctx);
+    return drawn(geo, batches);
   },
 };
 

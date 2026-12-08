@@ -98,6 +98,8 @@ export interface Columns {
 export interface Formulas {
   /** Compiles a parameter's value (a number or a formula), or null when the GPU can't run it. */
   add(value: number | NumericExpression): Formula | null;
+  /** A column of its own for values someone else writes per element (a weight, a move): its slot. */
+  reserve(): number;
   /** How many values per frame and per element the formulas added so far read. */
   readonly slots: number;
   readonly columns: number;
@@ -115,6 +117,15 @@ export interface Formulas {
 }
 
 const BARE: ExpressionContext = { time: 0, frame: 0, fps: 30, duration: 0, progress: 0, seedGenerator: 1, custom: {} };
+
+/** What a reserved column holds until its owner writes it. */
+const ZERO = parseExpression('0');
+
+/** `formula` as far from `neutral` as the element's weight (a column) says: Range, Field and Stagger's nested effects. */
+export function weightedBy(formula: Formula, neutral: number, slot: number): Formula {
+  const n: Op = { op: 'const', value: neutral };
+  return { ...formula, root: { op: '+', a: n, b: { op: '*', a: { op: '-', a: formula.root, b: n }, b: { op: 'column', slot } } }, fallback: neutral };
+}
 
 export function createFormulas(): Formulas {
   const slots: Slot[] = [];
@@ -153,6 +164,7 @@ export function createFormulas(): Formulas {
     get slots() { return slots.length; },
     get columns() { return columns.length; },
     fields,
+    reserve() { return columns.push(ZERO) - 1; },
     add(value) {
       if (typeof value === 'number') return { root: { op: 'const', value }, fallback: value, valid: -1, reads: [] };
       if (!isNumericExpression(value)) return null;

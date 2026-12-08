@@ -1,7 +1,7 @@
 // The contract of a modifier and its parameter schema.
 // The schema is the source of truth: it builds the UI, validates the JSON and says what can be animated.
 
-import type { Bounds, Geometry } from './geometry';
+import type { Bounds, Geometry, Shape } from './geometry';
 import type { Mat } from './matrix';
 
 interface ParamBase {
@@ -125,6 +125,12 @@ export interface ModifierContext {
    * it). For what has no number to scale: Color mixes its colour in by it.
    */
   weight?: number;
+  /**
+   * A renderer's own way of applying nested effects by weight (Range, Field, Stagger), when it is left their result
+   * (`final`): given how elements are keyed and weighed, it returns what it will draw, or null to leave it to the
+   * engine. `cpu` is the engine's result, for what can't work with the renderer's.
+   */
+  weigh?: (geo: Geometry, ctx: ModifierContext, keyOf: (s: Shape, i: number) => number, weightOf: (key: number, index: number, count: number, part: Geometry) => number, amount: number, limits: [number, number], cpu: () => Geometry) => Geometry | null;
   /** Inside a Range, Field, Stagger or Each: which element this is of how many (Arrange pairs it by its order). */
   element?: { index: number; count: number };
   /** Inside a group with Physics: that Physics owns the simulation (Gravity hands it its forces). */

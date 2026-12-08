@@ -19,6 +19,11 @@ export function applyWeighted(
 ): Geometry {
   const children = ctx.children.filter((c) => c.enabled);
   if (!children.length && !selectionId && !carry) return geo;
+  // A renderer that draws the copies itself only needs their weights.
+  if (ctx.weigh && children.length) {
+    const made = ctx.weigh(geo, ctx, keyOf, weightOf, amount, limits, () => applyWeighted(geo, { ...ctx, weigh: undefined }, keyOf, weightOf, amount, limits, selectionId, carry));
+    if (made) return made;
+  }
   // Each element's shapes, grouped in one pass (thousands of copies: not a scan of them all per element).
   const byKey = new Map<number, Shape[]>();
   const loose: Shape[] = [];
@@ -54,8 +59,28 @@ export function applyWeighted(
       if (weights) for (const s of own) weights.set(s, w);
     }
   });
+  // Nothing nested, nothing made: the drawing itself goes on (the same object, so what comes after keeps what it
+  // knows of it), with its weights kept beside it.
+  if (weights && !children.length && !selectionId) {
+    const id = ctx.id ?? '';
+    let under = carried.get(geo);
+    while (under && under.by === id) under = under.under;
+    carried.set(geo, { by: id, weights, ...(under ? { under } : {}) });
+    return geo;
+  }
   out.push(...loose);
   return { viewBox: geo.viewBox, shapes: out, ...(inner ? { inner } : {}), ...(weights ? { weights } : {}) };
+}
+
+/** The weights a Field with nothing nested left beside a drawing it returned as it was, and those under them. */
+interface Carried { by: string; weights: Map<Shape, number>; under?: Carried }
+const carried = new WeakMap<Geometry, Carried>();
+
+/** The weights the Field before `id` gave this drawing's shapes (not `id`'s own from an earlier frame). */
+export function weightsBefore(geo: Geometry, id: string | undefined): Map<Shape, number> | undefined {
+  let entry = carried.get(geo);
+  while (entry && entry.by === (id ?? '')) entry = entry.under;
+  return entry?.weights ?? geo.weights;
 }
 
 /** Elements: copies or letters (clone); without them, each shape. By words or lines, if the text tags them. */

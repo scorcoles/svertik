@@ -26,31 +26,27 @@ export const arrange = defineModifier({
     if (!other || !geo.shapes.length) return geo;
     const t = Math.max(0, Math.min(1, p.amount));
     if (t <= 0) return geo;
-    const theirs = elementsOf(other, 1).map((e) => ({ pose: poseOf(e.shapes, other.viewBox), shapes: e.shapes }));
-    if (!theirs.length) return geo;
     const tagged = geo.shapes.some((s) => s.clone !== undefined);
     // One element at a time (inside Stagger, Field, Each…): which one it is comes with it.
     const nested = ctx.element !== undefined;
     const mine = nested
       ? [{ shapes: geo.shapes, key: geo.shapes[0]!.clone ?? 0, index: ctx.element!.index }]
       : elementsOf(geo, 1).map((e, index) => ({ shapes: e.shapes, key: e.key, index }));
+    const { moves, theirs } = arrangeMoves(mine, geo.viewBox, other, p.turn, p.resize);
+    if (!theirs.length) return geo;
     const out: Shape[] = [];
-    const moved = (shapes: Shape[], viewBox: Geometry['viewBox'], at: Pose, x: number, y: number, rotation: number, scale: number) =>
-      transform.apply({ viewBox, shapes }, { x, y, rotation, scale, scaleX: 1, scaleY: 1, pivot: [0.5, 0.5] }, { ...ctx, bounds: { x: at.c[0], y: at.c[1], width: 0, height: 0 }, children: [] }).shapes;
-    for (const { shapes, key, index } of mine) {
-      const from = poseOf(shapes, geo.viewBox), to = theirs[index]?.pose;
-      // No counterpart: it shrinks away where it is.
-      const made = to
-        ? moved(shapes, geo.viewBox, from, (to.c[0] - from.c[0]) * t, (to.c[1] - from.c[1]) * t, p.turn ? nearest(to.rot - from.rot) * t : 0, p.resize && from.size > 0 ? 1 + (to.size / from.size - 1) * t : 1)
-        : moved(shapes, geo.viewBox, from, 0, 0, 0, 1 - t);
-      for (const s of made) out.push(tagged ? { ...s, clone: key } : s);
-    }
+    const moved = (shapes: Shape[], viewBox: Geometry['viewBox'], at: Vec2, x: number, y: number, rotation: number, scale: number) =>
+      transform.apply({ viewBox, shapes }, { x, y, rotation, scale, scaleX: 1, scaleY: 1, pivot: [0.5, 0.5] }, { ...ctx, bounds: { x: at[0], y: at[1], width: 0, height: 0 }, children: [] }).shapes;
+    mine.forEach(({ shapes, key }, i) => {
+      const m = moves[i]!;
+      for (const s of moved(shapes, geo.viewBox, m.at, m.x * t, m.y * t, m.rotation * t, 1 + m.scale * t)) out.push(tagged ? { ...s, clone: key } : s);
+    });
     // The other object's spare elements grow in at their places, as elements after the last of these.
     if (!nested && theirs.length > mine.length) {
       let key = mine.reduce((most, e) => Math.max(most, e.key), -1);
       for (const extra of theirs.slice(mine.length)) {
         key++;
-        for (const s of moved(extra.shapes, other.viewBox, extra.pose, 0, 0, 0, t)) out.push({ ...s, clone: key });
+        for (const s of moved(extra.shapes, other.viewBox, extra.pose.c, 0, 0, 0, t)) out.push({ ...s, clone: key });
       }
       if (!tagged) return { viewBox: geo.viewBox, shapes: out.map((s, i) => (i < geo.shapes.length ? { ...s, clone: i } : s)) };
     }
@@ -58,6 +54,28 @@ export const arrange = defineModifier({
     return { viewBox: geo.viewBox, shapes: [...out, ...untouched] };
   },
 });
+
+/**
+ * What takes an element all the way (Amount 1) to its counterpart: how far it moves, how much it turns (degrees)
+ * and how much it grows (0: its own size; −1: to nothing), about `at`, its centre. With Amount in between, that
+ * share of each. An element with no counterpart shrinks away where it is.
+ */
+export interface ArrangeMove { at: Vec2; x: number; y: number; rotation: number; scale: number }
+
+const placesOf = new WeakMap<Geometry, { pose: Pose; shapes: Shape[] }[]>();
+
+/** The moves of these elements (each with its order among them all) towards `other`'s, and `other`'s elements. */
+export function arrangeMoves(mine: readonly { shapes: Shape[]; index: number }[], viewBox: Geometry['viewBox'], other: Geometry, turn: boolean, resize: boolean): { moves: ArrangeMove[]; theirs: { pose: Pose; shapes: Shape[] }[] } {
+  // Asked once per element when Arrange is nested: the other object's places are worked out once per drawing of it.
+  let theirs = placesOf.get(other);
+  if (!theirs) placesOf.set(other, (theirs = elementsOf(other, 1).map((e) => ({ pose: poseOf(e.shapes, other.viewBox), shapes: e.shapes }))));
+  const moves = mine.map(({ shapes, index }): ArrangeMove => {
+    const from = poseOf(shapes, viewBox), to = theirs[index]?.pose;
+    if (!to) return { at: from.c, x: 0, y: 0, rotation: 0, scale: -1 };
+    return { at: from.c, x: to.c[0] - from.c[0], y: to.c[1] - from.c[1], rotation: turn ? nearest(to.rot - from.rot) : 0, scale: resize && from.size > 0 ? to.size / from.size - 1 : 0 };
+  });
+  return { moves, theirs };
+}
 
 /** Where an element is, how it is turned (degrees) and how big it is. */
 interface Pose { c: Vec2; rot: number; size: number }

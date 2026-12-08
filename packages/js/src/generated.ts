@@ -2107,7 +2107,7 @@ export function range(...args: unknown[]): Effect<RangeParams> { return effect<R
 
 export interface FieldParams {
   /** Default "circle". */
-  shape?: "circle" | "linear" | "box" | "object";
+  shape?: "circle" | "linear" | "box" | "object" | "noise";
   /** Object. Default "". Only when shape is object. */
   target?: Ref;
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when shape is circle or linear or box. */
@@ -2118,6 +2118,14 @@ export interface FieldParams {
   height?: Num;
   /** Distance. Default 0.35. 0.01 to 2. In fractions of the size. Only when shape is linear or object. */
   distance?: Num;
+  /** Frequency. Default 3. 0.1 to 40. Only when shape is noise. */
+  frequency?: Num;
+  /** Coverage. Default 0.5. 0 to 1. Only when shape is noise. */
+  coverage?: Num;
+  /** Speed. Default 0. 0 to 10. Only when shape is noise. */
+  speed?: Num;
+  /** Default 1. Only when shape is noise. */
+  seed?: Num;
   /** Contain. Default "center". */
   contain?: "center" | "full" | "partial";
   /** Softness. Default 0.5. 0 to 1. */
@@ -2140,7 +2148,7 @@ export interface FieldParams {
   unit?: "elements" | "words" | "lines";
 }
 
-/** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box or another object). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
+/** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
 export function field(params?: FieldParams, ...rest: EffectRest<FieldParams>): Effect<FieldParams>;
 export function field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): Effect<FieldParams>;
 export function field(...args: unknown[]): Effect<FieldParams> { return effect<FieldParams>("field", ...(args as [])); }
@@ -2965,7 +2973,7 @@ declare module './core' {
     /** Range (effector: nested effects go after the parameters). Selects elements, text words/lines or Clone grid rows/columns for nested effects. Select: All, Even, Odd or CSS-style An+B (one-based). Start/End/Offset limit the selection; Falloff (stored as shape) controls strength, with Square applying a uniform amount. Odd grid rows are 1, 3, 5… and keep their original indices through partial grids. In Wire, only the Range selected in the stack highlights its affected elements, using a stable five-colour palette. */
     range(params?: RangeParams, ...rest: EffectRest<RangeParams>): this;
     range(name: string, params?: RangeParams, ...rest: EffectRest<RangeParams>): this;
-    /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box or another object). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it. Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
+    /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
     field(params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     /** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. */

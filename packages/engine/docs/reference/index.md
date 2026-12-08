@@ -82,7 +82,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Shake](effects/shake.md) | `shake` | A seeded one-shot impact that loses strength and returns exactly to neutral at Duration. |
 | [Stagger](effects/stagger.md) | `stagger` | Each element makes its own transition, with its curve, a little after the previous one. |
 | [Range](effects/range.md) | `range` | Selects elements, text words/lines or Clone grid rows/columns for nested effects. |
-| [Field](effects/field.md) | `field` | Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box or another object). |
+| [Field](effects/field.md) | `field` | Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). |
 | [Rigid Pieces](effects/rigidpieces.md) | `rigidpieces` | Marks each current element as a rigid piece. |
 
 ### Motion
