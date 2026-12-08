@@ -1,11 +1,12 @@
 import type { WindSpec } from '../geometry';
-import { defineModifier, deg } from '../modifier';
+import { defineModifier, deg, fromFraction } from '../modifier';
 
 /**
  * Wind: air blowing through the drawing, for the next simulation (a following Gravity, a Physics group, a
  * Rope). Direction and Speed (px/s) are its mean velocity; Gusts and Gust rate make it rise and drop over
  * time; Turbulence and Eddy size make it vary from place to place, in eddies that travel with it. Steady is how
- * much of the mean velocity pushes (at 0 the air only stirs, going nowhere). Catch is
+ * much of the mean velocity pushes (at 0 the air only stirs, going nowhere). With Aim: Outward it blows out of
+ * Center, and Direction is measured from the line out of it (0 away, 90 around, 180 towards it). Catch is
  * how fast what it carries takes the air's speed. Fibres and outlines catch it across their surface, so a
  * cloth or a flag waves. It only adds metadata: without a simulation after it, nothing moves.
  */
@@ -14,6 +15,8 @@ export const wind = defineModifier({
   label: 'Wind',
   kind: 'deformer',
   params: {
+    aim: { type: 'enum', default: 'fixed', options: ['fixed', 'outward'], label: 'Aim', animatable: false },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { aim: ['outward'] } },
     direction: { type: 'angle', default: 0, label: 'Direction' },
     speed: { type: 'number', default: 300, min: 0, max: 3000, step: 1, unit: 'px/s', label: 'Speed', sliderCurve: 'quadratic' },
     steady: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Steady', ramp: false },
@@ -24,12 +27,13 @@ export const wind = defineModifier({
     catch: { type: 'number', default: 3, min: 0, max: 30, step: 0.1, unit: '1/s', label: 'Catch', ramp: false },
     seed: { type: 'seed', default: 1, label: 'Seed' },
   },
-  apply(geo, p) {
+  apply(geo, p, ctx) {
     if (!geo.shapes.length || !(p.speed > 0) || !(p.catch > 0)) return geo;
     const a = deg(p.direction);
     const spec: WindSpec = {
       velocity: [Math.cos(a) * p.speed, Math.sin(a) * p.speed], steady: Math.max(0, Math.min(1, p.steady)), gust: Math.max(0, Math.min(1, p.gust)), gustRate: Math.max(0, p.gustRate),
       turbulence: Math.max(0, Math.min(1, p.turbulence)), scale: Math.max(1, p.scale), catch: Math.max(0, p.catch), seed: p.seed,
+      ...(p.aim === 'outward' ? { from: fromFraction(ctx.bounds, p.center) } : {}),
     };
     return { ...geo, shapes: geo.shapes.map((shape) => ({ ...shape, wind: [...(shape.wind ?? []), spec] })) };
   },

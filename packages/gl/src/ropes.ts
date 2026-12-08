@@ -6,7 +6,7 @@ import type { WindSpec } from '@svertik/engine';
 import { Fn, If, Loop, attribute, dot, float, instanceIndex, instancedArray, int, length, max, min, select, sqrt, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { BufferGeometry, Float32BufferAttribute, InstancedBufferGeometry, Vector2, Vector3 } from 'three';
 import { noiseNode, type NoiseTables } from './deform';
-import { airNode } from './air';
+import { airNode, placeAir } from './air';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -81,7 +81,7 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
   const u = {
     gravity: uniform(0), keepSpeed: uniform(1), iterations: uniform(1), free: uniform(0), keep: uniform(0), time: uniform(0),
     pointer: uniform(new Vector3()),
-    wind: uniform(new Vector2()), steady: uniform(1), gust: uniform(0), gustRate: uniform(0), turbulence: uniform(0), eddy: uniform(1), catch: uniform(0), row: uniform(0),
+    wind: uniform(new Vector2()), steady: uniform(1), gust: uniform(0), gustRate: uniform(0), turbulence: uniform(0), eddy: uniform(1), catch: uniform(0), row: uniform(0), from: uniform(new Vector2()), radial: uniform(0),
   } as Record<string, N>;
   const noise = noiseNode(tables);
   const air = airNode(u, u.time, noise);
@@ -178,7 +178,7 @@ export function stepRopes(ropes: Ropes, compute: (node: unknown) => void): void 
   u.gravity.value = spec.gravity; u.iterations.value = spec.iterations; u.free.value = spec.free ? 1 : 0; u.keep.value = spec.keep;
   if (wind) {
     (u.wind.value as Vector2).set(wind.velocity[0], wind.velocity[1]);
-    u.steady.value = wind.steady ?? 1;
+    u.steady.value = wind.steady ?? 1; placeAir(u, wind);
     u.gust.value = wind.gust; u.gustRate.value = Math.max(0, wind.gustRate); u.turbulence.value = wind.scale > 0 ? Math.max(0, wind.turbulence) : 0; u.eddy.value = wind.scale > 0 ? wind.scale : 1;
   }
   const blowing = wind && Math.hypot(wind.velocity[0], wind.velocity[1]) > 1e-9 ? Math.max(0, wind.catch) : 0;

@@ -48,6 +48,17 @@ describe('Wind', () => {
     expect(full[1]).toBeCloseTo(none[1], 6);
   });
 
+  it('blows out of a point with Aim: Outward, Direction measured from the line out of it', () => {
+    const spec = { velocity: [200, 0] as [number, number], from: [100, 100] as [number, number], gust: 0, gustRate: 0, turbulence: 0, scale: 80, catch: 3, seed: 5 };
+    const right = airAt([spec], 300, 100, 1, [0, 0]), below = airAt([spec], 100, 400, 1, [0, 0]), centre = airAt([spec], 100, 100, 1, [0, 0]);
+    expect(right[0]).toBeCloseTo(200); expect(right[1]).toBeCloseTo(0);
+    expect(below[0]).toBeCloseTo(0); expect(below[1]).toBeCloseTo(200);
+    expect(Math.hypot(...centre)).toBe(0);
+    // Direction 90: around the point.
+    const around = airAt([{ ...spec, velocity: [0, 200] }], 300, 100, 1, [0, 0]);
+    expect(around[0]).toBeCloseTo(0); expect(around[1]).toBeCloseTo(200);
+  });
+
   it('carries a rigid body under Gravity towards the air speed', () => {
     const geo = createEngine(builtins).evaluateStack({ source: square, stack: [
       { id: 'w', type: 'wind', params: steady },

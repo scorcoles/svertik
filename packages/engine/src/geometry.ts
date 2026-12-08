@@ -71,6 +71,8 @@ export interface PinSpec {
 export interface WindSpec {
   /** The air's mean velocity (px/s). */
   velocity: Vec2;
+  /** Present: the air blows out of this point, and `velocity` is measured from the line out of it at each place (x: away from it, y: around it). */
+  from?: Vec2;
   /** 0–1 (absent = 1): how much of that mean velocity pushes; at 0 the air only stirs (gusts and eddies), going nowhere. */
   steady?: number;
   /** 0–1: how much the speed rises and drops over time, about `gustRate` times per second. */
@@ -742,7 +744,10 @@ export function transformPins(pins: PinSpec[], m: readonly number[]): PinSpec[] 
 /** Winds placed with `m`: velocities turn and scale with the shape, eddies scale. */
 export function transformWinds(winds: WindSpec[], m: readonly number[]): WindSpec[] {
   const scale = Math.sqrt(Math.abs(m[0]! * m[3]! - m[1]! * m[2]!));
-  return winds.map((wind) => ({ ...wind, velocity: [m[0]! * wind.velocity[0] + m[2]! * wind.velocity[1], m[1]! * wind.velocity[0] + m[3]! * wind.velocity[1]], scale: wind.scale * scale }));
+  return winds.map((wind) => wind.from
+    // (Measured from the line out of its point, which turns with the shape: only its size follows.)
+    ? { ...wind, velocity: [wind.velocity[0] * scale, wind.velocity[1] * scale], scale: wind.scale * scale, from: [m[0]! * wind.from[0] + m[2]! * wind.from[1] + (m[4] ?? 0), m[1]! * wind.from[0] + m[3]! * wind.from[1] + (m[5] ?? 0)] }
+    : { ...wind, velocity: [m[0]! * wind.velocity[0] + m[2]! * wind.velocity[1], m[1]! * wind.velocity[0] + m[3]! * wind.velocity[1]], scale: wind.scale * scale });
 }
 
 /** A drawing's box as last turned and scaled (a b c d of a copy's matrix): see `bounds`. */

@@ -12,11 +12,26 @@ const noiseOf = (seed: number) => {
   return field;
 };
 
+/**
+ * A wind at a place: its mean velocity there, where to read its eddies and along which axis. A straight wind is
+ * the same everywhere and its eddies travel with it; one that blows out of a point turns with the line out of
+ * that point, and its eddies stay where they are (nothing carries them one way).
+ */
+function placed(wind: WindSpec, x: number, y: number, t: number): [number, number, number, number, number, number] {
+  const [vx, vy] = wind.velocity;
+  if (!wind.from) { const speed = Math.hypot(vx, vy) || 1; return [vx, vy, x - vx * t, y - vy * t, vx / speed, vy / speed]; }
+  const dx = x - wind.from[0], dy = y - wind.from[1], d = Math.hypot(dx, dy);
+  if (d < 1e-9) return [0, 0, x, y, 1, 0];
+  const rx = dx / d, ry = dy / d;
+  return [vx * rx - vy * ry, vx * ry + vy * rx, x, y, 1, 0];
+}
+
 /** Adds the air of `winds` at (x, y) and time t (seconds) to `out`. */
 export function airAt(winds: readonly WindSpec[], x: number, y: number, t: number, out: [number, number]): [number, number] {
   for (const wind of winds) {
-    const [vx, vy] = wind.velocity, speed = Math.hypot(vx, vy);
+    const speed = Math.hypot(wind.velocity[0], wind.velocity[1]);
     if (speed < 1e-9) continue;
+    const [vx, vy, px, py, bx, by] = placed(wind, x, y, t);
     const n = noiseOf(Math.round(wind.seed));
     // Gusts: one curve over time, mostly above and below the mean, never backwards.
     const gust = Math.max(0, 1 + wind.gust * 1.6 * n(t * Math.max(0, wind.gustRate), 0.37));
@@ -26,7 +41,7 @@ export function airAt(winds: readonly WindSpec[], x: number, y: number, t: numbe
     if (wind.turbulence > 0 && wind.scale > 0) {
       // Eddies carried by the mean wind (so a pattern travels across), and slowly changing as they go.
       const ux = vx / speed, uy = vy / speed, scale = wind.scale;
-      const along = ((x - vx * t) * ux + (y - vy * t) * uy) / scale, across = (-(x - vx * t) * uy + (y - vy * t) * ux) / scale;
+      const along = (px * bx + py * by) / scale, across = (-px * by + py * bx) / scale;
       const drift = t * 0.15;
       const faster = n(along + 11.3 + drift, across - 4.1), aside = n(along - 7.9, across + 23.7 + drift);
       const k = wind.turbulence * speed * gust;
@@ -49,12 +64,12 @@ export const catchOf = (winds: readonly WindSpec[]) => winds.reduce((most, wind)
 export function airDepthAt(winds: readonly WindSpec[], x: number, y: number, t: number): number {
   let z = 0;
   for (const wind of winds) {
-    const [vx, vy] = wind.velocity, speed = Math.hypot(vx, vy);
+    const speed = Math.hypot(wind.velocity[0], wind.velocity[1]);
     if (speed < 1e-9 || !(wind.turbulence > 0) || !(wind.scale > 0)) continue;
+    const [, , px, py, bx, by] = placed(wind, x, y, t);
     const n = noiseOf(Math.round(wind.seed));
     const gust = Math.max(0, 1 + wind.gust * 1.6 * n(t * Math.max(0, wind.gustRate), 0.37));
-    const ux = vx / speed, uy = vy / speed;
-    const along = ((x - vx * t) * ux + (y - vy * t) * uy) / wind.scale, across = (-(x - vx * t) * uy + (y - vy * t) * ux) / wind.scale;
+    const along = (px * bx + py * by) / wind.scale, across = (-px * by + py * bx) / wind.scale;
     z += n(along + 41.7, across + 5.3 + t * 0.15) * wind.turbulence * speed * gust;
   }
   return z;
