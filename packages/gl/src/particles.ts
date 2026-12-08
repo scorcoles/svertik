@@ -43,6 +43,8 @@ export interface ParticleSpec {
   emitter: number;
   /** The part of a circle's radius where none are born (0–1). */
   hole: number;
+  /** Direction is measured from the line out of the emitter's centre through each one's birthplace. */
+  outward: boolean;
   direction: number;
   spread: number;
   speed: number;
@@ -126,7 +128,7 @@ export const deferredParticles: ModifierDef<any> = {
       key: ctx.id ?? 'particles', count, time, seed: p.seed, stream, interval: stream ? (p.rate > 0 ? 1 / p.rate : lifetime / count) : 0,
       lifetime, lifetimeRandom: unit(p.lifetimeRandom), origin: fromFraction(ctx.bounds, p.center),
       area: [Math.max(0, p.area[0]) * (p.referenceSize > 0 ? size : ctx.bounds.width), Math.max(0, p.area[1]) * (p.referenceSize > 0 ? size : ctx.bounds.height)],
-      emitter: Math.max(0, EMITTERS.indexOf(p.emitter)), hole: unit(p.hole), direction: rad(p.direction), spread: rad(Math.min(360, Math.max(0, p.spread))),
+      emitter: Math.max(0, EMITTERS.indexOf(p.emitter)), hole: unit(p.hole), outward: p.aim === 'outward', direction: rad(p.direction), spread: rad(Math.min(360, Math.max(0, p.spread))),
       speed: Math.max(0, p.speed) * size, speedRandom: unit(p.speedRandom), spin: rad(p.spin), gravity: Math.max(0, p.gravity) * size,
       drift: [p.wind[0] * size, p.wind[1] * size], drag: Math.max(0, p.drag), turbulence: Math.max(0, p.turbulence) * size,
       frequency: Math.max(0.05, p.turbulenceFrequency) * Math.PI * 2, swirl: rad(p.swirl), align: !!p.alignToMotion, stretch: Math.max(0, p.stretch), reference: size,
@@ -185,7 +187,7 @@ export function createParticles(key: string, count: number, tables: NoiseTables)
   const born: N = instancedArray(new Float32Array(count * 2).fill(-1), 'vec2');
   const u: Record<string, N> = {
     ...airUniforms(), catch: uniform(0), time: uniform(0), dt: uniform(STEP), seed: uniform(0), lastHigh: uniform(0), lastLow: uniform(0), lag: uniform(0), interval: uniform(0),
-    lifetime: uniform(1), lifetimeRandom: uniform(0), origin: uniform(new Vector2()), area: uniform(new Vector2()), emitter: uniform(0), hole: uniform(0), direction: uniform(0), spread: uniform(0),
+    lifetime: uniform(1), lifetimeRandom: uniform(0), origin: uniform(new Vector2()), area: uniform(new Vector2()), emitter: uniform(0), hole: uniform(0), outward: uniform(0), direction: uniform(0), spread: uniform(0),
     speed: uniform(0), speedRandom: uniform(0), spin: uniform(0), gravity: uniform(0), drift: uniform(new Vector2()), drag: uniform(0), wander: uniform(0), frequency: uniform(1),
     swirl: uniform(0), align: uniform(0), stretch: uniform(0), reference: uniform(1), size: uniform(1), sizeRandom: uniform(0), rotationRandom: uniform(0), fade: uniform(0),
     fadeIn: uniform(0), sizeEnd: uniform(1), centre: uniform(new Vector2()),
@@ -205,8 +207,9 @@ export function createParticles(key: string, count: number, tables: NoiseTables)
         const round: N = b.mul(Math.PI * 2), far: N = sqrt(mix(u.hole.mul(u.hole), float(1), a)).mul(0.5);
         const circle: N = (vec2 as N)(cos(round).mul(far).mul(u.area.x), sin(round).mul(far).mul(u.area.y));
         const box: N = vec2(a.sub(0.5).mul(u.area.x), b.sub(0.5).mul(u.area.y));
-        const off: N = select(u.emitter.greaterThan(2.5), circle, select(u.emitter.greaterThan(1.5), box, select(u.emitter.greaterThan(0.5), vec2(box.x, 0), vec2(0, 0))));
-        const angle: N = u.direction.add(who.random(2).sub(0.5).mul(u.spread)).toVar();
+        const off: N = (select as N)(u.emitter.greaterThan(2.5), circle, select(u.emitter.greaterThan(1.5), box, select(u.emitter.greaterThan(0.5), vec2(box.x, 0), vec2(0, 0)))).toVar();
+        const out: N = select(u.outward.greaterThan(0.5).and(length(off).greaterThan(1e-9)), atan(off.y, off.x), float(0));
+        const angle: N = u.direction.add(who.random(2).sub(0.5).mul(u.spread)).add(out).toVar();
         const speed: N = u.speed.mul(float(1).sub(u.speedRandom.mul(who.random(3))));
         p.assign(u.origin.add(off));
         v.assign(vec2(cos(angle), sin(angle)).mul(speed));
@@ -241,7 +244,7 @@ export function updateParticles(particles: Particles, spec: ParticleSpec, tables
   u.catch.value = setAir(u, spec.wind, tables);
   u.seed.value = Math.abs(Math.round(spec.seed)) % 65536; u.interval.value = spec.interval; u.lifetime.value = spec.lifetime; u.lifetimeRandom.value = spec.lifetimeRandom;
   (u.origin.value as Vector2).set(spec.origin[0], spec.origin[1]); (u.area.value as Vector2).set(spec.area[0], spec.area[1]);
-  u.emitter.value = spec.emitter; u.hole.value = spec.hole; u.direction.value = spec.direction; u.spread.value = spec.spread; u.speed.value = spec.speed; u.speedRandom.value = spec.speedRandom;
+  u.emitter.value = spec.emitter; u.hole.value = spec.hole; u.outward.value = spec.outward ? 1 : 0; u.direction.value = spec.direction; u.spread.value = spec.spread; u.speed.value = spec.speed; u.speedRandom.value = spec.speedRandom;
   u.spin.value = spec.spin; u.gravity.value = spec.gravity; (u.drift.value as Vector2).set(spec.drift[0], spec.drift[1]); u.drag.value = spec.drag;
   u.wander.value = spec.turbulence; u.frequency.value = spec.frequency; u.swirl.value = spec.swirl; u.align.value = spec.align ? 1 : 0; u.stretch.value = spec.stretch;
   u.reference.value = spec.reference; u.size.value = spec.size; u.sizeRandom.value = spec.sizeRandom; u.rotationRandom.value = spec.rotationRandom; u.fade.value = spec.fade;

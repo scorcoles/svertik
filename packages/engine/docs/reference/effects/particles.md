@@ -2,7 +2,7 @@
 
 `type: "particles"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Repeat**.
 
-Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow.
+Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow.
 
 ## Parameters
 
@@ -22,6 +22,7 @@ Seeded particle generator that uses the complete source object as its particle: 
 | `hole` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `emitter` is `circle`; group: Emitter |
 | `referenceSize` | number | `0` | min 0, step 1 | unit: px; group: Emitter; label: Reference size (0 = source) |
 | `motion` | enum | `"free"` | `free`, `impulse` | not animatable; only when `emission` is `burst`; group: Motion |
+| `aim` | enum | `"fixed"` | `fixed`, `outward` | not animatable; only when `emitter` is `line` or `box` or `circle`; group: Motion |
 | `direction` | angle | `-90` | degrees | group: Motion |
 | `spread` | number | `90` | min 0, max 360, step 1 | group: Motion; label: Spread (°) |
 | `speed` | number | `0.8` | min 0, max 5, step 0.01 | fraction of the drawing size; group: Motion |
@@ -77,6 +78,7 @@ Inside a node's `stack` (effects run top to bottom):
     "hole": 0,
     "referenceSize": 0,
     "motion": "free",
+    "aim": "fixed",
     "direction": -90,
     "spread": 90,
     "speed": 0.8,

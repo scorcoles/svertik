@@ -24,6 +24,8 @@ export const particles = defineModifier({
     hole: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Hole', group: 'Emitter', ramp: false, showIf: { emitter: ['circle'] } },
     referenceSize: { type: 'number', default: 0, min: 0, step: 1, unit: 'px', label: 'Reference size (0 = source)', group: 'Emitter', ramp: false },
     motion: { type: 'enum', default: 'free', options: ['free', 'impulse'], label: 'Motion', group: 'Motion', animatable: false, showIf: { emission: ['burst'] } },
+    // Outward: Direction is measured from the line out of the emitter's centre through where each one is born (0: straight out; 90: around it).
+    aim: { type: 'enum', default: 'fixed', options: ['fixed', 'outward'], label: 'Aim', group: 'Motion', animatable: false, showIf: { emitter: ['line', 'box', 'circle'] } },
     direction: { type: 'angle', default: -90, label: 'Direction', group: 'Motion', ramp: false },
     spread: { type: 'number', default: 90, min: 0, max: 360, step: 1, label: 'Spread (°)', group: 'Motion', ramp: false },
     speed: { type: 'number', default: 0.8, min: 0, max: 5, step: 0.01, unit: 'fraction', label: 'Speed', group: 'Motion' },
@@ -80,7 +82,7 @@ export const particles = defineModifier({
       if (p.emitter === 'circle') { const radius = Math.sqrt(hole + u * (1 - hole)), angle = v * Math.PI * 2; x += Math.cos(angle) * radius * ax / 2; y += Math.sin(angle) * radius * ay / 2; }
       else if (p.emitter === 'line') x += (u - 0.5) * ax;
       else if (p.emitter === 'box') { x += (u - 0.5) * ax; y += (v - 0.5) * ay; }
-      const angle = deg(p.direction + (random() - 0.5) * Math.min(360, Math.max(0, p.spread)));
+      const angle = deg(p.direction + (random() - 0.5) * Math.min(360, Math.max(0, p.spread))) + (p.aim === 'outward' && (x !== position[0] || y !== position[1]) ? Math.atan2(y - position[1], x - position[0]) : 0);
       const speed = Math.max(0, p.speed) * size * (1 - Math.min(1, Math.max(0, p.speedRandom)) * random());
       const vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
       const spin = deg(p.spin) * (random() * 2 - 1);

@@ -1000,6 +1000,7 @@ export const ES: Record<string, string> = {
   'Wind': 'Viento',
   'Steady': 'Constante',
   'Hole': 'Hueco',
+  'Aim': 'Apunta',
   'Wobbly': 'Tambaleante',
   'Worn': 'Gastado',
   'Wrap': 'Envolver',
