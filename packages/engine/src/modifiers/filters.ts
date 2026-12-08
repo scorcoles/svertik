@@ -224,7 +224,8 @@ export const grain = defineModifier({
 /**
  * Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink. Dry: fine
  * gaps where the ink did not reach, more of them where there is less ink. Edge: the ink gathers along the outline
- * (the inside lighter, the rim at full strength, Edge width wide), as a wash of watercolour dries. Streaks: bands
+ * (the inside lighter, the rim at full strength, Edge width wide), as a wash of watercolour dries, and more where
+ * Mottle leaves more ink, so with Mottle the rim comes and goes along the outline. Streaks: bands
  * with less ink and thin scratches along Angle, as a roller or a brush leaves them (svertikGL turns them; as an SVG
  * filter they run along X). It only takes ink
  * away, so several translucent drawings stacked (in Multiply) build up as layers of print do.
@@ -248,6 +249,8 @@ export const ink = defineModifier({
   filter: (p, { input, out, id }) => {
     const mottle = Math.max(0, Math.min(1, p.mottle)), dry = Math.max(0, Math.min(1, p.dry)), edge = Math.max(0, Math.min(1, p.edge)), streaks = Math.max(0, Math.min(1, p.streaks));
     const seed = Math.round(p.seed);
+    // How much the rim follows the patches: all of it from a Mottle of 50 %.
+    const gather = Math.min(1, mottle * 2);
     // Each part is how much ink stays, as an opacity the drawing is kept "in".
     return (
       // Mottle: slow noise, stretched to the whole range.
@@ -255,15 +258,19 @@ export const ink = defineModifier({
       `<feColorMatrix in="${id}-n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-r"/>` +
       `<feComponentTransfer in="${id}-r" result="${id}-mo"><feFuncA type="linear" slope="${n(4 * mottle)}" intercept="${n(1 - 2.5 * mottle)}"/></feComponentTransfer>` +
       `<feComposite in="${input}" in2="${id}-mo" operator="in" result="${id}-a"/>` +
-      // Dry: fine noise, even over 0–1; gone below what Dry asks for.
+      // Dry: fine noise, even over 0–1; gone below what Dry asks for (none at all with Dry at 0).
       `<feTurbulence type="fractalNoise" baseFrequency="${n(0.9 / Math.max(0.5, p.grain))}" numOctaves="2" seed="${seed + 7}" result="${id}-f"/>` +
       `<feColorMatrix in="${id}-f" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-fr"/>` +
       `<feComponentTransfer in="${id}-fr" result="${id}-dr"><feFuncA type="table" tableValues="${UNIFORM}"/></feComponentTransfer>` +
-      `<feComponentTransfer in="${id}-dr" result="${id}-dh"><feFuncA type="linear" slope="6" intercept="${n(0.5 - 6 * dry * 0.7)}"/></feComponentTransfer>` +
+      `<feComponentTransfer in="${id}-dr" result="${id}-dh"><feFuncA type="linear" slope="6" intercept="${n(dry > 0 ? 0.5 - 6 * dry * 0.7 : 1)}"/></feComponentTransfer>` +
       `<feComposite in="${id}-a" in2="${id}-dh" operator="in" result="${id}-b"/>` +
-      // Edge: the drawing's opacity blurred is ½ at the outline and 1 well inside.
+      // Edge: the drawing's opacity blurred is ½ at the outline and 1 well inside. The rim is what the outline has
+      // over the inside (up to Edge / 2), and it follows the patches: more where they have more ink.
       `<feGaussianBlur in="${input}" stdDeviation="${n(Math.max(0.5, p.width) / 2)}" result="${id}-e"/>` +
-      `<feComponentTransfer in="${id}-e" result="${id}-ed"><feFuncA type="linear" slope="${n(-edge)}" intercept="${n(1 + edge / 2)}"/></feComponentTransfer>` +
+      `<feComponentTransfer in="${id}-e" result="${id}-er"><feFuncA type="table" tableValues="${n(edge / 2)} ${n(edge / 2)} 0"/></feComponentTransfer>` +
+      `<feComponentTransfer in="${id}-r" result="${id}-eg"><feFuncA type="linear" slope="${n(4 * gather)}" intercept="${n(1 - 2.5 * gather)}"/></feComponentTransfer>` +
+      `<feComposite in="${id}-er" in2="${id}-eg" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="${id}-ez"/>` +
+      `<feComponentTransfer in="${id}-ez" result="${id}-ed"><feFuncA type="linear" slope="1" intercept="${n(1 - edge / 2)}"/></feComponentTransfer>` +
       `<feComposite in="${id}-b" in2="${id}-ed" operator="in" result="${streaks > 0 ? `${id}-c` : out}"/>` +
       // Streaks: noise far longer than it is tall.
       (streaks > 0

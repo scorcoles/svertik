@@ -1162,7 +1162,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-6. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do.
+6. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do.
    - `mottle`: number, default `0.4`, 0..1
    - `scale`: number, default `120`, 4..1000, px
    - `dry`: number, default `0.2`, 0..1

@@ -5,10 +5,11 @@
 // (deform.ts), the noise moves it where its matrix was when Noise ran, and `after` takes it the rest of the way.
 // The mesh's own matrix places the object.
 import type { ShapeDeform } from '@svertik/engine';
-import { DynamicDrawUsage, InstancedInterleavedBuffer, type Color } from 'three';
-import { Fn, instancedBufferAttribute, attribute, vec3 } from 'three/tsl';
+import { DynamicDrawUsage, InstancedInterleavedBuffer, InterleavedBufferAttribute, type BufferGeometry, type Color } from 'three';
+import { Fn, attribute, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
+import { tuning } from './tuning';
 
 /**
  * Floats per copy, as vec4s: 0 matrix a b c d · 4 matrix e f, depth, stroke width · 8 after Noise a b c d ·
@@ -57,18 +58,34 @@ export function markInstances(data: InstanceData) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const slot = (data: InstanceData, at: number): N => instancedBufferAttribute(data.buffer as never, 'vec4', STRIDE, at);
+// The copies' data reaches the shader as attributes of the geometry (`copy0`…, four floats each), not as nodes made
+// for one buffer: three keeps a compiled shader by the nodes it is made of, so every draw of the same kind shares
+// its nodes and compiles once. (A node per buffer was a shader per draw: seconds for a thousand separate strokes.)
+const slot = (at: number): N => attribute(`copy${at / 4}`, 'vec4');
+
+/** Puts the copies' data on the geometry they are drawn with. */
+export function attachInstances(geometry: BufferGeometry, data: InstanceData) {
+  for (let at = 0; at < STRIDE; at += 4) geometry.setAttribute(`copy${at / 4}`, new InterleavedBufferAttribute(data.buffer, 4, at));
+}
+
+const positionNodes = new WeakMap<object, Map<string, Node>>(), PLAIN = {};
+const colorNodes = new Map<string, Node>();
 
 /**
  * The vertex position of an instanced pass. `stroke`: the geometry is a stroke frame (meshes.ts strokeFrame), widened
  * here. `tables`: the copies carry Noise.
  */
-export function instancePosition(data: InstanceData, stroke: boolean, tables: NoiseTables | null): Node {
-  const m0 = slot(data, 0), m1 = slot(data, 4);
-  const after0 = tables ? slot(data, 8) : null, after1 = tables ? slot(data, 12) : null;
-  const noise0 = tables ? slot(data, 16) : null, fill = tables ? slot(data, 20) : null;
+export function instancePosition(stroke: boolean, tables: NoiseTables | null): Node {
+  const own = positionNodes.get(tables ?? PLAIN) ?? new Map<string, Node>();
+  positionNodes.set(tables ?? PLAIN, own);
+  const key = `${stroke}|${tuning.fastNoise}`;
+  const had = own.get(key);
+  if (had) return had;
+  const m0 = slot(0), m1 = slot(4);
+  const after0 = tables ? slot(8) : null, after1 = tables ? slot(12) : null;
+  const noise0 = tables ? slot(16) : null, fill = tables ? slot(20) : null;
   const noise = tables ? noiseNode(tables) : null;
-  return Fn(() => {
+  const node = Fn(() => {
     const src: N = stroke ? (attribute('center', 'vec3') as N).add((attribute('push', 'vec3') as N).mul(m1.w)) : attribute('position', 'vec3');
     let x: N = m0.x.mul(src.x).add(m0.z.mul(src.y)).add(m1.x);
     let y: N = m0.y.mul(src.x).add(m0.w.mul(src.y)).add(m1.y);
@@ -83,11 +100,14 @@ export function instancePosition(data: InstanceData, stroke: boolean, tables: No
     }
     return vec3(x, y, m1.z);
   })() as unknown as Node;
+  own.set(key, node);
+  return node;
 }
 
 /** Each copy's fill or stroke colour. */
-export function instanceColor(data: InstanceData, which: 'fill' | 'stroke'): Node {
-  return slot(data, which === 'fill' ? 20 : 24).xyz as Node;
+export function instanceColor(which: 'fill' | 'stroke'): Node {
+  if (!colorNodes.has(which)) colorNodes.set(which, slot(which === 'fill' ? 20 : 24).xyz as Node);
+  return colorNodes.get(which)!;
 }
 
 /** Copy `i`'s depth (for tests). */

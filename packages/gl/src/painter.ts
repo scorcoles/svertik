@@ -23,7 +23,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, instancedDynamicBufferAttribute, int, ivec2, mix, texture, varying, vec3 } from 'three/tsl';
 import { createNoiseTables, type NoiseTables } from './deform';
 import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, strokePoints, type Paint, type Pass } from './meshes';
-import { instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
+import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
 import { imagePass, sweepImages, type ImagePass } from './image';
@@ -156,7 +156,6 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   const meshes: PassMesh[] = [];
   let fillMesh_: PassMesh | null = null, strokeMesh: PassMesh | null = null;
   const data = capacity ? instanceData(capacity) : null;
-  const positions = new Map<boolean, ReturnType<typeof instancePosition>>();
   let colourOf: 'fill' | 'stroke' = 'fill';
   // Only a single shape takes a gradient (copies are given plain colours: see itemOf).
   const gradients = { fill: !capacity && !!gradientOf(drawing, drawing.style.fill), stroke: !capacity && !!gradientOf(drawing, drawing.style.stroke) };
@@ -169,12 +168,12 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     if (data) {
       // Copies: position and colour from their data (white material); a geometry drawn once per copy.
       const node = new MeshBasicNodeMaterial(materialParams(pass.color ? { ...pass, color: { color: WHITE, opacity: 1 } } : pass) as never);
-      if (!positions.has(stroke)) positions.set(stroke, instancePosition(data, stroke, deform?.tables ?? null));
-      node.positionNode = positions.get(stroke)!;
-      if (pass.color) node.colorNode = instanceColor(data, colourOf) as never;
+      node.positionNode = instancePosition(stroke, deform?.tables ?? null);
+      if (pass.color) node.colorNode = instanceColor(colourOf) as never;
       const copies = new InstancedBufferGeometry();
       copies.index = geometry.index;
       for (const [name, a] of Object.entries(geometry.attributes)) copies.setAttribute(name, a);
+      attachInstances(copies, data);
       copies.instanceCount = 0;
       geometry.dispose();
       mesh = new Mesh(copies, node as unknown as MeshBasicMaterial);
@@ -367,6 +366,13 @@ export interface Painter {
  */
 const VOLATILE_CHECKED = 256;
 
+/**
+ * An object with more shapes than this whose Noise was left to the GPU, each with an outline of its own (an Each ›
+ * Trim that cuts every Clone copy its own way), has them drawn as the engine left them instead: deformed, kept
+ * while nothing changes and together on a sheet, where each would have been a draw of its own.
+ */
+const CROWD = 16;
+
 /** An object's shapes blend one by one up to this many in a row; more are blended together (see draw). */
 const BLEND_TOGETHER = 12;
 
@@ -383,6 +389,8 @@ export function createPainter(tag = ''): Painter {
   const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
   const group = new Group();
   const pools = new Map<object, Built[]>();
+  /** How many of each object's shapes in this frame have their Noise left to the GPU (see CROWD). */
+  const crowd = new Map<string, number>();
   const batchPools = new Map<EachProgram, BatchBuilt[]>();
   const valid = new WeakMap<Shape, InstanceRef | null>();
   const boxes = new WeakMap<SubPath[], [number, number, number, number]>();
@@ -495,6 +503,11 @@ export function createPainter(tag = ''): Painter {
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
     const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
+    if (!ref && deform && shape.node !== undefined && (crowd.get(shape.node) ?? 0) > CROWD) {
+      // (Kept by what it was drawn from, for as long as its Noise and its place are the same.)
+      const now = `${whole.elements.join(',')}|${JSON.stringify(deform.params)}|${deform.bounds.x},${deform.bounds.y},${deform.bounds.width},${deform.bounds.height}|${(deform.before ?? IDENTITY).join(',')}`;
+      return plain(shape, scale, opaqueStroke, paints, null, own, shape, bucket(scale), `${look}|${width}|${bucket(scale)}|${now}`);
+    }
     if (!ref && !deform) {
       // Kept as a whole: one mesh, its stroke built as wide as it is drawn.
       // (Drawn with the style it has now, should the kept drawing carry another.)
@@ -545,6 +558,10 @@ export function createPainter(tag = ''): Painter {
       transient = [];
       group.clear();
       let order = 0, reused = 0, made = 0, batches = 0;
+      crowd.clear();
+      for (const shape of geo.shapes) {
+        if (shape.node !== undefined && (shape.local?.shape ?? shape).deform?.[0]) crowd.set(shape.node, (crowd.get(shape.node) ?? 0) + 1);
+      }
       blends.clear();
       flocks.length = 0;
       ropes.length = 0;

@@ -422,7 +422,11 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
           around = around.add(read(src, at.add(vec2(cos(a), sin(a)).mul(far))).a);
         }
         const soft: N = around.div(8).div(max(own.a, float(1e-5))).min(1);
-        kept = kept.mul(min(float(1).add(shape.z.mul(0.5)).sub(shape.z.mul(soft)), float(1)));
+        // The rim is what the outline has over the inside, and it follows the patches (all of it from a Mottle of
+        // 50 %): the ink settles where there is more of it, so the rim comes and goes along the outline.
+        const gather: N = mix(float(1), clamp(cloud.mul(2).sub(0.5), 0, 1), min(shape.x.mul(2), float(1)));
+        const inside: N = float(1).sub(shape.z.mul(0.5));
+        kept = kept.mul(inside.add(min(float(1).add(shape.z.mul(0.5)).sub(shape.z.mul(soft)), float(1)).sub(inside).mul(gather)));
       }
       const m = material(own.mul(clamp(kept, 0, 1)));
       made.set(key, m);
