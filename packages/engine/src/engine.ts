@@ -36,6 +36,8 @@ export interface ModifierInstance {
   inWorld?: boolean;
   /** Runtime only, never saved: the context an Each's children's formulas run in (from the formula pass). */
   eachContext?: unknown;
+  /** What an Each's formulas read of the frame (see readsOf in expression.ts): its part of the step's key. */
+  eachKey?: unknown;
   /** Runtime only, never saved: an effect of a stack whose result nothing else reads (see ModifierContext.final). */
   final?: boolean;
 }
@@ -174,7 +176,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     });
     stack.forEach((inst, i) => {
       if (refs) refs[inst.id] = ref;
-      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachContext ?? 0, isFinal(inst, i)]);
+      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachKey ?? inst.eachContext ?? 0, isFinal(inst, i)]);
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
       const same = (deps: [string, number][] | undefined) => !!deps && !!target?.fingerprint && deps.every(([id, h]) => target.fingerprint!(id) === h);

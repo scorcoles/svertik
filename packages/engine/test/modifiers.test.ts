@@ -1522,3 +1522,32 @@ describe('ink', () => {
     expect(validateScene(scene({ mottle: 0.5, dry: 0.3, edge: 0.4, width: 10, streaks: 0.2, angle: 30 })).errors).toEqual([]);
   });
 });
+
+describe('each over time', () => {
+  const scene = (opacity: string, at: number, custom: Record<string, number> = {}): SceneV1 => ({
+    version: 1, at, custom,
+    objects: [{
+      kind: 'shape', id: 's', name: 'Ring', shape: 'ellipse', params: {},
+      stack: [
+        { id: 'c', type: 'clone', params: { mode: 'radial', count: 12 } },
+        { id: 'e', type: 'each', params: {}, children: [{ id: 'o', type: 'opacity', params: { opacity: { $expr: opacity, fallback: 1 } } }] },
+      ],
+    }],
+  });
+  const kept = (opacity: string, change: (at: number) => Record<string, number> = () => ({})) => {
+    const engine = createEngine(builtins);
+    const a = engine.evaluateDocument(scene(opacity, 0, change(0))).geometry.shapes;
+    const b = engine.evaluateDocument(scene(opacity, 1, change(1))).geometry.shapes;
+    return a.length > 0 && a.every((shape, i) => shape.subpaths === b[i]!.subpaths && shape.style === b[i]!.style);
+  };
+  it('formulas that only read the element are not worked out again as time goes by', () => {
+    expect(kept('0.2 + 0.8 * element.u')).toBe(true);
+    expect(kept('random(0.2, 1, element.index)')).toBe(true);
+    expect(kept('$strength * element.u', () => ({ strength: 0.5 }))).toBe(true);
+  });
+  it('formulas that read the time, or a variable that changed, are', () => {
+    expect(kept('0.2 + 0.4 * (1 + sin(scene.time + element.index))')).toBe(false);
+    expect(kept('$strength * element.u', (at) => ({ strength: 0.5 + at * 0.25 }))).toBe(false);
+    expect(kept('smooth(element.u, 1)')).toBe(false);
+  });
+});

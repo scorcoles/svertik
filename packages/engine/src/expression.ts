@@ -671,6 +671,42 @@ export function evaluateForElement(params: Record<string, unknown>, element: Ele
  * dependencies allow, and one left in a cycle (or failing) takes its fallback. Point lists can read `this`
  * but are not readable themselves. The first record wins when two hold the same name.
  */
+/**
+ * What the formulas of these effects (an Each's) read from outside the element, with its value now: the scene's
+ * seed and the names they use. Null when that can't be told (a formula that doesn't parse, or one that depends on
+ * time without naming it: smooth, spring, scene.countDown; a text with values in it).
+ */
+function readsOf(effects: readonly { params?: Record<string, unknown>; props?: Record<string, unknown>; children?: readonly unknown[] }[], ctx: ExpressionContext): unknown {
+  const names = new Set<string>(), kids = new Set<string>();
+  const walk = (tree: Expr): boolean => {
+    switch (tree.kind) {
+      case 'number': return true;
+      case 'variable': if (!tree.name.startsWith('element.') && !tree.name.startsWith('event.')) names.add(tree.name); return true;
+      case 'child': kids.add(JSON.stringify([tree.id, tree.property])); return true;
+      case 'unary': return walk(tree.value);
+      case 'binary': return walk(tree.left) && walk(tree.right);
+      case 'call': return tree.name !== 'smooth' && tree.name !== 'spring' && tree.name !== 'scene.countDown' && tree.args.every(walk);
+    }
+  };
+  const value = (v: unknown): boolean => {
+    if (isNumericExpression(v)) { try { return walk(treeOf(v.$expr)); } catch { return false; } }
+    if (typeof v === 'string') return !v.includes('{{');
+    if (Array.isArray(v)) return v.every(value);
+    return true;
+  };
+  const effect = (e: unknown): boolean => {
+    const { params, props, children } = e as { params?: Record<string, unknown>; props?: Record<string, unknown>; children?: readonly unknown[] };
+    return Object.values(params ?? {}).every(value) && Object.values(props ?? {}).every(value) && (children ?? []).every(effect);
+  };
+  if (!effects.every(effect)) return null;
+  const read = (fn: Compiled): number | string => { try { return fn(ctx); } catch { return 'none'; } };
+  return {
+    seed: ctx.seedGenerator, salt: ctx.randomSalt ?? 0,
+    names: [...names].sort().map((name) => [name, read(compileVariable(name))]),
+    children: [...kids].sort().map((k) => { const [id, property] = JSON.parse(k) as [string, string]; return [k, ctx.children?.[id]?.[property] ?? 'none']; }),
+  };
+}
+
 function resolveTogether(records: (Record<string, unknown> | undefined)[], ctx: ExpressionContext, defaults?: Record<string, unknown>): void {
   const self: Record<string, number> = {};
   const pending: [Record<string, unknown>, string, NumericExpression][] = [];
@@ -839,6 +875,9 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         // what it remembers is not.
         if (memory) Object.defineProperties(plain, { memory: { value: memory, enumerable: false }, memoryScope: { value: item.id, enumerable: false } });
         item.eachContext = plain;
+        // What its formulas read of the frame, for the engine to tell whether its result still stands (an Each
+        // whose formulas only read element.* is not worked out again as time goes by).
+        if (item.type === 'each') item.eachKey = readsOf(item.children ?? [], ctx) ?? plain;
         continue;
       }
       const custom = numericValues(item.props, ctx);
