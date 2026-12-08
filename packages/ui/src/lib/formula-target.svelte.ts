@@ -77,6 +77,20 @@ export const formulaTarget = {
   },
 };
 
+/**
+ * The document variable written at `caret` in a formula (`$speed`, or the long `scene.custom.speed`), or null:
+ * what ⌘/Ctrl+click on a formula follows to the variable's value.
+ */
+export function variableAt(text: string, caret: number): string | null {
+  for (const m of text.matchAll(/\$([A-Za-z_][A-Za-z_0-9]*)|\bscene\s*\.\s*custom\s*\.\s*([A-Za-z_][A-Za-z_0-9]*)/g)) {
+    if (caret >= m.index && caret <= m.index + m[0].length) return m[1] ?? m[2] ?? null;
+  }
+  return null;
+}
+
+/** The event a formula field sends up (it bubbles) when a document variable in it is ⌘/Ctrl+clicked: `detail.name`. */
+export const VARIABLE_EVENT = 'sv-variable';
+
 /** Marks an input or textarea as a formula field (`use:formulaField={{ label, commit }}`). */
 export function formulaField(el: FormulaElement, options: FormulaFieldOptions) {
   let current = options;
@@ -91,8 +105,18 @@ export function formulaField(el: FormulaElement, options: FormulaFieldOptions) {
     const e = event as KeyboardEvent;
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && expandFormula(el)) e.preventDefault();
   };
+  // ⌘/Ctrl+click on a document variable: whoever shows the document's variables takes it there.
+  const follow = (event: Event) => {
+    const e = event as MouseEvent;
+    if (!(e.metaKey || e.ctrlKey) || !isText(el)) return;
+    const name = variableAt(el.value, el.selectionStart ?? -1);
+    if (!name) return;
+    e.preventDefault();
+    el.dispatchEvent(new CustomEvent(VARIABLE_EVENT, { bubbles: true, detail: { name } }));
+  };
   el.addEventListener('focus', focus);
   el.addEventListener('keydown', key);
+  el.addEventListener('click', follow);
   return {
     update(next: FormulaFieldOptions) {
       current = next;
@@ -112,6 +136,7 @@ export function formulaField(el: FormulaElement, options: FormulaFieldOptions) {
     destroy() {
       el.removeEventListener('focus', focus);
       el.removeEventListener('keydown', key);
+      el.removeEventListener('click', follow);
       fields.delete(el);
       untrack(() => { if (editing.current?.owner === el) editing.current = null; });
       if (state.el === el) {

@@ -22,7 +22,7 @@ const n4 = (v: number) => String(Math.round(v * 10000) / 10000);
 const matrixCSS = (m: Mat) => `matrix(${n4(m[0])},${n4(m[1])},${n4(m[2])},${n4(m[3])},${n2(m[4])},${n2(m[5])})`;
 
 export function toAnimatedSVG(engine: Engine, scene: SceneV1): AnimatedSVGExport {
-  const a = analyzeMotion(engine, scene);
+  const a = analyzeMotion(engine, scene, { colours: true });
   const { frames, fps } = a;
   const duration = frames / fps;
   const pct = (f: number) => `${Math.round((f / frames) * 100000) / 1000}%`;
@@ -30,25 +30,71 @@ export function toAnimatedSVG(engine: Engine, scene: SceneV1): AnimatedSVGExport
   let count = 0;
 
   /**
-   * A transform and opacity animation, frame by frame from `from`; only the keys where the motion stops
-   * being straight. null if nothing changes (then it goes as an attribute, without animation).
+   * A transform, opacity and colour animation, frame by frame from `from`, as what the browser goes straight
+   * between: a move of the drawing's centre (`centre`, its transform-origin), a turn and a scale, each on its own.
+   * Only the keys it cannot get from the ones around them, within what the eye sees (`size`: how large the drawing
+   * is, in px, so a turn is judged by how far it moves its edge); each of the three (motion, opacity, colour) keeps
+   * its own keys. null if nothing changes (then it goes as attributes).
    */
-  function motion(ms: Mat[], opacity: number[], from: number): string | null {
-    const vals = ms.map((m, i) => [...m, opacity[i] ?? 1]);
-    const still = vals.every((v) => v.every((x, k) => Math.abs(x - vals[0]![k]!) < 1e-4));
-    if (still) return null;
-    const keep = vals.map((v, i) => {
-      if (i === 0 || i === vals.length - 1) return true;
-      const p = vals[i - 1]!, q = vals[i + 1]!;
-      return v.some((x, k) => Math.abs(x - (p[k]! + q[k]!) / 2) > 1e-3);
+  function motion(ms: Mat[], opacity: number[], from: number, centre: readonly [number, number], size: number, fill?: string[], stroke?: string[]): string | null {
+    const rgb = (c: string | undefined) => (c && /^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) : [0, 0, 0]);
+    const [cx, cy] = centre;
+    let angle = 0;
+    const vals = ms.map((m, i) => {
+      const sx = Math.hypot(m[0], m[1]), sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 0;
+      // The turn, without jumps from one frame to the next (and the last one while there is no size to read it from).
+      if (sx > 1e-9) { const now = Math.atan2(m[1], m[0]); angle += Math.atan2(Math.sin(now - angle), Math.cos(now - angle)); }
+      return [m[0] * cx + m[2] * cy + m[4] - cx, m[1] * cx + m[3] * cy + m[5] - cy, angle, sx, sy, opacity[i] ?? 1, ...rgb(fill?.[i]), ...rgb(stroke?.[i])];
     });
+    const first = vals[0]!;
+    const moves = (k: number) => vals.some((v) => Math.abs(v[k]! - first[k]!) > 1e-4);
+    // How far each value may be off: a quarter of a px where it is drawn, 1 % of opacity, a step and a half of colour.
+    const turn = 0.25 / Math.max(size, 1);
+    const tol = [0.25, 0.25, turn, turn, turn, 0.01, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5];
+    const deg = (v: number) => n2((v * 180) / Math.PI);
+    const ink = (v: number[], k: number) => '#' + [0, 1, 2].map((c) => Math.round(v[k + c]!).toString(16).padStart(2, '0')).join('');
+    const all: { of: number[]; css: (v: number[]) => string }[] = [
+      {
+        of: [0, 1, 2, 3, 4],
+        // (Only what is not at rest: a piece that only moves carries no turn or scale.)
+        css: (v) => {
+          const sx = n4(v[3]!), sy = n4(v[4]!);
+          return `transform:translate(${n2(v[0]!)}px,${n2(v[1]!)}px)` + (moves(2) ? ` rotate(${deg(v[2]!)}deg)` : '') + (moves(3) || moves(4) ? ` scale(${sx === sy ? sx : `${sx},${sy}`})` : '');
+        },
+      },
+      { of: [5], css: (v) => `opacity:${n4(v[5]!)}` },
+      { of: fill ? [6, 7, 8] : [], css: (v) => `fill:${ink(v, 6)}` },
+      { of: stroke ? [9, 10, 11] : [], css: (v) => `stroke:${ink(v, 9)}` },
+    ];
+    const groups = all.filter((g) => g.of.some(moves));
+    if (!groups.length) return null;
+    // What each key frame declares (a property a key leaves out goes straight between the keys that give it).
+    const at = new Map<number, string[]>();
+    for (const g of groups) {
+      const straight = (i: number, j: number) => {
+        const p = vals[i]!, q = vals[j]!;
+        for (let k = i + 1; k < j; k++) {
+          const t = (k - i) / (j - i), v = vals[k]!;
+          for (const c of g.of) if (Math.abs(v[c]! - (p[c]! + (q[c]! - p[c]!) * t)) > tol[c]!) return false;
+        }
+        return true;
+      };
+      // From each key kept, the farthest frame it can go straight to.
+      const keys = [0];
+      for (let i = 0; i < vals.length - 1; ) {
+        let j = i + 1;
+        while (j + 1 < vals.length && straight(i, j + 1)) j++;
+        keys.push(j);
+        i = j;
+      }
+      // Before and after the segment, still at its first and last value.
+      const put = (f: number, i: number) => { const list = at.get(f) ?? []; if (!list.length) at.set(f, list); list.push(g.css(vals[i]!)); };
+      if (from > 0) put(0, 0);
+      for (const i of keys) put(from + i, i);
+      if (from + vals.length - 1 < frames) put(frames, vals.length - 1);
+    }
     const name = `m${++count}`;
-    const steps = vals.flatMap((v, i) => (keep[i] ? [`${pct(from + i)}{transform:${matrixCSS(v.slice(0, 6) as Mat)};opacity:${n4(v[6]!)}}`] : []));
-    // Before and after the segment, still at its first and last value.
-    const first = vals[0]!, last = vals[vals.length - 1]!;
-    if (from > 0) steps.unshift(`0%{transform:${matrixCSS(first.slice(0, 6) as Mat)};opacity:${n4(first[6]!)}}`);
-    steps.push(`100%{transform:${matrixCSS(last.slice(0, 6) as Mat)};opacity:${n4(last[6]!)}}`);
-    css.push(`@keyframes ${name}{${steps.join('')}}`);
+    css.push(`@keyframes ${name}{${[...at].sort((a, b) => a[0] - b[0]).map(([f, list]) => `${pct(f)}{${list.join(';')}}`).join('')}}`);
     return name;
   }
   /** Only visible during its frames [ip, op). null if always visible. */
@@ -61,8 +107,17 @@ export function toAnimatedSVG(engine: Engine, scene: SceneV1): AnimatedSVGExport
     css.push(`@keyframes ${name}{${steps.join('')}}`);
     return name;
   }
+  /** The centre and the longest side of some shapes' box. */
+  const boxOf = (shapes: Shape[]): { centre: [number, number]; size: number } => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const s of shapes) for (const sp of s.subpaths) for (const [x, y] of [sp.start, ...sp.segs.map((g) => g.p)]) {
+      if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
+    }
+    return x1 >= x0 ? { centre: [(x0 + x1) / 2, (y0 + y1) / 2], size: Math.max(x1 - x0, y1 - y0, 1) } : { centre: [0, 0], size: 1 };
+  };
   const path = (s: Shape) => `<path d="${toPathData(s, 2)}"${styleAttrs(s.style)}/>`;
-  const anim = (name: string | null, cls: string) => (name ? ` class="${cls}" style="animation-name:${name}"` : '');
+  const anim = (name: string | null, cls: string, origin?: readonly [number, number]) =>
+    name ? ` class="${cls}" style="animation-name:${name}${origin ? `;transform-origin:${n2(origin[0])}px ${n2(origin[1])}px` : ''}"` : '';
   // Without animation: placement and opacity, as attributes.
   const attr = (m: Mat, o: number) => ` transform="${matrixCSS(m)}"${o < 1 ? ` opacity="${n4(o)}"` : ''}`;
 
@@ -70,14 +125,16 @@ export function toAnimatedSVG(engine: Engine, scene: SceneV1): AnimatedSVGExport
     const vis = span(l.ip, l.op);
     let body: string;
     if (l.kind === 'object') {
-      const name = motion(l.matrices, l.opacity, 0);
-      body = `<g${name ? anim(name, 'm') : attr(l.matrices[0]!, l.opacity[0] ?? 1)}>${l.shapes.map(path).join('')}</g>`;
+      const box = boxOf(l.shapes);
+      const name = motion(l.matrices, l.opacity, 0, box.centre, box.size);
+      body = `<g${name ? anim(name, 'm', box.centre) : attr(l.matrices[0]!, l.opacity[0] ?? 1)}${name && l.opacity[0]! < 1 ? ` opacity="${n4(l.opacity[0]!)}"` : ''}>${l.shapes.map(path).join('')}</g>`;
     } else if (l.kind === 'pieces') {
       body = l.shapes
         .map((s, i) => {
           const p = l.pieces[i]!;
-          const name = motion(p.matrices, p.opacity, l.ip);
-          return `<g${name ? anim(name, 'm') : attr(p.matrices[0]!, p.opacity[0] ?? 1)}>${path(s)}</g>`;
+          const box = boxOf([s]);
+          const name = motion(p.matrices, p.opacity, l.ip, box.centre, box.size, p.fill, p.stroke);
+          return `<g${name ? anim(name, 'm', box.centre) : attr(p.matrices[0]!, p.opacity[0] ?? 1)}>${path(s)}</g>`;
         })
         .join('');
     } else body = l.shapes.map(path).join('');
@@ -110,7 +167,7 @@ export function toAnimatedSVG(engine: Engine, scene: SceneV1): AnimatedSVGExport
       : `<style>` +
         // Transforms in the viewBox system (from its origin), like the rest of the SVG.
         `.m,.v{animation-duration:${n4(duration)}s;animation-iteration-count:${loop};animation-fill-mode:both}` +
-        `.m{transform-box:view-box;transform-origin:0 0;animation-timing-function:linear}` +
+        `.m{transform-box:view-box;animation-timing-function:linear}` +
         `.v{animation-timing-function:step-end}` +
         css.join('') +
         // With "reduced motion", still.

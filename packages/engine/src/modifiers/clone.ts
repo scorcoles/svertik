@@ -126,8 +126,13 @@ export const clone = defineModifier({
       const target = p.target ? ctx.target?.(p.target) : null;
       if (!target) return geo;
       const n = Math.max(1, Math.round(p.count));
-      // The copies are centred on each point (the drawing's centre goes to the point).
-      const at = (q: Vec2, rot = 0) => copies.push({ dx: q[0] - cx, dy: q[1] - cy, rot, scale: 1 });
+      // The drawing's Pivot goes to each point (its centre, by default): a hair pivoted at its root grows out of
+      // the outline, not across it.
+      const px = (p.pivot[0] - 0.5) * b.width, py = (p.pivot[1] - 0.5) * b.height;
+      const at = (q: Vec2, rot = 0) => {
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        copies.push({ dx: q[0] - cx - (c * px - sn * py), dy: q[1] - cy - (sn * px + c * py), rot, scale: 1 });
+      };
       if (p.place === 'vertices') {
         for (const s of target.shapes) for (const sp of s.subpaths) {
           at(sp.start);

@@ -1266,7 +1266,7 @@ export interface CrackParams {
   /** Default "cut". */
   mode?: "cut" | "shatter";
   /** Pattern. Default "impact". */
-  pattern?: "impact" | "slices";
+  pattern?: "impact" | "slices" | "polygons";
   /** Default 1. 0 to 1. */
   growth?: Num;
   /** Default 5. 1 to 16. Only when pattern is impact. */
@@ -1291,13 +1291,25 @@ export interface CrackParams {
   angle?: Num;
   /** Variation. Default 24. Only when pattern is slices. */
   angleVariation?: Num;
-  /** Point. Default [0.4,0.35]. In fractions of the size. Only when pattern is impact. */
+  /** Sides. Default 3. 3 to 8. Only when pattern is polygons. */
+  sides?: Num;
+  /** Size. Default 28. 4 to 400. In px. Only when pattern is polygons. */
+  size?: Num;
+  /** Grading. Default 4. 1 to 12. Only when pattern is polygons. */
+  grading?: Num;
+  /** Point. Default [0.4,0.35]. In fractions of the size. Only when pattern is impact or polygons. */
   impact?: [Num, Num];
+  /** Break. Default "whole". Only when pattern is impact or polygons. */
+  extent?: "whole" | "vector";
+  /** Towards. Default [0.75,0.6]. In fractions of the size. Only when pattern is impact or polygons, extent is vector. */
+  to?: [Num, Num];
+  /** Opening. Default 90. 0 to 360. In °. Only when pattern is impact or polygons, extent is vector. */
+  fan?: Num;
   /** Default 1. */
   seed?: Num;
 }
 
-/** Crack. Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. */
+/** Crack. Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. Polygons pattern: the shape breaks into pieces of Sides sides (3: triangles; 4: four-sided pieces; 5 to 8: cells of up to that many, since no more than six can fill a surface evenly), Size px across by the Point and Grading times larger far from it. Growth is how far the break has got; the pieces are elements in order from the Point. Break › Vector, for Impact and Polygons, draws a break vector from the Point to Towards (two handles on the canvas, joined by an arrow): the break goes that way and not all around, within Opening degrees around the vector, and no further than its end. Impact cracks fan out along it; in Polygons, what lies outside stays whole, in one piece. That whole piece is the last element, after the loose ones: a Range with a Ramp down falloff, or a Stagger, with an Explosion inside throws the pieces by the impact and leaves it where it is. */
 export function crack(params?: CrackParams, ...rest: EffectRest<CrackParams>): Effect<CrackParams>;
 export function crack(name: string, params?: CrackParams, ...rest: EffectRest<CrackParams>): Effect<CrackParams>;
 export function crack(...args: unknown[]): Effect<CrackParams> { return effect<CrackParams>("crack", ...(args as [])); }
@@ -1497,7 +1509,7 @@ export interface CloneParams {
   variationSeed?: Num;
 }
 
-/** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. */
+/** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. In Object mode, on an outline or its vertices, the Pivot is also the point of each copy that sits on the target: a line pivoted at its root grows out of the outline (hair, spines, grass). */
 export function clone(params?: CloneParams, ...rest: EffectRest<CloneParams>): Effect<CloneParams>;
 export function clone(name: string, params?: CloneParams, ...rest: EffectRest<CloneParams>): Effect<CloneParams>;
 export function clone(...args: unknown[]): Effect<CloneParams> { return effect<CloneParams>("clone", ...(args as [])); }
@@ -1870,6 +1882,32 @@ export function streaks(params?: StreaksParams, ...rest: EffectRest<StreaksParam
 export function streaks(name: string, params?: StreaksParams, ...rest: EffectRest<StreaksParams>): Effect<StreaksParams>;
 export function streaks(...args: unknown[]): Effect<StreaksParams> { return effect<StreaksParams>("streaks", ...(args as [])); }
 
+export interface CorruptParams {
+  /** Pixel. Default 8. 1 to 200. In px. */
+  pixel?: Num;
+  /** Reach. Default 48. 0 to 600. In px. */
+  reach?: Num;
+  /** Amount. Default 0.6. 0 to 1. */
+  amount?: Num;
+  /** Coverage. Default 0.35. 0 to 1. */
+  coverage?: Num;
+  /** Zone size. Default 180. 4 to 2000. In px. */
+  zone?: Num;
+  /** Bite. Default 0.3. 0 to 1. */
+  bite?: Num;
+  /** Colors. */
+  palette?: string[];
+  /** Evolution. Default 0. 0 to 1000. */
+  evolution?: Num;
+  /** Default 1. */
+  seed?: Num;
+}
+
+/** Corrupt. Glitch: the edge of the drawing breaks into pixels, as a damaged image does. On a grid of Pixel px, cells near the outline (up to Reach away, outside and inside) go wrong in clumps: outside they appear in a colour of Colors; inside they are painted over or, a Bite share of them, missing (cut out). Only stretches of the outline are touched (Coverage, in zones of Zone size), fewer cells the farther from it; Amount is how many. Cells of one colour are one element. Evolution changes which cells go wrong (animate it for a flicker). Surfaces only: lines pass as they are. */
+export function corrupt(params?: CorruptParams, ...rest: EffectRest<CorruptParams>): Effect<CorruptParams>;
+export function corrupt(name: string, params?: CorruptParams, ...rest: EffectRest<CorruptParams>): Effect<CorruptParams>;
+export function corrupt(...args: unknown[]): Effect<CorruptParams> { return effect<CorruptParams>("corrupt", ...(args as [])); }
+
 export interface RgbSplitParams {
   /** Mode. Default "channels". */
   mode?: "channels" | "duo";
@@ -2194,11 +2232,15 @@ export interface ExplosionParams {
   chaos?: Num;
   /** Center. Default [0.5,0.5]. In fractions of the size. */
   center?: [Num, Num];
+  /** Aim. Default "outward". */
+  aim?: "outward" | "vector";
+  /** Towards. Default [0.9,0.3]. In fractions of the size. Only when aim is vector. */
+  to?: [Num, Num];
   /** Default 1. */
   seed?: Num;
 }
 
-/** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. */
+/** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. Aim › Vector: every element flies the way of the vector from Center to Towards (two handles on the canvas, joined by an arrow) instead of away from the centre, and as far as the vector is long times Force; Chaos still opens them out. */
 export function explosion(params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): Effect<ExplosionParams>;
 export function explosion(name: string, params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): Effect<ExplosionParams>;
 export function explosion(...args: unknown[]): Effect<ExplosionParams> { return effect<ExplosionParams>("explosion", ...(args as [])); }
@@ -2903,7 +2945,7 @@ declare module './core' {
     /** Trim. Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects. */
     trim(params?: TrimParams, ...rest: EffectRest<TrimParams>): this;
     trim(name: string, params?: TrimParams, ...rest: EffectRest<TrimParams>): this;
-    /** Crack. Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. */
+    /** Crack. Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. Polygons pattern: the shape breaks into pieces of Sides sides (3: triangles; 4: four-sided pieces; 5 to 8: cells of up to that many, since no more than six can fill a surface evenly), Size px across by the Point and Grading times larger far from it. Growth is how far the break has got; the pieces are elements in order from the Point. Break › Vector, for Impact and Polygons, draws a break vector from the Point to Towards (two handles on the canvas, joined by an arrow): the break goes that way and not all around, within Opening degrees around the vector, and no further than its end. Impact cracks fan out along it; in Polygons, what lies outside stays whole, in one piece. That whole piece is the last element, after the loose ones: a Range with a Ramp down falloff, or a Stagger, with an Explosion inside throws the pieces by the impact and leaves it where it is. */
     crack(params?: CrackParams, ...rest: EffectRest<CrackParams>): this;
     crack(name: string, params?: CrackParams, ...rest: EffectRest<CrackParams>): this;
     /** Radial Cut. Cuts filled shapes into radial sectors like slices of a cake. Count controls the number of pieces. Offset rotates the whole cut. Spin progressively rotates each sector around its own centre to create a pinwheel or spiral. Drag Center to move the pivot. Separation pulls each sector outward from that point. */
@@ -2921,7 +2963,7 @@ declare module './core' {
     /** Damage. Wear: cracks coming in from the edges, chips on the edge and specks, cut as holes. Everything comes from a seed; `growth` makes the cracks advance. Surfaces only. */
     damage(params?: DamageParams, ...rest: EffectRest<DamageParams>): this;
     damage(name: string, params?: DamageParams, ...rest: EffectRest<DamageParams>): this;
-    /** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. */
+    /** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. In Object mode, on an outline or its vertices, the Pivot is also the point of each copy that sits on the target: a line pivoted at its root grows out of the outline (hair, spines, grass). */
     clone(params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
     clone(name: string, params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
     /** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow. */
@@ -2966,6 +3008,9 @@ declare module './core' {
     /** Streaks. Glitch: streaks escaping sideways from the real edge of the shape. With Bite, the band looks shifted: what sticks out on one side is missing on the other. */
     streaks(params?: StreaksParams, ...rest: EffectRest<StreaksParams>): this;
     streaks(name: string, params?: StreaksParams, ...rest: EffectRest<StreaksParams>): this;
+    /** Corrupt. Glitch: the edge of the drawing breaks into pixels, as a damaged image does. On a grid of Pixel px, cells near the outline (up to Reach away, outside and inside) go wrong in clumps: outside they appear in a colour of Colors; inside they are painted over or, a Bite share of them, missing (cut out). Only stretches of the outline are touched (Coverage, in zones of Zone size), fewer cells the farther from it; Amount is how many. Cells of one colour are one element. Evolution changes which cells go wrong (animate it for a flicker). Surfaces only: lines pass as they are. */
+    corrupt(params?: CorruptParams, ...rest: EffectRest<CorruptParams>): this;
+    corrupt(name: string, params?: CorruptParams, ...rest: EffectRest<CorruptParams>): this;
     /** RGB Split. Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. */
     rgbSplit(params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
     rgbSplit(name: string, params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
@@ -3011,7 +3056,7 @@ declare module './core' {
     /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
     field(params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
-    /** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. */
+    /** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. Aim › Vector: every element flies the way of the vector from Center to Towards (two handles on the canvas, joined by an arrow) instead of away from the centre, and as far as the vector is long times Force; Chaos still opens them out. */
     explosion(params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): this;
     explosion(name: string, params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): this;
     /** Gravity (effector: nested effects go after the parameters). Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body or Cloth; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once nothing has pushed it for that long, slowing it down over its last second. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on. */
@@ -3153,6 +3198,7 @@ export const EFFECT_METHODS = {
   blocks: "blocks",
   scanlines: "scanlines",
   streaks: "streaks",
+  corrupt: "corrupt",
   rgbSplit: "rgbsplit",
   boolean: "boolean",
   metaball: "metaball",

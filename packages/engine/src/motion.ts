@@ -32,7 +32,7 @@ interface LayerBase {
 }
 export type MotionLayer =
   | (LayerBase & { kind: 'object'; shapes: Shape[]; matrices: Mat[]; opacity: number[]; anchor: [number, number] })
-  | (LayerBase & { kind: 'pieces'; shapes: Shape[]; pieces: { matrices: Mat[]; opacity: number[] }[] })
+  | (LayerBase & { kind: 'pieces'; shapes: Shape[]; pieces: { matrices: Mat[]; opacity: number[]; fill?: string[]; stroke?: string[] }[] })
   | (LayerBase & { kind: 'frame'; shapes: Shape[] });
 
 export interface MotionAnalysis {
@@ -50,7 +50,16 @@ export interface MotionAnalysis {
   heavy: string[];
 }
 
-export function analyzeMotion(engine: Engine, scene: SceneV1): MotionAnalysis {
+export interface MotionOptions {
+  /**
+   * A piece whose plain colour changes is still the same piece: its fill and stroke come frame by frame with its
+   * motion, for a format that can animate them (animated SVG). Without it, a change of colour starts a new segment.
+   */
+  colours?: boolean;
+}
+
+export function analyzeMotion(engine: Engine, scene: SceneV1, options: MotionOptions = {}): MotionAnalysis {
+  const topology = (shapes: Shape[]) => topologyOf(shapes, !!options.colours);
   const anim = scene.animation?.tracks.length || sceneHasExpressions(scene)
     ? scene.animation ?? { duration: sceneDuration(scene), loop: true, fps: 30, tracks: [] }
     : null;
@@ -176,7 +185,11 @@ export function analyzeMotion(engine: Engine, scene: SceneV1): MotionAnalysis {
         ip: f,
         op: g,
         shapes: ref.map((sh) => withOpacity(sh, 1)),
-        pieces: ref.map((_, i) => ({ matrices: fits.map((ms) => ms[i]!), opacity: perFrame.slice(f, g).map(({ shapes }) => Number(shapes[i]!.style.opacity ?? 1)) })),
+        pieces: ref.map((_, i) => ({
+          matrices: fits.map((ms) => ms[i]!),
+          opacity: perFrame.slice(f, g).map(({ shapes }) => Number(shapes[i]!.style.opacity ?? 1)),
+          ...(options.colours ? { fill: perFrame.slice(f, g).map(({ shapes }) => shapes[i]!.style.fill ?? ''), stroke: perFrame.slice(f, g).map(({ shapes }) => shapes[i]!.style.stroke ?? '') } : {}),
+        })),
         ...wrapOf(ref),
       });
       f = g;
@@ -223,9 +236,21 @@ function spanOf(pts: (readonly [number, number])[]): number {
 /** Every point of a shape (vertices and handles), in order. */
 const pointsOf = (s: Shape): (readonly [number, number])[] => s.subpaths.flatMap((sp) => [sp.start, ...sp.segs.flatMap((g) => [g.c1, g.c2, g.p])]);
 
-/** What can't change within a segment: how many pieces, their segments and their style (without opacity). */
-const topology = (shapes: Shape[]) =>
-  JSON.stringify(shapes.map((s) => [s.subpaths.map((sp) => [sp.segs.length, sp.closed]), { ...s.style, opacity: undefined }]));
+/** A plain colour, which a format may animate. */
+const PLAIN = /^#[0-9a-f]{6}$/i;
+
+/**
+ * What can't change within a segment: how many pieces, their segments and their style (without opacity; with
+ * `colours`, without the plain colours of fill and stroke either).
+ */
+const topologyOf = (shapes: Shape[], colours: boolean) =>
+  JSON.stringify(
+    shapes.map((s) => {
+      const style: Record<string, unknown> = { ...s.style, opacity: undefined };
+      if (colours) for (const k of ['fill', 'stroke'] as const) if (typeof style[k] === 'string' && PLAIN.test(style[k])) style[k] = '#';
+      return [s.subpaths.map((sp) => [sp.segs.length, sp.closed]), style];
+    }),
+  );
 
 /**
  * The matrix that takes points P to Q, if it is an undistorted motion: move, rotate and scale (also

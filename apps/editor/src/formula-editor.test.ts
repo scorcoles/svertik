@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { expandFormula, formulaEditor, formulaField } from '@svertik/ui';
+import { expandFormula, formulaEditor, formulaField, variableAt, VARIABLE_EVENT } from '@svertik/ui';
 import { evaluateExpression, validateExpression } from '@svertik/engine';
 
 describe('the formula editor', () => {
@@ -47,5 +47,33 @@ describe('long formulas over several lines', () => {
   });
   it('can be long (the lids of a grid of eyes take ~600 characters)', () => {
     expect(validateExpression(Array.from({ length: 150 }, () => 'sin(1)').join(' + '))).toBeNull();
+  });
+});
+
+describe('following a document variable from a formula', () => {
+  it('⌘/Ctrl+click on a document variable sends its name up; elsewhere, or without the key, nothing', () => {
+    const text = 'sin(scene.time) * $speed + scene.custom.size / 2';
+    expect(variableAt(text, text.indexOf('$speed') + 3)).toBe('speed');
+    expect(variableAt(text, text.indexOf('scene.custom') + 2)).toBe('size');
+    expect(variableAt(text, text.indexOf('size') + 4)).toBe('size');
+    expect(variableAt(text, 2)).toBeNull();
+    expect(variableAt(text, text.indexOf('scene.time') + 3)).toBeNull();
+    const el = document.createElement('input');
+    document.body.append(el);
+    el.value = text;
+    const action = formulaField(el, { label: 'Y', value: text, commit: () => {} });
+    const seen: string[] = [];
+    const listen = (e: Event) => seen.push((e as CustomEvent<{ name: string }>).detail.name);
+    window.addEventListener(VARIABLE_EVENT, listen);
+    const at = text.indexOf('$speed') + 1;
+    el.setSelectionRange(at, at);
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(seen).toEqual([]);
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }));
+    el.setSelectionRange(1, 1);
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    expect(seen).toEqual(['speed']);
+    window.removeEventListener(VARIABLE_EVENT, listen);
+    action.destroy();
   });
 });

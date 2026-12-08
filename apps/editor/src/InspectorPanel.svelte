@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { t } from '@svertik/ui';
+  import { tick } from 'svelte';
+  import { t, VARIABLE_EVENT } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
   import Attributes from './Attributes.svelte';
   import DocumentAttributes from './DocumentAttributes.svelte';
@@ -57,6 +58,19 @@
     e.preventDefault();
     setShare(next);
   }
+
+  // ⌘/Ctrl+click on a document variable in a formula: the Document tab, and its list of variables shows it.
+  $effect(() => {
+    const show = async (event: Event) => {
+      const name = (event as CustomEvent<{ name: string }>).detail?.name;
+      if (!name || !(name in (editor.scene?.custom ?? {}))) return;
+      active = 'document';
+      await tick();
+      window.dispatchEvent(new CustomEvent('sv-variable-show', { detail: { name } }));
+    };
+    window.addEventListener(VARIABLE_EVENT, show);
+    return () => window.removeEventListener(VARIABLE_EVENT, show);
+  });
 
   function moveTab(event: KeyboardEvent) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

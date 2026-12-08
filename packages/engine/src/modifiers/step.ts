@@ -35,7 +35,7 @@ export const step = defineModifier({
       const own = geo.shapes.filter((s, i) => keyOf(s, i) === key);
       let part: Geometry = { viewBox: geo.viewBox, shapes: own };
       const k = order.get(key)! * p.strength;
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [] };
+      const local: ModifierContext = { ...ctx, bounds: bounds(part), whole: ctx.whole ?? ctx.bounds, children: [] };
       for (const c of children) {
         const params = rampParams(c.def.params, c.params, k);
         part = c.def.apply(part, params, { ...local, children: c.children });

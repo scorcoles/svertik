@@ -643,9 +643,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `length`: number, default `1`, 0.05..20, s
    - `samples`: number, default `40`, 2..240, not animatable
    - `smooth`: boolean, default `true`
-10. **`crack`** (Crack, menu Deform): Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed.
+10. **`crack`** (Crack, menu Deform): Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. Polygons pattern: the shape breaks into pieces of Sides sides (3: triangles; 4: four-sided pieces; 5 to 8: cells of up to that many, since no more than six can fill a surface evenly), Size px across by the Point and Grading times larger far from it. Growth is how far the break has got; the pieces are elements in order from the Point. Break › Vector, for Impact and Polygons, draws a break vector from the Point to Towards (two handles on the canvas, joined by an arrow): the break goes that way and not all around, within Opening degrees around the vector, and no further than its end. Impact cracks fan out along it; in Polygons, what lies outside stays whole, in one piece. That whole piece is the last element, after the loose ones: a Range with a Ramp down falloff, or a Stagger, with an Explosion inside throws the pieces by the impact and leaves it where it is.
    - `mode`: "cut" | "shatter", default `"cut"`, not animatable
-   - `pattern`: "impact" | "slices", default `"impact"`, not animatable
+   - `pattern`: "impact" | "slices" | "polygons", default `"impact"`, not animatable
    - `growth`: number, default `1`, 0..1
    - `cracks`: number, default `5`, 1..16, only when `pattern` is `impact`
    - `length`: number, default `0.6`, 0..2, fraction, only when `pattern` is `impact`
@@ -658,7 +658,13 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `slices` (**Count**): number, default `5`, 1..16, only when `pattern` is `slices`
    - `angle`: angle, default `0`, only when `pattern` is `slices`
    - `angleVariation` (**Variation**): angle, default `24`, only when `pattern` is `slices`
-   - `impact` (**Point**): point, default `[0.4,0.35]`, fraction, only when `pattern` is `impact`
+   - `sides`: number, default `3`, 3..8, only when `pattern` is `polygons`
+   - `size`: number, default `28`, 4..400, px, only when `pattern` is `polygons`
+   - `grading`: number, default `4`, 1..12, only when `pattern` is `polygons`
+   - `impact` (**Point**): point, default `[0.4,0.35]`, fraction, only when `pattern` is `impact` or `polygons`
+   - `extent` (**Break**): "whole" | "vector", default `"whole"`, not animatable, only when `pattern` is `impact` or `polygons`
+   - `to` (**Towards**): point, default `[0.75,0.6]`, fraction, only when `pattern` is `impact` or `polygons` and `extent` is `vector`
+   - `fan` (**Opening**): number, default `90`, 0..360, °, only when `pattern` is `impact` or `polygons` and `extent` is `vector`
    - `seed`: seed, default `1`
 11. **`radialcut`** (Radial Cut, menu Deform): Cuts filled shapes into radial sectors like slices of a cake. Count controls the number of pieces. Offset rotates the whole cut. Spin progressively rotates each sector around its own centre to create a pinwheel or spiral. Drag Center to move the pivot. Separation pulls each sector outward from that point.
    - `count`: number, default `8`, 2..72
@@ -690,7 +696,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `specks` (**Count**): number, default `30`, 0..300
    - `speckSize` (**Size**): number, default `0.006`, 0.001..0.03, fraction
    - `edgeBias` (**Near edges**): number, default `0.7`, 0..1
-14. **`clone`** (Clone, menu Repeat): Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there.
+14. **`clone`** (Clone, menu Repeat): Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. In Object mode, on an outline or its vertices, the Pivot is also the point of each copy that sits on the target: a line pivoted at its root grows out of the outline (hair, spines, grass).
    - `mode`: "grid" | "radial" | "linear" | "object", default `"grid"`, not animatable
    - `count`: number, default `6`, 1..256, only when `mode` is `radial` or `linear` or `object`
    - `columns`: number, default `3`, 1..256
@@ -870,7 +876,17 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `width`: number, default `1.5`, 0.25..10, px
    - `bite`: number, default `1`, 0..2
    - `seed`: seed, default `1`
-29. **`rgbsplit`** (RGB Split, menu Glitch): Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.
+29. **`corrupt`** (Corrupt, menu Experimental): Glitch: the edge of the drawing breaks into pixels, as a damaged image does. On a grid of Pixel px, cells near the outline (up to Reach away, outside and inside) go wrong in clumps: outside they appear in a colour of Colors; inside they are painted over or, a Bite share of them, missing (cut out). Only stretches of the outline are touched (Coverage, in zones of Zone size), fewer cells the farther from it; Amount is how many. Cells of one colour are one element. Evolution changes which cells go wrong (animate it for a flicker). Surfaces only: lines pass as they are.
+   - `pixel`: number, default `8`, 1..200, px
+   - `reach`: number, default `48`, 0..600, px
+   - `amount`: number, default `0.6`, 0..1
+   - `coverage`: number, default `0.35`, 0..1
+   - `zone` (**Zone size**): number, default `180`, 4..2000, px
+   - `bite`: number, default `0.3`, 0..1
+   - `palette` (**Colors**): palette, default `["#ff0000","#00ff00","#0000ff","#00ffff","#ff00ff","#ffff00"]`, not animatable
+   - `evolution`: number, default `0`, 0..1000
+   - `seed`: seed, default `1`
+30. **`rgbsplit`** (RGB Split, menu Glitch): Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.
    - `mode`: "channels" | "duo", default `"channels"`, not animatable
    - `distance`: number, default `3`, 0..60, px
    - `angle`: angle, default `0`
@@ -880,16 +896,16 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `layer`: "behind" | "front", default `"behind"`, not animatable, only when `mode` is `duo`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `mode` is `duo`
    - `original`: boolean, default `true`, only when `mode` is `duo`
-30. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments.
+31. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments.
    - `mode`: "union" | "subtract" | "intersect" | "exclude", default `"union"`, not animatable
-31. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
+32. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
    - `reach`: number, default `30`, 0..400, px
    - `grow`: number, default `0`, -100..100, px
    - `quality`: number, default `100`, 30..400, not animatable
-32. **`expand`** (Expand, menu Deform): Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result.
+33. **`expand`** (Expand, menu Deform): Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result.
    - `amount`: number, default `12`, -200..200, px
    - `quality`: number, default `100`, 30..300, not animatable
-33. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
+34. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
    - `size`: number, default `8`, 0..200, px
    - `gap`: number, default `0`, 0..50, px
    - `shape`: "square" | "dot", default `"square"`, not animatable
@@ -988,7 +1004,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
    - `blend`: "normal" | "add" | "subtract" | "multiply" | "min" | "max", default `"normal"`, not animatable
    - `unit`: "elements" | "words" | "lines", default `"elements"`, not animatable
-11. **`explosion`** (Explosion, menu Motion): Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode.
+11. **`explosion`** (Explosion, menu Motion): Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. Aim › Vector: every element flies the way of the vector from Center to Towards (two handles on the canvas, joined by an arrow) instead of away from the centre, and as far as the vector is long times Force; Chaos still opens them out.
    - `motion`: "offset" | "impulse", default `"offset"`, not animatable
    - `amount`: number, default `0.5`, 0..1
    - `force`: number, default `0.5`, 0..3, fraction
@@ -996,6 +1012,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `shrink`: number, default `0.3`, 0..1
    - `chaos`: number, default `0.5`, 0..1
    - `center`: point, default `[0.5,0.5]`, fraction
+   - `aim`: "outward" | "vector", default `"outward"`, not animatable
+   - `to` (**Towards**): point, default `[0.9,0.3]`, fraction, only when `aim` is `vector`
    - `seed`: seed, default `1`
 12. **`gravity`** (Gravity, menu Motion): Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body or Cloth; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once nothing has pushed it for that long, slowing it down over its last second. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `1` as fallback), 0..3600

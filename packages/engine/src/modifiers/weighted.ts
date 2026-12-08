@@ -43,7 +43,7 @@ export function applyWeighted(
     const w = Math.max(limits[0], Math.min(limits[1], weightOf(key, index, keys.length, part))) * amount;
     // Nothing to apply (no weight, or nothing nested): the element stays as it is, the very same shapes.
     if (Math.abs(w) > 1e-6 && (children.length || selectionId)) {
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [], weight: w, element: { index, count: keys.length } };
+      const local: ModifierContext = { ...ctx, bounds: bounds(part), whole: ctx.whole ?? ctx.bounds, children: [], weight: w, element: { index, count: keys.length } };
       for (const c of children) part = c.def.apply(part, weightParams(c.def.params, c.params, w), { ...local, id: c.id, children: c.children });
       // What comes out keeps its element (and its word and line tags).
       const tag = own[0]!;

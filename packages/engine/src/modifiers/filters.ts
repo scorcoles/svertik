@@ -49,7 +49,8 @@ function withArea(p: AreaParams, place: FilterPlace, io: { input: string; out: s
     `<feImage href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" x="${n(rx)}" y="${n(ry)}" width="${n(rw)}" height="${n(rh)}" preserveAspectRatio="none" result="${id}-m"/>` +
     `<feComposite in="${id}-e" in2="${id}-m" operator="in" result="${id}-ei"/>` +
     `<feComposite in="${io.input}" in2="${id}-m" operator="out" result="${id}-io"/>` +
-    `<feMerge result="${io.out}"><feMergeNode in="${id}-io"/><feMergeNode in="${id}-ei"/></feMerge>`
+    // Added, not laid one over the other: the two parts share the mask, and "over" would leave the fade translucent.
+    `<feComposite in="${id}-io" in2="${id}-ei" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="${io.out}"/>`
   );
 }
 

@@ -165,6 +165,7 @@ export const ES: Record<string, string> = {
   Formula: 'Fórmula',
   'Valid formula.': 'Fórmula válida.',
   'Break lines and indent as you like: spaces and line breaks don’t change the result.': 'Parte líneas y sangra a tu gusto: los espacios y saltos de línea no cambian el resultado.',
+  '⌘/Ctrl+click a $variable to go to its value in Document.': '⌘/Ctrl+clic en una $variable para ir a su valor en Document.',
   'Changes apply as you type. Escape closes and goes back to the field.': 'Los cambios se aplican al escribir. Escape cierra y vuelve al campo.',
   'A formula of this object reads these as this.name, e.g. this.radius - 50. Click one to copy it.': 'Una fórmula de este objeto los lee como this.nombre, p. ej. this.radius - 50. Pulsa uno para copiarlo.',
   'Reset': 'Restablecer',

@@ -1088,13 +1088,29 @@ export function createPainter(tag = ''): Painter {
       // An object of many blended shapes (a Halftone's dots, a hatch): blended as one, not a pass per shape (where
       // its own shapes overlap they don't blend with each other, unlike SVG).
       let shared: { id: string; left: number } | null = null;
+      // A filtered object that blends: its filtered picture is what blends with what is behind, as in SVG, where
+      // the blend goes on the filter's <g> when every shape in it blends the same way. So that blend is a group
+      // around the filter's, not inside it (where there is nothing behind to blend with).
+      const around = new Map<string, string | null>();
+      for (const shape of geo.shapes) {
+        const outer = wrapOf(shape.wrap, geo.filters)[0];
+        if (!outer) continue;
+        const mode = shape.style['mix-blend-mode'] ?? null;
+        if (!around.has(outer)) around.set(outer, mode);
+        else if (around.get(outer) !== mode) around.set(outer, null);
+      }
       for (const [at, shape] of geo.shapes.entries()) {
         // Shapes of different filter groups are never drawn together.
         let groups = wrapOf(shape.wrap, geo.filters);
         // A shape that blends with what is behind is a group of its own, the innermost.
         const mode = shape.style['mix-blend-mode'];
         // (Copies in one draw that blend as light are blended by the GPU itself as they are drawn: see `lit`.)
-        if (mode && mode !== 'normal' && !(mode === 'screen' && (eachBatchOf(shape) || particleBatchOf(shape)))) {
+        if (mode && mode !== 'normal' && groups.length && around.get(groups[0]!) === mode) {
+          const id = `blend:${tag}around:${groups[0]}`;
+          if (!blends.has(id)) blends.set(id, { mode, box: geo.filters?.[groups[0]!]?.region ?? null });
+          groups = [id, ...groups];
+          shared = null;
+        } else if (mode && mode !== 'normal' && !(mode === 'screen' && (eachBatchOf(shape) || particleBatchOf(shape)))) {
           const boxOf = (one: Shape): Blend['box'] => {
             // Where it paints: its box and its stroke (copies in one draw: anywhere).
             if (eachBatchOf(one) || particleBatchOf(one)) return null;

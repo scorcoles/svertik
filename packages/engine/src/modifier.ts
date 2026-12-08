@@ -26,6 +26,13 @@ interface ParamBase {
   neutral?: number;
   /** A point that is a place in the drawing can be dragged on the canvas. Yes by default. */
   handle?: boolean;
+  /** For a point: the tip of a vector that starts at this other point parameter; editors draw the line between their handles. */
+  from?: string;
+  /**
+   * For a point: inside an effector (Range, Field, Stagger…) it is still a place in the whole drawing, not in each
+   * element (see `ModifierContext.whole`), so editors keep its handle there.
+   */
+  whole?: boolean;
   /** Range for the dice (randomize). false: the dice leaves it alone. Without a range: min/max or a sensible one. */
   random?: [number, number] | false;
   /** For points: the random range is added to the default value (moves it a little) instead of replacing it. */
@@ -99,6 +106,12 @@ export interface ModifierContext {
   id?: string;
   /** Box of the source drawing: a stable reference for relative parameters (fractions). */
   bounds: Bounds;
+  /**
+   * Inside an effector that applies its effects element by element (Range, Field, Stagger, Step…): the box of the
+   * whole drawing, while `bounds` is the element's. An effect about the drawing as a whole (Explosion's centre)
+   * measures on this one.
+   */
+  whole?: Bounds;
   /** Maximum segment length when subdividing before deforming, in SVG units. */
   resolution: number;
   /** Modifiers nested in this one (only Step and the like use them). */
@@ -404,7 +417,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
-  cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', flowfield: 'Experimental', vectorgrain: 'Experimental',
+  corrupt: 'Experimental', cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', flowfield: 'Experimental', vectorgrain: 'Experimental',
 };
 const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator: 'Repeat', effector: 'Effect', style: 'Style', filter: 'Filters' };
 

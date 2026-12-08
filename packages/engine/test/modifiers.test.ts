@@ -116,6 +116,32 @@ describe('crack', () => {
     expect(b.width).toBeGreaterThan(60);
   });
 
+  it('polygons: pieces of up to Sides sides; a break vector leaves what is beyond it whole', () => {
+    const few = (geo: ReturnType<typeof run>) => geo.shapes.filter((sh) => sh.subpaths.every((sp) => sp.segs.length <= 4)).length / geo.shapes.length;
+    const all = run({ mode: 'shatter', pattern: 'polygons', sides: 3, size: 10, grading: 1, width: 0, separation: 0, impact: [0.5, 0.5] });
+    expect(all.shapes.length).toBeGreaterThan(10);
+    // Triangles (three sides and, as written, the one that closes them), but for the pieces the square's edge clips.
+    expect(few(all)).toBeGreaterThan(0.7);
+    expect(few(run({ mode: 'shatter', pattern: 'polygons', sides: 8, size: 10, grading: 1, width: 0, separation: 0, impact: [0.5, 0.5] }))).toBeLessThan(0.3);
+    expect(all.shapes.map((sh) => sh.clone)).toEqual(all.shapes.map((_, i) => i));
+    expect(JSON.stringify(run({ mode: 'shatter', pattern: 'polygons', sides: 3, size: 10, grading: 1, width: 0, separation: 0, impact: [0.5, 0.5] }))).toBe(JSON.stringify(all));
+    // The same surface, cut up: nothing lost and nothing added.
+    const box = bounds(all), was = bounds(run({ growth: 0, pattern: 'polygons' }));
+    expect(box.width).toBeCloseTo(was.width, 1);
+    expect(box.height).toBeCloseTo(was.height, 1);
+    // With a vector from the left edge to the middle, the last piece is what the break has not reached: the right half.
+    const half = run({ mode: 'shatter', pattern: 'polygons', sides: 3, size: 8, grading: 1, width: 0, separation: 0, impact: [0, 0.5], extent: 'vector', to: [0.5, 0.5], fan: 360 });
+    const rest = bounds({ viewBox: half.viewBox, shapes: [half.shapes[half.shapes.length - 1]!] });
+    expect(rest.x + rest.width).toBeCloseTo(was.x + was.width, 1);
+    expect(rest.width).toBeGreaterThan(was.width * 0.35);
+    expect(rest.width).toBeLessThan(was.width * 0.75);
+    expect(half.shapes.length).toBeGreaterThan(5);
+    // A narrower opening breaks less: only what lies that way.
+    const narrow = run({ mode: 'shatter', pattern: 'polygons', sides: 3, size: 8, grading: 1, width: 0, separation: 0, impact: [0, 0.5], extent: 'vector', to: [0.5, 0.5], fan: 40 });
+    expect(narrow.shapes.length).toBeLessThan(half.shapes.length * 0.6);
+    expect(narrow.shapes.length).toBeGreaterThan(3);
+  });
+
   it('cutting leaves the outline where it was', () => {
     expect(bounds(run({ width: 2 }))).toEqual({ x: 20, y: 20, width: 60, height: 60 });
   });

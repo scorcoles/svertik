@@ -591,7 +591,7 @@
 
   // ── Handles: the selected effect's points are dragged over the drawing
 
-  interface Handle { name: string; label: string; x: number; y: number }
+  interface Handle { name: string; label: string; x: number; y: number; from?: string }
   let hover = $state<string | null>(null);
   let grabbing = $state<string | null>(null);
   /**
@@ -605,15 +605,18 @@
     // Step gives each copy its own centre; Oscillate shares the nested modifier's pivot.
     const sharedPivot = editor.currentParent?.type === 'oscillate';
     const wiggleTransformPivot = editor.currentParent?.type === 'wiggle' && m?.type === 'transform';
-    if (!m || (editor.currentParent && !sharedPivot && !wiggleTransformPivot)) return [];
+    if (!m) return [];
     const def = registry.get(m.type);
     const params = def?.params ?? {};
+    // Inside an effector an effect's points are places in each element, with no handle; but for those that stay
+    // places in the whole drawing (Explosion's centre and vector).
+    const nested = !!editor.currentParent && !sharedPivot && !wiggleTransformPivot;
     // Without those not shown (showIf): a filter's area centre, only with an area.
     const shown = (s: (typeof params)[string]) =>
       !s.showIf || Object.entries(s.showIf).every(([o, allowed]) => allowed.includes(String(m.params?.[o] ?? params[o]?.default)));
     return Object.entries(params)
-      .filter(([, s]) => s.type === 'point' && s.handle !== false && shown(s))
-      .map(([name, s]) => ({ name, label: s.label ?? name }));
+      .filter(([, s]) => s.type === 'point' && s.handle !== false && (!nested || s.whole) && shown(s))
+      .map(([name, s]) => ({ name, label: s.label ?? name, from: s.from }));
   });
 
   /** The node owning the selected effect: its reference box and its matrix to the document. */
@@ -1554,14 +1557,27 @@
     const defaults = m ? registry.get(m.type)?.params : undefined;
     const values = handleParams.map(({ name }) => ($state.snapshot(m?.params?.[name]) ?? defaults?.[name]?.default) as [number, number] | undefined);
     const frame = requestAnimationFrame(() => {
-      handles = handleParams.flatMap(({ name, label }, i) => {
+      handles = handleParams.flatMap(({ name, label, from }, i) => {
         const v = values[i];
         const at = v && toScreen(v[0], v[1]);
-        return at ? [{ name, label, x: at[0], y: at[1] }] : [];
+        return at ? [{ name, label, x: at[0], y: at[1], from }] : [];
       });
     });
     return () => cancelAnimationFrame(frame);
   });
+
+  /** The vectors between point handles (`from` on the tip's parameter): a line and an arrowhead short of the tip's handle. */
+  const vectors = $derived(handles.flatMap((tip) => {
+    const start = tip.from ? handles.find((h) => h.name === tip.from) : undefined;
+    if (!start) return [];
+    const dx = tip.x - start.x, dy = tip.y - start.y, len = Math.hypot(dx, dy);
+    if (len < 24) return [];
+    const ux = dx / len, uy = dy / len;
+    // From the edge of one handle to the edge of the other.
+    const ax = start.x + ux * 8, ay = start.y + uy * 8, bx = tip.x - ux * 9, by = tip.y - uy * 9;
+    const wing = (side: number) => `${bx - ux * 8 + -uy * 4 * side} ${by - uy * 8 + ux * 4 * side}`;
+    return [{ name: tip.name, d: `M${ax} ${ay}L${bx} ${by}M${wing(1)}L${bx} ${by}L${wing(-1)}` }];
+  }));
 
   // ── Effect guides in the Wire view (Bones' bones): every object's, in stage pixels. The selected
   // effect draws its own through its actuator, with handles.
@@ -2105,6 +2121,15 @@
           onpointerleave={() => (gizmoHover = false)}
         ></button>
       {/if}
+      {#if vectors.length}
+        <!-- A point that is the tip of a vector (Crack's break vector): the line from its start, with an arrowhead. -->
+        <svg class="vectors" aria-hidden="true">
+          {#each vectors as v (v.name)}
+            <path class="halo" d={v.d} />
+            <path d={v.d} />
+          {/each}
+        </svg>
+      {/if}
       {#each handles as h (h.name)}
         {@const keyed = handleKey(h.name)}
         <button
@@ -2420,6 +2445,9 @@
   }
   /* Effect wire: faint at rest; lit on hover, while dragging or when its values change. */
   .gizmo { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0.8; transition: opacity 120ms; }
+  .vectors { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .vectors path { fill: none; stroke: var(--sv-accent-fill); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .vectors .halo { stroke: var(--sv-overlay-ink); stroke-width: 3.5; }
   .gizmo[data-active] { opacity: 1; }
   .gizmo .halo { fill: none; stroke: var(--sv-overlay-ink); stroke-width: 3.5; }
   .gizmo .line { fill: none; stroke: var(--sv-accent-fill); stroke-width: 1.25; }

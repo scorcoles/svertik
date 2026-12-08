@@ -65,16 +65,40 @@
     try { await navigator.clipboard.writeText(ref); }
     catch { /* The visible reference remains available in the inspector. */ }
   }
+
+  // A document variable followed from a formula (⌘/Ctrl+click on `$name`): its row, in view, lit for a moment, and
+  // its value ready to edit.
+  let list = $state<HTMLElement>();
+  let flash = $state<string | null>(null);
+  $effect(() => {
+    if (namespace !== 'scene.custom') return;
+    let timer = 0;
+    const show = async (event: Event) => {
+      const name = (event as CustomEvent<{ name: string }>).detail?.name;
+      if (!name || !(name in values)) return;
+      open = true;
+      flash = name;
+      await tick();
+      const row = [...(list?.parentElement?.querySelectorAll<HTMLElement>('[data-variable]') ?? [])].find((el) => el.dataset.variable === name);
+      row?.scrollIntoView({ block: 'center' });
+      row?.querySelector<HTMLElement>('.var-control input, .var-control button')?.focus({ preventScroll: true });
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (flash = null), 1400);
+    };
+    window.addEventListener('sv-variable-show', show);
+    return () => { window.removeEventListener('sv-variable-show', show); clearTimeout(timer); };
+  });
 </script>
 
 <Section {title} bind:open>
+  <span bind:this={list} hidden></span>
   {#snippet action()}<div class="section-actions">{#if showInfo}<InfoTip text={info} />{/if}{#if !fixed}<IconButton icon="plus" label={addLabel} onclick={add} />{/if}</div>{/snippet}
   {#each Object.entries(values) as [name, value] (name)}
     {@const expression = isNumericExpression(value) ? value : null}
     {@const expressionError = expression ? validateExpression(expression.$expr) : null}
     {@const ranged = allowRanges && isRangedVariable(value) ? value : null}
     {@const n = customNumber(value) ?? (expression?.fallback ?? 0)}
-    <div class="var">
+    <div class="var" data-variable={name} data-flash={flash === name || undefined}>
       {#if renaming === name}
         <input id={`variable-rename-${name}`} class="var-rename" value={name} aria-label={t('Variable name')} spellcheck="false"
           onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') rename(name, e.currentTarget.value); else if (e.key === 'Escape') renaming = null; }}
@@ -123,7 +147,8 @@
 <style>
   .section-actions { display: inline-flex; align-items: center; gap: var(--sv-space-4); }
   /* A variable is a row as any other value of the inspector: its name in the labels' column, its value beside it. */
-  .var { display: flex; align-items: center; gap: var(--sv-space-8); min-height: var(--sv-size-row); padding: 0 var(--sv-space-12); }
+  .var[data-flash] { background: color-mix(in srgb, var(--sv-accent-fill) 22%, transparent); }
+  .var { transition: background 300ms; display: flex; align-items: center; gap: var(--sv-space-8); min-height: var(--sv-size-row); padding: 0 var(--sv-space-12); }
   .var-name, .var-rename, .var-name-spacer { flex: none; width: clamp(100px, 34%, 150px); }
   .var-name { padding: 0; font: inherit; color: var(--sv-text-secondary); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; cursor: copy; }
   .var-name:hover { color: var(--sv-text-primary); }

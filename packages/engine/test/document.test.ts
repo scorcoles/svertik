@@ -211,6 +211,18 @@ describe('effects that use another object', () => {
     expect(doc.geometry.shapes.filter((s) => s.node === 'd')).toHaveLength(5);
   });
 
+  it('Clone on the outline: the Pivot of each copy is what sits on the path', () => {
+    const doc = engine().evaluateDocument({
+      version: 1,
+      objects: [dot('d', [{ id: 'c', type: 'clone', params: { mode: 'object', target: 'p', count: 5, align: false, pivot: [0.5, 1] } }]), path],
+    });
+    // The copies' bottom edge is on the line (y = 30): they stand on it, not across it.
+    const box = doc.nodes.get('d')!.box;
+    expect(box.y).toBeCloseTo(20);
+    expect(box.height).toBeCloseTo(10);
+    expect(box.x).toBeCloseTo(-55);
+  });
+
   it('Clone without an object (or with one that does not exist) leaves the drawing as it was', () => {
     const doc = engine().evaluateDocument({ version: 1, objects: [dot('d', [{ id: 'c', type: 'clone', params: { mode: 'object', target: 'nope' } }])] });
     expect(doc.nodes.get('d')!.box).toEqual({ x: -5, y: -5, width: 10, height: 10 });
@@ -299,6 +311,13 @@ describe('morph and explosion', () => {
     base.objects[0]!.stack.push({ id: 'x', type: 'explosion', params: { amount: 1, force: 0.5 } });
     const after = e.evaluateDocument(base).nodes.get('r')!.box;
     expect(after.width).toBeGreaterThan(before.width * 1.3);
+    // With a vector they all go its way, as far as it is long (times Force): here to the right, by the box's width.
+    base.objects[0]!.stack[1] = { id: 'x', type: 'explosion', params: { amount: 1, force: 1, chaos: 0, spin: 0, shrink: 0, aim: 'vector', center: [0, 0.5], to: [1, 0.5] } };
+    const aimed = e.evaluateDocument(base).nodes.get('r')!.box;
+    expect(aimed.x).toBeCloseTo(before.x + before.width);
+    expect(aimed.y).toBeCloseTo(before.y);
+    expect(aimed.width).toBeCloseTo(before.width);
+    expect(aimed.height).toBeCloseTo(before.height);
   });
 });
 

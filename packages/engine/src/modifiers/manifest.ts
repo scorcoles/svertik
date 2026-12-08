@@ -121,6 +121,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   tone: one(() => import('./filters'), 'tone'),
   // Glitch
   blocks: one(() => import('./glitch'), 'blocks'),
+  corrupt: one(() => import('./corrupt'), 'corrupt'),
   rgbsplit: one(() => import('./glitch'), 'rgbsplit'),
   scanlines: one(() => import('./glitch'), 'scanlines'),
   slices: one(() => import('./glitch'), 'slices'),

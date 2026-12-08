@@ -279,9 +279,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const inside = mix(round, flat, clamp(length(band), 0, 1));
     const m = mix(ends.y, ends.x, inside);
     return { before, after, view, shape, band, ends, material: (() => {
-      // As the engine's SVG writes it: the effect where the area says, laid over the rest of the picture.
-      const effect = read(after, at).mul(m);
-      return material(effect.add(read(before, at).mul(float(1).sub(m)).mul(float(1).sub(effect.a))));
+      // As the engine's SVG writes it: the effect where the area says and the picture elsewhere, added (laid one
+      // over the other, the fade between them would come out translucent).
+      return material(mix(read(before, at), read(after, at), m));
     })() };
   })();
 

@@ -134,6 +134,8 @@ export const icons = {
   blocks: 'M2.5 2.5h11v11h-11z M5 5h3v2.5h-3z M9.5 9h3v2.5h-3z',
   scanlines: 'M2.5 3.5h11 M2.5 6.5h11 M2.5 9.5h11 M2.5 12.5h11',
   streaks: 'M1 4.5h6 M9 8h6 M3 11.5h7',
+  // A disc whose edge breaks into pixels.
+  corrupt: 'M8 3a5 5 0 1 0 0 10a5 5 0 1 0 0-10 M12.5 2.5h2v2h-2z M13.5 6.5h1.5v1.5h-1.5z M1.5 10.5h2v2h-2z',
   rgbsplit: 'M6 3.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9 M10 3.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9',
   trim: 'M2.5 12.5c1-6 4-9 9-9 M11.5 3.5l2 0 M11.5 3.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   arrange: 'M2 2.5h3v3h-3z M2 10.5h3v3h-3z M12.5 5.5m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M10 12m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M6.5 4l3 1 M6.5 12h1',

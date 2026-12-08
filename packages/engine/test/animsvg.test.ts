@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, toAnimatedSVG, type SceneV1 } from '../src';
+import { builtins, createEngine, toAnimatedSVG, toLottie, type SceneV1 } from '../src';
 
 const scene: SceneV1 = {
   version: 1,
@@ -41,5 +41,44 @@ describe('SVG animado', () => {
     expect(out.svg).toContain('<g filter="url(#sv-f-a)">');
     expect(out.svg).toMatch(/@keyframes v\d+\{0%\{visibility:hidden\}/);
     expect(out.warnings.join('\n')).toMatch(/frame by frame.*Wavy/);
+  });
+});
+
+describe('animated exports: pieces that change colour as they go', () => {
+  // Three copies leave one after another, each turning grey on the way: every copy is still one piece all along.
+  const leaving: SceneV1 = {
+    version: 1,
+    objects: [{
+      kind: 'shape', id: 'r', name: 'Row', shape: 'rectangle', params: { width: 20, height: 20, fill: true, fillColor: '#000000' },
+      stack: [
+        { id: 'c', type: 'clone', params: { mode: 'linear', count: 3, spacing: 40 } },
+        { id: 'st', type: 'stagger', params: { progress: 0, direction: 'out', ease: 'ease-in' }, children: [
+          { id: 'mv', type: 'transform', params: { y: -200, rotation: 90 } },
+          { id: 'co', type: 'color', params: { mode: 'solid', color: '#808080' } },
+        ] },
+      ],
+    }],
+    animation: { duration: 2, fps: 30, tracks: [{ id: 't', node: 'r', on: 'modifier', modifier: 'st', param: 'progress', keys: [{ t: 0, value: 0, ease: 'linear' }, { t: 2, value: 1 }] }] },
+  };
+  const engine = createEngine(builtins);
+
+  it('animated SVG: each piece once, with its own keys for motion and colour', () => {
+    const out = toAnimatedSVG(engine, leaving);
+    expect(out.svg.split('<path').length - 1).toBe(3);
+    expect(out.svg).not.toContain('class="v"');
+    expect(out.svg).toMatch(/fill:#[0-9a-f]{6}/);
+    expect(out.warnings).toEqual([]);
+    // Far fewer keys than frames (60) per piece.
+    const keys = out.svg.split('transform:translate').length - 1;
+    expect(keys).toBeLessThan(3 * 40);
+  });
+
+  it('Lottie: one layer, with keys for the colour', () => {
+    const out = toLottie(engine, leaving);
+    const data = (typeof out.data === 'string' ? JSON.parse(out.data) : out.data) as { layers: { shapes: { it: { ty: string; c?: { a: number } }[] }[] }[] };
+    expect(data.layers.length).toBe(1);
+    expect(data.layers[0]!.shapes.length).toBe(3);
+    expect(data.layers[0]!.shapes.every((g) => g.it.find((x) => x.ty === 'fl')?.c?.a === 1)).toBe(true);
+    expect(out.warnings).toEqual([]);
   });
 });

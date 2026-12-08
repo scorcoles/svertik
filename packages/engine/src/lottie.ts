@@ -29,7 +29,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const apply = (m: Mat, [x, y]: readonly [number, number]): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
 export function toLottie(engine: Engine, scene: SceneV1, options: { name?: string } = {}): LottieExport {
-  const a = analyzeMotion(engine, scene);
+  const a = analyzeMotion(engine, scene, { colours: true });
   const [vx, vy, vw, vh] = a.viewBox;
   const toDoc = (p: readonly [number, number]): [number, number] => [r2(p[0] - vx), r2(p[1] - vy)];
   // The pieces' matrices are in the document; Lottie draws with the origin at the viewBox corner.
@@ -40,8 +40,10 @@ export function toLottie(engine: Engine, scene: SceneV1, options: { name?: strin
       return layer(l.name, lottieShapes(l.shapes, (p) => [r2(p[0]), r2(p[1])]), transformKeys(l.matrices, l.anchor, l.opacity, vx, vy), 0, a.frames, blendOf(l.shapes));
     }
     if (l.kind === 'pieces') {
-      const trOf = (i: number) => groupTransform(l.pieces[i]!.matrices.map(shift), l.pieces[i]!.opacity, l.ip);
-      return layer(l.name, lottieShapes(l.shapes, toDoc, trOf), staticTransform(), l.ip, l.op, blendOf(l.shapes));
+      const trOf = (i: number) => groupTransform(l.pieces[i]!.matrices.map(shift), l.pieces[i]!.opacity, l.ip, toDoc(centreOf(l.shapes[i]!)));
+      // A piece whose plain colour changes keeps being one piece, with keys for its colour.
+      const inkOf = (i: number, of: 'fill' | 'stroke') => colourKeys(l.pieces[i]![of], l.ip);
+      return layer(l.name, lottieShapes(l.shapes, toDoc, trOf, inkOf), staticTransform(), l.ip, l.op, blendOf(l.shapes));
     }
     return layer(l.name, lottieShapes(l.shapes, toDoc), staticTransform(), l.ip, l.op, blendOf(l.shapes));
   });
@@ -101,33 +103,66 @@ function transformKeys(ms: Mat[], anchor: [number, number], opacity: number[], v
   return { o: keys(op, true), r: keys(rot, true), p: keys(pos), a: { a: 0, k: [r3(anchor[0]), r3(anchor[1]), 0] }, s: keys(scale) };
 }
 
-function keys(values: number[][], scalar = false, from = 0) {
+/**
+ * Keys for some values frame by frame: only those the player cannot get by going straight between the ones kept,
+ * within `tol` (what is not seen: by default a quarter of a px, of a degree or of a percent).
+ */
+function keys(values: number[][], scalar = false, from = 0, tol = 0.25) {
   const same = values.every((v) => v.every((x, i) => Math.abs(x - values[0]![i]!) < 1e-3));
   if (same) return { a: 0, k: scalar ? values[0]![0] : values[0] };
-  // Keys stay where the motion stops being straight.
-  const keep = values.map((v, i) => {
-    if (i === 0 || i === values.length - 1) return true;
-    const a = values[i - 1]!, b = values[i + 1]!;
-    return v.some((x, k) => Math.abs(x - (a[k]! + b[k]!) / 2) > 1e-3);
-  });
+  const straight = (i: number, j: number) => {
+    const p = values[i]!, q = values[j]!;
+    for (let k = i + 1; k < j; k++) {
+      const t = (k - i) / (j - i), v = values[k]!;
+      for (let c = 0; c < v.length; c++) if (Math.abs(v[c]! - (p[c]! + (q[c]! - p[c]!) * t)) > tol) return false;
+    }
+    return true;
+  };
+  // From each key kept, the farthest frame it can go straight to.
+  const kept = [0];
+  for (let i = 0; i < values.length - 1; ) {
+    let j = i + 1;
+    while (j + 1 < values.length && straight(i, j + 1)) j++;
+    kept.push(j);
+    i = j;
+  }
   const lin = { o: { x: [0], y: [0] }, i: { x: [1], y: [1] } };
-  return { a: 1, k: values.flatMap((v, t) => (keep[t] ? [{ t: t + from, s: v, ...lin }] : [])) };
+  return { a: 1, k: kept.map((t) => ({ t: t + from, s: values[t]!, ...lin })) };
+}
+
+/** A colour's keys over a segment's frames; null when it is not a plain colour all along or it does not change. */
+function colourKeys(inks: string[] | undefined, from: number): unknown | null {
+  if (!inks?.length) return null;
+  const values: number[][] = [];
+  for (const ink of inks) {
+    const c = /^#[0-9a-f]{6}$/i.test(ink) ? parseColor(ink) : null;
+    if (!c) return null;
+    values.push([r3(c[0] / 255), r3(c[1] / 255), r3(c[2] / 255), 1]);
+  }
+  const k = keys(values, false, from, 0.006);
+  return k.a ? k : null;
 }
 
 /** The shapes, as Lottie groups (the front one first). */
-function lottieShapes(shapes: Shape[], at: (p: readonly [number, number]) => [number, number], trOf?: (index: number) => unknown): unknown[] {
+function lottieShapes(
+  shapes: Shape[],
+  at: (p: readonly [number, number]) => [number, number],
+  trOf?: (index: number) => unknown,
+  inkOf?: (index: number, of: 'fill' | 'stroke') => unknown | null,
+): unknown[] {
   return [...shapes].reverse().map((s, i) => {
     const index = shapes.length - 1 - i;
     const items: unknown[] = s.subpaths.map((sp) => ({ ty: 'sh', ks: { a: 0, k: pathOf(sp, at) } }));
     const o = Number(s.style.opacity ?? 1);
     const fill = paintOf(s.style.fill, s, at, Number(s.style['fill-opacity'] ?? 1) * o, s.style['fill-rule'] === 'evenodd' ? 2 : 1);
-    if (fill) items.push(fill);
+    const fillKeys = fill && (fill as { ty: string }).ty === 'fl' ? inkOf?.(index, 'fill') : null;
+    if (fill) items.push(fillKeys ? { ...fill, c: fillKeys } : fill);
     const stroke = s.style.stroke && s.style.stroke !== 'none' ? parseColor(s.style.stroke) : null;
     if (stroke) {
       const w = Number(s.style['stroke-width'] ?? 1);
       items.push({
         ty: 'st',
-        c: { a: 0, k: [stroke[0] / 255, stroke[1] / 255, stroke[2] / 255, 1] },
+        c: inkOf?.(index, 'stroke') ?? { a: 0, k: [stroke[0] / 255, stroke[1] / 255, stroke[2] / 255, 1] },
         o: { a: 0, k: r3(stroke[3] * Number(s.style['stroke-opacity'] ?? 1) * o * 100) },
         w: { a: 0, k: r3(w) },
         lc: { butt: 1, round: 2, square: 3 }[s.style['stroke-linecap'] ?? 'butt'] ?? 1,
@@ -200,9 +235,18 @@ function gradientFill(g: Gradient, s: Shape, at: (p: readonly [number, number]) 
 
 // ── Rigid pieces
 
+/** The centre of a shape's box. */
+function centreOf(s: Shape): [number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const sp of s.subpaths) for (const [x, y] of [sp.start, ...sp.segs.map((g) => g.p)]) {
+    if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
+  }
+  return x1 >= x0 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [0, 0];
+}
+
 
 /** A piece's motion (matrices from its first frame) as the transform of its Lottie group. */
-function groupTransform(ms: Mat[], opacity: number[], from: number) {
+function groupTransform(ms: Mat[], opacity: number[], from: number, centre: readonly [number, number]) {
   let prev = 0;
   const pos: number[][] = [], rot: number[][] = [], scale: number[][] = [];
   ms.forEach((m, i) => {
@@ -212,10 +256,12 @@ function groupTransform(ms: Mat[], opacity: number[], from: number) {
     if (i) while (a - prev > 180) a -= 360;
     if (i) while (a - prev < -180) a += 360;
     prev = a;
-    pos.push([r2(m[4]), r2(m[5])]);
+    // Where the piece's centre is (its anchor): a piece that turns as it goes still travels in a plain line.
+    const [x, y] = apply(m, centre);
+    pos.push([r2(x), r2(y)]);
     rot.push([r3(a)]);
     scale.push([r3(sx * 100), r3(sy * 100)]);
   });
   // The keys, in animation time (the segment starts at `from`).
-  return { ty: 'tr', p: keys(pos, false, from), a: { a: 0, k: [0, 0] }, s: keys(scale, false, from), r: keys(rot, true, from), o: keys(opacity.map((o) => [r3(o * 100)]), true, from) };
+  return { ty: 'tr', p: keys(pos, false, from), a: { a: 0, k: [r2(centre[0]), r2(centre[1])] }, s: keys(scale, false, from), r: keys(rot, true, from), o: keys(opacity.map((o) => [r3(o * 100)]), true, from) };
 }

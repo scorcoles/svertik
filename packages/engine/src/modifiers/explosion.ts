@@ -6,6 +6,8 @@ import { rng } from '../random';
  * Explosion: each element (a piece of Damage or Crack, a Mosaic tile, a Glitch band, a Clone copy,
  * a letter of Text…) flies away from a centre: it moves out, turns and shrinks a little, each in its own way.
  * Without tagged elements, each shape is one. `amount` from 0 to 1 advances the explosion (to animate it).
+ * `aim: "vector"`: they all fly the way of the vector from `center` to `to`, not away from the centre, and as far
+ * as it is long times `force` (Chaos still opens them out and varies how far).
  */
 export const explosion = defineModifier({
   type: 'explosion',
@@ -18,15 +20,23 @@ export const explosion = defineModifier({
     spin: { type: 'angle', default: 90, label: 'Spin', ramp: false },
     shrink: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Shrink', ramp: false },
     chaos: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Chaos', ramp: false },
-    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center' },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', whole: true },
+    aim: { type: 'enum', default: 'outward', options: ['outward', 'vector'] as const, label: 'Aim', animatable: false },
+    to: { type: 'point', default: [0.9, 0.3], unit: 'fraction', label: 'Towards', from: 'center', whole: true, showIf: { aim: ['vector'] } },
     seed: { type: 'seed', default: 1 },
   },
   apply(geo, p, ctx) {
-    const b = ctx.bounds;
+    // Inside a Range, a Field or a Stagger each piece comes on its own: the centre, the vector and the force are
+    // still those of the whole drawing.
+    const b = ctx.whole ?? ctx.bounds;
     const size = Math.max(b.width, b.height) || 1;
     const c = fromFraction(b, p.center);
     const t = Math.max(0, Math.min(1, p.amount));
     if (t === 0) return geo;
+    // With a vector: one direction for all, and its length is what Force measures in.
+    const to = fromFraction(b, p.to);
+    const reach = Math.hypot(to[0] - c[0], to[1] - c[1]);
+    const aimed = p.aim === 'vector' && reach > 1e-6;
     // Group by element.
     const movingShapes = geo.shapes.filter((shape) => !shape.networkLink);
     const tagged = movingShapes.some((s) => s.clone !== undefined);
@@ -35,7 +45,8 @@ export const explosion = defineModifier({
       const k = tagged ? (s.clone ?? -1) : i;
       groups.set(k, [...(groups.get(k) ?? []), s]);
     });
-    const rand = rng(p.seed);
+    // (Element by element inside an effector, each has its own draw: otherwise they would all get the same.)
+    const rand = rng(p.seed + (ctx.element ? (ctx.element.index + 1) * 7919 : 0));
     const out: Shape[] = [];
     const networkMotions = new Map<string, Map<number, (point: readonly [number, number]) => [number, number]>>();
     for (const [, shapes] of groups) {
@@ -44,15 +55,16 @@ export const explosion = defineModifier({
       const pc: [number, number] = [pb.x + pb.width / 2, pb.y + pb.height / 2];
       let dx = pc[0] - c[0], dy = pc[1] - c[1];
       const d = Math.hypot(dx, dy);
+      if (aimed) [dx, dy] = [(to[0] - c[0]) / reach, (to[1] - c[1]) / reach];
       // What is right at the centre flies off in a random direction.
-      if (d < 1e-6) {
+      else if (d < 1e-6) {
         const a = rand() * Math.PI * 2;
         [dx, dy] = [Math.cos(a), Math.sin(a)];
       } else [dx, dy] = [dx / d, dy / d];
       // Some deviation in direction and force, by the chaos.
       const dev = (rand() - 0.5) * p.chaos * 1.2;
       const [ux, uy] = [dx * Math.cos(dev) - dy * Math.sin(dev), dx * Math.sin(dev) + dy * Math.cos(dev)];
-      const dist = p.force * size * t * (1 - p.chaos * 0.5 + rand() * p.chaos);
+      const dist = p.force * (aimed ? reach : size) * t * (1 - p.chaos * 0.5 + rand() * p.chaos);
       const rot = ((rand() * 2 - 1) * p.spin * t * Math.PI) / 180;
       const k = 1 - p.shrink * t * (0.5 + rand() * 0.5);
       const physical = p.motion === 'impulse';

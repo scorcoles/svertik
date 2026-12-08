@@ -6,6 +6,14 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Explosion › Aim › Vector: the elements all fly the way of a vector drawn on the canvas (from Center to Towards), as far as it is long times Force, instead of away from the centre.
+
+- ⌘/Ctrl+click on a document variable in a formula (`$name` or `scene.custom.name`), in any formula field or the formula editor, opens Document and shows that variable, its value ready to edit.
+
+- Crack › Pattern › Polygons: the shape breaks into pieces of up to 3–8 sides, small by the impact point and larger away from it. Crack › Break › Vector, for Impact and Polygons: a break vector drawn on the canvas (two handles joined by an arrow) sets which way the break goes, how wide it opens and where it stops.
+
+- **Corrupt** (Experimental): the edge of a drawing breaks into pixels as a damaged image does: cells near the outline appear in the palette's colours or are bitten out, in clumps, on stretches of the outline (Pixel, Reach, Amount, Coverage, Zone size, Bite, Colors, Evolution).
+
 - Spherize › Strength goes up to 400 % (and down to −400 %): past 100 %, a sphere seen from the front, it is a lens that magnifies the middle and squeezes the rest against the edge. On the GPU too.
 
 - Wind › Aim: with Outward the air blows out of Center, and Direction is measured from the line out of it (0 away, 90 around, 180 towards it): a blast, a whirl or a drain for Gravity, Physics, Rope and Particles, on the GPU too.
@@ -33,6 +41,15 @@ svertik is alpha software. Save project files regularly.
 - Field › **Curve**: how the weight crosses the soft edge (Smooth, as until now, Linear, Ease in/out, Expo in/out, Bounce out).
 
 ### Changed
+
+- Animated SVG and Lottie exports are several times smaller for pieces that fly and change colour (an Explosion or a Transform with a Color in a Stagger, Range or Field): a piece whose colour changes is still exported once, with keys for its colour, where each change used to start a whole new copy of the drawing; and each piece keeps only the keys the player cannot get by going straight between the others, turning about its own centre. A triangle of 549 shards went from 26 MB to 1.8 MB as animated SVG and from 51 MB to 4.4 MB as Lottie
+- Explosion inside a Range, a Field, a Stagger or a Step measures its centre and its force on the whole drawing, and gives each element its own draw: the pieces used to fly from their own centres, all the same way and hardly at all.
+
+- Clone › Object on an outline or its vertices puts each copy's Pivot on the target (its centre, by default, as before): a line pivoted at its root grows out of the outline.
+
+- svertikGL: an object with a filter and a blend mode (Multiply, Screen…) blends its filtered picture with what is behind it, as the SVG does; it was painted as Normal.
+
+- A filter limited to an Area (Radial or Band) no longer leaves the drawing translucent across the fade of its edge, in SVG and on the GPU.
 
 - The boolean operations of every effect that cuts surfaces (Mask, Boolean, Damage, Crack, Voronoi, Partition, Mosaic, Radial Cut, the Glitch effects, and the bodies of Gravity and Physics) run in Rust (WebAssembly, the `i_overlay` crate), in the editor, Play and the CLI: with the CPU slowed five times a Glitch title goes from 35 to 58 fps, and Damage's cut takes less than half. The surfaces are the same; their pieces may come in another order than before, so a scene that sends each shard somewhere (Damage or Crack with Explosion) can look different. The editor now loads the kernels as it starts (Metaball's too, which it ran in TypeScript). Code of your own: `await initKernels()`.
 - Play paints with svertikGL or as SVG, nothing else: the Canvas 2D renderer and Auto (which chose it for heavy frames) are gone, from the debug panel, `?renderer=` and the web player's `renderer` option. svertikGL is WebGPU only: where the browser has none it does not start (no WebGL2 fallback, `&webgl` is gone) and Play paints as SVG.

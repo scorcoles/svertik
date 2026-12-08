@@ -146,6 +146,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Flow Field](effects/flowfield.md) | `flowfield` | Seeds smooth vector streamlines inside the input silhouette and integrates them through a deterministic noise-driven direction field. |
 | [Spirograph](effects/spirograph.md) | `spirograph` | Draws a closed rolling-gear curve inside the input bounds. |
 | [Vector Grain](effects/vectorgrain.md) | `vectorgrain` | Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). |
+| [Corrupt](effects/corrupt.md) | `corrupt` | Glitch: the edge of the drawing breaks into pixels, as a damaged image does. |
 | [Cloth](effects/cloth.md) | `cloth` | The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. |
 | [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. |
 

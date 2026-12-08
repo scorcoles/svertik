@@ -20,7 +20,7 @@ export const each = defineModifier({
     const children = ctx.children.filter((c) => c.enabled);
     if (!children.length) return geo;
     return perElement(geo, p.seed, (part, element) => {
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), children: [], element: { index: element.index, count: element.count } };
+      const local: ModifierContext = { ...ctx, bounds: bounds(part), whole: ctx.whole ?? ctx.bounds, children: [], element: { index: element.index, count: element.count } };
       children.forEach((c, i) => { part = applyFor(c, part, element, followed(local, children, i, ctx), ctx.expressions); });
       return part;
     });

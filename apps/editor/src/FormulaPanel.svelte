@@ -97,6 +97,7 @@
         <Autocomplete {field} label={open.label} scope={completionScope} />
         {#if error}<p class="error" role="status">{error}</p>{:else}<p class="ok">{t('Valid formula.')}</p>{/if}
         <p>{t('Break lines and indent as you like: spaces and line breaks don’t change the result.')}</p>
+        <p>{t('⌘/Ctrl+click a $variable to go to its value in Document.')}</p>
       {/if}
       <p>{t('Changes apply as you type. Escape closes and goes back to the field.')}</p>
     </aside>
