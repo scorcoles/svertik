@@ -14,7 +14,6 @@ import { renderInto, toSVG, type ToSVGOptions } from './render';
 import { effectGuides, type EffectGuide } from './guides';
 import { createExpressionMemory, evaluateSceneExpressions, type ParamDefaults } from './expression';
 import { shapeRegistry } from './shapes';
-import { hasMissingPacks, restorePacks } from './pack';
 
 export interface ModifierInstance {
   /** Stable id: animation tracks refer to it. */
@@ -276,16 +275,6 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     return Object.entries(def.params as Record<string, { type: string }>).filter(([, spec]) => spec.type === 'node' || spec.type === 'nodes').map(([name]) => inst.params?.[name]);
   };
   const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, references, locals: !!engineOptions.locals });
-  // Packs saved without their geometry are rebuilt from their original, with an evaluator of their own
-  // (so the scene's caches keep the scene's nodes) and once per pack.
-  const packDocuments = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive });
-  const packCache = new Map<string, Geometry>();
-  const withPacks = (scene: SceneV1) => {
-    if (!hasMissingPacks(scene)) return scene;
-    const out = structuredClone(scene);
-    restorePacks(out, (s) => packDocuments.evaluate(expandCompositions(evaluateSceneExpressions(withPacks(s), { defaults }), registry)), packCache);
-    return out;
-  };
   // The past, for effects that read it (`history`): the scene at other times, with every stack cut right
   // before them (so they see their input, and don't ask for their own past again). Kept per time while the
   // scene, apart from its time, doesn't change: while playing, each frame adds one time at most.
@@ -385,7 +374,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
   };
   const evaluateDocument = (scene: SceneV1) => {
     // Copies born at runtime are filtered before compositions expand (expansion drops their birth time).
-    const raw = withoutUnborn(withDefaultExpressions(withPacks(scene)));
+    const raw = withoutUnborn(withDefaultExpressions(scene));
     const resolved = expandCompositions(evaluateSceneExpressions(raw, { memory, defaults }), registry);
     const doc = documents.evaluate(resolved, usesHistory(raw) ? pastOf(raw) : undefined);
     let guides: EffectGuide[] | undefined;

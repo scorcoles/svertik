@@ -333,12 +333,6 @@ export interface Geometry {
    * real filters (with their id and area). `ref`: the box of that part, for zoned filters.
    */
   inner?: Record<string, { chain: FilterChain; ref: Bounds }>;
-  /**
-   * On a pack's geometry: the filters its shapes had when it was packed (Halo, Blur, Grain…), as data, with their
-   * values as they were then. By key, as `inner` (the shapes carry `@key`): the pack's object turns them into
-   * `inner` when it is evaluated. `stack`: the filters, in order; `ref`: the box they were on, [x, y, width, height].
-   */
-  frozen?: Record<string, { stack: { id: string; type: string; params: Record<string, unknown>; children?: unknown[] }[]; ref: [number, number, number, number] }>;
 }
 
 /** The inner filters of `before` that `after` lacks (an effect that rebuilt the geometry): they are kept. */

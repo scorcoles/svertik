@@ -41,7 +41,7 @@ it.each([true, false])('hides generic node actions only on Mouse Instance (mouse
     const sections = [...target.querySelectorAll('.sv-section-trigger')].map(n => n.textContent);
     for (const section of ['Display', 'Interactions', 'Animate']) expect(sections.some(text => text?.includes(section))).toBe(!mouse);
     const buttons = [...target.querySelectorAll('button')].map(n => n.textContent?.trim());
-    for (const label of ['Pack', 'Group', 'Remove']) expect(buttons.includes(label)).toBe(!mouse);
+    for (const label of ['Group', 'Remove']) expect(buttons.includes(label)).toBe(!mouse);
     if (mouse) expect(target.querySelector('button[aria-label="Target"]')).not.toBeNull();
   } finally { await unmount(component); target.remove(); }
 });

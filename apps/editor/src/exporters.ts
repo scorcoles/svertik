@@ -1,10 +1,10 @@
 // What leaves the editor: flat SVG and the scene JSON (code.ts builds the JS).
-import { stripPackGeometry, type SceneV1 } from '@svertik/engine';
+import type { SceneV1 } from '@svertik/engine';
 
 /**
  * JSON that stays readable without ballooning: anything whose one-line form fits in `width` characters
  * (a point, a Bézier segment, a modifier's params) goes on one line; only larger values open up.
- * `JSON.stringify(value, null, 2)` puts every number on its own line, which makes packed geometry huge.
+ * `JSON.stringify(value, null, 2)` puts every number on its own line, which makes a geometry huge.
  */
 export function compactJSON(value: unknown, width = 100, indent = ''): string {
   const flat = JSON.stringify(value);
@@ -30,7 +30,7 @@ export function compactJSON(value: unknown, width = 100, indent = ''): string {
 }
 
 /** The scene as JSON, without what it can rebuild (the geometry of packs that keep their original). */
-export const sceneJSON = (scene: SceneV1) => compactJSON(stripPackGeometry(scene));
+export const sceneJSON = (scene: SceneV1) => compactJSON(scene);
 
 export function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));

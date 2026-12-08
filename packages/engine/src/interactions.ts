@@ -18,7 +18,6 @@ import type { DocumentResult, SceneNode, SceneV1 } from './document';
 import type { Shape } from './geometry';
 import { apply as applyMat, invert } from './matrix';
 import type { Engine } from './engine';
-import { restorePacks } from './pack';
 import { mountCanvas, type ExternalPainter, type Renderer } from './canvas';
 import { drawGuides } from './guides';
 
@@ -329,8 +328,6 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   const audio = hasSound(scene) ? createImpactAudio() : null;
   if (audio) { audio.muted = !!options.muted; audio.volume = Math.max(0, Math.min(1, scene.volume ?? 1)); }
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Packs saved without their geometry get it back once, here, instead of on every frame.
-  restorePacks(scene, (s) => engine.evaluateDocument(s));
   const inter = createInteractions(() => scene);
   const mouse = createMouseInstances(scene);
   let mouseDirty = false;

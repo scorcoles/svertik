@@ -6,7 +6,7 @@
   import WebExportDialog from './WebExportDialog.svelte';
   import { onMount, tick } from 'svelte';
   import type { Component } from 'svelte';
-  import { createEngine, hasFont, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, stripPackGeometry, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
+  import { createEngine, hasFont, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
   import { BUNDLED, ensureFont, loadBundled } from './fonts';
   // The version, from one place: the editor's package.json.
@@ -633,7 +633,7 @@
       const { webZip } = await import('./web-export');
       // The preview card: the current frame on the scene's background (as a short link's).
       const preview = await previewCard(svgForCard(engine.toSVG(frame())), editor.scene?.background || editor.background || DEFAULT_CANVAS).catch(() => null);
-      const blob = await webZip({ scene: stripPackGeometry(snapshot()), name: editor.name, canvas: editor.background || undefined }, { address, preview });
+      const blob = await webZip({ scene: snapshot(), name: editor.name, canvas: editor.background || undefined }, { address, preview });
       const name = `${editor.name}.web.zip`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

@@ -17,14 +17,11 @@ import {
   sceneDuration,
   compositionTime,
   hasTextExpressions,
+  bakeNode,
   outlineNode,
-  packNode,
   attachSources,
   detachSources,
   missingSources,
-  unpackNode,
-  restorePacks,
-  stripPackGeometry,
   linearOf,
   readTarget,
   pathPointParam,
@@ -1694,7 +1691,7 @@ export class Editor {
     const roots: SceneNode[] = this.selectedNodes.length ? this.selectedNodes : this.activeNode ? [this.activeNode] : [];
     const objects: ObjectNode[] = [];
     const collect = (node: SceneNode) => {
-      if (node.kind === 'object' && !node.packed && /<svg[\s>]/i.test(node.source)) objects.push(node);
+      if (node.kind === 'object' && /<svg[\s>]/i.test(node.source)) objects.push(node);
       for (const child of node.children ?? []) collect(child);
     };
     for (const node of roots) collect(node);
@@ -2003,7 +2000,7 @@ export class Editor {
     if (!this.scene || !id) return;
     const at = locateNode(this.scene.objects, id);
     const node = at?.node;
-    if (!at || !node || node.kind !== 'object' || node.packed) return;
+    if (!at || !node || node.kind !== 'object') return;
     let geo: Geometry;
     try {
       geo = importSVG(node.source);
@@ -2070,78 +2067,7 @@ export class Editor {
     this.record(true);
   }
 
-  // ── Pack: freeze a node into its result (and unpack it)
-
-  /** The active node is a pack. */
-  get packed() {
-    const n = this.activeNode;
-    return this.selectedNodes.length <= 1 && n?.kind === 'object' && !!n.packed;
-  }
-  #packEngine: ReturnType<typeof createEngine> | null = null;
-  /** Packs the active node: its result stays, with nothing more to compute; the original goes inside. */
-  pack(id?: string | null) {
-    const selection = id === undefined || id === this.currentNode?.id ? this.selectedNodes : [];
-    id ??= this.activeNode?.id ?? null;
-    if (!this.scene || !id) return;
-    this.flush();
-    let grouped: { list: SceneNode[]; original: SceneNode[] } | undefined;
-    if (selection.length > 1) {
-      const locs = selection.map((n) => locateNode(this.scene!.objects, n.id)!);
-      if (locs.some((l) => l.list !== locs[0]!.list || this.isLocked(l.node.id) || (l.node.kind === 'group' && l.node.layer))) {
-        this.notice = t('Select unlocked objects in the same folder to pack them together.');
-        return;
-      }
-      const list = locs[0]!.list;
-      const ordered = locs.sort((a, b) => a.index - b.index);
-      grouped = { list, original: [...list] };
-      const group: GroupNode = { kind: 'group', id: `group-${uid()}`, name: 'Group', stack: [], children: ordered.map((l) => l.node) };
-      for (const l of [...ordered].reverse()) list.splice(l.index, 1);
-      list.splice(ordered[0]!.index, 0, group);
-      id = group.id;
-    }
-    const engine = (this.#packEngine ??= createEngine(builtins));
-    const doc = engine.evaluateDocument($state.snapshot(this.scene) as SceneV1);
-    const r = packNode(this.scene, id, doc, uid());
-    if (!r) {
-      if (grouped) grouped.list.splice(0, grouped.list.length, ...grouped.original);
-      return;
-    }
-    if (grouped) r.node.packed!.autoGrouped = true;
-    this.selected = r.node.id;
-    this.also = [];
-    if (r.animated) this.notice = t('Packed at this frame: its animation stays inside and plays again when you unpack it.');
-    this.#applyTime();
-    this.record(true);
-  }
-  /** Packs saved without geometry get it back from their original (the exported code needs it). */
-  #restorePacks(scene: SceneV1) {
-    const engine = (this.#packEngine ??= createEngine(builtins));
-    restorePacks(scene, (s) => engine.evaluateDocument(s));
-  }
-  /** Unpacks: the original comes back, with however the pack moved and its effects on top. */
-  unpack(id = this.activeNode?.id ?? null) {
-    if (!this.scene || !id) return;
-    const packedNode = locateNode(this.scene.objects, id)?.node;
-    const dissolve = packedNode?.kind === 'object' && packedNode.packed?.autoGrouped;
-    const back = unpackNode(this.scene, id, (old) => `${old.replace(/-[a-z0-9]{6}$/, '')}-${uid()}`);
-    if (!back) return;
-    this.selected = back;
-    this.also = [];
-    const at = locateNode(this.scene.objects, back);
-    const group = at?.node;
-    // Keep a wrapper when it carries edits made to the pack: ungrouping would discard them.
-    if (dissolve && at && group?.kind === 'group' && !group.stack.length &&
-        Object.entries(group.transform ?? {}).every(([key, value]) => value === (key === 'scale' || key === 'stretch' ? 1 : 0)) &&
-        group.opacity === undefined && !group.blend && group.visible !== false &&
-        !this.scene.animation?.tracks.some((t) => t.node === back) &&
-        !this.scene.interactions?.some((i) => i.node === back || i.target.node === back)) {
-      at.list.splice(at.index, 1, ...group.children);
-      this.selected = group.children[0]?.id ?? null;
-      this.also = group.children.slice(1).map((n) => n.id);
-    }
-    this.#applyTime();
-    this.record(true);
-  }
+  #bakeEngine: ReturnType<typeof createEngine> | null = null;
 
   group(id = this.activeNode?.id ?? null) {
     const many = this.selectedNodes;
@@ -2523,12 +2449,9 @@ export class Editor {
     const group = this.activeNode;
     if (!scene || !group || group.kind !== 'group' || !this.current || this.current.type !== 'boolean') return;
     this.flush();
-    const engine = (this.#packEngine ??= createEngine(builtins));
+    const engine = (this.#bakeEngine ??= createEngine(builtins));
     const doc = engine.evaluateDocument($state.snapshot(scene) as SceneV1);
-    const baked = packNode(scene, group.id, doc, uid());
-    if (!baked?.node.packed?.geometry) return;
-    baked.node.source = toSVG(baked.node.packed.geometry, { precision: 3 });
-    delete baked.node.packed;
+    if (!bakeNode(scene, group.id, doc)) return;
     this.selected = group.id;
     this.also = [];
     this.#applyTime();
@@ -3178,7 +3101,7 @@ export class Editor {
     const node = this.activeNode;
     // Physics simulates the children of a group: on anything else, `add` groups it first.
     if (type === 'physics') return true;
-    if (node?.kind !== 'object' || node.packed || !/<image\b/i.test(node.source)) return true;
+    if (node?.kind !== 'object' || !/<image\b/i.test(node.source)) return true;
     const def = registry.get(type);
     return type === 'transform' || type === 'opacity' || type === 'mask' || def?.kind === 'filter';
   }
@@ -3737,7 +3660,7 @@ export class Editor {
   projectFile(): string | null {
     if (!this.scene) return null;
     // Packs keep their original: their frozen geometry is rebuilt on open, it isn't saved.
-    const scene = stripPackGeometry($state.snapshot(this.#rootScene) as SceneV1);
+    const scene = $state.snapshot(this.#rootScene) as SceneV1;
     return compactJSON({
       svertik: 'project', version: 1, name: this.name, script: this.script,
       embedSources: this.embedSources ? undefined : false,
@@ -3787,7 +3710,6 @@ export class Editor {
     this.compositionPath = [];
     this.#compositionViews = [];
     this.demoOrigin = null;
-    this.#restorePacks(scene);
     adoptCanvas(scene, data.canvas);
     this.scene = scene;
     this.#revealLayers(scene);
@@ -3826,7 +3748,7 @@ export class Editor {
     this.flush();
     let encoded: string;
     try {
-      encoded = await encodeState({ scene: stripPackGeometry($state.snapshot(this.#rootScene) as SceneV1), name: this.name, script: this.script });
+      encoded = await encodeState({ scene: $state.snapshot(this.#rootScene) as SceneV1, name: this.name, script: this.script });
     } catch {
       // Autosave is a convenience: if compression fails (or is cut short), keep the previous one.
       return;
@@ -3926,7 +3848,6 @@ export class Editor {
     const scene = state.scene;
     this.compositionPath = [];
     this.#compositionViews = [];
-    this.#restorePacks(scene);
     adoptCanvas(scene, state.canvas);
     this.scene = scene;
     this.#revealLayers(scene);

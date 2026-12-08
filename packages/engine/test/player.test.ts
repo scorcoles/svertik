@@ -34,29 +34,11 @@ describe('what a scene needs', () => {
     expect(sceneEffectTypes(s).sort()).toEqual(['spherize', 'step', 'twist', 'wave']);
   });
 
-  it('those of a pack (which keeps the original to undo it)', () => {
-    const s = scene([
-      {
-        kind: 'object',
-        id: 'o',
-        name: 'O',
-        source: '<svg/>',
-        stack: [],
-        packed: { key: 'k', geometry: { viewBox: [0, 0, 1, 1], shapes: [] }, at: { x: 0, y: 0 }, original: { kind: 'shape', id: 'i', name: 'I', shape: 'star', params: {}, stack: [{ id: 'q', type: 'bend', params: {} }] } },
-      },
-    ]);
-    expect(sceneEffectTypes(s)).toEqual(['bend']);
-  });
-
   it('flags text (needs fonts) and raw SVG (needs the importer)', () => {
     expect(sceneHasText(scene([{ kind: 'shape', id: 'a', name: 'A', shape: 'text', params: {}, stack: [] }]))).toBe(true);
     expect(sceneHasText(scene([{ kind: 'shape', id: 'a', name: 'A', shape: 'star', params: {}, stack: [] }]))).toBe(false);
     expect(sceneNeedsImporter(scene([{ kind: 'object', id: 'o', name: 'O', source: '<svg/>', stack: [] }]))).toBe(true);
-    expect(
-      sceneNeedsImporter(
-        scene([{ kind: 'object', id: 'o', name: 'O', source: '<svg/>', stack: [], packed: { key: 'k', geometry: { viewBox: [0, 0, 1, 1], shapes: [] }, at: { x: 0, y: 0 } } }]),
-      ),
-    ).toBe(false);
+    expect(sceneNeedsImporter(scene([{ kind: 'shape', id: 'a', name: 'A', shape: 'star', params: {}, stack: [] }]))).toBe(false);
   });
 });
 

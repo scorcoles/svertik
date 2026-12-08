@@ -50,7 +50,6 @@ export const icons = {
   share: 'M11.5 2.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M4.5 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M11.5 9.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M6.3 7.1l3.4-1.7 M6.3 8.9l3.4 1.7',
   // Pack: a closed box; Unpack: the box, with an arrow coming out.
   pack: 'M2.5 5L8 2l5.5 3v6L8 14l-5.5-3z M2.5 5L8 8l5.5-3 M8 8v6',
-  unpack: 'M2.5 8v3L8 14l5.5-3V8 M2.5 8L8 11l5.5-3 M8 11v3 M8 7.5v-6 M5.5 4l2.5-2.5L10.5 4',
   rectangle: 'M2.5 3.5h11v9h-11z',
   ellipse: 'M8 3.5a6 4.5 0 1 0 0 9a6 4.5 0 1 0 0-9',
   donut: 'M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12 M8 5a3 3 0 1 1 0 6a3 3 0 1 1 0-6',

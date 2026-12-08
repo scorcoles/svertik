@@ -117,11 +117,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
    */
   const take = (kind: 'painted' | 'flat' | 'plain' | 'field'): RenderTarget => {
     const samples = kind === 'painted' ? 4 : 0;
+    // (A field is kept at half the size: a quarter of the work, and what reads it puts the detail back.)
+    const half = kind === 'field' ? 2 : 1;
     const key = `${kind}:${space[2]}x${space[3]}:${samples}`;
     let target = free.get(key)?.pop();
     if (!target) {
       target = kind === 'field'
-        ? new RenderTarget(space[2], space[3], { depthBuffer: false, type: HalfFloatType })
+        ? new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false, type: HalfFloatType })
         : kind !== 'plain'
           ? new RenderTarget(space[2], space[3], { samples, depthBuffer: true, stencilBuffer: true })
           : new RenderTarget(space[2], space[3], { depthBuffer: false });
@@ -454,7 +456,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     return { src, flip, material: material(vec4(none, none, a, 1)) };
   })();
   const haloFlood = (() => {
-    const field = map(), jump = uniform(new Vector2()) as N, pixels = uniform(1) as N;
+    const field = map(), jump = uniform(new Vector2()) as N, pixels = uniform(new Vector2(1, 1)) as N;
     let best: N = read(field, at).xyz;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
@@ -478,9 +480,16 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     // `offset`: the halo is measured from the drawing moved by it (so it is wider on that side, a crescent), and
     // still kept out of (or within) the drawing where it is.
     const offset = uniform(new Vector2()) as N, matter = uniform(new Vector4(0, 3, 0.5, 0)) as N, streak = uniform(new Vector4(0, 1 / 12, 0, 0)) as N;
-    const own = read(src, at), near: N = read(field, at.sub(offset));
-    // The outline runs through the middle of a half-covered pixel, and half a pixel past the middle of a full one.
-    const far: N = max(length(near.xy).sub(near.z.sub(0.5)), 0);
+    // The field is coarser than the picture (`cell`: its size in cells, and the size in pixels of what it holds):
+    // what a cell keeps is the way from its own middle, so the way from this pixel is that plus the way to the
+    // cell's middle. The distance then changes pixel by pixel, not cell by cell.
+    const cell = uniform(new Vector4(1, 1, 1, 1)) as N;
+    const whereIn: N = at.sub(offset).sub(srcAt.xy).div(srcAt.zw);
+    const middle: N = floor(whereIn.mul(cell.xy)).add(0.5).div(cell.xy);
+    const kept: N = read(field, at.sub(offset));
+    const own = read(src, at), near: N = vec3(kept.xy.add(middle.sub(whereIn).mul(cell.zw)), kept.z);
+    // The outline runs through the middle of a half-covered cell, and half a cell past the middle of a full one.
+    const far: N = max(length(near.xy).sub(near.z.sub(0.5).mul(cell.z.div(cell.x))), 0);
     const seed: N = grain.z.mul(13.37);
     // Matter: `matter` is turbulence, detail, roughness, evolution. Two sizes of it. Masses: the slow noise read at
     // the nearest point of the outline (`from`), which Turbulence reads at a place pushed about by another noise,
@@ -519,7 +528,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const even: N = clamp(pow(float(1).sub(clamp(out.div(max(reach, float(1e-4))), 0, 1)), shape.y).mul(density), 0, 1);
     const a: N = even.mul(mix(float(1).sub(own.a), own.a, grain.w));
     // (The halo alone: the effects nested in it apply to it, and the drawing is laid over it afterwards.)
-    return { src, field, color, shape, grain, offset, matter, streak, material: material(vec4(color.xyz.mul(a), a)) };
+    return { src, field, color, shape, grain, offset, matter, streak, cell, material: material(vec4(color.xyz.mul(a), a)) };
   })();
   // …and the drawing over it.
   const haloUnder = (() => {
@@ -652,6 +661,34 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   /** One filter over a picture: the picture it leaves (the same one when it does nothing). */
   // The drawing as it reached the first Halo of the object: all its Halos measure from it, as layers.
   let shapeAt: RenderTarget | null = null;
+  // …and the distances to it, worked out once for the Halos outside it and once for those inside (as far as the
+  // one that reaches furthest needs). `chain`: the object's filters, to know that.
+  let chain: FilterStep[] = [];
+  const fields: (RenderTarget | null)[] = [null, null];
+  // How far a Halo may reach, in pixels (where it varies, up to twice its reach; a streak, twice again).
+  const haloMost = (p: FilterStep['params']) => (1 + Math.max(0, Math.min(1, num(p.variation, 0)))) * (1 + Math.max(0, Math.min(1, num(p.streaks, 0))));
+  const haloRange = (p: FilterStep['params'], scale: number) => (num(p.density, 0.8) > 0 ? Math.min(2000, Math.max(0, num(p.reach, 30)) * scale * haloMost(p)) : 0);
+  const fieldOf = (shape: RenderTarget, inside: boolean, scale: number): RenderTarget => {
+    const found = fields[inside ? 1 : 0];
+    if (found) return found;
+    let range = 1;
+    for (const step of chain) if (step.type === 'halo' && (step.params.side === 'inside') === inside) range = Math.max(range, haloRange(step.params, scale));
+    let field = take('field');
+    const px = { x: space[2] / field.width, y: space[3] / field.height };
+    haloSeeds.src.value = shape.texture;
+    haloSeeds.flip.value = inside ? 1 : 0;
+    run(haloSeeds.material, field);
+    for (let jump = 2 ** Math.ceil(Math.log2(Math.max(1, range / Math.min(px.x, px.y)))); jump >= 1; jump /= 2) {
+      const next = take('field');
+      haloFlood.field.value = field.texture;
+      haloFlood.jump.value.set((jump * px.x) / size.x, (jump * px.y) / size.y);
+      haloFlood.pixels.value.set(jump * px.x, jump * px.y);
+      run(haloFlood.material, next);
+      give(field);
+      field = next;
+    }
+    return (fields[inside ? 1 : 0] = field);
+  };
   const step = (s: FilterStep, input: RenderTarget, source: RenderTarget, scale: number, view: [number, number, number, number]): RenderTarget => {
     const p = s.params;
     const moved = (value: unknown) => { const [dx, dy] = pair(value); return [(dx * scale) / size.x, (dy * scale) / size.y] as const; };
@@ -675,12 +712,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       give(made.target);
     } else if (s.type === 'halo') {
       const variation = Math.max(0, Math.min(1, num(p.variation, 0))), densityVariation = Math.max(0, Math.min(1, num(p.densityVariation, 0)));
-      // (Where it varies, it reaches up to twice as far; a streak, twice again. Half-float numbers hold whole pixels
-      // up to 2048: no further.)
       const streaks = Math.max(0, Math.min(1, num(p.streaks, 0)));
-      // (How many times the reach it may get to.)
-      const most = (1 + variation) * (1 + streaks);
-      const reach = Math.min(2000 / most, Math.max(0, num(p.reach, 30)) * scale), density = Math.max(0, Math.min(1, num(p.density, 0.8)));
+      // (Half-float numbers hold whole pixels up to 2048: it gets no further than that.)
+      const reach = Math.min(2000 / haloMost(p), Math.max(0, num(p.reach, 30)) * scale), density = Math.max(0, Math.min(1, num(p.density, 0.8)));
       const hide = p.hide === true, inside = p.side === 'inside';
       const first = !shapeAt;
       const shape = (shapeAt ??= input);
@@ -688,19 +722,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const blank = first && hide;
       if (reach > 0 && density > 0) {
         const { rgb, alpha } = rgbOf(p.color);
-        let field = take('field');
-        haloSeeds.src.value = shape.texture;
-        haloSeeds.flip.value = inside ? 1 : 0;
-        run(haloSeeds.material, field);
-        for (let jump = 2 ** Math.ceil(Math.log2(Math.max(1, reach * most))); jump >= 1; jump /= 2) {
-          const next = take('field');
-          haloFlood.field.value = field.texture;
-          haloFlood.jump.value.set(jump / size.x, jump / size.y);
-          haloFlood.pixels.value = jump;
-          run(haloFlood.material, next);
-          give(field);
-          field = next;
-        }
+        const field = fieldOf(shape, inside, scale);
+        haloed.cell.value.set(field.width, field.height, space[2], space[3]);
         let alone = take('plain');
         haloed.src.value = shape.texture;
         haloed.field.value = field.texture;
@@ -711,7 +734,6 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         haloed.shape.value.set(reach, Math.max(0.2, num(p.falloff, 2)), variation, densityVariation);
         haloed.grain.value.set(1 / scale, 1 / Math.max(4, num(p.scale, 120)), Math.round(num(p.seed, 1)) % 1000, inside ? 1 : 0);
         run(haloed.material, alone);
-        give(field);
         // The effects nested in it, over the halo alone.
         let nested = false;
         for (const child of s.children ?? []) {
@@ -1111,7 +1133,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         space = rect;
         let current: RenderTarget = painted;
         shapeAt = null;
-        for (const s of filters[piece.filter]?.steps ?? []) {
+        chain = filters[piece.filter]?.steps ?? [];
+        for (const s of chain) {
           if (raw || !DONE.has(s.type)) continue;
           const next = step(s, current, painted, scale, view);
           if (next !== current && current !== painted && current !== shapeAt) give(current);
@@ -1119,6 +1142,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         }
         if (shapeAt && shapeAt !== painted && shapeAt !== current) give(shapeAt);
         shapeAt = null;
+        for (const i of [0, 1]) { give(fields[i]!); fields[i] = null; }
         if (current !== painted) give(painted);
         return current;
       };

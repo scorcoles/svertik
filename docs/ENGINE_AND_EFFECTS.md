@@ -218,10 +218,6 @@ The editor saves a project as JSON: `{ "svertik": "project", "version": 1, "name
 - **Editor:** opening such a project asks for the missing SVGs (choose them or drop them on the canvas, matched by file name). Until then those objects draw nothing and validation warns.
 - **API:** `detachSources(scene)` → `{ scene, files }`, `missingSources(scene)`, `attachSources(scene, files)`, `resolveSources(scene, read)`.
 
-**Packs** (`kind: "object"` with `packed`) keep their `original` node so they can be unpacked. Its frozen result (`packed.geometry`) is derived from it, so saved projects, Copy JSON and share links leave it out; only the description is stored. Evaluation rebuilds it from the original (in its scope, without a playback time, as packing does) once per pack: `engine.evaluateDocument` and `createPlayer` do it automatically, the editor on open. A pack without `original` (exported code) keeps its geometry. API: `stripPackGeometry(scene)` (a copy for saving), `restorePacks(scene, evaluate)` (fills it in place), `hasMissingPacks(scene)`. A pack is a snapshot of how the node looked: besides its shapes it keeps the filters it had (Halo, Blur, Grain…, its own and those of what is inside it) as data in `packed.geometry.frozen`, with the values they had at that moment (a formula stays at what it gave), on the shapes that carried them. Effects put on the pack apply on top of that.
-
-In the editor, **Pack** with several selected sibling objects creates a temporary folder and packs it in one undo step, preserving stack order. **Unpack** restores and selects its children in one step. This is stored as `packed.autoGrouped: true`, so it also works after saving and reopening. If effects, placement, display settings or animation were added to the pack, Unpack retains the folder to preserve those edits. Existing folders packed individually remain folders. Multi-selections across folders must first be moved into the same folder.
-
 
 ### Web export (editor)
 
@@ -1797,7 +1793,7 @@ The player tests the target's evaluated closed contours in document coordinates,
 
 Set `mouse.target: "<node-id>"` in JSON; the reference belongs to the same scene scope. Direct runtime callers pass the evaluated `DocumentResult` as the sixth argument to `.event(kind, point, monotonicSeconds, buttons?, sceneTime?, document?)`; `createPlayer` supplies the currently displayed document automatically. Input with a target and no geometry context is ignored. Composition extraction checks target references; pasted targets remap when copied alongside their generators.
 
-The Mouse Instance inspector contains its source, target and generation controls; it omits the generic Display, Interactions, Animate, Pack/Group/Remove blocks. Use the layer list to toggle/remove the generator. The effect stack remains available; animate or style the source to define what its emitted copies do.
+The Mouse Instance inspector contains its source, target and generation controls; it omits the generic Display, Interactions, Animate, Group/Remove blocks. Use the layer list to toggle/remove the generator. The effect stack remains available; animate or style the source to define what its emitted copies do.
 
 ## Mouse output and chained effects
 

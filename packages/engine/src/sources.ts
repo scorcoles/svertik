@@ -48,7 +48,7 @@ export function detachSources(scene: SceneV1): { scene: SceneV1; files: Map<stri
 export function missingSources(scene: SceneV1): string[] {
   const out = new Set<string>();
   eachObject(scene, (node) => {
-    if (typeof node.href === 'string' && node.href && !node.source && !node.packed) out.add(node.href);
+    if (typeof node.href === 'string' && node.href && !node.source) out.add(node.href);
   });
   return [...out];
 }

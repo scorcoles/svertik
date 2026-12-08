@@ -521,17 +521,6 @@ export function createDocumentEvaluator(
             }
           : undefined;
 
-      // A pack's geometry with the filters it was packed with (`frozen`, data) as filters of part of the drawing
-      // (`inner`): they are placed with the pack, and go under whatever effects it is given.
-      const thawed = (geo: Geometry): Geometry => {
-        if (!geo.frozen) return geo;
-        const inner: NonNullable<Geometry['inner']> = {};
-        for (const [key, f] of Object.entries(geo.frozen)) {
-          const chain = filtersOf(f.stack as ModifierInstance[]);
-          if (chain) inner[key] = { chain, ref: { x: f.ref[0], y: f.ref[1], width: f.ref[2], height: f.ref[3] } as Bounds };
-        }
-        return { ...geo, inner: { ...geo.inner, ...inner } };
-      };
       // Filters (shadow, blur…): their shapes go inside a group with the node's filter.
       fx = new Map();
       // Filters on part of the drawing (what is inside RGB Split): `@key` becomes `<node>--<key>`.
@@ -657,10 +646,10 @@ export function createDocumentEvaluator(
           for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) childShapes.push(...evalNode(node.children![i]!, IDENTITY, false));
           // A shape sized in percentages depends on the document: its size is part of the key.
           const unitDoc = node.kind === 'shape' && hasPercent(node.params) ? (scene.document ?? null) : null;
-          const sk = node.kind === 'instance' ? instSrc!.key : node.kind === 'object' ? (node.packed ? `pack:${node.packed.key}` : node.source) : JSON.stringify([node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, unitDoc && [unitDoc.width, unitDoc.height]]);
+          const sk = node.kind === 'instance' ? instSrc!.key : node.kind === 'object' ? node.source : JSON.stringify([node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, unitDoc && [unitDoc.width, unitDoc.height]]);
           let src = sources.get(node.id);
           if (!src || src.key !== sk) {
-            src = { key: sk, geo: node.kind === 'instance' ? instSrc!.geo : node.kind === 'object' ? (node.packed?.geometry ? thawed(node.packed.geometry) : node.source ? importSVG(node.source) : { viewBox: [0, 0, 0, 0], shapes: [] }) : buildShape(node.shape, node.params, { document: scene.document }) };
+            src = { key: sk, geo: node.kind === 'instance' ? instSrc!.geo : node.kind === 'object' ? (node.source ? importSVG(node.source) : { viewBox: [0, 0, 0, 0], shapes: [] }) : buildShape(node.shape, node.params, { document: scene.document }) };
             sources.set(node.id, src);
           }
           const ref = bounds(src.geo);
@@ -696,7 +685,7 @@ export function createDocumentEvaluator(
           const key =
             node.kind === 'instance'
               ? JSON.stringify([resolution, head]) + '\n' + instSrc!.key + childKey
-              : node.kind === 'object' ? JSON.stringify([resolution, head]) + '\n' + (node.packed ? `pack:${node.packed.key}` : node.source) + childKey : JSON.stringify([resolution, head, node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, hasPercent(node.params) ? [scene.document?.width, scene.document?.height] : 0]) + childKey;
+              : node.kind === 'object' ? JSON.stringify([resolution, head]) + '\n' + node.source + childKey : JSON.stringify([resolution, head, node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, hasPercent(node.params) ? [scene.document?.width, scene.document?.height] : 0]) + childKey;
           let entry = cache.get(node.id);
           // One that uses another object is valid if what it sees of it hasn't changed.
           // A trail depends on the time: it is not cached.
@@ -1296,13 +1285,12 @@ export function sceneTrailWindow(scene: SceneV1): number {
   return max;
 }
 
-/** The fonts used by the scene's texts (also those inside a pack). */
+/** The fonts used by the scene's texts. */
 export function sceneFonts(scene: SceneV1) {
   const params: Record<string, unknown>[] = [];
   const visit = (nodes: SceneNode[]) => {
     for (const { node } of walkNodes(nodes)) {
       if (node.kind === 'shape' && node.shape === 'text') params.push(node.params);
-      if (node.kind === 'object' && node.packed?.original) visit([node.packed.original]);
       if (node.kind === 'group' && node.composition) visit(node.composition.scene.objects);
     }
   };

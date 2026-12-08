@@ -64,8 +64,6 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   ]);
   const nodeHelp = $derived(node.kind === 'group' && node.composition
     ? t('A nested scene with its own timeline. Open it to edit its objects; Release composition transfers its contents, animation and interactions here.')
-    : node.kind === 'object' && node.packed
-    ? t('Packed: the result is frozen and nothing inside is computed. Effects you add go on top. Unpack to restore the original with its effects and animation.')
     : node.kind === 'effector'
     ? t('Draws nothing. Its effects are appended to each target’s own stack and apply separately. Delay offsets their animation.')
     : node.kind === 'instance'
@@ -102,9 +100,9 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   }
   // The slider widens by octaves so it stays useful at large scales.
   const scaleSliderMax = $derived(p.scale <= 16 ? 16 : 2 ** (Math.floor(Math.log2(p.scale)) + 1));
-  const kindLabel = $derived(node.kind === 'group' ? node.composition ? 'composition' : `group · ${node.children.length}` : node.kind === 'shape' ? `${node.shape}` : node.kind === 'instance' ? node.mouse ? 'mouse instance' : node.random ? 'random instance' : 'instance' : node.kind === 'effector' ? `effector · ${node.targets.length}` : node.packed ? 'pack' : 'object');
+  const kindLabel = $derived(node.kind === 'group' ? node.composition ? 'composition' : `group · ${node.children.length}` : node.kind === 'shape' ? `${node.shape}` : node.kind === 'instance' ? node.mouse ? 'mouse instance' : node.random ? 'random instance' : 'instance' : node.kind === 'effector' ? `effector · ${node.targets.length}` : 'object');
   // Imported objects: how many shapes their SVG has (to expand it into one object per shape).
-  const shapes = $derived(node.kind === 'object' && !node.packed ? editor.shapeCount(node.source) : 0);
+  const shapes = $derived(node.kind === 'object' ? editor.shapeCount(node.source) : 0);
   // Instance: of which object (any but itself).
   const others = $derived(editor.scene ? [...walkNodes(editor.scene.objects)].map((x) => x.node).filter((n) => n.id !== node.id && !(n.kind === 'group' && n.layer)) : []);
   // Object pickers group their choices under the layer of each object.
@@ -506,14 +504,12 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   {#if !(node.kind === 'instance' && node.mouse)}
   <div class="actions">
     {#if node.kind === 'effector'}
-      <!-- An Effector is neither packed nor grouped: it draws nothing. -->
+      <!-- An Effector is not grouped: it draws nothing. -->
     {:else if node.kind === 'group' && node.composition}
       <Button label={t('Release composition')} title={t('Move contents into a regular group; bake its clock into the parent timeline and transfer interactions')} onclick={() => editor.releaseComposition(node.id)} />
-    {:else if node.kind === 'object' && node.packed}
-      <Button label={t('Unpack')} onclick={() => editor.unpack(node.id)} />
     {:else}
       {#if node.kind === 'object'}<Button label={t('Replace SVG…')} onclick={onreplace} />{/if}
-      {#if node.kind === 'object' && !node.packed && shapes > 1}
+      {#if node.kind === 'object' && shapes > 1}
         <Button
           label={`Expand (${shapes} shapes)`}
           title={t('One object per shape, in a group that keeps its place, its effects and its animation')}
@@ -521,7 +517,6 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
         />
       {/if}
       {#if node.kind === 'shape' && node.shape !== 'path'}<Button label={t('Convert to path')} title={t('Bake this primitive into SVG paths. Position and effects stay; shape parameters can no longer be edited.')} onclick={() => editor.outline(node.id)} />{/if}
-      <Button label={t('Pack')} onclick={() => editor.pack(node.id)} />
     {/if}
     {#if node.kind === 'group' && !node.composition}
       <Button label={t('Ungroup')} onclick={() => editor.ungroup(node.id)} />

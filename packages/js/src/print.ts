@@ -143,7 +143,7 @@ class Printer {
   node(n: SceneNode, ctx: Scope, indent: string): string {
     const keys = NODE_KEYS[n.kind];
     const plain = keys && Object.keys(n).every((k) => COMMON_KEYS.has(k) || keys.includes(k))
-      && !(n.kind === 'object' && (!n.source || n.href || n.packed))
+      && !(n.kind === 'object' && (!n.source || n.href))
       && !(n.kind === 'group' && n.composition && n.children.length)
       && !(n.kind === 'shape' && !shapeFactory(n.shape));
     if (!plain) return this.rawNode(n, ctx, indent);

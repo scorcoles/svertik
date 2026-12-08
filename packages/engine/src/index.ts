@@ -7,7 +7,7 @@ export * from './modifier';
 export * from './units';
 export { createEngine, type Engine, type EngineOptions, type StackInput, type ModifierInstance } from './engine';
 export * from './document';
-export { hasMissingPacks, outlineNode, packNode, restorePacks, stripPackGeometry, unpackNode } from './pack';
+export { bakeNode, outlineNode } from './pack';
 export { attachSources, detachSources, missingSources, resolveSources } from './sources';
 export { toLottie, type LottieExport } from './lottie';
 export { toAnimatedSVG, type AnimatedSVGExport } from './animsvg';

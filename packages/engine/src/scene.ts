@@ -59,29 +59,6 @@ export interface ObjectNode extends NodeBase {
    * (or a URL). Hosts load it into `source` before drawing (`resolveSources`); until then the object draws nothing.
    */
   href?: string;
-  /** Pack: the frozen result of another node. `geometry` is drawn and nothing else is computed. */
-  packed?: Pack;
-}
-
-/**
- * What a pack keeps. `geometry` is the original node's result, already placed (in its parent's
- * coordinates); `original`, the node as it was, with what animated it or made it react, to unpack it.
- * `at`: the pack's placement when it was made (when unpacking, how far it moved is added to the original).
- */
-export interface Pack {
-  key: string;
-  /** Editor created a temporary group for a multi-selection; dissolve it on unpack when unchanged. */
-  autoGrouped?: boolean;
-  /**
-   * The frozen result. Saved projects leave it out when `original` is there: evaluation rebuilds it
-   * from the original (see `restorePacks`).
-   */
-  geometry?: Geometry;
-  /** Without it (in exported code, for instance), the pack can't be unpacked. */
-  original?: SceneNode;
-  at: { x: number; y: number };
-  tracks?: Track[];
-  interactions?: Interaction[];
 }
 
 /** Primitive: a shape generated from parameters (rectangle, star…), with its own stack. */

@@ -994,7 +994,8 @@ function plainBatches(packed: Shape[], id: string, expand: () => Geometry, least
     const { layout } = found.batch.binding;
     // Several shapes per copy: woven in depth, so a copy's shapes stay together over the copies before it.
     if (packed.length > 1) { found.batch.weave = { group, offset: steps, stride: 0 }; steps += layout.fill && layout.stroke ? 2 : 1; }
-    out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch });
+    // (With the filters of part of the drawing its shape carried: a pack's, RGB Split's.)
+    out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch, ...(shape.wrap ? { wrap: shape.wrap } : {}) });
   }
   for (const shape of out) { const weave = eachBatchOf(shape)!.weave; if (weave) weave.stride = steps; }
   return out;

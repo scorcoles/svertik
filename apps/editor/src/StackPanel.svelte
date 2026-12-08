@@ -443,7 +443,7 @@
       <StackItem
         label={n.name}
         kind="object"
-        icon={(n.kind === 'group' ? n.composition ? 'composition' : 'group' : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.packed ? 'pack' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
+        icon={(n.kind === 'group' ? n.composition ? 'composition' : 'group' : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
         oniconactivate={n.locked ? undefined : n.kind === 'group' && n.composition ? () => editor.openComposition(n.id) : n.kind === 'shape' && n.shape === 'text' ? () => editor.editText(n.id) : undefined}
         iconAction={n.kind === 'shape' && n.shape === 'text' ? t('Edit the text of {name}', { name: n.name }) : undefined}
         {depth}
@@ -474,12 +474,6 @@
   <PanelHeader title={t('Stack')} open={editor.stackOpen} ontoggle={(v) => (editor.stackOpen = v)} controls="stack-rows" detail={editor.scene ? `${editor.objectCount} ${editor.objectCount === 1 ? 'object' : 'objects'}` : undefined}>
     <IconButton icon="expand-all" label={t('Expand all')} disabled={!editor.scene} onclick={() => editor.setAllCollapsed(false)} />
     <IconButton icon="collapse-all" label={t('Collapse all')} disabled={!editor.scene} onclick={() => editor.setAllCollapsed(true)} />
-    <IconButton
-      icon={editor.packed ? 'unpack' : 'pack'}
-      label={editor.packed ? t('Unpack') : t('Pack (freeze the result)')}
-      disabled={!editor.activeNode}
-      onclick={() => (editor.packed ? editor.unpack() : editor.pack())}
-    />
     <IconButton icon="group" label={t('Group (⌘G)')} disabled={!editor.activeNode} onclick={() => editor.group()} />
     <!-- Add: opens the command line with "add " typed (every effect is there, searchable). -->
     <IconButton icon="plus" label={t('Add modifier (/)')} disabled={!editor.scene} onclick={() => editor.openCommand('add ')} />

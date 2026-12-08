@@ -71,11 +71,9 @@ function variableNames(scene: SceneV1): Map<string, string> {
 function writeNode(node: SceneNode, vars: Map<string, string>, indent: string): string {
   const { stack, ...rest } = node;
   const head = Object.entries(rest)
-    .filter(([k]) => k !== 'children' && k !== 'source' && k !== 'packed')
+    .filter(([k]) => k !== 'children' && k !== 'source')
     .map(([k, v]) => `${k}: ${inlineLiteral(v)}`);
-  // A pack, with only what is drawn: the original is not needed to play it.
-  if (node.kind === 'object' && node.packed) head.push(`source: ''`, `packed: ${inlineLiteral({ key: node.packed.key, geometry: node.packed.geometry, at: node.packed.at })}`);
-  else if (node.kind === 'object') head.push(`source: ${vars.get(node.id)}`);
+  if (node.kind === 'object') head.push(`source: ${vars.get(node.id)}`);
   const inner = indent + '  ';
   const list = (items: string[]) => (items.length ? `[\n${items.map((x) => `${inner}  ${x},`).join('\n')}\n${inner}]` : '[]');
   const parts = [...head, `stack: ${list(stack.map((m) => inlineLiteral(m)))}`];
@@ -87,7 +85,7 @@ function writeNode(node: SceneNode, vars: Map<string, string>, indent: string): 
 export function generatedPart(scene: SceneV1): string {
   const vars = variableNames(scene);
   const consts: string[] = [];
-  for (const { node } of walkNodes(scene.objects)) if (node.kind === 'object' && !node.packed) consts.push(`const ${vars.get(node.id)} = ${sourceLiteral(node.source)};`);
+  for (const { node } of walkNodes(scene.objects)) if (node.kind === 'object') consts.push(`const ${vars.get(node.id)} = ${sourceLiteral(node.source)};`);
   const { objects, ...rest } = scene;
   const head = Object.entries(rest).map(([k, v]) => `  ${k}: ${inlineLiteral(v)},`);
   const sceneText = ['{', ...head, '  objects: [', ...objects.map((n) => `    ${writeNode(n, vars, '    ')},`), '  ],', '}'].join('\n');
