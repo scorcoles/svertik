@@ -98,7 +98,11 @@ Funciones nuevas: preguntar antes de empezar cada una.
   - [x] Cabezas en la punta: efecto Ends (motor) y sus puntos en GPU tras un Rope (`tipNodes`), sin duplicar la simulación. bola pasa de 12 simulaciones a 2 (7,2 → 3,2 ms).
   - [x] (antes) hoy un gemelo del objeto (otra simulación igual) con trazo grueso y un hueco tan largo como la línea, que deja un punto en cada extremo. Falta una forma directa, sin duplicar la simulación.
   - [ ] Hilos de largos y ángulos irregulares (hoy el Clone radial los reparte iguales), y el antialiasing por cobertura en el resto de trazos.
-- [ ] Física y partículas en GPU (compute shaders): el camino de `flock.ts` (estado en buffers, pasos antes de pintar) sirve de base.
+- [x] Particles en GPU (`particles.ts`, 2026-12-08): un Particles al final de su pila sobre una forma de colores planos se simula en un compute shader (posición y velocidad por hueco; quién ocupa cada hueco sale del tiempo, y su azar del número de nacimiento) y se dibuja en un solo draw con la geometría de la fuente. Hasta 500.000 (antes 512). Un Wind anterior es el aire que las lleva (`air.ts`, compartido con Rope).
+  - [ ] En SVG y en exportaciones siguen siendo las 512 del motor, que además no leen Wind.
+  - [ ] Fuentes de varias formas, degradados, y efectos después de Particles (Color por vida, Each) siguen en CPU.
+  - [ ] Partículas menores que un píxel: sin cobertura, parpadean; hoy se compensa con tamaños de ~2 px.
+- [ ] Física en GPU (compute shaders): el camino de `flock.ts` (estado en buffers, pasos antes de pintar) sirve de base.
 - [ ] 3D más allá de Transform 3D: el objetivo de fondo de la rama.
 
 ## Hecho

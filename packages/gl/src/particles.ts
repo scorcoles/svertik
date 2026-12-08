@@ -1,0 +1,328 @@
+// Particles on the GPU: the engine's Particles (modifiers/particles.ts) as a compute shader, a step for every
+// particle at once, so there may be hundreds of thousands. Each particle is a slot of a storage buffer (where it
+// is and how fast it goes) that the particles' own vertex shader reads: the drawing is drawn once per slot, placed,
+// turned, sized and faded there. Who is in a slot follows from the time alone (the engine's births, one every
+// `interval`), and what is random about it from its birth's number, so nothing is kept but its motion. Same
+// values as the engine's, not the same numbers; and unlike the engine's, they are carried by the air of a Wind
+// before it, which needs the motion stepped instead of worked out from the age.
+import { bounds, builtins, fromFraction, parseColor, type Geometry, type ModifierDef, type Shape, type SubPath, type WindSpec } from '@svertik/engine';
+import { Fn, If, atan, attribute, cos, exp, float, instanceIndex, instancedArray, length, max, min, mix, select, sin, sqrt, uint, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Vector2, Vector3 } from 'three';
+import { noiseNode, type NoiseTables } from './deform';
+import { airNode, airUniforms, setAir } from './air';
+import { fillable, unpainted } from './each';
+import { tuning } from './tuning';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** The simulation's step (seconds); steps a frame takes at most while playing; the gap from which it starts again; and the steps it catches up with then, at most. */
+const STEP = 1 / 60;
+const LAG = 8;
+const JUMP = 30;
+const MAX_STEPS = 600;
+/** Particles at most, and the triangles' worth of outline they may add up to. */
+export const MAX_PARTICLES = 500000;
+const MAX_POINTS = 6000000;
+const EMITTERS = ['point', 'line', 'box', 'circle'];
+
+/** Particles left to the GPU: what the painter needs to run and draw them. Lengths in the drawing's units, angles in radians. */
+export interface ParticleSpec {
+  /** The effect's id: its state is kept under it. */
+  key: string;
+  count: number;
+  time: number;
+  seed: number;
+  /** A birth every `interval` seconds (stream), or all at time 0 (burst). */
+  stream: boolean;
+  interval: number;
+  lifetime: number;
+  lifetimeRandom: number;
+  origin: [number, number];
+  area: [number, number];
+  emitter: number;
+  /** The part of a circle's radius where none are born (0–1). */
+  hole: number;
+  direction: number;
+  spread: number;
+  speed: number;
+  speedRandom: number;
+  spin: number;
+  gravity: number;
+  drift: [number, number];
+  drag: number;
+  /** How far each one wanders on its own, and how fast (rad/s). */
+  turbulence: number;
+  frequency: number;
+  swirl: number;
+  align: boolean;
+  stretch: number;
+  /** What speeds are measured against (Stretch by speed). */
+  reference: number;
+  /** The drawing's scale as a particle, and its centre. */
+  size: number;
+  sizeRandom: number;
+  rotationRandom: number;
+  fade: number;
+  fadeIn: number;
+  sizeEnd: number;
+  centre: [number, number];
+  wind: WindSpec | null;
+}
+
+/** What the shape that stands for the particles carries (`Shape.batch`). */
+export interface ParticleBatch {
+  kind: 'particles';
+  spec: ParticleSpec;
+  /** The particle: the source drawing, and what of it is painted. */
+  drawing: Shape;
+  fill: boolean;
+  stroke: boolean;
+  /** The standing shape as it was made (a box): how it is moved afterwards places the particles. */
+  outline: SubPath[];
+  /** The engine's particles, as shapes. */
+  expand(): Geometry;
+}
+
+export const particleBatchOf = (shape: Shape | undefined): ParticleBatch | null => {
+  const batch = shape?.batch as ParticleBatch | undefined;
+  return batch?.kind === 'particles' ? batch : null;
+};
+
+const realParticles = builtins.find((d) => d.type === 'particles')!;
+const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
+const rad = (a: number) => (a * Math.PI) / 180;
+const unit = (v: number) => Math.min(1, Math.max(0, v));
+
+/**
+ * The engine's Particles, left to the GPU when nothing else reads them (`ctx.final`, compute shaders) and the
+ * particle is one drawing in plain colours. Anything else (Impulse motion, Keep source, several shapes, a
+ * gradient, an effect after it): the engine's shapes, 512 at most.
+ */
+export const deferredParticles: ModifierDef<any> = {
+  ...realParticles,
+  apply(geo, p, ctx) {
+    const whole = () => realParticles.apply(geo, p, ctx);
+    const first = geo.shapes[0];
+    if (!ctx.final || !tuning.compute || geo.shapes.length !== 1 || !first || p.keepSource) return whole();
+    if (ctx.following?.some((type) => !FILTERS.has(type))) return whole();
+    const stream = p.emission === 'stream';
+    if (!stream && p.motion === 'impulse') return whole();
+    if (first.batch || first.image || first.imageFill || first.deform?.length || first.softBody || first.cloth || first.packed) return whole();
+    const style = first.style;
+    const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
+    if (!fill && !stroke) return whole();
+    if ((fill && !parseColor(style.fill ?? '#000000')) || (stroke && !parseColor(style.stroke)) || (fill && !fillable(first.subpaths, style['fill-rule']))) return whole();
+    const lifetime = Math.max(0.05, p.lifetime);
+    const time = Math.max(0, p.time) + (stream && p.prewarm ? lifetime : 0);
+    if (!stream && time >= lifetime) return whole();
+    const size = p.referenceSize > 0 ? p.referenceSize : Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
+    const complexity = first.subpaths.reduce((n: number, path: SubPath) => n + path.segs.length + 1, 0);
+    const count = Math.max(1, Math.min(MAX_PARTICLES, Math.floor(p.count), Math.floor(MAX_POINTS / Math.max(1, complexity))));
+    const b = bounds(geo);
+    if (!(b.width + b.height > 0)) return whole();
+    const extent = Math.max(b.width, b.height);
+    const spec: ParticleSpec = {
+      key: ctx.id ?? 'particles', count, time, seed: p.seed, stream, interval: stream ? (p.rate > 0 ? 1 / p.rate : lifetime / count) : 0,
+      lifetime, lifetimeRandom: unit(p.lifetimeRandom), origin: fromFraction(ctx.bounds, p.center),
+      area: [Math.max(0, p.area[0]) * (p.referenceSize > 0 ? size : ctx.bounds.width), Math.max(0, p.area[1]) * (p.referenceSize > 0 ? size : ctx.bounds.height)],
+      emitter: Math.max(0, EMITTERS.indexOf(p.emitter)), hole: unit(p.hole), direction: rad(p.direction), spread: rad(Math.min(360, Math.max(0, p.spread))),
+      speed: Math.max(0, p.speed) * size, speedRandom: unit(p.speedRandom), spin: rad(p.spin), gravity: Math.max(0, p.gravity) * size,
+      drift: [p.wind[0] * size, p.wind[1] * size], drag: Math.max(0, p.drag), turbulence: Math.max(0, p.turbulence) * size,
+      frequency: Math.max(0.05, p.turbulenceFrequency) * Math.PI * 2, swirl: rad(p.swirl), align: !!p.alignToMotion, stretch: Math.max(0, p.stretch), reference: size,
+      size: (Math.max(0.001, p.size) * size) / extent, sizeRandom: unit(p.sizeRandom), rotationRandom: rad(p.rotationRandom), fade: unit(p.fade), fadeIn: unit(p.fadeIn),
+      sizeEnd: Math.max(0, p.sizeEnd), centre: [b.x + b.width / 2, b.y + b.height / 2], wind: first.wind?.[0] ?? null,
+    };
+    const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
+    const x0 = b.x, y0 = b.y, x1 = b.x + (b.width || 1), y1 = b.y + (b.height || 1);
+    const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
+    const batch: ParticleBatch = { kind: 'particles', spec, drawing: first, fill, stroke, outline, expand: whole };
+    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
+  },
+};
+
+export interface Particles {
+  key: string;
+  count: number;
+  /** x, y and the velocity, per slot; and the number of the birth each slot holds (in two halves). */
+  state: N;
+  born: N;
+  uniforms: Record<string, N>;
+  /** One step of every particle. */
+  node: N;
+  time: number;
+  started: string;
+  /** What to run before this frame is drawn (the view runs it): a first pass that places the newborn, and steps. */
+  place: boolean;
+  steps: number;
+  spec: ParticleSpec | null;
+}
+
+/** Who is in this slot now: its birth's number, its age, how long it lives, and whether it is alive. */
+function tenant(u: Record<string, N>, count: number) {
+  const slot: N = uint(instanceIndex).toVar();
+  const last: N = uint(u.lastHigh).mul(uint(65536)).add(uint(u.lastLow)).toVar();
+  const here: N = slot.lessThanEqual(last);
+  // (The newest birth is in slot `last mod count`; the one in this slot, as many births back as slots apart.)
+  const back: N = select(here, last.sub(slot).mod(uint(count)), uint(0)).toVar();
+  const birth: N = last.sub(back).toVar();
+  const age: N = u.lag.add(float(back).mul(u.interval)).toVar();
+  const random = draws(u, birth);
+  const life: N = max(float(0.05), u.lifetime.mul(float(1).sub(u.lifetimeRandom.mul(random(7))))).toVar();
+  return { birth, age, life, alive: here.and(age.lessThan(life)), here, random };
+}
+
+/** Random numbers in 0…1 of a birth, by what they are for (a hash of the seed, the birth and that). */
+const draws = (u: Record<string, N>, birth: N) => (k: number): N => {
+  const h: N = uint(birth).mul(uint(747796405)).add(uint(u.seed).mul(uint(2891336453))).add(uint(((k + 1) * 0x9e3779b1) >>> 0)).toVar();
+  h.assign(h.bitXor(h.shiftRight(uint(16))).mul(uint(0x7feb352d)));
+  h.assign(h.bitXor(h.shiftRight(uint(15))).mul(uint(0x846ca68b)));
+  return float(h.bitXor(h.shiftRight(uint(16))).shiftRight(uint(8))).div(16777216);
+};
+
+export function createParticles(key: string, count: number, tables: NoiseTables): Particles {
+  const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
+  const born: N = instancedArray(new Float32Array(count * 2).fill(-1), 'vec2');
+  const u: Record<string, N> = {
+    ...airUniforms(), catch: uniform(0), time: uniform(0), dt: uniform(STEP), seed: uniform(0), lastHigh: uniform(0), lastLow: uniform(0), lag: uniform(0), interval: uniform(0),
+    lifetime: uniform(1), lifetimeRandom: uniform(0), origin: uniform(new Vector2()), area: uniform(new Vector2()), emitter: uniform(0), hole: uniform(0), direction: uniform(0), spread: uniform(0),
+    speed: uniform(0), speedRandom: uniform(0), spin: uniform(0), gravity: uniform(0), drift: uniform(new Vector2()), drag: uniform(0), wander: uniform(0), frequency: uniform(1),
+    swirl: uniform(0), align: uniform(0), stretch: uniform(0), reference: uniform(1), size: uniform(1), sizeRandom: uniform(0), rotationRandom: uniform(0), fade: uniform(0),
+    fadeIn: uniform(0), sizeEnd: uniform(1), centre: uniform(new Vector2()),
+  };
+  const air = airNode(u, u.time, noiseNode(tables));
+  const node = Fn(() => {
+    const who = tenant(u, count);
+    If(who.here, () => {
+      const me: N = state.element(instanceIndex);
+      const p: N = me.xy.toVar(), v: N = me.zw.toVar(), dt: N = float(u.dt).toVar();
+      // (The birth's number in two halves: a float holds 24 bits.)
+      const mine: N = vec2(float(who.birth.shiftRight(uint(16))), float(who.birth.bitAnd(uint(65535)))).toVar();
+      const held: N = born.element(instanceIndex).toVar();
+      If(held.x.notEqual(mine.x).or(held.y.notEqual(mine.y)), () => {
+        // Newborn: where the emitter puts it and how it is launched; it has lived only its age of this step.
+        const a: N = who.random(0).toVar(), b: N = who.random(1).toVar();
+        const round: N = b.mul(Math.PI * 2), far: N = sqrt(mix(u.hole.mul(u.hole), float(1), a)).mul(0.5);
+        const circle: N = (vec2 as N)(cos(round).mul(far).mul(u.area.x), sin(round).mul(far).mul(u.area.y));
+        const box: N = vec2(a.sub(0.5).mul(u.area.x), b.sub(0.5).mul(u.area.y));
+        const off: N = select(u.emitter.greaterThan(2.5), circle, select(u.emitter.greaterThan(1.5), box, select(u.emitter.greaterThan(0.5), vec2(box.x, 0), vec2(0, 0))));
+        const angle: N = u.direction.add(who.random(2).sub(0.5).mul(u.spread)).toVar();
+        const speed: N = u.speed.mul(float(1).sub(u.speedRandom.mul(who.random(3))));
+        p.assign(u.origin.add(off));
+        v.assign(vec2(cos(angle), sin(angle)).mul(speed));
+        dt.assign(min(who.age, dt));
+        born.element(instanceIndex).assign(mine);
+      });
+      // Drag, its weight, the turn of Swirl; and the air of a Wind, whose speed it takes Catch per second.
+      v.mulAssign(exp(u.drag.mul(dt).negate()));
+      v.addAssign(vec2(0, u.gravity.mul(dt)));
+      const turn: N = u.swirl.mul(dt), c: N = cos(turn), s: N = sin(turn);
+      v.assign(vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c))));
+      If(u.catch.greaterThan(0), () => { v.assign(mix(v, air(p), float(1).sub(exp(u.catch.mul(dt).negate())))); });
+      state.element(instanceIndex).assign(vec4(p.add(v.add(u.drift).mul(dt)), v));
+    });
+  })().compute(count);
+  return { key, count, state, born, uniforms: u, node, time: 0, started: '', place: false, steps: 0, spec: null };
+}
+
+/** The clock's values at `time`: the newest birth's number (in two halves: a float holds 24 bits) and how long ago it was. */
+function clock(particles: Particles, spec: ParticleSpec, time: number) {
+  const u = particles.uniforms;
+  const last = spec.stream ? Math.floor(time / spec.interval + 1e-9) : spec.count - 1;
+  u.time.value = time;
+  u.lastHigh.value = Math.floor(last / 65536); u.lastLow.value = last % 65536;
+  u.lag.value = spec.stream ? time - last * spec.interval : time;
+}
+
+/** This frame's values, and what the particles owe; started again when they are new, another emission or time went back or jumped. */
+export function updateParticles(particles: Particles, spec: ParticleSpec, tables: NoiseTables): void {
+  const u = particles.uniforms, time = Math.max(0, spec.time), started = `${spec.count}|${spec.seed}|${spec.stream}|${spec.interval}`;
+  particles.spec = spec;
+  u.catch.value = setAir(u, spec.wind, tables);
+  u.seed.value = Math.abs(Math.round(spec.seed)) % 65536; u.interval.value = spec.interval; u.lifetime.value = spec.lifetime; u.lifetimeRandom.value = spec.lifetimeRandom;
+  (u.origin.value as Vector2).set(spec.origin[0], spec.origin[1]); (u.area.value as Vector2).set(spec.area[0], spec.area[1]);
+  u.emitter.value = spec.emitter; u.hole.value = spec.hole; u.direction.value = spec.direction; u.spread.value = spec.spread; u.speed.value = spec.speed; u.speedRandom.value = spec.speedRandom;
+  u.spin.value = spec.spin; u.gravity.value = spec.gravity; (u.drift.value as Vector2).set(spec.drift[0], spec.drift[1]); u.drag.value = spec.drag;
+  u.wander.value = spec.turbulence; u.frequency.value = spec.frequency; u.swirl.value = spec.swirl; u.align.value = spec.align ? 1 : 0; u.stretch.value = spec.stretch;
+  u.reference.value = spec.reference; u.size.value = spec.size; u.sizeRandom.value = spec.sizeRandom; u.rotationRandom.value = spec.rotationRandom; u.fade.value = spec.fade;
+  u.fadeIn.value = spec.fadeIn; u.sizeEnd.value = spec.sizeEnd; (u.centre.value as Vector2).set(spec.centre[0], spec.centre[1]);
+  particles.place = false;
+  let steps = Math.floor((time - particles.time) / STEP + 1e-6);
+  if (particles.started !== started || time < particles.time - 1e-9 || steps > JUMP) {
+    // From as far back as its oldest particle was born (or as far as it catches up): every slot is born again.
+    (particles.born.value.array as Float32Array).fill(-1);
+    particles.born.value.needsUpdate = true;
+    particles.started = started;
+    particles.time = Math.max(0, time - Math.min(spec.lifetime, MAX_STEPS * STEP));
+    particles.place = true;
+    steps = Math.floor((time - particles.time) / STEP + 1e-6);
+  } else if (steps > LAG) { particles.time = time - LAG * STEP; steps = LAG; }
+  particles.steps = Math.max(0, steps);
+  clock(particles, spec, particles.time);
+}
+
+/** Runs what the particles owe (`compute`: the renderer's), their clock moving on with each step. */
+export function stepParticles(particles: Particles, compute: (node: unknown) => void): void {
+  const { spec, uniforms: u } = particles;
+  if (!spec) return;
+  if (particles.place) {
+    u.dt.value = 0;
+    clock(particles, spec, particles.time);
+    compute(particles.node);
+    particles.place = false;
+  }
+  u.dt.value = STEP;
+  for (let k = 0; k < particles.steps; k++) {
+    particles.time += STEP;
+    clock(particles, spec, particles.time);
+    compute(particles.node);
+  }
+  particles.steps = 0;
+}
+
+/** What changes per frame in how they are drawn. */
+export interface ParticleUniforms { depth: N; width: N; fill: N; stroke: N; fillOpacity: N; strokeOpacity: N }
+export const particleUniforms = (): ParticleUniforms => ({ depth: uniform(0), width: uniform(1), fill: uniform(new Vector3()), stroke: uniform(new Vector3()), fillOpacity: uniform(1), strokeOpacity: uniform(1) });
+
+/**
+ * The position, colour and opacity nodes of the particles, for the drawing's `copyGeometry`: each slot's drawing
+ * about its own centre, sized, turned and stretched as the engine does, where its slot says it is.
+ */
+export function particleNodes(particles: Particles, uniforms: ParticleUniforms): { position: N; color: N; opacity: N } {
+  const { state, uniforms: u, count } = particles;
+  const own = uniforms as Record<string, N>;
+  /** 0 on the fill's vertices, 1 on the stroke's. */
+  const layer: N = (attribute('push', 'vec3') as N).z;
+  const position = Fn(() => {
+    const who = tenant(u, count);
+    const where: N = attribute('position', 'vec3'), push: N = attribute('push', 'vec3');
+    const me: N = state.element(instanceIndex);
+    const at: N = me.xy.toVar(), v: N = me.zw.add(u.drift).toVar();
+    const progress: N = who.age.div(who.life).clamp(0, 1);
+    const scale: N = u.size.mul(float(1).sub(u.sizeRandom.mul(who.random(5)))).mul(float(1).add(u.sizeEnd.sub(1).mul(progress))).toVar();
+    const fast: N = length(v).toVar(), way: N = select(fast.greaterThan(1e-6), v.div(max(fast, float(1e-9))), vec2(1, 0)).toVar();
+    const heading: N = select(u.align.greaterThan(0.5).and(fast.greaterThan(1e-6)), atan(v.y, v.x), float(0));
+    const turn: N = u.rotationRandom.mul(who.random(6).sub(0.5)).add(u.spin.mul(who.random(4).mul(2).sub(1)).mul(who.age)).add(heading).toVar();
+    const c: N = cos(turn).mul(scale).toVar(), s: N = sin(turn).mul(scale).toVar();
+    // (The stroke's vertices are pushed across the outline as wide as it is; it grows and shrinks with the particle.)
+    const src: N = where.xy.add(push.xy.mul(own.width)).sub(u.centre).toVar();
+    const local: N = vec2(src.x.mul(c).sub(src.y.mul(s)), src.x.mul(s).add(src.y.mul(c))).toVar();
+    // Stretch by speed: longer along the way it goes only.
+    const longer: N = u.stretch.mul(fast).div(u.reference);
+    local.addAssign(way.mul(local.x.mul(way.x).add(local.y.mul(way.y)).mul(longer)));
+    // Its own wander (the engine's Turbulence): a sway that grows from nothing as it is born.
+    const reach: N = u.wander.mul(float(1).sub(exp(u.frequency.mul(who.age).negate())));
+    const px: N = who.random(8).mul(Math.PI * 2), py: N = who.random(9).mul(Math.PI * 2);
+    const sway: N = vec2(sin(u.frequency.mul(who.age).add(px)).sub(sin(px)), sin(u.frequency.mul(who.age).mul(0.79).add(py)).sub(sin(py))).mul(reach);
+    // (A slot with no one alive: all its vertices at one point, nothing drawn.)
+    const xy: N = at.add(select(who.alive, sway.add(local), vec2(0, 0)));
+    return vec3(xy, own.depth);
+  })();
+  const faded: N = varying(Fn(() => {
+    const who = tenant(u, count);
+    const out: N = select(u.fade.greaterThan(0), who.life.sub(who.age).div(who.life.mul(max(u.fade, float(1e-6)))).clamp(0, 1), float(1));
+    const into: N = select(u.fadeIn.greaterThan(0), who.age.div(who.life.mul(max(u.fadeIn, float(1e-6)))).clamp(0, 1), float(1));
+    return select(who.alive, out.mul(into), float(0));
+  })());
+  return { position, color: (mix as N)(own.fill, own.stroke, layer), opacity: (mix as N)(own.fillOpacity, own.strokeOpacity, layer).mul(faded) };
+}

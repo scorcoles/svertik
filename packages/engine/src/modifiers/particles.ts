@@ -11,15 +11,17 @@ export const particles = defineModifier({
   params: {
     time: { type: 'number', default: 1, defaultExpr: 'scene.time', min: 0, step: 0.01, label: 'Time (s)' },
     emission: { type: 'enum', default: 'burst', options: ['burst', 'stream'], label: 'Emission', animatable: false },
-    count: { type: 'number', default: 64, min: 1, max: 512, step: 1, label: 'Count', ramp: false },
+    // (More than 512 only where they are simulated on the GPU: svertikGL, in Play.)
+    count: { type: 'number', default: 64, min: 1, max: 500000, step: 1, label: 'Count', ramp: false },
     lifetime: { type: 'number', default: 3, min: 0.05, max: 30, step: 0.05, label: 'Lifetime (s)', ramp: false },
     lifetimeRandom: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Life variation', ramp: false },
-    rate: { type: 'number', default: 0, min: 0, max: 2000, step: 1, label: 'Birth rate (0 = auto)', unit: '/s', ramp: false, showIf: { emission: ['stream'] } },
+    rate: { type: 'number', default: 0, min: 0, max: 500000, step: 1, label: 'Birth rate (0 = auto)', unit: '/s', ramp: false, showIf: { emission: ['stream'] } },
     prewarm: { type: 'boolean', default: false, label: 'Prewarm', animatable: false, showIf: { emission: ['stream'] } },
     seed: { type: 'seed', default: 1 },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Position', group: 'Emitter' },
     emitter: { type: 'enum', default: 'circle', options: ['point', 'line', 'box', 'circle'], label: 'Shape', group: 'Emitter', animatable: false },
     area: { type: 'point', default: [0.15, 0.15], unit: 'fraction', label: 'Area', handle: false, min: 0, group: 'Emitter', showIf: { emitter: ['line', 'box', 'circle'] } },
+    hole: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Hole', group: 'Emitter', ramp: false, showIf: { emitter: ['circle'] } },
     referenceSize: { type: 'number', default: 0, min: 0, step: 1, unit: 'px', label: 'Reference size (0 = source)', group: 'Emitter', ramp: false },
     motion: { type: 'enum', default: 'free', options: ['free', 'impulse'], label: 'Motion', group: 'Motion', animatable: false, showIf: { emission: ['burst'] } },
     direction: { type: 'angle', default: -90, label: 'Direction', group: 'Motion', ramp: false },
@@ -73,7 +75,9 @@ export const particles = defineModifier({
       const u = random(), v = random();
       const ax = Math.max(0, p.area[0]) * (p.referenceSize > 0 ? size : ctx.bounds.width), ay = Math.max(0, p.area[1]) * (p.referenceSize > 0 ? size : ctx.bounds.height);
       let x = position[0], y = position[1];
-      if (p.emitter === 'circle') { const radius = Math.sqrt(u), angle = v * Math.PI * 2; x += Math.cos(angle) * radius * ax / 2; y += Math.sin(angle) * radius * ay / 2; }
+      // (Hole: none are born within that part of the radius, so they come from a ring.)
+      const hole = Math.min(1, Math.max(0, p.hole)) ** 2;
+      if (p.emitter === 'circle') { const radius = Math.sqrt(hole + u * (1 - hole)), angle = v * Math.PI * 2; x += Math.cos(angle) * radius * ax / 2; y += Math.sin(angle) * radius * ay / 2; }
       else if (p.emitter === 'line') x += (u - 0.5) * ax;
       else if (p.emitter === 'box') { x += (u - 0.5) * ax; y += (v - 0.5) * ay; }
       const angle = deg(p.direction + (random() - 0.5) * Math.min(360, Math.max(0, p.spread)));

@@ -6,6 +6,7 @@ import type { WindSpec } from '@svertik/engine';
 import { Fn, If, Loop, attribute, dot, float, instanceIndex, instancedArray, int, length, max, min, select, sqrt, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { BufferGeometry, Float32BufferAttribute, InstancedBufferGeometry, Vector2, Vector3 } from 'three';
 import { noiseNode, type NoiseTables } from './deform';
+import { airNode } from './air';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -83,18 +84,7 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
     wind: uniform(new Vector2()), steady: uniform(1), gust: uniform(0), gustRate: uniform(0), turbulence: uniform(0), eddy: uniform(1), catch: uniform(0), row: uniform(0),
   } as Record<string, N>;
   const noise = noiseNode(tables);
-  /** The air of the Wind at a place (the engine's airAt, wind-field.ts). */
-  const air = (p: N): N => {
-    const v: N = u.wind, speed: N = max(length(v), float(1e-9)).toVar();
-    const gust: N = max(float(0), float(1).add(u.gust.mul(1.6).mul(noise(u.time.mul(u.gustRate), float(0.37), u.row)))).toVar();
-    const dir: N = v.div(speed).toVar();
-    const q: N = p.sub(v.mul(u.time)).toVar();
-    const along: N = q.x.mul(dir.x).add(q.y.mul(dir.y)).div(u.eddy).toVar(), across: N = q.y.mul(dir.x).sub(q.x.mul(dir.y)).div(u.eddy).toVar();
-    const drift: N = u.time.mul(0.15);
-    const faster: N = noise(along.add(11.3).add(drift), across.sub(4.1), u.row).toVar(), aside: N = noise(along.sub(7.9), across.add(23.7).add(drift), u.row).mul(1.2).toVar();
-    const k: N = u.turbulence.mul(speed).mul(gust);
-    return v.mul(gust).mul(u.steady).add(vec2(dir.x.mul(faster).sub(dir.y.mul(aside)), dir.y.mul(faster).add(dir.x.mul(aside))).mul(k));
-  };
+  const air = airNode(u, u.time, noise);
   const node = Fn(() => {
     const base: N = int(instanceIndex).mul(nodes).toVar();
     const at = (i: N): N => state.element(base.add(i));

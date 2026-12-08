@@ -32,6 +32,7 @@ import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachP
 import { createFlock, updateFlock, type Flock } from './flock';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
+import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -352,6 +353,8 @@ export interface Painter {
   readonly flocks: readonly Flock[];
   /** The ropes this frame draws, with the steps each owes (the view runs them before painting). */
   readonly ropes: readonly Ropes[];
+  /** The particles this frame draws, with the steps each owes (particles.ts). */
+  readonly particles: readonly Particles[];
   /** Lays out a frame (`scale`: screen px per document unit). */
   update(geo: Geometry, scale: number): PainterStats;
   dispose(): void;
@@ -372,6 +375,9 @@ export function createPainter(tag = ''): Painter {
   const blends = new Map<string, Blend>();
   const flocks: Flock[] = [];
   const ropes: Ropes[] = [];
+  const particles: Particles[] = [];
+  const particlePool = new Map<string, { particles: Particles; mesh: PassMesh; uniforms: ParticleUniforms; look: string; signature: string; frame: number }>();
+  const dropParticles = (b: { mesh: PassMesh }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); };
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
   /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
   const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
@@ -530,6 +536,7 @@ export function createPainter(tag = ''): Painter {
     blends,
     flocks,
     ropes,
+    particles,
     update(geo, scale) {
       frame++;
       sweepImages();
@@ -541,6 +548,7 @@ export function createPainter(tag = ''): Painter {
       blends.clear();
       flocks.length = 0;
       ropes.length = 0;
+      particles.length = 0;
       // The filter groups of the shapes being drawn (see filters.ts): every mesh says which it is in.
       let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
@@ -949,6 +957,81 @@ export function createPainter(tag = ''): Painter {
         batches++;
       };
 
+      /** Draws a Particles left to the GPU (particles.ts): `shape` stands for them all. */
+      const drawParticles = (shape: Shape, batch: ParticleBatch) => {
+        const { spec, drawing } = batch;
+        const paints = colours(shape);
+        const filled = batch.fill && !!paints.fill, stroked = batch.stroke && !!paints.stroke;
+        if ((!filled && !stroked) || !(number(shape.style.opacity, 1) > 0)) return;
+        // Where they go as a whole: how the box that stands for them was moved.
+        const m = moved(batch.outline, shape.subpaths);
+        if (!m) return;
+        const base = affine4(m);
+        const { scale: baseScale } = scaleOf(base);
+        const style = shape.style;
+        const lit = style['mix-blend-mode'] === 'screen';
+        // As fine as the largest particle is drawn.
+        const detail = bucket(scale * baseScale * spec.size * Math.max(1, spec.sizeEnd));
+        const look = [spec.count, filled, stroked, lit].join('|');
+        const signature = [sourceId(drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail].join('|');
+        let built = particlePool.get(spec.key);
+        if (built && built.look !== look) { dropParticles(built); particlePool.delete(spec.key); built = undefined; }
+        if (!built || built.signature !== signature) {
+          const strip = copyGeometry({ ...drawing, style }, detail, Infinity, { fill: filled, stroke: stroked });
+          if (!strip) return;
+          const copies = new InstancedBufferGeometry();
+          copies.index = strip.index;
+          for (const [name, a] of Object.entries(strip.attributes)) copies.setAttribute(name, a);
+          strip.dispose();
+          if (built) {
+            // Seen at another size: the simulation and its shader stay, only the mesh is made again.
+            built.mesh.geometry.dispose();
+            built.mesh.geometry = copies;
+            built.signature = signature;
+          } else {
+            const sim = createParticles(spec.key, spec.count, tables), uniforms = particleUniforms(), nodes = particleNodes(sim, uniforms);
+            // (No depth: particles lie over each other in any order, as they come.)
+            const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: false }) as never);
+            node.positionNode = nodes.position;
+            node.colorNode = nodes.color;
+            node.opacityNode = nodes.opacity;
+            if (lit) {
+              // Screen, by the GPU's own blending (see `lit` in drawBatch): each particle adds its light.
+              node.colorNode = nodes.color.mul(nodes.opacity);
+              node.blending = CustomBlending;
+              node.blendSrc = OneMinusDstColorFactor;
+              node.blendDst = OneFactor;
+              node.blendSrcAlpha = OneFactor;
+              node.blendDstAlpha = OneMinusSrcAlphaFactor;
+            }
+            const mesh: PassMesh = new Mesh(copies, node as unknown as MeshBasicMaterial);
+            mesh.frustumCulled = false;
+            mesh.matrixAutoUpdate = false;
+            particlePool.set(spec.key, (built = { particles: sim, mesh, uniforms, look, signature, frame: 0 }));
+          }
+          made++;
+        }
+        if (built.frame === frame) return;
+        built.frame = frame;
+        updateParticles(built.particles, spec, tables);
+        particles.push(built.particles);
+        const { uniforms, mesh } = built;
+        uniforms.width.value = stroked ? number(style['stroke-width'], 1) : 0;
+        if (paints.fill) uniforms.fill.value.set(paints.fill.color.r, paints.fill.color.g, paints.fill.color.b);
+        if (paints.stroke) uniforms.stroke.value.set(paints.stroke.color.r, paints.stroke.color.g, paints.stroke.color.b);
+        uniforms.fillOpacity.value = paints.fill?.opacity ?? 0;
+        uniforms.strokeOpacity.value = paints.stroke?.opacity ?? 0;
+        (mesh.geometry as InstancedBufferGeometry).instanceCount = spec.count;
+        closeSheet();
+        mesh.renderOrder = order++;
+        mesh.matrix.copy(base);
+        mesh.matrixWorldNeedsUpdate = true;
+        mesh.userData.wrap = wrap;
+        mesh.geometry.boundingSphere ??= NOWHERE;
+        group.add(mesh);
+        batches++;
+      };
+
       // A run of items next to each other in painting order, drawn by groups: the groups' order among themselves
       // must not show (no two overlap), unless the whole run is one group of opaque strokes (instances are drawn
       // in their order: later copies cover earlier ones, as in SVG).
@@ -1010,10 +1093,10 @@ export function createPainter(tag = ''): Painter {
         // A shape that blends with what is behind is a group of its own, the innermost.
         const mode = shape.style['mix-blend-mode'];
         // (Copies in one draw that blend as light are blended by the GPU itself as they are drawn: see `lit`.)
-        if (mode && mode !== 'normal' && !(mode === 'screen' && eachBatchOf(shape))) {
+        if (mode && mode !== 'normal' && !(mode === 'screen' && (eachBatchOf(shape) || particleBatchOf(shape)))) {
           const boxOf = (one: Shape): Blend['box'] => {
             // Where it paints: its box and its stroke (copies in one draw: anywhere).
-            if (eachBatchOf(one)) return null;
+            if (eachBatchOf(one) || particleBatchOf(one)) return null;
             const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [one] });
             const reach = one.style.stroke && one.style.stroke !== 'none' ? number(one.style['stroke-width'], 1) * Math.max(1, number(one.style['stroke-miterlimit'], 4)) : 0;
             return [b.x - reach, b.y - reach, b.width + reach * 2, b.height + reach * 2];
@@ -1055,6 +1138,12 @@ export function createPainter(tag = ''): Painter {
           drawBatch(shape, batch);
           continue;
         }
+        const swarm = particleBatchOf(shape);
+        if (swarm) {
+          flush();
+          drawParticles(shape, swarm);
+          continue;
+        }
         const item = itemOf(shape, scale);
         if (!item) continue;
         if (!item.shared) {
@@ -1080,6 +1169,7 @@ export function createPainter(tag = ''): Painter {
       }
       // (Ropes not drawn for a while are let go: their chains start again if they come back.)
       for (const [key, b] of ropePool) if (frame - b.frame > 120) { dropRopes(b); ropePool.delete(key); }
+      for (const [key, b] of particlePool) if (frame - b.frame > 120) { dropParticles(b); particlePool.delete(key); }
       for (const [key, pool] of batchPools) {
         const live = pool.filter((b) => b.frame === frame);
         for (const b of pool) if (b.frame !== frame) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
@@ -1097,6 +1187,8 @@ export function createPainter(tag = ''): Painter {
       batchPools.clear();
       for (const b of ropePool.values()) dropRopes(b);
       ropePool.clear();
+      for (const b of particlePool.values()) dropParticles(b);
+      particlePool.clear();
       transient = [];
       tables.dispose();
       for (const sheet of sheets) { sheet.mesh.geometry.dispose(); sheet.mesh.material.dispose(); sheet.table.value.dispose(); }

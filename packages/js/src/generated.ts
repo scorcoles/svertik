@@ -1507,13 +1507,13 @@ export interface ParticlesParams {
   time?: Num;
   /** Emission. Default "burst". */
   emission?: "burst" | "stream";
-  /** Count. Default 64. 1 to 512. */
+  /** Count. Default 64. 1 to 500000. */
   count?: Num;
   /** Lifetime (s). Default 3. 0.05 to 30. */
   lifetime?: Num;
   /** Life variation. Default 0. 0 to 1. */
   lifetimeRandom?: Num;
-  /** Birth rate (0 = auto). Default 0. 0 to 2000. In /s. Only when emission is stream. */
+  /** Birth rate (0 = auto). Default 0. 0 to 500000. In /s. Only when emission is stream. */
   rate?: Num;
   /** Prewarm. Default false. Only when emission is stream. */
   prewarm?: boolean;
@@ -1525,6 +1525,8 @@ export interface ParticlesParams {
   emitter?: "point" | "line" | "box" | "circle";
   /** Area. Default [0.15,0.15]. 0 to …. In fractions of the size. Only when emitter is line or box or circle. */
   area?: [Num, Num];
+  /** Hole. Default 0. 0 to 1. Only when emitter is circle. */
+  hole?: Num;
   /** Reference size (0 = source). Default 0. 0 to …. In px. */
   referenceSize?: Num;
   /** Motion. Default "free". Only when emission is burst. */
@@ -1571,7 +1573,7 @@ export interface ParticlesParams {
   keepSource?: boolean;
 }
 
-/** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area, direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources. */
+/** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow. */
 export function particles(params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): Effect<ParticlesParams>;
 export function particles(name: string, params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): Effect<ParticlesParams>;
 export function particles(...args: unknown[]): Effect<ParticlesParams> { return effect<ParticlesParams>("particles", ...(args as [])); }
@@ -2916,7 +2918,7 @@ declare module './core' {
     /** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. */
     clone(params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
     clone(name: string, params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
-    /** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area, direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources. */
+    /** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction, spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow. */
     particles(params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): this;
     particles(name: string, params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): this;
     /** Mirror. Reflects the drawing on an axis at a fraction of its box. `keep` keeps the original and adds the reflection (symmetry); `transform` replaces it with its reflection. Reference optionally measures another node (even hidden), allowing a fixed axis for generated collections. */

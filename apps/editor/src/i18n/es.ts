@@ -999,6 +999,7 @@ export const ES: Record<string, string> = {
   'Wedge': 'Cuña',
   'Wind': 'Viento',
   'Steady': 'Constante',
+  'Hole': 'Hueco',
   'Wobbly': 'Tambaleante',
   'Worn': 'Gastado',
   'Wrap': 'Envolver',

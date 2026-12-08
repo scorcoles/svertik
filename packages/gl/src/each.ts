@@ -262,11 +262,11 @@ export interface EachLayout {
 }
 
 const STYLE_KEYS = ['fill-rule', 'fill-opacity', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'stroke-opacity'] as const;
-const unpainted = (value: string | undefined) => value === 'none' || value === 'transparent';
+export const unpainted = (value: string | undefined) => value === 'none' || value === 'transparent';
 
 /** Whether a drawing's fill can be drawn for many copies at once (asked once per drawing and fill rule). */
 const fillables = new WeakMap<SubPath[], Map<string, boolean>>();
-function fillable(source: SubPath[], rule = 'nonzero'): boolean {
+export function fillable(source: SubPath[], rule = 'nonzero'): boolean {
   let byRule = fillables.get(source);
   if (!byRule) fillables.set(source, (byRule = new Map()));
   let ok = byRule.get(rule);
