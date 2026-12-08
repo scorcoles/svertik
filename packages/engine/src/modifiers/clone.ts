@@ -54,6 +54,7 @@ export const clone = defineModifier({
     scaleMin: { type: 'number', default: 1, min: 0.05, max: 4, step: 0.01, group: 'Variation', label: 'Scale min', ramp: false, neutral: 1, random: [0.5, 1] },
     scaleMax: { type: 'number', default: 1, min: 0.05, max: 4, step: 0.01, group: 'Variation', label: 'Scale max', ramp: false, neutral: 1, random: [1, 1.8] },
     rotateJitter: { type: 'angle', default: 0, group: 'Variation', label: 'Rotation jitter', ramp: false, random: false },
+    pivot: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Variation', label: 'Pivot', handle: false },
     variationSeed: { type: 'seed', default: 1, group: 'Variation', label: 'Variation seed' },
   },
   apply(geo, p, ctx) {
@@ -199,14 +200,27 @@ export const clone = defineModifier({
     // Variation: four numbers per copy in a fixed order, so toggling one control does not reshuffle the others.
     const vary = rng(p.variationSeed);
     const lo = Math.min(p.scaleMin, p.scaleMax), hi = Math.max(p.scaleMin, p.scaleMax);
+    // Pivot: the point of the drawing (a fraction of its box) that the scale and the turn leave where it was.
+    const pivotX = (p.pivot[0] - 0.5) * b.width, pivotY = (p.pivot[1] - 0.5) * b.height;
+    const pivoted = pivotX !== 0 || pivotY !== 0;
+    const pivotAt = (k: Copy): Vec2 => {
+      const c = Math.cos(k.rot), sn = Math.sin(k.rot), x = pivotX * k.scale, y = pivotY * (k.sy ?? k.scale);
+      return [c * x - sn * y, sn * x + c * y];
+    };
     for (const k of copies) {
       const [jx, jy, s, r] = [vary(), vary(), vary(), vary()];
+      const was = pivoted ? pivotAt(k) : null;
       k.dx += (jx * 2 - 1) * p.jitter[0] * W;
       k.dy += (jy * 2 - 1) * p.jitter[1] * H;
       const f = lo + (hi - lo) * s;
       k.scale *= f;
       if (k.sy !== undefined) k.sy *= f;
       k.rot += (r * 2 - 1) * deg(p.rotateJitter);
+      if (was) {
+        const now = pivotAt(k);
+        k.dx += was[0] - now[0];
+        k.dy += was[1] - now[1];
+      }
     }
 
     // A renderer that draws the copies itself asked for them packed (see ModifierContext.packed): their matrices in

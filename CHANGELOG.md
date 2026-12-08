@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Clone › Variation › **Pivot**: the point of the drawing (a fraction of its box) that Scale and Rotation jitter leave in place. At the inner end of a line cloned around a centre: strands of different lengths and angles that all start there.
 - Document → Time → **Head start** (`headStart`, seconds): the scene's simulations (Rope, Swarm, Physics, Gravity) begin as if they had already been running that long, in motion instead of as drawn; tracks and formulas stay on scene time. A Rope started within its first 10 seconds is now always simulated from time 0.
 - Rope › **Pinned** (Both ends, or Start: the far end hangs free, for hair, tentacles or grass) and **Keep shape** (how hard each point is pulled back to where it was drawn: with no Gravity the strands stand as drawn and sway in a Wind).
 - svertikGL: Rope runs on the GPU after a Clone of open, stroked paths (with a Wind between them, if wanted): each copy is a chain simulated in a compute shader and drawn there along its nodes, with its dashes and round caps, and edges faded by coverage (no moiré between hundreds of thin strands). Six hundred strands of 28 links keep 60 fps with the CPU slowed five times.

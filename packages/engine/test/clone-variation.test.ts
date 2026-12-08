@@ -25,6 +25,16 @@ describe('clone variation', () => {
     expect(moved.some((s, i) => s.subpaths[0]!.start[0] !== plain[i]!.subpaths[0]!.start[0])).toBe(true);
   });
 
+  it('Pivot keeps a point of the drawing where it was while the copies scale and turn', () => {
+    // The line's top end (x 0.5, y 0 of its box): scaled and turned copies still start where the plain ones do.
+    const plain = run({}), varied = run({ scaleMin: 0.3, scaleMax: 1.5, rotateJitter: 40, pivot: [0.5, 0] });
+    varied.forEach((s, i) => {
+      expect(s.subpaths[0]!.start[0]).toBeCloseTo(plain[i]!.subpaths[0]!.start[0], 6);
+      expect(s.subpaths[0]!.start[1]).toBeCloseTo(plain[i]!.subpaths[0]!.start[1], 6);
+    });
+    expect(new Set(heights(varied).map((h) => Math.round(h))).size).toBeGreaterThan(6);
+  });
+
   it('lets the Color effect assign a seeded palette colour to each copy', () => {
     const engine = createEngine(builtins);
     const render = () => engine.evaluateStack({ source: line, stack: [
