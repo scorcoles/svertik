@@ -236,6 +236,11 @@ export interface SceneV1 {
    */
   seedEvery?: number;
   /**
+   * Seconds the scene's simulations (Rope, Swarm, Physics, Gravity) have already run at scene time 0 (0 or
+   * absent: none): they start in motion instead of as drawn. Tracks and formulas stay on scene time.
+   */
+  headStart?: number;
+  /**
    * Play draws a new `seedGenerator` each time the scene loads, so everything linked to it (effect seeds,
    * `random()`) comes out different on every visit. The editor and exports keep the stored seed.
    */

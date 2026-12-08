@@ -323,6 +323,8 @@ export const ES: Record<string, string> = {
   'Linked effect seeds vary together while keeping their relative offsets. Changing this seed can also rebuild seeded layouts.': 'Las semillas de efectos vinculadas varían juntas manteniendo sus diferencias. Cambiar esta semilla también puede rehacer las composiciones con semilla.',
   'New random seed': 'Nueva semilla aleatoria',
   'Every': 'Cada',
+  'Head start': 'Adelanto',
+  'Simulations (Rope, Swarm, Physics, Gravity) start as if they had already been running this many seconds, in motion instead of as drawn (0 = off). Timeline tracks and formulas stay on scene time.': 'Las simulaciones (Rope, Swarm, Physics, Gravity) empiezan como si ya llevaran estos segundos en marcha, en movimiento y no como se dibujaron (0 = nada). Las pistas de la línea de tiempo y las fórmulas siguen el tiempo de la escena.',
   'Choose a new seed every N seconds of playback (0 = off). A looping timeline repeats the sequence; Infinite keeps generating new seeds.': 'Elige una semilla nueva cada N segundos de reproducción (0 = nunca). Una línea de tiempo en bucle repite la secuencia; Infinito sigue generando semillas nuevas.',
   'On load': 'Al cargar',
   'Play draws a new seed every time the scene loads, so it comes out different on each visit. The editor and exports keep this seed.': 'Play sortea una semilla nueva cada vez que se carga la escena, así sale distinta en cada visita. El editor y las exportaciones usan esta semilla.',

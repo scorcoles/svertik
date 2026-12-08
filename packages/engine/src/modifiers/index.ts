@@ -194,3 +194,4 @@ export { elementsOf, type DrawingElement } from './each';
 export { arrangeMoves, type ArrangeMove } from './arrange';
 export { eventChanges, fireEvent, type Fired, type Look } from './event';
 export { flockAt, swarmGoals, type SwarmSettings } from './swarm';
+export { ropePoints, ROPE_KEEP } from './rope';

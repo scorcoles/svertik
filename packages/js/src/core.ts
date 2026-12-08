@@ -281,6 +281,8 @@ export interface SceneOptions {
   seed?: number;
   seedEvery?: number;
   seedOnLoad?: boolean;
+  /** Seconds the simulations (Rope, Swarm, Physics, Gravity) have already run at time 0. */
+  headStart?: number;
   notes?: string;
   /** How Play fits the document to the screen. */
   fit?: SceneV1['fullViewport'];
@@ -541,6 +543,7 @@ function buildScene(build: SceneBuild): BuildResult {
     ...(o.seed !== undefined ? { seedGenerator: o.seed } : {}),
     ...(o.seedEvery ? { seedEvery: o.seedEvery } : {}),
     ...(o.seedOnLoad ? { seedOnLoad: true } : {}),
+    ...(o.headStart ? { headStart: o.headStart } : {}),
     ...(o.fit ? { fullViewport: o.fit } : {}),
     ...(o.walls ? { physicsBounds: true } : {}),
     ...(o.clip ? { clipToDocument: true } : {}),

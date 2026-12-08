@@ -284,6 +284,28 @@ describe('svertikGL Each', () => {
       expect(to[29 * 4 + 3]).toBeCloseTo(0, 5);
       expect(Math.hypot(to[4]! - to[0]!, to[5]! - to[1]!)).toBeCloseTo(12, 3);
       expect(landed.fields![0]!.settled).toBe(true);
+      // Rope after a Clone of lines: each copy a chain for the GPU, its nodes where the Clone puts the copy.
+      const strands: SceneV1 = { version: 1, document: { width: 1000, height: 1000 }, objects: [{ kind: 'shape', id: 'hair', name: 'Hair', shape: 'line', params: { length: 100, stroke: true, strokeColor: '#ff8800', strokeWidth: 2 }, stack: [
+        { id: 'row', type: 'clone', params: { mode: 'linear', count: 20, offset: [0.5, 0] } },
+        { id: 'air', type: 'wind', params: { speed: 100, catch: 2 } },
+        { id: 'rp', type: 'rope', params: { segments: 10, pin: 'start', keep: 0.5, gravity: 0 } },
+      ] }] } as SceneV1;
+      const roped = at(gpu(), strands, 0.5);
+      expect(roped.shapes).toHaveLength(1);
+      const chains = eachBatchOf(roped.shapes[0])!.ropes!;
+      expect(chains).toMatchObject({ key: 'rp', count: 20, nodes: 11, free: true, gravity: 0, time: 0.5 });
+      expect(chains.keep).toBeCloseTo(60, 6);
+      expect(chains.wind!.velocity[0]).toBeCloseTo(100, 6);
+      expect(chains.home).toHaveLength(20 * 11 * 2);
+      // (The first copy's links, a tenth of the line each; the next copy, half a line along.)
+      expect(Math.hypot(chains.home[2]! - chains.home[0]!, chains.home[3]! - chains.home[1]!)).toBeCloseTo(10, 4);
+      expect(Math.hypot(chains.home[22]! - chains.home[0]!, chains.home[23]! - chains.home[1]!)).toBeCloseTo(50, 4);
+      close(Array.from(chains.colors.slice(0, 3)), [1, 0x88 / 255, 0], 4);
+      const ropePainter = createPainter();
+      ropePainter.update(roped, 1);
+      expect(ropePainter.ropes).toHaveLength(1);
+      expect(ropePainter.ropes[0]!.plan!.steps).toBeGreaterThan(0);
+      ropePainter.dispose();
       // With Resize, which the shader doesn't do, the copies are the engine's.
       const grown = JSON.parse(JSON.stringify(landing).replace('"resize":false', '"resize":true').replace('sw-land', 'sw-grow')) as SceneV1;
       expect(at(gpu(), grown, 0.5).shapes.some((shape) => eachBatchOf(shape)?.settle)).toBe(false);

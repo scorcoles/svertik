@@ -2,7 +2,7 @@
 
 `type: "rope"` · Deformer: moves the points of the drawing. · Editor menu: **Experimental**.
 
-Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone.
+Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone.
 
 ## Parameters
 
@@ -13,6 +13,8 @@ Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn leng
 | `damping` | number | `0.8` | min 0, max 20, step 0.05 |  |
 | `stiffness` | number | `14` | min 1, max 60, step 1 | not animatable |
 | `segments` | number | `24` | min 4, max 120, step 1 | not animatable |
+| `pin` | enum | `"both"` | `both`, `start` | not animatable; label: Pinned |
+| `keep` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Keep shape |
 | `pointer` | point | `[-2,-2]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Pointer |
 | `space` | enum | `"box"` | `box`, `scene` | not animatable; group: Pointer; label: Pointer in |
 | `radius` | number | `0` | min 0, max 1, step 0.005 | fraction of the drawing size; group: Pointer |
@@ -37,6 +39,8 @@ Inside a node's `stack` (effects run top to bottom):
     "damping": 0.8,
     "stiffness": 14,
     "segments": 24,
+    "pin": "both",
+    "keep": 0,
     "pointer": [
       -2,
       -2

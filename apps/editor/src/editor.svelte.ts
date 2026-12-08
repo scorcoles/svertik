@@ -1848,6 +1848,16 @@ export class Editor {
     else delete this.scene.physicsBounds;
     this.record(true);
   }
+  /** Seconds the simulations have already run at time 0 (0: none). */
+  get headStart(): number { return Number(this.scene?.headStart) > 0 ? Number(this.scene!.headStart) : 0; }
+  setHeadStart(value: number) {
+    if (!this.scene) return;
+    const lead = Number.isFinite(value) && value > 0 ? Math.min(10, Math.round(value * 100) / 100) : 0;
+    if (lead === this.headStart) return;
+    if (lead) this.scene.headStart = lead;
+    else delete this.scene.headStart;
+    this.record(true);
+  }
   /** Seconds between automatic re-seeds (0: off). */
   get seedEvery(): number { return Number(this.scene?.seedEvery) > 0 ? Number(this.scene!.seedEvery) : 0; }
   setSeedEvery(value: number) {

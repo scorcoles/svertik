@@ -35,6 +35,18 @@ describe('rope', () => {
     expect(a[12]![1]).toBeGreaterThan(start + 20);
   });
 
+  it('Pinned › Start lets the far end fall, and Keep shape holds the strand as drawn', () => {
+    // (Other drawings, so they do not share the cached chains of the tests above.)
+    const line = (end: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 100 120"><path d="M0 0L${end} 0" stroke="#000" fill="none"/></svg>`;
+    const hung = nodes(1.5, { pin: 'start' }, line(102));
+    expect(hung[0]).toEqual([0, 0]);
+    expect(hung[hung.length - 1]![1]).toBeGreaterThan(40);
+    const link = (p: readonly (readonly [number, number])[], i: number) => Math.hypot(p[i + 1]![0] - p[i]![0], p[i + 1]![1] - p[i]![1]);
+    for (let i = 0; i < hung.length - 1; i++) expect(link(hung, i)).toBeCloseTo(102 / (hung.length - 1), 0);
+    const held = nodes(1.5, { pin: 'start', keep: 1, gravity: 0.2 }, line(103));
+    expect(Math.abs(held[held.length - 1]![1])).toBeLessThan(hung[hung.length - 1]![1] / 4);
+  });
+
   it('settles a drawn hump into its rest shape before time 0', () => {
     const hump = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 100 120"><path d="M0 0C20 -80 80 -80 100 0" stroke="#000" fill="none"/></svg>';
     expect(nodes(0, { settle: 3 }, hump)[12]![1]).toBeGreaterThan(20);

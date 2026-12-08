@@ -403,12 +403,14 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `start`: number, default `0.5`, 0..1, fraction
    - `end`: number, default `0.5`, 0..1, fraction
    - `strength`: number, default `0.7`, -1..1
-10. **`rope`** (Rope, menu Experimental): Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone.
+10. **`rope`** (Rope, menu Experimental): Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..100000
    - `gravity`: number, default `1`, 0..10, fraction
    - `damping`: number, default `0.8`, 0..20
    - `stiffness`: number, default `14`, 1..60, not animatable
    - `segments`: number, default `24`, 4..120, not animatable
+   - `pin` (**Pinned**): "both" | "start", default `"both"`, not animatable
+   - `keep` (**Keep shape**): number, default `0`, 0..1
    - `pointer`: point, default `[-2,-2]`, fraction
    - `space` (**Pointer in**): "box" | "scene", default `"box"`, not animatable
    - `radius`: number, default `0`, 0..1, fraction
@@ -1615,6 +1617,10 @@ For headless use, `sampleScene(scene, 180)` sets elapsed `at: 180`, holds timeli
 
 `seedOnLoad: true` on SceneV1 (editor: **Document → Seed generator → On load**) makes Play draw a new `scene.seedGenerator` each time the scene loads (`createPlayer` picks it before the first frame). Everything linked to the generator (effect seeds written as `scene.seedGenerator + n`, `random()`) comes out different on every visit: a generative poster that is new each time it opens. The stored seed stays as it is, and the editor and headless exports use it, so what you see while editing is reproducible. Link the seeds you want to vary (**Link all seeds** links each effect's `seed`; other seed parameters such as Clone's `fillSeed` or `variationSeed` take the same formula by hand).
 
+## A head start for simulations (`headStart`)
+
+`headStart: 6` on SceneV1 (seconds, 0–10; 0 or absent = off; editor: **Document → Time → Head start**) makes the scene's simulations (Rope, Swarm, Physics, Gravity) begin as if they had already run that long: at scene time 0 they are in motion, not as drawn. It is their Time that goes ahead; timeline tracks, formulas and `scene.time` stay on scene time, and a given time still always gives the same picture. A Swarm catches up at most 5 s (10 s on the GPU). Use it instead of animating towards a first state.
+
 ## Re-seeding on a beat (`seedEvery`)
 
 `seedEvery: 1` on SceneV1 (seconds; 0 or absent = off; editor: **Document → Seed generator → Every**) gives `scene.seedGenerator` a new value each interval of scene time: the base seed plus 7919 per elapsed interval, so seeds offset by small numbers (`scene.seedGenerator + 10`) never collide across intervals. Everything linked to the generator (effect seeds, `random()`, layouts) changes on that beat, and the same time always gives the same seed, in Play and exports alike. Compositions without their own seed follow the parent's live seed. Combine it with `animation.infinite: true` for an endless sequence (a looping timeline repeats the sequence each loop). It makes the scene time-driven.
@@ -1911,3 +1917,5 @@ or after it, a formula the shader can't run (`smooth`, `spring`), a Transform th
 another object reading the copies. Screen as the object's blend mode is the GPU's own blending there: every copy adds its light to what is already painted, the copies of its own object included (SVG blends the object as a whole, so its own lines don't brighten each other), at no extra cost. Any other blend mode keeps the draw but costs a full pass per object.
 
 After a Swarm on the GPU, two effects stay there with it. A **Color › Field** (up to 8 points) colours each copy in the shader by where the simulation has it now. An **Arrange** (alone, or alone in a Stagger or a Range, with `resize: false`) takes each copy from where it flies to its counterpart in the other object, as far as its Amount or the weight says, and back when that goes down again: the engine only says where each counterpart is and how much of the way each copy goes. A Color › Field after that Arrange colours by where the copy ends up. For a flock that writes a word, the Arrange's target is a hidden Clone (`mode: "object"`, `place: "inside"`) of a hidden text, with as many copies as the flock. A Field as the effector, or Arrange with Resize, need each copy's place on the CPU and bring the simulation back to it.
+
+**Rope** after a Clone of open, stroked paths (a line, an arc) runs on the GPU too: each copy is a chain simulated in a compute shader (the engine's own steps, one rope per invocation) and drawn there as a ribbon along the curve through its nodes, with its edge faded by coverage so hundreds of thin strands side by side make no moiré. A Wind between the Clone and the Rope blows them (one Wind; its Direction may be a formula). Six hundred strands of 28 links keep 60 fps with the CPU slowed five times. Dashes and round caps are worked out per pixel there (a dash of almost 0 with a gap and round caps: a string of beads; a gap as long as the line and a thick stroke: one dot at its start). Not there: a fill, closed paths, an Each before the Rope (the engine's shapes then).

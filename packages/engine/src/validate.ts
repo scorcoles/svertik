@@ -49,6 +49,7 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   if (scene.physicsBounds && !scene.document) warnings.push('physicsBounds needs a document size: without one there are no walls');
   if (scene.seedOnLoad !== undefined && typeof scene.seedOnLoad !== 'boolean') errors.push('seedOnLoad must be true or false');
   if (scene.volume !== undefined && !(typeof scene.volume === 'number' && scene.volume >= 0 && scene.volume <= 1)) warnings.push('volume must be a number from 0 to 1');
+  if (scene.headStart !== undefined && !(typeof scene.headStart === 'number' && Number.isFinite(scene.headStart) && scene.headStart >= 0 && scene.headStart <= 10)) errors.push('headStart must be a number of seconds from 0 to 10');
   if (scene.seedEvery !== undefined && !(typeof scene.seedEvery === 'number' && Number.isFinite(scene.seedEvery) && scene.seedEvery >= 0)) errors.push('seedEvery must be a number of seconds, 0 or more');
   const registry = new Map(modifiers.map((m) => [m.type, m]));
 

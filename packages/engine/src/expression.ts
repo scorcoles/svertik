@@ -2,6 +2,7 @@ import { noise2D, rng } from './random';
 import { copyScene } from './scene-copy';
 import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
+import type { ModifierInstance } from './engine';
 import { objectValues, readsObjects, sceneNames } from './object-names';
 
 /** Numeric parameter stored as a formula, with its last plain value as a safe fallback. */
@@ -719,6 +720,49 @@ type FormulaOptions = { randomSalt?: number; memory?: ExpressionMemory; defaults
  * (the first, the fallbacks), until nothing changes; a cycle settles on what its last pass gave.
  */
 export function evaluateSceneExpressions(scene: SceneV1, options: FormulaOptions = {}): SceneV1 {
+  return ahead(resolvePasses(scene, options));
+}
+
+/** The effects that simulate step by step from time 0: the document's Head start puts their clock ahead. */
+const SIMULATIONS = new Set(['rope', 'swarm', 'physics', 'gravity']);
+
+/**
+ * The scene's `headStart`: the Time of every simulation, that many seconds ahead of what it says (the values
+ * already resolved), so at scene time 0 they have been running that long. Tracks and formulas stay on scene time.
+ */
+function ahead(scene: SceneV1): SceneV1 {
+  const lead = Number(scene.headStart);
+  if (!(lead > 0)) return scene;
+  let changed = false;
+  const stack = (list: ModifierInstance[]): ModifierInstance[] => {
+    let out: ModifierInstance[] | null = null;
+    list.forEach((m, i) => {
+      const children = m.children?.length ? stack(m.children) : m.children;
+      const time = SIMULATIONS.has(m.type) ? m.params?.time : undefined;
+      if (typeof time !== 'number' && children === m.children) return;
+      out ??= list.slice();
+      out[i] = { ...m, ...(typeof time === 'number' ? { params: { ...m.params, time: Math.max(0, time) + lead } } : {}), ...(children ? { children } : {}) };
+    });
+    if (out) changed = true;
+    return out ?? list;
+  };
+  const nodes = (list: SceneNode[]): SceneNode[] => {
+    let out: SceneNode[] | null = null;
+    list.forEach((n, i) => {
+      const s = n.stack?.length ? stack(n.stack) : n.stack;
+      const children = n.children?.length ? nodes(n.children) : n.children;
+      if (s === n.stack && children === n.children) return;
+      out ??= list.slice();
+      out[i] = { ...n, stack: s, ...(children ? { children } : {}) } as SceneNode;
+    });
+    return out ?? list;
+  };
+  const objects = nodes(scene.objects);
+  // (Without the value: what is resolved again is not put ahead twice.)
+  return changed ? { ...scene, objects, headStart: undefined } : scene;
+}
+
+function resolvePasses(scene: SceneV1, options: FormulaOptions = {}): SceneV1 {
   if (!sceneHasExpressions(scene) || !readsObjects(scene)) return evaluateOnce(scene, options);
   const names = sceneNames(scene);
   let objects: Record<string, number> | undefined;

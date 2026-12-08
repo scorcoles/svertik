@@ -31,6 +31,7 @@ import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
+import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, updateRopes, type RopeUniforms, type Ropes } from './ropes';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -349,6 +350,8 @@ export interface Painter {
   readonly blends: ReadonlyMap<string, Blend>;
   /** The simulations this frame's batches read (flock.ts): the view runs their steps before drawing. */
   readonly flocks: readonly Flock[];
+  /** The ropes this frame draws, with the steps each owes (the view runs them before painting). */
+  readonly ropes: readonly Ropes[];
   /** Lays out a frame (`scale`: screen px per document unit). */
   update(geo: Geometry, scale: number): PainterStats;
   dispose(): void;
@@ -368,6 +371,9 @@ const BLEND_TOGETHER = 12;
 export function createPainter(tag = ''): Painter {
   const blends = new Map<string, Blend>();
   const flocks: Flock[] = [];
+  const ropes: Ropes[] = [];
+  /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
+  const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number }>();
   const group = new Group();
   const pools = new Map<object, Built[]>();
   const batchPools = new Map<EachProgram, BatchBuilt[]>();
@@ -522,6 +528,7 @@ export function createPainter(tag = ''): Painter {
     group,
     blends,
     flocks,
+    ropes,
     update(geo, scale) {
       frame++;
       sweepImages();
@@ -532,6 +539,7 @@ export function createPainter(tag = ''): Painter {
       let order = 0, reused = 0, made = 0, batches = 0;
       blends.clear();
       flocks.length = 0;
+      ropes.length = 0;
       // The filter groups of the shapes being drawn (see filters.ts): every mesh says which it is in.
       let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
@@ -723,6 +731,51 @@ export function createPainter(tag = ''): Painter {
           base = affine4(m);
         }
         const { scale: baseScale, perspective } = scaleOf(base);
+        if (batch.ropes) {
+          // A Rope's chains (ropes.ts): simulated on the GPU, each drawn as a ribbon along its nodes.
+          const spec = batch.ropes, flat = !perspective;
+          if (!paints.stroke) return;
+          const look = `${spec.count}|${spec.nodes}|${flat}`;
+          let built = ropePool.get(spec.key);
+          if (built && built.look !== look) { built.mesh.geometry.dispose(); built.mesh.material.dispose(); built = undefined; }
+          if (!built) {
+            const sim = createRopes(spec.key, spec.count, spec.nodes, tables), uniforms = ropeUniforms(), nodes = ropeNodes(sim, uniforms);
+            const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
+            node.positionNode = nodes.position;
+            node.colorNode = nodes.color;
+            node.opacityNode = nodes.opacity;
+            const mesh: PassMesh = new Mesh(ropeGeometry(spec.nodes), node as unknown as MeshBasicMaterial);
+            mesh.frustumCulled = false;
+            mesh.matrixAutoUpdate = false;
+            ropePool.set(spec.key, (built = { ropes: sim, mesh, uniforms, look, frame: 0 }));
+            made++;
+          }
+          if (built.frame === frame) return;
+          built.frame = frame;
+          updateRopes(built.ropes, spec, tables);
+          ropes.push(built.ropes);
+          built.uniforms.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;
+          depth += spec.count + 1;
+          built.uniforms.width.value = number(shape.style['stroke-width'], 1);
+          built.uniforms.scale.value = scale * baseScale;
+          // Its dashes and caps, as the style says them.
+          const pattern = (shape.style['stroke-dasharray'] ?? '').split(/[\s,]+/).map(Number).filter((v) => Number.isFinite(v));
+          built.uniforms.dash.value = pattern[0] ?? 0;
+          built.uniforms.gap.value = pattern.length ? pattern[1] ?? pattern[0]! : 0;
+          built.uniforms.offset.value = number(shape.style['stroke-dashoffset'], 0);
+          built.uniforms.round.value = shape.style['stroke-linecap'] === 'round' ? 1 : 0;
+          built.uniforms.opacity.value = paints.stroke.opacity;
+          (built.mesh.geometry as InstancedBufferGeometry).instanceCount = spec.count;
+          closeSheet();
+          built.mesh.renderOrder = order++;
+          built.mesh.matrix.copy(base);
+          built.mesh.matrixWorldNeedsUpdate = true;
+          built.mesh.userData.wrap = wrap;
+          built.mesh.geometry.boundingSphere ??= NOWHERE;
+          group.add(built.mesh);
+          batches++;
+          return;
+        }
         // How fine to build, and how short the pieces Noise bends: from a few copies, as the shader places them.
         let largest = 0, maxLength = Infinity;
         const samples = Math.min(SAMPLES, layout.count);
@@ -993,6 +1046,8 @@ export function createPainter(tag = ''): Painter {
         for (const b of pool) if (b.frame !== frame) retire(b);
         if (live.length) pools.set(key, live); else pools.delete(key);
       }
+      // (Ropes not drawn for a while are let go: their chains start again if they come back.)
+      for (const [key, b] of ropePool) if (frame - b.frame > 120) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); ropePool.delete(key); }
       for (const [key, pool] of batchPools) {
         const live = pool.filter((b) => b.frame === frame);
         for (const b of pool) if (b.frame !== frame) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
@@ -1008,6 +1063,8 @@ export function createPainter(tag = ''): Painter {
       for (const pool of batchPools.values()) for (const b of pool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
       pools.clear();
       batchPools.clear();
+      for (const b of ropePool.values()) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
+      ropePool.clear();
       transient = [];
       tables.dispose();
       for (const sheet of sheets) { sheet.mesh.geometry.dispose(); sheet.mesh.material.dispose(); sheet.table.value.dispose(); }

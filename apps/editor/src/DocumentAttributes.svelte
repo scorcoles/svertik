@@ -131,6 +131,9 @@
     <ParamRow label={t('Infinite')} for="doc-infinite-time" info={editor.animation?.infinite ? "The clock keeps running after the duration. Timeline tracks hold their final state; use a looping composition for repetition." : undefined} showInfo={editor.showInfo}>
       <Checkbox id="doc-infinite-time" label={t('Infinite time')} checked={editor.animation?.infinite === true} onchange={(value) => editor.setInfiniteTime(value)} />
     </ParamRow>
+    <ParamRow label={t('Head start')} for="doc-head-start" info={t('Simulations (Rope, Swarm, Physics, Gravity) start as if they had already been running this many seconds, in motion instead of as drawn (0 = off). Timeline tracks and formulas stay on scene time.')} showInfo={editor.showInfo}>
+      <NumberField id="doc-head-start" value={editor.headStart} min={0} max={10} step={0.1} unit="s" onchange={(v) => editor.setHeadStart(v)} />
+    </ParamRow>
   </Section>
   <Section title={t('Seed generator')} bind:open={sectionOpen.seed}>
     <ParamRow label={t('Seed')} for="scene-seed-generator" info={t('Linked effect seeds vary together while keeping their relative offsets. Changing this seed can also rebuild seeded layouts.')} showInfo={editor.showInfo}>

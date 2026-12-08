@@ -93,6 +93,10 @@ Funciones nuevas: preguntar antes de empezar cada una.
   - [x] Arrange tras el Swarm en el shader (2026-12-08, `each.ts` `settled`, solo o dentro de Stagger/Range, sin Resize): 12.000 copias que forman una palabra y se van, 60 fps (unos 7 ms por fotograma). Un Field como efector, o Arrange con Resize, siguen devolviendo la simulación a la CPU. Pendiente: medir con la máquina en reposo que Clone → Stagger/Range (ahora `batches`) no va más lento que antes.
   - [x] Color › Field tras el Swarm en el shader (2026-12-08, `batch.ts` `fielded`, hasta 8 puntos): 12.000 copias a 59 fps con la CPU 5× más lenta. Otros efectos que necesitan el sitio de cada copia tras el Swarm siguen devolviendo la simulación a la CPU.
   - [ ] Varias decenas de miles: rejilla de vecinos en GPU en vez de mirar a todos.
+- [x] Rope en GPU (`ropes.ts`, 2026-12-08): tras un Clone de trazos abiertos (y un Wind), cada copia es una cadena en un compute shader (una invocación por cuerda, los pasos del motor) y se pinta como cinta por sus nodos, con borde por cobertura (sin moiré). 600 hilos × 28 eslabones a 60 fps con la CPU 5× más lenta. Rope › Pinned (extremo libre) y Keep shape también en el motor.
+  - [x] Trazo punteado y extremos redondos por píxel en el shader (cuentas: dash ≈ 0, gap y extremos redondos).
+  - [ ] Cabezas en la punta de cada hilo: hoy un gemelo del objeto (otra simulación igual) con trazo grueso y un hueco tan largo como la línea, que deja un punto en cada extremo. Falta una forma directa, sin duplicar la simulación.
+  - [ ] Hilos de largos y ángulos irregulares (hoy el Clone radial los reparte iguales), y el antialiasing por cobertura en el resto de trazos.
 - [ ] Física y partículas en GPU (compute shaders): el camino de `flock.ts` (estado en buffers, pasos antes de pintar) sirve de base.
 - [ ] 3D más allá de Transform 3D: el objetivo de fondo de la rama.
 

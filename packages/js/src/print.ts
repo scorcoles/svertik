@@ -27,7 +27,7 @@ const NODE_KEYS: Record<string, string[]> = {
   object: ['source'],
 };
 const COMMON_KEYS = new Set(['kind', 'id', 'name', 'stack', 'transform', 'opacity', 'blend', 'visible', 'locked', 'props']);
-const SCENE_KEYS = new Set(['version', 'document', 'background', 'notes', 'seedGenerator', 'seedEvery', 'seedOnLoad', 'fullViewport', 'physicsBounds', 'clipToDocument', 'custom', 'objects', 'animation', 'interactions']);
+const SCENE_KEYS = new Set(['version', 'document', 'background', 'notes', 'seedGenerator', 'seedEvery', 'seedOnLoad', 'headStart', 'fullViewport', 'physicsBounds', 'clipToDocument', 'custom', 'objects', 'animation', 'interactions']);
 
 /** svertikJS code for a scene: imports, its SVGs and variables, and `export default scene(…)`. */
 export function toCode(scene: SceneV1): string {
@@ -83,6 +83,7 @@ class Printer {
     if (s.seedGenerator !== undefined) opts.push(`seed: ${s.seedGenerator}`);
     if (s.seedEvery) opts.push(`seedEvery: ${s.seedEvery}`);
     if (s.seedOnLoad) opts.push('seedOnLoad: true');
+    if (s.headStart) opts.push(`headStart: ${s.headStart}`);
     if (s.fullViewport) opts.push(`fit: ${this.lit(s.fullViewport, ctx, indent)}`);
     if (s.physicsBounds) opts.push('walls: true');
     if (s.clipToDocument) opts.push('clip: true');

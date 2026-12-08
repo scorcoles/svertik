@@ -11,11 +11,12 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
 import type { FlockSpec } from './flock';
+import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
 import { createFormulas, evaluateFormula, weightedBy, type Columns, type Formula, type Formulas, type Op } from './formula';
 import { fillMesh } from './meshes';
@@ -423,6 +424,8 @@ export interface EachBatch {
   flock?: FlockSpec;
   /** Color › Field after that Swarm, left to the GPU too: only the shader knows where each copy is (see ColorField). */
   fields?: ColorField[];
+  /** A Rope after the Clone left to the GPU: its copies are chains simulated and drawn there (ropes.ts). */
+  ropes?: RopeSpec;
   /** Arrange after that Swarm, left to the GPU too: each copy taken from where the simulation has it towards its counterpart (see Settle). */
   settle?: Settle;
 }
@@ -1367,6 +1370,82 @@ export const deferredSwarm: ModifierDef<any> = {
     const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
     const batch: EachBatch = { ...from, binding: { ...binding, layout: { ...layout, placed, outline }, data }, expand: whole };
     return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, subpaths: outline, batch }] };
+  },
+};
+
+// ── Rope on a Clone's batch ──────────────────────────────────────────────────────────────────────────────────────
+
+const realRope = realOf('rope'), realWind = realOf('wind');
+const ropeHomes = new WeakMap<SubPath[], Map<string, { placed: Float64Array; home: Float32Array; colors: Float32Array; version: number }>>();
+let ropeVersions = 0;
+
+/** Wind marks the shapes for the next simulation: the one that stands for a batch too (and its copies, if asked for). */
+export const deferredWind: ModifierDef<any> = {
+  ...realWind,
+  batches: true,
+  apply(geo, p, ctx) {
+    const made = realWind.apply(geo, p, ctx);
+    if (made === geo || !made.shapes.some((shape) => eachBatchOf(shape))) return made;
+    return { ...made, shapes: made.shapes.map((shape) => {
+      const batch = eachBatchOf(shape);
+      return batch ? { ...shape, batch: { ...batch, expand: () => realWind.apply(batch.expand(), p, ctx) } } : shape;
+    }) };
+  },
+};
+
+/**
+ * The engine's Rope for a Clone's batch of open, stroked paths: with compute shaders each copy is a chain simulated
+ * and drawn on the GPU (ropes.ts), and here only where each one's nodes are drawn and the frame's values are
+ * worked out. Anything else (a fill, closed paths, an Each's copies, several Winds): the engine's shapes.
+ */
+export const deferredRope: ModifierDef<any> = {
+  ...realRope,
+  batches: true,
+  apply(geo, p, ctx) {
+    const first = geo.shapes.map((shape) => eachBatchOf(shape)).find((batch) => batch);
+    let made: Geometry | undefined;
+    const whole = () => (made ??= realRope.apply(first ? first.expand() : geo, p, ctx));
+    const from = geo.shapes.length === 1 ? first : null, standing = geo.shapes[0]!;
+    if (!from || !tuning.compute || !from.plain || from.flock || from.ropes || from.warps?.length || from.tints?.length || from.weave) return whole();
+    const { binding } = from, { layout, program } = binding, placed = layout.placed, source = layout.drawing.subpaths;
+    const winds = standing.wind ?? [];
+    if (!placed || layout.fill || !layout.stroke || layout.drawing.wind?.length || winds.length > 1 || !source.length || source.some((sp) => sp.closed || !sp.segs.length)) return whole();
+    const segments = Math.max(4, Math.min(120, Math.round(p.segments))), nodes = segments + 1, per = source.length, count = layout.count * per;
+    const key = ctx.id ?? 'rope';
+    let mine = ropeHomes.get(source);
+    if (!mine) ropeHomes.set(source, (mine = new Map()));
+    const homeKey = `${key}|${nodes}|${count}`;
+    let held = mine.get(homeKey);
+    let same = !!held && held.placed.length === placed.length;
+    if (same) for (let i = 0; i < placed.length; i++) if (held!.placed[i] !== placed[i]) { same = false; break; }
+    if (!same) {
+      // Each copy's nodes as drawn: the path's, where the Clone puts that copy.
+      const points = source.map((sp) => ropePoints(sp, segments));
+      const home = held && held.home.length === count * nodes * 2 ? held.home : new Float32Array(count * nodes * 2);
+      for (let c = 0, o = 0; c < layout.count; c++) {
+        const m = c * 6, a = placed[m]!, b = placed[m + 1]!, cc = placed[m + 2]!, d = placed[m + 3]!, e = placed[m + 4]!, f = placed[m + 5]!;
+        for (const path of points) for (const [x, y] of path) { home[o++] = a * x + cc * y + e; home[o++] = b * x + d * y + f; }
+      }
+      if (mine.size > 8) mine.clear();
+      mine.set(homeKey, (held = { placed: Float64Array.from(placed), home, colors: new Float32Array(count * 4), version: ++ropeVersions }));
+    }
+    // Each rope's colour: its copy's stroke.
+    const { colors } = held!, { data } = binding, { stride } = program;
+    let recoloured = false;
+    for (let c = 0; c < layout.count; c++) for (let j = 0; j < per; j++) for (let k = 0; k < 3; k++) {
+      const v = data[c * stride + COPY.color + k]!, o = (c * per + j) * 4 + k;
+      if (colors[o] !== v) { colors[o] = v; recoloured = true; }
+    }
+    if (recoloured) held!.version = ++ropeVersions;
+    const size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
+    const [px, py] = p.space === 'scene' ? p.pointer : fromFraction(ctx.bounds, p.pointer);
+    const keep = Math.max(0, Math.min(1, p.keep ?? 0));
+    const ropes: RopeSpec = {
+      key, count, nodes, home: held!.home, colors, version: held!.version, time: p.time,
+      gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)),
+      free: p.pin === 'start', keep: keep * keep * ROPE_KEEP, pointer: [px, py, Math.max(0, p.radius) * size], settle: Math.max(0, p.settle), wind: winds[0] ?? null,
+    };
+    return { viewBox: geo.viewBox, shapes: [{ ...standing, batch: { ...from, ropes, expand: whole } }] };
   },
 };
 

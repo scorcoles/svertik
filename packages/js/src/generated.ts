@@ -727,6 +727,10 @@ export interface RopeParams {
   stiffness?: Num;
   /** Segments. Default 24. 4 to 120. */
   segments?: Num;
+  /** Pinned. Default "both". */
+  pin?: "both" | "start";
+  /** Keep shape. Default 0. 0 to 1. */
+  keep?: Num;
   /** Pointer. Default [-2,-2]. In fractions of the size. */
   pointer?: [Num, Num];
   /** Pointer in. Default "box". */
@@ -737,7 +741,7 @@ export interface RopeParams {
   settle?: Num;
 }
 
-/** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
+/** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
 export function rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): Effect<RopeParams>;
 export function rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): Effect<RopeParams>;
 export function rope(...args: unknown[]): Effect<RopeParams> { return effect<RopeParams>("rope", ...(args as [])); }
@@ -2784,7 +2788,7 @@ declare module './core' {
     /** Compress. Crowds the drawing towards a center line along one axis (Strength > 0) or spreads it away from it (Strength < 0); both ends of the box stay put and the order of points is kept. The center goes from Start at one edge (top for axis x, left for axis y) to End at the other (fractions across the axis). With Rigid Pieces first, evenly spaced marks keep their shape and pile into a solid bar at the center, so a Clone grid gets a dense band that can sweep diagonally row by row. */
     compress(params?: CompressParams, ...rest: EffectRest<CompressParams>): this;
     compress(name: string, params?: CompressParams, ...rest: EffectRest<CompressParams>): this;
-    /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
+    /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
     rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     /** Shear. Slants the drawing: X shifts with the height and Y with the width, around the center. */

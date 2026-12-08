@@ -93,7 +93,7 @@ ends; with one that does, the scene loops.
 
 ## Scene options
 
-`width`, `height`, `background`, `duration`, `fps`, `loop`, `infinite`, `seed`, `seedEvery`, `seedOnLoad`,
+`width`, `height`, `background`, `duration`, `fps`, `loop`, `infinite`, `seed`, `seedEvery`, `seedOnLoad`, `headStart`,
 `notes`, `fit` (Play's fit to the screen), `walls` (document edges as Physics walls), `clip` (Play hides
 what lies outside the document), `custom` (variables to declare even if unused), `autoplay`, `markers`,
 `interactions` (as scene JSON) and `extra` (any other scene field, as JSON).
