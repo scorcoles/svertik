@@ -76,6 +76,63 @@ function groupsOf(geo: Geometry): Map<number, number[]> {
 /** Which pieces there are: when it changes (a Mosaic that cuts more, an Explosion, a click that adds one…), the bodies change. */
 const piecesOf = (geo: Geometry) => [...groupsOf(geo)].map(([key, list]) => `${key}:${list.length}:${geo.shapes[list[0]!]!.node ?? ''}`).join(',');
 
+// ── Bodies, built once per form
+// Working out a body (its mass, its outline as convex pieces) costs far more than a step of the simulation, and a
+// frame whose input changed asks for every one again. Most are a form already seen, somewhere else or at another
+// size (the copies of a Clone, an element that grows): each form is built once, at a size of its own (the power
+// of two nearest its larger side, so what is built never depends on which size came first), and placed and scaled
+// for whoever has it.
+interface Built { body: Body | null; collider: CollisionBody | null }
+const forms = new Map<string, Built>();
+const FORMS = 512;
+const solidBodies = new Map<string, CollisionBody | null>();
+
+/** A solid's collider: the same while the solid is. */
+function solidOf(solid: Geometry, detail: number): CollisionBody | null {
+  const key = geometryKey([solid]) + '|' + detail + '|' + JSON.stringify(bounds(solid));
+  if (!solidBodies.has(key)) {
+    if (solidBodies.size > 64) solidBodies.delete(solidBodies.keys().next().value!);
+    solidBodies.set(key, collisionBody(solid, undefined, true, detail, true));
+  }
+  return solidBodies.get(key)!;
+}
+
+function builtOf(part: Geometry, fixed: boolean, detail: number): Built {
+  const direct = (): Built => { const body = gravityBody(part); return { body, collider: body ? collisionBody(part, body, fixed, detail, true) : null }; };
+  // (A line body's thickness is its stroke's, which does not follow its size: built as it is.)
+  if (part.shapes.some((shape) => shape.bodyGroup !== undefined)) return direct();
+  const b = bounds(part), size = Math.max(b.width, b.height);
+  if (!(size > 1e-6) || !Number.isFinite(size)) return direct();
+  const own = 2 ** Math.round(Math.log2(size)), k = own / size;
+  // The form: its points as placed at that size, to a thousandth of it, and what else a body reads of its shapes.
+  let h1 = 2166136261, h2 = 5381, count = 0;
+  const add = (value: number) => { const v = value | 0; h1 = Math.imul(h1 ^ v, 16777619); h2 = (Math.imul(h2, 33) + v) | 0; count++; };
+  const point = (q: Vec2) => { add(Math.round((q[0] - b.x) * k / own * 1e3)); add(Math.round((q[1] - b.y) * k / own * 1e3)); };
+  for (const shape of part.shapes) {
+    add(shape.style.fill !== 'none' ? 1 : 2);
+    const massCenter = shape.impulse?.centerOfMass;
+    if (massCenter) { add(Math.round(massCenter[0] * 1e4)); add(Math.round(massCenter[1] * 1e4)); }
+    for (const path of shape.subpaths) {
+      add(path.closed ? 3 : 4); point(path.start);
+      for (const seg of path.segs) { point(seg.c1); point(seg.c2); point(seg.p); }
+    }
+  }
+  const key = `${own}|${detail}|${count}|${h1 >>> 0}|${h2 >>> 0}`;
+  let form = forms.get(key);
+  if (!form) {
+    const placed = mapPoints(part, ([x, y]) => [(x - b.x) * k, (y - b.y) * k]);
+    const body = gravityBody(placed);
+    form = { body, collider: body ? collisionBody(placed, body, false, detail, true) : null };
+    if (forms.size >= FORMS) forms.delete(forms.keys().next().value!);
+    forms.set(key, form);
+  }
+  if (!form.body) return { body: null, collider: null };
+  const back = 1 / k, scaled = (points: Vec2[]): Vec2[] => points.map(([x, y]) => [x * back, y * back]);
+  const body: Body = { points: scaled(form.body.points), center: [b.x + form.body.center[0] * back, b.y + form.body.center[1] * back], inertia: form.body.inertia * back * back, mass: form.body.mass * back * back };
+  const collider = form.collider ? { ...form.collider, body, parts: form.collider.parts.map(scaled), fixed, impulse: part.shapes[0]?.impulse } : null;
+  return { body, collider };
+}
+
 const layouts = new Map<string, Layout>();
 function layoutOf(geo: Geometry, solids: Geometry[], detail: number): Layout {
   const key = geometryKey([geo, ...solids]) + '|' + detail;
@@ -85,11 +142,12 @@ function layoutOf(geo: Geometry, solids: Geometry[], detail: number): Layout {
     for (const [elementKey, shapeIndices] of groupsOf(geo)) {
       const shapes = shapeIndices.map((i) => geo.shapes[i]!);
       const part = { ...geo, shapes };
-      const body = gravityBody(part);
       // A Pin that holds this rigid body: fixed in place, or hanging from one point (a hinge).
       const held = shapes.map(rigidPin).find(Boolean) ?? null;
       const fixed = !!shapes[0]?.impulse?.immovable || (!!held && 'fixed' in held);
-      let collider = body ? collisionBody(part, body, fixed, detail, true) : null;
+      const built = builtOf(part, fixed, detail);
+      const body = built.body;
+      let collider = built.collider;
       if (collider && held && 'hinge' in held) collider = { ...collider, impulse: { ...(collider.impulse ?? { velocity: [0, 0], spin: 0 }), pin: held.hinge } };
       // A Gravity inside this group adds its pull and its floor to the bodies it was on.
       const force = shapes[0]?.force;
@@ -100,7 +158,7 @@ function layoutOf(geo: Geometry, solids: Geometry[], detail: number): Layout {
       if (collider) { indices.set(parts.length, bodies.length); bodies.push(collider); }
       parts.push({ shapeIndices, key: elementKey, node: shapes[0]?.node, body, collider, box: bounds(part), ...(shapes[0]?.burstSpeed ? { burst: shapes[0].burstSpeed } : {}) });
     }
-    for (const solid of solids) { const collider = collisionBody(solid, undefined, true, detail, true); if (collider) bodies.push(collider); }
+    for (const solid of solids) { const collider = solidOf(solid, detail); if (collider) bodies.push(collider); }
     layout = { key, pieces: piecesOf(geo), parts, bodies, indices };
     layouts.set(key, layout);
     if (layouts.size > 64) layouts.delete(layouts.keys().next().value!);
