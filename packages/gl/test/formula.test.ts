@@ -12,7 +12,7 @@ const context: ExpressionContext = {
 
 const elements = (count: number): ElementValues[] => Array.from({ length: count }, (_, index) => ({
   index, count, row: Math.floor(index / 7), column: index % 7, u: (index % 7) / 6, v: Math.floor(index / 7) / 9,
-  distance: Math.abs(index - count / 2) / (count / 2), random: (index * 0.6180339887) % 1, span: 1,
+  distance: Math.abs(index - count / 2) / (count / 2), random: (index * 0.6180339887) % 1, span: 1, x: (index % 7) * 40, y: Math.floor(index / 7) * 40,
 }));
 
 /** The compiled formula for every element, as the shader computes it. */

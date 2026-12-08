@@ -9,6 +9,8 @@ import { tuning } from './tuning';
 
 const realNoise = builtins.find((d) => d.type === 'noise')!;
 /** The effects that may follow a Noise left to the GPU: they move a shape whole, copy it or work per element, and colour it. */
+/** Styles that paint per pixel over the shape's own box. */
+const PAINTED = new Set(['gradient', 'feather', 'imagefill']);
 const KEEPS = new Set(['transform', 'rotate3d', 'clone', 'each', 'event', 'noise']);
 const STYLES = new Set(builtins.filter((d) => d.kind === 'style' || d.kind === 'filter').map((d) => d.type));
 
@@ -21,6 +23,9 @@ export const deferredNoise: ModifierDef<any> = {
   apply(geo, p, ctx) {
     // An effect after it that works on the points (Trim, Rope, Spherize…) needs them moved: the engine's Noise.
     if (ctx.following?.some((type) => !KEEPS.has(type) && !STYLES.has(type))) return realNoise.apply(geo, p, ctx);
+    // A gradient or a picture is laid on the shape as drawn, one shape at a time: the painter draws those without
+    // the shader's noise (see itemOf in painter.ts), so the engine moves their points.
+    if (ctx.following?.some((type) => PAINTED.has(type)) || geo.shapes.some((s: Shape) => s.image || s.imageFill || s.style.fill?.startsWith('url(') || s.style.stroke?.startsWith('url('))) return realNoise.apply(geo, p, ctx);
     const b = ctx.bounds;
     const size = Math.max(b.width, b.height);
     if (p.amount * size === 0 || size === 0) return geo;

@@ -19,6 +19,7 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 
 - A Color in Solid, Gradient or Palette mode nested in a Field, Range or Stagger mixes its colour in by the weight each element gets, instead of changing all at once at the edge.
+- svertikGL: scenes whose shapes change every frame (Voronoi cells, traced or trimmed lines, halftones, physics pieces) paint faster. A shape made again no longer gets a new mesh and material that the GPU library has to prepare each time: the meshes of what is gone are kept for the next shapes of their kind, loose strokes go straight to their shared mesh, and round caps and joins are cut as fine as their width on screen needs. With the CPU slowed five times: a plotter study of 1,500 lines 10 → 16 fps (SVG, 13), a print study of 7,700 dots and hatches 2 → 6 (SVG, 2), an orrery 23 → 43.
 - svertikGL: a Range, Field or Stagger at the end of a stack is one draw on the GPU. The engine only works out each copy's weight (a float per copy); the shader takes the nested Transform, Transform 3D, Noise, Opacity and Color › Shift from their neutral values by it, instead of the engine making every copy again each frame. Arrange too, alone or nested in them: each copy's way to its counterpart is kept per copy and Amount takes it along it.
 - Range, Field and Stagger group their elements in one pass instead of scanning every shape once per element: their cost no longer grows with the square of the number of copies.
 - A cleaner inspector: fields have no border and sit on a soft background, sections are set apart by a hairline with a quiet title (its chevron shows when pointed at or closed), labels are aligned to the left on one margin, document variables are rows as any other value (name, value, slider when ranged) and Document's checkboxes are the same as everywhere else. Section titles are small capitals, buttons are quiet blocks (the primary one keeps its weight), and help popups stay inside the window instead of being cut by their panel.
@@ -58,6 +59,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- svertikGL: a shape with a gradient or a picture for a fill and a Noise was drawn without the noise. The engine now moves its points, as it does for SVG.
 - Wire view shows the outlines without the objects' filters (a Blur smeared the lines), in the editor and in Play.
 - A group's stack keeps what each of its effects made, as an object's does: an effect over the group's children (Metaball, Boolean) is no longer redone on every frame when only a later effect changes (an animated Gradient after it). A scene with a Metaball at quality 200 under an animated gradient went from about 170 ms per frame to a few.
 - The editor's canvas painted by svertikGL follows pan, zoom and the rulers while paused, is clipped by View → Hide outside, keeps the original and the onion skin under the drawing, and picks the copies of a Swarm simulated on the GPU where they fly.

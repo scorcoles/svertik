@@ -1,6 +1,6 @@
 # svertikGL: prioridades
 
-Estado a 2026-12-06, rama `gl`. GL pinta en Play (página Play y Play del editor): formas, rellenos, trazos,
+Estado a 2026-12-08, en `main`. GL pinta en Play (página Play y Play del editor): formas, rellenos, trazos,
 degradados, Clone + Each en lote, Event › Sound, filtros (los diez), máscaras e imágenes.
 
 Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
@@ -19,7 +19,9 @@ Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
 
 ## 3. Rendimiento conocido
 
-- [ ] **Formas que cambian en cada fotograma** (2026-12-07, lo primero): en las demos de la web GL va más lento que SVG donde la geometría cambia cada fotograma (shatter 26 frente a 60 fps con la CPU 5× más lenta, cells 11/22, title 24/30, orrery 22/26, plotter 117/60 ms, printlab 1.200/570 ms): GL triangula rellenos y trazos de nuevo cada vez y SVG solo escribe el trazado. Las escenas están en `private/gl-demos/`; `pair.mjs` (scratch) compara GL y SVG en el mismo instante con `?hold=`.
+- [x] **Formas que cambian en cada fotograma** (2026-12-08). En las demos de la web GL iba más lento que SVG donde la geometría cambia cada fotograma. No era triangular: cada forma rehecha estrenaba malla y material, y three los preparaba (y compilaba sus nodos) otra vez. Ahora las mallas de lo que caduca quedan de repuesto para las formas siguientes de su mismo tipo de pase y solo cambian de geometría; las formas que van a la hoja ya no crean malla propia (solo sus puntos); los colores se leen una vez; los remates y uniones redondos se cortan según el grosor en pantalla; y un relleno que cambia se triangula hasta 256 piezas de contorno (antes 64). Con la CPU 5× más lenta, GL antes → ahora (SVG): orrery 23 → 43 fps (50), plotter 10 → 16 (13), printlab 2,3 → 6 (1,8), cells 12 → 16–18 (22), shatter 51 (52), title 30 → 35 (41). Las escenas están en `private/gl-demos/`; `pair.mjs` (scratch) compara GL y SVG en el mismo instante con `?hold=`.
+- cells (descartado, 2026-12-08): sigue por detrás de SVG (16–18 fps frente a 22) porque entre 5 y 22 celdas por fotograma se cruzan a sí mismas tras Blob y Spherize y van por el stencil. Caso límite de una demo que tampoco gusta como gráfico: no se optimiza ni se rehace. En title y shatter lo que pesa es el motor (recortes de polígonos), igual en SVG.
+- [ ] Trazos sueltos rehechos cada fotograma (plotter, 1.500): lo que queda es construir la cinta de cada uno en la CPU (`ribbon`, unos 7 ms de 30) y el paso por `itemOf`.
 
 Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 
@@ -39,7 +41,6 @@ Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
 - [x] Los diez deformadores de punto a punto en GPU (2026-12-08): añadidos Ripple, Taper, Shear, Compress y Perspective (hasta ocho números cada uno); `warpPoint` en each.ts es el gemelo en CPU del shader y el test lo compara con el motor para los diez.
 - [x] Deformadores sobre una forma suelta (2026-12-08): si nada más la lee, la forma pasa a ser un lote de una copia (hasta 16 formas, tejidas) y el deformador va en el shader. Una forma estática con un deformador animado ya no se recalcula en la CPU.
 - [ ] Deformadores: siguen en la CPU sobre el stack de un grupo, sobre más de 16 formas (un texto largo), con degradados o imágenes, y tras un Noise suelto (sin Each). En un Clone en lote, las medidas salen de la caja de las copias, algo mayor que la real si están giradas.
-- [ ] chaoslens (90 anillos rehechos cada fotograma tras Spherize): la mitad del fotograma es construir sus trazos en la CPU y un cuarto el motor. Spherize en GPU lo evitaría.
 - [x] Clone animado (2026-12-07): un Clone que nada más lee y cuyas copias son de un solo dibujo las entrega como un lote (la misma malla del Each, sin programa), en vez de una forma por copia por el documento y el pintor. 3.200 copias que cambian cada fotograma, CPU 5× más lenta: 8 → 44 fps (SVG, 5). Lo que queda es el propio Clone del motor colocando las copias (unos 8 ms de 26).
 - [x] Clone + Color (2026-12-07): Color escribe el color de cada copia en el lote del Clone, sin hacer formas; su resultado se guarda mientras no cambien el Color ni el número de copias. 3.200 copias animadas con Color, CPU 5× más lenta: 8 → 46 fps (SVG, 1,4). Si Color cambia la opacidad de unas copias y no de otras, vuelve a las formas.
 - [x] Clone + estilos (2026-12-08): Opacity, Tint y Paint mantienen el lote del Clone igual que Color (`deferredStyle`): los colores en el lote, el resto del estilo en la forma que representa a las copias; se pregunta al efecto del motor una vez por color distinto y se guarda mientras no cambie. 3.200 copias con Paint, Color y Tint animado, CPU 5× más lenta: 23 fps (SVG, menos de 1). Corregido de paso: la memoria del stack reutilizaba el resultado «final» de un efecto al añadirle otro detrás.

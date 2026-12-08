@@ -25,6 +25,7 @@ const earcut = earcutUntyped as (data: ArrayLike<number>, holeIndices?: ArrayLik
 export interface Paint { color: Color; opacity: number }
 
 const GRADIENT = /^url\(#?([^)]+)\)$/;
+const paints = new Map<string, Paint | null>();
 
 // Colours stay in sRGB, as the browser blends SVG and CSS: the view renders without colour conversion, so a
 // translucent shape over another mixes exactly as in SVG (three's linear blending makes them lighter).
@@ -33,6 +34,16 @@ const linear = (rgba: readonly number[]) => new Color().setRGB(rgba[0]! / 255, r
 /** The colour of `value` (fill or stroke) for this shape, or null for none. */
 export function paintOf(shape: Shape, value: string | undefined): Paint | null {
   if (!value || value === 'none' || value === 'transparent') return null;
+  // A plain colour: read once (a frame asks for the same few colours thousands of times). Nobody writes on them.
+  const known = paints.get(value);
+  if (known !== undefined) return known;
+  if (value.charCodeAt(0) !== 117 /* u(rl) */) {
+    const rgba = parseColor(value);
+    const paint = rgba ? { color: linear(rgba), opacity: rgba[3] } : null;
+    if (paints.size >= 4096) paints.clear();
+    paints.set(value, paint);
+    return paint;
+  }
   const ref = GRADIENT.exec(value);
   if (ref) {
     // Until gradients have a GPU version: their first stop.
@@ -133,10 +144,26 @@ export function coverGeometry(shape: Shape, pad = 0): BufferGeometry | null {
  * only at real corners, so an outline cut in many short pieces (curves, what Noise or Spherize moved) costs two
  * vertices per piece.
  */
-export function strokeGeometry(shape: Shape, scale = 1, maxLength = Infinity): BufferGeometry | null {
-  const width = number(shape.style['stroke-width'], 1);
+export function strokeGeometry(shape: Shape, scale = 1, maxLength = Infinity, as?: number): BufferGeometry | null {
+  const position = strokePoints(shape, scale, maxLength, as);
+  if (!position) return null;
+  const out = new BufferGeometry();
+  out.setAttribute('position', new BufferAttribute(position, 3));
+  return out;
+}
+
+/**
+ * A stroke's triangles as bare points (x, y, 0 each), for whoever puts them in a buffer of its own. `as`: that
+ * wide, whatever the shape says.
+ */
+export function strokePoints(shape: Shape, scale = 1, maxLength = Infinity, as?: number): Float32Array | null {
+  const width = as ?? number(shape.style['stroke-width'], 1);
   if (!(width > 0)) return null;
-  const made = ribbon(shape, scale, maxLength);
+  // Round caps and joins as fine as the stroke's width on screen asks (a seventh of a pixel off the circle at
+  // most): a thin line's cap is three triangles, not eight.
+  const radius = (width * scale) / 2;
+  const arc = Math.min(Math.PI / 2, Math.max(Math.PI / 24, 2 * Math.acos(Math.max(0, 1 - 0.15 / Math.max(radius, 0.15)))));
+  const made = ribbon(shape, scale, maxLength, arc);
   if (!made) return null;
   const { center, push, index } = made;
   const position = new Float32Array(index.length * 3);
@@ -145,9 +172,7 @@ export function strokeGeometry(shape: Shape, scale = 1, maxLength = Infinity): B
     position[i * 3] = center[v]! + push[v]! * width;
     position[i * 3 + 1] = center[v + 1]! + push[v + 1]! * width;
   }
-  const out = new BufferGeometry();
-  out.setAttribute('position', new BufferAttribute(position, 3));
-  return out;
+  return position;
 }
 
 /**
@@ -311,7 +336,7 @@ export function dashes(shape: Shape, scale = 1, maxLength = Infinity): SubPath[]
 }
 
 /** The ribbon of strokeFrame as plain numbers: three per vertex of `center` and `push`, three indices per triangle. */
-function ribbon(shape: Shape, scale: number, maxLength: number): { center: number[]; push: number[]; index: number[] } | null {
+function ribbon(shape: Shape, scale: number, maxLength: number, arc = ARC): { center: number[]; push: number[]; index: number[] } | null {
   const join = shape.style['stroke-linejoin'] ?? 'miter', cap = shape.style['stroke-linecap'] ?? 'butt';
   const limit = number(shape.style['stroke-miterlimit'], 4);
   const center: number[] = [], push: number[] = [], index: number[] = [];
@@ -319,7 +344,7 @@ function ribbon(shape: Shape, scale: number, maxLength: number): { center: numbe
   const turned = (x: number, y: number, angle: number): [number, number] => { const c = Math.cos(angle), s = Math.sin(angle); return [x * c - y * s, x * s + y * c]; };
   /** A fan about (x, y): from the push (px, py), turning `angle` in all. */
   const fan = (x: number, y: number, px: number, py: number, angle: number, from?: number, to?: number) => {
-    const steps = Math.max(1, Math.ceil(Math.abs(angle) / ARC));
+    const steps = Math.max(1, Math.ceil(Math.abs(angle) / arc));
     const hub = vertex(x, y, 0, 0);
     let last = from ?? vertex(x, y, px, py);
     for (let k = 1; k <= steps; k++) {
