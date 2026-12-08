@@ -15,6 +15,7 @@ import {
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
+import { spherized } from '@svertik/engine';
 import type { FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
@@ -1216,8 +1217,7 @@ export function warpPoint({ type, values: u }: Warp, x: number, y: number): [num
   if (type === 'spherize') {
     const dx = x - n(0), dy = y - n(1), r = Math.hypot(dx, dy);
     if (!(r > 0) || r >= n(2)) return [x, y];
-    const d = r / n(2), k = Math.min(1, Math.abs(n(3)));
-    const f = ((d + ((n(3) > 0 ? Math.sin((d * Math.PI) / 2) : 1 - Math.cos((d * Math.PI) / 2)) - d) * k) * n(2)) / r;
+    const f = (spherized(r / n(2), n(3)) * n(2)) / r;
     return [n(0) + dx * f, n(1) + dy * f];
   }
   if (type === 'twist') {
@@ -1475,7 +1475,7 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
   spherize: deferredWarp(realOf('spherize'), (p, b) => {
     const radius = p.radius * Math.max(b.width, b.height);
     if (!(radius > 0) || !p.strength) return null;
-    return { type: 'spherize', values: [b.x + p.center[0] * b.width, b.y + p.center[1] * b.height, radius, p.strength], size: radius };
+    return { type: 'spherize', values: [b.x + p.center[0] * b.width, b.y + p.center[1] * b.height, radius, Math.max(-4, Math.min(4, p.strength))], size: radius };
   }),
   twist: deferredWarp(realOf('twist'), (p, b) => {
     const radius = p.radius * Math.max(b.width, b.height);

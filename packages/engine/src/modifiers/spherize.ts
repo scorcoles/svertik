@@ -3,8 +3,19 @@ import { defineModifier, fromFraction } from '../modifier';
 
 /**
  * Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle.
- * The circle's edge doesn't move, so there are no jumps with what is outside.
+ * The circle's edge doesn't move, so there are no jumps with what is outside. At 100 % it is a sphere seen from the
+ * front; beyond, a lens: the middle is magnified as many times more and the rest is squeezed against the edge.
  */
+/**
+ * Where a point at `d` of the radius (0–1) goes, for a strength (signed). Up to 1 it is a mix of staying and the
+ * sphere's profile; past 1 that profile is raised to the strength, away from the edge (bulge) or the centre (pinch).
+ */
+export function spherized(d: number, strength: number): number {
+  const k = Math.abs(strength), turn = (d * Math.PI) / 2;
+  const base = d + ((strength > 0 ? Math.sin(turn) : 1 - Math.cos(turn)) - d) * Math.min(1, k), power = Math.max(1, k);
+  return strength > 0 ? 1 - (1 - base) ** power : base ** power;
+}
+
 export const spherize = defineModifier({
   type: 'spherize',
   label: 'Spherize',
@@ -12,18 +23,15 @@ export const spherize = defineModifier({
   params: {
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Falloff' },
     radius: { type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, unit: 'fraction', group: 'Falloff', ramp: false },
-    strength: { type: 'number', display: 'percent', default: 0.5, min: -1, max: 1, step: 0.01 },
+    strength: { type: 'number', display: 'percent', default: 0.5, min: -4, max: 4, step: 0.01 },
   },
   apply(geo, p, ctx) {
     const [cx, cy] = fromFraction(ctx.bounds, p.center);
     const R = p.radius * Math.max(ctx.bounds.width, ctx.bounds.height);
     if (R <= 0 || p.strength === 0) return geo;
-    const k = Math.min(1, Math.abs(p.strength));
-    // Radial profile: d ∈ [0, 1] → d' ∈ [0, 1], monotonic and with f(1) = 1.
-    const profile =
-      p.strength > 0
-        ? (d: number) => d + (Math.sin((d * Math.PI) / 2) - d) * k
-        : (d: number) => d + (1 - Math.cos((d * Math.PI) / 2) - d) * k;
+    const strength = Math.max(-4, Math.min(4, p.strength));
+    // Radial profile: d ∈ [0, 1] → d' ∈ [0, 1], monotonic and with f(1) = 1 (gl: batch.ts `warped`, each.ts `warpPoint`).
+    const profile = (d: number) => spherized(d, strength);
     return mapDeformer(geo, ([x, y]) => {
       const dx = x - cx;
       const dy = y - cy;

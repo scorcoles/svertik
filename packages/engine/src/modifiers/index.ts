@@ -79,6 +79,7 @@ import { noise } from './noise';
 import { opacity } from './opacity';
 import { rotate3d } from './rotate3d';
 import { spherize } from './spherize';
+export { spherized } from './spherize';
 import { stagger } from './stagger';
 import { step } from './step';
 import { each, shapevalues } from './each';

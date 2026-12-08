@@ -6,6 +6,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Spherize › Strength goes up to 400 % (and down to −400 %): past 100 %, a sphere seen from the front, it is a lens that magnifies the middle and squeezes the rest against the edge. On the GPU too.
+
 - Wind › Aim: with Outward the air blows out of Center, and Direction is measured from the line out of it (0 away, 90 around, 180 towards it): a blast, a whirl or a drain for Gravity, Physics, Rope and Particles, on the GPU too.
 
 - svertikGL: **Particles on the GPU**. In Play with WebGPU, a Particles at the end of its stack whose source is one shape in plain colours is simulated in a compute shader and drawn in one draw: Count goes up to 500,000 (it was 512) at 60 fps. There a Wind before it is the air that carries them, with its gusts and eddies (Steady 0: air that only stirs), which makes smoke, dust or snow; and the object's Screen blend adds each particle's light to what is there. A particle smaller than a pixel is drawn a pixel across and as much fainter, so a cloud looks as dense at any size. As SVG, and in exports, it stays the engine's 512.

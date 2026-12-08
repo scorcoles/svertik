@@ -593,11 +593,11 @@ export interface SpherizeParams {
   center?: [Num, Num];
   /** Default 0.5. 0 to 2. In fractions of the size. */
   radius?: Num;
-  /** Default 0.5. -1 to 1. */
+  /** Default 0.5. -4 to 4. */
   strength?: Num;
 }
 
-/** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */
+/** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */
 export function spherize(params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): Effect<SpherizeParams>;
 export function spherize(name: string, params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): Effect<SpherizeParams>;
 export function spherize(...args: unknown[]): Effect<SpherizeParams> { return effect<SpherizeParams>("spherize", ...(args as [])); }
@@ -2795,7 +2795,7 @@ declare module './core' {
     /** Transform 3D. Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. */
     rotate3d(params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): this;
     rotate3d(name: string, params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): this;
-    /** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */
+    /** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */
     spherize(params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): this;
     spherize(name: string, params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): this;
     /** Twist. A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. */

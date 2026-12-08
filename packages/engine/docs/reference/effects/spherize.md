@@ -2,7 +2,7 @@
 
 `type: "spherize"` · Deformer: moves the points of the drawing. · Editor menu: **Deform**.
 
-Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. After Rigid Pieces, each marked element moves and turns as a plate instead of bending.
+Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending.
 
 ## Parameters
 
@@ -10,7 +10,7 @@ Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The 
 | --- | --- | --- | --- | --- |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Falloff |
 | `radius` | number | `0.5` | min 0, max 2, step 0.01 | fraction of the drawing size; group: Falloff |
-| `strength` | number | `0.5` | min -1, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `strength` | number | `0.5` | min -4, max 4, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 

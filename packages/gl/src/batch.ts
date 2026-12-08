@@ -93,9 +93,12 @@ function warped(kind: string, u: N[], x: N, y: N): [N, N] {
     const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
     const r = length(vec2(dx, dy)).toVar();
     const d = min(r.div(max(u[2], float(1e-9))), float(1)).toVar();
-    const k = min(abs(u[3]), float(1));
+    const k = min(abs(u[3]), float(1)), power = max(abs(u[3]), float(1));
     const bulge = select(u[3].greaterThan(0), sin(d.mul(Math.PI / 2)), float(1).sub(cos(d.mul(Math.PI / 2))));
-    const f = d.add(bulge.sub(d).mul(k)).mul(u[2]).div(max(r, float(1e-9)));
+    // (Past 100 %: the profile raised to the strength, away from the edge or from the centre.)
+    const base = d.add(bulge.sub(d).mul(k)).clamp(0, 1).toVar();
+    const lens = select(u[3].greaterThan(0), float(1).sub(float(1).sub(base).pow(power)), base.pow(power));
+    const f = lens.mul(u[2]).div(max(r, float(1e-9)));
     const by = select(r.lessThan(u[2]).and(r.greaterThan(0)), f, float(1)).toVar();
     return [u[0].add(dx.mul(by)).toVar(), u[1].add(dy.mul(by)).toVar()];
   }

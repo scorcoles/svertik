@@ -360,10 +360,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `translateZ` (**Translate Z**): number, default `0`, px
    - `perspective`: number, default `2`, 0.5..10, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
-3. **`spherize`** (Spherize, menu Deform): Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. After Rigid Pieces, each marked element moves and turns as a plate instead of bending.
+3. **`spherize`** (Spherize, menu Deform): Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending.
    - `center`: point, default `[0.5,0.5]`, fraction
    - `radius`: number, default `0.5`, 0..2, fraction
-   - `strength`: number, default `0.5`, -1..1
+   - `strength`: number, default `0.5`, -4..4
 4. **`twist`** (Twist, menu Deform): A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius.
    - `center`: point, default `[0.5,0.5]`, fraction
    - `radius`: number, default `0.6`, 0..2, fraction
