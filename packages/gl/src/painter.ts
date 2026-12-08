@@ -15,12 +15,12 @@
 // - Anything else is built for its frame only.
 import { bounds, instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
-  AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferGeometry, InstancedInterleavedBuffer,
+  AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
   type MeshBasicMaterial,
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, int, ivec2, mix, texture, varying, vec3 } from 'three/tsl';
+import { attribute, instancedDynamicBufferAttribute, int, ivec2, mix, texture, varying, vec3 } from 'three/tsl';
 import { createNoiseTables, type NoiseTables } from './deform';
 import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, strokePoints, type Paint, type Pass } from './meshes';
 import { instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
@@ -79,6 +79,9 @@ interface BatchBuilt {
   seedsVersion: number;
   /** A Swarm's simulation on the GPU, when its copies are moved by one. */
   flock: Flock | null;
+  /** An Arrange after that Swarm: each copy's counterpart and how far it goes towards it (each.ts Settle). */
+  settle?: InstancedBufferAttribute | null;
+  settleVersion?: number;
   frame: number;
 }
 
@@ -702,6 +705,7 @@ export function createPainter(tag = ''): Painter {
         const { layout, program } = binding;
         const warps = batch.warps ?? [], warpKinds = warps.map((warp) => warp.type);
         const tints = batch.tints ?? [], tintTargets = tints.map((tint) => tint.target);
+        const fields = batch.fields ?? [], fieldTargets = fields.map((field) => field.target + (field.settled ? '+' : ''));
         const paints = colours(shape);
         const filled = layout.fill && !!paints.fill, stroked = layout.stroke && !!paints.stroke;
         if ((!filled && !stroked) || !(number(shape.style.opacity, 1) > 0)) return;
@@ -745,7 +749,8 @@ export function createPainter(tag = ''): Painter {
         // the object nor of what is behind it, which a pass per object would need.
         const lit = style['mix-blend-mode'] === 'screen';
         // What its shader depends on, and with the outline, what its mesh does.
-        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit].join('|');
+        const settle = batch.flock ? batch.settle ?? null : null;
+        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -769,12 +774,14 @@ export function createPainter(tag = ''): Painter {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
-          const uniforms = batchUniforms(program, warpKinds, tintTargets);
+          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets);
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
           const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock);
+          const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
+          settling?.setUsage(DynamicDrawUsage);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -797,7 +804,7 @@ export function createPainter(tag = ''): Painter {
           mesh.matrixAutoUpdate = false;
           mesh.userData.batch = buffer;
           mesh.userData.uniforms = uniforms;
-          built = { signature, look, owner: shape.node, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, flock, frame: 0 };
+          built = { signature, look, owner: shape.node, mesh, buffer, capacity, uniforms, binding: null, version: 0, seedsVersion: 0, flock, settle: settling, frame: 0 };
           pool.push(built);
           batchPools.set(program, pool);
           made++;
@@ -819,11 +826,18 @@ export function createPainter(tag = ''): Painter {
           built.seedsVersion = binding.seedsVersion;
         }
         if (built.flock && swarm) { updateFlock(built.flock, swarm); flocks.push(built.flock); }
+        if (built.settle && settle && built.settleVersion !== settle.version) { (built.settle.array as Float32Array).set(settle.to); built.settle.needsUpdate = true; built.settleVersion = settle.version; }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
+        uniforms.fields.forEach((u, i) => {
+          const { radius, points } = fields[i]!;
+          u.radius.value = radius;
+          u.count.value = points.length / 5;
+          for (let k = 0; k * 5 < points.length; k++) { u.at[k].value.set(points[k * 5]!, points[k * 5 + 1]!); u.rgb[k].value.set(points[k * 5 + 2]!, points[k * 5 + 3]!, points[k * 5 + 4]!); }
+        });
         // A copy with fill and stroke takes two steps of depth: its stroke over its fill.
         const layers = filled && stroked ? 2 : 1;
         const weave = batch.weave;

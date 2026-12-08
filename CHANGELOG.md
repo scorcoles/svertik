@@ -6,6 +6,9 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- svertikGL: an Arrange after a Swarm stays on the GPU (alone, or alone in a Stagger or a Range, with Resize off): each copy goes from where the simulation has it to its counterpart in the other object, and back, as Amount or the Stagger's Progress is animated, so a flock of twelve thousand can land on the letters of a word and fly off again. A Color › Field after it colours each copy by where it ends up.
+- The engine no longer works out again, every frame, what an object reads of another one that has not changed (its geometry as seen from the reader, and its fingerprint): thousands of hidden copies used as a target cost nothing while they stay still.
+- svertikGL: a Color › Field after a Swarm stays on the GPU: each copy is coloured in the shader by how near it is, where the simulation has it now, to the field's points (up to 8), so a flock of twelve thousand that takes the colours of what it flies around keeps 60 fps (it used to bring the simulation back to the CPU). After it, Tint, Opacity and filters.
 - Instances with their own values: an object's Props are its own parameters (its own formulas read them as `props.name`, and they take a range, a step, a label and a unit as document variables do), and an instance that gives values for props its original declares draws the original made again with them. One object written once and varied per instance: the ribbon study is one ribbon and 30 instances that only change `seed` (17 kB instead of 96, at the same speed). In the inspector, an instance shows **Props of <original>**.
 
 - Each: `element.x` and `element.y`, the centre of each element in px (the drawing's own coordinates), so a formula can measure where a copy is: `1 - smoothstep(0, 300, hypot(element.x - $fx, element.y - $fy))` is a soft falloff around a point, with no Field. On the GPU as the other element values.

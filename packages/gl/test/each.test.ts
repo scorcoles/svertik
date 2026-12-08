@@ -256,6 +256,37 @@ describe('svertikGL Each', () => {
       expect(painter.flocks).toHaveLength(1);
       expect(painter.flocks[0]!.steps).toBeGreaterThan(0);
       painter.dispose();
+      // Color › Field after it: the shader's (only it knows where each copy is), the batch and its flock kept.
+      const lit = JSON.parse(JSON.stringify(flocked).replace('sw-gl', 'sw-lit')) as SceneV1;
+      (lit.objects[0] as { stack: unknown[] }).stack.push({ id: 'cf2', type: 'color', params: { mode: 'field', points: ['warm'], radius: 260, target: 'fill' } });
+      lit.objects = [...lit.objects, { kind: 'shape', id: 'warm', name: 'Warm', shape: 'ellipse', params: { width: 10, height: 10, fill: true, fillColor: '#ff8800' }, transform: { x: 80, y: -40 }, visible: false, stack: [] }] as SceneV1['objects'];
+      const litBatch = eachBatchOf(at(gpu(), lit, 0.5).shapes[0])!;
+      expect(litBatch.flock!.key).toBe('sw-lit');
+      expect(litBatch.fields).toHaveLength(1);
+      expect(litBatch.fields![0]).toMatchObject({ target: 'fill', radius: 260, settled: false });
+      // (Where the point is, in the object's own frame, and the colour it gives.)
+      expect(litBatch.fields![0]!.points).toHaveLength(5);
+      close(litBatch.fields![0]!.points.slice(2), [1, 0x88 / 255, 0], 4);
+      // Stagger › Arrange after the Swarm: each copy's counterpart and its weight for the shader; a Field after
+      // it colours by where the Arrange takes the copy.
+      const landing = JSON.parse(JSON.stringify(flocked).replace('sw-gl', 'sw-land')) as SceneV1;
+      (landing.objects[0] as { stack: unknown[] }).stack.push(
+        { id: 'st', type: 'stagger', params: { progress: 0.5, direction: 'out', stagger: 1, ease: 'linear' }, children: [{ id: 'ar', type: 'arrange', params: { target: 'spots', amount: 1, resize: false } }] },
+        { id: 'cf3', type: 'color', params: { mode: 'field', points: ['lure'], radius: 260, target: 'fill' } },
+      );
+      landing.objects = [...landing.objects, { kind: 'shape', id: 'spots', name: 'Spots', shape: 'ellipse', params: { width: 4, height: 4 }, transform: { x: 500, y: 0 }, visible: false, stack: [{ id: 'spots-row', type: 'clone', params: { mode: 'linear', count: 30, offset: [3, 0] } }] }] as SceneV1['objects'];
+      const landed = eachBatchOf(at(gpu(), landing, 0.5).shapes[0])!;
+      expect(landed.flock!.key).toBe('sw-land');
+      const { to } = landed.settle!;
+      expect(to).toHaveLength(120);
+      // (One after another: the first ones there, the last ones not yet off.)
+      expect(to[3]).toBeCloseTo(1, 5);
+      expect(to[29 * 4 + 3]).toBeCloseTo(0, 5);
+      expect(Math.hypot(to[4]! - to[0]!, to[5]! - to[1]!)).toBeCloseTo(12, 3);
+      expect(landed.fields![0]!.settled).toBe(true);
+      // With Resize, which the shader doesn't do, the copies are the engine's.
+      const grown = JSON.parse(JSON.stringify(landing).replace('"resize":false', '"resize":true').replace('sw-land', 'sw-grow')) as SceneV1;
+      expect(at(gpu(), grown, 0.5).shapes.some((shape) => eachBatchOf(shape)?.settle)).toBe(false);
     } finally { tuning.compute = false; }
     // A group's stack: its children are the drawing (a batch per child, woven).
     const pair = { version: 1, document: { width: 1000, height: 1000 }, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [grid, random], children: [

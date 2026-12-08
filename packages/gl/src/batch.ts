@@ -3,10 +3,11 @@
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
+import { Vector2, Vector3 } from 'three';
 import { Fn, abs, atan, attribute, cbrt, clamp, cos, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, pow, select, sin, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
-import { COPY, elementSlot, type EachProgram, type EachStep } from './each';
+import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
 
 // TSL's node types are too strict to write this with; it works on untyped nodes.
@@ -34,9 +35,11 @@ export interface BatchUniforms {
   warps: N[][];
   /** The tints over the copies' colours (each.ts Tint), four numbers each: see `tinted`. */
   tints: N[][];
+  /** The colour fields over them (each.ts ColorField): the radius, how many points, and each point's place and colour. */
+  fields: { radius: N; count: N; at: N[]; rgb: N[] }[];
 }
 
-export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = []): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = []): BatchUniforms {
   return {
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
@@ -49,6 +52,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     stretch: (program.steps.find((step) => step.type === 'stretch')?.parts ?? []).map(() => uniform(1)),
     warps: warps.map(() => Array.from({ length: 8 }, () => uniform(0))),
     tints: tints.map(() => Array.from({ length: 4 }, () => uniform(0))),
+    fields: fields.map(() => ({ radius: uniform(1), count: uniform(0), at: Array.from({ length: MAX_FIELD_POINTS }, () => uniform(new Vector2())), rgb: Array.from({ length: MAX_FIELD_POINTS }, () => uniform(new Vector3())) })),
   };
 }
 
@@ -162,8 +166,36 @@ function warped(kind: string, u: N[], x: N, y: N): [N, N] {
  * along the short way, a grey taking the other's hue, and the chroma lowered until the result fits in sRGB.
  * `u`: the other colour's lightness, chroma and hue (radians), and how much (0–1).
  */
+const lin = (v: N): N => select(v.lessThanEqual(0.04045), v.div(12.92), pow(v.add(0.055).div(1.055), float(2.4)));
+
+/**
+ * A colour by how near the copy is to some points, as the engine's Color › Field (modifiers/color.ts): each point
+ * weighs 1 at its place and nothing a radius away, the colour is the points' by their weights, and as much of it
+ * as the nearest one's weight is mixed in (as a Tint: `tinted`). `at`: where the copy is.
+ */
+function fielded(c: N, u: BatchUniforms['fields'][number], at: N, share: N): N {
+  const sum: N = vec3(0, 0, 0).toVar(), total: N = float(0).toVar(), most: N = float(0).toVar();
+  u.at.forEach((point, k) => {
+    const w: N = select(u.count.greaterThan(k + 0.5), max(float(1).sub(length(point.sub(at)).div(u.radius)), float(0)), float(0)).toVar();
+    sum.addAssign(u.rgb[k].mul(w));
+    total.addAssign(w);
+    most.assign(max(most, w));
+  });
+  const to: N = sum.div(max(total, float(1e-9))).toVar();
+  // The colour it gives as OKLCH (a grey has no hue to ask for).
+  const R = lin(to.x).toVar(), G = lin(to.y).toVar(), B = lin(to.z).toVar();
+  const l = cbrt(R.mul(0.4122214708).add(G.mul(0.5363325363)).add(B.mul(0.0514459929))).toVar();
+  const m = cbrt(R.mul(0.2119034982).add(G.mul(0.6806995451)).add(B.mul(0.1073969566))).toVar();
+  const s = cbrt(R.mul(0.0883024619).add(G.mul(0.2817188376)).add(B.mul(0.6299787005))).toVar();
+  const L = l.mul(0.2104542553).add(m.mul(0.793617785)).sub(s.mul(0.0040720468)).toVar();
+  const A = l.mul(1.9779984951).sub(m.mul(2.428592205)).add(s.mul(0.4505937099)).toVar();
+  const Bb = l.mul(0.0259040371).add(m.mul(0.7827717662)).sub(s.mul(0.808675766)).toVar();
+  const C = length(vec2(A, Bb)).toVar();
+  const h = select(C.lessThan(1e-6), float(0), atan(Bb, A)).toVar();
+  return tinted(c, [L, C, h], most.mul(share).toVar());
+}
+
 function tinted(c: N, u: N[], t: N): N {
-  const lin = (v: N): N => select(v.lessThanEqual(0.04045), v.div(12.92), pow(v.add(0.055).div(1.055), float(2.4)));
   const gam = (v: N): N => select(v.lessThanEqual(0.0031308), v.mul(12.92), pow(v, float(1 / 2.4)).mul(1.055).sub(0.055));
   const R = lin(c.x).toVar(), G = lin(c.y).toVar(), B = lin(c.z).toVar();
   const l = cbrt(R.mul(0.4122214708).add(G.mul(0.5363325363)).add(B.mul(0.0514459929))).toVar();
@@ -208,7 +240,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N } | null = null): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -265,8 +297,19 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     if (flock) {
       // Swarm (flock.ts): the copy turned the way it heads about its own centre, and taken to where it is now.
       const at: N = flock.state.toAttribute(), from: N = flock.home.toAttribute();
-      const c: N = mix(float(1), at.z, flock.orient).toVar(), s: N = at.w.mul(flock.orient).toVar();
-      const t: M6 = [c, s, s.negate(), c, at.x.sub(c.mul(from.x)).add(s.mul(from.y)), at.y.sub(s.mul(from.x)).sub(c.mul(from.y))];
+      let c: N = mix(float(1), at.z, flock.orient).toVar(), s: N = at.w.mul(flock.orient).toVar();
+      let px: N = at.x, py: N = at.y;
+      if (flock.settle) {
+        // Arrange after it (each.ts Settle): that much of the way to its counterpart, turning as that one is.
+        const to: N = flock.settle;
+        px = mix(at.x, to.x, to.w).toVar(); py = mix(at.y, to.y, to.w).toVar();
+        if (flock.turn) {
+          const by: N = to.w.clamp(0, 1), tc: N = mix(c, cos(to.z), by).toVar(), ts: N = mix(s, sin(to.z), by).toVar();
+          const long: N = max(length(vec2(tc, ts)), float(1e-6)).toVar();
+          c = tc.div(long).toVar(); s = ts.div(long).toVar();
+        }
+      }
+      const t: M6 = [c, s, s.negate(), c, px.sub(c.mul(from.x)).add(s.mul(from.y)), py.sub(s.mul(from.x)).sub(c.mul(from.y))];
       if (after) after = compose(t, after); else before = compose(t, before);
     }
     // The engine doesn't scale strokes with their shape: each copy's is made thinner by all that scales it.
@@ -407,6 +450,14 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     return colour;
   };
   let color: N = mix(colourOf(COPY.fill, 'fill'), colourOf(COPY.color, 'stroke'), layer);
+  // Color › Field after a Swarm: by where the simulation has the copy now.
+  // (`fill`, `stroke` or `both`, with `+` when it comes after an Arrange that follows the Swarm: by where that one takes the copy.)
+  if (flock) fields.forEach((kind, i) => {
+    const before: N = color, target = kind.replace('+', '');
+    const flying: N = (flock.state.toAttribute() as N).xy;
+    const at: N = kind.endsWith('+') && flock.settle ? mix(flying, flock.settle.xy, flock.settle.w) : flying;
+    color = Fn(() => fielded(before.toVar(), uniforms.fields[i]!, at, target === 'both' ? float(1) : target === 'fill' ? float(1).sub(layer) : layer))();
+  });
   // Tint after it: on the fill's vertices, the stroke's or both.
   tints.forEach((target, i) => {
     const u = uniforms.tints[i]!;

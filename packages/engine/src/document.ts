@@ -468,7 +468,14 @@ export function createDocumentEvaluator(
           register(id);
           const owner = known.get(ownerId);
           const t = known.get(id);
-          return owner && t ? transformGeo(t.geo, invert(owner.world)) : null;
+          if (!owner || !t) return null;
+          // The same geometry seen from the same place is the same object: what is kept by it (an Arrange's moves,
+          // a hash) holds from frame to frame while neither changes.
+          const inverse = invert(owner.world), seen = lookedAt.get(t.geo);
+          if (seen && seen.inverse.every((v, i) => v === inverse[i])) return seen.geo;
+          const geo = transformGeo(t.geo, inverse);
+          lookedAt.set(t.geo, { inverse, geo });
+          return geo;
         };
         look.fingerprint = (id) => (!id || id === ownerId ? -3 : register(id));
         return look;
@@ -1177,7 +1184,17 @@ function stringHash(text: string): number {
   return h;
 }
 
+/** A geometry as another object last saw it (in that one's own coordinates). */
+const lookedAt = new WeakMap<Geometry, { inverse: readonly number[]; geo: Geometry }>();
+
+/** (A geometry is never changed once made: the same one, hidden dots another object reads every frame, is hashed once.) */
+const hashes = new WeakMap<Geometry, number>();
 function hashGeo(geo: Geometry): number {
+  let h = hashes.get(geo);
+  if (h === undefined) hashes.set(geo, (h = hashOf(geo)));
+  return h;
+}
+function hashOf(geo: Geometry): number {
   let h = 2166136261;
   const add = (v: number) => {
     h ^= Math.round(v * 1000) | 0;

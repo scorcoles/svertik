@@ -421,7 +421,24 @@ export interface EachBatch {
   weave?: { group: object; offset: number; stride: number };
   /** A Swarm after it left to the GPU: the copies are moved by a simulation there (flock.ts). */
   flock?: FlockSpec;
+  /** Color › Field after that Swarm, left to the GPU too: only the shader knows where each copy is (see ColorField). */
+  fields?: ColorField[];
+  /** Arrange after that Swarm, left to the GPU too: each copy taken from where the simulation has it towards its counterpart (see Settle). */
+  settle?: Settle;
 }
+
+/**
+ * An Arrange after a Swarm on the GPU (batch.ts): per copy, where its counterpart is (x, y), how that one is turned
+ * (radians) and how much of the way it goes (Arrange's Amount, by the weight of the Stagger or Range it is nested in).
+ */
+export interface Settle { to: Float32Array; turn: boolean; /** Changes when `to` does. */ version: number }
+
+/**
+ * A Color › Field left to the shader (batch.ts `fielded`): each copy coloured by how near it is to the points.
+ * `points`: x, y and the colour it gives (r, g, b in 0–1) of each, MAX_FIELD_POINTS at most.
+ */
+export interface ColorField { target: 'fill' | 'stroke' | 'both'; radius: number; points: number[]; /** After an Arrange that follows the Swarm: by where that one takes the copy. */ settled?: boolean }
+export const MAX_FIELD_POINTS = 8;
 
 export const eachBatchOf = (shape: Shape | undefined): EachBatch | null => {
   const batch = shape?.batch as EachBatch | undefined;
@@ -752,10 +769,128 @@ export const weighGL: NonNullable<ModifierContext['weigh']> = (geo, ctx, keyOf, 
 };
 
 const realArrange = builtins.find((d) => d.type === 'arrange')!;
+
+// ── Arrange after a Swarm on the GPU ─────────────────────────────────────────────────────────────────────────────
+// Where the simulation has each copy is only known on the GPU, so the shader takes it from there towards its
+// counterpart: here, only where that one is and how much of the way each copy goes.
+
+/** What is kept of a Swarm's copies from frame to frame, by the drawing they are copies of and the Swarm. */
+interface Settling {
+  count: number;
+  stand?: Geometry;
+  moves?: { other: Geometry; turn: boolean; moves: ArrangeMove[] };
+  data?: { to: Float32Array; version: number };
+  weights?: { key: string; weights: Float32Array };
+}
+const settlings = new WeakMap<SubPath[], Map<string, Settling>>();
+let settleVersions = 0;
+function settlingOf(from: EachBatch): Settling {
+  const { layout } = from.binding, source = layout.drawing.subpaths, key = from.flock!.key;
+  let mine = settlings.get(source);
+  if (!mine) settlings.set(source, (mine = new Map()));
+  let kept = mine.get(key);
+  if (!kept || kept.count !== layout.count) {
+    if (mine.size > 8) mine.clear();
+    mine.set(key, (kept = { count: layout.count }));
+  }
+  return kept;
+}
+
+/** A point per copy of a Swarm's batch, where the Clone put it: what stands for the copies when an effect asks which they are. */
+function settleStand(from: EachBatch): Geometry {
+  const { layout } = from.binding, kept = settlingOf(from);
+  let stand = kept.stand;
+  if (!stand) {
+    const home = from.flock!.home;
+    const shapes: Shape[] = [];
+    for (let i = 0; i < layout.count; i++) {
+      const at: [number, number] = [home[i * 2]!, home[i * 2 + 1]!];
+      shapes.push({ subpaths: [{ start: at, closed: false, segs: [{ c1: at, c2: at, p: at }] } as SubPath], style: {}, clone: i });
+    }
+    kept.stand = stand = { viewBox: [0, 0, 0, 0], shapes };
+  }
+  return stand;
+}
+
+/**
+ * The batch of a Swarm on the GPU with an Arrange (its values in `arrange`) after it, each copy `weightOf` of its
+ * Amount along; null when it can't be (no such batch, a Resize, which the shader doesn't do, no other object).
+ */
+function settled(geo: Geometry, from: EachBatch, arrange: Record<string, any>, weightOf: (i: number) => number, ctx: ModifierContext, expand: () => Geometry): Geometry | null {
+  // (The weights are written again only when something they depend on changed: the painter sends them then.)
+  if (!from.flock || !tuning.compute || from.settle || from.warps?.length || from.weave || arrange.resize !== false || typeof arrange.amount !== 'number') return null;
+  const other = arrange.target ? ctx.target?.(arrange.target) : null;
+  if (!other) return null;
+  const { layout } = from.binding, { count } = layout, turn = arrange.turn !== false;
+  const kept = settlingOf(from);
+  let held = kept.moves;
+  if (!held || held.other !== other || held.turn !== turn) {
+    const stand = settleStand(from);
+    kept.moves = held = { other, turn, moves: arrangeMoves(stand.shapes.map((shape, index) => ({ shapes: [shape], index })), stand.viewBox, other, turn, false).moves };
+  }
+  const data = (kept.data ??= { to: new Float32Array(count * 4), version: ++settleVersions });
+  const { to } = data, home = from.flock.home;
+  let changed = false;
+  for (let i = 0; i < count; i++) {
+    const move = held.moves[i]!, o = i * 4;
+    const x = Math.fround(home[i * 2]! + move.x), y = Math.fround(home[i * 2 + 1]! + move.y), turned = Math.fround((move.rotation * Math.PI) / 180);
+    // (One with no counterpart stays with the flock.)
+    const w = Math.fround(move.scale === -1 ? 0 : weightOf(i) * arrange.amount);
+    if (to[o] !== x || to[o + 1] !== y || to[o + 2] !== turned || to[o + 3] !== w) { to[o] = x; to[o + 1] = y; to[o + 2] = turned; to[o + 3] = w; changed = true; }
+  }
+  if (changed) data.version = ++settleVersions;
+  return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...from, settle: { to, turn, version: data.version }, expand } }] };
+}
+
+/**
+ * Range and Stagger left to draw their result: the engine weighs the elements and the GPU applies the nested effects
+ * (weighGL). With an Arrange alone in them after a Swarm on the GPU, the copies stay there: the effect is asked the
+ * weight of each (by points that stand for them) and the shader does the rest (`settled`).
+ */
+export function deferredWeighted(real: ModifierDef<any>): ModifierDef<any> {
+  return {
+    ...real,
+    batches: true,
+    apply(geo, p, ctx) {
+      const first = geo.shapes.map((shape) => eachBatchOf(shape)).find((batch) => batch);
+      let whole: Geometry | undefined;
+      const plain = () => (whole ??= real.apply(first ? first.expand() : geo, p, ctx.final ? { ...ctx, weigh: weighGL } : ctx));
+      const children = ctx.children.filter((child) => child.enabled);
+      if (!first?.flock || !tuning.compute || geo.shapes.length !== 1 || children.length !== 1 || children[0]!.def.type !== 'arrange') return plain();
+      // The same effect with the same values weighs the same copies the same.
+      const { layout } = first.binding, key = JSON.stringify(p), settling = settlingOf(first), kept = settling.weights;
+      if (kept?.key === key) return settled(geo, first, children[0]!.params, (i) => kept.weights[i]!, ctx, plain) ?? plain();
+      const weights = new Float32Array(layout.count);
+      let weighed = false;
+      real.apply(settleStand(first), p, { ...ctx, weigh: (stand, _ctx, keyOf, weightOf, amount, limits) => {
+        const keys = stand.shapes.map((shape, i) => keyOf(shape, i)), parts = new Map<number, Shape[]>();
+        keys.forEach((key, i) => { if (key < 0) return; const list = parts.get(key); if (list) list.push(stand.shapes[i]!); else parts.set(key, [stand.shapes[i]!]); });
+        const sorted = [...parts.keys()].sort((a, b) => a - b);
+        const byKey = new Map<number, number>();
+        sorted.forEach((key, index) => byKey.set(key, Math.max(limits[0], Math.min(limits[1], weightOf(key, index, sorted.length, { viewBox: stand.viewBox, shapes: parts.get(key)! }))) * amount));
+        keys.forEach((key, i) => { weights[i] = byKey.get(key) ?? 0; });
+        weighed = true;
+        return stand;
+      } });
+      if (weighed) settling.weights = { key, weights };
+      return (weighed ? settled(geo, first, children[0]!.params, (i) => weights[i]!, ctx, plain) : null) ?? plain();
+    },
+  };
+}
+
 /** An Arrange nothing else reads: its copies stay one draw, each taken Amount of its way by the shader. */
 export const deferredArrange: ModifierDef<any> = {
   ...realArrange,
+  batches: true,
   apply(geo, p, ctx) {
+    // After a Swarm on the GPU: from where the simulation has each copy. Other batches: as shapes.
+    const first = geo.shapes.map((shape) => eachBatchOf(shape)).find((batch) => batch);
+    if (first) {
+      let whole: Geometry | undefined;
+      const made = geo.shapes.length === 1 && !ctx.element ? settled(geo, first, p, () => 1, ctx, () => (whole ??= realArrange.apply(first.expand(), p, ctx))) : null;
+      if (made) return made;
+      geo = first.expand();
+    }
     const other = ctx.final && !ctx.element && p.target ? ctx.target?.(p.target) : null;
     // The other object's spare elements grow in as new copies: the engine's.
     if (!other || elementsOf(other, 1).length > elementsOf(geo, 1).length) return realArrange.apply(geo, p, ctx);
@@ -900,6 +1035,25 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       const whole = () => real.apply(first.expand(), p, ctx);
       // An Each's batch too, while its own effects leave the copies' colours as they came (what this one reads).
       const recoloured = (batch: EachBatch) => batch.binding.program.steps.some((step) => step.type === 'palette' || step.type === 'shift');
+      // Color › Field on copies a simulation on the GPU moves: their places are only known there, so the shader
+      // colours them (nothing before it there that comes after it here: a Tint, a warp).
+      if (real.type === 'color' && p.mode === 'field' && geo.shapes.length === 1 && first.flock && tuning.compute && !first.tints?.length && !first.warps?.length && !first.weave) {
+        const points: number[] = [];
+        for (const id of new Set<string>(Array.isArray(p.points) ? p.points : [])) {
+          const other = ctx.target?.(id);
+          const painted = other?.shapes.map((s) => parseColor(s.style.fill === 'none' ? s.style.stroke : s.style.fill ?? '#000000')).find((c) => c);
+          if (!other || !painted) continue;
+          const b = bounds(other);
+          points.push(b.x + b.width / 2, b.y + b.height / 2, painted[0] / 255, painted[1] / 255, painted[2] / 255);
+        }
+        if (!points.length) return geo;
+        if (points.length <= MAX_FIELD_POINTS * 5) {
+          const field: ColorField = { target: p.target, radius: Math.max(1e-6, p.radius), points, settled: !!first.settle };
+          return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...first, fields: [...(first.fields ?? []), field], expand: whole } }] };
+        }
+      }
+      // (After such a Field only what leaves the colours as they are: the shader's come later than these.)
+      if (real.type !== 'opacity' && geo.shapes.some((shape) => eachBatchOf(shape)!.fields?.length)) return whole();
       if (!geo.shapes.every((shape) => { const batch = eachBatchOf(shape)!; return batch.plain || (!recoloured(batch) && !batch.flock && !batch.warps && !batch.tints); })) return whole();
       const shapes: Shape[] = [];
       for (const [part, standing] of geo.shapes.entries()) {
