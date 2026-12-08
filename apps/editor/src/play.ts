@@ -93,13 +93,13 @@ async function start(m: typeof import('@svertik/engine/player')) {
   if (unknown.length) console.warn(`svertik: effects that don't exist: ${unknown.join(', ')}`);
   // Its texts' fonts, from Fontsource (only with text), and the importer if it carries raw SVG.
   const effects = await prepareScene(scene);
-  // svertikGL (the GPU) paints unless told otherwise: ?renderer=gl|auto|svg|canvas in the URL chooses, or else
-  // what the debug panel last chose. Without it, heavy frames paint on a canvas (auto).
+  // svertikGL (the GPU) paints unless told otherwise: ?renderer=gl|svg in the URL chooses, or else what the debug
+  // panel last chose. Where it can't start (no WebGPU), SVG.
   const asked = startRenderer(query.get('renderer'));
   const holdAt = Number(query.get('hold')) || 0;
   let onGL: ((info: { ms: number; batches: number; built: number }) => void) | undefined;
-  const gl = asked === 'gl' ? await createGLPainter(effects, { forceWebGL: query.has('webgl'), onFrame: (info) => onGL?.(info) }) : null;
-  const initial: 'svg' | 'canvas' | 'auto' | 'gl' = gl ? 'gl' : asked === 'gl' ? 'auto' : asked;
+  const gl = asked === 'gl' ? await createGLPainter(effects, { onFrame: (info) => onGL?.(info) }) : null;
+  const initial: 'svg' | 'gl' = gl ? 'gl' : 'svg';
   const engineEffects = gl?.effects ?? effects;
   const engineOptions: { locals?: boolean } = gl ? { locals: true } : {};
   const painter = gl?.painter;
@@ -109,9 +109,8 @@ async function start(m: typeof import('@svertik/engine/player')) {
   // As the editor counts them: every object but groups (and layers).
   const objectCount = [...m.walkNodes(scene.objects)].filter((x) => x.node.kind !== 'group').length;
   // The panel's choice is kept for the next visits. To or from svertikGL the page starts again (another engine).
-  const choose = (r: 'svg' | 'canvas' | 'auto' | 'gl') => {
+  const choose = (r: 'svg' | 'gl') => {
     keepRenderer(r);
-    if (r !== 'gl' && initial !== 'gl') return player?.setRenderer(r);
     if (r === initial) return;
     const url = new URL(location.href);
     url.searchParams.set('renderer', r);
@@ -193,7 +192,7 @@ meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial)
       // Keep the encoder out of the normal playback download.
       const { downloadMP4 } = await import('./video');
       // Painted by svertikGL when the scene is (its own, so its simulations start from zero).
-      frames = gl ? await createGLFrames(effects, { forceWebGL: query.has('webgl') }) : null;
+      frames = gl ? await createGLFrames(effects) : null;
       await downloadMP4(createEngine(effects), scene, {
         ...(frames ? { gl: { engine: createEngine(frames.effects, { locals: true }), canvas: frames.canvas, paint: frames.paint } } : {}),
         background: getComputedStyle(document.body).backgroundColor,

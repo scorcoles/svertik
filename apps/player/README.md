@@ -32,7 +32,6 @@ player.stop();                               // stops the animation and removes 
 Or install it (`npm install svertik`) and `import { play } from 'svertik'` with a bundler.
 
 - `play(scene, target, options?)` plays a scene and returns its player (below). Options:
-  `renderer` (`'auto'` by default: a canvas for frames with many shapes, SVG otherwise; or `'svg'`, `'canvas'`),
   `wire` (`true` toggles an outline view with the W key; off by default so an embedded scene takes no keys),
   `onFrame` (how long each frame took).
 - `loadScene(url)` reads a scene: a project file or a bare scene, with the SVGs it keeps apart (`href`)

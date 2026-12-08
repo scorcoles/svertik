@@ -8,7 +8,9 @@ import { loadLocale } from './i18n';
 
 export const BOOT_STAGES: BootStage[] = [
   { id: 'core', label: 'Loading Core', run: async () => { await import('svelte'); } },
-  { id: 'engine', label: 'Loading Engine', run: async () => { await import('@svertik/engine/engine'); } },
+  // With the engine, its kernels (WebAssembly: the boolean operations and Metaball), so that what the editor shows
+  // is what Play and the exports give (cut pieces come in another order without them: see the engine's polygon.ts).
+  { id: 'engine', label: 'Loading Engine', run: async () => { await import('@svertik/engine/engine'); await (await import('@svertik/engine')).initKernels(); } },
   { id: 'ui', label: 'Loading UI', run: async () => { await import('@svertik/ui'); } },
   { id: 'effects', label: 'Loading Effects', run: async () => { await import('@svertik/engine/effects'); } },
 ];

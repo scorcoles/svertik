@@ -4,17 +4,17 @@ import type { ExternalPainter, Geometry, ModifierDef } from '@svertik/engine';
 import type { RendererChoice } from './fpsmeter';
 
 const KEY = 'svertik.renderer';
-const CHOICES: readonly RendererChoice[] = ['gl', 'auto', 'svg', 'canvas'];
+const CHOICES: readonly RendererChoice[] = ['gl', 'svg'];
 
 /**
- * The renderer to start with: `asked` (an address's ?renderer=) if it is one, else the one kept, else svertikGL where
- * the browser has WebGPU and the automatic one where it hasn't (WebGL2 is three's fallback, not checked: ask for it).
+ * The renderer to start with: `asked` (an address's ?renderer=) if it is one, else the one kept, else svertikGL. Where
+ * the browser has no WebGPU it is always SVG: svertikGL is written for WebGPU only.
  */
 export function startRenderer(asked?: string | null): RendererChoice {
   const kept = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
-  const fallback: RendererChoice = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'gl' : 'auto';
-  const choice = (asked ?? kept ?? fallback) as RendererChoice;
-  return CHOICES.includes(choice) ? choice : fallback;
+  if (!(typeof navigator !== 'undefined' && 'gpu' in navigator)) return 'svg';
+  const choice = (asked ?? kept ?? 'gl') as RendererChoice;
+  return CHOICES.includes(choice) ? choice : 'gl';
 }
 
 export function keepRenderer(choice: RendererChoice) {
@@ -36,7 +36,7 @@ export interface GLPainter {
 }
 
 /** Starts svertikGL, or null when it can't (no GPU interface): the player then paints as usual. */
-export async function createGLPainter(effects: readonly ModifierDef<any>[], options: { forceWebGL?: boolean; onFrame?: (info: GLFrame) => void } = {}): Promise<GLPainter | null> {
+export async function createGLPainter(effects: readonly ModifierDef<any>[], options: { onFrame?: (info: GLFrame) => void } = {}): Promise<GLPainter | null> {
   try {
     const gl = await import('@svertik/gl');
     const canvas = document.createElement('canvas');
@@ -45,9 +45,9 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
     const filters = asked.get('glfilters');
     // ?glnoise=fast and ?glpieces=8: choices under trial, to compare on a device (see svertikGL's tuning.ts).
     const trial = { fastNoise: asked.get('glnoise') === 'fast', wavePieces: Number(asked.get('glpieces')) || undefined };
-    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL, ...trial, ...(filters === 'off' || filters === 'raw' || filters === 'direct' || filters === 'tint' ? { filters } : {}) });
+    const view = await gl.createGLView(canvas, { ...trial, ...(filters === 'off' || filters === 'raw' || filters === 'direct' || filters === 'tint' ? { filters } : {}) });
     let size = '';
-    console.info(`svertik: painting with svertikGL (${view.backend})`);
+    console.info('svertik: painting with svertikGL');
     return {
       painter: {
         canvas,
@@ -81,11 +81,11 @@ export interface GLFrames {
 }
 
 /** A svertikGL of its own for frames (its simulations start from zero), or null when it can't. */
-export async function createGLFrames(effects: readonly ModifierDef<any>[], options: { forceWebGL?: boolean } = {}): Promise<GLFrames | null> {
+export async function createGLFrames(effects: readonly ModifierDef<any>[]): Promise<GLFrames | null> {
   try {
     const gl = await import('@svertik/gl');
     const canvas = document.createElement('canvas');
-    const view = await gl.createGLView(canvas, { forceWebGL: !!options.forceWebGL });
+    const view = await gl.createGLView(canvas);
     let size = '';
     return {
       effects: gl.glModifiers(effects),

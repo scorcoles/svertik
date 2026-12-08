@@ -7,7 +7,7 @@ export interface FpsMeter {
   frame(ms: number): void;
   variables(scene: Record<string, number>, custom: Record<string, number>): void;
   /** What painted the last frame, and the renderer chosen (shown, and selectable when `onRenderer` is given). */
-  renderer(painted: 'svg' | 'canvas' | 'gl', chosen: RendererChoice): void;
+  renderer(painted: 'svg' | 'gl', chosen: RendererChoice): void;
   /** Objects in the scene, and shapes drawn in the last frame. */
   counts(objects: number, shapes: number): void;
   /** svertikGL's last frame: how long painting took of the frame's time, draws that hold several copies, builds made. */
@@ -21,10 +21,10 @@ export interface FpsMeter {
 }
 
 /** `gl`: svertikGL (the GPU). Switching to or from it starts the page again: its engine is another. */
-export type RendererChoice = 'auto' | 'svg' | 'canvas' | 'gl';
+export type RendererChoice = 'svg' | 'gl';
 
 export interface FpsMeterOptions {
-  /** Switch the player's renderer from the panel (GL / Auto / SVG / Canvas buttons). */
+  /** Switch the player's renderer from the panel (GL / SVG buttons). */
   onRenderer?: (renderer: RendererChoice) => void;
   /** Toggle Wire (outlines only) from the panel, next to the renderer buttons. */
   onWire?: () => void;
@@ -128,11 +128,11 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
   const choiceButtons = new Map<RendererChoice, HTMLButtonElement>();
   Object.assign(choices.style, { display: 'flex', gap: '10px', marginRight: 'auto' });
   if (options.onRenderer) {
-    for (const [value, label] of [['gl', 'GL'], ['auto', 'Auto'], ['svg', 'SVG'], ['canvas', 'Canvas']] as const) {
+    for (const [value, label] of [['gl', 'GL'], ['svg', 'SVG']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
-      b.title = value === 'gl' ? 'Renderer: svertikGL, on the GPU (starts the page again)' : value === 'auto' ? 'Renderer: canvas for heavy frames, SVG otherwise' : value === 'svg' ? 'Renderer: always SVG' : 'Renderer: always Canvas (frames with filters or masks stay SVG)';
+      b.title = value === 'gl' ? 'Renderer: svertikGL, on the GPU (starts the page again)' : 'Renderer: always SVG';
       Object.assign(b.style, { border: '0', borderRadius: '0', padding: '0', color: '#ededed', background: 'transparent', font: '11px/1.5 "Commit Mono", ui-monospace, monospace', pointerEvents: 'auto', cursor: 'pointer', opacity: '0.6' });
       b.addEventListener('click', () => options.onRenderer?.(value));
       choiceButtons.set(value, b);
@@ -156,7 +156,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
 
   let screen = 0, computed = 0, sum = 0, worst = 0, last = performance.now();
   let performanceText = '', variablesText = '';
-  let painted: 'svg' | 'canvas' | 'gl' | null = null, chosen: RendererChoice | null = null;
+  let painted: 'svg' | 'gl' | null = null, chosen: RendererChoice | null = null;
   let objects: number | null = null, shapes = 0;
   let lastVariablesKey = '';
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -193,7 +193,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
         `computed ${Math.round(computed / s)} fps`,
         `frame    ${avg.toFixed(1)} ms avg · ${worst.toFixed(1)} ms worst`,
         `engine   could do ~${budget} fps`,
-        ...(painted ? [`renderer ${painted}${chosen === 'auto' ? ' (auto)' : ''}`] : []),
+        ...(painted ? [`renderer ${painted}`] : []),
         ...(objects !== null ? [`objects  ${objects} · ${shapes} shapes drawn`] : []),
         ...(glFrames ? [`gl       ${(glSum / glFrames).toFixed(1)} ms paint · ${glBatches} batches · ${glBuilt} built`] : []),
         ...effectLines(),

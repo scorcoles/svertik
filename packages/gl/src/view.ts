@@ -1,5 +1,6 @@
-// svertikGL's view: a <canvas> that paints the engine's frames with the GPU. three.js's WebGPU renderer, which
-// falls back to WebGL2 where the browser has no WebGPU. An orthographic camera on the frame's viewBox, with y
+// svertikGL's view: a <canvas> that paints the engine's frames with the GPU, through three.js's WebGPU renderer.
+// WebGPU only: where the browser has none it doesn't start (three would fall back to WebGL2, which svertikGL is not
+// written or tested for), and whoever asked paints as SVG. An orthographic camera on the frame's viewBox, with y
 // pointing down as in SVG.
 import { parseColor, type Geometry } from '@svertik/engine';
 import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
@@ -11,8 +12,6 @@ import { tuning } from './tuning';
 import { createPainter, type Painter, type PainterStats } from './painter';
 
 export interface GLView {
-  /** Which GPU interface is painting: WebGPU, or WebGL2 as the fallback. */
-  readonly backend: 'webgpu' | 'webgl2';
   /**
    * Paints a frame. Shapes with a `local` (an engine made with `{ locals: true }`) are kept between frames while
    * they only move. Returns how long building and submitting it took (ms), and how many shapes were kept or built.
@@ -34,8 +33,6 @@ export interface GLView {
 export interface GLViewOptions {
   /** Clear colour when the frame has no background (default: transparent). */
   clear?: string;
-  /** Force WebGL2 even where WebGPU exists (to compare). */
-  forceWebGL?: boolean;
   /** To look for a fault in the filters: `off` paints without them, `raw` paints their groups apart but runs none. */
   filters?: 'off' | 'raw' | 'direct' | 'tint';
   /** Choices under trial (see tuning.ts). */
@@ -46,12 +43,15 @@ export interface GLViewOptions {
 export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOptions = {}): Promise<GLView> {
   tuning.fastNoise = !!options.fastNoise;
   tuning.wavePieces = options.wavePieces && options.wavePieces >= 2 ? options.wavePieces : 8;
-  const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, stencil: true, forceWebGL: !!options.forceWebGL });
+  const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, stencil: true });
   // No colour conversion on output: colours arrive in sRGB and blend there, as in SVG (see meshes.ts).
   renderer.outputColorSpace = LinearSRGBColorSpace;
   await renderer.init();
-  const backend: GLView['backend'] = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
-  tuning.compute = backend === 'webgpu';
+  if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
+    renderer.dispose();
+    throw new Error('svertikGL needs WebGPU');
+  }
+  tuning.compute = true;
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -1000, 1000);
   const painter = createPainter();
@@ -73,7 +73,6 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   // A picture that arrives is painted without waiting for the next frame (a still scene has none).
   let last: Geometry | null = null;
   const view: GLView = {
-    backend,
     render(geo) {
       last = geo;
       const t0 = performance.now();

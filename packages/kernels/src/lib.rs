@@ -10,8 +10,9 @@
 //   * it calls the kernel, which leaves the result in a buffer of its own;
 //   * it reads the result with `out_ptr` and `out_len`.
 //
-// Results must be identical to the TypeScript version's (the corpus checks it), so the code
-// follows the original implementation step by step.
+// Metaball's results must be identical to the TypeScript version's (the corpus checks it), so its code
+// follows the original implementation step by step. The boolean operations are a library's (i_overlay): the same
+// surfaces as the engine's own (polygon-clipping), not the same points.
 
 use std::alloc::{alloc, dealloc, Layout};
 
@@ -566,9 +567,95 @@ pub extern "C" fn metaball(
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Boolean operations on polygons: union, intersection, difference, xor.
+//
+// What Mask, Boolean, Damage, Crack, Glitch, Voronoi, Partition… cut their surfaces with. The work is i_overlay's
+// (a sweep over integer coordinates: no nearly coincident edges to fail on).
+//
+// Input (in the module's memory):
+//
+//   points:  [x, y, x, y, ...] of every ring, the subject's first and then the clip's (no closing point)
+//   rings:   [n_points, n_points, ...] of each ring, in that order
+//
+// `rule`: 0 union, 1 intersection, 2 difference (subject minus clip), 3 xor.
+// `fill`: 0 nonzero (a ring adds one where it turns counterclockwise and takes one where it turns clockwise: the
+//         caller turns outlines one way and holes the other, so a hole takes away what its outline gave; an outline
+//         that crosses itself keeps both sides of the crossing), 1 even-odd.
+//
+// Output at `out_ptr`: [n_shapes, then per shape: n_rings, then per ring: n_points, x, y, ...]. A shape's first
+// ring is its outline (counterclockwise) and the rest its holes (clockwise).
+
+use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::float::single::SingleFloatOverlay;
+
+fn overlay_of(pts: &[f64], ring_tbl: &[i32], n_subject: usize, rule: i32, fill: i32) -> Vec<Vec<Vec<[f64; 2]>>> {
+    let mut subject: Vec<Vec<[f64; 2]>> = Vec::with_capacity(n_subject);
+    let mut clip: Vec<Vec<[f64; 2]>> = Vec::with_capacity(ring_tbl.len() - n_subject);
+    let mut at = 0usize;
+    for (i, &count) in ring_tbl.iter().enumerate() {
+        let count = count as usize;
+        let ring: Vec<[f64; 2]> = (0..count).map(|k| [pts[(at + k) * 2], pts[(at + k) * 2 + 1]]).collect();
+        at += count;
+        if i < n_subject {
+            subject.push(ring);
+        } else {
+            clip.push(ring);
+        }
+    }
+    let overlay_rule = match rule {
+        0 => OverlayRule::Union,
+        1 => OverlayRule::Intersect,
+        2 => OverlayRule::Difference,
+        _ => OverlayRule::Xor,
+    };
+    let fill_rule = if fill == 1 { FillRule::EvenOdd } else { FillRule::NonZero };
+    subject.overlay(&clip, overlay_rule, fill_rule)
+}
+
+/// A boolean operation between two sets of rings. Returns how many numbers it wrote to `out_ptr`.
+#[no_mangle]
+pub extern "C" fn boolean(rule: i32, fill: i32, points: *const f64, n_points: usize, rings: *const i32, n_rings: usize, n_subject: usize) -> usize {
+    let pts: &[f64] = unsafe { std::slice::from_raw_parts(points, n_points * 2) };
+    let ring_tbl: &[i32] = unsafe { std::slice::from_raw_parts(rings, n_rings) };
+    let shapes = overlay_of(pts, ring_tbl, n_subject.min(n_rings), rule, fill);
+    let mut flat: Vec<f64> = Vec::new();
+    flat.push(shapes.len() as f64);
+    for shape in &shapes {
+        flat.push(shape.len() as f64);
+        for ring in shape {
+            flat.push(ring.len() as f64);
+            for p in ring {
+                flat.push(p[0]);
+                flat.push(p[1]);
+            }
+        }
+    }
+    unsafe {
+        OUT = flat;
+        OUT.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_overlapping_squares_cut_each_other() {
+        // Two squares of side 4, the second moved by (2, 2): 28 of area together, 4 in common.
+        let pts = [0.0, 0.0, 4.0, 0.0, 4.0, 4.0, 0.0, 4.0, 2.0, 2.0, 6.0, 2.0, 6.0, 6.0, 2.0, 6.0];
+        let area = |shapes: &Vec<Vec<Vec<[f64; 2]>>>| -> f64 {
+            shapes.iter().flatten().map(|r| (0..r.len()).map(|i| { let (a, b) = (r[i], r[(i + 1) % r.len()]); a[0] * b[1] - b[0] * a[1] }).sum::<f64>() / 2.0).sum()
+        };
+        assert!((area(&overlay_of(&pts, &[4, 4], 1, 0, 0)) - 28.0).abs() < 1e-6);
+        assert!((area(&overlay_of(&pts, &[4, 4], 1, 1, 0)) - 4.0).abs() < 1e-6);
+        assert!((area(&overlay_of(&pts, &[4, 4], 1, 2, 0)) - 12.0).abs() < 1e-6);
+        assert!((area(&overlay_of(&pts, &[4, 4], 1, 3, 0)) - 24.0).abs() < 1e-6);
+        // Even-odd over both as one subject: the part in common is out.
+        assert!((area(&overlay_of(&pts, &[4, 4], 2, 0, 1)) - 24.0).abs() < 1e-6);
+    }
 
     /// A circle of radius `r` around the origin, as a ring.
     fn circle(r: f64, n: usize) -> Vec<f64> {

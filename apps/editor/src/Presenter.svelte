@@ -34,8 +34,7 @@
     let gone = false;
     const choose = (r: RendererChoice) => {
       keepRenderer(r);
-      if (r !== 'gl' && !gl) return livePlayer?.setRenderer(r);
-      if (r === 'gl' && gl) return;
+      if ((r === 'gl') === !!gl) return;
       editor.presenting = false;
       setTimeout(() => (editor.presenting = true));
     };
@@ -43,7 +42,7 @@
     const start = (painter: GLPainter | null) => {
       if (gone) return painter?.dispose();
       gl = painter;
-      const initial = gl ? 'gl' : wanted === 'gl' ? 'auto' : wanted;
+      const initial = gl ? 'gl' : 'svg';
       livePlayer = svg ? createPlayer(createEngine(gl?.effects ?? builtins, gl ? { locals: true } : {}), svg, scene, { renderer: initial, painter: gl?.painter, muted: editor.soundMuted, pointer: () => meter?.visible() ?? false, onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
         meter?.frame(ms);
         meter?.counts(objectCount, shapes);

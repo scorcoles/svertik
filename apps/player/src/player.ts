@@ -13,7 +13,7 @@
 // The bundle carries the engine and nothing else: a scene's effects are loaded when it needs them (each
 // one is a chunk of its own), and the fonts and the SVG importer only if the scene uses them.
 
-import { createEngine, createPlayer, installWire, isScene, prepareScene, registerFont, resolveSources, type Renderer, type SceneV1, type WireOptions } from '@svertik/engine/player';
+import { createEngine, createPlayer, installWire, isScene, prepareScene, registerFont, resolveSources, type SceneV1, type WireOptions } from '@svertik/engine/player';
 
 export interface PlayOptions {
   /** How long each computed frame took (to measure). */
@@ -23,11 +23,6 @@ export interface PlayOptions {
    * the key and whether to start in Wire. Off by default, so an embedded scene does not take keys.
    */
   wire?: boolean | WireOptions;
-  /**
-   * Who paints: `auto` (default here: a canvas for frames with many shapes, SVG otherwise), `svg` or
-   * `canvas` (frames with filters or masks always go to SVG).
-   */
-  renderer?: Renderer;
 }
 
 export interface Playing {
@@ -101,7 +96,7 @@ export async function play(scene: SceneV1, target: string | Element, options: Pl
   const effects = await prepareScene(scene);
   const engine = createEngine(effects);
   const { wire: _wire, ...playerOptions } = options;
-  const player = createPlayer(engine, svg, scene, { renderer: 'auto', ...playerOptions });
+  const player = createPlayer(engine, svg, scene, playerOptions);
   const wire = options.wire ? installWire(svg, scene, options.wire === true ? {} : options.wire) : null;
   const playing: Playing = {
     scene, svg, refresh: player.refresh,

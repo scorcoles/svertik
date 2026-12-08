@@ -87,7 +87,7 @@ function frame() {
   ease('paint', c - b);
   const shapes = doc.geometry.shapes.length;
   const segments = doc.geometry.shapes.reduce((n, s) => n + s.subpaths.reduce((m, sp) => m + sp.segs.length, 0), 0);
-  stats.textContent = `${mode === 'gl' ? `GPU · ${view?.backend ?? '…'}` : 'SVG'}\nengine   ${avg.evaluate.toFixed(1)} ms\npaint    ${avg.paint.toFixed(1)} ms\nfps      ${(1000 / avg.frame).toFixed(0)}\n${shapes} shapes · ${segments} segments${kept}`;
+  stats.textContent = `${mode === 'gl' ? 'GPU' : 'SVG'}\nengine   ${avg.evaluate.toFixed(1)} ms\npaint    ${avg.paint.toFixed(1)} ms\nfps      ${(1000 / avg.frame).toFixed(0)}\n${shapes} shapes · ${segments} segments${kept}`;
   requestAnimationFrame(frame);
 }
 
@@ -127,7 +127,7 @@ void (async () => {
   const url = new URLSearchParams(location.search).get('scene');
   if (url) await load(await (await fetch(url)).text()).catch((err) => { stats.textContent = String(err); });
   try {
-    view = await createGLView(canvas, { forceWebGL: new URLSearchParams(location.search).has('webgl') });
+    view = await createGLView(canvas);
   } catch (err) {
     stats.textContent = `svertikGL could not start: ${err instanceof Error ? err.message : err}`;
     mode = 'svg';

@@ -13,8 +13,8 @@ export const tuning = {
    */
   wavePieces: 8,
   /**
-   * Simulations as compute shaders (Swarm: flock.ts). Set by the view once it knows it paints with WebGPU; off,
-   * the engine's own run on the CPU (WebGL2, and tests).
+   * Simulations as compute shaders (Swarm: flock.ts). Set by the view when it starts; off (tests, no view),
+   * the engine's own run on the CPU.
    */
   compute: false,
 };

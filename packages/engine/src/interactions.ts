@@ -300,17 +300,14 @@ const nodeOf = (e: Event) => nodeOfEl(e.target);
  */
 export interface PlayerOptions {
   /** `pointer`: the live pointer (see `pointer` below), when it is being tracked. */
-  onFrame?: (info: { ms: number; t: number; pointer?: ScenePointer; runtime?: SceneRuntime; painted: 'svg' | 'canvas'; /** Shapes drawn in the frame (clones and Mouse copies included). */ shapes: number }) => void;
+  onFrame?: (info: { ms: number; t: number; pointer?: ScenePointer; runtime?: SceneRuntime; painted: 'svg' | 'gl'; /** Shapes drawn in the frame (clones and Mouse copies included). */ shapes: number }) => void;
   /**
    * Track the pointer for `onFrame` even if no formula reads `scene.mouse.*` (a debug panel does): `true`, or a
    * function that says when (it is asked on every pointer event, so a hidden panel costs no repaints). While it
    * is on, `onFrame` also gets `runtime` (frame time, scroll, density, clock).
    */
   pointer?: boolean | (() => boolean);
-  /**
-   * Who paints: `svg` (default, live SVG elements), `canvas` (a <canvas> inside the <svg>; frames with
-   * filters or masks still go to SVG) or `auto` (canvas only for frames with many shapes).
-   */
+  /** Who paints: `svg` (default, live SVG elements) or `gl` (the `painter` given, on its own canvas over the stage). */
   renderer?: Renderer;
   /** What paints with `renderer: 'gl'` (svertikGL; see ExternalPainter). */
   painter?: ExternalPainter;
@@ -396,7 +393,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     options.renderer === undefined ? engine.mount(svg, first) : mountCanvas(engine, svg, first, renderer, undefined, options.painter);
   // Clip to the document: nothing outside it shows in Play (the stage lets drawing overflow, and Contain
   // leaves bands). A CSS inset on the <svg>, in its own pixels, from where the viewBox lands on screen; it
-  // follows resizes and a changing viewBox. The canvas renderer already stops at the viewBox.
+  // follows resizes and a changing viewBox. A painter's canvas already stops at the viewBox.
   const originalClip = svg.style.clipPath;
   // The scene's background, on the whole stage (Contain's bands too); Clip also clips it.
   const originalBackground = svg.style.background;
@@ -429,7 +426,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   resized?.observe(svg);
   if (scene.clipToDocument && typeof window !== 'undefined') window.addEventListener('resize', clipToDocument);
   clipToDocument();
-  /** The object under the pointer: the DOM knows it for SVG frames; the canvas tests its paths. */
+  /** The object under the pointer: the DOM knows it for SVG frames; a painter's frame is asked (see Mounted.hit). */
   const nodeAt = (e: MouseEvent) => (live.onCanvas?.() ? live.hit!(e.clientX, e.clientY) : nodeOf(e));
   let t0 = performance.now();
   let last = t0;
@@ -502,7 +499,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       mouseDirty = false;
       pointerDirty = false;
       shown = t;
-      options.onFrame?.({ ms: performance.now() - c0, t, painted: live.onCanvas?.() ? 'canvas' : 'svg', shapes: live.doc()?.geometry.shapes?.length ?? 0, ...(wantsPointer() ? { pointer: { ...pointerNow } } : {}), ...(wantsRuntime() ? { runtime: { ...runtimeNow } } : {}) });
+      options.onFrame?.({ ms: performance.now() - c0, t, painted: live.onCanvas?.() ? 'gl' : 'svg', shapes: live.doc()?.geometry.shapes?.length ?? 0, ...(wantsPointer() ? { pointer: { ...pointerNow } } : {}), ...(wantsRuntime() ? { runtime: { ...runtimeNow } } : {}) });
     }
     const keepGoing = (autoplay && !reduce && (anim!.infinite || anim!.loop !== false || t < anim!.duration)) || moving || mouse.active() || pointerBusy() || runtimeBusy();
     frame = keepGoing ? requestAnimationFrame(draw) : 0;
@@ -982,8 +979,8 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     /** The chosen renderer (see `PlayerOptions.renderer`). */
     renderer: (): Renderer => live.renderer?.() ?? 'svg',
     /**
-     * Switches renderer while playing. A player created with `svg` (plain SVG mount) cannot switch:
-     * it returns false. Create it with `auto` or `canvas` to allow it.
+     * Switches renderer while playing. A player created without a `renderer` (plain SVG mount) cannot switch:
+     * it returns false.
      */
     setRenderer(next: Renderer): boolean {
       if (!live.setRenderer) return false;

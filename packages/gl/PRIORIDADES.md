@@ -15,12 +15,12 @@ Se marca cada punto al cerrarlo; lo que cambie de orden se mueve aquí.
 ## 2. Comprobar donde importa
 
 - [x] Redmi Note 15: rellenos, filtros, máscaras, imágenes, modos de fusión y burst a 55–60 fps (fusión 40–59). Se mide desde aquí con el móvil por USB (`private/gl-tests/phone.mjs`, `prof.mjs`, `shot.mjs`; ver su cabecera) o en https://www.vertik.net/demos/gl-tests/ (`sh private/gl-tests/publish.sh`).
-- [ ] WebGL2 (navegadores sin WebGPU): filtros y máscaras sin probar.
+- WebGL2 (descartado, 2026-12-08): svertikGL es solo WebGPU. Donde el navegador no lo tiene no arranca y Play pinta en SVG; se quitó el forzado `&webgl`, y los renderizadores Canvas 2D y Auto de Play.
 
 ## 3. Rendimiento conocido
 
 - [x] **Formas que cambian en cada fotograma** (2026-12-08). En las demos de la web GL iba más lento que SVG donde la geometría cambia cada fotograma. No era triangular: cada forma rehecha estrenaba malla y material, y three los preparaba (y compilaba sus nodos) otra vez. Ahora las mallas de lo que caduca quedan de repuesto para las formas siguientes de su mismo tipo de pase y solo cambian de geometría; las formas que van a la hoja ya no crean malla propia (solo sus puntos); los colores se leen una vez; los remates y uniones redondos se cortan según el grosor en pantalla; y un relleno que cambia se triangula hasta 256 piezas de contorno (antes 64). Con la CPU 5× más lenta, GL antes → ahora (SVG): orrery 23 → 43 fps (50), plotter 10 → 16 (13), printlab 2,3 → 6 (1,8), cells 12 → 16–18 (22), shatter 51 (52), title 30 → 35 (41). Las escenas están en `private/gl-demos/`; `pair.mjs` (scratch) compara GL y SVG en el mismo instante con `?hold=`.
-- cells (descartado, 2026-12-08): sigue por detrás de SVG (16–18 fps frente a 22) porque entre 5 y 22 celdas por fotograma se cruzan a sí mismas tras Blob y Spherize y van por el stencil. Caso límite de una demo que tampoco gusta como gráfico: no se optimiza ni se rehace. En title y shatter lo que pesa es el motor (recortes de polígonos), igual en SVG.
+- cells (descartado, 2026-12-08): sigue por detrás de SVG (16–18 fps frente a 22) porque entre 5 y 22 celdas por fotograma se cruzan a sí mismas tras Blob y Spherize y van por el stencil. Caso límite de una demo que tampoco gusta como gráfico: no se optimiza ni se rehace. En title y shatter lo que pesaba era el motor (recortes de polígonos): desde el 2026-12-08 van en Rust (`packages/kernels`, i_overlay) y title pasa de 35 a 58 fps con la CPU 5× más lenta.
 - [ ] Trazos sueltos rehechos cada fotograma (plotter, 1.500): lo que queda es construir la cinta de cada uno en la CPU (`ribbon`, unos 7 ms de 30) y el paso por `itemOf`.
 
 Por orden de lo que creo que más se nota; el móvil puede cambiarlo.
@@ -91,7 +91,6 @@ Funciones nuevas: preguntar antes de empezar cada una.
 - [ ] Fórmulas en GPU: el compilador (`formula.ts`) está escrito pero sin conectar al pintor.
 - [x] Swarm en GPU (`flock.ts`, 2026-12-07): un compute shader por paso, estado (posición y rumbo) en un buffer que lee el shader de vértices del lote. 12.000 pájaros a 60 fps (en CPU, 3.600 costaban 3,3 ms por paso). Cada uno mira a todos los demás; desde 4.096 copias, una muestra uniforme distinta en cada paso.
   - [ ] Efectos que necesitan el sitio de cada copia tras el Swarm (Color › Field) devuelven la simulación a la CPU: llevar el campo de color al shader.
-  - [ ] Sin WebGPU (WebGL2) sigue la simulación de CPU.
   - [ ] Varias decenas de miles: rejilla de vecinos en GPU en vez de mirar a todos.
 - [ ] Física y partículas en GPU (compute shaders): el camino de `flock.ts` (estado en buffers, pasos antes de pintar) sirve de base.
 - [ ] 3D más allá de Transform 3D: el objetivo de fondo de la rama.

@@ -11,6 +11,7 @@ import { builtins, createEngine } from '../src';
 import { sampleScene } from '../src/animation';
 import { initKernels, kernels, setKernels } from '../src/kernels';
 import type { SceneV1 } from '../src/scene';
+import { difference, intersection, union, xor, type MultiPolygon, type Polygon, type Ring } from '../src/polygon';
 
 // The tests run under vite: the file is read from disk and given to the kernel loader.
 const here = dirname(fileURLToPath(import.meta.url));
@@ -96,5 +97,47 @@ describe.skipIf(!there)('kernels', () => {
     });
     expect(loops.length).toBeGreaterThan(0);
     expect(loops[0]!.length).toBeGreaterThan(16);
+  });
+
+  // The boolean operations are another algorithm than polygon-clipping's: the same surfaces, not the same points.
+  const area = (surface: MultiPolygon) => surface.flat().reduce((sum, ring) => sum + ring.reduce((a, p, i) => { const q = ring[(i + 1) % ring.length]!; return a + (p[0] * q[1] - q[0] * p[1]) / 2; }, 0), 0);
+  const box = (x: number, y: number, side: number): Ring => [[x, y], [x + side, y], [x + side, y + side], [x, y + side], [x, y]];
+  /** A square of 10 with a hole of 4 in its middle, drawn the "wrong" way round (both rings clockwise). */
+  const frame: Polygon = [box(0, 0, 10).reverse(), box(3, 3, 4).reverse()];
+  const cut: Polygon = [box(5, 0, 10)];
+
+  it('the boolean operations give the same surfaces with the kernel and without it', async () => {
+    const cases: [string, () => MultiPolygon, number][] = [
+      ['union', () => union(frame, cut), 84 + 100 - 42],
+      ['intersection', () => intersection(frame, cut), 50 - 8],
+      ['difference', () => difference(frame, cut), 50 - 8],
+      ['xor', () => xor(frame, cut), 100],
+      // Several at once: what an odd number of them cover.
+      ['xor of rings', () => xor([box(0, 0, 10)], [box(2, 2, 6)], [box(4, 4, 2)]), 100 - 36 + 4],
+      ['difference of several', () => difference([box(0, 0, 10)], [box(-1, -1, 3)], [box(8, 8, 5)]), 100 - 4 - 4],
+      ['intersection of three', () => intersection([box(0, 0, 10)], [box(5, 0, 10)], [box(0, 5, 10)]), 25],
+      // An outline that crosses itself (a bow tie): both sides of the crossing are inside.
+      ['bow tie', () => intersection([[[0, 0], [10, 10], [10, 0], [0, 10], [0, 0]]], [box(0, 0, 10)]), 50],
+    ];
+    for (const [name, run, expected] of cases) {
+      setKernels(null);
+      const slow = run();
+      await load();
+      expect(kernels()!.boolean, 'the module has the boolean kernel').toBeTypeOf('function');
+      const fast = run();
+      expect(area(fast), name).toBeCloseTo(expected, 6);
+      expect(area(fast), name).toBeCloseTo(area(slow), 6);
+    }
+  });
+
+  it('the boolean kernel gives rings as polygon-clipping does: closed, outlines one way and holes the other', async () => {
+    await load();
+    const [polygon] = union(frame);
+    expect(polygon).toHaveLength(2);
+    for (const ring of polygon!) expect(ring[0]).toEqual(ring.at(-1));
+    expect(area([[polygon![0]!]])).toBeCloseTo(100, 6);
+    expect(area([[polygon![1]!]])).toBeCloseTo(-16, 6);
+    expect(union([])).toEqual([]);
+    expect(difference([], cut)).toEqual([]);
   });
 });

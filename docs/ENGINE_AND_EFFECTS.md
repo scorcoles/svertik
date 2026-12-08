@@ -1850,6 +1850,27 @@ An instance that gives values for props its source declares draws the source **m
   one field per declared prop (the name lights up when the instance has its own value; the arrow goes back to the
   original's).
 
+## Kernels (Rust, WebAssembly)
+
+The engine's heaviest calculations have a Rust version, compiled to one WebAssembly module (`packages/kernels`,
+built with `./packages/kernels/build.sh` into `packages/engine/src/kernels/`): Metaball's field, and the boolean
+operations (union, intersection, difference, xor) that everything that cuts surfaces goes through: Mask, Boolean,
+Damage, Crack, Voronoi, Partition, Mosaic, Radial Cut, the Glitch effects, and the outlines Gravity and Physics
+give their bodies. The editor loads it as it starts, the CLI always, and `prepareScene` (Play, the web player)
+when the scene has one of those effects, so a scene without them downloads nothing more.
+
+- **In your own code**: `await initKernels()` once, before evaluating (it is exported by `@svertik/engine` and
+  `@svertik/engine/player`). Without it the engine uses its TypeScript versions and the scene still draws.
+- **Not the same points**: Metaball gives exactly what its TypeScript version gives. The boolean operations are
+  another algorithm (the `i_overlay` crate in place of `polygon-clipping`): the same surfaces, but their rings
+  start elsewhere and come in another order, and where torn edges cross over themselves the slivers left
+  (a few px² at most) may not be the same ones. What depends on the order of the pieces (which shard an
+  Explosion sends where) therefore differs between an engine with the kernels and one without: load them
+  wherever the scene has to look as it does in the editor.
+- **Cost**: with the CPU slowed five times, a Glitch title goes from 35 to 58 fps and Damage's cut takes less than
+  half. The module is about 90 KB gzipped.
+- `KERNELS=1 pnpm --filter @svertik/engine test` runs the engine's tests with the kernels loaded.
+
 ## svertikGL: painting with the GPU
 
 Play (the Play page, shared links and the editor's Play) paints with **svertikGL** where the browser has WebGPU:
@@ -1857,9 +1878,8 @@ the same engine evaluates the scene and the GPU draws it (three.js `WebGPURender
 Nothing changes in the scene: there is no GL field in `SceneV1` and nothing to author. The editor's canvas, the CLI
 and every export (SVG, PNG, frames, video, Lottie, Web) stay on the CPU engine and SVG.
 
-- **Choosing the renderer**: the Play debug panel offers GL, Auto, SVG and Canvas (kept in the browser), and
-  `?renderer=gl|auto|svg|canvas` in the address overrides it. Without WebGPU Play starts on Auto; `?renderer=gl`
-  still asks for svertikGL there (three's WebGL2 fallback, not checked; `&webgl` forces it).
+- **Choosing the renderer**: the Play debug panel offers GL and SVG (kept in the browser), and `?renderer=gl|svg`
+  in the address overrides it. svertikGL is WebGPU only: without it Play paints as SVG, whatever is asked.
 - **What it draws**: fills (nonzero and evenodd), strokes (dashed too), gradients, the ten filters as its own shaders, masks,
   images and Image Fill, and the fifteen blend modes. It looks like SVG, not pixel for pixel: Grain's stipple uses
   another noise, and color-dodge follows the specification where Chrome's SVG doesn't.

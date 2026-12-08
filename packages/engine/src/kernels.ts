@@ -3,6 +3,10 @@
 // The engine works without them (every kernel also has its version in TypeScript), but when they are
 // there the scenes with expensive effects go several times faster. They are only loaded when the scene
 // needs them: the minimal player downloads nothing extra if nobody uses them.
+//
+// Metaball's kernel gives what its TypeScript version gives. The boolean operations' doesn't, point for point: it
+// is another algorithm, so the same surfaces come with their rings starting elsewhere and in another order (see
+// polygon.ts). Whoever wants a scene to look the same everywhere loads the kernels everywhere.
 
 /** A shape of the Metaball effect: its outlines (each one, its points) and its box. */
 export interface MetaballShape {
@@ -24,6 +28,14 @@ export interface MetaballInput {
 export interface Kernels {
   /** The outlines of the metaball field: each element, its points (x, y, x, y…). */
   metaball(input: MetaballInput): number[][];
+  /**
+   * A boolean operation between two sets of rings (absent in a module from before it had one). `points`: x, y of
+   * every ring, the subject's first (`subjects` of them) and then the clip's; `counts`: points of each ring.
+   * `rule`: 0 union, 1 intersection, 2 difference, 3 xor. `fill`: 0 nonzero (rings that turn counterclockwise
+   * add, clockwise ones take away), 1 even-odd. Returns shapes: each, its outline and then its holes, as x, y
+   * pairs (not closed).
+   */
+  boolean?(rule: number, fill: number, points: Float64Array, counts: Int32Array, subjects: number): [number, number][][][];
 }
 
 /** Where the module comes from: its bytes, its URL, or nothing (the one next to this file). */
@@ -157,7 +169,34 @@ function makeKernels(exports: Record<string, unknown>): Kernels {
     }
   };
 
-  return { metaball };
+  const run = exports.boolean as ((...args: number[]) => number) | undefined;
+  const boolean = run && ((rule: number, fill: number, points: Float64Array, counts: Int32Array, subjects: number): [number, number][][][] => {
+    const pBytes = alloc(points.byteLength);
+    const cBytes = alloc(counts.byteLength);
+    try {
+      new Float64Array(memory(), pBytes, points.length).set(points);
+      new Int32Array(memory(), cBytes, counts.length).set(counts);
+      run(rule, fill, pBytes, points.length / 2, cBytes, counts.length, subjects);
+      const out = new Float64Array(memory(), outPtr(), outLen());
+      const shapes: [number, number][][][] = new Array(out[0]!);
+      let at = 1;
+      for (let s = 0; s < shapes.length; s++) {
+        const rings: [number, number][][] = new Array(out[at++]!);
+        for (let r = 0; r < rings.length; r++) {
+          const ring: [number, number][] = new Array(out[at++]!);
+          for (let k = 0; k < ring.length; k++, at += 2) ring[k] = [out[at]!, out[at + 1]!];
+          rings[r] = ring;
+        }
+        shapes[s] = rings;
+      }
+      return shapes;
+    } finally {
+      free(pBytes, points.byteLength);
+      free(cBytes, counts.byteLength);
+    }
+  });
+
+  return boolean ? { metaball, boolean } : { metaball };
 }
 
 /**
