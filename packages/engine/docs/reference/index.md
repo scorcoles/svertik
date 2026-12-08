@@ -55,6 +55,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
+| [Ends](effects/ends.md) | `ends` | A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. |
 | [Wave Lines](effects/wavelines.md) | `wavelines` | Turns sampled tone into horizontal vector lines. |
 | [Connect](effects/connect.md) | `connect` | Joins two objects with a line that follows them: the drawing becomes the stretch from `from` to `to` (their anchors, fractions of their box), keeping its style. |
 | [Network](effects/network.md) | `network` | Draws elastic links between each shape and its nearest neighbours while leaving the source shapes in place. |

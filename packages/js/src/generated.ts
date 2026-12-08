@@ -746,6 +746,22 @@ export function rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): Effe
 export function rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): Effect<RopeParams>;
 export function rope(...args: unknown[]): Effect<RopeParams> { return effect<RopeParams>("rope", ...(args as [])); }
 
+export interface EndsParams {
+  /** At. Default "end". */
+  at?: "end" | "start" | "both";
+  /** Size. Default 8. 0 to 400. In px. */
+  size?: Num;
+  /** Paint. Default "stroke". */
+  paint?: "stroke" | "color";
+  /** Color. Default "#ffffff". Only when paint is color. */
+  color?: string;
+}
+
+/** Ends. A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. */
+export function ends(params?: EndsParams, ...rest: EffectRest<EndsParams>): Effect<EndsParams>;
+export function ends(name: string, params?: EndsParams, ...rest: EffectRest<EndsParams>): Effect<EndsParams>;
+export function ends(...args: unknown[]): Effect<EndsParams> { return effect<EndsParams>("ends", ...(args as [])); }
+
 export interface ShearParams {
   /** Shear X. Default 20. */
   x?: Num;
@@ -2793,6 +2809,9 @@ declare module './core' {
     /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
     rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
+    /** Ends. A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. */
+    ends(params?: EndsParams, ...rest: EffectRest<EndsParams>): this;
+    ends(name: string, params?: EndsParams, ...rest: EffectRest<EndsParams>): this;
     /** Shear. Slants the drawing: X shifts with the height and Y with the width, around the center. */
     shear(params?: ShearParams, ...rest: EffectRest<ShearParams>): this;
     shear(name: string, params?: ShearParams, ...rest: EffectRest<ShearParams>): this;
@@ -3075,6 +3094,7 @@ export const EFFECT_METHODS = {
   gather: "gather",
   compress: "compress",
   rope: "rope",
+  ends: "ends",
   shear: "shear",
   wave: "wave",
   ripple: "ripple",

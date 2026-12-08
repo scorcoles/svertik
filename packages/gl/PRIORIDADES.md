@@ -95,7 +95,8 @@ Funciones nuevas: preguntar antes de empezar cada una.
   - [ ] Varias decenas de miles: rejilla de vecinos en GPU en vez de mirar a todos.
 - [x] Rope en GPU (`ropes.ts`, 2026-12-08): tras un Clone de trazos abiertos (y un Wind), cada copia es una cadena en un compute shader (una invocación por cuerda, los pasos del motor) y se pinta como cinta por sus nodos, con borde por cobertura (sin moiré). 600 hilos × 28 eslabones a 60 fps con la CPU 5× más lenta. Rope › Pinned (extremo libre) y Keep shape también en el motor.
   - [x] Trazo punteado y extremos redondos por píxel en el shader (cuentas: dash ≈ 0, gap y extremos redondos).
-  - [ ] Cabezas en la punta de cada hilo: hoy un gemelo del objeto (otra simulación igual) con trazo grueso y un hueco tan largo como la línea, que deja un punto en cada extremo. Falta una forma directa, sin duplicar la simulación.
+  - [x] Cabezas en la punta: efecto Ends (motor) y sus puntos en GPU tras un Rope (`tipNodes`), sin duplicar la simulación. bola pasa de 12 simulaciones a 2 (7,2 → 3,2 ms).
+  - [x] (antes) hoy un gemelo del objeto (otra simulación igual) con trazo grueso y un hueco tan largo como la línea, que deja un punto en cada extremo. Falta una forma directa, sin duplicar la simulación.
   - [ ] Hilos de largos y ángulos irregulares (hoy el Clone radial los reparte iguales), y el antialiasing por cobertura en el resto de trazos.
 - [ ] Física y partículas en GPU (compute shaders): el camino de `flock.ts` (estado en buffers, pasos antes de pintar) sirve de base.
 - [ ] 3D más allá de Transform 3D: el objetivo de fondo de la rama.

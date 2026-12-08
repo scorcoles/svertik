@@ -1449,6 +1449,27 @@ export const deferredRope: ModifierDef<any> = {
   },
 };
 
+const realEnds = realOf('ends');
+/**
+ * The engine's Ends after a Rope left to the GPU: the dots are drawn there too, where each rope's ends are now
+ * (ropes.ts). Anything else: the engine's dots on the shapes themselves.
+ */
+export const deferredEnds: ModifierDef<any> = {
+  ...realEnds,
+  batches: true,
+  apply(geo, p, ctx) {
+    const first = geo.shapes.map((shape) => eachBatchOf(shape)).find((batch) => batch);
+    if (!first) return realEnds.apply(geo, p, ctx);
+    let made: Geometry | undefined;
+    const whole = () => (made ??= realEnds.apply(first.expand(), p, ctx));
+    const own = p.paint === 'color' ? parseColor(p.color) : null;
+    if (geo.shapes.length !== 1 || !first.ropes || first.ropes.tips || (p.paint === 'color' && !own)) return whole();
+    if (!(p.size > 0)) return geo;
+    const tips = { size: p.size, start: p.at !== 'end', end: p.at !== 'start', color: own ? [own[0] / 255, own[1] / 255, own[2] / 255] as [number, number, number] : null, opacity: own ? own[3] : -1 };
+    return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...first, ropes: { ...first.ropes, tips }, expand: whole } }] };
+  },
+};
+
 /** The deformers that keep a batch, by type. */
 export const deferredWarps: Record<string, ModifierDef<any>> = {
   spherize: deferredWarp(realOf('spherize'), (p, b) => {

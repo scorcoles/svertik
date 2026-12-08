@@ -31,7 +31,7 @@ import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
-import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, updateRopes, type RopeUniforms, type Ropes } from './ropes';
+import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -372,8 +372,9 @@ export function createPainter(tag = ''): Painter {
   const blends = new Map<string, Blend>();
   const flocks: Flock[] = [];
   const ropes: Ropes[] = [];
+  const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
   /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
-  const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number }>();
+  const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
   const group = new Group();
   const pools = new Map<object, Built[]>();
   const batchPools = new Map<EachProgram, BatchBuilt[]>();
@@ -737,7 +738,7 @@ export function createPainter(tag = ''): Painter {
           if (!paints.stroke) return;
           const look = `${spec.count}|${spec.nodes}|${flat}`;
           let built = ropePool.get(spec.key);
-          if (built && built.look !== look) { built.mesh.geometry.dispose(); built.mesh.material.dispose(); built = undefined; }
+          if (built && built.look !== look) { dropRopes(built); built = undefined; }
           if (!built) {
             const sim = createRopes(spec.key, spec.count, spec.nodes, tables), uniforms = ropeUniforms(), nodes = ropeNodes(sim, uniforms);
             const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
@@ -773,6 +774,37 @@ export function createPainter(tag = ''): Painter {
           built.mesh.userData.wrap = wrap;
           built.mesh.geometry.boundingSphere ??= NOWHERE;
           group.add(built.mesh);
+          // Ends after it: a dot where each rope's ends are now, in front of the ropes.
+          const tips = spec.tips, tipLook = tips ? `${tips.start}|${tips.end}` : '';
+          if (built.tips && built.tips.look !== tipLook) { built.tips.mesh.geometry.dispose(); built.tips.mesh.material.dispose(); built.tips = undefined; }
+          if (tips) {
+            if (!built.tips) {
+              const uniforms = tipUniforms(), nodes = tipNodes(built.ropes, uniforms);
+              const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
+              node.positionNode = nodes.position;
+              node.colorNode = nodes.color;
+              node.opacityNode = nodes.opacity;
+              const mesh: PassMesh = new Mesh(tipGeometry(tips.start, tips.end), node as unknown as MeshBasicMaterial);
+              mesh.frustumCulled = false;
+              mesh.matrixAutoUpdate = false;
+              mesh.geometry.boundingSphere = NOWHERE;
+              built.tips = { mesh, uniforms, look: tipLook };
+            }
+            const t = built.tips;
+            t.uniforms.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;
+            depth += spec.count + 1;
+            t.uniforms.size.value = tips.size;
+            t.uniforms.scale.value = scale * baseScale;
+            t.uniforms.own.value = tips.color ? 1 : 0;
+            if (tips.color) (t.uniforms.color.value as { set(x: number, y: number, z: number): void }).set(tips.color[0], tips.color[1], tips.color[2]);
+            t.uniforms.opacity.value = tips.color ? tips.opacity * number(shape.style.opacity, 1) : paints.stroke.opacity;
+            (t.mesh.geometry as InstancedBufferGeometry).instanceCount = spec.count;
+            t.mesh.renderOrder = order++;
+            t.mesh.matrix.copy(base);
+            t.mesh.matrixWorldNeedsUpdate = true;
+            t.mesh.userData.wrap = wrap;
+            group.add(t.mesh);
+          }
           batches++;
           return;
         }
@@ -1047,7 +1079,7 @@ export function createPainter(tag = ''): Painter {
         if (live.length) pools.set(key, live); else pools.delete(key);
       }
       // (Ropes not drawn for a while are let go: their chains start again if they come back.)
-      for (const [key, b] of ropePool) if (frame - b.frame > 120) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); ropePool.delete(key); }
+      for (const [key, b] of ropePool) if (frame - b.frame > 120) { dropRopes(b); ropePool.delete(key); }
       for (const [key, pool] of batchPools) {
         const live = pool.filter((b) => b.frame === frame);
         for (const b of pool) if (b.frame !== frame) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
@@ -1063,7 +1095,7 @@ export function createPainter(tag = ''): Painter {
       for (const pool of batchPools.values()) for (const b of pool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
       pools.clear();
       batchPools.clear();
-      for (const b of ropePool.values()) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
+      for (const b of ropePool.values()) dropRopes(b);
       ropePool.clear();
       transient = [];
       tables.dispose();

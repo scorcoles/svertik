@@ -290,6 +290,7 @@ export const ES: Record<string, string> = {
   'Expand all document sections': 'Desplegar todas las secciones del documento',
   'Collapse all document sections': 'Plegar todas las secciones del documento',
   'Size': 'Tamaño',
+  'At': 'En',
   'This is the exported frame and the document boundary. Play can show overflow unless Clip is on; turn on Bounds in svertik → View to see the edge.': 'Es el encuadre que se exporta y el límite del documento. Play puede mostrar lo que sobresale salvo que Recorte esté activado; activa Límites en svertik → Vista para ver el borde.',
   'Auto fits whatever is drawn, with a small margin. Fixed sets an export frame for video or posts.': 'Auto se ajusta a lo dibujado, con un pequeño margen. Fijo define un encuadre para vídeo o publicaciones.',
   'Document size': 'Tamaño del documento',

@@ -47,6 +47,8 @@ export interface RopeSpec {
   /** Seconds it is left to settle before time 0. */
   settle: number;
   wind: WindSpec | null;
+  /** Ends after the Rope: a dot at each rope's start, its end or both, `size` across, in the rope's colour or its own (r, g, b in 0–1). */
+  tips?: { size: number; start: boolean; end: boolean; color: [number, number, number] | null; opacity: number };
 }
 
 export interface Ropes {
@@ -300,4 +302,42 @@ export function ropeNodes(ropes: Ropes, uniforms: RopeUniforms): { position: N; 
     return select(uniforms.round.greaterThan(0.5), rounded, cut).mul(wide.div(drawn));
   })();
   return { position, color: varying((ropes.colors.toAttribute() as N).xyz), opacity: uniforms.opacity.mul(cover) };
+}
+
+/** The mesh of the dots at the ropes' ends (Ends), drawn once per rope: a square per end. `position`: its corner (−1…1) and which end (0 the start, 1 the end). */
+export function tipGeometry(start: boolean, end: boolean): InstancedBufferGeometry {
+  const position: number[] = [], index: number[] = [];
+  for (const which of [...(start ? [0] : []), ...(end ? [1] : [])]) {
+    const a = position.length / 3;
+    position.push(-1, -1, which, 1, -1, which, -1, 1, which, 1, 1, which);
+    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const quad = new BufferGeometry();
+  quad.setAttribute('position', new Float32BufferAttribute(position, 3));
+  quad.setIndex(index);
+  const out = new InstancedBufferGeometry();
+  out.index = quad.index;
+  out.setAttribute('position', quad.getAttribute('position'));
+  return out;
+}
+
+/** What changes per frame in the dots: `own`, 1 to paint them `color` instead of each rope's. */
+export interface TipUniforms { depth: N; size: N; opacity: N; scale: N; own: N; color: N }
+export const tipUniforms = (): TipUniforms => ({ depth: uniform(0), size: uniform(8), opacity: uniform(1), scale: uniform(1), own: uniform(0), color: uniform(new Vector3(1, 1, 1)) });
+
+/** The position, colour and opacity nodes of the dots, for `tipGeometry`: a disc where each rope's end is now, its edge faded by coverage. */
+export function tipNodes(ropes: Ropes, uniforms: TipUniforms): { position: N; color: N; opacity: N } {
+  const { nodes, state } = ropes;
+  // Its radius on the screen, and the square's half side (a pixel more, to fade over).
+  const radius: N = uniforms.size.mul(0.5).mul(uniforms.scale), half: N = radius.add(1);
+  const corner: N = varyingProperty('vec2', 'tipCorner');
+  const position = Fn(() => {
+    const where: N = attribute('position', 'vec3');
+    const node: N = int(instanceIndex).mul(nodes).add(select(where.z.greaterThan(0.5), int(nodes - 1), int(0)));
+    corner.assign(where.xy.mul(half));
+    return vec3(state.element(node).xy.add(where.xy.mul(half.div(uniforms.scale))), uniforms.depth.add(float(instanceIndex).mul(DEPTH_STEP)));
+  })();
+  const cover: N = radius.add(0.5).sub(length(corner)).clamp(0, 1);
+  const color: N = select(uniforms.own.greaterThan(0.5), uniforms.color, varying((ropes.colors.toAttribute() as N).xyz));
+  return { position, color, opacity: uniforms.opacity.mul(cover) };
 }

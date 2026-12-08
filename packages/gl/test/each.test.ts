@@ -301,6 +301,12 @@ describe('svertikGL Each', () => {
       expect(Math.hypot(chains.home[2]! - chains.home[0]!, chains.home[3]! - chains.home[1]!)).toBeCloseTo(10, 4);
       expect(Math.hypot(chains.home[22]! - chains.home[0]!, chains.home[23]! - chains.home[1]!)).toBeCloseTo(50, 4);
       close(Array.from(chains.colors.slice(0, 3)), [1, 0x88 / 255, 0], 4);
+      // Ends after it: the dots are the painter's too, at each rope's tip.
+      const tipped = at(gpu(), { ...strands, objects: [{ ...strands.objects[0]!, stack: [...strands.objects[0]!.stack!, { id: 'tips', type: 'ends', params: { size: 6, paint: 'color', color: '#00ff00' } }] }] } as SceneV1, 0.5);
+      expect(tipped.shapes).toHaveLength(1);
+      expect(eachBatchOf(tipped.shapes[0])!.ropes!.tips).toEqual({ size: 6, start: false, end: true, color: [0, 1, 0], opacity: 1 });
+      // (Without compute shaders: the engine's dots, a shape per copy.)
+      expect(at(createEngine(builtins), { ...strands, objects: [{ ...strands.objects[0]!, stack: [...strands.objects[0]!.stack!, { id: 'tips', type: 'ends', params: { size: 6 } }] }] } as SceneV1, 0.5).shapes.filter((sh) => sh.style.fill === '#ff8800')).toHaveLength(20);
       const ropePainter = createPainter();
       ropePainter.update(roped, 1);
       expect(ropePainter.ropes).toHaveLength(1);

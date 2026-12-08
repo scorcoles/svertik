@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- **Ends** (Draw): a round dot at the ends of every open path (its end, its start or both), in the stroke's colour or its own. After a Rope it is a head at the tip of every strand; svertikGL draws those dots on the GPU with the ropes.
 - Clone › Variation › **Pivot**: the point of the drawing (a fraction of its box) that Scale and Rotation jitter leave in place. At the inner end of a line cloned around a centre: strands of different lengths and angles that all start there.
 - Document → Time → **Head start** (`headStart`, seconds): the scene's simulations (Rope, Swarm, Physics, Gravity) begin as if they had already been running that long, in motion instead of as drawn; tracks and formulas stay on scene time. A Rope started within its first 10 seconds is now always simulated from time 0.
 - Rope › **Pinned** (Both ends, or Start: the far end hangs free, for hair, tentacles or grass) and **Keep shape** (how hard each point is pulled back to where it was drawn: with no Gravity the strands stand as drawn and sway in a Wind).

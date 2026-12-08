@@ -2,6 +2,9 @@
 // When an English description changes, its old entry stops matching and the English shows until it is updated:
 // the i18n test lists those.
 export const ES_EFFECTS: Record<string, string> = {
+  // ends
+  'A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot\'s diameter in px, and Paint takes the path\'s stroke colour or a Color of its own. Each dot belongs to its path\'s element (a Clone copy\'s dots are that copy\'s). After a Rope: a head at the tip of every strand.':
+    'Un punto redondo en los extremos de cada camino abierto: At elige su final, su inicio o ambos, Size es el diámetro del punto en px y Paint toma el color del trazo del camino o un Color propio. Cada punto pertenece al elemento de su camino (los de una copia de Clone son de esa copia). Tras un Rope: una cabeza en la punta de cada hilo.',
   // transform
   'Moves, rotates and scales the whole drawing, around a pivot. Offsets are in drawing units (px).':
     'Mueve, gira y escala todo el dibujo alrededor de un pivote. Los desplazamientos van en unidades del dibujo (px).',

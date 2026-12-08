@@ -44,6 +44,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   gather: one(() => import('./gather'), 'gather'),
   compress: one(() => import('./compress'), 'compress'),
   rope: one(() => import('./rope'), 'rope'),
+  ends: one(() => import('./ends'), 'ends'),
   transform: one(() => import('./transform'), 'transform'),
   twist: one(() => import('./twist'), 'twist'),
   wave: one(() => import('./wave'), 'wave'),
