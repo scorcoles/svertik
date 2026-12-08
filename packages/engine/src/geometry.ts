@@ -71,6 +71,8 @@ export interface PinSpec {
 export interface WindSpec {
   /** The air's mean velocity (px/s). */
   velocity: Vec2;
+  /** 0–1 (absent = 1): how much of that mean velocity pushes; at 0 the air only stirs (gusts and eddies), going nowhere. */
+  steady?: number;
   /** 0–1: how much the speed rises and drops over time, about `gustRate` times per second. */
   gust: number;
   gustRate: number;

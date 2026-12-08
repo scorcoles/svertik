@@ -554,9 +554,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `anchor`: "scene" | "object", default `"scene"`, not animatable
    - `to`: node, default `""`, not animatable, only when `anchor` is `object`
    - `strength`: number, default `1`, 0..1
-34. **`wind`** (Wind, menu Experimental): Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports.
+34. **`wind`** (Wind, menu Experimental): Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Steady is how much of that mean velocity pushes: at 0 the air only stirs, with its gusts and eddies, and carries nothing away. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports.
    - `direction`: angle, default `0`
    - `speed`: number, default `300`, 0..3000, px/s
+   - `steady`: number, default `1`, 0..1
    - `gust` (**Gusts**): number, default `0.4`, 0..1
    - `gustRate` (**Gust rate**): number, default `0.4`, 0..5, Hz
    - `turbulence`: number, default `0.3`, 0..1
@@ -1324,6 +1325,7 @@ The internal deformable solver uses fixed 120 Hz steps and cached checkpoints, u
 - `direction` (angle, default `0`: towards the right; y grows downwards, so `90` blows down) and `speed` (px/s, default `300`): the mean air velocity.
 - `gust` (0–1, default `0.4`) and `gustRate` (Hz, default `0.4`): the speed rises and drops over time following smooth noise; it never blows backwards.
 - `turbulence` (0–1, default `0.3`) and `scale` (**Eddy size**, px, default `200`): the speed and direction vary from place to place in eddies that travel with the mean wind (turbulence is relative to the speed: with speed 0 there is no air).
+- `steady` (0–1, default `1`): how much of the mean velocity pushes. At `0` the air only stirs: gusts and eddies keep their strength (they still follow `speed`) and still travel along `direction`, but nothing is carried away, so strands pinned at a centre wriggle without leaning to one side.
 - `catch` (1/s, default `3`): how fast what it carries takes the air's speed. It is a drag towards the air: bodies tend to the wind's speed instead of accelerating for ever (`v = speed · (1 − e^(−catch·t))` for a free body in steady air).
 - `seed`: the noise of gusts and eddies.
 

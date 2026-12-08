@@ -20,7 +20,9 @@ export function airAt(winds: readonly WindSpec[], x: number, y: number, t: numbe
     const n = noiseOf(Math.round(wind.seed));
     // Gusts: one curve over time, mostly above and below the mean, never backwards.
     const gust = Math.max(0, 1 + wind.gust * 1.6 * n(t * Math.max(0, wind.gustRate), 0.37));
-    let ax = vx * gust, ay = vy * gust;
+    // Steady: how much of the mean velocity pushes (the eddies keep their strength and still travel with it).
+    const steady = wind.steady ?? 1;
+    let ax = vx * gust * steady, ay = vy * gust * steady;
     if (wind.turbulence > 0 && wind.scale > 0) {
       // Eddies carried by the mean wind (so a pattern travels across), and slowly changing as they go.
       const ux = vx / speed, uy = vy / speed, scale = wind.scale;

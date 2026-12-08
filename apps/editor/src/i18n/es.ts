@@ -998,6 +998,7 @@ export const ES: Record<string, string> = {
   'Water': 'Agua',
   'Wedge': 'Cuña',
   'Wind': 'Viento',
+  'Steady': 'Constante',
   'Wobbly': 'Tambaleante',
   'Worn': 'Gastado',
   'Wrap': 'Envolver',

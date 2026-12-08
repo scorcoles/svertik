@@ -2,7 +2,7 @@
 
 `type: "wind"` · Deformer: moves the points of the drawing. · Editor menu: **Experimental**.
 
-Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports.
+Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Steady is how much of that mean velocity pushes: at 0 the air only stirs, with its gusts and eddies, and carries nothing away. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports.
 
 ## Parameters
 
@@ -10,6 +10,7 @@ Air blowing through the drawing, for the next simulation: a following Gravity, t
 | --- | --- | --- | --- | --- |
 | `direction` | angle | `0` | degrees |  |
 | `speed` | number | `300` | min 0, max 3000, step 1 | unit: px/s |
+| `steady` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `gust` | number | `0.4` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Gusts |
 | `gustRate` | number | `0.4` | min 0, max 5, step 0.05 | unit: Hz; label: Gust rate |
 | `turbulence` | number | `0.3` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
@@ -30,6 +31,7 @@ Inside a node's `stack` (effects run top to bottom):
   "params": {
     "direction": 0,
     "speed": 300,
+    "steady": 1,
     "gust": 0.4,
     "gustRate": 0.4,
     "turbulence": 0.3,

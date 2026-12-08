@@ -29,6 +29,25 @@ describe('Wind', () => {
     expect(airAt([eddies], 12, 34, 1.5, [0, 0])).toEqual(airAt([eddies], 12, 34, 1.5, [0, 0]));
   });
 
+  it('Steady 0: the air only stirs, with no mean push', () => {
+    const spec = { velocity: [200, 0] as [number, number], steady: 0, gust: 0.5, gustRate: 1, turbulence: 1, scale: 80, catch: 3, seed: 5 };
+    // No eddies: no air at all.
+    expect(airAt([{ ...spec, turbulence: 0 }], 10, 20, 1, [0, 0])).toEqual([0, 0]);
+    let sx = 0, sy = 0, most = 0;
+    const n = 4000;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = airAt([spec], (i % 63) * 29.7, Math.floor(i / 63) * 31.3, 2, [0, 0]);
+      sx += x; sy += y; most = Math.max(most, Math.hypot(x, y));
+    }
+    expect(most).toBeGreaterThan(60);
+    expect(Math.abs(sx / n)).toBeLessThan(12);
+    expect(Math.abs(sy / n)).toBeLessThan(12);
+    // The same eddies as with the mean wind, less that mean.
+    const full = airAt([{ ...spec, steady: 1, gust: 0 }], 40, 70, 2, [0, 0]), none = airAt([{ ...spec, gust: 0 }], 40, 70, 2, [0, 0]);
+    expect(full[0] - none[0]).toBeCloseTo(200, 6);
+    expect(full[1]).toBeCloseTo(none[1], 6);
+  });
+
   it('carries a rigid body under Gravity towards the air speed', () => {
     const geo = createEngine(builtins).evaluateStack({ source: square, stack: [
       { id: 'w', type: 'wind', params: steady },

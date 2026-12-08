@@ -80,7 +80,7 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
   const u = {
     gravity: uniform(0), keepSpeed: uniform(1), iterations: uniform(1), free: uniform(0), keep: uniform(0), time: uniform(0),
     pointer: uniform(new Vector3()),
-    wind: uniform(new Vector2()), gust: uniform(0), gustRate: uniform(0), turbulence: uniform(0), eddy: uniform(1), catch: uniform(0), row: uniform(0),
+    wind: uniform(new Vector2()), steady: uniform(1), gust: uniform(0), gustRate: uniform(0), turbulence: uniform(0), eddy: uniform(1), catch: uniform(0), row: uniform(0),
   } as Record<string, N>;
   const noise = noiseNode(tables);
   /** The air of the Wind at a place (the engine's airAt, wind-field.ts). */
@@ -93,7 +93,7 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
     const drift: N = u.time.mul(0.15);
     const faster: N = noise(along.add(11.3).add(drift), across.sub(4.1), u.row).toVar(), aside: N = noise(along.sub(7.9), across.add(23.7).add(drift), u.row).mul(1.2).toVar();
     const k: N = u.turbulence.mul(speed).mul(gust);
-    return v.mul(gust).add(vec2(dir.x.mul(faster).sub(dir.y.mul(aside)), dir.y.mul(faster).add(dir.x.mul(aside))).mul(k));
+    return v.mul(gust).mul(u.steady).add(vec2(dir.x.mul(faster).sub(dir.y.mul(aside)), dir.y.mul(faster).add(dir.x.mul(aside))).mul(k));
   };
   const node = Fn(() => {
     const base: N = int(instanceIndex).mul(nodes).toVar();
@@ -188,6 +188,7 @@ export function stepRopes(ropes: Ropes, compute: (node: unknown) => void): void 
   u.gravity.value = spec.gravity; u.iterations.value = spec.iterations; u.free.value = spec.free ? 1 : 0; u.keep.value = spec.keep;
   if (wind) {
     (u.wind.value as Vector2).set(wind.velocity[0], wind.velocity[1]);
+    u.steady.value = wind.steady ?? 1;
     u.gust.value = wind.gust; u.gustRate.value = Math.max(0, wind.gustRate); u.turbulence.value = wind.scale > 0 ? Math.max(0, wind.turbulence) : 0; u.eddy.value = wind.scale > 0 ? wind.scale : 1;
   }
   const blowing = wind && Math.hypot(wind.velocity[0], wind.velocity[1]) > 1e-9 ? Math.max(0, wind.catch) : 0;
