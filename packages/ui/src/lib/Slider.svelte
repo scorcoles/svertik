@@ -26,8 +26,9 @@
   max={curve === 'quadratic' ? 1 : max}
   step={curve === 'quadratic' ? 0.001 : step}
   onValueChange={(v) => {
+    // (On a curve the slider moves in thousandths of its own travel: a value it only rounds to one of them is not a change either.)
+    if (curve === 'quadratic' ? Math.abs(v - sliderValue) <= 0.0005 + 1e-9 : Math.abs(v - value) <= step / 2 + 1e-9) return;
     const next = curve === 'quadratic' ? min + (max - min) * v * v : v;
-    if (Math.abs(next - value) <= (curve === 'quadratic' ? 1e-9 : step / 2 + 1e-9)) return;
     value = next;
     onchange?.(next);
   }}

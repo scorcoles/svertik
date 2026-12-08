@@ -36,7 +36,7 @@
     background: var(--sv-surface-button);
     color: var(--sv-text-primary);
   }
-  .sv-button:hover { background: var(--sv-surface-raised); border-color: var(--sv-surface-raised); }
+  .sv-button:hover { background: var(--sv-surface-button-hover); border-color: var(--sv-surface-button-hover); }
   .sv-button[data-kind='primary'] {
     font-weight: var(--sv-font-weight-bold);
     background: var(--sv-accent-fill);
