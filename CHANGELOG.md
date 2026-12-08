@@ -6,6 +6,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Grain › Tone › Monochrome: grey grain (one noise for the three channels) instead of coloured
+- Ink (filter): the drawing as printed or painted by hand. Mottle (patches with more and less ink, Scale across), Dry (fine gaps where the ink did not reach, of Grain size), Edge (the ink gathers along the outline, Edge width wide, as watercolour dries) and Streaks (bands and thin scratches along Angle, as a roller or a brush leaves them). It only takes ink away, so translucent drawings stacked in Multiply, each with its own seed, build up as layers of print. On the GPU in Play
 - Explosion › Aim › Vector: the elements all fly the way of a vector drawn on the canvas (from Center to Towards), as far as it is long times Force, instead of away from the centre.
 
 - ⌘/Ctrl+click on a document variable in a formula (`$name` or `scene.custom.name`), in any formula field or the formula editor, opens Document and shows that variable, its value ready to edit.
@@ -42,6 +44,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 
+- Grain › Tone in svertikGL no longer draws a regular pattern of dots when the scene is shown smaller than its size: the grain is never finer than the screen's pixels
 - Animated SVG and Lottie exports are several times smaller for pieces that fly and change colour (an Explosion or a Transform with a Color in a Stagger, Range or Field): a piece whose colour changes is still exported once, with keys for its colour, where each change used to start a whole new copy of the drawing; and each piece keeps only the keys the player cannot get by going straight between the others, turning about its own centre. A triangle of 549 shards went from 26 MB to 1.8 MB as animated SVG and from 51 MB to 4.4 MB as Lottie
 - Explosion inside a Range, a Field, a Stagger or a Step measures its centre and its force on the whole drawing, and gives each element its own draw: the pieces used to fly from their own centres, all the same way and hardly at all.
 

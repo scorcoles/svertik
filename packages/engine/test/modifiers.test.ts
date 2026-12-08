@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { covers, simplify } from '../src/clip';
 import { sampleScene } from '../src/animation';
-import { bend, bones, bounds, builtins, createEngine, noise, randomizeParams, resolveParams, rng, spherize, transform, twist, wave, zeroParams, toSVG, type SceneV1, type Shape, type StackInput } from '../src';
+import { bend, bones, bounds, builtins, createEngine, validateScene, noise, randomizeParams, resolveParams, rng, spherize, transform, twist, wave, zeroParams, toSVG, type SceneV1, type Shape, type StackInput } from '../src';
 
 const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="20" y="20" width="60" height="60"/></svg>';
 const scene = (stack: StackInput['stack']): StackInput => ({ source: square, stack });
@@ -1504,5 +1504,21 @@ describe('Wave Lines colour', () => {
       if (shape.style.stroke === '#ff0000') expect(Math.max(...xs)).toBeLessThanOrEqual(104);
       else expect(Math.min(...xs)).toBeGreaterThanOrEqual(96);
     }
+  });
+});
+
+describe('ink', () => {
+  it('a filter that only takes ink away: the drawing kept in its patches, gaps and rim; streaks when asked', () => {
+    const scene = (params: Record<string, unknown>): SceneV1 => ({
+      version: 1,
+      objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: {}, stack: [{ id: 'i', type: 'ink', params }] }],
+    });
+    const engine = createEngine(builtins);
+    const plain = engine.toSVG(scene({}));
+    expect(plain).toContain('feTurbulence');
+    expect(plain).toContain('feGaussianBlur');
+    expect(plain.split('feTurbulence').length - 1).toBe(2);
+    expect(engine.toSVG(scene({ streaks: 0.5 })).split('feTurbulence').length - 1).toBe(3);
+    expect(validateScene(scene({ mottle: 0.5, dry: 0.3, edge: 0.4, width: 10, streaks: 0.2, angle: 30 })).errors).toEqual([]);
   });
 });

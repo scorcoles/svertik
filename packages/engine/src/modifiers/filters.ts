@@ -148,7 +148,8 @@ export const innershadow = defineModifier({
 const UNIFORM = '0 0 0.0001 0.0005 0.0023 0.0092 0.0296 0.0785 0.1727 0.3186 0.5 0.6814 0.8273 0.9215 0.9704 0.9908 0.9977 0.9995 0.9999 1 1';
 
 /**
- * Grain, in two modes. Tone: fine noise that lightens and darkens the drawing (only inside it), like film or print.
+ * Grain, in two modes. Tone: fine noise that lightens and darkens the drawing (only inside it), like film or print;
+ * coloured (each channel its own noise) or, with Monochrome, grey.
  * Stipple: every pixel is on or off, more often where the drawing is more opaque, in its colour at full strength:
  * the dotted dust of risograph and print. Where the drawing is solid there are no gaps; the dots appear where it
  * fades (after Blur, a Gradient's opacity, Opacity…), so a blurred edge becomes dust that thins out.
@@ -161,6 +162,8 @@ export const grain = defineModifier({
     mode: { type: 'enum', options: ['tone', 'stipple'], default: 'tone', animatable: false },
     amount: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Amount' },
     size: { type: 'number', default: 1, min: 0.25, max: 10, step: 0.05, unit: 'px', label: 'Size' },
+    // One noise for the three channels: grey grain. Off, each channel has its own and the grain is coloured.
+    mono: { type: 'boolean', default: false, label: 'Monochrome', showIf: { mode: ['tone'] } },
     // How quickly the dots thin out as the drawing fades: 1 follows its opacity, higher leaves more black between them.
     curve: { type: 'number', default: 2, min: 0.5, max: 6, step: 0.05, showIf: { mode: ['stipple'] } },
     seed: { type: 'seed', default: 1 },
@@ -174,7 +177,7 @@ export const grain = defineModifier({
     // unstretched it barely changes anything.
     const noise =
       `<feTurbulence type="fractalNoise" baseFrequency="${n(0.9 / Math.max(0.25, p.size))}" numOctaves="2" seed="${Math.round(p.seed)}" result="${id}-n"/>` +
-      `<feColorMatrix in="${id}-n" type="matrix" values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1" result="${id}-r"/>` +
+      `<feColorMatrix in="${id}-n" type="matrix" values="${p.mono ? '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0' : '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0'} 0 0 0 0 1" result="${id}-r"/>` +
       `<feComponentTransfer in="${id}-r" result="${id}-g"><feFuncR type="linear" slope="4" intercept="-1.5"/><feFuncG type="linear" slope="4" intercept="-1.5"/><feFuncB type="linear" slope="4" intercept="-1.5"/></feComponentTransfer>`;
     if (stipple) {
       // Dots, not static: single pixels are seeds (near-white noise, so each pixel decides alone), each grown to
@@ -214,6 +217,61 @@ export const grain = defineModifier({
       // The noise's grey centred on 0: lightens and darkens equally.
       `<feComposite in="${input}" in2="${id}-g" operator="arithmetic" k1="0" k2="1" k3="${n(p.amount)}" k4="${n(-p.amount / 2)}" result="${id}-m"/>` +
       `<feComposite in="${id}-m" in2="${input}" operator="in" result="${out}"/>`,
+    );
+  },
+});
+
+/**
+ * Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink. Dry: fine
+ * gaps where the ink did not reach, more of them where there is less ink. Edge: the ink gathers along the outline
+ * (the inside lighter, the rim at full strength, Edge width wide), as a wash of watercolour dries. Streaks: bands
+ * with less ink and thin scratches along Angle, as a roller or a brush leaves them (svertikGL turns them; as an SVG
+ * filter they run along X). It only takes ink
+ * away, so several translucent drawings stacked (in Multiply) build up as layers of print do.
+ */
+export const ink = defineModifier({
+  type: 'ink',
+  label: 'Ink',
+  kind: 'filter',
+  params: {
+    mottle: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Mottle' },
+    scale: { type: 'number', default: 120, min: 4, max: 1000, step: 1, unit: 'px', label: 'Scale' },
+    dry: { type: 'number', display: 'percent', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Dry' },
+    grain: { type: 'number', default: 1.5, min: 0.5, max: 12, step: 0.05, unit: 'px', label: 'Grain' },
+    edge: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Edge' },
+    width: { type: 'number', default: 8, min: 0.5, max: 100, step: 0.5, unit: 'px', label: 'Edge width' },
+    streaks: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Streaks' },
+    angle: { type: 'angle', default: 0, label: 'Angle' },
+    seed: { type: 'seed', default: 1 },
+  },
+  apply: same,
+  filter: (p, { input, out, id }) => {
+    const mottle = Math.max(0, Math.min(1, p.mottle)), dry = Math.max(0, Math.min(1, p.dry)), edge = Math.max(0, Math.min(1, p.edge)), streaks = Math.max(0, Math.min(1, p.streaks));
+    const seed = Math.round(p.seed);
+    // Each part is how much ink stays, as an opacity the drawing is kept "in".
+    return (
+      // Mottle: slow noise, stretched to the whole range.
+      `<feTurbulence type="fractalNoise" baseFrequency="${n(1 / Math.max(4, p.scale))}" numOctaves="4" seed="${seed}" result="${id}-n"/>` +
+      `<feColorMatrix in="${id}-n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-r"/>` +
+      `<feComponentTransfer in="${id}-r" result="${id}-mo"><feFuncA type="linear" slope="${n(4 * mottle)}" intercept="${n(1 - 2.5 * mottle)}"/></feComponentTransfer>` +
+      `<feComposite in="${input}" in2="${id}-mo" operator="in" result="${id}-a"/>` +
+      // Dry: fine noise, even over 0–1; gone below what Dry asks for.
+      `<feTurbulence type="fractalNoise" baseFrequency="${n(0.9 / Math.max(0.5, p.grain))}" numOctaves="2" seed="${seed + 7}" result="${id}-f"/>` +
+      `<feColorMatrix in="${id}-f" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-fr"/>` +
+      `<feComponentTransfer in="${id}-fr" result="${id}-dr"><feFuncA type="table" tableValues="${UNIFORM}"/></feComponentTransfer>` +
+      `<feComponentTransfer in="${id}-dr" result="${id}-dh"><feFuncA type="linear" slope="6" intercept="${n(0.5 - 6 * dry * 0.7)}"/></feComponentTransfer>` +
+      `<feComposite in="${id}-a" in2="${id}-dh" operator="in" result="${id}-b"/>` +
+      // Edge: the drawing's opacity blurred is ½ at the outline and 1 well inside.
+      `<feGaussianBlur in="${input}" stdDeviation="${n(Math.max(0.5, p.width) / 2)}" result="${id}-e"/>` +
+      `<feComponentTransfer in="${id}-e" result="${id}-ed"><feFuncA type="linear" slope="${n(-edge)}" intercept="${n(1 + edge / 2)}"/></feComponentTransfer>` +
+      `<feComposite in="${id}-b" in2="${id}-ed" operator="in" result="${streaks > 0 ? `${id}-c` : out}"/>` +
+      // Streaks: noise far longer than it is tall.
+      (streaks > 0
+        ? `<feTurbulence type="fractalNoise" baseFrequency="${n(0.2 / Math.max(4, p.scale))} ${n(5 / Math.max(4, p.scale))}" numOctaves="2" seed="${seed + 13}" result="${id}-s"/>` +
+          `<feColorMatrix in="${id}-s" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-sr"/>` +
+          `<feComponentTransfer in="${id}-sr" result="${id}-st"><feFuncA type="linear" slope="${n(4 * streaks)}" intercept="${n(1 - 2.3 * streaks)}"/></feComponentTransfer>` +
+          `<feComposite in="${id}-c" in2="${id}-st" operator="in" result="${out}"/>`
+        : '')
     );
   },
 });

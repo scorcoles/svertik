@@ -25,7 +25,7 @@ import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, LinearFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { abs, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { abs, cos, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
 
@@ -34,7 +34,7 @@ import { createTurbulenceTables, turbulenceNode } from './turbulence';
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'innershadow', 'thicken', 'tone', 'grain', 'displace', 'bevel']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'bevel']);
 
 /** The groups a mesh is painted in (ids of filters done here, and of masks), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
@@ -350,12 +350,85 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const tables = createTurbulenceTables();
   // Grain › Tone: fine noise that lightens and darkens the drawing, only inside it. `amount`, `frequency`.
   const grainTone = (() => {
-    const src = map(), table = map(), amount = uniform(0.35) as N, frequency = uniform(0.9) as N;
+    const src = map(), table = map(), amount = uniform(0.35) as N, frequency = uniform(0.9) as N, mono = uniform(0) as N;
     const own = read(src, at);
-    // The noise crowds around the middle grey: stretched to the whole range.
-    const g: N = clamp(turbulenceNode(table, point, frequency, 2).xyz.mul(4).sub(1.5), 0, 1);
+    // The noise crowds around the middle grey: stretched to the whole range. `mono`: one channel for the three.
+    const raw: N = turbulenceNode(table, point, frequency, 2);
+    const g: N = clamp(mix(raw.xyz, vec3(raw.x, raw.x, raw.x), mono).mul(4).sub(1.5), 0, 1);
     const lit = clamp(own.add(vec4(g, 1).sub(0.5).mul(amount)), 0, 1);
-    return { src, table, amount, frequency, material: material(lit.mul(own.a)) };
+    return { src, table, amount, frequency, mono, material: material(lit.mul(own.a)) };
+  })();
+  // Noise of its own, from a hash (no table, no lattice of zeros): a value per cell, smoothed; `fbm` sums octaves.
+  // (Sums and products of fractions only: a sine of large numbers loses its last bits and draws a grid.)
+  const hash = (p: N, seed: N): N => {
+    const q: N = p.add(seed);
+    const a: N = fract(vec3(q.x, q.y, q.x).mul(0.1031));
+    const b: N = a.add(dot(a, vec3(a.y, a.z, a.x).add(33.33)));
+    return fract(b.x.add(b.y).mul(b.z));
+  };
+  const value = (p: N, seed: N): N => {
+    const i: N = floor(p), f: N = fract(p);
+    const u: N = f.mul(f).mul(float(3).sub(f.mul(2)));
+    return mix(mix(hash(i, seed), hash(i.add(vec2(1, 0)), seed), u.x), mix(hash(i.add(vec2(0, 1)), seed), hash(i.add(vec2(1, 1)), seed), u.x), u.y);
+  };
+  const fbm = (p: N, seed: N, octaves: number): N => {
+    let sum: N = float(0), weight = 0;
+    for (let o = 0; o < octaves; o++) { sum = sum.add(value(p.mul(2 ** o).add(o * 19.7), seed).mul(0.62 ** o)); weight += 0.62 ** o; }
+    return sum.div(weight);
+  };
+  // Ink: how much ink stays at each point. `shape`: mottle, dry, edge, seed; `sizes`: 1 / scale, 1 / grain;
+  // `marks`: the streaks' direction (cos, sin) and how strong they are.
+  // `soft`: the drawing's opacity blurred (½ at the outline, 1 well inside).
+  // What a drawing does not ask for is not worked out: a material with and without streaks, with and without rim,
+  // made when first used. `reach`: the rim's width in the picture.
+  const inked = (() => {
+    const src = map(), reach = uniform(new Vector2()) as N, shape = uniform(new Vector4(0.4, 0.2, 0.3, 1)) as N, sizes = uniform(new Vector2(1 / 120, 1 / 1.5)) as N, marks = uniform(new Vector4(1, 0, 0, 0)) as N;
+    const made = new Map<number, NodeMaterial>();
+    const of = (streaks: boolean, rimmed: boolean): NodeMaterial => {
+      const key = (streaks ? 1 : 0) + (rimmed ? 2 : 0);
+      const had = made.get(key);
+      if (had) return had;
+      const own = read(src, at);
+      const seed: N = shape.w.mul(13.37);
+      // Patches: slow noise with some detail, with more contrast than it comes with; and the paper's tooth on them
+      // (fine noise), so they are not smooth clouds.
+      const fine: N = fbm(point.mul(sizes.y), seed.add(5.1), 2);
+      const cloud: N = clamp(fbm(point.mul(sizes.x), seed, 4).sub(0.5).mul(2.6).add(0.5), 0, 1);
+      const patch: N = clamp(cloud.mul(fine.mul(0.7).add(0.65)), 0, 1);
+      let kept: N = float(1).sub(shape.x.mul(float(1).sub(patch)));
+      let thin: N = float(1).sub(cloud).mul(0.6);
+      if (streaks) {
+        // Streaks, along one direction: wide bands with less ink, as a roller or a brush leaves them, and thin
+        // scratches, long and a grain or two wide.
+        const along: N = vec2(point.x.mul(marks.x).add(point.y.mul(marks.y)), point.y.mul(marks.x).sub(point.x.mul(marks.y)));
+        const band: N = value(along.mul(vec2(sizes.x.mul(0.2), sizes.x.mul(5))), seed.add(9.3));
+        const line: N = value(along.mul(vec2(sizes.x.mul(0.35), sizes.y.mul(0.45))), seed.add(3.7));
+        const scratch: N = clamp(line.sub(0.82).mul(14), 0, 1).mul(clamp(value(along.mul(vec2(sizes.x.mul(1.5), sizes.y.mul(0.2))), seed.add(6.1)).mul(3).sub(0.8), 0, 1));
+        kept = kept.mul(float(1).sub(marks.z.mul(max(scratch.mul(0.85), clamp(float(0.6).sub(band).mul(2.2), 0, 1).mul(0.45)))));
+        thin = thin.add(marks.z.mul(float(1).sub(band)).mul(0.3));
+      }
+      // Gaps: the fine noise against a bar that is higher where the patches (and the bands) have less ink.
+      const bar: N = shape.y.mul(float(0.25).add(thin));
+      kept = kept.mul(mix(float(1), clamp(fine.sub(bar).mul(9).add(0.5), 0, 1), edge(float(1e-4), shape.y)));
+      if (rimmed) {
+        // How much of the drawing there is around: ½ at the outline, 1 well inside. Eight samples on a ring, turned
+        // and shortened by each pixel's own draw, so the rim is grainy and has no steps (a blur would be two more
+        // passes of thirty-odd samples each).
+        const draw: N = hash(floor(point.mul(sizes.y).mul(2)), seed.add(1.9));
+        const turn: N = draw.mul(6.2832), far: N = reach.mul(draw.mul(0.5).add(0.5));
+        let around: N = float(0);
+        for (let k = 0; k < 8; k++) {
+          const a: N = turn.add((k * Math.PI) / 4);
+          around = around.add(read(src, at.add(vec2(cos(a), sin(a)).mul(far))).a);
+        }
+        const soft: N = around.div(8).div(max(own.a, float(1e-5))).min(1);
+        kept = kept.mul(min(float(1).add(shape.z.mul(0.5)).sub(shape.z.mul(soft)), float(1)));
+      }
+      const m = material(own.mul(clamp(kept, 0, 1)));
+      made.set(key, m);
+      return m;
+    };
+    return { src, reach, shape, sizes, marks, of, made };
   })();
   // Grain › Stipple, first: a seed in each document pixel, the more likely the more opaque the drawing is there.
   // `shape`: gain, curve, seed.
@@ -522,9 +595,23 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         grainTone.src.value = input.texture;
         grainTone.table.value = tables.of(num(p.seed, 1));
         grainTone.amount.value = num(p.amount, 0.35);
-        grainTone.frequency.value = 0.9 / grain;
+        grainTone.mono.value = p.mono ? 1 : 0;
+        // (Finer than the picture's pixels it would only alias, as a regular pattern of dots.)
+        grainTone.frequency.value = 0.9 / Math.max(grain, 1.25 / scale);
         run(grainTone.material, out);
       }
+    } else if (s.type === 'ink') {
+      const rim = Math.max(0, Math.min(1, num(p.edge, 0.3))), streaks = Math.max(0, Math.min(1, num(p.streaks, 0)));
+      const wide = Math.max(0.5, num(p.width, 8)) * scale;
+      out = take('plain');
+      inked.src.value = input.texture;
+      inked.reach.value.set(wide / size.x, wide / size.y);
+      inked.shape.value.set(num(p.mottle, 0.4), num(p.dry, 0.2), rim, Math.round(num(p.seed, 1)) % 1000);
+      // (A grain finer than the picture's pixels would only alias: no smaller than one and a bit.)
+      inked.sizes.value.set(1 / Math.max(4, num(p.scale, 120)), 1 / Math.max(0.5, num(p.grain, 1.5), 1.25 / scale));
+      const turn = (num(p.angle, 0) * Math.PI) / 180;
+      inked.marks.value.set(Math.cos(turn), Math.sin(turn), streaks, 0);
+      run(inked.of(streaks > 0, rim > 0), out);
     } else if (s.type === 'displace') {
       const pass = displace[Math.max(1, Math.min(6, Math.round(num(p.detail, 2)))) - 1]!;
       const amount = num(p.amount, 12) * scale;
@@ -825,6 +912,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       corners.dispose();
       blank.dispose();
       for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
+      for (const m of inked.made.values()) m.dispose();
       tables.dispose();
     },
   };

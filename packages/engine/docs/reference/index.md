@@ -133,6 +133,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Blur](effects/blur.md) | `blur` | Blur in both directions or only one (motion blur), on the whole drawing or only in an area. |
 | [Glow](effects/glow.md) | `glow` | A coloured halo around the drawing, behind it. |
 | [Grain](effects/grain.md) | `grain` | Grain over the drawing. |
+| [Ink](effects/ink.md) | `ink` | Ink: the drawing as printed or painted by hand, uneven. |
 | [Displace](effects/displace.md) | `displace` | The edges tremble or ripple with organic noise. |
 | [Bevel](effects/bevel.md) | `bevel` | Relief: light and shade on the edges, as if the drawing had volume. |
 | [Thicken](effects/thicken.md) | `thicken` | Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). |

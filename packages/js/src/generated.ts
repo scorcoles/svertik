@@ -2714,6 +2714,8 @@ export interface GrainParams {
   amount?: Num;
   /** Size. Default 1. 0.25 to 10. In px. */
   size?: Num;
+  /** Monochrome. Default false. Only when mode is tone. */
+  mono?: boolean;
   /** Default 2. 0.5 to 6. Only when mode is stipple. */
   curve?: Num;
   /** Default 1. */
@@ -2732,10 +2734,36 @@ export interface GrainParams {
   invert?: boolean;
 }
 
-/** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
+/** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
 export function grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): Effect<GrainParams>;
 export function grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): Effect<GrainParams>;
 export function grain(...args: unknown[]): Effect<GrainParams> { return effect<GrainParams>("grain", ...(args as [])); }
+
+export interface InkParams {
+  /** Mottle. Default 0.4. 0 to 1. */
+  mottle?: Num;
+  /** Scale. Default 120. 4 to 1000. In px. */
+  scale?: Num;
+  /** Dry. Default 0.2. 0 to 1. */
+  dry?: Num;
+  /** Grain. Default 1.5. 0.5 to 12. In px. */
+  grain?: Num;
+  /** Edge. Default 0.3. 0 to 1. */
+  edge?: Num;
+  /** Edge width. Default 8. 0.5 to 100. In px. */
+  width?: Num;
+  /** Streaks. Default 0. 0 to 1. */
+  streaks?: Num;
+  /** Angle. Default 0. */
+  angle?: Num;
+  /** Default 1. */
+  seed?: Num;
+}
+
+/** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
+export function ink(params?: InkParams, ...rest: EffectRest<InkParams>): Effect<InkParams>;
+export function ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): Effect<InkParams>;
+export function ink(...args: unknown[]): Effect<InkParams> { return effect<InkParams>("ink", ...(args as [])); }
 
 export interface DisplaceParams {
   /** Amount. Default 12. 0 to 200. In px. */
@@ -3119,9 +3147,12 @@ declare module './core' {
     /** Glow. A coloured halo around the drawing, behind it. */
     glow(params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
     glow(name: string, params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
-    /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
+    /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
     grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
     grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
+    /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
+    ink(params?: InkParams, ...rest: EffectRest<InkParams>): this;
+    ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): this;
     /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
     displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
@@ -3236,6 +3267,7 @@ export const EFFECT_METHODS = {
   blur: "blur",
   glow: "glow",
   grain: "grain",
+  ink: "ink",
   displace: "displace",
   bevel: "bevel",
   thicken: "thicken",
