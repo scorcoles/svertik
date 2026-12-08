@@ -113,21 +113,22 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const all = new Map<RenderTarget, { key: string; used: number }>();
   /**
    * `painted`: for shapes, smoothed; `flat`: for shapes, not smoothed (only read); `plain`: for passes; `field`:
-   * for passes that keep numbers and not colours (distances in pixels), read as they are.
+   * for passes that keep numbers and not colours (distances in pixels), read as they are, at half the size; `fine`:
+   * the same at full size.
    */
-  const take = (kind: 'painted' | 'flat' | 'plain' | 'field'): RenderTarget => {
+  const take = (kind: 'painted' | 'flat' | 'plain' | 'field' | 'fine'): RenderTarget => {
     const samples = kind === 'painted' ? 4 : 0;
     // (A field is kept at half the size: a quarter of the work, and what reads it puts the detail back.)
-    const half = kind === 'field' ? 2 : 1;
+    const half = kind === 'field' ? 2 : 1, numbers = kind === 'field' || kind === 'fine';
     const key = `${kind}:${space[2]}x${space[3]}:${samples}`;
     let target = free.get(key)?.pop();
     if (!target) {
-      target = kind === 'field'
+      target = numbers
         ? new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false, type: HalfFloatType })
         : kind !== 'plain'
           ? new RenderTarget(space[2], space[3], { samples, depthBuffer: true, stencilBuffer: true })
           : new RenderTarget(space[2], space[3], { depthBuffer: false });
-      target.texture.minFilter = target.texture.magFilter = kind === 'field' ? NearestFilter : LinearFilter;
+      target.texture.minFilter = target.texture.magFilter = numbers ? NearestFilter : LinearFilter;
       target.texture.generateMipmaps = false;
       all.set(target, { key, used: tick });
     }
@@ -671,15 +672,24 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const fieldOf = (shape: RenderTarget, inside: boolean, scale: number): RenderTarget => {
     const found = fields[inside ? 1 : 0];
     if (found) return found;
-    let range = 1;
-    for (const step of chain) if (step.type === 'halo' && (step.params.side === 'inside') === inside) range = Math.max(range, haloRange(step.params, scale));
-    let field = take('field');
+    let range = 1, fine = false;
+    for (const step of chain) {
+      if (step.type !== 'halo' || (step.params.side === 'inside') !== inside) continue;
+      range = Math.max(range, haloRange(step.params, scale));
+      // Threads a few pixels wide are told apart by which point of the outline is nearest: known to the pixel
+      // only in a field of full size (at half, they come out in steps far from the outline).
+      const q = step.params;
+      if (num(q.streaks, 0) > 0 && num(q.streakWidth, 12) * scale < 16) fine = true;
+      if ((num(q.variation, 0) > 0 || num(q.densityVariation, 0) > 0) && num(q.scale, 120) * scale < 32) fine = true;
+    }
+    const kind = fine ? 'fine' : 'field';
+    let field = take(kind);
     const px = { x: space[2] / field.width, y: space[3] / field.height };
     haloSeeds.src.value = shape.texture;
     haloSeeds.flip.value = inside ? 1 : 0;
     run(haloSeeds.material, field);
     for (let jump = 2 ** Math.ceil(Math.log2(Math.max(1, range / Math.min(px.x, px.y)))); jump >= 1; jump /= 2) {
-      const next = take('field');
+      const next = take(kind);
       haloFlood.field.value = field.texture;
       haloFlood.jump.value.set((jump * px.x) / size.x, (jump * px.y) / size.y);
       haloFlood.pixels.value.set(jump * px.x, jump * px.y);
