@@ -2670,7 +2670,7 @@ export function innerShadow(name: string, params?: InnerShadowParams, ...rest: E
 export function innerShadow(...args: unknown[]): Effect<InnerShadowParams> { return effect<InnerShadowParams>("innershadow", ...(args as [])); }
 
 export interface BlurParams {
-  /** Amount. Default 4. 0 to 100. In px. */
+  /** Amount. Default 4. 0 to 400. In px. */
   amount?: Num;
   /** Direction. Default "both". */
   direction?: "both" | "horizontal" | "vertical";
@@ -2706,6 +2706,50 @@ export interface GlowParams {
 export function glow(params?: GlowParams, ...rest: EffectRest<GlowParams>): Effect<GlowParams>;
 export function glow(name: string, params?: GlowParams, ...rest: EffectRest<GlowParams>): Effect<GlowParams>;
 export function glow(...args: unknown[]): Effect<GlowParams> { return effect<GlowParams>("glow", ...(args as [])); }
+
+export interface HaloParams {
+  /** Side. Default "outside". */
+  side?: "outside" | "inside";
+  /** Color. Default "#000000". */
+  color?: string;
+  /** Reach. Default 30. 0 to 1000. In px. */
+  reach?: Num;
+  /** Density. Default 0.8. 0 to 1. */
+  density?: Num;
+  /** Falloff. Default 2. 0.2 to 8. */
+  falloff?: Num;
+  /** Offset. Default [0,0]. In px. */
+  offset?: [Num, Num];
+  /** Reach variation. Default 0. 0 to 1. */
+  variation?: Num;
+  /** Density variation. Default 0. 0 to 1. */
+  densityVariation?: Num;
+  /** Scale. Default 120. 4 to 1000. In px. */
+  scale?: Num;
+  /** Default 1. */
+  seed?: Num;
+  /** Turbulence. Default 0. 0 to 1. */
+  turbulence?: Num;
+  /** Detail. Default 3. 1 to 5. */
+  detail?: Num;
+  /** Roughness. Default 0.5. 0 to 1. */
+  roughness?: Num;
+  /** Evolution. Default 0. */
+  evolution?: Num;
+  /** Streaks. Default 0. 0 to 1. */
+  streaks?: Num;
+  /** Width. Default 12. 2 to 200. In px. */
+  streakWidth?: Num;
+  /** Lean. Default 0. -80 to 80. In °. */
+  lean?: Num;
+  /** Hide object. Default false. */
+  hide?: boolean;
+}
+
+/** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
+export function halo(params?: HaloParams, ...rest: EffectRest<HaloParams>): Effect<HaloParams>;
+export function halo(name: string, params?: HaloParams, ...rest: EffectRest<HaloParams>): Effect<HaloParams>;
+export function halo(...args: unknown[]): Effect<HaloParams> { return effect<HaloParams>("halo", ...(args as [])); }
 
 export interface GrainParams {
   /** Default "tone". */
@@ -2760,7 +2804,7 @@ export interface InkParams {
   seed?: Num;
 }
 
-/** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
+/** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
 export function ink(params?: InkParams, ...rest: EffectRest<InkParams>): Effect<InkParams>;
 export function ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): Effect<InkParams>;
 export function ink(...args: unknown[]): Effect<InkParams> { return effect<InkParams>("ink", ...(args as [])); }
@@ -3147,10 +3191,13 @@ declare module './core' {
     /** Glow. A coloured halo around the drawing, behind it. */
     glow(params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
     glow(name: string, params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
+    /** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
+    halo(params?: HaloParams, ...rest: EffectRest<HaloParams>): this;
+    halo(name: string, params?: HaloParams, ...rest: EffectRest<HaloParams>): this;
     /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
     grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
     grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
-    /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
+    /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
     ink(params?: InkParams, ...rest: EffectRest<InkParams>): this;
     ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): this;
     /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
@@ -3266,6 +3313,7 @@ export const EFFECT_METHODS = {
   innerShadow: "innershadow",
   blur: "blur",
   glow: "glow",
+  halo: "halo",
   grain: "grain",
   ink: "ink",
   displace: "displace",

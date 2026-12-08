@@ -8,7 +8,7 @@ Blur in both directions or only one (motion blur), on the whole drawing or only 
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `amount` | number | `4` | min 0, max 100, step 0.5 | unit: px |
+| `amount` | number | `4` | min 0, max 400, step 0.5 | unit: px |
 | `direction` | enum | `"both"` | `both`, `horizontal`, `vertical` | not animatable |
 | `area` | enum | `"all"` | `all`, `radial`, `band` | not animatable; group: Area |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `area` is `radial` or `band`; group: Area |

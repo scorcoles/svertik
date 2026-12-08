@@ -77,7 +77,7 @@ export const blur = defineModifier({
   label: 'Blur',
   kind: 'filter',
   params: {
-    amount: { type: 'number', default: 4, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Amount' },
+    amount: { type: 'number', default: 4, min: 0, max: 400, step: 0.5, unit: 'px', label: 'Amount' },
     direction: { type: 'enum', default: 'both', options: ['both', 'horizontal', 'vertical'] as const, label: 'Direction', animatable: false },
     ...AREA,
   },
@@ -281,6 +281,99 @@ export const ink = defineModifier({
         : '')
     );
   },
+});
+
+/** The inverse of the error function (Winitzki's approximation): how far out a blurred edge has a given value. */
+function erfinv(x: number): number {
+  const a = 0.147, l = Math.log(1 - x * x);
+  const t = 2 / (Math.PI * a) + l / 2;
+  return Math.sign(x) * Math.sqrt(Math.sqrt(t * t - l / a) - t);
+}
+
+/**
+ * Halo: matter around the drawing, outside its outline. Its strength at each point comes from how far that point
+ * is from the outline: Density at the edge, none from Reach on, along a curve (Falloff: 1 a straight ramp, more
+ * and it thins out sooner). It ends at a finite distance, unlike Glow, and the drawing itself is left as it is
+ * (nothing of the halo inside it). Reach variation and Density variation make it uneven along the outline, each by
+ * a slow noise of its own (Scale across): it reaches up to twice as far here and not at all there, denser and
+ * thinner. Matter (svertikGL only): Turbulence bends its masses and wears it away further out in finer structures
+ * (Detail: how many sizes of them; Roughness: how strong the small ones); for pigment, nest a Grain in it.
+ * Streaks (svertikGL only): threads straight out from the outline, each point with its own reach, Width across,
+ * leaning by Lean. Filters nested in it (Grain, Ink, Blur…) apply to the halo alone, and Hide object leaves only the halo,
+ * with the drawing's place empty. svertikGL measures the real distance to the outline, whatever the shape; as an
+ * SVG filter it is told from a blur of the drawing, right along straight and gently curved edges and shorter at
+ * thin parts and corners.
+ */
+export const halo = defineModifier({
+  type: 'halo',
+  label: 'Halo',
+  kind: 'filter',
+  params: {
+    side: { type: 'enum', options: ['outside', 'inside'], default: 'outside', label: 'Side' },
+    color: { type: 'color', default: '#000000', label: 'Color' },
+    reach: { type: 'number', default: 30, min: 0, max: 1000, step: 0.5, unit: 'px', label: 'Reach' },
+    density: { type: 'number', display: 'percent', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Density' },
+    falloff: { type: 'number', default: 2, min: 0.2, max: 8, step: 0.05, label: 'Falloff' },
+    offset: { type: 'point', default: [0, 0], unit: 'px', step: 0.5, label: 'Offset', handle: true },
+    variation: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Reach variation', group: 'Variation' },
+    densityVariation: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Density variation', group: 'Variation' },
+    scale: { type: 'number', default: 120, min: 4, max: 1000, step: 1, unit: 'px', label: 'Scale', group: 'Variation' },
+    seed: { type: 'seed', default: 1, group: 'Variation' },
+    turbulence: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Turbulence', group: 'Matter' },
+    detail: { type: 'number', default: 3, min: 1, max: 5, step: 0.1, label: 'Detail', group: 'Matter' },
+    roughness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Roughness', group: 'Matter' },
+    evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution', group: 'Matter' },
+    streaks: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Streaks', group: 'Streaks' },
+    streakWidth: { type: 'number', default: 12, min: 2, max: 200, step: 0.5, unit: 'px', label: 'Width', group: 'Streaks' },
+    lean: { type: 'number', default: 0, min: -80, max: 80, step: 1, unit: '°', label: 'Lean', group: 'Streaks' },
+    hide: { type: 'boolean', default: false, label: 'Hide object', animatable: false },
+  },
+  apply: same,
+  filter: (p, { input, out, id, base }, _place, inner) => {
+    // Several Halos on an object are layers: all measure from the drawing as it reached the first of them (`shape`),
+    // and each adds itself to the picture so far (the drawing and the Halos before; nothing yet if it is hidden).
+    const shape = base ?? input;
+    const picture = base === undefined && p.hide ? '' : `<feMergeNode in="${input}"/>`;
+    const reach = Math.max(0, p.reach), density = Math.max(0, Math.min(1, p.density)), falloff = Math.max(0.2, p.falloff);
+    // (No halo: the drawing alone, or nothing at all when it is hidden.)
+    if (!(reach > 0) || !(density > 0)) return picture ? `<feMerge result="${out}">${picture}</feMerge>` : `<feFlood flood-opacity="0" result="${out}"/>`;
+    // A blur of the drawing's opacity is ½ at a straight edge and falls outwards as the error function does: read
+    // backwards, each value says how far out it is, and that distance gives the halo's strength.
+    const uneven = Math.max(0, Math.min(1, Math.max(p.variation, p.densityVariation)));
+    const inside = p.side === 'inside', moved = p.offset[0] !== 0 || p.offset[1] !== 0;
+    const sigma = reach / 2.5, STEPS = 64;
+    const table = Array.from({ length: STEPS + 1 }, (_, k) => {
+      const b = k / STEPS;
+      // (Inside, the same from the other side: ½ at the edge, 1 deep in.)
+      const e = inside ? 1 - b : b;
+      const far = e >= 0.5 ? 0 : e <= 0 ? Infinity : (Math.SQRT2 * sigma * erfinv(1 - 2 * e)) / reach;
+      return n(far >= 1 ? 0 : density * (1 - far) ** falloff);
+    }).join(' ');
+    return (
+      `<feGaussianBlur in="${shape}" stdDeviation="${n(sigma)}" result="${id}-b"/>` +
+      // Offset: measured from the drawing moved by it, so it is wider on that side.
+      (moved ? `<feOffset in="${id}-b" dx="${n(p.offset[0])}" dy="${n(p.offset[1])}" result="${id}-m"/>` : '') +
+      `<feComponentTransfer in="${moved ? `${id}-m` : `${id}-b`}" result="${id}-a"><feFuncA type="table" tableValues="${table}"/></feComponentTransfer>` +
+      `<feFlood flood-color="${esc(p.color)}"/>` +
+      `<feComposite in2="${id}-a" operator="in" result="${id}-c"/>` +
+      // Variation: as an SVG filter, one slow noise that thins the halo out in patches (svertikGL makes it reach
+      // further and less along the outline, and denser and thinner, each by its own noise).
+      (uneven > 0
+        ? `<feTurbulence type="fractalNoise" baseFrequency="${n(1 / Math.max(4, p.scale))}" numOctaves="3" seed="${Math.round(p.seed)}" result="${id}-n"/>` +
+          `<feColorMatrix in="${id}-n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-r"/>` +
+          `<feComponentTransfer in="${id}-r" result="${id}-v"><feFuncA type="linear" slope="${n(4 * uneven)}" intercept="${n(1 - 2 * uneven)}"/></feComponentTransfer>` +
+          `<feComposite in="${id}-c" in2="${id}-v" operator="in" result="${id}-cv"/>`
+        : '') +
+      // Only outside the drawing, which goes over it untouched; or only inside it, and over it.
+      `<feComposite in="${uneven > 0 ? `${id}-cv` : `${id}-c`}" in2="${shape}" operator="${inside ? 'in' : 'out'}" result="${id}-o"/>` +
+      // The effects nested in it apply to the halo alone (inside, what they leave stays within the drawing).
+      (inner ? inner(`${id}-o`, inside ? `${id}-y` : `${id}-x`) + (inside ? `<feComposite in="${id}-y" in2="${shape}" operator="in" result="${id}-x"/>` : '') : '') +
+      (inside
+        ? `<feMerge result="${out}">${picture}<feMergeNode in="${inner ? `${id}-x` : `${id}-o`}"/></feMerge>`
+        : `<feMerge result="${out}"><feMergeNode in="${inner ? `${id}-x` : `${id}-o`}"/>${picture}</feMerge>`)
+    );
+  },
+  filterPad: (p) => (p.side === 'inside' ? 2 : Math.max(0, p.reach) * (1 + Math.max(0, Math.min(1, p.variation))) * (1 + Math.max(0, Math.min(1, p.streaks))) + Math.max(Math.abs(p.offset[0]), Math.abs(p.offset[1])) + 2),
 });
 
 /** Displacement: the edges tremble or ripple with organic noise. Animate Amount or the seed. */

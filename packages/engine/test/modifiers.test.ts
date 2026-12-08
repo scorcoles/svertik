@@ -1551,3 +1551,192 @@ describe('each over time', () => {
     expect(kept('smooth(element.u, 1)')).toBe(false);
   });
 });
+
+describe('halo', () => {
+  const scene = (params: Record<string, unknown>): SceneV1 => ({
+    version: 1,
+    objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 'h', type: 'halo', params }] }],
+  });
+  it('a filter that adds matter outside the drawing, out to Reach, and leaves the drawing over it', () => {
+    const engine = createEngine(builtins);
+    const svg = engine.toSVG(scene({ reach: 40, color: '#102030' }));
+    expect(svg).toContain('feGaussianBlur');
+    expect(svg).toContain('flood-color="#102030"');
+    expect(svg).toContain('operator="out"');
+    // Its strength: Density at the edge (a blur of ½ and more), none far out.
+    const table = svg.match(/tableValues="([^"]+)"/)![1]!.split(' ').map(Number);
+    expect(table[0]).toBe(0);
+    expect(table.at(-1)).toBeCloseTo(0.8);
+    expect(table.every((v, i) => i === 0 || v >= table[i - 1]!)).toBe(true);
+    expect(validateScene(scene({ reach: 40, density: 0.5, falloff: 3 })).errors).toEqual([]);
+  });
+  it('no reach or no density: nothing but the drawing; and the object makes room for its reach', () => {
+    const engine = createEngine(builtins);
+    expect(engine.toSVG(scene({ reach: 0 }))).not.toContain('feGaussianBlur');
+    expect(engine.toSVG(scene({ density: 0 }))).not.toContain('feGaussianBlur');
+    const region = (reach: number) => Number(engine.toSVG(scene({ reach })).match(/<filter[^>]* width="([\d.]+)"/)![1]);
+    expect(region(80) - region(20)).toBeCloseTo(120, 0);
+  });
+});
+
+describe('halo, uneven', () => {
+  const scene = (params: Record<string, unknown>): SceneV1 => ({
+    version: 1,
+    objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 'h', type: 'halo', params: { reach: 40, ...params } }] }],
+  });
+  it('no variation is the plain halo; with it, a slow noise thins it out and the object makes room for twice the reach', () => {
+    const engine = createEngine(builtins);
+    expect(engine.toSVG(scene({}))).not.toContain('feTurbulence');
+    expect(engine.toSVG(scene({ variation: 0, densityVariation: 0, scale: 300, seed: 9 }))).toBe(engine.toSVG(scene({})));
+    expect(engine.toSVG(scene({ densityVariation: 0.5 }))).toContain('feTurbulence');
+    const region = (params: Record<string, unknown>) => Number(engine.toSVG(scene(params)).match(/<filter[^>]* width="([\d.]+)"/)![1]);
+    expect(region({ variation: 1 }) - region({})).toBeCloseTo(80, 0);
+    expect(region({ densityVariation: 1 })).toBe(region({}));
+    expect(validateScene(scene({ variation: 0.6, densityVariation: 0.4, scale: 200, seed: 3 })).errors).toEqual([]);
+  });
+});
+
+describe('halo, with effects of its own', () => {
+  const scene = (params: Record<string, unknown>, children?: unknown[]): SceneV1 => ({
+    version: 1,
+    objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 'h', type: 'halo', params: { reach: 40, ...params }, ...(children ? { children } : {}) } as never] }],
+  });
+  const blur = { id: 'b', type: 'blur', params: { amount: 6 } };
+  it('filters nested in it read the halo alone, and the drawing goes over their result', () => {
+    const engine = createEngine(builtins);
+    const plain = engine.toSVG(scene({})), nested = engine.toSVG(scene({}, [blur]));
+    expect(nested.match(/feGaussianBlur/g)!.length).toBe(plain.match(/feGaussianBlur/g)!.length + 1);
+    // The nested blur reads the halo (…-o), not the drawing; the last merge lays the drawing over what it leaves.
+    expect(nested).toMatch(/<feGaussianBlur in="[^"]*-o"/);
+    expect(nested).toMatch(/<feMergeNode in="[^"]*-x"\/><feMergeNode in="SourceGraphic"\/>/);
+    // …and the object makes room for both.
+    const region = (svg: string) => Number(svg.match(/<filter[^>]* width="([\d.]+)"/)![1]);
+    expect(region(nested)).toBeGreaterThan(region(plain));
+    expect(validateScene(scene({}, [blur])).errors).toEqual([]);
+    // As data, for svertikGL: the nested filters go inside the halo's step.
+    const doc = engine.evaluateDocument(scene({}, [blur]));
+    const steps = Object.values(doc.geometry.filters ?? {})[0]!.steps!;
+    expect(steps.map((s) => s.type)).toEqual(['halo']);
+    expect(steps[0]!.children!.map((s) => s.type)).toEqual(['blur']);
+  });
+  it('Hide object leaves the halo alone (off by default)', () => {
+    const engine = createEngine(builtins);
+    expect(engine.toSVG(scene({}))).toMatch(/<feMergeNode in="SourceGraphic"\/><\/feMerge>/);
+    expect(engine.toSVG(scene({ hide: true }))).not.toMatch(/<feMergeNode in="SourceGraphic"\/>/);
+    expect(engine.toSVG(scene({ hide: true, reach: 0 }))).toContain('flood-opacity="0"');
+  });
+});
+
+describe('halo, inside', () => {
+  const scene = (params: Record<string, unknown>): SceneV1 => ({
+    version: 1,
+    objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 'h', type: 'halo', params: { reach: 40, ...params } }] }],
+  });
+  it('Side › Inside: within the drawing and over it, strongest at the edge, and no room asked for around it', () => {
+    const engine = createEngine(builtins);
+    const svg = engine.toSVG(scene({ side: 'inside' }));
+    expect(svg).toMatch(/in2="SourceGraphic" operator="in"/);
+    expect(svg).toMatch(/<feMergeNode in="SourceGraphic"\/><feMergeNode in="[^"]*-o"\/>/);
+    const table = svg.match(/tableValues="([^"]+)"/)![1]!.split(' ').map(Number);
+    expect(table.at(-1)).toBe(0);
+    expect(table[32]).toBeCloseTo(0.8);
+    const region = (params: Record<string, unknown>) => Number(engine.toSVG(scene(params)).match(/<filter[^>]* width="([\d.]+)"/)![1]);
+    expect(region({ side: 'inside', reach: 200 })).toBe(region({ side: 'inside', reach: 20 }));
+    expect(validateScene(scene({ side: 'inside' })).errors).toEqual([]);
+  });
+});
+
+describe('halo, in layers', () => {
+  const scene = (...halos: Record<string, unknown>[]): SceneV1 => ({
+    version: 1,
+    objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: halos.map((params, i) => ({ id: `h${i}`, type: 'halo', params: { reach: 40, ...params } })) }],
+  });
+  it('every Halo of an object measures from the drawing, not from the Halo before it', () => {
+    const engine = createEngine(builtins);
+    const svg = engine.toSVG(scene({}, { side: 'inside' }, { reach: 90, density: 0.3 }));
+    const blurs = [...svg.matchAll(/<feGaussianBlur in="([^"]+)"/g)].map((m) => m[1]);
+    expect(blurs).toEqual(['SourceGraphic', 'SourceGraphic', 'SourceGraphic']);
+    // …and is laid with the picture so far: an outside one under it, an inside one over it.
+    expect(svg).toMatch(/<feMergeNode in="f0"\/><feMergeNode in="[^"]*-1-o"\/>/);
+    expect(svg).toMatch(/<feMergeNode in="[^"]*-2-o"\/><feMergeNode in="f1"\/>/);
+  });
+  it('Hide object on one of them hides the drawing for all', () => {
+    const engine = createEngine(builtins);
+    for (const svg of [engine.toSVG(scene({ hide: true }, {})), engine.toSVG(scene({}, { hide: true }))]) {
+      expect(svg).not.toMatch(/<feMergeNode in="SourceGraphic"\/>/);
+      expect(svg).toMatch(/<feMergeNode in="f0"\/>/);
+    }
+  });
+});
+
+describe('halo, offset', () => {
+  it('Offset moves what the halo is measured from, not where it is kept out of, and the object makes room for it', () => {
+    const scene = (params: Record<string, unknown>): SceneV1 => ({
+      version: 1,
+      objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 'h', type: 'halo', params: { reach: 40, ...params } }] }],
+    });
+    const engine = createEngine(builtins);
+    expect(engine.toSVG(scene({}))).not.toContain('feOffset');
+    const svg = engine.toSVG(scene({ offset: [12, -8] }));
+    expect(svg).toMatch(/<feOffset in="[^"]*-b" dx="12" dy="-8"/);
+    expect(svg).toMatch(/in2="SourceGraphic" operator="out"/);
+    const region = (params: Record<string, unknown>) => Number(engine.toSVG(scene(params)).match(/<filter[^>]* width="([\d.]+)"/)![1]);
+    expect(region({ offset: [12, -8] }) - region({})).toBeCloseTo(24, 0);
+  });
+});
+
+describe('halo, matter', () => {
+  it('Turbulence, Detail and Roughness are values of Halo (svertikGL draws them; the SVG filter is the plain halo)', () => {
+    const scene = (params: Record<string, unknown>): SceneV1 => ({
+      version: 1,
+      objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 'h', type: 'halo', params: { reach: 40, ...params } }] }],
+    });
+    const engine = createEngine(builtins);
+    const report = validateScene(scene({ turbulence: 0.8, detail: 4.5, roughness: 0.7 }));
+    expect([report.errors, report.warnings]).toEqual([[], []]);
+    expect(engine.toSVG(scene({ turbulence: 0.8, detail: 4.5, roughness: 0.7 }))).toBe(engine.toSVG(scene({})));
+    const step = Object.values(engine.evaluateDocument(scene({ turbulence: 0.4 })).geometry.filters ?? {})[0]!.steps![0]!;
+    expect(step.params).toMatchObject({ turbulence: 0.4, detail: 3, roughness: 0.5, evolution: 0 });
+    // Evolution takes a formula of the time: the matter moves as the scene plays.
+    const moving = scene({ turbulence: 0.5, evolution: { $expr: 'scene.time * 0.3', fallback: 0 } });
+    const at = (t: number) => Object.values(engine.evaluateDocument(sampleScene({ ...moving, animation: { duration: 10, tracks: [] } }, t)).geometry.filters ?? {})[0]!.steps![0]!.params.evolution;
+    expect(at(0)).toBe(0);
+    expect(at(2)).toBeCloseTo(0.6);
+    // (Pigment is Grain's job: nested in the Halo, not a value of it.)
+    expect(validateScene(scene({ grain: 0.5 })).warnings.length).toBeGreaterThan(0);
+  });
+});
+
+describe('halo, streaks', () => {
+  it('Streaks reach up to twice as far: the object makes room for it', () => {
+    const scene = (params: Record<string, unknown>): SceneV1 => ({
+      version: 1,
+      objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 'h', type: 'halo', params: { reach: 40, ...params } }] }],
+    });
+    const engine = createEngine(builtins);
+    const region = (params: Record<string, unknown>) => Number(engine.toSVG(scene(params)).match(/<filter[^>]* width="([\d.]+)"/)![1]);
+    expect(region({ streaks: 1 }) - region({})).toBeCloseTo(80, 0);
+    expect(region({ streaks: 1, variation: 1 }) - region({})).toBeCloseTo(240, 0);
+    const report = validateScene(scene({ streaks: 0.7, streakWidth: 8, lean: 40 }));
+    expect([report.errors, report.warnings]).toEqual([[], []]);
+  });
+});
+
+describe('halo, with deformers inside', () => {
+  it('a deformer nested in a Halo is data for a renderer that warps the picture (with the box it works on); the SVG filter leaves it out', () => {
+    const scene = (children: unknown[]): SceneV1 => ({
+      version: 1,
+      objects: [{ kind: 'shape', id: 'd', name: 'Disc', shape: 'ellipse', params: { width: 100, height: 60 }, transform: { x: 30, y: 10 }, stack: [{ id: 'h', type: 'halo', params: { reach: 40 }, children } as never] }],
+    });
+    const engine = createEngine(builtins);
+    const twist = { id: 't', type: 'twist', params: { angle: 120 } }, blur = { id: 'b', type: 'blur', params: { amount: 4 } };
+    expect(engine.toSVG(scene([twist]))).toBe(engine.toSVG(scene([])));
+    const steps = Object.values(engine.evaluateDocument(scene([twist, blur])).geometry.filters ?? {})[0]!.steps!;
+    expect(steps[0]!.children!.map((s) => s.type)).toEqual(['twist', 'blur']);
+    expect(steps[0]!.children![0]!.box).toEqual([-20, -20, 100, 60]);
+    expect(steps[0]!.children![0]!.params.angle).toBe(120);
+    expect(steps[0]!.children![1]!.box).toBeUndefined();
+    // …and the disc itself is not twisted: the deformer is the halo's.
+    expect(validateScene(scene([twist])).errors).toEqual([]);
+  });
+});

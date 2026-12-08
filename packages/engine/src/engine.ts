@@ -8,7 +8,7 @@ import { createDocumentEvaluator, withoutUnborn, type DocumentResult, type PastS
 import { sampleScene } from './animation';
 import { bounds, keepInner, type Bounds, type Geometry } from './geometry';
 import { importSVG } from './importer';
-import { chainFrom, type FilterChain } from './chain';
+import { chainFrom, type ChainFilter, type FilterChain } from './chain';
 import { resolveParams, type HistoryLookup, type ModifierContext, type SceneSpace, type ModifierDef, type ResolvedModifier, type TrailLookup } from './modifier';
 import { renderInto, toSVG, type ToSVGOptions } from './render';
 import { effectGuides, type EffectGuide } from './guides';
@@ -243,12 +243,16 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
    * chained primitives once it is known where the object is.
    */
   function filtersOf(stack: ModifierInstance[]): FilterChain | null {
-    return chainFrom(
-      stack.flatMap((inst) => {
+    // (Nested in a filter, deformers count too: they are for its picture. Halo's.)
+    const listed = (all: ModifierInstance[], nested = false): ChainFilter[] =>
+      all.flatMap((inst) => {
         const def = registry.get(inst.type);
-        return inst.enabled !== false && def?.kind === 'filter' ? [{ def, params: resolveParams(def.params, inst.params) as Record<string, unknown> }] : [];
-      }),
-    );
+        return inst.enabled !== false && (def?.kind === 'filter' || (nested && def?.kind === 'deformer')) ? [{ def, params: resolveParams(def.params, inst.params) as Record<string, unknown>, children: listed(inst.children ?? [], true) }] : [];
+      });
+    const filters = listed(stack);
+    // Halo › Hide object is the object's: one Halo that hides it hides it for all of them.
+    if (filters.some((f) => f.def.type === 'halo' && f.params.hide === true)) for (const f of filters) if (f.def.type === 'halo') f.params.hide = true;
+    return chainFrom(filters);
   }
 
   /** The mask of a stack (the last active one), with its parameters. */

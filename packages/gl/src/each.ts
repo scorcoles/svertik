@@ -1270,7 +1270,14 @@ export function warpPoint({ type, values: u }: Warp, x: number, y: number): [num
  * nothing, undefined when the shader can't do it. Shapes that are not batches become batches of one copy when
  * nothing else reads them (`ctx.final`).
  */
+const warpMakers = new Map<string, (p: any, bounds: Bounds) => Warp | null | undefined>();
+/**
+ * The warp of a deformer with these values on this box, for what warps something else than shapes (a picture:
+ * the deformers nested in a Halo). Null: it does nothing; undefined: not one the GPU does.
+ */
+export const warpFor = (type: string, params: Record<string, unknown>, bounds: Bounds): Warp | null | undefined => warpMakers.get(type)?.(params, bounds);
 function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | null | undefined): ModifierDef<any> {
+  warpMakers.set(real.type, warp);
   return {
     ...real,
     batches: true,

@@ -121,14 +121,18 @@ export const signalEffectors = new Set(['oscillate', 'wiggle', 'pulse', 'shake']
 /** Modifiers that accept children and apply them according to their own semantics. */
 export const effectors = new Set(['step', 'each', 'range', 'field', 'stagger', 'oscillate', 'wiggle', 'pulse', 'shake', 'physics', 'rigidpieces']);
 const rigidPieceStyles = new Set(['color', 'tint', 'opacity', 'paint', 'gradient', 'imagefill', 'feather']);
-export const containers = new Set([...effectors, 'rgbsplit']);
+/** The deformers svertikGL can apply to a picture (packages/gl each.ts `Warp`): those a Halo takes. */
+const pictureWarps = new Set(['spherize', 'twist', 'cylinder', 'wave', 'bend', 'ripple', 'taper', 'shear', 'compress', 'perspective']);
+export const containers = new Set([...effectors, 'rgbsplit', 'halo']);
 /**
  * Can `child` go inside `parent`? Selectors can scope time signals to their selected elements. Rigid Pieces
- * also scopes geometry and per-piece style effects; other effectors do not contain effectors.
+ * also scopes geometry and per-piece style effects; other effectors do not contain effectors. Halo holds filters.
  */
 export function canNest(parent: string, child: string): boolean {
   if (child === 'shapevalues') return parent === 'each';
   if (!containers.has(parent)) return false;
+  // Halo holds the filters that apply to the halo alone (not another Halo), and the deformers that warp its picture.
+  if (parent === 'halo') return (registry.get(child)?.kind === 'filter' && child !== 'halo') || pictureWarps.has(child);
   if (parent === 'rigidpieces') return registry.get(child)?.kind === 'deformer' || rigidPieceStyles.has(child);
   if (selectors.has(parent) && signalEffectors.has(child)) return true;
   if (effectors.has(parent)) return !effectors.has(child);
@@ -3353,6 +3357,8 @@ export class Editor {
     }
     this.current.params[name] = value;
     const owner = this.activeNode;
+    // Halo › Hide object is the object's: ticked or unticked on every Halo of its stack.
+    if (this.current.type === 'halo' && name === 'hide' && owner) for (const m of owner.stack) if (m.type === 'halo' && m !== this.current) m.params = { ...m.params, hide: value };
     if (owner) this.#parameterChanged({ node: owner.id, on: 'modifier', modifier: this.current.id, param: name }, value);
     if (registry.get(this.current.type)?.params[name]?.type === 'point') this.showMarker(value as [number, number]);
     this.busy = true;

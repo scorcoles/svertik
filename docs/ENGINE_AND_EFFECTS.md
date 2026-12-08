@@ -218,7 +218,7 @@ The editor saves a project as JSON: `{ "svertik": "project", "version": 1, "name
 - **Editor:** opening such a project asks for the missing SVGs (choose them or drop them on the canvas, matched by file name). Until then those objects draw nothing and validation warns.
 - **API:** `detachSources(scene)` → `{ scene, files }`, `missingSources(scene)`, `attachSources(scene, files)`, `resolveSources(scene, read)`.
 
-**Packs** (`kind: "object"` with `packed`) keep their `original` node so they can be unpacked. Its frozen result (`packed.geometry`) is derived from it, so saved projects, Copy JSON and share links leave it out; only the description is stored. Evaluation rebuilds it from the original (in its scope, without a playback time, as packing does) once per pack: `engine.evaluateDocument` and `createPlayer` do it automatically, the editor on open. A pack without `original` (exported code) keeps its geometry. API: `stripPackGeometry(scene)` (a copy for saving), `restorePacks(scene, evaluate)` (fills it in place), `hasMissingPacks(scene)`.
+**Packs** (`kind: "object"` with `packed`) keep their `original` node so they can be unpacked. Its frozen result (`packed.geometry`) is derived from it, so saved projects, Copy JSON and share links leave it out; only the description is stored. Evaluation rebuilds it from the original (in its scope, without a playback time, as packing does) once per pack: `engine.evaluateDocument` and `createPlayer` do it automatically, the editor on open. A pack without `original` (exported code) keeps its geometry. API: `stripPackGeometry(scene)` (a copy for saving), `restorePacks(scene, evaluate)` (fills it in place), `hasMissingPacks(scene)`. A pack is a snapshot of how the node looked: besides its shapes it keeps the filters it had (Halo, Blur, Grain…, its own and those of what is inside it) as data in `packed.geometry.frozen`, with the values they had at that moment (a formula stays at what it gave), on the shapes that carried them. Effects put on the pack apply on top of that.
 
 In the editor, **Pack** with several selected sibling objects creates a temporary folder and packs it in one undo step, preserving stack order. **Unpack** restores and selects its children in one step. This is stored as `packed.autoGrouped: true`, so it also works after saving and reopening. If effects, placement, display settings or animation were added to the pack, Unpack retains the folder to preserve those edits. Existing folders packed individually remain folders. Multi-selections across folders must first be moved into the same folder.
 
@@ -1137,7 +1137,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.6`, 0..1
 3. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur), on the whole drawing or only in an area.
-   - `amount`: number, default `4`, 0..100, px
+   - `amount`: number, default `4`, 0..400, px
    - `direction`: "both" | "horizontal" | "vertical", default `"both"`, not animatable
    - `area`: "all" | "radial" | "band", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
@@ -1149,7 +1149,26 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `size`: number, default `10`, 0..100, px
    - `color`: color, default `"#09fdd1"`
    - `strength`: number, default `0.8`, 0..3
-5. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.
+5. **`halo`** (Halo, menu Filters): Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners.
+   - `side`: "outside" | "inside", default `"outside"`
+   - `color`: color, default `"#000000"`
+   - `reach`: number, default `30`, 0..1000, px
+   - `density`: number, default `0.8`, 0..1
+   - `falloff`: number, default `2`, 0.2..8
+   - `offset`: point, default `[0,0]`, px
+   - `variation` (**Reach variation**): number, default `0`, 0..1
+   - `densityVariation` (**Density variation**): number, default `0`, 0..1
+   - `scale`: number, default `120`, 4..1000, px
+   - `seed`: seed, default `1`
+   - `turbulence`: number, default `0`, 0..1
+   - `detail`: number, default `3`, 1..5
+   - `roughness`: number, default `0.5`, 0..1
+   - `evolution`: number, default `0`
+   - `streaks`: number, default `0`, 0..1
+   - `streakWidth` (**Width**): number, default `12`, 2..200, px
+   - `lean`: number, default `0`, -80..80, °
+   - `hide` (**Hide object**): boolean, default `false`, not animatable
+6. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.
    - `mode`: "tone" | "stipple", default `"tone"`, not animatable
    - `amount`: number, default `0.35`, 0..1
    - `size`: number, default `1`, 0.25..10, px
@@ -1162,7 +1181,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-6. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do.
+7. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do.
    - `mottle`: number, default `0.4`, 0..1
    - `scale`: number, default `120`, 4..1000, px
    - `dry`: number, default `0.2`, 0..1
@@ -1172,7 +1191,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `streaks`: number, default `0`, 0..1
    - `angle`: angle, default `0`
    - `seed`: seed, default `1`
-7. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed.
+8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed.
    - `amount`: number, default `12`, 0..200, px
    - `scale`: number, default `40`, 2..500, px
    - `detail`: number, default `2`, 1..6
@@ -1183,7 +1202,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-8. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
+9. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
    - `height`: number, default `3`, 0..20
    - `angle` (**Light**): angle, default `-135`
@@ -1191,11 +1210,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `strength`: number, default `0.8`, 0..1
    - `shine`: number, default `0.5`, 0..2
    - `shininess`: number, default `20`, 1..128
-9. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
+10. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
    - `mode`: "grow" | "outline", default `"grow"`, not animatable
    - `amount`: number, default `3`, -40..40, px
    - `color`: color, default `"#ffffff"`, only when `mode` is `outline`
-10. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
+11. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
    - `mode`: "posterize" | "duotone" | "invert", default `"posterize"`, not animatable
    - `levels`: number, default `4`, 2..16, only when `mode` is `posterize`
    - `dark` (**Shadows**): color, default `"#1b1464"`, only when `mode` is `duotone`

@@ -251,6 +251,10 @@ export interface FilterStep {
   size: number;
   rotation: number;
   center?: readonly [number, number];
+  /** The effects nested in this one (Halo: those that apply to the halo alone), in order: filters and deformers. */
+  children?: FilterStep[];
+  /** On a nested deformer: the object's box in the document, [x, y, width, height] (what it deforms within). */
+  box?: [number, number, number, number];
 }
 
 /** An SVG filter for a group of shapes: its primitives and the area it covers (in the document). */
@@ -329,6 +333,12 @@ export interface Geometry {
    * real filters (with their id and area). `ref`: the box of that part, for zoned filters.
    */
   inner?: Record<string, { chain: FilterChain; ref: Bounds }>;
+  /**
+   * On a pack's geometry: the filters its shapes had when it was packed (Halo, Blur, Grain…), as data, with their
+   * values as they were then. By key, as `inner` (the shapes carry `@key`): the pack's object turns them into
+   * `inner` when it is evaluated. `stack`: the filters, in order; `ref`: the box they were on, [x, y, width, height].
+   */
+  frozen?: Record<string, { stack: { id: string; type: string; params: Record<string, unknown>; children?: unknown[] }[]; ref: [number, number, number, number] }>;
 }
 
 /** The inner filters of `before` that `after` lacks (an effect that rebuilt the geometry): they are kept. */

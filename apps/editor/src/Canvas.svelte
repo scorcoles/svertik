@@ -591,7 +591,8 @@
 
   // ── Handles: the selected effect's points are dragged over the drawing
 
-  interface Handle { name: string; label: string; x: number; y: number; from?: string }
+  /** `px`: the point is an offset in px from the middle of the box (Halo's Offset), not a place in fractions of it. */
+  interface Handle { name: string; label: string; x: number; y: number; from?: string; px?: boolean }
   let hover = $state<string | null>(null);
   let grabbing = $state<string | null>(null);
   /**
@@ -616,7 +617,7 @@
       !s.showIf || Object.entries(s.showIf).every(([o, allowed]) => allowed.includes(String(m.params?.[o] ?? params[o]?.default)));
     return Object.entries(params)
       .filter(([, s]) => s.type === 'point' && s.handle !== false && (!nested || s.whole) && shown(s))
-      .map(([name, s]) => ({ name, label: s.label ?? name, from: s.from }));
+      .map(([name, s]) => ({ name, label: s.label ?? name, from: s.from, px: s.handle === true && (s as { unit?: string }).unit === 'px' }));
   });
 
   /** The node owning the selected effect: its reference box and its matrix to the document. */
@@ -678,6 +679,19 @@
     const [x, y] = apply(invert(info.matrix), d);
     const r = (n: number) => Math.round(n * 1000) / 1000;
     return [r((x - b.x) / b.width), r((y - b.y) / b.height)];
+  };
+
+  /** An offset in px from the middle of the effect's box, as the fraction of the box where that is; and back. */
+  const offsetToFraction = (v: [number, number]): [number, number] | null => {
+    const info = ownerInfo();
+    const b = info && refBox(info);
+    return b && b.width > 0 && b.height > 0 ? [0.5 + v[0] / b.width, 0.5 + v[1] / b.height] : null;
+  };
+  const fractionToOffset = (f: [number, number]): [number, number] | null => {
+    const info = ownerInfo();
+    const b = info && refBox(info);
+    const r = (n: number) => Math.round(n * 2) / 2;
+    return b ? [r((f[0] - 0.5) * b.width), r((f[1] - 0.5) * b.height)] : null;
   };
 
   // ── Selection: the selected node's frame; click to select and drag to move
@@ -1557,10 +1571,10 @@
     const defaults = m ? registry.get(m.type)?.params : undefined;
     const values = handleParams.map(({ name }) => ($state.snapshot(m?.params?.[name]) ?? defaults?.[name]?.default) as [number, number] | undefined);
     const frame = requestAnimationFrame(() => {
-      handles = handleParams.flatMap(({ name, label, from }, i) => {
-        const v = values[i];
+      handles = handleParams.flatMap(({ name, label, from, px }, i) => {
+        const v = values[i] && px ? offsetToFraction(values[i]!) : values[i];
         const at = v && toScreen(v[0], v[1]);
-        return at ? [{ name, label, x: at[0], y: at[1], from }] : [];
+        return at ? [{ name, label, x: at[0], y: at[1], from, px }] : [];
       });
     });
     return () => cancelAnimationFrame(frame);
@@ -1798,7 +1812,8 @@
     if (editor.current) arrowTarget = { effect: editor.current.id, point: h.name };
     const v0 = $state.snapshot(editor.current?.params?.[h.name]) as [number, number] | undefined;
     const move = (ev: PointerEvent) => {
-      const f = toFraction(ev.clientX, ev.clientY);
+      const where = toFraction(ev.clientX, ev.clientY);
+      const f = where && h.px ? fractionToOffset(where) : where;
       if (!f) return;
       // ⇧: only the value (the point's X or Y) that moved most changes; the other stays as it was.
       if (ev.shiftKey && v0) {
@@ -1828,6 +1843,11 @@
     // The change in fraction that the same move would make when dragging (any offset cancels out).
     const a = toFraction(r.left + h.x, r.top + h.y), b = toFraction(r.left + h.x + dx, r.top + h.y + dy);
     if (!a || !b) return;
+    if (h.px) {
+      const from = fractionToOffset(a), to = fractionToOffset(b);
+      if (from && to) editor.setParam(h.name, [v[0] + to[0] - from[0], v[1] + to[1] - from[1]]);
+      return;
+    }
     const q = (n: number) => Math.round(n * 1000) / 1000;
     editor.setParam(h.name, [q(v[0] + b[0] - a[0]), q(v[1] + b[1] - a[1])]);
   }

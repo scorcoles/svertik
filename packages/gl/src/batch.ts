@@ -88,7 +88,7 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
  *   length, start, end, the profile's power (negative: the other way), 1 along x or 0 along y.
  * - perspective (perspective.ts): a b c d e f g h of the map x' = (ax + by + c) / (gx + hy + 1), y' likewise with d e f.
  */
-function warped(kind: string, u: N[], x: N, y: N): [N, N] {
+export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
   if (kind === 'spherize') {
     const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
     const r = length(vec2(dx, dy)).toVar();

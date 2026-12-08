@@ -132,6 +132,17 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Hot'), params: { size: 18, strength: 1.5, color: '#ff5a1f' } },
     { name: t('Pulse'), params: { size: fx('12 + 8 * sin(scene.time * 4)', 12), strength: 1 } },
   ],
+  // (The colour is the drawing's business: these leave Halo's own, black, unless they are about light.)
+  halo: [
+    { name: t('Soft'), params: { reach: 60, density: 0.7, falloff: 2 } },
+    { name: t('Smoke'), params: { reach: 140, density: 0.8, falloff: 2, variation: 0.8, densityVariation: 0.5, scale: 140, turbulence: 0.8, detail: 4, roughness: 0.6 } },
+    { name: t('Charcoal'), params: { reach: 70, density: 1, falloff: 1.2, variation: 0.9, densityVariation: 0.6, scale: 60, turbulence: 0.7, detail: 5, roughness: 0.8, streaks: 0.4, streakWidth: 5 } },
+    { name: t('Rays'), params: { reach: 90, density: 0.9, falloff: 1.5, variation: 0.6, scale: 180, streaks: 1, streakWidth: 8 } },
+    { name: t('Corona'), params: { color: '#fff6dc', reach: 120, density: 0.85, falloff: 2.2, variation: 0.7, scale: 200, turbulence: 0.3, streaks: 0.8, streakWidth: 10 } },
+    { name: t('Swirl'), params: { reach: 110, density: 0.85, falloff: 1.6, variation: 0.6, scale: 160, turbulence: 0.3, streaks: 1, streakWidth: 20, lean: 55 } },
+    { name: t('Crescent'), params: { color: '#fff6dc', reach: 24, density: 1, falloff: 1.4, offset: [12, 9], variation: 0.7, densityVariation: 0.5, scale: 60 } },
+    { name: t('Worn'), params: { side: 'inside', color: '#ffffff', reach: 40, density: 0.9, falloff: 1.5, variation: 0.9, scale: 80, turbulence: 0.7, detail: 4 } },
+  ],
   shadow: [
     { name: t('Soft'), params: { offset: [0, 12], blur: 18, opacity: 0.4 } },
     { name: t('Hard'), params: { offset: [10, 10], blur: 0, opacity: 0.9 } },

@@ -22,19 +22,21 @@
 // canvas as much as the second is bright.
 import { parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
 import {
-  BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, LinearFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector4,
+  BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { abs, cos, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, sin, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { Fn, abs, cos, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
+import { warped } from './batch';
+import { warpFor } from './each';
 
 // TSL's node types are too strict to write this with; it works on untyped nodes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'bevel']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'bevel']);
 
 /** The groups a mesh is painted in (ids of filters done here, and of masks), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
@@ -109,16 +111,21 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   let tick = 0;
   const free = new Map<string, RenderTarget[]>();
   const all = new Map<RenderTarget, { key: string; used: number }>();
-  /** `painted`: for shapes, smoothed; `flat`: for shapes, not smoothed (only read); `plain`: for passes. */
-  const take = (kind: 'painted' | 'flat' | 'plain'): RenderTarget => {
+  /**
+   * `painted`: for shapes, smoothed; `flat`: for shapes, not smoothed (only read); `plain`: for passes; `field`:
+   * for passes that keep numbers and not colours (distances in pixels), read as they are.
+   */
+  const take = (kind: 'painted' | 'flat' | 'plain' | 'field'): RenderTarget => {
     const samples = kind === 'painted' ? 4 : 0;
     const key = `${kind}:${space[2]}x${space[3]}:${samples}`;
     let target = free.get(key)?.pop();
     if (!target) {
-      target = kind !== 'plain'
-        ? new RenderTarget(space[2], space[3], { samples, depthBuffer: true, stencilBuffer: true })
-        : new RenderTarget(space[2], space[3], { depthBuffer: false });
-      target.texture.minFilter = target.texture.magFilter = LinearFilter;
+      target = kind === 'field'
+        ? new RenderTarget(space[2], space[3], { depthBuffer: false, type: HalfFloatType })
+        : kind !== 'plain'
+          ? new RenderTarget(space[2], space[3], { samples, depthBuffer: true, stencilBuffer: true })
+          : new RenderTarget(space[2], space[3], { depthBuffer: false });
+      target.texture.minFilter = target.texture.magFilter = kind === 'field' ? NearestFilter : LinearFilter;
       target.texture.generateMipmaps = false;
       all.set(target, { key, used: tick });
     }
@@ -434,12 +441,139 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     };
     return { src, reach, shape, sizes, marks, of, made };
   })();
+  // Halo: how far each point is from the drawing, by jump flooding. Every pixel keeps the way (in pixels) to the
+  // nearest pixel of the drawing it knows of, and how opaque that one is; each pass looks at eight pixels `jump`
+  // away and keeps the nearest of theirs, with jumps halved from the reach down to one. `FAR`: none known yet.
+  const FAR = 30000;
+  const haloSeeds = (() => {
+    // `flip` 1: inside the drawing, so what is looked for is the nearest pixel out of it.
+    const src = map(), flip = uniform(0) as N;
+    const own: N = read(src, at).a;
+    const a: N = mix(own, float(1).sub(own), flip);
+    const none: N = float(1).sub(edge(0.5, a)).mul(FAR);
+    return { src, flip, material: material(vec4(none, none, a, 1)) };
+  })();
+  const haloFlood = (() => {
+    const field = map(), jump = uniform(new Vector2()) as N, pixels = uniform(1) as N;
+    let best: N = read(field, at).xyz;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const where: N = at.add(vec2(dx, dy).mul(jump));
+      const there: N = read(field, where);
+      // (A place outside the picture is read at its edge, which is not where the jump says: left out.)
+      const inside: N = edge(lo.x, where.x).mul(edge(where.x, hi.x)).mul(edge(lo.y, where.y)).mul(edge(where.y, hi.y));
+      const way: N = there.xy.add(vec2(dx, dy).mul(pixels)).add(float(1).sub(inside).mul(FAR));
+      best = select(dot(way, way).lessThan(dot(best.xy, best.xy)), vec3(way, there.z), best);
+    }
+    return { field, jump, pixels, material: material(vec4(best, 1)) };
+  })();
+  // …then the halo, only outside the drawing. `color`: rgb and density; `shape`: reach in pixels, falloff,
+  // how much the reach and the density vary; `grain`: document units per pixel, 1 / the noise's scale, seed,
+  // inside (1) or outside (0) the drawing.
+  // The noise is read where the nearest point of the outline is, not where the pixel is: the same all the way out
+  // from that point, so the halo reaches further here and less there along the outline, whatever its shape, and
+  // has no seam (it is noise of the plane, not of an angle).
+  const haloed = (() => {
+    const src = map(), field = map(), color = uniform(new Vector4()) as N, shape = uniform(new Vector4(1, 2, 0, 0)) as N, grain = uniform(new Vector4(1, 1 / 120, 1, 0)) as N;
+    // `offset`: the halo is measured from the drawing moved by it (so it is wider on that side, a crescent), and
+    // still kept out of (or within) the drawing where it is.
+    const offset = uniform(new Vector2()) as N, matter = uniform(new Vector4(0, 3, 0.5, 0)) as N, streak = uniform(new Vector4(0, 1 / 12, 0, 0)) as N;
+    const own = read(src, at), near: N = read(field, at.sub(offset));
+    // The outline runs through the middle of a half-covered pixel, and half a pixel past the middle of a full one.
+    const far: N = max(length(near.xy).sub(near.z.sub(0.5)), 0);
+    const seed: N = grain.z.mul(13.37);
+    // Matter: `matter` is turbulence, detail, roughness, evolution. Two sizes of it. Masses: the slow noise read at
+    // the nearest point of the outline (`from`), which Turbulence reads at a place pushed about by another noise,
+    // so they bend and do not run straight out. Structures: a finer noise of the plane, pushed about too, that
+    // wears the halo away the further out it is (none at the outline, which stays as it is). (Pigment is another
+    // effect's: a Grain nested in the Halo.)
+    // Evolution (`matter.w`) moves what the noises read: the masses drift, and each size of the structures goes
+    // its own way at its own pace, so they churn and do not slide past as one picture. (Not along the way out of
+    // the outline: that way is known pixel by pixel, and far along it the steps show as a comb.)
+    const flow: N = matter.w;
+    const here: N = point.mul(grain.y).add(vec2(0.13, -0.07).mul(flow));
+    const push: N = vec2(fbm(here.mul(1.7), seed.add(7.1), 2), fbm(here.mul(1.7), seed.add(23.9), 2)).sub(0.5).mul(2).mul(matter.x);
+    const from: N = point.add(near.xy.mul(grain.x)).mul(grain.y).add(push.mul(0.7)).add(vec2(-0.05, 0.11).mul(flow));
+    // (With more contrast than the noise comes with, as Ink's patches: around 1, from none to twice.)
+    const wave = (shift: number): N => clamp(fbm(from, seed.add(shift), 2).sub(0.5).mul(1.9).add(0.5), 0, 1).mul(2);
+    // Streaks: `streak` is how much, 1 / their width, the tangent of their lean. A fine noise along the outline,
+    // the same all the way out from each of its points (or leaning: read further along the outline the further
+    // out), gives each point its own reach: most short, a few up to twice as long. Threads, where the slow noise
+    // above gives masses.
+    const out0: N = near.xy.div(max(length(near.xy), float(1e-4)));
+    const along: N = vec2(out0.y.negate(), out0.x).mul(far.mul(grain.x)).mul(streak.z);
+    const thread: N = fbm(point.add(near.xy.mul(grain.x)).add(along).mul(streak.y), seed.add(88.8), 2);
+    const spike: N = pow(clamp(thread.sub(0.5).mul(2.2).add(0.5), 0, 1), float(2.2)).mul(2);
+    const reach: N = shape.x.mul(mix(float(1), wave(0), shape.z)).mul(mix(float(1), spike, streak.x));
+    const density: N = color.w.mul(mix(float(1), wave(41.7), shape.w));
+    // (Detail: how many sizes of it, each half the one before and Roughness as strong; a part of one counts.)
+    const where: N = point.mul(grain.y).add(push.mul(0.5)).mul(3.1);
+    let sum: N = float(0), weight: N = float(0);
+    for (let o = 0; o < 5; o++) {
+      const w: N = pow(matter.z, float(o)).mul(clamp(matter.y.sub(o), 0, 1));
+      sum = sum.add(value(where.add(vec2(Math.cos(o * 2.4), Math.sin(o * 2.4)).mul(flow).mul(0.5 + o * 0.2)).mul(2 ** o).add(o * 19.7), seed.add(61.3)).mul(w));
+      weight = weight.add(w);
+    }
+    const worn: N = float(1).sub(clamp(sum.div(max(weight, float(1e-4))).sub(0.5).mul(2.4).add(0.5), 0, 1));
+    const out: N = far.mul(float(1).add(worn.mul(matter.x).mul(2.5)));
+    const even: N = clamp(pow(float(1).sub(clamp(out.div(max(reach, float(1e-4))), 0, 1)), shape.y).mul(density), 0, 1);
+    const a: N = even.mul(mix(float(1).sub(own.a), own.a, grain.w));
+    // (The halo alone: the effects nested in it apply to it, and the drawing is laid over it afterwards.)
+    return { src, field, color, shape, grain, offset, matter, streak, material: material(vec4(color.xyz.mul(a), a)) };
+  })();
+  // …and the drawing over it.
+  const haloUnder = (() => {
+    // The halo with the picture so far (the drawing, and the halos before this one): under it, or over it when
+    // it is inside the drawing (`side.x` 1). `side.y` 1: kept within the drawing again (after effects nested in
+    // it, which may have spread it). `base`: the drawing as it reached the first Halo.
+    const src = map(), below = map(), base = map(), side = uniform(new Vector2()) as N;
+    const picture = read(src, at), halo: N = read(below, at);
+    const within: N = halo.mul(mix(float(1), read(base, at).a, side.y));
+    const over: N = within.add(picture.mul(float(1).sub(within.a)));
+    return { src, below, base, side, material: material(mix(picture.add(halo.mul(float(1).sub(picture.a))), over, side.x)) };
+  })();
+  const cleared = material(vec4(0, 0, 0, 0));
+  // A deformer nested in a Halo: the halo's picture on a fine net of triangles, whose corners the deformer moves
+  // as it moves the points of a drawing (batch.ts `warped`, the same numbers). One material per kind of deformer.
+  const NET = 96;
+  const net = (() => {
+    const geometry = new BufferGeometry();
+    const uvs = new Float32Array((NET + 1) * (NET + 1) * 2), index: number[] = [];
+    for (let j = 0; j <= NET; j++) for (let i = 0; i <= NET; i++) { uvs[(j * (NET + 1) + i) * 2] = i / NET; uvs[(j * (NET + 1) + i) * 2 + 1] = j / NET; }
+    for (let j = 0; j < NET; j++) for (let i = 0; i < NET; i++) { const a = j * (NET + 1) + i; index.push(a, a + 1, a + NET + 1, a + 1, a + NET + 2, a + NET + 1); }
+    geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array((NET + 1) * (NET + 1) * 3), 3));
+    geometry.setIndex(index);
+    const mesh = new Mesh(geometry);
+    mesh.frustumCulled = false;
+    return { mesh, camera: new OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+  })();
+  const netSrc = map();
+  const nets = new Map<string, { material: NodeMaterial; values: { value: number }[] }>();
+  const netOf = (kind: string) => {
+    let found = nets.get(kind);
+    if (!found) {
+      const values = Array.from({ length: 8 }, () => uniform(0));
+      const m = material(read(netSrc, at));
+      m.side = DoubleSide;
+      m.vertexNode = Fn(() => {
+        const [x, y] = warped(kind, values as N[], point.x, point.y);
+        // Back from the document to its place in the frame, in the pass, on the target.
+        const where: N = vec2(x, y).sub(frame.xy).div(frame.zw).sub(dstAt.xy).div(dstAt.zw);
+        // (A place of the frame runs downwards, the target's own axis upwards.)
+        return vec4(where.x.mul(2).sub(1), float(1).sub(where.y.mul(2)), 0, 1);
+      })();
+      nets.set(kind, (found = { material: m, values }));
+    }
+    return found;
+  };
   // Grain › Stipple, first: a seed in each document pixel, the more likely the more opaque the drawing is there.
   // `shape`: gain, curve, seed.
   const stippleSeeds = (() => {
     const src = map(), shape = uniform(new Vector4(1, 2, 1, 0)) as N;
     const cell: N = floor(point);
-    const chance: N = fract(sin(dot(cell.add(shape.z.mul(17.13)), vec2(12.9898, 78.233))).mul(43758.5453));
+    // (The same hash as the noise above: a sine of large numbers left the dots in slanted rows.)
+    const chance: N = hash(cell, shape.z.mul(17.13));
     const on: N = edge(chance, pow(read(src, at).a, shape.y).mul(shape.x).sub(0.0005));
     return { src, shape, material: material(vec4(on, on, on, on)) };
   })();
@@ -480,15 +614,22 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     let current = input, held: RenderTarget | null = null;
     for (const [sigma, axis] of [[sx, 0], [sy, 1]] as const) {
       if (!(sigma > 0.05)) continue;
-      const gap = Math.max(1, (3 * sigma) / TAPS);
-      const out = take('plain');
-      blur.src.value = current;
-      blur.step.value.set(axis ? 0 : gap / size.x, axis ? gap / size.y : 0);
-      blur.spread.value = sigma / gap;
-      run(blur.material, out);
-      give(held);
-      held = out;
-      current = out.texture;
+      // A wide blur reads the picture every few pixels, which leaves a hard edge as faint steps that far apart:
+      // done in two goes then (two blurs of sigma / √2 are one of sigma), the second with its samples spaced
+      // otherwise, so its steps fall between the first's.
+      const rounds = (3 * sigma) / TAPS > 4 ? 2 : 1;
+      const each = sigma / Math.sqrt(rounds);
+      for (let round = 0; round < rounds; round++) {
+        const gap = Math.max(1, ((3 * each) / TAPS) * (round ? 0.83 : 1));
+        const out = take('plain');
+        blur.src.value = current;
+        blur.step.value.set(axis ? 0 : gap / size.x, axis ? gap / size.y : 0);
+        blur.spread.value = each / gap;
+        run(blur.material, out);
+        give(held);
+        held = out;
+        current = out.texture;
+      }
     }
     return { texture: current, target: held };
   };
@@ -509,6 +650,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   };
 
   /** One filter over a picture: the picture it leaves (the same one when it does nothing). */
+  // The drawing as it reached the first Halo of the object: all its Halos measure from it, as layers.
+  let shapeAt: RenderTarget | null = null;
   const step = (s: FilterStep, input: RenderTarget, source: RenderTarget, scale: number, view: [number, number, number, number]): RenderTarget => {
     const p = s.params;
     const moved = (value: unknown) => { const [dx, dy] = pair(value); return [(dx * scale) / size.x, (dy * scale) / size.y] as const; };
@@ -530,6 +673,89 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       under.layers.value = layers;
       run(under.material, out);
       give(made.target);
+    } else if (s.type === 'halo') {
+      const variation = Math.max(0, Math.min(1, num(p.variation, 0))), densityVariation = Math.max(0, Math.min(1, num(p.densityVariation, 0)));
+      // (Where it varies, it reaches up to twice as far; a streak, twice again. Half-float numbers hold whole pixels
+      // up to 2048: no further.)
+      const streaks = Math.max(0, Math.min(1, num(p.streaks, 0)));
+      // (How many times the reach it may get to.)
+      const most = (1 + variation) * (1 + streaks);
+      const reach = Math.min(2000 / most, Math.max(0, num(p.reach, 30)) * scale), density = Math.max(0, Math.min(1, num(p.density, 0.8)));
+      const hide = p.hide === true, inside = p.side === 'inside';
+      const first = !shapeAt;
+      const shape = (shapeAt ??= input);
+      // (Hidden: the first Halo starts from nothing instead of the drawing.)
+      const blank = first && hide;
+      if (reach > 0 && density > 0) {
+        const { rgb, alpha } = rgbOf(p.color);
+        let field = take('field');
+        haloSeeds.src.value = shape.texture;
+        haloSeeds.flip.value = inside ? 1 : 0;
+        run(haloSeeds.material, field);
+        for (let jump = 2 ** Math.ceil(Math.log2(Math.max(1, reach * most))); jump >= 1; jump /= 2) {
+          const next = take('field');
+          haloFlood.field.value = field.texture;
+          haloFlood.jump.value.set(jump / size.x, jump / size.y);
+          haloFlood.pixels.value = jump;
+          run(haloFlood.material, next);
+          give(field);
+          field = next;
+        }
+        let alone = take('plain');
+        haloed.src.value = shape.texture;
+        haloed.field.value = field.texture;
+        haloed.offset.value.set(...moved(p.offset));
+        haloed.streak.value.set(streaks, 1 / Math.max(2, num(p.streakWidth, 12)), Math.tan((Math.max(-80, Math.min(80, num(p.lean, 0))) * Math.PI) / 180), 0);
+        haloed.matter.value.set(Math.max(0, Math.min(1, num(p.turbulence, 0))), Math.max(1, Math.min(5, num(p.detail, 3))), Math.max(0, Math.min(1, num(p.roughness, 0.5))), num(p.evolution, 0));
+        haloed.color.value.set(rgb[0], rgb[1], rgb[2], density * alpha);
+        haloed.shape.value.set(reach, Math.max(0.2, num(p.falloff, 2)), variation, densityVariation);
+        haloed.grain.value.set(1 / scale, 1 / Math.max(4, num(p.scale, 120)), Math.round(num(p.seed, 1)) % 1000, inside ? 1 : 0);
+        run(haloed.material, alone);
+        give(field);
+        // The effects nested in it, over the halo alone.
+        let nested = false;
+        for (const child of s.children ?? []) {
+          if (child.box) {
+            // A deformer: the halo's picture, warped.
+            const [bx, by, bw, bh] = child.box;
+            const warp = warpFor(child.type, child.params, { x: bx, y: by, width: bw, height: bh } as never);
+            if (!warp) continue;
+            const made = netOf(warp.type);
+            made.values.forEach((u, i) => (u.value = warp.values[i] ?? 0));
+            const next = take('plain');
+            run(cleared, next);
+            netSrc.value = alone.texture;
+            renderer.setRenderTarget(next);
+            net.mesh.material = made.material;
+            const keep = renderer.autoClear;
+            renderer.autoClear = false;
+            renderer.render(net.mesh, net.camera);
+            renderer.autoClear = keep;
+            give(alone);
+            alone = next;
+            nested = true;
+            continue;
+          }
+          if (!DONE.has(child.type)) continue;
+          nested = true;
+          const next = step(child, alone, alone, scale, view);
+          if (next !== alone) give(alone);
+          alone = next;
+        }
+        if (blank) out = alone;
+        else {
+          out = take('plain');
+          haloUnder.src.value = input.texture;
+          haloUnder.below.value = alone.texture;
+          haloUnder.base.value = shape.texture;
+          haloUnder.side.value.set(inside ? 1 : 0, inside && nested ? 1 : 0);
+          run(haloUnder.material, out);
+          give(alone);
+        }
+      } else if (blank) {
+        out = take('plain');
+        run(cleared, out);
+      }
     } else if (s.type === 'innershadow') {
       const { rgb, alpha } = rgbOf(p.color);
       const first = take('plain');
@@ -884,12 +1110,15 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         }
         space = rect;
         let current: RenderTarget = painted;
+        shapeAt = null;
         for (const s of filters[piece.filter]?.steps ?? []) {
           if (raw || !DONE.has(s.type)) continue;
           const next = step(s, current, painted, scale, view);
-          if (next !== current && current !== painted) give(current);
+          if (next !== current && current !== painted && current !== shapeAt) give(current);
           current = next;
         }
+        if (shapeAt && shapeAt !== painted && shapeAt !== current) give(shapeAt);
+        shapeAt = null;
         if (current !== painted) give(painted);
         return current;
       };

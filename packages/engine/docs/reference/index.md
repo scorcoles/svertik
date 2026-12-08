@@ -132,6 +132,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Inner Shadow](effects/innershadow.md) | `innershadow` | Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. |
 | [Blur](effects/blur.md) | `blur` | Blur in both directions or only one (motion blur), on the whole drawing or only in an area. |
 | [Glow](effects/glow.md) | `glow` | A coloured halo around the drawing, behind it. |
+| [Halo](effects/halo.md) | `halo` | Halo: matter around the drawing, outside its outline, in its own Color. |
 | [Grain](effects/grain.md) | `grain` | Grain over the drawing. |
 | [Ink](effects/ink.md) | `ink` | Ink: the drawing as printed or painted by hand, uneven. |
 | [Displace](effects/displace.md) | `displace` | The edges tremble or ripple with organic noise. |

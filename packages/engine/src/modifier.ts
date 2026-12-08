@@ -24,7 +24,10 @@ interface ParamBase {
   expression?: boolean;
   /** The "no effect" value it grows from (0 by default; scale, 1). */
   neutral?: number;
-  /** A point that is a place in the drawing can be dragged on the canvas. Yes by default. */
+  /**
+   * A point that is a place in the drawing can be dragged on the canvas. Yes by default. A point in px (an offset)
+   * only with `true`: its handle starts at the middle of the box.
+   */
   handle?: boolean;
   /** For a point: the tip of a vector that starts at this other point parameter; editors draw the line between their handles. */
   from?: string;
@@ -247,9 +250,11 @@ export interface ModifierDef<P extends ParamSchema = ParamSchema> {
   /**
    * Only for `filter` kind: they don't change the geometry; they give SVG filter primitives that read `input`
    * and leave their result in `out`. `place` says where the object is in the document (for zoned filters).
-   * They apply to the whole object, after its other effects, in stack order.
+   * They apply to the whole object, after its other effects, in stack order. `inner`: for a filter that holds
+   * others (Halo): their primitives, reading `input` and leaving their result in `out`; absent when it holds none.
+   * `io.base`: the picture as it reached the first filter of this type in the stack, when this is a later one.
    */
-  filter?(params: ParamValues<P>, io: { input: string; out: string; id: string }, place: FilterPlace): string;
+  filter?(params: ParamValues<P>, io: { input: string; out: string; id: string; base?: string }, place: FilterPlace, inner?: (input: string, out: string) => string): string;
   /** How far the filter reaches beyond the object's box, in document units (so it isn't clipped). */
   filterPad?(params: ParamValues<P>): number;
   /** Guides for the editor canvas (lines and points, in object coordinates): the bones of Bones. */

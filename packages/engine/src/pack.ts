@@ -52,8 +52,35 @@ export function packNode(scene: SceneV1, id: string, doc: DocumentResult, key: s
   const parentWorld = at.parent ? doc.nodes.get(at.parent.id)?.matrix : null;
   const local = parentWorld ? apply(world, invert(parentWorld)) : world;
   // Without who its shapes belonged to (the pack is one object); with its elements, for the effects.
-  const geometry: Geometry = clone({ viewBox: local.viewBox, shapes: local.shapes.map(({ node: _n, ...s }) => s) });
+  // Its filters (Halo, Blur, Grain… on it or on what is inside it) are not geometry: they stay as data, with
+  // the values they had now, on the shapes that carried them (`@key`), so the pack looks as the node did.
+  const made = doc.geometry.filters ?? {};
+  const keys = new Map<string, string>();
+  const keyOf = (wrap: string) => {
+    const f = made[wrap];
+    if (!f?.steps?.length || f.kind === 'mask') return null;
+    if (!keys.has(wrap)) keys.set(wrap, `p${keys.size}`);
+    return keys.get(wrap)!;
+  };
+  const kept = local.shapes.map(({ node: _n, wrap, ...s }) => {
+    // (The node's own filters go around all it draws; its result comes without them.)
+    const all = wrap?.includes(id) ? wrap : [id, ...(wrap ?? [])];
+    const mine = all.flatMap((w) => { const k = keyOf(w); return k ? [`@${k}`] : []; });
+    return mine.length ? { ...s, wrap: mine } : s;
+  });
+  const geometry: Geometry = clone({ viewBox: local.viewBox, shapes: kept });
   if (!geometry.shapes.length) return null;
+  if (keys.size) {
+    type Step = NonNullable<(typeof made)[string]['steps']>[number];
+    const asEffect = (step: Step, id: string): NonNullable<Geometry['frozen']>[string]['stack'][number] => ({
+      id, type: step.type, params: clone(step.params), ...(step.children?.length ? { children: step.children.map((c, i) => asEffect(c, `${id}-${i}`)) } : {}),
+    });
+    geometry.frozen = {};
+    for (const [wrap, k] of keys) {
+      const b = bounds({ viewBox: [0, 0, 0, 0], shapes: geometry.shapes.filter((sh) => sh.wrap?.includes(`@${k}`)) });
+      geometry.frozen[k] = { stack: made[wrap]!.steps!.map((step, i) => asEffect(step, `${key}-${k}-${i}`)), ref: [b.x, b.y, b.width, b.height] };
+    }
+  }
   const xs = geometry.shapes.flatMap((s) => s.subpaths.flatMap((sp) => [sp.start, ...sp.segs.map((g) => g.p), ...sp.segs.flatMap((g) => [g.c1, g.c2])]));
   const [x0, x1] = [Math.min(...xs.map((q) => q[0])), Math.max(...xs.map((q) => q[0]))];
   const [y0, y1] = [Math.min(...xs.map((q) => q[1])), Math.max(...xs.map((q) => q[1]))];

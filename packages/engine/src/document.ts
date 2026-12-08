@@ -521,6 +521,17 @@ export function createDocumentEvaluator(
             }
           : undefined;
 
+      // A pack's geometry with the filters it was packed with (`frozen`, data) as filters of part of the drawing
+      // (`inner`): they are placed with the pack, and go under whatever effects it is given.
+      const thawed = (geo: Geometry): Geometry => {
+        if (!geo.frozen) return geo;
+        const inner: NonNullable<Geometry['inner']> = {};
+        for (const [key, f] of Object.entries(geo.frozen)) {
+          const chain = filtersOf(f.stack as ModifierInstance[]);
+          if (chain) inner[key] = { chain, ref: { x: f.ref[0], y: f.ref[1], width: f.ref[2], height: f.ref[3] } as Bounds };
+        }
+        return { ...geo, inner: { ...geo.inner, ...inner } };
+      };
       // Filters (shadow, blur…): their shapes go inside a group with the node's filter.
       fx = new Map();
       // Filters on part of the drawing (what is inside RGB Split): `@key` becomes `<node>--<key>`.
@@ -649,7 +660,7 @@ export function createDocumentEvaluator(
           const sk = node.kind === 'instance' ? instSrc!.key : node.kind === 'object' ? (node.packed ? `pack:${node.packed.key}` : node.source) : JSON.stringify([node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, unitDoc && [unitDoc.width, unitDoc.height]]);
           let src = sources.get(node.id);
           if (!src || src.key !== sk) {
-            src = { key: sk, geo: node.kind === 'instance' ? instSrc!.geo : node.kind === 'object' ? (node.packed?.geometry ?? (node.source ? importSVG(node.source) : { viewBox: [0, 0, 0, 0], shapes: [] })) : buildShape(node.shape, node.params, { document: scene.document }) };
+            src = { key: sk, geo: node.kind === 'instance' ? instSrc!.geo : node.kind === 'object' ? (node.packed?.geometry ? thawed(node.packed.geometry) : node.source ? importSVG(node.source) : { viewBox: [0, 0, 0, 0], shapes: [] }) : buildShape(node.shape, node.params, { document: scene.document }) };
             sources.set(node.id, src);
           }
           const ref = bounds(src.geo);
