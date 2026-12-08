@@ -10,6 +10,8 @@ export default defineConfig({
     emptyOutDir: false,
     // The list of this page's files: Export › Web (.zip) packs them with the scene.
     manifest: 'play-manifest.json',
+    // svertikGL with three.js WebGPU is one chunk of about 960 kB, already loaded apart and needed whole to paint.
+    chunkSizeWarningLimit: 1100,
     rollupOptions: {
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
