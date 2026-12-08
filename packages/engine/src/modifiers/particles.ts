@@ -12,7 +12,7 @@ export const particles = defineModifier({
     time: { type: 'number', default: 1, defaultExpr: 'scene.time', min: 0, step: 0.01, label: 'Time (s)' },
     emission: { type: 'enum', default: 'burst', options: ['burst', 'stream'], label: 'Emission', animatable: false },
     // (More than 512 only where they are simulated on the GPU: svertikGL, in Play.)
-    count: { type: 'number', default: 64, min: 1, max: 500000, step: 1, label: 'Count', ramp: false },
+    count: { type: 'number', default: 64, min: 1, max: 500000, step: 1, label: 'Count', sliderCurve: 'quadratic', ramp: false },
     lifetime: { type: 'number', default: 3, min: 0.05, max: 30, step: 0.05, label: 'Lifetime (s)', ramp: false },
     lifetimeRandom: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Life variation', ramp: false },
     rate: { type: 'number', default: 0, min: 0, max: 500000, step: 1, label: 'Birth rate (0 = auto)', unit: '/s', ramp: false, showIf: { emission: ['stream'] } },
