@@ -6,7 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
-- svertikGL: **Particles on the GPU**. In Play with WebGPU, a Particles at the end of its stack whose source is one shape in plain colours is simulated in a compute shader and drawn in one draw: Count goes up to 500,000 (it was 512) at 60 fps. There a Wind before it is the air that carries them, with its gusts and eddies (Steady 0: air that only stirs), which makes smoke, dust or snow; and the object's Screen blend adds each particle's light to what is there. As SVG, and in exports, it stays the engine's 512.
+- svertikGL: **Particles on the GPU**. In Play with WebGPU, a Particles at the end of its stack whose source is one shape in plain colours is simulated in a compute shader and drawn in one draw: Count goes up to 500,000 (it was 512) at 60 fps. There a Wind before it is the air that carries them, with its gusts and eddies (Steady 0: air that only stirs), which makes smoke, dust or snow; and the object's Screen blend adds each particle's light to what is there. A particle smaller than a pixel is drawn a pixel across and as much fainter, so a cloud looks as dense at any size. As SVG, and in exports, it stays the engine's 512.
 - Particles › Motion › **Aim** (Fixed, Outward): Outward measures Direction from the line out of the emitter's centre through where each particle is born, so 0 flies straight out and 90 goes around it.
 - Particles › Emitter › **Hole**: the part of a circular emitter's radius where none are born, so they come from a ring.
 - Wind › **Steady**: how much of the wind's mean velocity pushes. At 0 the air only stirs, with its gusts and eddies, and carries nothing away: strands pinned at a centre wriggle without leaning to one side. On the GPU too, for Rope.

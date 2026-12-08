@@ -69,6 +69,8 @@ export interface ParticleSpec {
   fadeIn: number;
   sizeEnd: number;
   centre: [number, number];
+  /** The drawing's larger side. */
+  extent: number;
   wind: WindSpec | null;
 }
 
@@ -133,7 +135,7 @@ export const deferredParticles: ModifierDef<any> = {
       drift: [p.wind[0] * size, p.wind[1] * size], drag: Math.max(0, p.drag), turbulence: Math.max(0, p.turbulence) * size,
       frequency: Math.max(0.05, p.turbulenceFrequency) * Math.PI * 2, swirl: rad(p.swirl), align: !!p.alignToMotion, stretch: Math.max(0, p.stretch), reference: size,
       size: (Math.max(0.001, p.size) * size) / extent, sizeRandom: unit(p.sizeRandom), rotationRandom: rad(p.rotationRandom), fade: unit(p.fade), fadeIn: unit(p.fadeIn),
-      sizeEnd: Math.max(0, p.sizeEnd), centre: [b.x + b.width / 2, b.y + b.height / 2], wind: first.wind?.[0] ?? null,
+      sizeEnd: Math.max(0, p.sizeEnd), centre: [b.x + b.width / 2, b.y + b.height / 2], extent, wind: first.wind?.[0] ?? null,
     };
     const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
     const x0 = b.x, y0 = b.y, x1 = b.x + (b.width || 1), y1 = b.y + (b.height || 1);
@@ -190,7 +192,7 @@ export function createParticles(key: string, count: number, tables: NoiseTables)
     lifetime: uniform(1), lifetimeRandom: uniform(0), origin: uniform(new Vector2()), area: uniform(new Vector2()), emitter: uniform(0), hole: uniform(0), outward: uniform(0), direction: uniform(0), spread: uniform(0),
     speed: uniform(0), speedRandom: uniform(0), spin: uniform(0), gravity: uniform(0), drift: uniform(new Vector2()), drag: uniform(0), wander: uniform(0), frequency: uniform(1),
     swirl: uniform(0), align: uniform(0), stretch: uniform(0), reference: uniform(1), size: uniform(1), sizeRandom: uniform(0), rotationRandom: uniform(0), fade: uniform(0),
-    fadeIn: uniform(0), sizeEnd: uniform(1), centre: uniform(new Vector2()),
+    fadeIn: uniform(0), sizeEnd: uniform(1), centre: uniform(new Vector2()), extent: uniform(1),
   };
   const air = airNode(u, u.time, noiseNode(tables));
   const node = Fn(() => {
@@ -248,7 +250,7 @@ export function updateParticles(particles: Particles, spec: ParticleSpec, tables
   u.spin.value = spec.spin; u.gravity.value = spec.gravity; (u.drift.value as Vector2).set(spec.drift[0], spec.drift[1]); u.drag.value = spec.drag;
   u.wander.value = spec.turbulence; u.frequency.value = spec.frequency; u.swirl.value = spec.swirl; u.align.value = spec.align ? 1 : 0; u.stretch.value = spec.stretch;
   u.reference.value = spec.reference; u.size.value = spec.size; u.sizeRandom.value = spec.sizeRandom; u.rotationRandom.value = spec.rotationRandom; u.fade.value = spec.fade;
-  u.fadeIn.value = spec.fadeIn; u.sizeEnd.value = spec.sizeEnd; (u.centre.value as Vector2).set(spec.centre[0], spec.centre[1]);
+  u.fadeIn.value = spec.fadeIn; u.sizeEnd.value = spec.sizeEnd; (u.centre.value as Vector2).set(spec.centre[0], spec.centre[1]); u.extent.value = spec.extent;
   particles.place = false;
   let steps = Math.floor((time - particles.time) / STEP + 1e-6);
   if (particles.started !== started || time < particles.time - 1e-9 || steps > JUMP) {
@@ -284,8 +286,8 @@ export function stepParticles(particles: Particles, compute: (node: unknown) => 
 }
 
 /** What changes per frame in how they are drawn. */
-export interface ParticleUniforms { depth: N; width: N; fill: N; stroke: N; fillOpacity: N; strokeOpacity: N }
-export const particleUniforms = (): ParticleUniforms => ({ depth: uniform(0), width: uniform(1), fill: uniform(new Vector3()), stroke: uniform(new Vector3()), fillOpacity: uniform(1), strokeOpacity: uniform(1) });
+export interface ParticleUniforms { depth: N; width: N; fill: N; stroke: N; fillOpacity: N; strokeOpacity: N; /** Screen pixels per unit of the drawing. */ scale: N }
+export const particleUniforms = (): ParticleUniforms => ({ depth: uniform(0), width: uniform(1), fill: uniform(new Vector3()), stroke: uniform(new Vector3()), fillOpacity: uniform(1), strokeOpacity: uniform(1), scale: uniform(1) });
 
 /**
  * The position, colour and opacity nodes of the particles, for the drawing's `copyGeometry`: each slot's drawing
@@ -296,13 +298,22 @@ export function particleNodes(particles: Particles, uniforms: ParticleUniforms):
   const own = uniforms as Record<string, N>;
   /** 0 on the fill's vertices, 1 on the stroke's. */
   const layer: N = (attribute('push', 'vec3') as N).z;
+  // A particle's scale, and how large that makes it on the screen (pixels across). One smaller than a pixel is drawn
+  // a pixel across and as much fainter as it is smaller: drawn as it is it would light a pixel or none, by chance,
+  // and a cloud of them would thin out and flicker as the scene is seen smaller.
+  const sized = (who: ReturnType<typeof tenant>) => {
+    const progress: N = who.age.div(who.life).clamp(0, 1);
+    const scale: N = u.size.mul(float(1).sub(u.sizeRandom.mul(who.random(5)))).mul(float(1).add(u.sizeEnd.sub(1).mul(progress))).toVar();
+    const across: N = max(scale.mul(u.extent).mul(own.scale), float(1e-6)).toVar();
+    return { scale, across };
+  };
   const position = Fn(() => {
     const who = tenant(u, count);
     const where: N = attribute('position', 'vec3'), push: N = attribute('push', 'vec3');
     const me: N = state.element(instanceIndex);
     const at: N = me.xy.toVar(), v: N = me.zw.add(u.drift).toVar();
-    const progress: N = who.age.div(who.life).clamp(0, 1);
-    const scale: N = u.size.mul(float(1).sub(u.sizeRandom.mul(who.random(5)))).mul(float(1).add(u.sizeEnd.sub(1).mul(progress))).toVar();
+    const size = sized(who);
+    const scale: N = size.scale.mul(max(float(1), float(1).div(size.across))).toVar();
     const fast: N = length(v).toVar(), way: N = select(fast.greaterThan(1e-6), v.div(max(fast, float(1e-9))), vec2(1, 0)).toVar();
     const heading: N = select(u.align.greaterThan(0.5).and(fast.greaterThan(1e-6)), atan(v.y, v.x), float(0));
     const turn: N = u.rotationRandom.mul(who.random(6).sub(0.5)).add(u.spin.mul(who.random(4).mul(2).sub(1)).mul(who.age)).add(heading).toVar();
@@ -325,7 +336,8 @@ export function particleNodes(particles: Particles, uniforms: ParticleUniforms):
     const who = tenant(u, count);
     const out: N = select(u.fade.greaterThan(0), who.life.sub(who.age).div(who.life.mul(max(u.fade, float(1e-6)))).clamp(0, 1), float(1));
     const into: N = select(u.fadeIn.greaterThan(0), who.age.div(who.life.mul(max(u.fadeIn, float(1e-6)))).clamp(0, 1), float(1));
-    return select(who.alive, out.mul(into), float(0));
+    const across: N = min(sized(who).across, float(1));
+    return select(who.alive, out.mul(into).mul(across.mul(across)), float(0));
   })());
   return { position, color: (mix as N)(own.fill, own.stroke, layer), opacity: (mix as N)(own.fillOpacity, own.strokeOpacity, layer).mul(faded) };
 }

@@ -1017,6 +1017,7 @@ export function createPainter(tag = ''): Painter {
         particles.push(built.particles);
         const { uniforms, mesh } = built;
         uniforms.width.value = stroked ? number(style['stroke-width'], 1) : 0;
+        uniforms.scale.value = scale * baseScale;
         if (paints.fill) uniforms.fill.value.set(paints.fill.color.r, paints.fill.color.g, paints.fill.color.b);
         if (paints.stroke) uniforms.stroke.value.set(paints.stroke.color.r, paints.stroke.color.g, paints.stroke.color.b);
         uniforms.fillOpacity.value = paints.fill?.opacity ?? 0;
