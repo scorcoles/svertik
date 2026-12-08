@@ -133,6 +133,9 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       }
       if (nodes.has(n.id)) warnings.push(`Object id "${n.id}" is used more than once`);
       nodes.set(n.id, n);
+      // Where an object is goes in its `transform`: written on the object itself it is read by nobody.
+      const loose = ['x', 'y', 'scale', 'rotation', 'flipX', 'flipY', 'stretch', 'pivot'].filter((k) => k in (n as object));
+      if (loose.length) warnings.push(`${name(n)}: ${loose.map((k) => `"${k}"`).join(', ')} ${loose.length > 1 ? 'belong' : 'belongs'} in "transform" (e.g. transform: { ${loose[0]}: … }); on the object ${loose.length > 1 ? 'they are' : 'it is'} ignored`);
       if (n.kind !== 'object' && n.kind !== 'group' && n.kind !== 'shape' && n.kind !== 'instance' && n.kind !== 'effector') {
         errors.push(`${name(n)}: kind must be "object", "shape", "group", "instance" or "effector"`);
         continue;

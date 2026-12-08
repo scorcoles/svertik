@@ -14,6 +14,13 @@ const base = () => ({
 }) as any;
 
 describe('validateScene', () => {
+  it('warns when placement is written on the object instead of in its transform', () => {
+    const scene = { version: 1, objects: [{ kind: 'shape', id: 'a', name: 'A', shape: 'ellipse', params: {}, stack: [], x: 10, y: 20 }] };
+    expect(validateScene(scene).warnings).toEqual(['"A": "x", "y" belong in "transform" (e.g. transform: { x: … }); on the object they are ignored']);
+    const placed = { version: 1, objects: [{ kind: 'shape', id: 'a', name: 'A', shape: 'ellipse', params: {}, stack: [], transform: { x: 10, y: 20 } }] };
+    expect(validateScene(placed).warnings).toEqual([]);
+  });
+
   it('a correct scene: no errors and no warnings', () => {
     expect(validateScene(base())).toEqual({ errors: [], warnings: [] });
   });

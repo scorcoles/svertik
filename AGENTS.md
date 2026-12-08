@@ -88,7 +88,7 @@ For a scene with effects that cut surfaces (Mask, Boolean, Damage, Crack, Vorono
 1. **`version: 1`**: Mandatory field.
 2. **Layer Order (`objects`)**: The **first object in the array (`index 0`) is drawn in FRONT** (closest to the viewer), identical to layer stacks in Figma or Illustrator.
 3. **Unique IDs**: Every `id` across `objects` and modifier `stack` items must be unique within its scene. Compositions have isolated nested scenes, so their internal IDs may repeat in other compositions.
-4. **Coordinate System**: Y increases downwards. Rotations are clockwise in degrees.
+4. **Coordinate System**: Y increases downwards. Rotations are clockwise in degrees. An object's placement goes in its `transform` (`{ x, y, scale, rotation }`, px from where it is drawn; numbers or formulas), never as loose `x`/`y` on the object (validation warns).
 5. **Fractions vs Pixels**: Anchors and centres (`center`, `pivot`, `anchor`) use normalized `[fx, fy]` fractions (`0` to `1`, where `[0.5, 0.5]` is the bounding box centre).
 6. **Effector Containers (`step`, `stagger`, `range`, `field`, `oscillate`, `wiggle`, `pulse`, `shake`, `each`, `event`)**: Take nested modifiers inside their `children` array. **Never nest an effector inside another effector**.
 7. **Filters (`kind: "filter"`) & Masks (`mask`)**: Always execute after the entire geometry stack has evaluated, regardless of array position.
