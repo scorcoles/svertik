@@ -32,8 +32,8 @@
     /* A quiet block, as a field is: it must not weigh more than the values around it (the primary one does). */
     border-radius: var(--sv-radius-none);
     cursor: pointer;
-    border: var(--sv-border-1) solid var(--sv-rule-field);
-    background: var(--sv-surface-field);
+    border: var(--sv-border-1) solid var(--sv-surface-button);
+    background: var(--sv-surface-button);
     color: var(--sv-text-primary);
   }
   .sv-button:hover { background: var(--sv-surface-raised); border-color: var(--sv-surface-raised); }
