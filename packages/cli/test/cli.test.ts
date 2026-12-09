@@ -53,7 +53,7 @@ describe('command line tool', () => {
 
   it('describes every effect with its parameters', () => {
     const d = describeEffects();
-    expect(d.effects.find((e) => e.type === 'spherize')!.params.strength).toMatchObject({ type: 'number', min: -1, max: 1 });
+    expect(d.effects.find((e) => e.type === 'spherize')!.params.strength).toMatchObject({ type: 'number', min: -4, max: 4 });
     expect(d.shapes.map((s) => s.type)).toContain('text');
   });
 });
