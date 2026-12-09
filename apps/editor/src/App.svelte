@@ -4,7 +4,7 @@
   import { shareScene } from './share-action';
   import { previewCard, svgForCard } from './preview';
   import WebExportDialog from './WebExportDialog.svelte';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { Component } from 'svelte';
   import { createEngine, hasFont, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
@@ -253,6 +253,8 @@
   const engine = createEngine(builtins);
   let fileInput: HTMLInputElement;
   let toast = $state<string | null>(null);
+  /** The toast's button, when the notice it shows carries one. */
+  let toastAction = $state<{ label: string; run: () => void } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout>;
 
   let panelHeights = $state<Record<string, number>>({ code: 300 });
@@ -296,12 +298,14 @@
   /** A toast; ms 0 keeps it until the next one. */
   const say = (text: string, ms = 1600) => {
     toast = text;
+    toastAction = null;
     clearTimeout(toastTimer);
     if (ms) toastTimer = setTimeout(() => (toast = null), ms);
   };
   const unsay = () => {
     clearTimeout(toastTimer);
     toast = null;
+    toastAction = null;
   };
   const snapshot = () => $state.snapshot(editor.scene) as SceneV1;
   function reportSvgImport(source: string, action: string) {
@@ -832,8 +836,12 @@
     const n = editor.notice;
     if (!n) return;
     toast = n;
+    // Its button, taken (a later notice doesn't inherit it).
+    toastAction = untrack(() => editor.noticeAction);
+    untrack(() => (editor.noticeAction = null));
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ((toast = null), (editor.notice = null)), 5000);
+    // With a button: long enough to read it and decide.
+    toastTimer = setTimeout(() => ((toast = null), (toastAction = null), (editor.notice = null)), toastAction ? 12000 : 5000);
   });
 
   // The code panel loads when opened (its own chunk): CodeMirror and the rest of the panel are not
@@ -1051,7 +1059,15 @@
       <button type="button" onclick={() => videoExport?.controller.abort()}>{t('Cancel')}</button>
     </div>
   {/if}
-  {#if toast}<div class="toast" role="status">{toast}</div>{/if}
+  {#if toast}
+    <div class="toast" class:with-action={!!toastAction} role="status">
+      <span>{toast}</span>
+      {#if toastAction}
+        {@const action = toastAction}
+        <button type="button" onclick={() => { unsay(); editor.notice = null; action.run(); }}>{action.label}</button>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -1167,6 +1183,18 @@
     background: var(--sv-text-primary);
     color: var(--sv-surface-app);
     font-weight: var(--sv-font-weight-bold);
+  }
+  .toast.with-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sv-space-6) var(--sv-space-12); }
+  .toast button {
+    flex: none;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 0;
+    padding: var(--sv-space-4) var(--sv-space-8);
+    background: var(--sv-surface-app);
+    color: var(--sv-text-primary);
+    font: inherit;
+    cursor: pointer;
   }
   @media (max-width: 760px) {
     main {

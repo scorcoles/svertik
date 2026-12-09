@@ -238,6 +238,7 @@ The editor saves a project as JSON: `{ "svertik": "project", "version": 1, "name
 - **Editor:** opening such a project asks for the missing SVGs (choose them or drop them on the canvas, matched by file name). Until then those objects draw nothing and validation warns.
 - **API:** `detachSources(scene)` → `{ scene, files }`, `missingSources(scene)`, `attachSources(scene, files)`, `resolveSources(scene, read)`.
 
+**Fills whose pieces overlap.** svertikGL fills all of a drawing's copies at once (a Clone's, a Random Instance's) only when none of the contours of each fill crosses another or itself. An SVG drawn with overlapping pieces in one fill (two bars of a hash laid over each other, an X of two crossing bands) still draws the same, but copy by copy on the CPU, which costs far more with hundreds of copies and every time they are made again (a reshuffle). Importing such an SVG shows a notice with **Merge overlaps**, and the object's inspector keeps that button while it has any: each such fill becomes the surface it paints, under its own fill rule (even-odd: where pieces overlap is a hole; nonzero: it is painted), as contours that never cross; a stroke stays as it was, on its own. Curves become short straight pieces, and Undo brings the original back. In code: `overlappingFills(geometry)` lists them and `mergeOverlaps(geometry)` makes them so (`importSVG` and `toSVG` to go from and back to SVG). When drawing for svertik, give each fill outlines that don't overlap: one path per design is fine.
 
 ### Web export (editor)
 

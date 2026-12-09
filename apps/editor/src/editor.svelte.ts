@@ -11,6 +11,8 @@ import {
   pivotPoint,
   createEngine,
   importSVG,
+  mergeOverlaps,
+  overlappingFills,
   isScene,
   isNumericExpression,
   evaluateSceneExpressions,
@@ -1111,6 +1113,8 @@ export class Editor {
   fontsTick = $state(0);
   /** A message for the user (the app shows it for a moment). */
   notice = $state<string | null>(null);
+  /** A button the notice set with it carries: its label and what it does (cleared with the notice). */
+  noticeAction = $state<{ label: string; run: () => void } | null>(null);
   /** The scene's sounds (Event › Sound) muted, here and in Play; remembered in this browser. */
   soundMuted = $state(readPref('svertik.soundMuted') === '1');
   setSoundMuted(muted: boolean) { this.soundMuted = muted; writePref('svertik.soundMuted', muted ? '1' : '0'); }
@@ -1363,6 +1367,38 @@ export class Editor {
       if (!this.addToRoot(node)) return;
     }
     this.selected = node.id;
+    this.record(true);
+    // Fills whose pieces overlap: the GPU draws copies of them one by one. Offer to merge them.
+    if (!this.notice && this.overlaps(node.id)) {
+      this.notice = t('Some fills in this SVG have pieces that overlap: copies of it draw one by one instead of all at once on the GPU.');
+      this.noticeAction = { label: t('Merge overlaps'), run: () => this.mergeOverlaps(node.id) };
+    }
+  }
+
+  #overlapCounts = new Map<string, number>();
+  /** How many fills of an object's SVG have pieces that overlap (worked out once per SVG). */
+  overlaps(id: string): number {
+    const node = this.scene ? [...walkNodes(this.scene.objects)].find((x) => x.node.id === id)?.node : null;
+    if (!node || node.kind !== 'object' || !node.source) return 0;
+    let count = this.#overlapCounts.get(node.source);
+    if (count === undefined) {
+      try { count = overlappingFills(importSVG(node.source)).length; } catch { count = 0; }
+      if (this.#overlapCounts.size > 64) this.#overlapCounts.clear();
+      this.#overlapCounts.set(node.source, count);
+    }
+    return count;
+  }
+
+  /** Makes each fill of an object's SVG whose pieces overlap into the surface it paints, with outlines that never cross. */
+  mergeOverlaps(id: string) {
+    const node = this.scene ? [...walkNodes(this.scene.objects)].find((x) => x.node.id === id)?.node : null;
+    if (!node || node.kind !== 'object' || !node.source) return;
+    const geo = importSVG(node.source);
+    const count = overlappingFills(geo).length;
+    const merged = mergeOverlaps(geo);
+    if (!merged) return;
+    node.source = toSVG(merged, { precision: 3 });
+    this.notice = t('{count} fills merged: copies of this SVG now draw all at once on the GPU. Curves became short straight pieces; Undo restores them.', { count });
     this.record(true);
   }
 

@@ -2,6 +2,7 @@ export * from './geometry';
 export * from './paths';
 export { importSVG, parsePathData } from './import';
 export { toSVG, toPathData, renderInto, gradientDefs, type ToSVGOptions } from './render';
+export { fillCrosses, overlappingFills, mergeOverlaps } from './overlaps';
 export { objectsAt, type Places } from './hit-test';
 export { mountCanvas, type Renderer, type ExternalPainter, type Mounted } from './canvas';
 export * from './modifier';

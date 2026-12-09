@@ -1587,3 +1587,27 @@ describe('A new text', () => {
     expect(e.editingText).toBe(null);
   });
 });
+
+describe('overlapping fills on import', () => {
+  const hash = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#fff" d="M22 0h12v100h-12Z M66 0h12v100h-12Z M0 22h100v12h-100Z M0 66h100v12h-100Z"/></svg>';
+
+  it('warns with a button that merges them, and Undo brings them back', () => {
+    const e = new Editor();
+    e.load(hash, 'hash.svg');
+    const id = e.selected!;
+    expect(e.overlaps(id)).toBe(1);
+    expect(e.notice).toBeTruthy();
+    expect(e.noticeAction).toBeTruthy();
+    const before = (e.scene!.objects.find((n) => n.id === id) as { source: string }).source;
+    e.noticeAction!.run();
+    expect(e.overlaps(id)).toBe(0);
+    e.undo();
+    expect((e.scene!.objects.find((n) => n.id === id) as { source: string }).source).toBe(before);
+  });
+
+  it('says nothing for a clean SVG', () => {
+    const e = new Editor();
+    e.load(samples.star, 'star.svg');
+    expect(e.noticeAction).toBeNull();
+  });
+});

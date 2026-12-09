@@ -516,6 +516,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
           onclick={() => editor.expand(node.id)}
         />
       {/if}
+      {#if node.kind === 'object' && editor.overlaps(node.id)}<Button label={t('Merge overlaps')} title={t('Make each fill whose pieces overlap into one clean outline, so copies of this SVG draw all at once on the GPU. Curves become short straight pieces.')} onclick={() => editor.mergeOverlaps(node.id)} />{/if}
       {#if node.kind === 'shape' && node.shape !== 'path'}<Button label={t('Convert to path')} title={t('Bake this primitive into SVG paths. Position and effects stay; shape parameters can no longer be edited.')} onclick={() => editor.outline(node.id)} />{/if}
     {/if}
     {#if node.kind === 'group' && !node.composition}

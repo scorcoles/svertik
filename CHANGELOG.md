@@ -12,6 +12,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Merge overlaps: importing an SVG whose fills have pieces that overlap (which svertikGL can't fill for many copies at once) shows a notice with a button that makes each such fill the surface it paints, with outlines that never cross; the object's inspector keeps the button while it has any. In code, `overlappingFills` and `mergeOverlaps`.
+
 - The embeddable player (`svertik.js`) paints with the GPU (svertikGL) where the browser has WebGPU, as Play does; svertikGL is a chunk of its own, downloaded only then; `renderer: 'svg'` / `data-renderer="svg"` keeps SVG; `player.renderer` says which paints
 - svertikGL builds three.js's WebGPU renderer without the WebGL2 fallback and with only the basic materials, and the apps take three.js from its sources: the GPU's download is about 50 KB (gzip) smaller
 - Life: Brian's Brain and Star Wars (Generations rules, `B/S/C`, with dying states) and Rule 30, 90 and 110 (elementary, one row per generation, rolling up; `W` and a number); Start › Center; `element.state`
