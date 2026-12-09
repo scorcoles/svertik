@@ -92,11 +92,12 @@ const SAMPLES = 16;
 /**
  * How large an Each's copies get, swept a stretch at a time: each frame looks at SWEEP more copies and keeps the
  * largest of every stretch, so the build is fine enough for the largest copy (one copy grown among shrinking ones
- * stays round) without working out every copy on every frame. Keyed by the layout's boxes, which last while its
- * copies do (batches that move them, as Life and Swarm do, copy the layout but keep its boxes).
+ * stays round) without working out every copy on every frame. Keyed by the copies' count and first and last boxes,
+ * not by the layout: one that changes its drawing each step (Life, a generation at a time) makes a new layout for
+ * the same copies, and the sweep goes on over them.
  */
 const SWEEP = 128;
-const sweeps = new WeakMap<object, { count: number; largest: Float64Array; next: number }>();
+const sweeps = new Map<string, { largest: Float64Array; next: number }>();
 
 /**
  * The 2D matrix that took an Each's outline (a box, see each.ts) to where the shape that stands for it is now:
@@ -858,8 +859,15 @@ export function createPainter(tag = ''): Painter {
         // The largest copy, a stretch of copies more each frame (see SWEEP).
         if (layout.count > samples) {
           const stretches = Math.ceil(layout.count / SWEEP);
-          let sweep = sweeps.get(layout.boxes);
-          if (!sweep || sweep.count !== layout.count) sweeps.set(layout.boxes, (sweep = { count: layout.count, largest: new Float64Array(stretches), next: 0 }));
+          // (A plain Clone's layout has no boxes: its copies' placements instead.)
+          const b0 = layout.boxes[0], b1 = layout.boxes[layout.count - 1], last = (layout.count - 1) * 6;
+          const ends = b0 && b1 ? [b0.x, b0.y, b0.width, b0.height, b1.x, b1.y] : layout.placed ? [...layout.placed.subarray(0, 6), layout.placed[last + 4], layout.placed[last + 5]] : [sourceId(layout.matrices)];
+          const id = `${layout.count}|${ends.join('|')}`;
+          let sweep = sweeps.get(id);
+          if (!sweep) {
+            if (sweeps.size > 64) sweeps.clear();
+            sweeps.set(id, (sweep = { largest: new Float64Array(stretches), next: 0 }));
+          }
           const k = sweep.next, end = Math.min(layout.count, (k + 1) * SWEEP);
           let most = 0;
           for (let i = k * SWEEP; i < end; i++) most = Math.max(most, sizeOf(copyOf(batch, i)));
