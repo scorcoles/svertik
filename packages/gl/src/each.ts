@@ -20,7 +20,7 @@ import type { FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
 import { createFormulas, evaluateFormula, weightedBy, type Columns, type Formula, type Formulas, type Op } from './formula';
-import { fillMesh } from './meshes';
+import { fillMesh, overlapping, unnested } from './meshes';
 
 const realEach = builtins.find((d) => d.type === 'each')!;
 
@@ -932,7 +932,7 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
   const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
   if (!fill && !stroke) return null;
   const f = fill ? parseColor(style.fill ?? '#000000') : null, k = stroke ? parseColor(style.stroke) : null;
-  if ((fill && !f) || (stroke && !k) || (fill && !fillable(source, style['fill-rule']))) return null;
+  if ((fill && !f) || (stroke && !k) || (fill && !fillable(source, style['fill-rule']) && !overlapsAllowed(source, style, f!))) return null;
   const program = programOf([], null);
   if (!program) return null;
   const { stride } = program;
@@ -968,6 +968,20 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
   return { batch: { kind: 'each', binding, frame: new Float32Array(program.formulas.slots), expand, plain: true }, outline };
 }
 
+/**
+ * A fill whose outlines touch or overlap may still be drawn as one when it is opaque and none lies inside another: each
+ * filled whole (see `overlapping`).
+ */
+function overlapsAllowed(source: SubPath[], style: Shape['style'], fill: readonly number[]): boolean {
+  if (overlapping.has(source)) return true;
+  const opaque = fill[3] === 1 && Number(style.opacity ?? 1) >= 1 && Number(style['fill-opacity'] ?? 1) >= 1;
+  if (!opaque || !unnested(source)) return false;
+  overlapping.add(source);
+  if (fillMesh({ subpaths: source, style: {} })) return true;
+  overlapping.delete(source);
+  return false;
+}
+
 /** The engine's Clone, its copies left whole to the GPU when nothing else reads them. */
 export const deferredClone: ModifierDef<any> = {
   ...realClone,
@@ -990,14 +1004,32 @@ function plainBatches(packed: Shape[], id: string, expand: () => Geometry, least
   const group = {};
   for (const [part, shape] of packed.entries()) {
     const found = plainBatch(shape, `${id}|${part}`, expand, least);
-    if (!found) return null;
+    if (!found) {
+      // One of several drawings (a Random Instance's) that can't be a batch: its copies as shapes, the rest stay.
+      if (packed.length < 2 || !shape.packed) return null;
+      out.push(...copiesOf(shape));
+      continue;
+    }
     const { layout } = found.batch.binding;
     // Several shapes per copy: woven in depth, so a copy's shapes stay together over the copies before it.
     if (packed.length > 1) { found.batch.weave = { group, offset: steps, stride: 0 }; steps += layout.fill && layout.stroke ? 2 : 1; }
     // (With the filters of part of the drawing its shape carried: a pack's, RGB Split's.)
     out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch, ...(shape.wrap ? { wrap: shape.wrap } : {}) });
   }
-  for (const shape of out) { const weave = eachBatchOf(shape)!.weave; if (weave) weave.stride = steps; }
+  for (const shape of out) { const weave = eachBatchOf(shape)?.weave; if (weave) weave.stride = steps; }
+  return out;
+}
+
+/** A packed shape's copies as shapes, each its drawing moved by its matrix. */
+function copiesOf(shape: Shape): Shape[] {
+  const { packed, ...rest } = shape;
+  if (!packed) return [shape];
+  const { source, matrices } = packed, out: Shape[] = [];
+  for (let i = 0; i < matrices.length; i += 6) {
+    const a = matrices[i]!, b = matrices[i + 1]!, c = matrices[i + 2]!, d = matrices[i + 3]!, e = matrices[i + 4]!, f = matrices[i + 5]!;
+    const at = ([x, y]: readonly [number, number]): [number, number] => [a * x + c * y + e, b * x + d * y + f];
+    out.push({ ...rest, subpaths: source.map((sp) => ({ ...sp, start: at(sp.start), segs: sp.segs.map((g) => ({ c1: at(g.c1), c2: at(g.c2), p: at(g.p) })) })) });
+  }
   return out;
 }
 

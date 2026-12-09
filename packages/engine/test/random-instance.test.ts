@@ -69,3 +69,38 @@ describe('Random Instance', () => {
     expect(colors(nested)).toEqual(plain);
   });
 });
+
+describe('Random Instance, its copies packed for a renderer', () => {
+  // The engine's Clone, asked for its copies packed (as svertikGL asks a Clone nothing else reads).
+  const packedBy = (s: SceneV1) => {
+    const clone = builtins.find((d) => d.type === 'clone')!;
+    let made: ReturnType<typeof clone.apply> | undefined;
+    const mods = builtins.map((d) => (d.type !== 'clone' ? d : { ...clone, apply: (g: Parameters<typeof clone.apply>[0], p: Parameters<typeof clone.apply>[1], ctx: Parameters<typeof clone.apply>[2]) => {
+      const out = clone.apply(g, p, ctx.id === 'grid' ? { ...ctx, packed: true } : ctx);
+      if (ctx.id === 'grid') made = out;
+      return out;
+    } }));
+    createEngine(mods).evaluateDocument(s);
+    return made!;
+  };
+  const oneInk = (): SceneV1 => {
+    const s = scene();
+    for (const node of s.objects.slice(1)) (node as { params: Record<string, unknown> }).params.fillColor = '#111111';
+    // A target of several shapes: one drawing, its outlines together.
+    (s.objects[1] as { stack: unknown[] }).stack = [{ id: 'pair', type: 'clone', params: { mode: 'linear', count: 2, spacing: [1.5, 0] } }];
+    return s;
+  };
+
+  it('one shape per drawing, with the matrices of the copies that drew it', () => {
+    const made = packedBy(oneInk());
+    expect(made.shapes).toHaveLength(2);
+    expect(made.shapes.every((shape) => shape.packed && !shape.subpaths.length)).toBe(true);
+    expect(made.shapes.reduce((n, shape) => n + shape.packed!.matrices.length / 6, 0)).toBe(32);
+    // The two rectangles of the red target, in one outline list.
+    expect(made.shapes.map((shape) => shape.packed!.source.length).sort()).toEqual([1, 2]);
+  });
+
+  it('not when the drawings are painted differently: their order would show', () => {
+    expect(packedBy(scene()).shapes.some((shape) => shape.packed)).toBe(false);
+  });
+});

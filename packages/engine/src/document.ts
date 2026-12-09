@@ -606,6 +606,8 @@ export function createDocumentEvaluator(
           if (node.kind === 'instance') {
             const ids = node.random ? node.random.targets : [node.of];
             const sources: Geometry[] = [];
+            // What each source is, for the key (its hash, worked out once per geometry; not the geometry written out).
+            const marks: number[] = [];
             // With values of its own for its source's props: the source made again with them (see InstanceNode.variant),
             // here and now. Its effects may leave work to the renderer when this instance only places what they make.
             let live = false;
@@ -633,14 +635,14 @@ export function createDocumentEvaluator(
                   seenDeps.push({ owner: node.id, id, h: depOf(node.id, id) });
                 }
               }
-              if (geo) sources.push({ ...geo, shapes: geo.shapes.map(({ node: _n, wrap: _w, ...shape }) => shape) });
+              if (geo) sources.push({ ...geo, shapes: geo.shapes.map(({ node: _n, wrap: _w, ...shape }) => shape) }), marks.push(hashGeo(geo), paintMark(geo));
             }
             const seed = typeof node.random?.seed === 'number' ? node.random.seed : 1;
             const selected = sources[Math.floor(rng(seed)() * sources.length)];
             const clean: Geometry = selected ?? { viewBox: [0, 0, 0, 0], shapes: [] };
             if (node.random && sources.length) alternatives = { sources, seed };
             // (A shape that stands for work left to the renderer carries this frame's values: never kept.)
-            instSrc = { geo: clean, key: node.random ? `random:${JSON.stringify([ids, seed, sources])}` : live ? `live:${++liveSources}` : `inst:${node.of}:${hashGeo(clean)}` };
+            instSrc = { geo: clean, key: node.random ? `random:${JSON.stringify([ids, seed, marks])}` : live ? `live:${++liveSources}` : `inst:${node.of}:${hashGeo(clean)}` };
           }
           const childShapes: Shape[] = [];
           for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) childShapes.push(...evalNode(node.children![i]!, IDENTITY, false));
@@ -1192,6 +1194,13 @@ const hashes = new WeakMap<Geometry, number>();
 function hashGeo(geo: Geometry): number {
   let h = hashes.get(geo);
   if (h === undefined) hashes.set(geo, (h = hashOf(geo)));
+  return h;
+}
+/** Its paint (what hashGeo leaves out), as a number, worked out once per geometry. */
+const paints = new WeakMap<Geometry, number>();
+function paintMark(geo: Geometry): number {
+  let h = paints.get(geo);
+  if (h === undefined) paints.set(geo, (h = stringHash(JSON.stringify(geo.shapes.map((shape) => [shape.style, shape.gradients ?? 0])))));
   return h;
 }
 function hashOf(geo: Geometry): number {

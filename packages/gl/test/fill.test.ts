@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Shape, SubPath } from '@svertik/engine';
-import { fillMesh, type FillMesh } from '../src/meshes';
+import { fillMesh, overlapping, unnested, type FillMesh } from '../src/meshes';
 
 const polygon = (points: [number, number][]): SubPath => ({ start: points[0]!, closed: true, segs: points.slice(1).map((p) => ({ c1: p, c2: p, p })) }) as SubPath;
 const square = (x: number, y: number, size: number, turned = false) => {
@@ -68,5 +68,22 @@ describe('fillMesh', () => {
         expect(Math.hypot(points[a * 2]! - points[b * 2]!, points[a * 2 + 1]! - points[b * 2 + 1]!)).toBeLessThanOrEqual(5 + 1e-9);
       }
     }
+  });
+});
+
+describe('opaque outlines that touch or overlap', () => {
+  // Two squares overlapping, one turned the other way (as a Mirror leaves them), and one apart.
+  const outlines = () => [square(0, 0, 10), square(5, 2, 10, true), square(30, 0, 10)];
+
+  it('are refused by the check, and each filled whole once known to be such', () => {
+    const subpaths = outlines();
+    expect(fillMesh(shape(subpaths), 1, Infinity, true)).toBeNull();
+    expect(unnested(subpaths)).toBe(true);
+    overlapping.add(subpaths);
+    expect(area(fillMesh(shape(subpaths))!)).toBeCloseTo(300);
+  });
+
+  it('not when one lies inside another: it may be a hole', () => {
+    expect(unnested([square(0, 0, 10), square(2, 2, 4, true)])).toBe(false);
   });
 });

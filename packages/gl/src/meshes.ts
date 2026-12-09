@@ -494,6 +494,27 @@ function inside(pts: number[], x: number, y: number): boolean {
   return hit;
 }
 
+/**
+ * Outlines filled opaque of which none lies inside another (so none is a hole, by either rule), which may touch or
+ * overlap one another: each is filled on its own, as a whole. Where two overlap their pixels are covered twice, which
+ * an opaque fill doesn't show. (Pixels of a glyph that a Taper bent: their shared sides no longer match exactly.)
+ */
+export const overlapping = new WeakSet<SubPath[]>();
+/** Whether no outline's box lies strictly inside another's (by their points, curves' handles left out). */
+export function unnested(subpaths: SubPath[]): boolean {
+  const boxes: [number, number, number, number][] = [];
+  for (const sp of subpaths) {
+    if (!sp.segs.length) continue;
+    let x0 = sp.start[0], y0 = sp.start[1], x1 = x0, y1 = y0;
+    for (const g of sp.segs) { const [x, y] = g.p; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    boxes.push([x0, y0, x1, y1]);
+  }
+  const e = 1e-6;
+  for (const a of boxes) for (const b of boxes)
+    if (a !== b && b[0] > a[0] + e && b[1] > a[1] + e && b[2] < a[2] - e && b[3] < a[3] - e) return false;
+  return boxes.length > 0;
+}
+
 /** Pieces longer than this make `fillMesh` give up checking (it compares them all with each other). */
 const MAX_CHECKED = 3000;
 
@@ -562,7 +583,9 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
     }
     return out;
   });
+  const whole = overlapping.has(shape.subpaths);
   const role = contours.map((c, i) => {
+    if (whole) return 'outer';
     const out = evenodd ? around[i]!.length : around[i]!.reduce((w, j) => w + contours[j]!.sign, 0);
     const within = evenodd ? out + 1 : out + c.sign;
     const painted = (w: number) => (evenodd ? w % 2 !== 0 : w !== 0);

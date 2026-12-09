@@ -260,6 +260,47 @@ export const clone = defineModifier({
       return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
     }
 
+    // Copies of several drawings (a Random Instance's): packed too, one shape per drawing with the matrices of the copies
+    // that drew it, when each drawing is of one paint and all of the same, so their order between drawings shows nothing.
+    if (ctx.packed && ctx.copySource && geo.shapes.length && copies.length) {
+      const groups = new Map<Geometry, { merged: Shape; x: number; y: number; box: Box; matrices: number[] }>();
+      let style: string | undefined, plain = true;
+      for (const [index, k] of copies.entries()) {
+        const source = ctx.copySource(index);
+        let group = groups.get(source);
+        if (!group) {
+          const merged = mergedOf(source);
+          const paint = merged && JSON.stringify(merged.style);
+          if (!merged || (style !== undefined && paint !== style)) { plain = false; break; }
+          style = paint!;
+          const box = bounds(source);
+          groups.set(source, (group = { merged, x: box.x + box.width / 2, y: box.y + box.height / 2, box, matrices: [] }));
+        }
+        const c = Math.cos(k.rot), s = Math.sin(k.rot), sx = k.scale, sy = k.sy ?? k.scale;
+        const a = sx * c, b2 = sx * s, c2 = -sy * s, d = sy * c;
+        group.matrices.push(a, b2, c2, d, cx - a * group.x - c2 * group.y + k.dx, cy - b2 * group.x - d * group.y + k.dy);
+      }
+      if (plain) {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const shapes = [...groups.values()].map(({ merged, box: sb, matrices: list }) => {
+          const matrices = Float64Array.from(list);
+          let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+          for (let i = 0; i < matrices.length; i += 6) {
+            const [a, b2, c2, d, e, f] = matrices.subarray(i, i + 6) as unknown as number[];
+            for (let corner = 0; corner < 4; corner++) {
+              const x = sb.x + (corner & 1 ? sb.width : 0), y = sb.y + (corner & 2 ? sb.height : 0);
+              const px = a! * x + c2! * y + e!, py = b2! * x + d! * y + f!;
+              if (px < gx0) gx0 = px; if (px > gx1) gx1 = px; if (py < gy0) gy0 = py; if (py > gy1) gy1 = py;
+            }
+          }
+          x0 = Math.min(x0, gx0); y0 = Math.min(y0, gy0); x1 = Math.max(x1, gx1); y1 = Math.max(y1, gy1);
+          const { subpaths: from, ...rest } = merged;
+          return { ...rest, subpaths: [], packed: { source: from, matrices, box: [gx0, gy0, gx1, gy1] as [number, number, number, number] } };
+        });
+        return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
+      }
+    }
+
     const shapes: Shape[] = [];
     // What each source drawing gives its copies, read once: its centre and its shapes without their points.
     const sources = new Map<Geometry, { x: number; y: number; parts: { rest: Omit<Shape, 'subpaths'>; from: Shape['subpaths']; exact: boolean; shape: Shape }[] }>();
@@ -303,6 +344,35 @@ export const clone = defineModifier({
     return { ...out, viewBox: fitViewBox(geo.viewBox, bounds(out)) };
   },
 });
+
+type Box = { x: number; y: number; width: number; height: number };
+const mergedDrawings = new WeakMap<Geometry, Shape | null>();
+/**
+ * A drawing as one shape, when all its shapes are filled with one paint and nothing else (no stroke, image, gradient,
+ * deformation…) and fill by their winding (overlaps add up as they would drawn one over another); null otherwise.
+ */
+function mergedOf(source: Geometry): Shape | null {
+  if (mergedDrawings.has(source)) return mergedDrawings.get(source)!;
+  let out: Shape | null = null;
+  const first = source.shapes[0];
+  const simple = (shape: Shape) =>
+    !shape.image && !shape.imageFill && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
+    !shape.softBody && !shape.cloth && (shape.style['fill-rule'] ?? 'nonzero') === 'nonzero' && (!shape.style.stroke || shape.style.stroke === 'none');
+  if (first && source.shapes.every((shape) => simple(shape) && JSON.stringify(shape.style) === JSON.stringify(first.style))) {
+    const { instance: _i, clone: _c, gridRow: _r, gridColumn: _col, gridSpan: _s, materialTransform: _m, subpaths: _p, ...rest } = first;
+    // (The same outline twice, as a Mirror leaves on its axis, fills as once: kept once, for renderers that fill
+    // overlapping outlines one by one.)
+    const seen = new Set<string>();
+    const subpaths = source.shapes.flatMap((shape) => shape.subpaths).filter((sp) => {
+      // (Its points rounded, in any order: a mirrored outline runs the other way.)
+      const key = [sp.start, ...sp.segs.map((g) => g.p)].map(([x, y]) => `${Math.round(x * 1000)},${Math.round(y * 1000)}`).sort().join(' ') + (sp.closed ? 'z' : '');
+      return !seen.has(key) && !!seen.add(key);
+    });
+    out = { ...rest, subpaths };
+  }
+  mergedDrawings.set(source, out);
+  return out;
+}
 
 /** A copy: its offset, rotation and scale around the drawing's centre (`sy`: a different vertical scale; `cells`: grid cells it covers; `span`: cells along each side). */
 interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number }
