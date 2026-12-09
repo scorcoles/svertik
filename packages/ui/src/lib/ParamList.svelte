@@ -177,19 +177,16 @@
 
 <style>
   .color { display: flex; }
-  /* The lock, to the right of both fields, between the two rows, with a bracket joining them. */
-  .pair { display: grid; grid-template-columns: minmax(0, 1fr) 28px; }
-  .pair > :global(.sv-param) { grid-column: 1; min-width: 0; }
+  /* The lock, to the right of both fields, between the two rows, with a bracket joining them. The rows keep the
+     panel's whole width (so their label column is as wide as any other row's): only their controls leave room for it. */
+  .pair { position: relative; }
+  .pair > :global(.sv-param .control) { margin-right: 28px; }
   .pair :global(.sv-slider) { min-width: 0; }
-  /* The rows in a pair are 28 px narrower: their label column as wide as in any other row, so the fields line up. */
-  .pair > :global(.sv-param .label-cell) { width: clamp(100px, calc((100% + 28px) * 0.34), 150px); }
-  /* Formulas: as wide as a point's X and Y together (132 px), the lock right after them, as on Spacing. */
-  .pair[data-formula] { position: relative; grid-template-columns: minmax(0, 1fr); }
-  .pair[data-formula] > :global(.sv-param .label-cell) { width: clamp(100px, 34%, 150px); }
-  .pair[data-formula] :global(.expression-control) { flex: 0 0 132px; }
-  .pair[data-formula] .link { position: absolute; top: 50%; translate: 0 -50%; left: calc(12px + clamp(100px, (100% - 24px) * 0.34, 150px) + 8px + 132px + 10px); }
-  .link { position: relative; grid-column: 2; grid-row: 1 / 3; align-self: center; justify-self: start; display: flex; align-items: center; }
+  .link { position: absolute; top: 50%; right: 12px; translate: 0 -50%; display: flex; align-items: center; }
   .link::before { content: ''; position: absolute; left: -6px; top: -7px; bottom: -7px; width: 4px; border: 1px solid var(--sv-rule-strong); border-left: 0; }
+  /* Formulas: as wide as a point's X and Y together (132 px), the lock right after them, as on Spacing. */
+  .pair[data-formula] :global(.expression-control) { flex: 0 0 132px; }
+  .pair[data-formula] .link { right: auto; left: calc(12px + clamp(100px, (100% - 24px) * 0.34, 150px) + 8px + 132px + 10px); }
   .link[data-on]::before { border-color: var(--sv-accent-fill); }
   /* A single row (linked): no bracket, the button sits beside the field. */
   .pair[data-single] .link { grid-row: 1; }

@@ -73,8 +73,21 @@ describe('svertikGL Range, Field, Stagger and Arrange', () => {
   });
 
   it('what the GPU can\'t do stays with the engine', () => {
-    const solid = { id: 'k', type: 'color', params: { mode: 'solid', color: '#ffffff' } };
-    const g = at(gpu(), scene([field({ shape: 'circle' }, [solid])]), 0);
+    const gradient = { id: 'k', type: 'color', params: { mode: 'gradient', from: '#ffffff', to: '#000000' } };
+    const g = at(gpu(), scene([field({ shape: 'circle' }, [gradient])]), 0);
     expect(g.shapes).toHaveLength(N);
+  });
+
+  it('a Color › Solid comes into each copy by its weight, one draw, as the engine mixes it', () => {
+    const solid = { id: 'k', type: 'color', params: { mode: 'solid', color: '#ffffff' } };
+    const s = scene([field({ shape: 'circle' }, [solid])]);
+    const g = at(gpu(), s, 0), c = at(cpu(), s, 0);
+    expect(g.shapes).toHaveLength(1);
+    const batch = eachBatchOf(g.shapes[0])!;
+    c.shapes.forEach((shape, i) => {
+      const want = parseColor(shape.style.fill ?? shape.style.stroke!)!.slice(0, 3).map((v) => v / 255);
+      const copy = copyOf(batch, i);
+      (batch.binding.layout.fill ? copy.fill : copy.stroke).forEach((v, k) => expect(v).toBeCloseTo(want[k]!, 4));
+    });
   });
 });

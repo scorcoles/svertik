@@ -43,4 +43,26 @@ describe('svertikGL Life', () => {
       expect(alive).toBeGreaterThan(0);
     }
   });
+
+  it('a Color › Solid nested in Life (with Fade) stays one batch: each cell mixed by its weight as the engine does', () => {
+    const faded = JSON.parse(JSON.stringify(scene)) as SceneV1;
+    const stack = (faded.objects[0] as unknown as { stack: { id: string; params: Record<string, unknown>; children?: unknown[] }[] }).stack;
+    stack[1]!.params.fade = 3;
+    stack[1]!.children = [{ id: 'live', type: 'color', params: { mode: 'solid', color: '#ff8800', target: 'fill' } }];
+    stack.splice(2, 1);
+    const gpu = createEngine(glModifiers(builtins), { locals: true }), cpu = createEngine(builtins, { locals: true });
+    const run = (engine: ReturnType<typeof createEngine>, t: number) => engine.evaluateDocument({ ...sampleScene(faded, t), at: t } as SceneV1).geometry;
+    for (const t of [0, 2.5, 5.2]) {
+      const g = run(gpu, t), c = run(cpu, t);
+      expect(g.shapes).toHaveLength(1);
+      const batch = eachBatchOf(g.shapes[0])!;
+      let mixed = 0;
+      c.shapes.forEach((shape, i) => {
+        const copy = copyOf(batch, i);
+        copy.fill.forEach((v, k) => expect(v).toBeCloseTo(rgb(shape)[k]!, 4));
+        if (shape.style.fill !== '#ffffff' && shape.style.fill !== '#ff8800') mixed++;
+      });
+      if (t > 0) expect(mixed).toBeGreaterThan(0);
+    }
+  });
 });

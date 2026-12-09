@@ -5,8 +5,8 @@ import { deferredArrange, deferredClone, deferredEach, deferredStyles, deferredR
 import { deferredEvent } from './event';
 import { deferredParticles } from './particles';
 
-/** Range, Field and Stagger left to draw their result: the engine weighs the elements, the GPU applies the nested effects (each.ts). */
-const WEIGHTED = new Set(['range', 'field', 'stagger']);
+/** Range, Field, Stagger and Life left to draw their result: the engine weighs the elements, the GPU applies the nested effects (each.ts). */
+const WEIGHTED = new Set(['range', 'field', 'stagger', 'life']);
 /** (A Field weighs by where each copy is: not known here after a Swarm on the GPU.) */
 const SETTLING = new Set(['range', 'stagger']);
 const weighted = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply: (geo, p, ctx) => d.apply(geo, p, ctx.final ? { ...ctx, weigh: weighGL } : ctx) });

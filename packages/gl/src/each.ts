@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -681,13 +681,24 @@ export const deferredEach: ModifierDef<any> = {
 // them) keeps each copy's way to its counterpart per copy, and the shader takes it Amount of the way.
 
 /** Nested effects with their weighted values as the frame's (so the program is the same from frame to frame). */
-function weightedChildren(children: readonly ResolvedModifier[]): { children: ResolvedModifier[]; custom: Record<string, number> } | null {
+/** A Color › Solid under a weight: its colour comes into each copy's own by the copy's weight (see weighGL). */
+interface WeightedSolid { color: [number, number, number, number]; target: 'fill' | 'stroke' | 'both' }
+function weightedChildren(children: readonly ResolvedModifier[]): { children: ResolvedModifier[]; custom: Record<string, number>; solids: WeightedSolid[] } | null {
   const custom: Record<string, number> = {};
   const out: ResolvedModifier[] = [];
+  const solids: WeightedSolid[] = [];
   let k = 0;
   for (const child of children) {
     if (!child.enabled) continue;
     const type = child.def.type;
+    // A plain colour (no formulas), first: mixed into each copy's own colour on the CPU when the weights change,
+    // the copies drawn in one go all the same.
+    if (type === 'color' && child.params.mode === 'solid' && !child.children.length && !out.length && !Object.values(child.params).some(hasFormula)) {
+      const c = parseColor(String(child.params.color ?? ''));
+      if (!c) return null;
+      solids.push({ color: c, target: child.params.target === 'stroke' || child.params.target === 'both' ? child.params.target : 'fill' });
+      continue;
+    }
     // A Color that gives a whole colour mixes it in by the weight (the engine's); a Shape is all or nothing.
     if (child.children.length || type === 'shapevalues' || (type === 'color' && child.params.mode !== 'shift')) return null;
     const params: Record<string, unknown> = { ...child.params };
@@ -701,7 +712,30 @@ function weightedChildren(children: readonly ResolvedModifier[]): { children: Re
     }
     out.push({ ...child, params });
   }
-  return out.length ? { children: out, custom } : null;
+  return out.length || solids.length ? { children: out, custom, solids } : null;
+}
+
+/**
+ * Each copy's own colours with the solid colours mixed in by its weight (as the engine's Color does under a weight,
+ * in OKLCH), written over the colours its floats hold; the painter sends them again only if one changed.
+ */
+const solidBases = new WeakMap<EachBinding, { fill: (number[] | null)[]; stroke: (number[] | null)[] }>();
+function mixSolids(binding: EachBinding, solids: WeightedSolid[], weightOf: (i: number) => number): void {
+  const { layout, data, program } = binding;
+  let base = solidBases.get(binding);
+  if (!base) solidBases.set(binding, (base = { fill: binding.fills.map((c) => parseColor(c)), stroke: binding.strokes.map((c) => parseColor(c)) }));
+  let changed = false;
+  for (let i = 0; i < layout.count; i++) {
+    const w = Math.max(0, Math.min(1, weightOf(i)));
+    for (const [at, target, own] of [[COPY.fill, 'fill', base.fill[i]], [COPY.color, 'stroke', base.stroke[i]]] as const) {
+      if (!own || (target === 'fill' ? !layout.fill : !layout.stroke)) continue;
+      let c = own as [number, number, number, number];
+      for (const s of solids) if (s.target === target || s.target === 'both') c = w <= 0 ? c : w >= 1 ? s.color : mixColor(c, s.color, w);
+      const o = i * program.stride + at;
+      for (let k = 0; k < 3; k++) { const v = Math.round(c[k]!) / 255; if (data[o + k] !== v) { data[o + k] = v; changed = true; } }
+    }
+  }
+  if (changed) binding.version++;
 }
 
 /** Writes a column of a batch's copies; the painter sends them again only if one changed. */
@@ -764,8 +798,9 @@ export const weighGL: NonNullable<ModifierContext['weigh']> = (geo, ctx, keyOf, 
   const weights = new Map<number, number>();
   keys.forEach((key, index) => weights.set(key, Math.max(limits[0], Math.min(limits[1], weightOf(key, index, keys.length, { viewBox: geo.viewBox, shapes: parts.get(key)! }))) * amount));
   for (const { binding } of batches) {
-    if (binding.program.weight < 0) continue;
     const { shapes } = binding.layout;
+    if (prepared.solids.length) mixSolids(binding, prepared.solids, (i) => weights.get(keyOfShape.get(shapes[i]!) ?? -1) ?? 0);
+    if (binding.program.weight < 0) continue;
     writeColumn(binding, binding.program.weight, (i) => weights.get(keyOfShape.get(shapes[i]!) ?? -1) ?? 0);
   }
   arranged(batches, geo, ctx);
