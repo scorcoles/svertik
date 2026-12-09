@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { threeFromSources } from '../../packages/gl/three-alias';
 
 /**
  * Each effect type (the modifier `type`) and the build chunk it is in.
@@ -64,6 +65,7 @@ function wasmAssetPlugin() {
 // effects the scene uses, so the entry stays small.
 export default defineConfig({
   plugins: [wasmAssetPlugin(), manifestPlugin()],
+  resolve: { alias: threeFromSources },
   build: {
     lib: {
       entry: fileURLToPath(new URL('./src/player.ts', import.meta.url)),
@@ -73,7 +75,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'svertik.js',
-        chunkFileNames: 'effects/[name]-[hash].js',
+        // svertikGL (with three.js) is the chunk whose entry is packages/gl: named gl, downloaded only where the GPU paints.
+        chunkFileNames: (chunk: { facadeModuleId: string | null }) => (/packages\/gl\/src\/index\.ts$/.test(chunk.facadeModuleId ?? '') ? 'effects/gl-[hash].js' : 'effects/[name]-[hash].js'),
         assetFileNames: 'effects/[name]-[hash][extname]',
       },
     },

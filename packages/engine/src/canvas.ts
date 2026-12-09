@@ -2,6 +2,7 @@
 // <canvas> laid over the viewBox. The <svg> stays the stage either way: its size, its fit, its pointer events and
 // its coordinates; only the pixels change hands.
 
+import { objectsAt } from './hit-test';
 import type { Engine } from './engine';
 import type { DocumentResult } from './document';
 import type { Geometry } from './geometry';
@@ -13,7 +14,7 @@ export type Renderer = 'svg' | 'gl';
 
 /**
  * A painter from outside the engine (svertikGL, `renderer: 'gl'`): its own <canvas> and what paints each frame's
- * geometry on it. Frames painted by it are not hit-tested (no node clicks).
+ * geometry on it. What is under the pointer in its frames is found in their geometry (hit-test.ts).
  */
 export interface ExternalPainter {
   canvas: HTMLCanvasElement;
@@ -27,7 +28,7 @@ export interface Mounted {
   doc(): DocumentResult | null;
   /** Whether the last frame went to the painter's canvas (then the DOM has no shapes under the pointer). */
   onCanvas(): boolean;
-  /** The object under a point on screen in a frame the painter painted: none yet (its frames are not hit-tested). */
+  /** The object under a point on screen in a frame the painter painted (found in its geometry), or null. */
   hit(clientX: number, clientY: number): string | null;
   /** The element that receives the pointer while the painter paints (to set its cursor). */
   surface(): HTMLCanvasElement | null;
@@ -117,7 +118,14 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
     update: paint,
     doc: () => last,
     onCanvas: () => canvasFrame,
-    hit: () => null,
+    hit(clientX, clientY) {
+      // Found in the frame's geometry (nothing of it is in the DOM): its point in the document, a few screen pixels of
+      // reach for thin lines.
+      const m = svg.getScreenCTM?.();
+      if (!canvasFrame || !last || !m) return null;
+      const inv = m.inverse(), x = inv.a * clientX + inv.c * clientY + inv.e, y = inv.b * clientX + inv.d * clientY + inv.f;
+      return objectsAt(last.geometry, x, y, 3 / Math.max(Math.hypot(m.a, m.b), 1e-6))[0] ?? null;
+    },
     surface: () => (canvasFrame ? external!.canvas : null),
     renderer: () => renderer,
     setRenderer(next) {

@@ -1,6 +1,8 @@
-// The objects under a point of the evaluated document, for a canvas that isn't drawn as SVG paths (svertikGL): the
-// same answer the SVG's own hit-testing gives (a fill inside its outline, a stroke on its line), front first.
-import { toPathData, type Geometry, type Shape, type SubPath } from '@svertik/engine';
+// The objects under a point of the evaluated document, for a canvas that isn't drawn as SVG paths (svertikGL: the
+// editor's canvas, and the players' clicks on objects and Physics bodies): the same answer the SVG's own
+// hit-testing gives (a fill inside its outline, a stroke on its line), front first.
+import type { Geometry, Shape, SubPath } from './geometry';
+import { toPathData } from './render';
 
 interface Zone {
   node: string; path: Path2D; fill: boolean; rule: CanvasFillRule; stroke: number; box: [number, number, number, number];

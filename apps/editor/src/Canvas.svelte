@@ -5,7 +5,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
-  import { objectsAt, type Places } from './hit-test';
+  import { objectsAt, type Places } from '@svertik/engine';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';

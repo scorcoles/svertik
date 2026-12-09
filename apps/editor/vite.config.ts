@@ -1,10 +1,11 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
+import { threeFromSources } from '../../packages/gl/three-alias';
 
 export default defineConfig({
   plugins: [svelte()],
   // Component interaction tests use the same client runtime as the editor.
-  resolve: { conditions: ['browser'] },
+  resolve: { conditions: ['browser'], alias: threeFromSources },
   base: './',
   // The JS tab's runner imports svertikJS (and the engine): a module worker can split chunks.
   worker: { format: 'es' },

@@ -2,7 +2,8 @@
 
 Put a scene made in the [svertik editor](https://github.com/scorcoles/svertik) (or written
 as JSON) on any web page and it plays. It carries the engine and nothing else, and the browser only downloads
-the effects the scene uses.
+the effects the scene uses. Where the browser has WebGPU it paints with the GPU (svertikGL, as the editor's Play
+does): thousands of animated copies, particles and simulations at full speed. Elsewhere it paints SVG.
 
 ## Quick start
 
@@ -32,8 +33,9 @@ player.stop();                               // stops the animation and removes 
 Or install it (`npm install svertik`) and `import { play } from 'svertik'` with a bundler.
 
 - `play(scene, target, options?)` plays a scene and returns its player (below). Options:
-  `wire` (`true` toggles an outline view with the W key; off by default so an embedded scene takes no keys),
-  `onFrame` (how long each frame took).
+  `wire` (`true` toggles an outline view with the W key; off by default so an embedded scene takes no keys; it
+  paints SVG), `onFrame` (how long each frame took), `renderer` (`auto`, the default: the GPU where the browser
+  has WebGPU, else SVG; `svg`: always SVG). In markup, `data-renderer="svg"`. `player.renderer` says which one paints.
 - `loadScene(url)` reads a scene: a project file or a bare scene, with the SVGs it keeps apart (`href`)
   resolved relative to the JSON.
 - `mountAll(root?)` plays every marked `<svg>` under `root` (it runs by itself when the page loads).
@@ -51,6 +53,7 @@ player.restart();               // from zero
 player.time(); player.duration(); player.paused();
 player.set('density', 0.8);     // a document variable (what formulas read as $density); false if there is none
 player.variables();             // { density: 0.8, … }: the document variables that are plain numbers
+player.renderer;                // 'gl' (the GPU) or 'svg'
 player.stop();                  // stops it for good and removes its listeners
 ```
 
@@ -71,6 +74,7 @@ interactions, including pointer gestures such as Mouse Instance and Physics' cli
 | each effect the scene uses | +0.3 KB (simple deformers) … +18 KB (polygon clipping, soft bodies) |
 | the SVG importer (only for scenes with raw SVG) | +8.5 KB |
 | `opentype.js` (only for scenes with text) | +77 KB |
+| svertikGL with three.js (only where the GPU paints) | +273 KB |
 
 Fonts come from Fontsource (jsDelivr) when the scene has text.
 

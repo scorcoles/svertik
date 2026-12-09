@@ -1,6 +1,6 @@
 # svertik
 
-**Alpha 0.0.45 — Non-destructive SVG design and motion.** Non-destructive SVG editor: an SVG (or a primitive, or text) and a stack of effects recalculated live by a JS engine. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
+**Alpha 0.0.45 — Non-destructive vector design, motion and interaction.** Non-destructive vector editor: a shape (a primitive, text or an imported SVG) and a stack of effects recalculated live, painted by the GPU. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
 
 An experiment by [VERTIK](https://www.vertik.net).  
 **For AI Agents & Headless Engine Use:** [AGENTS.md](AGENTS.md) · [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md) · [Scene Recipes](docs/SCENE_RECIPES.md).
@@ -21,8 +21,8 @@ An experiment by [VERTIK](https://www.vertik.net).
 - **Primitives** (rectangle, ellipse, polygon, star, line, spiral, pawn) and **Text** converted to vector outlines (one piece per letter).
 - **Animation:** keyframes on any value, easing curves (including back, elastic, bounce), and letter entrance presets.
 - **JSON projects:** save (⌘S, ⇧⌘S to save as) and reopen (⌘O or dragging the file). Imported SVGs go inside the file, or, with **Document → SVGs** off, stay next to it as separate files. Export to SVG and PNG. The "svertik" menu includes built-in demos.
-- **Strictly SVG:** exports pure, standard SVG.
-- **svertikGL:** Play (the Play page, shared links and the editor's Play) paints with the GPU where the browser has WebGPU (three.js, package `@svertik/gl`); elsewhere, and in every export and on the editor's canvas, it stays SVG. It draws what SVG draws (fills, strokes and dashes, gradients, the filters, masks, images, blend modes) and keeps thousands of animated copies as one draw: a Clone, with Each, Color, Opacity, Tint, Paint and the point deformers after it. `?renderer=gl|svg` in a Play address chooses the renderer. See svertikGL in the [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md).
+- **Standard output:** exports pure, standard SVG, besides PNG, frames, MP4 and animated SVG.
+- **svertikGL:** Play (the Play page, shared links and the editor's Play), the editor's canvas and the embeddable player paint with the GPU where the browser has WebGPU (three.js, package `@svertik/gl`); elsewhere, and in every export, it stays SVG. It draws what SVG draws (fills, strokes and dashes, gradients, the filters, masks, images, blend modes) and keeps thousands of animated copies as one draw: a Clone, with Each, Color, Opacity, Tint, Paint and the point deformers after it. `?renderer=gl|svg` in a Play address chooses the renderer. See svertikGL in the [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md).
 - **svertikJS:** scenes written as a script instead of JSON (`pnpm svertik render scene.ts -o out.png`). See [packages/js](packages/js/README.md).
 
 ## Getting Started

@@ -14,6 +14,7 @@
 // one is a chunk of its own), and the fonts and the SVG importer only if the scene uses them.
 
 import { createEngine, createPlayer, installWire, isScene, prepareScene, registerFont, resolveSources, type SceneV1, type WireOptions } from '@svertik/engine/player';
+import { startGL } from './gl';
 
 export interface PlayOptions {
   /** How long each computed frame took (to measure). */
@@ -23,13 +24,20 @@ export interface PlayOptions {
    * the key and whether to start in Wire. Off by default, so an embedded scene does not take keys.
    */
   wire?: boolean | WireOptions;
+  /**
+   * Who paints: `auto` (default) the GPU (svertikGL) where the browser has WebGPU, else SVG; `svg` always SVG. In
+   * markup: `data-renderer="svg"`. The GPU's code is downloaded only when it paints.
+   */
+  renderer?: 'auto' | 'svg';
 }
 
 export interface Playing {
   /** The scene, as it is playing. */
   scene: SceneV1;
-  /** The <svg> it draws into. */
+  /** The <svg> it draws into (with the GPU, its frames go on a <canvas> laid over it). */
   svg: SVGSVGElement;
+  /** Who is painting: `gl` (the GPU) or `svg`. */
+  renderer: 'gl' | 'svg';
   /** Paints again (if the scene changed). */
   refresh(): void;
   /** Carries on after `pause`, from the same time. */
@@ -94,12 +102,14 @@ export async function play(scene: SceneV1, target: string | Element, options: Pl
   if (!isScene(scene)) throw new Error('svertik: not a valid scene');
   const svg = resolveSVG(target);
   const effects = await prepareScene(scene);
-  const engine = createEngine(effects);
-  const { wire: _wire, ...playerOptions } = options;
-  const player = createPlayer(engine, svg, scene, playerOptions);
+  const { wire: _wire, renderer: asked, ...playerOptions } = options;
+  // Wire draws the SVG's outlines: with it, the SVG paints.
+  const gl = asked !== 'svg' && !options.wire ? await startGL(effects) : null;
+  const engine = gl ? createEngine(gl.effects, { locals: true }) : createEngine(effects);
+  const player = createPlayer(engine, svg, scene, { ...playerOptions, ...(gl ? { renderer: 'gl' as const, painter: gl.painter } : {}) });
   const wire = options.wire ? installWire(svg, scene, options.wire === true ? {} : options.wire) : null;
   const playing: Playing = {
-    scene, svg, refresh: player.refresh,
+    scene, svg, renderer: gl ? 'gl' : 'svg', refresh: player.refresh,
     play: () => player.resume(),
     pause: () => player.hold(),
     paused: () => player.held(),
@@ -109,7 +119,7 @@ export async function play(scene: SceneV1, target: string | Element, options: Pl
     restart: () => { player.resume(); player.seek(0); },
     set: (name, value) => player.setVariable(name, value),
     variables: () => player.variables(),
-    stop() { wire?.dispose(); player.stop(); },
+    stop() { wire?.dispose(); player.stop(); gl?.dispose(); },
   };
   (svg as SVGSVGElement & { svertik?: Playing }).svertik = playing;
   return playing;
@@ -127,7 +137,7 @@ export async function mountAll(root: ParentNode = document): Promise<Playing[]> 
     const url = el.getAttribute('data-svertik');
     try {
       const scene = inline ? await withSources(JSON.parse(inline) as SceneV1) : await loadScene(url!);
-      out.push(await play(scene, el as Element));
+      out.push(await play(scene, el as Element, el.getAttribute('data-renderer') === 'svg' ? { renderer: 'svg' } : {}));
     } catch (err) {
       console.error('svertik: could not play the scene', err);
     }

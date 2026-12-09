@@ -4,8 +4,14 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Fixed
+
+- Play and the embeddable player painting with the GPU find what is under the pointer in the frame's geometry: Physics' Click push, Drag & throw and Double-click burst, and clicks on objects, work again (the editor's hit-testing moved into the engine, `objectsAt`)
+
 ### Added
 
+- The embeddable player (`svertik.js`) paints with the GPU (svertikGL) where the browser has WebGPU, as Play does; svertikGL is a chunk of its own, downloaded only then; `renderer: 'svg'` / `data-renderer="svg"` keeps SVG; `player.renderer` says which paints
+- svertikGL builds three.js's WebGPU renderer without the WebGL2 fallback and with only the basic materials, and the apps take three.js from its sources: the GPU's download is about 50 KB (gzip) smaller
 - Life: Brian's Brain and Star Wars (Generations rules, `B/S/C`, with dying states) and Rule 30, 90 and 110 (elementary, one row per generation, rolling up; `W` and a number); Start › Center; `element.state`
 - Life (effector): a cellular automaton on a grid's elements, Conway's rule and others (or B/S of its own), starting at random or from target objects as competing species; nested effects on the live cells with Fade; `element.alive`, `element.age` and `element.species` for an Each after it
 - Swatches tab (beside Stack and Document, after Illustrator's Swatches panel): the document's colour groups, saved with the scene (`palettes`), edited in place (pick, drag between groups, remove, rename, sort by lightness, apply to the drawing); Add used colors; libraries (svertik's, chromotome's 172 palettes for generative art by Kjetil Golid under MIT, and this browser's) applied to the drawing or copied into the document; import `.ase`, `.aco`, `.gpl`, `.hex`, text, CSS or a Coolors link; export `.ase`, `.gpl`, `.hex` or CSS. Palette parameters (Color, Corrupt) can load any palette

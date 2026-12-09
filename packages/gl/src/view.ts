@@ -4,7 +4,7 @@
 // pointing down as in SVG.
 import { parseColor, type Geometry } from '@svertik/engine';
 import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { BasicNodeLibrary, Renderer, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
 import { createFilters, type Blend, type MaskMeshes } from './filters';
 import { onImage } from './image';
 import { stepFlock } from './flock';
@@ -45,7 +45,12 @@ export interface GLViewOptions {
 export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOptions = {}): Promise<GLView> {
   tuning.fastNoise = !!options.fastNoise;
   tuning.wavePieces = options.wavePieces && options.wavePieces >= 2 ? options.wavePieces : 8;
-  const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, stencil: true });
+  // WebGPURenderer without its WebGL2 fallback and with only the basic materials (all svertikGL draws with): built
+  // from three's sources, the rest of three is left out of the download.
+  const parameters = { canvas, antialias: true, alpha: true, stencil: true };
+  const renderer = new Renderer(new WebGPUBackend(parameters), parameters) as WebGPURenderer;
+  renderer.library = new BasicNodeLibrary();
+  (renderer as { isWebGPURenderer?: boolean }).isWebGPURenderer = true;
   // No colour conversion on output: colours arrive in sRGB and blend there, as in SVG (see meshes.ts).
   renderer.outputColorSpace = LinearSRGBColorSpace;
   await renderer.init();
