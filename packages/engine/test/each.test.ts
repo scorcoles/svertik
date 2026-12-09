@@ -95,6 +95,40 @@ describe('Each', () => {
   });
 });
 
+describe('Each › Where, and the parts of a copy', () => {
+  // A group of a small square in front of a big one, cloned 3 times in a row.
+  const holes = (each: Record<string, unknown>): SceneV1 => ({
+    version: 1,
+    objects: [{
+      kind: 'group', id: 'g', name: 'G',
+      children: [
+        { kind: 'shape', id: 'hole', name: 'Hole', shape: 'rectangle', params: { width: 10, height: 10, fill: true }, stack: [] },
+        { kind: 'shape', id: 'sq', name: 'Square', shape: 'rectangle', params: { width: 40, height: 40, fill: true }, stack: [] },
+      ],
+      stack: [
+        { id: 'c', type: 'clone', params: { mode: 'linear', count: 3, spacing: [1.5, 0] } },
+        { id: 'e', type: 'each', params: each, children: [{ id: 'b', type: 'boolean', params: { mode: 'subtract' } }] },
+      ],
+    }],
+  } as unknown as SceneV1);
+  /** Per path drawn: how many subpaths it has (2: a square with a hole). */
+  const paths = (scene: SceneV1) => [...createEngine(builtins).toSVG(scene).matchAll(/ d="([^"]+)"/g)].map((m) => m[1]!.split('M').filter(Boolean).length);
+
+  it('inside Each, a copy of a group has its children as elements: a nested Boolean cuts within each copy', () => {
+    // Three squares with a hole, and no loose hole squares left.
+    expect(paths(holes({}))).toEqual([2, 2, 2]);
+  });
+
+  it('Where leaves out the elements whose formula gives 0 or less', () => {
+    // Only the middle copy is cut; the others keep both their squares.
+    const r = paths(holes({ where: { $expr: 'step(1, element.index) * step(element.index, 1)', fallback: 1 } }));
+    expect(r.filter((n) => n === 2)).toHaveLength(1);
+    expect(r.filter((n) => n === 1)).toHaveLength(4);
+    // A plain 0 leaves them all out.
+    expect(paths(holes({ where: 0 }))).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+});
+
 describe('liftNodeEach', () => {
   it('turns a 0.0.8 node-level each into Each › Shape right after the Clone', async () => {
     const { liftNodeEach } = await import('../src');

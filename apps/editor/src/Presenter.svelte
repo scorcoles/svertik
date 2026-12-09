@@ -58,6 +58,8 @@
     const t = setTimeout(() => (hint = false), 2200);
     const initialControls = setTimeout(() => { if (!pointerInControlsZone) hideControls(); }, 500);
     return () => {
+      // Leaving Play some other way (the editor closed it): out of full screen too.
+      if (document.fullscreenElement) void document.exitFullscreen();
       clearTimeout(t);
       clearTimeout(initialControls);
       clearTimeout(sayTimer);
@@ -70,7 +72,23 @@
       meter?.stop();
     };
   });
-  const close = () => (editor.presenting = false);
+  const close = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    editor.presenting = false;
+  };
+  // Full screen: the whole page, where the browser allows it (not on an iPhone). Esc there leaves full screen
+  // first (the browser's), and only a second Esc goes back to the editor.
+  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
+  let fullscreen = $state(false);
+  let leftFullscreenAt = 0;
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  };
+  const onFullscreenChange = () => {
+    fullscreen = !!document.fullscreenElement;
+    if (!fullscreen) leftFullscreenAt = performance.now();
+  };
   function hideControls() {
     controlsVisible = false;
     clearTimeout(controlsTimer);
@@ -129,11 +147,13 @@
   });
 </script>
 
+<svelte:document onfullscreenchange={onFullscreenChange} />
+
 <svelte:window
   onpointermove={trackMovement}
   onpointerdown={(e) => { if (e.pointerType === 'touch') showControls(); }}
   onkeydown={(e) => {
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') { if (!document.fullscreenElement && performance.now() - leftFullscreenAt > 300) close(); }
     // D: the performance meter.
     else if (e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey) meter?.toggle();
   }}
@@ -151,6 +171,11 @@
     {#if editor.hasSound}
       <!-- The scene's sounds (Event › Sound): the same setting as the editor's, remembered. -->
       <button type="button" onclick={() => { editor.setSoundMuted(!editor.soundMuted); livePlayer?.setMuted(editor.soundMuted); }} aria-pressed={!editor.soundMuted} aria-label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} title={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')}><Icon name={editor.soundMuted ? 'mute' : 'sound'} /></button>
+    {/if}
+    {#if canFullscreen}
+      <button type="button" onclick={toggleFullscreen} aria-pressed={fullscreen} aria-label={fullscreen ? t('Leave full screen') : t('Full screen')} title={fullscreen ? t('Leave full screen') : t('Full screen')}>
+        <Icon name={fullscreen ? 'minimize' : 'maximize'} />
+      </button>
     {/if}
     <button type="button" onclick={close} aria-label={t('Back to the editor (Esc)')} title={t('Back to the editor (Esc)')}><Icon name="close" /></button>
   </div>

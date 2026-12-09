@@ -7,19 +7,26 @@ import { rng } from '../random';
  * Each: applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with
  * formulas that read the element: `element.index`, `count`, `row`, `column`, `u`, `v`, `distance`, `random`, `span`, `x` and `y`.
  * Like Step, but the per-element value comes from a formula instead of the element's order. A Shape inside it
- * rebuilds each copy of a shape object with other values for its own parameters (Inner, Outer…).
+ * rebuilds each copy of a shape object with other values for its own parameters (Inner, Outer…). Where leaves out
+ * the elements whose formula gives 0 or less. Inside it, a copy made of several elements (a group's children, a
+ * copy of copies) has them as its elements, so a nested Boolean or Step works within each copy.
  */
 export const each = defineModifier({
   type: 'each',
   label: 'Each',
   kind: 'effector',
   params: {
+    // Which elements it acts on: those where it is above 0 (a formula of element.*: `step(0.5, element.random)`).
+    where: { type: 'number', default: 1, step: 1, label: 'Where' },
     seed: { type: 'seed', default: 1, label: 'Random seed' },
   },
   apply(geo, p, ctx) {
     const children = ctx.children.filter((c) => c.enabled);
     if (!children.length) return geo;
+    const where = ctx.perElement?.where;
     return perElement(geo, p.seed, (part, element) => {
+      const on = where !== undefined ? Number(evaluateForElement({ where }, element, ctx.expressions).where) : p.where;
+      if (!(on > 0)) return part;
       const local: ModifierContext = { ...ctx, bounds: bounds(part), whole: ctx.whole ?? ctx.bounds, children: [], element: { index: element.index, count: element.count } };
       children.forEach((c, i) => { part = applyFor(c, part, element, followed(local, children, i, ctx), ctx.expressions); });
       return part;
@@ -107,8 +114,15 @@ export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, 
   const out: Shape[] = [];
   let inner = geo.inner;
   for (const { key, shapes, element } of elementsOf(geo, seed)) {
-    const part = visit({ viewBox: geo.viewBox, shapes }, element, key);
-    for (const s of part.shapes) out.push(tagged ? { ...s, clone: key } : s);
+    // A copy made of elements (a group's children…) shows them as its elements; they go back to parts after.
+    const whole = shapes.some((s) => s.part !== undefined);
+    const inside = whole ? shapes.map((s) => ({ ...s, clone: s.part ?? 0 })) : shapes;
+    const part = visit({ viewBox: geo.viewBox, shapes: inside }, element, key);
+    for (const s of part.shapes) {
+      if (!tagged) out.push(s);
+      else if (whole) out.push({ ...s, clone: key, ...(s.clone !== undefined ? { part: s.clone } : {}) });
+      else out.push({ ...s, clone: key });
+    }
     if (part.inner) inner = { ...inner, ...part.inner };
   }
   const untouched = tagged ? geo.shapes.filter((s) => (s.clone ?? -1) < 0) : [];

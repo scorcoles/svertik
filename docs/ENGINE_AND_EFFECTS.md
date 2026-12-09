@@ -185,6 +185,15 @@ A **Shape** (`type: "shapevalues"`) nested in Each rebuilds every copy of a shap
 
 Validation warns about a Shape outside Each, on something that is not a shape object, or with names that are not numeric parameters of the shape. Scenes saved by 0.0.8 with a node-level `each` are converted to Each › Shape when the editor opens them.
 
+**Where** (`where`, default 1) picks the elements Each acts on: a formula of the element, and Each leaves out those where it gives 0 or less (`step(0.5, element.random)`: about half, at random; Random seed reshuffles them). Inside Each, a copy made of several elements (a group's children, a copy of copies) has them as its elements again, so effects that work between elements (Boolean, Step…) work within each copy. A plus with a hole in some copies: a group of a small square in front of a Cross, a Clone, then
+
+```json
+{ "id": "holes", "type": "each", "params": { "where": { "$expr": "step(0.5, element.random)", "fallback": 1 } },
+  "children": [{ "id": "cut", "type": "boolean", "params": { "mode": "subtract" } }] }
+```
+
+where the copies left out keep the small square over the Cross, the same colour once a Color paints the copy.
+
 
 ---
 
@@ -221,7 +230,7 @@ The editor saves a project as JSON: `{ "svertik": "project", "version": 1, "name
 
 ### Web export (editor)
 
-**svertik menu → Export → Web (.zip)** (command line: `export web`) packs the scene as a folder for any web server: `index.html` (the Play page), `scene.json` (`{ scene, name, canvas? }`), `favicon.svg` and `assets/` (the engine and every effect chunk, Tone.js included; a visitor's browser downloads only what the scene uses). Unzip it into a folder of the server and open it there: browsers block it from the disk. With no scene in its address the Play page reads the `scene.json` next to it (also a project file or a bare scene) and hides the PNG/MP4 buttons; the sound button stays. For shared links it asks for the page's address (optional, remembered): the zip carries `preview.jpg` (the current frame, 1200 × 630) and Open Graph / Twitter tags pointing at its full address (relative without one, which not every site follows), and the page title is the scene's name. Text fonts still come from Fontsource's CDN. It needs the built editor (it reads `play-manifest.json`); the dev server reports that.
+**svertik menu → Export → Web (.zip)** (command line: `export web`) packs the scene as a folder for any web server: `index.html` (the Play page), `scene.json` (`{ scene, name, canvas? }`), `favicon.svg` and `assets/` (the engine and every effect chunk, Tone.js included; a visitor's browser downloads only what the scene uses). Unzip it into a folder of the server and open it there: browsers block it from the disk. With no scene in its address the Play page reads the `scene.json` next to it (also a project file or a bare scene) and hides the PNG/MP4 buttons; the sound and full-screen buttons stay. For shared links it asks for the page's address (optional, remembered): the zip carries `preview.jpg` (the current frame, 1200 × 630) and Open Graph / Twitter tags pointing at its full address (relative without one, which not every site follows), and the page title is the scene's name. Text fonts still come from Fontsource's CDN. It needs the built editor (it reads `play-manifest.json`); the dev server reports that.
 
 ---
 
@@ -922,7 +931,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 2. **`step`** (Step, menu Effect): Incremental effector: applies the modifiers nested in it to each element separately, with their numbers multiplied by the element's position. A 10° Twist under Step turns the first copy 10°, the second 20°… Takes nested effects (`children`): applies them to each element with their numbers multiplied by the element position. Nested effectors (Step, Stagger, Range, Field) are not allowed.
    - `strength`: number, default `1`, 0..2
    - `reverse`: boolean, default `false`, not animatable
-3. **`each`** (Each, menu Effect): Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Takes nested effects (`children`): applies them to each element separately, evaluating their formulas with `element.*` for that element. A `shapevalues` (Shape) child rebuilds each copy of a shape object with other values for its own parameters. Nested effectors are not allowed.
+3. **`each`** (Each, menu Effect): Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Where (a formula of the element, e.g. step(0.5, element.random)) leaves out the elements where it gives 0 or less. A copy made of several elements (a group's children, a copy of copies) has them as its elements inside Each, so a nested Boolean cuts within each copy: a hole in some of them. Takes nested effects (`children`): applies them to each element separately, evaluating their formulas with `element.*` for that element. A `shapevalues` (Shape) child rebuilds each copy of a shape object with other values for its own parameters. Nested effectors are not allowed.
+   - `where`: number, default `1`
    - `seed` (**Random seed**): seed, default `1`
 4. **`oscillate`** (Oscillate, menu Effect): Periodic modulation of nested effects: sine, triangle, square or saw. Frequency is cycles per second; amplitude and offset control signal strength. Phase and Element phase are degrees. Disable Per element to move the whole object together. Time follows scene.time unless it is set; numeric child parameters move around their neutral values (scale around 1).
    - `wave`: "sine" | "triangle" | "square" | "saw", default `"sine"`, not animatable

@@ -262,6 +262,8 @@ export const ES: Record<string, string> = {
   'Patch': 'Patch',
   'Sound on: mute it': 'Sonido activado: silenciar',
   'Sound off: turn it on': 'Sonido silenciado: activar',
+  'Full screen': 'Pantalla completa',
+  'Leave full screen': 'Salir de pantalla completa',
   'Valid patch.': 'Patch válido.',
   'A Tone.js instrument and its effects, written as data: nothing in it runs as code.': 'Un instrumento de Tone.js y sus efectos, escritos como datos: nada de lo que hay aquí se ejecuta como código.',
   'the instrument’s Tone.js options (envelope, oscillator, harmonicity…)': 'las opciones del instrumento en Tone.js (envelope, oscillator, harmonicity…)',

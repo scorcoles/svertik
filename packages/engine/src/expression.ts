@@ -309,6 +309,9 @@ function parse(source: string): Expr {
   return tree;
 }
 
+/** Whether a formula reads the element (`element.*`), so it can only be worked out per element. */
+const readsElement = (source: string): boolean => /\belement\./.test(source);
+
 function treeOf(source: string): Expr {
   const cached = parsed.get(source);
   if (cached) return cached;
@@ -866,6 +869,9 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
       const children: Record<string, Record<string, number>> = {};
       for (const child of item.children ?? []) children[child.id] = numericValues(child.params);
       const ctx: ExpressionContext = { ...context, props: inherited, children: { ...exposedChildren, ...children } };
+      // Each's Where is a formula of the element: kept to be worked out per element.
+      const where = item.type === 'each' ? item.params?.where : undefined;
+      const own = isNumericExpression(where) && readsElement(where.$expr) ? { where } : undefined;
       resolveTogether([item.params], ctx, options.defaults?.('effect', item.type));
       if (item.type === 'each' || item.type === 'event') {
         // Each and Event evaluate their children's formulas per element (element.*, event.*): keep them, with the
@@ -875,9 +881,10 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         // what it remembers is not.
         if (memory) Object.defineProperties(plain, { memory: { value: memory, enumerable: false }, memoryScope: { value: item.id, enumerable: false } });
         item.eachContext = plain;
+        if (own) item.eachOwn = own;
         // What its formulas read of the frame, for the engine to tell whether its result still stands (an Each
         // whose formulas only read element.* is not worked out again as time goes by).
-        if (item.type === 'each') item.eachKey = readsOf(item.children ?? [], ctx) ?? plain;
+        if (item.type === 'each') item.eachKey = readsOf([...(item.children ?? []), ...(own ? [{ params: own }] : [])], ctx) ?? plain;
         continue;
       }
       const custom = numericValues(item.props, ctx);

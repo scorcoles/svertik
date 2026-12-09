@@ -355,6 +355,7 @@ export const clone = defineModifier({
             ? { patternTransform: multiply(matrix, shape.patternTransform ?? IDENTITY) }
             : { materialTransform: multiply(matrix, shape.materialTransform ?? IDENTITY) }),
           clone: index,
+          ...(shape.clone !== undefined ? { part: shape.clone } : {}),
           gridRow: k.row,
           gridColumn: k.column,
           ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
@@ -381,7 +382,7 @@ function mergedOf(source: Geometry): Shape | null {
     !shape.image && !shape.imageFill && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
     !shape.softBody && !shape.cloth && (shape.style['fill-rule'] ?? 'nonzero') === 'nonzero' && (!shape.style.stroke || shape.style.stroke === 'none');
   if (first && source.shapes.every((shape) => simple(shape) && JSON.stringify(shape.style) === JSON.stringify(first.style))) {
-    const { instance: _i, clone: _c, gridRow: _r, gridColumn: _col, gridSpan: _s, materialTransform: _m, subpaths: _p, ...rest } = first;
+    const { instance: _i, clone: _c, part: _pt, gridRow: _r, gridColumn: _col, gridSpan: _s, materialTransform: _m, subpaths: _p, ...rest } = first;
     // (The same outline twice, as a Mirror leaves on its axis, fills as once: kept once, for renderers that fill
     // overlapping outlines one by one.)
     const seen = new Set<string>();

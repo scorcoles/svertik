@@ -27,6 +27,25 @@ const query = new URLSearchParams(location.search);
 tools.hidden = query.get('controls') === '0';
 const capture = document.getElementById('capture') as HTMLButtonElement;
 const video = document.getElementById('video') as HTMLButtonElement;
+const fullscreen = document.getElementById('fullscreen') as HTMLButtonElement;
+
+// Full screen: the whole page (the stage and its buttons), where the browser allows it (not on an iPhone).
+const FULLSCREEN_PATHS = { enter: 'M6 2.5H2.5V6 M10 2.5h3.5V6 M2.5 10v3.5H6 M13.5 10v3.5H10', exit: 'M2.5 6H6V2.5 M13.5 6H10V2.5 M2.5 10H6v3.5 M13.5 10H10v3.5' };
+function showFullscreen() {
+  const on = !!document.fullscreenElement, label = on ? t('Leave full screen') : t('Full screen');
+  fullscreen.setAttribute('aria-label', label);
+  fullscreen.title = label;
+  fullscreen.setAttribute('aria-pressed', String(on));
+  fullscreen.querySelector('path')?.setAttribute('d', on ? FULLSCREEN_PATHS.exit : FULLSCREEN_PATHS.enter);
+}
+if (document.fullscreenEnabled) {
+  fullscreen.hidden = false;
+  fullscreen.addEventListener('click', () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  });
+  document.addEventListener('fullscreenchange', showFullscreen);
+}
 let sceneName = 'svertik';
 capture.addEventListener('click', async () => {
   if (capture.disabled) return;
@@ -217,6 +236,7 @@ meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial)
 void (async () => {
   // The language first: the loading screen and the buttons already speak it.
   await loadLocale();
+  showFullscreen();
   for (const button of [capture, video]) {
     const label = t(button.getAttribute('aria-label') ?? '');
     button.setAttribute('aria-label', label);

@@ -201,6 +201,11 @@ export interface Shape {
   style: Style;
   /** Copy number given by Clone (for effectors like Step). */
   clone?: number;
+  /**
+   * The element it was inside the drawing a Clone copied (a group's child, a copy of an earlier Clone): inside
+   * an Each, each copy's parts are elements again, so Boolean, Step… work within the copy.
+   */
+  part?: number;
   /** Original zero-based cell of a Clone grid (a packed tile uses its top-left cell). */
   gridRow?: number;
   gridColumn?: number;
