@@ -47,6 +47,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 
+- Bones moves to the Experimental menu (hidden unless svertik → View → Experimental effects is on); scenes that use it render as before
 - Random Instance with a Clone in svertikGL: the copies go to the GPU as one batch per chosen drawing (when its shapes share one paint), not a shape per copy, and a drawing of opaque outlines that touch or overlap (pixels a Taper bent) is still one batch. A grid of glyphs made of cloned pixels: from about 1 to 60 fps in Play and in the editor
 - Grain › Stipple in svertikGL: the dots no longer line up in slanted rows over a large even area (a sky of stars); they fall at random
 - Blur › Amount goes up to 400 px (it stopped at 100), for a soft cloud around a large shape; in svertikGL a wide blur is done in two goes, so a hard edge no longer shows through it as faint steps

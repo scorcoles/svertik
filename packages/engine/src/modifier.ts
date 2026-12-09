@@ -422,7 +422,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
-  corrupt: 'Experimental', cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', flowfield: 'Experimental', vectorgrain: 'Experimental',
+  corrupt: 'Experimental', cloth: 'Experimental', bones: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', flowfield: 'Experimental', vectorgrain: 'Experimental',
 };
 const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator: 'Repeat', effector: 'Effect', style: 'Style', filter: 'Filters' };
 

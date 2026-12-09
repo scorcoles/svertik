@@ -1,6 +1,6 @@
 # Bones
 
-`type: "bones"` · Deformer: moves the points of the drawing. · Editor menu: **Deform**.
+`type: "bones"` · Deformer: moves the points of the drawing. · Editor menu: **Experimental**.
 
 A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). Each bone turns on its joint (relative to the previous one) and drags what is around it; at each joint the drawing bends round an arc, keeping its thickness, and Smooth sets how long that arc is. With a Target, the angles are solved (IK) so the tip reaches it.
 

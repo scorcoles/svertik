@@ -367,7 +367,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 5. **`bend`** (Bend, menu Deform): Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪).
    - `angle`: angle, default `90`
    - `axis`: "horizontal" | "vertical", default `"horizontal"`, not animatable
-6. **`bones`** (Bones, menu Deform): A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). Each bone turns on its joint (relative to the previous one) and drags what is around it; at each joint the drawing bends round an arc, keeping its thickness, and Smooth sets how long that arc is. With a Target, the angles are solved (IK) so the tip reaches it.
+6. **`bones`** (Bones, menu Experimental): A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). Each bone turns on its joint (relative to the previous one) and drags what is around it; at each joint the drawing bends round an arc, keeping its thickness, and Smooth sets how long that arc is. With a Target, the angles are solved (IK) so the tip reaches it.
    - `segments`: number, default `3`, 2..6
    - `angle1` (**Bone 1**): angle, default `12`, only when `ik` is `false`
    - `angle2` (**Bone 2**): angle, default `12`, only when `ik` is `false`
