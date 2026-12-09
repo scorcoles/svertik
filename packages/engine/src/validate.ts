@@ -44,6 +44,8 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   if (scene.background !== undefined && (typeof scene.background !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(scene.background) || !parseColor(scene.background))) errors.push('background must be a hex colour (#rrggbb or #rrggbbaa)');
   if (scene.fullViewport !== undefined && typeof scene.fullViewport !== 'boolean' && !['contain', 'cover', 'stretch', 'adapt'].includes(scene.fullViewport as string)) errors.push('fullViewport must be true/false or "contain", "cover", "stretch" or "adapt"');
   if (scene.adaptContent !== undefined && typeof scene.adaptContent !== 'boolean') errors.push('adaptContent must be true or false');
+  if (scene.palettes !== undefined && (!Array.isArray(scene.palettes) || scene.palettes.some((p) => !p || typeof p.name !== 'string' || !Array.isArray(p.colors) || p.colors.some((c) => typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c)))))
+    errors.push('palettes must be a list of { name, colors: ["#rrggbb", …] }');
   if (scene.physicsBounds !== undefined && typeof scene.physicsBounds !== 'boolean') errors.push('physicsBounds must be true or false');
   if (scene.fullViewport === 'adapt' && !scene.document) warnings.push('fullViewport "adapt" needs a document size: without one it behaves as "contain"');
   if (scene.physicsBounds && !scene.document) warnings.push('physicsBounds needs a document size: without one there are no walls');

@@ -48,7 +48,7 @@
   // Published by the canvas: place a primitive at the centre of the view (double-click on the rail).
   let placeAtCenter = $state<((type: string) => void) | undefined>(undefined);
   let canvasStatus = $state<CanvasStatus | null>(null);
-  let inspectorTab = $state<'stack' | 'document'>('stack');
+  let inspectorTab = $state<'stack' | 'document' | 'swatches'>('stack');
   function showDocumentTab() {
     canvasStatus?.clearSelection();
     inspectorTab = 'document';

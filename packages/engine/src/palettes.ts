@@ -3,6 +3,7 @@
 import { parseColor, rgbToOklab, toHex } from './color';
 import { walkNodes, type SceneV1 } from './document';
 import type { ModifierInstance } from './engine';
+import { CHROMOTOME } from './palettes-chromotome';
 
 /** The name of the "palette" with the document's colours (first in the picker). */
 export const DOCUMENT_PALETTE = 'In this document';
@@ -22,6 +23,12 @@ export const PALETTES: Palette[] = [
   { name: 'Neon', colors: ['#0a0614', '#3d0b6b', '#ff2e88', '#ff9a00', '#c6ff00', '#00f0ff'] },
   { name: 'Earth', colors: ['#2a221b', '#5c4632', '#8b6b47', '#a8a060', '#c9b98b', '#efe6d2'] },
   { name: 'Mono', colors: ['#000000', '#262626', '#4d4d4d', '#808080', '#b3b3b3', '#e0e0e0', '#ffffff'] },
+];
+
+/** Palette libraries that come with svertik: each a named set, with where it comes from. */
+export const PALETTE_LIBRARIES: { name: string; credit?: string; palettes: Palette[] }[] = [
+  { name: 'svertik', palettes: PALETTES },
+  { name: 'chromotome', credit: 'Kjetil Golid · MIT', palettes: CHROMOTOME },
 ];
 
 // #rrggbb with an optional alpha byte (#rrggbbaa), or #rgb. The alpha is kept apart: palettes swap the hue only.

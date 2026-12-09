@@ -967,14 +967,21 @@ describe('paletas', () => {
     e.undo();
     expect(fills()).toEqual(['#000000', '#ffffff']);
 
-    expect(e.savePalette('Mine')).toBe(true);
-    expect(e.palettes.find((p) => p.name === 'Mine')?.colors.length).toBeGreaterThanOrEqual(2);
-    expect(e.paletteName).toBe('Mine');
-    // A built-in one cannot be overwritten.
-    expect(e.savePalette('Ember')).toBe(false);
-    e.deletePalette('Mine');
-    expect(e.palettes.some((p) => p.name === 'Mine')).toBe(false);
+    // The document's colour groups: saved with the scene, offered to the pickers first, undoable.
+    e.addDocPalettes([{ name: 'Mine', colors: ['#FF0000', '#00ff00'] }, { name: 'Mine', colors: ['#0000ff'] }]);
+    expect(e.scene!.palettes).toEqual([{ name: 'Mine', colors: ['#ff0000', '#00ff00'] }, { name: 'Mine 2', colors: ['#0000ff'] }]);
+    expect(e.palettes[0]!.name).toBe('Mine');
+    e.setDocPalettes([{ name: 'Mine', colors: ['#ffffff'] }]);
+    e.undo();
+    expect(e.scene!.palettes?.[0]?.colors).toEqual(['#ff0000', '#00ff00']);
+    // Kept in this browser's library; a built-in name is not overwritten.
+    expect(e.saveToLibrary({ name: 'Ember', colors: ['#123456'] })).not.toBe('Ember');
+    const kept = e.saveToLibrary({ name: 'Mine', colors: ['#ff0000'] });
+    e.selectPalette(kept);
+    e.deletePalette(kept);
+    expect(e.libraryPalettes.some((p) => p.name === kept)).toBe(false);
     expect(e.paletteName).toBe('In this document');
+    e.deletePalette(e.libraryPalettes.find((p) => p.name.startsWith('Ember ('))!.name);
   });
 });
 

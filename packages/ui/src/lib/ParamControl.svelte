@@ -15,6 +15,7 @@
   import PointField from './PointField.svelte';
   import Segmented from './Segmented.svelte';
   import Select from './Select.svelte';
+  import { usePalettes } from './palettes';
   import { groupOptions } from './types';
   import { formulaField } from './formula-target.svelte';
   import Slider from './Slider.svelte';
@@ -110,6 +111,10 @@
     const effects = [...text.matchAll(/effect\s*:\s*['"]([A-Za-z0-9]+)/g)].map((m) => m[1]);
     return instrument ? [instrument, ...effects].join(' · ') : t('Patch');
   };
+  // Palette parameters: any palette (the document's swatches, the libraries) can be loaded into them.
+  const palettes = usePalettes();
+  // The Load menu is an action: it starts empty again after each load.
+  let loads = $state(0);
 </script>
 
 {#if spec.type === 'nodes'}
@@ -191,6 +196,10 @@
   {:else if spec.type === 'palette'}
     {@const colors = Array.isArray(value) ? value as string[] : spec.default}
     <div class="palette-editor">
+      {#if palettes?.list.length}
+        {#key loads}<Select value="" options={[{ value: '', label: t('Load a palette…') }, ...palettes.list.map((p) => p.name)]} label={t('Load a palette into {name}', { name: label })} width="100%"
+          onchange={(name) => { const p = palettes.list.find((x) => x.name === name); if (p?.colors.length) { onchange(p.colors.map((c) => normalizeHex(c) ?? c)); palettes.select(p.name); } loads++; }} />{/key}
+      {/if}
       {#each colors as color, i (i)}
         <div class="palette-entry">
           <ColorField value={color} alpha={false} label={t('Palette color {number}', { number: i + 1 })} {swatches} onchange={(v) => onchange(colors.map((c, j) => j === i ? normalizeHex(v) ?? c : c))} />

@@ -183,6 +183,8 @@ An instance with `mouse: { event, rate?, distance?, button?, count?, lifetime?, 
 
 `background: "#rrggbb"` on SceneV1 (or `#rrggbbaa`, translucent; absent = transparent; editor: **Document → Background**) is the scene's background colour. Exports (SVG, PNG, frames, video, animated SVG, Lottie) draw it over the whole viewBox; both Play hosts paint it on the whole stage, Contain's bands included (Clip clips it too). Use it instead of a full-size background rectangle. The CLI's `--background` replaces it. Colours anywhere may be `#rrggbbaa` (opacity); palette entries stay `#rrggbb`.
 
+`palettes: [{ "name": "Riso", "colors": ["#2f4bd8", "#ff48b0"] }]` on SceneV1 are the document's swatches in colour groups (`#rrggbb`): the editor's Swatches tab edits them and its colour pickers offer them; rendering ignores them. When a scene is built around a palette, store it there too. `readPaletteFile` / `writePaletteFile` read and write `.ase`, `.aco`, `.gpl`, `.hex` and text.
+
 ## Position tracks (curved motion paths)
 
 Animate an object's position with one track `{ "on": "node", "param": "position", "keys": [{ "t": 0, "value": [x, y] }, …] }`: between keys it follows a cubic Bézier (automatic, smooth tangents by default), timed by each key's easing along the curve's length. A key may set `"in"` / `"out"` tangents (`[dx, dy]` px from its point, parent axes; `[0, 0]` on both = corner). `"orient": true` on the track turns the object along its path (auto-orient; its own rotation adds on top). Prefer it to separate `x`/`y` tracks, which still work (each axis on its own) and lose to `position` when both exist. The editor draws the selected object's motion path on the canvas with draggable keys and handles. See Animation in `docs/ENGINE_AND_EFFECTS.md`.

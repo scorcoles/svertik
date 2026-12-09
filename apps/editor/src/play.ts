@@ -44,7 +44,13 @@ if (document.fullscreenEnabled) {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen().catch(() => undefined);
   });
-  document.addEventListener('fullscreenchange', showFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    showFullscreen();
+    // The page has moved under the pointer: the buttons stay a while before fading.
+    tools.dataset.active = '';
+    clearTimeout(toolsTimer);
+    toolsTimer = setTimeout(() => delete tools.dataset.active, 2500);
+  });
 }
 let sceneName = 'svertik';
 capture.addEventListener('click', async () => {

@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Swatches tab (beside Stack and Document, after Illustrator's Swatches panel): the document's colour groups, saved with the scene (`palettes`), edited in place (pick, drag between groups, remove, rename, sort by lightness, apply to the drawing); Add used colors; libraries (svertik's, chromotome's 172 palettes for generative art by Kjetil Golid under MIT, and this browser's) applied to the drawing or copied into the document; import `.ase`, `.aco`, `.gpl`, `.hex`, text, CSS or a Coolors link; export `.ase`, `.gpl`, `.hex` or CSS. Palette parameters (Color, Corrupt) can load any palette
 - Play (the editor's and the page): a button puts it in full screen and takes it out, where the browser allows it; in the editor's Play, Esc leaves full screen first and a second Esc goes back to the editor
 - Each › Where: a formula of the element (`step(0.5, element.random)`) that leaves out the elements where it gives 0 or less
 - Inside Each, a copy made of several elements (a group's children, a copy of copies) has them as its elements, so a nested Boolean or Step works within each copy
@@ -50,6 +51,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 
+- Document's Palette section moves to the Swatches tab
 - Bones moves to the Experimental menu (hidden unless svertik → View → Experimental effects is on); scenes that use it render as before
 - Random Instance with a Clone in svertikGL: the copies go to the GPU as one batch per chosen drawing (when its shapes share one paint), not a shape per copy, and a drawing of opaque outlines that touch or overlap (pixels a Taper bent) is still one batch. A grid of glyphs made of cloned pixels: from about 1 to 60 fps in Play and in the editor
 - Grain › Stipple in svertikGL: the dots no longer line up in slanted rows over a large even area (a sky of stars); they fall at random

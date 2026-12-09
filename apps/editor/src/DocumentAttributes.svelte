@@ -2,7 +2,7 @@
   import { setFormulaWhere, t } from '@svertik/ui';
   // With nothing selected: the document. Its size is what is exported and what Play mode shows.
   import { Button, Checkbox, ColorField, IconButton, NumberField, ParamRow, Section, Segmented, Select, Slider } from '@svertik/ui';
-  import { DOCUMENT_PALETTE, PALETTES, type CustomVariable, type ViewportFit } from '@svertik/engine';
+  import { type CustomVariable, type ViewportFit } from '@svertik/engine';
   import { DEFAULT_CANVAS, type Editor } from './editor.svelte';
   import VariableList from './VariableList.svelte';
 
@@ -32,16 +32,8 @@
   ];
   const CUSTOM = 'Custom';
   const preset = $derived(PRESETS.find(([, w, h]) => doc && w === doc.width && h === doc.height)?.[0] ?? CUSTOM);
-  // Palettes: the one shown in the colour picker, applying it to the drawing and saving the document's.
-  const current = $derived(editor.palettes.find((p) => p.name === editor.paletteName));
-  const chips = $derived(current?.colors ?? editor.docColors);
-  const own = $derived(!!current && !PALETTES.some((p) => p.name === current.name));
-  let saving = $state('');
-  let sectionOpen = $state({ size: true, time: true, seed: true, canvas: true, sound: true, palette: true, variables: true });
+  let sectionOpen = $state({ size: true, time: true, seed: true, canvas: true, sound: true, variables: true });
   const custom = $derived(editor.scene?.custom ?? {});
-  function save() {
-    if (editor.savePalette(saving)) saving = '';
-  }
   function setMode(mode: string) {
     if (mode === 'auto') editor.setDocument(null);
     // When fixed, it starts at the size of what is drawn (and centred on it): nothing is cut.
@@ -55,7 +47,7 @@
     editor.renameCustomVariable(from, to);
   }
   function setAllSections(open: boolean) {
-    sectionOpen = { size: open, time: open, seed: open, canvas: open, sound: open, palette: open, variables: open };
+    sectionOpen = { size: open, time: open, seed: open, canvas: open, sound: open, variables: open };
   }
 </script>
 
@@ -168,37 +160,6 @@
       </ParamRow>
     </Section>
   {/if}
-  <Section title={t('Palette')} bind:open={sectionOpen.palette}>
-    <ParamRow label={t('Palette')} info={t('The chosen palette appears in every color picker. Save keeps this document\'s colors as a palette in this browser.')} showInfo={editor.showInfo}>
-      <Select
-        value={editor.paletteName}
-        options={[{ value: DOCUMENT_PALETTE, label: t(DOCUMENT_PALETTE) }, ...editor.palettes.map((p) => p.name)]}
-        label={t('Palette')}
-        width="132px"
-        onchange={(v) => editor.selectPalette(v)}
-      />
-      {#if own}<IconButton icon="trash" label={t('Delete this palette')} onclick={() => current && editor.deletePalette(current.name)} />{/if}
-    </ParamRow>
-    {#if chips.length}
-      <div class="chips" aria-label={t('Palette colors')}>
-        {#each chips as c (c)}<span class="chip" title={c} style:background={c}></span>{/each}
-      </div>
-    {/if}
-    {#if current}
-      <div class="actions"><Button label={t('Apply to drawing')} title={t('Change the drawing\'s colors to this palette\'s, darkest to darkest and lightest to lightest')} onclick={() => editor.applyPalette(current.name)} /></div>
-    {/if}
-    <ParamRow label={t('Save as')}>
-      <input
-        class="name"
-        placeholder={t('Palette name')}
-        aria-label={t('New palette name')}
-        spellcheck="false"
-        bind:value={saving}
-        onkeydown={(e) => e.key === 'Enter' && save()}
-      />
-      <Button label={t('Save')} disabled={!saving.trim() || !editor.docColors.length} onclick={save} />
-    </ParamRow>
-  </Section>
   <VariableList title={t('Variables')} bind:open={sectionOpen.variables} values={custom} namespace="scene.custom" prefix="var" allowRanges showInfo={editor.showInfo} info={t('Add numeric variables for formulas. Names can be edited; double-click to rename. Formulas can reference scene values and other scene.custom variables.')}
     onchange={setVariable} onremove={removeVariable} onrename={renameVariable} />
 </div>
@@ -214,19 +175,4 @@
      row inside its padding) + gap (8) + the number field (72) + 4. */
   .swap { position: absolute; left: calc(clamp(100px, (100% - 24px) * 0.34, 150px) + 100px); top: 50%; translate: 0 -50%; display: flex; }
   .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-4) var(--sv-space-8); padding: var(--sv-space-8) var(--sv-space-12) var(--sv-space-4); }
-  .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: var(--sv-space-4) var(--sv-space-8) var(--sv-space-4) 120px; }
-  .chip { width: 14px; height: 14px; box-shadow: 0 0 0 1px var(--sv-rule-strong), inset 0 0 0 1px var(--sv-overlay-light-soft); }
-  .name {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 20px;
-    padding: 0 var(--sv-space-6);
-    font: inherit;
-    color: var(--sv-text-primary);
-    background: var(--sv-surface-field);
-    border: var(--sv-border-1) solid var(--sv-rule-field);
-    outline: none;
-    box-sizing: border-box;
-  }
-  .name:focus { border-color: var(--sv-accent-fill); }
 </style>

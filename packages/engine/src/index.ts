@@ -28,6 +28,7 @@ export { wireColors, wireBodyKinds, updateWirePatterns, highlightWireRange, wire
 export { effectGuides, drawGuides, type EffectGuide } from './guides';
 export { parseColor, toHex, rgbToHsl, hslToRgb, mixColor, rgbToOklab, oklchToRgb } from './color';
 export * from './palettes';
+export * from './palette-files';
 export { effectDescriptions, shapeDescriptions } from './descriptions';
 export { initKernels, kernels, type Kernels, type MetaballInput, type MetaballShape } from './kernels';
 

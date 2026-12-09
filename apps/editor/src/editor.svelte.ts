@@ -63,6 +63,7 @@ import {
   applyPalette,
   DOCUMENT_PALETTE,
   PALETTES,
+  PALETTE_LIBRARIES,
   type Palette,
   type ParamSchema,
   renameReferences,
@@ -691,20 +692,54 @@ export class Editor {
   savedPalettes = $state<Palette[]>(readSaved());
   /** The one the colour picker shows (a name, or the document's). */
   paletteName = $state(readPref('svertik.palette') || DOCUMENT_PALETTE);
-  palettes = $derived([...PALETTES, ...this.savedPalettes]);
+  /** The document's swatches, in colour groups (saved with the scene, as Illustrator's Swatches panel). */
+  docPalettes = $derived<Palette[]>(this.#rootScene?.palettes ?? []);
+  /** Libraries: the built-in palettes and those saved in this browser. */
+  libraryPalettes = $derived([...PALETTES, ...this.savedPalettes]);
+  /** What the colour pickers can show: the document's groups first, then the libraries (a name once: the document's wins). */
+  /** The last palette applied or loaded from a library (chromotome…): the pickers show it even though it is not in their list. */
+  lastPalette = $state<Palette | null>(PALETTE_LIBRARIES.flatMap((l) => l.palettes).find((p) => p.name === readPref('svertik.palette')) ?? null);
+  palettes = $derived([...this.docPalettes, ...this.libraryPalettes, ...(this.lastPalette ? [this.lastPalette] : [])].filter((p, i, all) => all.findIndex((q) => q.name === p.name) === i));
+  /** The pickers show this palette from now on (the last one chosen, applied or loaded). */
+  showPalette(palette: Palette) {
+    if (!this.docPalettes.some((p) => p.name === palette.name) && !this.libraryPalettes.some((p) => p.name === palette.name)) this.lastPalette = { name: palette.name, colors: [...palette.colors] };
+    this.selectPalette(palette.name);
+  }
+  /** Replaces the document's colour groups (undoable). `now`: a step of its own rather than merged with the last. */
+  setDocPalettes(list: Palette[], now = false) {
+    const root = this.#rootScene;
+    if (!root) return;
+    if (list.length) root.palettes = list.map((p) => ({ name: p.name, colors: [...p.colors] }));
+    else delete root.palettes;
+    this.record(now);
+  }
+  /** A name not taken by another document group: `name`, else `name 2`, `name 3`… */
+  freePaletteName(name: string, taken = this.docPalettes.map((p) => p.name)): string {
+    const base = name.trim() || t('Color group');
+    if (!taken.includes(base)) return base;
+    let n = 2;
+    while (taken.includes(`${base} ${n}`)) n++;
+    return `${base} ${n}`;
+  }
+  /** Adds colour groups to the document (renamed when their name is taken); returns where the first went. */
+  addDocPalettes(groups: Palette[]): number {
+    const list = [...this.docPalettes];
+    const at = list.length;
+    for (const g of groups) list.push({ name: this.freePaletteName(g.name, list.map((p) => p.name)), colors: [...new Set(g.colors.map((c) => c.toLowerCase()))] });
+    this.setDocPalettes(list, true);
+    if (list[at]) this.selectPalette(list[at].name);
+    return at;
+  }
+  /** Keeps a document group in this browser's library (replacing one of its own with that name). */
+  saveToLibrary(group: Palette): string {
+    const name = PALETTES.some((p) => p.name === group.name) ? `${group.name} (${t('mine')})` : group.name;
+    this.savedPalettes = [...this.savedPalettes.filter((p) => p.name !== name), { name, colors: [...group.colors] }];
+    writeSaved(this.savedPalettes);
+    return name;
+  }
   selectPalette(name: string) {
     this.paletteName = name;
     writePref('svertik.palette', name === DOCUMENT_PALETTE ? '' : name);
-  }
-  /** Saves the document's colours as a palette (under that name; replaces a custom one with it). */
-  savePalette(name: string): boolean {
-    const n = name.trim();
-    const colors = this.docColors;
-    if (!n || !colors.length || PALETTES.some((p) => p.name === n) || n === DOCUMENT_PALETTE) return false;
-    this.savedPalettes = [...this.savedPalettes.filter((p) => p.name !== n), { name: n, colors: [...colors] }];
-    writeSaved(this.savedPalettes);
-    this.selectPalette(n);
-    return true;
   }
   deletePalette(name: string) {
     if (!this.savedPalettes.some((p) => p.name === name)) return;
@@ -713,9 +748,10 @@ export class Editor {
     if (this.paletteName === name) this.selectPalette(DOCUMENT_PALETTE);
   }
   /** Swaps the drawing's colours for the palette's (by lightness). Undoes like everything else. */
-  applyPalette(name: string) {
-    const p = this.palettes.find((x) => x.name === name);
+  applyPalette(palette: string | Palette) {
+    const p = typeof palette === 'string' ? this.palettes.find((x) => x.name === palette) : palette;
     if (!this.scene || !p) return;
+    this.showPalette(p);
     const n = applyPalette(this.scene, p.colors);
     if (!n) {
       this.notice = t('Nothing to change: the drawing already uses those colors.');

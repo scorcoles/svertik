@@ -229,6 +229,11 @@ export interface SceneV1 {
   custom?: Record<string, CustomVariable>;
   /** User notes about the scene; editor metadata, ignored by rendering and SVG export. */
   notes?: string;
+  /**
+   * The document's swatches, in colour groups (`#rrggbb`): what the editor's Swatches panel edits and its colour
+   * pickers offer. Saved with the scene; ignored by rendering.
+   */
+  palettes?: { name: string; colors: string[] }[];
   /** Editor ruler guides in document coordinates; ignored by rendering and SVG export. */
   guides?: { x: number[]; y: number[] };
   /** As in the layers of design tools: the first one in the list is in front. */

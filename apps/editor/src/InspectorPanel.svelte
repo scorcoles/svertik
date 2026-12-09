@@ -6,8 +6,10 @@
   import DocumentAttributes from './DocumentAttributes.svelte';
   import StackPanel from './StackPanel.svelte';
   import LayersPanel from './LayersPanel.svelte';
+  import SwatchesPanel from './SwatchesPanel.svelte';
 
-  let { editor, onreplace, active = $bindable<'stack' | 'document'>('stack') }: { editor: Editor; onreplace: () => void; active?: 'stack' | 'document' } = $props();
+  let { editor, onreplace, active = $bindable<'stack' | 'document' | 'swatches'>('stack') }: { editor: Editor; onreplace: () => void; active?: 'stack' | 'document' | 'swatches' } = $props();
+  const TABS = ['stack', 'document', 'swatches'] as const;
 
   // Divider between the stack and the attributes: the stack's max height, as % of the column. The browser
   // remembers it (a per-person convenience; without storage it falls back to 50%).
@@ -75,11 +77,11 @@
   function moveTab(event: KeyboardEvent) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      active = active === 'stack' ? 'document' : 'stack';
+      active = TABS[(TABS.indexOf(active) + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]!;
       document.getElementById(`inspector-tab-${active}`)?.focus();
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      active = event.key === 'Home' ? 'stack' : 'document';
+      active = event.key === 'Home' ? 'stack' : 'swatches';
       document.getElementById(`inspector-tab-${active}`)?.focus();
     }
   }
@@ -89,6 +91,7 @@
   <div class="tabs" role="tablist" aria-label={t('Inspector panels')} tabindex="-1" onkeydown={moveTab}>
     <button id="inspector-tab-stack" type="button" role="tab" aria-selected={active === 'stack'} aria-controls="inspector-panel-stack" tabindex={active === 'stack' ? 0 : -1} onclick={() => (active = 'stack')}>{t('Stack')}</button>
     <button id="inspector-tab-document" type="button" role="tab" aria-selected={active === 'document'} aria-controls="inspector-panel-document" tabindex={active === 'document' ? 0 : -1} onclick={() => (active = 'document')}>{t('Document')}</button>
+    <button id="inspector-tab-swatches" type="button" role="tab" aria-selected={active === 'swatches'} aria-controls="inspector-panel-swatches" tabindex={active === 'swatches' ? 0 : -1} onclick={() => (active = 'swatches')}>{t('Swatches')}</button>
   </div>
 
   {#if active === 'stack'}
@@ -118,6 +121,10 @@
         <div class="properties-body"><Attributes {editor} {onreplace} /></div>
       </section>
       {#if editor.showLayers}<LayersPanel {editor} />{/if}
+    </div>
+  {:else if active === 'swatches'}
+    <div id="inspector-panel-swatches" class="panel document-panel" role="tabpanel" aria-labelledby="inspector-tab-swatches">
+      {#if editor.scene}<SwatchesPanel {editor} />{/if}
     </div>
   {:else}
     <div id="inspector-panel-document" class="panel document-panel" role="tabpanel" aria-labelledby="inspector-tab-document">

@@ -88,6 +88,11 @@
   const onFullscreenChange = () => {
     fullscreen = !!document.fullscreenElement;
     if (!fullscreen) leftFullscreenAt = performance.now();
+    // The page has moved under the pointer: the buttons stay a while before fading, as when Play opens.
+    pointerInControlsZone = false;
+    controlsVisible = true;
+    clearTimeout(controlsTimer);
+    controlsTimer = setTimeout(hideControls, 2500);
   };
   function hideControls() {
     controlsVisible = false;
