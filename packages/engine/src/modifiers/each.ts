@@ -171,6 +171,7 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
         alive: life?.alive ?? 0,
         age: life?.age ?? 0,
         species: life?.species ?? 0,
+        state: life?.state ?? 0,
       },
       box: boxes[index]!,
     };

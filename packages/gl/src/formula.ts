@@ -181,7 +181,7 @@ export function createFormulas(): Formulas {
           case 'variable': {
             const field = tree.name.slice('element.'.length) as ElementField;
             // What a Life leaves on its cells: a column, worked out per element when the copies change (each generation).
-            if (field === 'alive' || field === 'age' || field === 'species') {
+            if (field === 'alive' || field === 'age' || field === 'species' || field === 'state') {
               const slot = slotFor(columnIndex, tree, () => columns.push(tree) - 1);
               if (!reads.columns.includes(slot)) reads.columns.push(slot);
               return { op: 'column', slot };

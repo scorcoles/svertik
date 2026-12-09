@@ -207,7 +207,7 @@ export interface Shape {
    */
   part?: number;
   /** Left by Life: whether its cell is alive (0/1), for how many generations, and its species (1, 2…; 0 dead). */
-  life?: { alive: number; age: number; species: number };
+  life?: { alive: number; age: number; species: number; state: number };
   /** Original zero-based cell of a Clone grid (a packed tile uses its top-left cell). */
   gridRow?: number;
   gridColumn?: number;

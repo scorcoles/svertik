@@ -71,8 +71,10 @@ export interface ElementValues {
   alive: number;
   age: number;
   species: number;
+  /** Left by a Life before it: 0 dead, 1 alive, 2… dying (rules with /C states, as Brian's Brain). */
+  state: number;
 }
-export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species'] as const;
+export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species', 'state'] as const;
 /** What `event.*` gives inside an Event, for the event that fired on this element. */
 export interface EventValues {
   /** 0–1: how hard (an Impact's speed over the Event's Full). */
@@ -1017,6 +1019,7 @@ const ELEMENT_ABOUT: Record<(typeof ELEMENT_FIELDS)[number], string> = {
   alive: 'Each only, after a Life: 1 if the copy\'s cell is alive, 0 if not',
   age: 'Each only, after a Life: generations the cell has been alive',
   species: 'Each only, after a Life: the cell\'s species, 1, 2… (0 when dead)',
+  state: 'Each only, after a Life: 0 dead, 1 alive, 2… dying (Brian\'s Brain and other rules with states)',
 };
 
 /** What each `scene.*` variable means, keyed like `describeSceneVariables` (`time`, `mouse.posX`…). */
