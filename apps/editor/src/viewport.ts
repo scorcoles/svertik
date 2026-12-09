@@ -27,16 +27,10 @@ export function actualSize(v: View, fit: number, stageW: number, stageH: number)
 
 export const FIT: View = { zoom: 1, pan: { x: 0, y: 0 } };
 
-/**
- * Mouse wheel or trackpad? A mouse gives big whole vertical jumps;
- * a trackpad, small deltas or a horizontal component. A pinch arrives with ctrlKey.
- */
-export function wheelIntent(e: { deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean }): 'zoom' | 'pan' {
-  if (e.ctrlKey || e.metaKey) return 'zoom';
-  if (e.deltaMode !== 0) return 'zoom'; // lines or pages: a mouse
-  if (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50) return 'zoom';
-  return 'pan';
-}
+/** Convert wheel deltas reported in lines or pages to approximate screen pixels. */
+export const wheelPixels = (delta: number, deltaMode = 0) =>
+  delta * (deltaMode === 1 ? 16 : deltaMode === 2 ? 800 : 1);
 
-/** Zoom factor for a wheel event (pinch finer than the wheel). */
-export const wheelFactor = (deltaY: number, pinch: boolean) => Math.exp(-deltaY * (pinch ? 0.01 : 0.0015));
+/** Zoom factor for wheel, trackpad scroll or pinch. */
+export const wheelFactor = (deltaY: number, pinch: boolean, deltaMode = 0) =>
+  Math.exp(-wheelPixels(deltaY, deltaMode) * (pinch ? 0.01 : 0.0015));

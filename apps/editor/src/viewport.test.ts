@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualSize, fitScale, FIT, wheelIntent, zoomAt } from './viewport';
+import { actualSize, fitScale, FIT, wheelFactor, wheelPixels, zoomAt } from './viewport';
 
 describe('viewport', () => {
   it('fit: the smaller scale of width and height', () => {
@@ -14,9 +14,15 @@ describe('viewport', () => {
   it('100 %: zoom = 1 / encaje', () => {
     expect(actualSize(FIT, 2, 800, 400).zoom).toBeCloseTo(0.5);
   });
-  it('mouse wheel = zoom; trackpad = pan; pinch = zoom', () => {
-    expect(wheelIntent({ deltaX: 0, deltaY: 100, deltaMode: 0, ctrlKey: false, metaKey: false })).toBe('zoom');
-    expect(wheelIntent({ deltaX: 2, deltaY: 7.5, deltaMode: 0, ctrlKey: false, metaKey: false })).toBe('pan');
-    expect(wheelIntent({ deltaX: 0, deltaY: 3.2, deltaMode: 0, ctrlKey: true, metaKey: false })).toBe('zoom');
+  it('wheel and trackpad scroll zoom in the same direction', () => {
+    expect(wheelFactor(-100, false)).toBeGreaterThan(1);
+    expect(wheelFactor(-7.5, false)).toBeGreaterThan(1);
+    expect(wheelFactor(7.5, false)).toBeLessThan(1);
+    expect(wheelFactor(3, false, 1)).toBeCloseTo(wheelFactor(48, false));
+    expect(wheelFactor(1, false, 2)).toBeCloseTo(wheelFactor(800, false));
+  });
+  it('normalizes wheel deltas for panning', () => {
+    expect(wheelPixels(3, 1)).toBe(48);
+    expect(wheelPixels(-2.5)).toBe(-2.5);
   });
 });

@@ -16,7 +16,7 @@
   import MotionPath from './MotionPath.svelte';
   import TextEdit from './TextEdit.svelte';
   import DropArea from './DropArea.svelte';
-    import { actualSize, FIT, fitScale, wheelFactor, wheelIntent, zoomAt, type View } from './viewport';
+  import { actualSize, FIT, fitScale, wheelFactor, wheelPixels, zoomAt, type View } from './viewport';
   import type { CanvasStatus } from './canvas-status';
 
   interface Props {
@@ -445,12 +445,18 @@
   function wheel(e: WheelEvent) {
     if (!stage || !editor.scene) return;
     e.preventDefault();
-    if (wheelIntent(e) === 'zoom') {
-      const [x, y] = local(e);
-      view = zoomAt(view, wheelFactor(e.deltaY, e.ctrlKey || e.metaKey), x, y);
-    } else {
-      view = { zoom: view.zoom, pan: { x: view.pan.x - e.deltaX, y: view.pan.y - e.deltaY } };
+    if (e.altKey) {
+      view = {
+        zoom: view.zoom,
+        pan: {
+          x: view.pan.x - wheelPixels(e.deltaX, e.deltaMode),
+          y: view.pan.y - wheelPixels(e.deltaY, e.deltaMode),
+        },
+      };
+      return;
     }
+    const [x, y] = local(e);
+    view = zoomAt(view, wheelFactor(e.deltaY, e.ctrlKey || e.metaKey, e.deltaMode), x, y);
   }
   // The wheel needs a non-passive listener to be able to cancel page scroll.
   $effect(() => {
