@@ -104,3 +104,26 @@ describe('Random Instance, its copies packed for a renderer', () => {
     expect(packedBy(scene()).shapes.some((shape) => shape.packed)).toBe(false);
   });
 });
+
+describe('Clone with cells of a fixed size', () => {
+  const grid = (cellFit: string): SceneV1 => {
+    const s = scene();
+    mix(s).stack = [{ id: 'grid', type: 'clone', params: { columns: 4, rows: 2, spacing: [1, 1], cell: 'fixed', cellSize: [50, 30], cellFit } }];
+    // Drawings of different sizes: 20 × 20 and 40 × 10.
+    Object.assign((s.objects[2] as { params: Record<string, unknown> }).params, { width: 40, height: 10 });
+    return s;
+  };
+  const boxes = (s: SceneV1) => createEngine(builtins).evaluateDocument(s).geometry.shapes.map((shape) => bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] }));
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+
+  it('the cells are their size, whatever the drawings', () => {
+    const xs = [...new Set(boxes(grid('none')).map((b) => Math.round(b.x + b.width / 2)))].sort((a, b) => a - b);
+    expect(xs.slice(1).map((x, i) => x - xs[i]!)).toEqual([50, 50, 50]);
+  });
+
+  it('contain, cover and stretch fit each drawing by its own box', () => {
+    for (const b of boxes(grid('contain'))) expect(near(b.width, 50) && b.height <= 30.5 || near(b.height, 30) && b.width <= 50.5).toBe(true);
+    for (const b of boxes(grid('cover'))) expect(b.width >= 49.5 && b.height >= 29.5).toBe(true);
+    for (const b of boxes(grid('stretch'))) expect(near(b.width, 50) && near(b.height, 30)).toBe(true);
+  });
+});

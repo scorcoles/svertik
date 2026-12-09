@@ -24,6 +24,11 @@ export const clone = defineModifier({
     largeRatio: { type: 'number', default: 0.16, min: 0, max: 0.5, step: 0.01, group: 'Grid', label: 'Big / normal', ramp: false, showIf: { packLarge: ['2x2'] } },
     gridSeed: { type: 'seed', default: 1, group: 'Grid', label: 'Seed', showIf: { packLarge: ['2x2'] } },
     gap: { type: 'number', default: 12, min: 0, max: 500, step: 1, unit: 'px', group: 'Grid', label: 'Gap', showIf: { packLarge: ['2x2'] } },
+    // Cells of a size of their own, instead of the drawing's: each copy fitted into its cell by its own box (copies of
+    // different drawings, a Random Instance's, each fitted as it is).
+    cell: { type: 'enum', default: 'drawing', options: ['drawing', 'fixed'] as const, group: 'Grid', label: 'Cell', animatable: false },
+    cellSize: { type: 'point', default: [100, 100], unit: 'px', step: 1, min: 1, group: 'Grid', label: 'Cell size', handle: false, linkable: true, showIf: { cell: ['fixed'] } },
+    cellFit: { type: 'enum', default: 'contain', options: ['contain', 'cover', 'stretch', 'none'] as const, group: 'Grid', label: 'Fit in cell', animatable: false, showIf: { cell: ['fixed'] } },
     // Partial grids: keep a share of the cells, at random or growing from one side (a skyline).
     fill: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, group: 'Grid', label: 'Fill', ramp: false, random: [0.4, 0.9] },
     fillDirection: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, group: 'Grid', label: 'Fill direction', ramp: false, random: [0, 1] },
@@ -61,8 +66,10 @@ export const clone = defineModifier({
     const b = bounds(geo);
     const cx = b.x + b.width / 2;
     const cy = b.y + b.height / 2;
-    const W = ctx.bounds.width;
-    const H = ctx.bounds.height;
+    // In a grid of fixed cells, the cell is the unit the grid is measured in (Spacing, Gap, Jitter).
+    const fixed = p.mode === 'grid' && p.cell === 'fixed';
+    const W = fixed ? Math.max(1, p.cellSize[0]) : ctx.bounds.width;
+    const H = fixed ? Math.max(1, p.cellSize[1]) : ctx.bounds.height;
     const size = Math.max(W, H);
 
     // Each copy: offset, rotation and scale around the centre of the drawing.
@@ -111,6 +118,21 @@ export const clone = defineModifier({
         }
       }
       if (p.fill < 1) fillGrid(copies, p.fill, p.fillDirection, p.fillAngle, p.fillSeed);
+      if (fixed && p.cellFit !== 'none') {
+        // Each copy into its cell (or the cells it spans): by its own drawing's box, the one it will be a copy of.
+        const boxes = new Map<Geometry, { width: number; height: number }>();
+        copies.forEach((k, index) => {
+          const source = ctx.copySource?.(index) ?? geo;
+          let box = boxes.get(source);
+          if (!box) boxes.set(source, (box = bounds(source)));
+          // (A copy that spans several cells was given their size as its scale: the cells it covers, in drawings.)
+          const cw = W * k.scale, ch = H * (k.sy ?? k.scale);
+          const sx = box.width > 1e-9 ? cw / box.width : 1, sy = box.height > 1e-9 ? ch / box.height : 1;
+          if (p.cellFit === 'stretch') { k.scale = box.width > 1e-9 ? sx : sy; k.sy = box.height > 1e-9 ? sy : sx; return; }
+          k.scale = p.cellFit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy);
+          delete k.sy;
+        });
+      }
     } else if (p.mode === 'radial') {
       const n = Math.max(1, Math.round(p.count));
       const rings = Math.max(1, Math.min(64, Math.round(p.rings)));
