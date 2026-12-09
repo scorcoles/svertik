@@ -278,7 +278,7 @@ export function fillable(source: SubPath[], rule = 'nonzero'): boolean {
 type Part = ReturnType<typeof elementsOf>[number];
 
 /** More drawings than this among an Each's copies (a Random Instance's targets) stay on the CPU. */
-const MAX_DRAWINGS = 16;
+const MAX_DRAWINGS = 64;
 
 /**
  * The layouts of an Each's copies: one per drawing they are copies of (a Random Instance's Clone makes copies of
