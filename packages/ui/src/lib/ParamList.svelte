@@ -130,7 +130,7 @@
   {:else if it.pair}
     {@const pair = it.pair}
     {@const expanded = isNumericExpression(values?.[it.name]) || isNumericExpression(values?.[pair.name])}
-    <div class="pair">
+    <div class="pair" data-formula={expanded || undefined}>
       <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(it.name, it.spec)} {...unitFor(it.name, it.spec)} onchange={(v) => changePair(it.name, pair.name, 0, v)} />
       <ParamControl name={pair.name} spec={pair.spec} value={values?.[pair.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(pair.name, pair.spec)} {...unitFor(pair.name, pair.spec)} onchange={(v) => changePair(it.name, pair.name, 1, v)} />
       <span class="link" data-on={linked[it.name] || undefined}>
@@ -181,6 +181,13 @@
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) 28px; }
   .pair > :global(.sv-param) { grid-column: 1; min-width: 0; }
   .pair :global(.sv-slider) { min-width: 0; }
+  /* The rows in a pair are 28 px narrower: their label column as wide as in any other row, so the fields line up. */
+  .pair > :global(.sv-param .label-cell) { width: clamp(100px, calc((100% + 28px) * 0.34), 150px); }
+  /* Formulas: as wide as a point's X and Y together (132 px), the lock right after them, as on Spacing. */
+  .pair[data-formula] { position: relative; grid-template-columns: minmax(0, 1fr); }
+  .pair[data-formula] > :global(.sv-param .label-cell) { width: clamp(100px, 34%, 150px); }
+  .pair[data-formula] :global(.expression-control) { flex: 0 0 132px; }
+  .pair[data-formula] .link { position: absolute; top: 50%; translate: 0 -50%; left: calc(12px + clamp(100px, (100% - 24px) * 0.34, 150px) + 8px + 132px + 10px); }
   .link { position: relative; grid-column: 2; grid-row: 1 / 3; align-self: center; justify-self: start; display: flex; align-items: center; }
   .link::before { content: ''; position: absolute; left: -6px; top: -7px; bottom: -7px; width: 4px; border: 1px solid var(--sv-rule-strong); border-left: 0; }
   .link[data-on]::before { border-color: var(--sv-accent-fill); }

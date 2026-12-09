@@ -206,6 +206,8 @@ export interface Shape {
    * an Each, each copy's parts are elements again, so Boolean, Step… work within the copy.
    */
   part?: number;
+  /** Left by Life: whether its cell is alive (0/1), for how many generations, and its species (1, 2…; 0 dead). */
+  life?: { alive: number; age: number; species: number };
   /** Original zero-based cell of a Clone grid (a packed tile uses its top-left cell). */
   gridRow?: number;
   gridColumn?: number;
@@ -791,6 +793,18 @@ export function placedCopy(rest: Omit<Shape, 'subpaths'>, from: SubPath[], matri
     },
   });
   return shape;
+}
+
+/**
+ * A shape with more said about it (`extra`), as `{ ...shape, ...extra }`, except that a placed copy whose points
+ * nobody has read stays one (its points are not made for it).
+ */
+export function withTags(shape: Shape, extra: Partial<Shape>): Shape {
+  const copy = pending.get(shape);
+  if (!copy) return { ...shape, ...extra };
+  const rest: Record<string, unknown> = {};
+  for (const key of Object.keys(shape)) if (key !== 'subpaths') rest[key] = (shape as unknown as Record<string, unknown>)[key];
+  return placedCopy({ ...(rest as Omit<Shape, 'subpaths'>), ...extra }, copy.from, copy.matrix, copy.exact);
 }
 
 /** Whether a shape is a placed copy whose points nobody has read (see `placedCopy`). */

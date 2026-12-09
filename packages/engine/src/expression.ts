@@ -67,8 +67,12 @@ export interface ElementValues {
   /** The centre of its box, in px: the drawing's own coordinates, as a nested Transform's x and y move it. */
   x: number;
   y: number;
+  /** Left by a Life before it: 1 if its cell is alive, 0 if not; generations alive; its species (1, 2…; 0 dead). */
+  alive: number;
+  age: number;
+  species: number;
 }
-export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y'] as const;
+export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species'] as const;
 /** What `event.*` gives inside an Event, for the event that fired on this element. */
 export interface EventValues {
   /** 0–1: how hard (an Impact's speed over the Event's Full). */
@@ -1010,6 +1014,9 @@ const ELEMENT_ABOUT: Record<(typeof ELEMENT_FIELDS)[number], string> = {
   span: 'Each only: grid cells the copy covers along each side, 2 for a packed 2×2 copy and 1 otherwise',
   x: 'Each only: the centre of the copy across the drawing, px',
   y: 'Each only: the centre of the copy down the drawing, px',
+  alive: 'Each only, after a Life: 1 if the copy\'s cell is alive, 0 if not',
+  age: 'Each only, after a Life: generations the cell has been alive',
+  species: 'Each only, after a Life: the cell\'s species, 1, 2… (0 when dead)',
 };
 
 /** What each `scene.*` variable means, keyed like `describeSceneVariables` (`time`, `mouse.posX`…). */

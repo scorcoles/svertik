@@ -24,15 +24,70 @@ export const each = defineModifier({
     const children = ctx.children.filter((c) => c.enabled);
     if (!children.length) return geo;
     const where = ctx.perElement?.where;
-    return perElement(geo, p.seed, (part, element) => {
+    // The same drawing in, and nothing its formulas read has changed: what it made last time (a Life between
+    // generations, a Clone that holds still while time goes by).
+    const sameKey = memoKey(children, p.seed, where, ctx);
+    const last = sameKey !== null && ctx.id ? lastResults.get(ctx.id) : undefined;
+    if (last && last.geo === geo && last.key === sameKey) return last.result;
+    // Formulas worked out once per set of the element values they read (element.species: a handful, not thousands).
+    const reads = fieldsRead(children, where);
+    const cache = reads ? new Map<string, EvaluatedEffect>() : undefined;
+    // Per element, by its shapes: an element that comes in as it was (a Life cell that stays dead) gives what it gave.
+    const parts = sameKey !== null && ctx.id ? (partsMade.get(ctx.id)?.key === sameKey ? partsMade.get(ctx.id)! : { key: sameKey, made: new WeakMap<Shape, { shapes: Shape[]; element: string; out: Geometry }>() }) : undefined;
+    if (parts && ctx.id) partsMade.set(ctx.id, parts);
+    const result = perElement(geo, p.seed, (part, element, _key, box) => {
+      const known = parts && part.shapes.length ? parts.made.get(part.shapes[0]!) : undefined;
+      const elementKey = parts ? JSON.stringify(element) : '';
+      if (known && known.element === elementKey && known.shapes.length === part.shapes.length && known.shapes.every((s, i) => s === part.shapes[i])) return known.out;
+      const input = part.shapes;
+      const out = visitOne(part, element, box);
+      if (parts && input.length) parts.made.set(input[0]!, { shapes: input, element: elementKey, out });
+      return out;
+    });
+    function visitOne(part: Geometry, element: ElementValues, box: Bounds): Geometry {
+      const key = reads ? reads.map((f) => element[f]).join(',') : '';
       const on = where !== undefined ? Number(evaluateForElement({ where }, element, ctx.expressions).where) : p.where;
       if (!(on > 0)) return part;
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), whole: ctx.whole ?? ctx.bounds, children: [], element: { index: element.index, count: element.count } };
-      children.forEach((c, i) => { part = applyFor(c, part, element, followed(local, children, i, ctx), ctx.expressions); });
+      const local: ModifierContext = { ...ctx, bounds: box, whole: ctx.whole ?? ctx.bounds, children: [], element: { index: element.index, count: element.count } };
+      children.forEach((c, i) => { part = applyFor(c, part, element, followed(local, children, i, ctx), ctx.expressions, undefined, cache && { cache, key: `${i}|${key}` }); });
       return part;
-    });
+    }
+    if (sameKey !== null && ctx.id) {
+      if (lastResults.size > 256) lastResults.clear();
+      lastResults.set(ctx.id, { geo, key: sameKey, result });
+    }
+    return result;
   },
 });
+
+/** Each's last result, per Each: the drawing that came in, what its formulas read, and what it made. */
+const lastResults = new Map<string, { geo: Geometry; key: string; result: Geometry }>();
+/** What each Each made of each element, by the element's first shape, while what its formulas read stays the same. */
+const partsMade = new Map<string, { key: string; made: WeakMap<Shape, { shapes: Shape[]; element: string; out: Geometry }> }>();
+/** Nested effects whose result depends on more than their parameters and the element: never taken from memory. */
+const LIVE = new Set(['sound', 'event', 'shapevalues']);
+const anyNested = (list: readonly ResolvedModifier[], test: (c: ResolvedModifier) => boolean): boolean => list.some((c) => test(c) || anyNested(c.children, test));
+/**
+ * What an Each's result depends on besides the drawing that comes in, as text; null when it can't be told (it
+ * follows other objects, plays sounds, rebuilds shapes, or its formulas remember the frame before).
+ */
+function memoKey(children: readonly ResolvedModifier[], seed: number, where: unknown, ctx: ModifierContext): string | null {
+  if (ctx.expressionsKey === undefined) return null;
+  if (anyNested(children, (c) => LIVE.has(c.def.type) || Object.entries(c.def.params as Record<string, { type: string }>).some(([name, spec]) => (spec.type === 'node' || spec.type === 'nodes') && (Array.isArray(c.params[name]) ? (c.params[name] as unknown[]).length > 0 : !!c.params[name])))) return null;
+  const text = JSON.stringify([seed, where ?? 0, ctx.expressionsKey, ctx.bounds, children.map(function strip(c): unknown { return [c.id, c.def.type, c.params, c.children.map(strip)]; })]);
+  return /\b(smooth|spring)\(/.test(text) ? null : text;
+}
+/**
+ * The element values the nested formulas read (`element.species`…), or null when they read the element in a way
+ * that can't be grouped by them (none of them: every element the same; or followers, which remember per element).
+ */
+function fieldsRead(children: readonly ResolvedModifier[], where: unknown): (keyof ElementValues)[] | null {
+  const text = JSON.stringify([where ?? 0, children.map(function strip(c): unknown { return [c.params, c.children.map(strip)]; })]);
+  if (/\b(smooth|spring)\(/.test(text) || text.includes('random(')) return null;
+  return [...new Set([...text.matchAll(/element\.([a-z]+)/g)].map((m) => m[1] as keyof ElementValues))];
+}
+/** A nested effect's parameters worked out for an element (and its own children's). */
+interface EvaluatedEffect { params: Record<string, unknown>; children: ResolvedModifier[] }
 
 /** An element of a drawing (a Clone copy, a letter, a tile…): its shapes, its copy number and what formulas read of it. */
 export interface DrawingElement {
@@ -47,6 +102,19 @@ export interface DrawingElement {
  * The elements of a drawing, in order: by copy number when there are any, else one shape each (as in Step). With
  * what formulas read of each (`element.*`); `seed` is behind `element.random`.
  */
+/** Each shape's box, kept while the shape is alive (the same copy frame after frame: no new walk over its points). */
+const shapeBoxes = new WeakMap<Shape, Bounds>();
+function boxOf(viewBox: Geometry['viewBox'], shapes: Shape[]): Bounds {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of shapes) {
+    let b = shapeBoxes.get(s);
+    if (!b) { b = bounds({ viewBox, shapes: [s] }); shapeBoxes.set(s, b); }
+    if (!(b.width >= 0)) continue;
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+  }
+  return x0 <= x1 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : bounds({ viewBox, shapes: [] });
+}
+
 export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
   const tagged = geo.shapes.some((s) => s.clone !== undefined);
   const byKey = new Map<number, Shape[]>();
@@ -59,7 +127,7 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
   const parts = [...byKey].sort((a, b) => a[0] - b[0]);
 
   // Where each element is: its box and centre, its grid cell. Distance is from the centre of all of them.
-  const boxes = parts.map(([, shapes]) => bounds({ viewBox: geo.viewBox, shapes }));
+  const boxes = parts.map(([, shapes]) => boxOf(geo.viewBox, shapes));
   const centres = boxes.map((b) => [b.x + b.width / 2, b.y + b.height / 2] as const);
   let mx = 0, my = 0, far = 0, rows = 0, cols = 0;
   for (const c of centres) { mx += c[0]; my += c[1]; }
@@ -68,19 +136,20 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
   for (const c of centres) far = Math.max(far, Math.hypot(c[0] - mx, c[1] - my));
   // Its cell and span: of its first shape that says so.
   const cells = parts.map(([, shapes]) => {
-    let row: number | undefined, column: number | undefined, span: number | undefined;
+    let row: number | undefined, column: number | undefined, span: number | undefined, life: Shape['life'];
     for (const s of shapes) {
       row ??= s.gridRow;
       column ??= s.gridColumn;
       span ??= s.gridSpan;
+      life ??= s.life;
     }
     if (row !== undefined) rows = Math.max(rows, row + 1);
     if (column !== undefined) cols = Math.max(cols, column + 1);
-    return { row, column, span: span ?? 1 };
+    return { row, column, span: span ?? 1, life };
   });
 
   return parts.map(([key, shapes], index) => {
-    const { row, column, span } = cells[index]!;
+    const { row, column, span, life } = cells[index]!;
     const along = parts.length > 1 ? index / (parts.length - 1) : 0.5;
     const grid = row !== undefined && column !== undefined;
     const [cx, cy] = centres[index]!;
@@ -99,6 +168,9 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
         span,
         x: cx,
         y: cy,
+        alive: life?.alive ?? 0,
+        age: life?.age ?? 0,
+        species: life?.species ?? 0,
       },
       box: boxes[index]!,
     };
@@ -109,15 +181,15 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
  * Runs `visit` on every element of the drawing (see `elementsOf`) and puts the results back in order, each
  * keeping its element number. Shared by Each and Event.
  */
-export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number) => Geometry): Geometry {
+export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number, box: Bounds) => Geometry): Geometry {
   const tagged = geo.shapes.some((s) => s.clone !== undefined);
   const out: Shape[] = [];
   let inner = geo.inner;
-  for (const { key, shapes, element } of elementsOf(geo, seed)) {
+  for (const { key, shapes, element, box } of elementsOf(geo, seed)) {
     // A copy made of elements (a group's children…) shows them as its elements; they go back to parts after.
     const whole = shapes.some((s) => s.part !== undefined);
     const inside = whole ? shapes.map((s) => ({ ...s, clone: s.part ?? 0 })) : shapes;
-    const part = visit({ viewBox: geo.viewBox, shapes: inside }, element, key);
+    const part = visit({ viewBox: geo.viewBox, shapes: inside }, element, key, box);
     for (const s of part.shapes) {
       if (!tagged) out.push(s);
       else if (whole) out.push({ ...s, clone: key, ...(s.clone !== undefined ? { part: s.clone } : {}) });
@@ -134,10 +206,13 @@ export const followed = (local: ModifierContext, children: readonly ResolvedModi
   (ctx.following ? { ...local, following: [...children.slice(i + 1).map((c) => c.def.type), ...ctx.following] } : local);
 
 /** One nested effect on one element: its formulas evaluated for that element (and its own children's too). */
-export function applyFor(c: ResolvedModifier, part: Geometry, element: ElementValues, ctx: ModifierContext, expressions: unknown, event?: EventValues): Geometry {
-  const params = evaluateForElement(c.params, element, expressions, event);
-  const children = c.children.map((k) => ({ ...k, params: evaluateForElement(k.params, element, expressions, event) }));
-  return c.def.apply(part, params, { ...ctx, children });
+export function applyFor(c: ResolvedModifier, part: Geometry, element: ElementValues, ctx: ModifierContext, expressions: unknown, event?: EventValues, memo?: { cache: Map<string, EvaluatedEffect>; key: string }): Geometry {
+  let done = memo?.cache.get(memo.key);
+  if (!done) {
+    done = { params: evaluateForElement(c.params, element, expressions, event), children: c.children.map((k) => ({ ...k, params: evaluateForElement(k.params, element, expressions, event) })) };
+    memo?.cache.set(memo.key, done);
+  }
+  return c.def.apply(part, done.params, { ...ctx, children: done.children });
 }
 
 /**

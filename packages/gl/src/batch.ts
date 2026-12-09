@@ -257,7 +257,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     frame: (s) => uniforms.frame[s],
     column: (s) => part(COPY.columns + s),
     // A copy's centre is its box's: no floats of its own.
-    element: (field) => (field === 'x' ? part(COPY.box).add(part(COPY.box + 2).mul(0.5)) : field === 'y' ? part(COPY.box + 1).add(part(COPY.box + 3).mul(0.5)) : part(elementSlot(field))),
+    element: (field) => (field === 'x' ? part(COPY.box).add(part(COPY.box + 2).mul(0.5)) : field === 'y' ? part(COPY.box + 1).add(part(COPY.box + 3).mul(0.5)) : part(elementSlot(field as Parameters<typeof elementSlot>[0]))),
   };
   const value = (formula: Formula): N => formulaNode(formula, nodes);
   /** 0 on the fill's vertices, 1 on the stroke's. */
@@ -473,4 +473,5 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
 }
 
 // Keeps the element order the shader reads in step with the engine's list.
-if (ELEMENT_FIELDS.length !== 11) throw new Error('svertikGL: element.* changed; update each.ts COPY');
+// (alive, age and species, which Life leaves, are not among them: formulas read them as columns.)
+if (ELEMENT_FIELDS.length !== 14) throw new Error('svertikGL: element.* changed; update each.ts COPY');

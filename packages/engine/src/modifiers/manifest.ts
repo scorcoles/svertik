@@ -91,6 +91,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   physics: one(() => import('./physics'), 'physics'),
   rigidbody: one(() => import('./rigidbody'), 'rigidbody'),
   field: one(() => import('./field'), 'field'),
+  life: one(() => import('./life'), 'life'),
   range: one(() => import('./range'), 'range'),
   stagger: one(() => import('./stagger'), 'stagger'),
   pulse: one(() => import('./pulse'), 'pulse'),

@@ -155,6 +155,8 @@ export interface ModifierContext {
   expressions?: unknown;
   /** Each: its own formulas that read the element (`where`), kept to be worked out per element. */
   perElement?: Record<string, unknown>;
+  /** Each: what its formulas read of the frame (the engine's eachKey), so an unchanged result can be kept. */
+  expressionsKey?: unknown;
   /**
    * Nothing else reads this effect's result: it goes to the frame as it is, at most moved as a whole (its
    * object's trailing Transform / Transform 3D and placement). A renderer's version of the effect may then

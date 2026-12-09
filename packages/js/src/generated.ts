@@ -2225,6 +2225,38 @@ export function field(params?: FieldParams, ...rest: EffectRest<FieldParams>): E
 export function field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): Effect<FieldParams>;
 export function field(...args: unknown[]): Effect<FieldParams> { return effect<FieldParams>("field", ...(args as [])); }
 
+export interface LifeParams {
+  /** Rule. Default "life". */
+  rule?: "life" | "highlife" | "seeds" | "day-night" | "maze" | "coral" | "life-without-death" | "2x2" | "custom";
+  /** B/S. Default "B3/S23". Only when rule is custom. */
+  custom?: string;
+  /** Interval. Default 0.2. 0.01 to 10. In s. */
+  interval?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+  /** Start. Default "random". */
+  start?: "random" | "targets";
+  /** Density. Default 0.3. 0 to 1. */
+  density?: Num;
+  /** Species. Default 1. 1 to 8. Only when start is random. */
+  species?: Num;
+  /** Default 1. */
+  seed?: Num;
+  /** Targets. Default []. Only when start is targets. */
+  targets?: Ref[];
+  /** Wrap edges. Default true. */
+  wrap?: boolean;
+  /** Fade. Default 0. 0 to 50. */
+  fade?: Num;
+  /** Amount. Default 1. 0 to 1. */
+  amount?: Num;
+}
+
+/** Life (effector: nested effects go after the parameters). Life: a cellular automaton on the elements of a grid (Clone copies, Mosaic tiles…). Each element is a cell, alive or dead; every Interval seconds a generation goes by under the Rule (Life is Conway's B3/S23: born with 3 live neighbours, survives with 2 or 3; HighLife, Seeds, Day & Night, Maze, Coral, Life without death, 2×2, or Custom B/S). The effects nested in it apply to the cells alive; Fade keeps a dead one fading for that many generations. Start Random fills it at Density (Species: how many kinds, Seed reshuffles); Start Targets makes the cells inside each target object start alive (at Density: 100 % fills it solid, less fills it with scattered life that keeps the shape a while), each target a species of its own, and a cell that is born takes the species most of its neighbours have, so two or more shapes compete. Wrap edges joins the borders. It leaves element.alive, element.age (generations alive) and element.species on each element, for an Each after it (a palette by species). Time follows scene.time; the same time always gives the same generation. */
+export function life(params?: LifeParams, ...rest: EffectRest<LifeParams>): Effect<LifeParams>;
+export function life(name: string, params?: LifeParams, ...rest: EffectRest<LifeParams>): Effect<LifeParams>;
+export function life(...args: unknown[]): Effect<LifeParams> { return effect<LifeParams>("life", ...(args as [])); }
+
 export interface ExplosionParams {
   /** Motion. Default "offset". */
   motion?: "offset" | "impulse";
@@ -3136,6 +3168,9 @@ declare module './core' {
     /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
     field(params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
+    /** Life (effector: nested effects go after the parameters). Life: a cellular automaton on the elements of a grid (Clone copies, Mosaic tiles…). Each element is a cell, alive or dead; every Interval seconds a generation goes by under the Rule (Life is Conway's B3/S23: born with 3 live neighbours, survives with 2 or 3; HighLife, Seeds, Day & Night, Maze, Coral, Life without death, 2×2, or Custom B/S). The effects nested in it apply to the cells alive; Fade keeps a dead one fading for that many generations. Start Random fills it at Density (Species: how many kinds, Seed reshuffles); Start Targets makes the cells inside each target object start alive (at Density: 100 % fills it solid, less fills it with scattered life that keeps the shape a while), each target a species of its own, and a cell that is born takes the species most of its neighbours have, so two or more shapes compete. Wrap edges joins the borders. It leaves element.alive, element.age (generations alive) and element.species on each element, for an Each after it (a palette by species). Time follows scene.time; the same time always gives the same generation. */
+    life(params?: LifeParams, ...rest: EffectRest<LifeParams>): this;
+    life(name: string, params?: LifeParams, ...rest: EffectRest<LifeParams>): this;
     /** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. Aim › Vector: every element flies the way of the vector from Center to Towards (two handles on the canvas, joined by an arrow) instead of away from the centre, and as far as the vector is long times Force; Chaos still opens them out. */
     explosion(params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): this;
     explosion(name: string, params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): this;
@@ -3300,6 +3335,7 @@ export const EFFECT_METHODS = {
   stagger: "stagger",
   range: "range",
   field: "field",
+  life: "life",
   explosion: "explosion",
   gravity: "gravity",
   softBody: "softbody",

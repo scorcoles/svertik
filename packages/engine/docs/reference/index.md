@@ -83,6 +83,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Stagger](effects/stagger.md) | `stagger` | Each element makes its own transition, with its curve, a little after the previous one. |
 | [Range](effects/range.md) | `range` | Selects elements, text words/lines or Clone grid rows/columns for nested effects. |
 | [Field](effects/field.md) | `field` | Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). |
+| [Life](effects/life.md) | `life` | Life: a cellular automaton on the elements of a grid (Clone copies, Mosaic tiles…). |
 | [Rigid Pieces](effects/rigidpieces.md) | `rigidpieces` | Marks each current element as a rigid piece. |
 
 ### Motion
