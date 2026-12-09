@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- svertikGL builds an Each's shape fine enough for its largest copy, looking at a stretch of copies more each frame: one copy grown among others that shrink (a dot that the grid shrinks back into) no longer turns into a polygon or a diamond.
 - Play and the embeddable player painting with the GPU find what is under the pointer in the frame's geometry: Physics' Click push, Drag & throw and Double-click burst, and clicks on objects, work again (the editor's hit-testing moved into the engine, `objectsAt`)
 
 ### Added

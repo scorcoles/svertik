@@ -89,6 +89,14 @@ interface BatchBuilt {
 
 /** Copies looked at on the CPU to size an Each's build (how fine, how short its pieces). */
 const SAMPLES = 16;
+/**
+ * How large an Each's copies get, swept a stretch at a time: each frame looks at SWEEP more copies and keeps the
+ * largest of every stretch, so the build is fine enough for the largest copy (one copy grown among shrinking ones
+ * stays round) without working out every copy on every frame. Keyed by the layout's boxes, which last while its
+ * copies do (batches that move them, as Life and Swarm do, copy the layout but keep its boxes).
+ */
+const SWEEP = 128;
+const sweeps = new WeakMap<object, { count: number; largest: Float64Array; next: number }>();
 
 /**
  * The 2D matrix that took an Each's outline (a box, see each.ts) to where the shape that stands for it is now:
@@ -835,16 +843,29 @@ export function createPainter(tag = ''): Painter {
         }
         // How fine to build, and how short the pieces Noise bends: from a few copies, as the shader places them.
         let largest = 0, maxLength = Infinity;
+        // (A copy Shape stretches is as large as its longer side.)
+        const sizeOf = (copy: ReturnType<typeof copyOf>) => scale2D(multiply(copy.after as Mat2D, copy.before as Mat2D)) * Math.max(copy.stretch[0], copy.stretch[1]);
         const samples = Math.min(SAMPLES, layout.count);
         for (let k = 0; k < samples; k++) {
           const copy = copyOf(batch, samples > 1 ? Math.round((k * (layout.count - 1)) / (samples - 1)) : 0);
-          // (A copy Shape stretches is as large as its longer side.)
           const stretched = Math.max(copy.stretch[0], copy.stretch[1]);
-          largest = Math.max(largest, scale2D(multiply(copy.after as Mat2D, copy.before as Mat2D)) * stretched);
+          largest = Math.max(largest, sizeOf(copy));
           if (copy.noise) {
             const size = Math.max(copy.noise.bounds.width, copy.noise.bounds.height);
             if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * tuning.wavePieces)) / ((scale2D(copy.before) || 1) * stretched)));
           }
+        }
+        // The largest copy, a stretch of copies more each frame (see SWEEP).
+        if (layout.count > samples) {
+          const stretches = Math.ceil(layout.count / SWEEP);
+          let sweep = sweeps.get(layout.boxes);
+          if (!sweep || sweep.count !== layout.count) sweeps.set(layout.boxes, (sweep = { count: layout.count, largest: new Float64Array(stretches), next: 0 }));
+          const k = sweep.next, end = Math.min(layout.count, (k + 1) * SWEEP);
+          let most = 0;
+          for (let i = k * SWEEP; i < end; i++) most = Math.max(most, sizeOf(copyOf(batch, i)));
+          sweep.largest[k] = most;
+          sweep.next = (k + 1) % stretches;
+          for (const size of sweep.largest) largest = Math.max(largest, size);
         }
         // A warp bends straight pieces too: none longer than a small part of what it bends across.
         for (const warp of warps) if (Number.isFinite(warp.size)) maxLength = Math.min(maxLength, bucket(warp.size / 24 / (largest || 1)));
