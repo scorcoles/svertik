@@ -83,7 +83,8 @@ export type ParamSpec =
   | (ParamBase & { type: 'path'; default: import('./manual-path').PathContour[] })
   | (ParamBase & { type: 'enum'; default: string; options: readonly string[] })
   /** Another node of the scene (its id); empty = none. */
-  | (ParamBase & { type: 'node'; default: string })
+  /** `accepts`: only objects of that kind can do anything here (the editor offers just those): `image`, an object holding a raster image. */
+  | (ParamBase & { type: 'node'; default: string; accepts?: 'image' })
   /** Several scene objects, selected as a set of node ids. */
   | (ParamBase & { type: 'nodes'; default: string[] })
   /** Free text (several lines). */

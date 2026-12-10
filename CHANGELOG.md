@@ -13,6 +13,10 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Texture (Style): a procedural pattern inside the fill, worked out per pixel by svertikGL: Checker, Noise or Voronoi in the colours of its list, with Size, Rotation, Offset, Seed and an Evolution to animate. Local keeps it on each shape (each Clone copy its own, turning with it); World makes it one pattern across the document that the shapes are windows on. On a Clone (and Clone › Each) it stays one draw. SVG, animated SVG, Lottie and the command line draw the fill colour, and say so. New demo: Windows.
+- Image Fill: Mapping (Local, World: the picture over the document, shapes as windows), Rotation and Repeat (Repeat, Mirror; on the GPU). After a Clone each copy now shows the whole picture fitted to its drawing (they all showed the same small patch), and in svertikGL a Clone with an Image Fill stays one draw instead of a draw per copy.
+- PNG export paints with svertikGL when the canvas does, as the MP4 already did: what only the GPU draws is in the picture.
+
 - Keep Bounds (Deform): the deformers nested in it (Twist, Wave, Spherize…) stay inside the drawing's box. Edges fades their movement out towards the outline, which stays in place (Softness: how far in the fade goes; a corner handle on the canvas); Box lets them act in full and stretches the result back into its box. svertikGL draws Edges on the GPU when every deformer in it is one the GPU does.
 - Keep Bounds presets (Swirl, Hard rim, Fisheye, Pond, Flag), each with the deformer it holds; effect presets may now bring what goes inside the effect. New demo, Hold the Line: a twisting text block, a rippling grid of dots and a breathing lens on a grid of squares, each in its own frame, on the GPU in Play.
 - Merge overlaps: importing an SVG whose fills have pieces that overlap (which svertikGL can't fill for many copies at once) shows a notice with a button that makes each such fill the surface it paints, with outlines that never cross; the object's inspector keeps the button while it has any. In code, `overlappingFills` and `mergeOverlaps`.

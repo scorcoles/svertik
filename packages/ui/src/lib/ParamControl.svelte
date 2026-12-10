@@ -27,7 +27,8 @@
     onchange: (value: unknown) => void;
     /** For `node` parameters: the objects that can be chosen. */
     /** Objects to pick; `group` (their layer) shows them under a heading. */
-    nodes?: { id: string; label: string; group?: string }[];
+    /** `kinds`: what each one is, for parameters that take only some (`accepts`). */
+    nodes?: { id: string; label: string; group?: string; kinds?: string[] }[];
     onselectnode?: (id: string) => void;
     /** Document colours, for the colour picker's swatches. */
     swatches?: string[];
@@ -217,7 +218,7 @@
   {:else if spec.type === 'node'}
     <Select
       value={nodes.some((n) => n.id === value) ? (value as string) : ''}
-      options={[{ value: '', label: NONE }, ...groupOptions(nodes)]}
+      options={[{ value: '', label: NONE }, ...groupOptions(spec.accepts ? nodes.filter((n) => n.kinds?.includes(spec.accepts!) || n.id === value) : nodes)]}
       {label}
       onchange={(v) => onchange(v)}
     />

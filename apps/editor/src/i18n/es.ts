@@ -1109,6 +1109,8 @@ export const ES: Record<string, string> = {
   'Bubbles rising from a strip, wobbling and growing a little': 'Burbujas que suben desde una franja, temblando y creciendo un poco',
   'Swirl': 'Remolino',
   'Hard rim': 'Borde duro',
+  'One pattern on each shape or across the document': 'Un patrón en cada forma o en todo el documento',
+  'Saved {name}. Textures are GPU only: their shapes keep the fill colour.': 'Guardado {name}. Las texturas son solo de GPU: sus formas mantienen el color de relleno.',
   'Fisheye': 'Ojo de pez',
   'Pond': 'Estanque',
   'A continuous spiral with smooth seeded wandering': 'Una espiral continua con un vagar suave y con semilla',

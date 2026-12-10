@@ -11,5 +11,6 @@
   { "which": "magnets", "title": "Fridge Magnets", "description": "Throw, knock and break letter magnets" },
   { "which": "wires", "title": "Wires", "description": "48 ropes in the wind, parted by the pointer" },
   { "which": "holdline", "title": "Hold the Line", "description": "Twist, ripple and lens that never leave their box" },
+  { "which": "windows", "title": "Windows", "description": "One pattern on each shape or across the document" },
   { "which": "shatter", "title": "Shatter", "description": "A triangle that explodes" }
 ]

@@ -135,7 +135,7 @@ const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
   const moved = mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
   moved.shapes = moved.shapes.map((shape) => {
     let out = placeInstance(shape, m);
-    if (shape.imageFill) out = { ...out, patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) };
+    if (shape.imageFill || shape.texture) out = { ...out, patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) };
     else if (shape.materialTransform) out = { ...out, materialTransform: multiply(m, shape.materialTransform) };
     if (shape.local) out = { ...out, local: { ...shape.local, matrix: multiply(m, shape.local.matrix) } };
     if (shape.force) out = { ...out, force: transformForce(shape.force, m) };
@@ -567,7 +567,8 @@ export function createDocumentEvaluator(
         // Effects from an Effector node measure in the scene: they get this node's place in it.
         // A node inside a group only knows its place in the group (the group's own placement comes later).
         const inScene = (world: Mat) => {
-          const needsScene = (m: ModifierInstance): boolean => m.space === 'scene' || m.type === 'gravity' || m.type === 'physics' || (m.type === 'crosshatch' && m.params?.fixLines === true) || !!m.children?.some(needsScene);
+          const worldPicture = (m: ModifierInstance) => m.type === 'imagefill' && m.params?.mapping === 'world';
+          const needsScene = (m: ModifierInstance): boolean => m.space === 'scene' || m.type === 'gravity' || m.type === 'physics' || worldPicture(m) || (m.type === 'crosshatch' && m.params?.fixLines === true) || !!m.children?.some(needsScene);
           if (!stack.some(needsScene)) return;
           const space: SceneSpace = { world, frame: sceneFrame };
           // Parent translations cancel in Gravity's relative floor frame; its orientation and scale
@@ -594,8 +595,8 @@ export function createDocumentEvaluator(
           } else if (doc && !composition) gravitySpace.document = toStack ?? invert(known.get(node.id)?.world ?? world);
           // The pointer's path (Hover push), in this stack's coordinates.
           if (scene.sweeps?.length) gravitySpace.sweeps = scene.sweeps.map((s) => ({ at: s.at, point: apply(toStack!, [s.x, s.y]) as [number, number] }));
-          // Physics too: it turns a click's direction (in the document) into its own axes.
-          const usesGravity = (m: ModifierInstance): boolean => m.type === 'gravity' || m.type === 'physics' || !!m.children?.some(usesGravity);
+          // Physics too: it turns a click's direction (in the document) into its own axes; and Image Fill (World) stays on the document.
+          const usesGravity = (m: ModifierInstance): boolean => m.type === 'gravity' || m.type === 'physics' || worldPicture(m) || !!m.children?.some(usesGravity);
           stack = stack.map((m) => (needsScene(m) ? { ...m, scene: usesGravity(m) ? gravitySpace : space } : m));
         };
         if (node.kind === 'object' || node.kind === 'shape' || node.kind === 'instance') {
@@ -670,7 +671,7 @@ export function createDocumentEvaluator(
           const m = placementMatrix(originPivot ? { ...p, pivot: originPivot } : p, ref, [0, 0], origin);
           const world = multiply(parentMatrix, m);
           inScene(world);
-          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
+          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.texture, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
           // Each › Shape: the shape rebuilt with other values for its own parameters (one per element).
           const rebuild = node.kind === 'shape' && !childShapes.length
             ? (over: Record<string, number>) => (Object.keys(over).length ? buildShape(node.shape, { ...node.params, ...over }, { document: scene.document }) : null)
@@ -767,7 +768,7 @@ export function createDocumentEvaluator(
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.
-          const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background], s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
+          const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background, s.imageFill.mapping, s.imageFill.repeat, s.imageFill.rotation], s.texture, s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
           const gkey = JSON.stringify([resolution, stack]) + '|' + childrenKey;
           // (A shape that stands for work left to the renderer carries this frame's values: never yesterday's.)
           const live = childShapes.some((s) => s.batch);
@@ -1228,8 +1229,12 @@ function hashOf(geo: Geometry): number {
     }
     if (s.imageFill) {
       h ^= stringHash(s.imageFill.href); h = Math.imul(h, 16777619);
-      h ^= stringHash(`${s.imageFill.fit}|${s.imageFill.background}`); h = Math.imul(h, 16777619);
+      h ^= stringHash(`${s.imageFill.fit}|${s.imageFill.background}|${s.imageFill.mapping}|${s.imageFill.repeat}|${s.imageFill.rotation}`); h = Math.imul(h, 16777619);
       for (const value of [s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.scale, ...s.imageFill.position, ...(s.patternTransform ?? [])]) add(value);
+    }
+    if (s.texture) {
+      h ^= stringHash(JSON.stringify(s.texture)); h = Math.imul(h, 16777619);
+      for (const value of s.patternTransform ?? []) add(value);
     }
     if (s.materialTransform) for (const value of s.materialTransform) add(value);
     if (s.impulse) for (const char of JSON.stringify(s.impulse)) { h ^= char.charCodeAt(0); h = Math.imul(h, 16777619); }

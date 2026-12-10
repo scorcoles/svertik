@@ -18,7 +18,7 @@
     values: Record<string, unknown> | undefined;
     onchange: (name: string, value: unknown) => void;
     /** Objects that can be chosen in `node` parameters. */
-    nodes?: { id: string; label: string }[];
+    nodes?: { id: string; label: string; group?: string; kinds?: string[] }[];
     onselectnode?: (id: string) => void;
     /** Document colours (colour picker swatches). */
     swatches?: string[];

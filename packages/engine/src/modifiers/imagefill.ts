@@ -1,5 +1,6 @@
 import { defineModifier } from '../modifier';
 import { IDENTITY, multiply } from '../matrix';
+import { bounds, type Shape } from '../geometry';
 
 /** Paints each filled path from another node's raster image in a shared, movable material frame. */
 export const imagefill = defineModifier({
@@ -7,28 +8,45 @@ export const imagefill = defineModifier({
   label: 'Image Fill',
   kind: 'style',
   params: {
-    source: { type: 'node', default: '', label: 'Source', animatable: false },
+    source: { type: 'node', default: '', label: 'Source', animatable: false, accepts: 'image' },
     hideSource: { type: 'boolean', default: true, label: 'Hide source', group: 'Source', animatable: false },
     fit: { type: 'enum', default: 'cover', options: ['cover', 'contain', 'stretch'] as const, label: 'Fit', animatable: false },
     scale: { type: 'number', default: 1, min: 0.1, max: 5, step: 0.01, group: 'Adjust', label: 'Scale' },
     position: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Adjust', label: 'Position', min: 0 },
+    rotation: { type: 'angle', default: 0, group: 'Adjust', label: 'Rotation' },
+    mapping: { type: 'enum', default: 'local', options: ['local', 'world'] as const, label: 'Mapping', animatable: false },
+    repeat: { type: 'enum', default: 'none', options: ['none', 'repeat', 'mirror'] as const, label: 'Repeat', animatable: false },
   },
   apply(geo, p, ctx) {
     if (!p.source) return geo;
     const source = ctx.target?.(p.source)?.shapes.find((shape) => shape.image)?.image;
     if (!source) return geo;
-    // The stack keeps its original source bounds even after Crack has emitted many pieces.
-    // Anchor one image frame to that box so every shard samples the same region.
-    const box = ctx.bounds;
+    const frame = ctx.scene?.documentFrame ?? ctx.scene?.frame;
+    // (Without a fixed document there is nowhere to stay: local.)
+    const world = p.mapping === 'world' && !!frame && !!ctx.scene?.document;
+    // World: the document's box, where it stays (the object's own placement, folded in later, is undone here).
+    // Local: the stack keeps its original source bounds even after Crack has emitted many pieces, so every shard
+    // samples the same region of one frame; Clone copies (which keep their source) each have it fitted to that source.
+    const copies = geo.shapes.filter((shape) => shape.instance);
+    const box = world ? frame!
+      : copies.length ? bounds({ viewBox: geo.viewBox, shapes: copies.map((shape) => ({ ...shape, subpaths: shape.instance!.source })) as Shape[] })
+      : ctx.bounds;
     const shapes = geo.shapes.map((shape) => {
       if ((shape.style.fill ?? 'black') === 'none') return shape;
       if (box.width <= 0 || box.height <= 0) return shape;
       const { materialTransform, ...painted } = shape;
+      // (A copy's own matrix takes its source to where it is, whatever moved it after the Clone: an Each, a Transform.)
+      const frameOf = world ? { patternTransform: ctx.scene!.document! }
+        : shape.instance ? { patternTransform: shape.instance.matrix }
+        : materialTransform ? { patternTransform: multiply(materialTransform, shape.patternTransform ?? IDENTITY) } : {};
       return {
         ...painted,
-        ...(materialTransform ? { patternTransform: multiply(materialTransform, shape.patternTransform ?? IDENTITY) } : {}),
+        ...frameOf,
         imageFill: {
           href: source.href,
+          ...(world ? { mapping: 'world' as const } : {}),
+          ...(p.repeat !== 'none' ? { repeat: p.repeat as 'repeat' | 'mirror' } : {}),
+          ...(p.rotation ? { rotation: p.rotation } : {}),
           x: box.x, y: box.y, width: box.width, height: box.height,
           sourceWidth: source.width, sourceHeight: source.height,
           fit: p.fit as 'cover' | 'contain' | 'stretch',

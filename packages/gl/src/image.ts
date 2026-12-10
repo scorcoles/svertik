@@ -1,9 +1,9 @@
 // Images on the GPU: an image object (`Shape.image`, a picture on its rectangle) and an image painted inside a
 // shape (`Shape.imageFill`, the Image effect). Both are a fill whose colour comes from a picture: each pixel finds
 // where it falls on the picture from its place in the document.
-import { invert, multiply, parseColor, type Mat, type Shape } from '@svertik/engine';
+import { imageFillMatrix, invert, parseColor, type Mat, type Shape } from '@svertik/engine';
 import { LinearFilter, Texture, Vector3, Vector4 } from 'three';
-import { float, max, modelWorldMatrix, positionLocal, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, dFdx, dFdy, float, fract, max, modelWorldMatrix, positionLocal, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,7 +29,7 @@ export function sweepImages(): void {
   for (const [href, p] of pictures) if (tick - p.used > 1800) { p.texture.dispose(); pictures.delete(href); }
 }
 
-function pictureOf(href: string): Picture | null {
+export function pictureOf(href: string): Picture | null {
   let p = pictures.get(href);
   if (!p) {
     if (typeof Image === 'undefined') return null;
@@ -66,12 +66,22 @@ export function imagePlace(shape: Shape, width: number, height: number): Mat | n
     const [x, y] = sp.start, [rx, ry] = sp.segs[0]!.p, [bx, by] = sp.segs[2]!.p;
     return [rx - x, ry - y, bx - x, by - y, x, y];
   }
-  const fill = shape.imageFill;
-  if (!fill || !(fill.width > 0) || !(fill.height > 0) || !(width > 0) || !(height > 0)) return null;
-  const fit = fill.fit === 'stretch' ? 1 : fill.fit === 'cover' ? Math.max(fill.width / width, fill.height / height) : Math.min(fill.width / width, fill.height / height);
-  const iw = (fill.fit === 'stretch' ? fill.width : width * fit) * fill.scale, ih = (fill.fit === 'stretch' ? fill.height : height * fit) * fill.scale;
-  const inBox: Mat = [iw, 0, 0, ih, fill.x + (fill.width - iw) * fill.position[0], fill.y + (fill.height - ih) * fill.position[1]];
-  return shape.patternTransform ? multiply(shape.patternTransform, inBox) : inBox;
+  return imageFillMatrix(shape, width, height);
+}
+
+/** An Image Fill's Repeat as the shader takes it: 0 none, 1 repeat, 2 mirror. */
+export const tilingOf = (shape: Shape): number => (shape.imageFill?.repeat === 'repeat' ? 1 : shape.imageFill?.repeat === 'mirror' ? 2 : 0);
+
+/**
+ * The picture at `at` (0–1 across it), with `tiling` (see tilingOf): beyond it, nothing, the picture again, or the
+ * picture turned over tile by tile. (Sampled with the slope of the unwrapped place, so tile seams stay sharp.)
+ */
+export function sampled(map: N, at: N, tiling: N): { inside: N; texel: N } {
+  const wrapped: N = fract(at);
+  const turned: N = abs(fract(at.mul(0.5)).mul(2).sub(1)).oneMinus();
+  const uv: N = select(tiling.lessThan(0.5), at.clamp(0, 1), select(tiling.lessThan(1.5), wrapped, turned));
+  const edge: N = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1));
+  return { inside: select(tiling.lessThan(0.5), edge, float(1)), texel: map.sample(uv).grad(dFdx(at), dFdy(at)) };
 }
 
 export interface ImagePass {
@@ -84,15 +94,15 @@ export interface ImagePass {
 export function imagePass(params: Record<string, unknown>): ImagePass {
   // Document → picture (0–1): u = across · (x, y, 1), v = down · (x, y, 1). `shown`: 1 once the picture is there.
   const across = uniform(new Vector3(1, 0, 0)) as N, down = uniform(new Vector3(0, 1, 0)) as N;
-  const shown = uniform(0) as N, opacity = uniform(1) as N;
+  const shown = uniform(0) as N, opacity = uniform(1) as N, tiling = uniform(0) as N;
   // What lies under the picture (the Image effect's background), not premultiplied.
   const under = uniform(new Vector4(0, 0, 0, 0)) as N;
   const map = texture(new Texture()) as N;
   const world = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
   const doc: N = vec3(world.xy.div(world.w), 1);
   const at: N = vec2(across.dot(doc), down.dot(doc));
-  const inside: N = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).mul(shown);
-  const texel: N = map.sample(at.clamp(0, 1));
+  const { inside: within, texel } = sampled(map, at, tiling);
+  const inside: N = within.mul(shown);
   const a: N = texel.a.mul(inside), b: N = under.a.mul(float(1).sub(a));
   const alpha: N = a.add(b);
   const material = new MeshBasicNodeMaterial(params as never);
@@ -111,6 +121,7 @@ export function imagePass(params: Record<string, unknown>): ImagePass {
         map.value = p.texture;
       }
       shown.value = p && back ? 1 : 0;
+      tiling.value = tilingOf(shape);
       opacity.value = o;
       const bg = shape.imageFill ? parseColor(shape.imageFill.background) : null;
       under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);

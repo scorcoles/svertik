@@ -1035,3 +1035,45 @@ export function holdTheLineProject() {
   };
   return { svertik: 'project', version: 1, name: 'svertik hold the line', scene: { ...scene, background: ink } };
 }
+
+export function windowsProject() {
+  const expr = (source: string, fallback = 0) => ({ $expr: source, fallback });
+  const ink = '#111114', dim = '#6b6f7a';
+  const mono = { font: 'Commit Mono' };
+  const colors = ['#111114', '#ff5a36', '#f3ece0', '#09fdd1', '#4d8dff'];
+  const GAP = 480;
+  const layer = (id: string, name: string, children: unknown[]) => ({ kind: 'group', id, name, layer: true, stack: [], children });
+  const label = (id: string, x: number, text: string) => ({ kind: 'shape', id, name: `Label ${id.slice(-1)}`, shape: 'text', params: { ...mono, text, size: 13, tracking: 200, fillColor: dim }, transform: { x, y: 420 }, stack: [] });
+  // Each grid: 100 circles that breathe and turn one after another (one Clone, one Each: one draw on the GPU).
+  const grid = (id: string, x: number, mapping: 'local' | 'world') => ({
+    kind: 'shape', id, name: mapping === 'local' ? 'Local' : 'World', shape: 'ellipse', params: { width: 56, height: 56, fillColor: '#ff5a36' },
+    transform: { x, y: 0 },
+    stack: [
+      { id: `${id}-grid`, type: 'clone', params: { mode: 'grid', columns: 10, rows: 10, spacing: [1.3, 1.3] } },
+      { id: `${id}-each`, type: 'each', params: {}, children: [
+        { id: `${id}-turn`, type: 'transform', params: {
+          rotation: expr('scene.time * 40 * $speed + element.index * 9', 0),
+          scale: expr('0.75 + 0.25 * sin(scene.time * 1.4 * $speed - element.distance * 4)', 1),
+        } },
+      ] },
+      { id: `${id}-tex`, type: 'texture', params: { pattern: 'voronoi', mapping, colors, size: mapping === 'local' ? 18 : 70, jitter: 1, edge: 2.5, evolution: expr('scene.time * 0.8 * $speed', 0), seed: 3 } },
+    ],
+  });
+  const scene = {
+    version: 1,
+    notes: 'Windows, a Texture demo. Two grids of 100 circles (one Clone, one Each that turns and breathes them), each with a Voronoi Texture whose Evolution follows scene.time. Left, Local: the pattern is drawn on each circle and turns with it. Right, World: one pattern across the document, the circles are windows on it, so it stays still while they turn. Textures are painted by svertikGL: SVG and the command line show the plain fill. Labels and art are in layers of their own. $speed scales every clock.',
+    document: { width: 1920, height: 1080 },
+    custom: { speed: 1 },
+    objects: [
+      layer('layer-labels', 'Labels', [
+        { kind: 'shape', id: 'caption', name: 'Caption', shape: 'text', params: { ...mono, text: 'TEXTURE   ONE PATTERN, TWO MAPPINGS', size: 13, tracking: 200, align: 'left', anchor: 'left', fillColor: dim }, transform: { x: -900, y: -480 }, stack: [] },
+        { kind: 'shape', id: 'clock', name: 'Clock', shape: 'text', params: { ...mono, text: '{{fixed(scene.time, 2, 2)}}', size: 13, tracking: 200, align: 'right', anchor: 'right', fillColor: dim }, transform: { x: 900, y: -480 }, stack: [] },
+        label('label-1', -GAP, 'VORONOI  /  LOCAL'),
+        label('label-2', GAP, 'VORONOI  /  WORLD'),
+      ]),
+      layer('layer-art', 'Art', [grid('local', -GAP, 'local'), grid('world', GAP, 'world')]),
+    ],
+    animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] },
+  };
+  return { svertik: 'project', version: 1, name: 'svertik windows', scene: { ...scene, background: ink } };
+}

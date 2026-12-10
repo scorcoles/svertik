@@ -978,6 +978,38 @@ export function keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBo
 export function keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): Effect<KeepBoundsParams>;
 export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { return effect<KeepBoundsParams>("keepbounds", ...(args as [])); }
 
+export interface TextureParams {
+  /** Pattern. Default "voronoi". */
+  pattern?: "checker" | "noise" | "voronoi";
+  /** Mapping. Default "local". */
+  mapping?: "local" | "world";
+  /** Colors. Default ["#111114","#ff5a36","#f3ece0","#09fdd1"]. */
+  colors?: string[];
+  /** Size. Default 40. 1 to 2000. In px. */
+  size?: Num;
+  /** Rotation. Default 0. */
+  rotation?: Num;
+  /** Offset X. Default 0. In px. */
+  offsetX?: Num;
+  /** Offset Y. Default 0. In px. */
+  offsetY?: Num;
+  /** Contrast. Default 1. 0 to 4. Only when pattern is noise. */
+  contrast?: Num;
+  /** Jitter. Default 1. 0 to 1. Only when pattern is voronoi. */
+  jitter?: Num;
+  /** Edge. Default 2. 0 to 100. In px. Only when pattern is voronoi. */
+  edge?: Num;
+  /** Evolution. Default 0. Only when pattern is noise or voronoi. */
+  evolution?: Num;
+  /** Seed. Default 1. 0 to 9999. Only when pattern is noise or voronoi. */
+  seed?: Num;
+}
+
+/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead. */
+export function texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
+export function texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
+export function texture(...args: unknown[]): Effect<TextureParams> { return effect<TextureParams>("texture", ...(args as [])); }
+
 export interface PathWrapParams {
   /** Path. Default "". */
   target?: Ref;
@@ -2642,9 +2674,15 @@ export interface ImageFillParams {
   scale?: Num;
   /** Position. Default [0.5,0.5]. 0 to …. In fractions of the size. */
   position?: [Num, Num];
+  /** Rotation. Default 0. */
+  rotation?: Num;
+  /** Mapping. Default "local". */
+  mapping?: "local" | "world";
+  /** Repeat. Default "none". */
+  repeat?: "none" | "repeat" | "mirror";
 }
 
-/** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Uses the original stack bounds as one shared image frame; Crack shards, Clone copies and Voronoi cells preserve that image material through generation, and it moves with Gravity. */
+/** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture. */
 export function imageFill(params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): Effect<ImageFillParams>;
 export function imageFill(name: string, params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): Effect<ImageFillParams>;
 export function imageFill(...args: unknown[]): Effect<ImageFillParams> { return effect<ImageFillParams>("imagefill", ...(args as [])); }
@@ -3027,6 +3065,9 @@ declare module './core' {
     /** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
     keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
     keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
+    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead. */
+    texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
+    texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     /** Path Wrap. Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`. */
     pathWrap(params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
     pathWrap(name: string, params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
@@ -3225,7 +3266,7 @@ declare module './core' {
     /** Gradient. A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape. */
     gradient(params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
     gradient(name: string, params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
-    /** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Uses the original stack bounds as one shared image frame; Crack shards, Clone copies and Voronoi cells preserve that image material through generation, and it moves with Gravity. */
+    /** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture. */
     imageFill(params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): this;
     imageFill(name: string, params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): this;
     /** Feather. Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles). */
@@ -3299,6 +3340,7 @@ export const EFFECT_METHODS = {
   perspective: "perspective",
   envelope: "envelope",
   keepBounds: "keepbounds",
+  texture: "texture",
   pathWrap: "pathwrap",
   followPath: "followpath",
   flowField: "flowfield",

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setFormulaWhere, t } from '@svertik/ui';
   import { Button, Checkbox, IconButton, ParamList, ParamRow, Section, Tabs } from '@svertik/ui';
-  import { effectDescriptions, resolveParams, isNumericExpression, shapeRegistry, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode } from '@svertik/engine';
+  import { effectDescriptions, importSVG, resolveParams, isNumericExpression, shapeRegistry, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode } from '@svertik/engine';
   import { layerOf } from './layer-of';
   import { registry, type Editor } from './editor.svelte';
   import NodeAttributes from './NodeAttributes.svelte';
@@ -88,11 +88,22 @@
   function renameModifierProp(from: string, to: string) {
     if (m) editor.setModifierProps(m.id, Object.fromEntries(Object.entries(m.props ?? {}).map(([key, value]) => [key === from ? to : key, value])));
   }
+  // What an object is, for parameters that take only some (`accepts`): `image`, an imported SVG holding a raster.
+  const pictures = new Map<string, boolean>();
+  const kindsOf = (n: SceneNode): string[] => {
+    if (n.kind !== 'object' || !n.source) return [];
+    let has = pictures.get(n.source);
+    if (has === undefined) {
+      try { has = importSVG(n.source).shapes.some((shape) => shape.image); } catch { has = false; }
+      pictures.set(n.source, has);
+    }
+    return has ? ['image'] : [];
+  };
   // For effects that use another object: all but the effect's owner.
   // Grouped by layer in the picker; the layers themselves are its headings, not choices.
   const layers = $derived(editor.scene ? layerOf(editor.scene.objects) : new Map<string, string>());
   const others = $derived(
-    editor.scene ? [...walkNodes(editor.scene.objects)].map((x) => x.node).filter((n) => n.id !== editor.activeNode?.id && !(n.kind === 'group' && n.layer) && (!['gravity', 'physics'].includes(m?.type ?? '') || (n.kind !== 'effector' && ![...walkNodes([n])].some(({ node }) => node.id === editor.activeNode?.id) && ![...walkNodes(editor.activeNode ? [editor.activeNode] : [])].some(({ node }) => node.id === n.id)))).map((n) => ({ id: n.id, label: n.name, group: layers.get(n.id) })) : [],
+    editor.scene ? [...walkNodes(editor.scene.objects)].map((x) => x.node).filter((n) => n.id !== editor.activeNode?.id && !(n.kind === 'group' && n.layer) && (!['gravity', 'physics'].includes(m?.type ?? '') || (n.kind !== 'effector' && ![...walkNodes([n])].some(({ node }) => node.id === editor.activeNode?.id) && ![...walkNodes(editor.activeNode ? [editor.activeNode] : [])].some(({ node }) => node.id === n.id)))).map((n) => ({ id: n.id, label: n.name, group: layers.get(n.id), kinds: kindsOf(n) })) : [],
   );
   const def = $derived(m ? registry.get(m.type) : undefined);
   // No group: at the top. With groups: collapsible sections, in schema order.

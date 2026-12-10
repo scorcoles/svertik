@@ -126,6 +126,17 @@ export interface ShapeDeform {
   before: Mat | null;
 }
 
+/** See Shape.texture (modifiers/texture.ts). */
+export interface TextureFill {
+  pattern: 'checker' | 'noise' | 'voronoi';
+  mapping: 'local' | 'world';
+  /** px across a cell; degrees; px. */
+  size: number; rotation: number; offset: Vec2;
+  /** #rrggbb, at least one. */
+  colors: string[];
+  seed: number; evolution: number; contrast: number; jitter: number; edge: number;
+}
+
 export interface Shape {
   /** See ShapeLocal (svertikGL). */
   local?: ShapeLocal;
@@ -196,7 +207,19 @@ export interface Shape {
     sourceWidth: number; sourceHeight: number;
     fit: 'cover' | 'contain' | 'stretch'; scale: number;
     position: Vec2; background: string;
+    /** local (absent): the picture goes along with the shape (patternTransform); world: x/y/width/height are the document's, and it stays there. */
+    mapping?: 'local' | 'world';
+    /** Beyond the picture: none (absent, the background), repeat or mirror (tiles turned over one by one). */
+    repeat?: 'none' | 'repeat' | 'mirror';
+    /** Degrees, about the box's centre. */
+    rotation?: number;
   };
+  /**
+   * A procedural pattern painted inside this path by svertikGL (the Texture effect); SVG and other exports draw the
+   * fill colour instead. `mapping` local: in the drawing's own frame (`patternTransform`, from it to where it is now),
+   * so it goes along with the shape; world: in document coordinates, one pattern the shapes are windows on.
+   */
+  texture?: TextureFill;
   subpaths: SubPath[];
   style: Style;
   /** Copy number given by Clone (for effectors like Step). */
@@ -848,4 +871,23 @@ export function instanceOf(shape: Shape): InstanceRef | null {
 export interface SoundCue {
   key: string; at: number; strength: number; size: number; x: number; patch: string;
   volume: number; pitch: number; sizePitch: number; pan: number;
+}
+
+/**
+ * Where an Image Fill's picture goes: the matrix from the picture (0–1 across and down) to the shape's coordinates as
+ * they are now (its patternTransform included), for a picture of `width` × `height` px. Null when it has no size.
+ */
+export function imageFillMatrix(shape: Shape, width = shape.imageFill?.sourceWidth ?? 0, height = shape.imageFill?.sourceHeight ?? 0): Mat | null {
+  const fill = shape.imageFill;
+  if (!fill || !(fill.width > 0) || !(fill.height > 0) || !(width > 0) || !(height > 0)) return null;
+  const scale = Math.max(0.01, fill.scale);
+  const fit = fill.fit === 'stretch' ? 1 : fill.fit === 'cover' ? Math.max(fill.width / width, fill.height / height) : Math.min(fill.width / width, fill.height / height);
+  const iw = (fill.fit === 'stretch' ? fill.width : width * fit) * scale, ih = (fill.fit === 'stretch' ? fill.height : height * fit) * scale;
+  let m: Mat = [iw, 0, 0, ih, fill.x + (fill.width - iw) * fill.position[0], fill.y + (fill.height - ih) * fill.position[1]];
+  if (fill.rotation) {
+    const a = (fill.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    const cx = fill.x + fill.width / 2, cy = fill.y + fill.height / 2;
+    m = multiply([c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy], m);
+  }
+  return shape.patternTransform ? multiply(shape.patternTransform, m) : m;
 }

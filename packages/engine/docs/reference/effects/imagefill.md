@@ -2,7 +2,7 @@
 
 `type: "imagefill"` · Style: changes colours or paint, not the geometry. · Editor menu: **Style**.
 
-Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Uses the original stack bounds as one shared image frame; Crack shards, Clone copies and Voronoi cells preserve that image material through generation, and it moves with Gravity.
+Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture.
 
 ## Parameters
 
@@ -13,6 +13,9 @@ Fills each shape from a raster image object in the scene. Hide source is on by d
 | `fit` | enum | `"cover"` | `cover`, `contain`, `stretch` | not animatable |
 | `scale` | number | `1` | min 0.1, max 5, step 0.01 | group: Adjust |
 | `position` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Adjust |
+| `rotation` | angle | `0` | degrees | group: Adjust |
+| `mapping` | enum | `"local"` | `local`, `world` | not animatable |
+| `repeat` | enum | `"none"` | `none`, `repeat`, `mirror` | not animatable |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -32,7 +35,10 @@ Inside a node's `stack` (effects run top to bottom):
     "position": [
       0.5,
       0.5
-    ]
+    ],
+    "rotation": 0,
+    "mapping": "local",
+    "repeat": "none"
   }
 }
 ```

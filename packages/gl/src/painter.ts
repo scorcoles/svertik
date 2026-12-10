@@ -13,7 +13,7 @@
 //   mesh, a "sheet": their triangles stay on the GPU, each vertex saying which shape it is of, and a small table
 //   (a row per shape: its matrix and colours) is all that is written each frame. three's cost is per mesh drawn.
 // - Anything else is built for its frame only.
-import { bounds, instanceOf, invert, multiply, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
+import { bounds, imageFillMatrix, instanceOf, invert, multiply, parseColor, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
@@ -26,7 +26,8 @@ import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialP
 import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
-import { imagePass, sweepImages, type ImagePass } from './image';
+import { imagePass, pictureOf, sweepImages, tilingOf, type ImagePass } from './image';
+import { texturePass, updateTexture, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
@@ -50,7 +51,7 @@ interface Built {
   fillGradient: GradientPass | null;
   strokeGradient: GradientPass | null;
   /** Fill painted with a picture (an image, or the Image effect's): updated each frame. */
-  fillImage: ImagePass | null;
+  fillImage: ImagePass | TexturePass | null;
   /**
    * Fill and stroke in one mesh, each vertex with its colour (see `tinted`): the colours it holds, to write
    * them again only when they change.
@@ -154,7 +155,7 @@ interface BuildOptions {
 }
 
 /** What a recycled mesh must share with the pass it is taken for: everything of its material but the colour. */
-const kindOf = (paint: 'plain' | 'gradient' | 'picture', { color, side, func, ref, op, depth }: Pass) => `${paint}|${!!color}|${side ?? ''}|${func}|${ref ?? 0}|${op}|${!!depth}`;
+const kindOf = (paint: string, { color, side, func, ref, op, depth }: Pass) => `${paint}|${!!color}|${side ?? ''}|${func}|${ref ?? 0}|${op}|${!!depth}`;
 
 /**
  * One material for every shape drawn in a single mesh (see `build`): the colour comes with each vertex. three's
@@ -181,8 +182,8 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   const gradients = { fill: !capacity && !!gradientOf(drawing, drawing.style.fill), stroke: !capacity && !!gradientOf(drawing, drawing.style.stroke) };
   const gradientPasses: { fill: GradientPass | null; stroke: GradientPass | null } = { fill: null, stroke: null };
   // A picture for a fill: an image (nothing else of it is drawn) or the Image effect's.
-  const pictured = !capacity && !!(drawing.image || drawing.imageFill);
-  let picturePass: ImagePass | null = null;
+  const pictured = !capacity && !!(drawing.image || drawing.imageFill || drawing.texture);
+  let picturePass: ImagePass | TexturePass | null = null;
   const add = (geometry: BufferGeometry, pass: Pass, stroke = false) => {
     let mesh: PassMesh;
     if (data) {
@@ -201,11 +202,17 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       mesh.userData.instances = data;
     } else {
       const paint = pass.color && pictured && colourOf === 'fill' ? 'picture' : pass.color && gradients[colourOf] ? 'gradient' : 'plain';
-      const kind = kindOf(paint, pass);
+      // (A Texture's pattern and mapping are its shader's shape: meshes are only reused with the same.)
+      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${drawing.texture.pattern}:${drawing.texture.mapping}` : paint, pass);
       const old = spare.get(kind)?.pop();
       if (old) {
         mesh = old;
         mesh.geometry = geometry;
+      } else if (paint === 'picture' && drawing.texture) {
+        // A Texture: its pattern worked out per pixel (texture.ts).
+        const p = texturePass(drawing.texture, materialParams(pass));
+        mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
+        mesh.userData.pass = p;
       } else if (paint === 'picture') {
         const p = imagePass(materialParams(pass));
         mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
@@ -217,7 +224,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
         mesh.userData.pass = g;
       } else mesh = new Mesh(geometry, material(pass));
       mesh.userData.kind = kind;
-      if (paint === 'picture') picturePass = mesh.userData.pass as ImagePass;
+      if (paint === 'picture') picturePass = mesh.userData.pass as ImagePass | TexturePass;
       else if (paint === 'gradient') gradientPasses[colourOf] = mesh.userData.pass as GradientPass;
     }
     mesh.frustumCulled = false;
@@ -484,7 +491,7 @@ export function createPainter(tag = ''): Painter {
   const itemOf = (shape: Shape, scale: number): Item | null => {
     if (!(number(shape.style.opacity, 1) > 0)) return null;
     const style = shape.style;
-    const pictured = !!(shape.image || shape.imageFill);
+    const pictured = !!(shape.image || shape.imageFill || shape.texture);
     const paints = colours(shape);
     const hasFill = !!paints.fill || !!shape.image;
     const hasStroke = !!paints.stroke && !shape.image;
@@ -522,7 +529,7 @@ export function createPainter(tag = ''): Painter {
     if (hasStroke && !uniform && !perspective) return plain(shape, scale, opaqueStroke, paints);
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
-    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
+    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${shape.texture ? `${shape.texture.pattern}:${shape.texture.mapping}` : ''}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
     if (!ref && deform && shape.node !== undefined && (crowd.get(shape.node) ?? 0) > CROWD) {
       // (Kept by what it was drawn from, for as long as its Noise and its place are the same.)
       const now = `${whole.elements.join(',')}|${JSON.stringify(deform.params)}|${deform.bounds.x},${deform.bounds.y},${deform.bounds.width},${deform.bounds.height}|${(deform.before ?? IDENTITY).join(',')}`;
@@ -901,7 +908,9 @@ export function createPainter(tag = ''): Painter {
         // What its shader depends on, and with the outline, what its mesh does.
         const settle = batch.flock ? batch.settle ?? null : null;
         const rigid = !!batch.rigid && warps.length > 0;
-        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid].join('|');
+        const tex = filled ? shape.texture ?? null : null;
+        const pic = filled && !tex ? shape.imageFill ?? null : null;
+        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${tex.pattern}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : ''].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -925,14 +934,14 @@ export function createPainter(tag = ''): Painter {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
-          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets);
+          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic);
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
           const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -983,6 +992,18 @@ export function createPainter(tag = ''): Painter {
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
+        if (tex && uniforms.texture) updateTexture(uniforms.texture, tex);
+        if (pic && uniforms.picture) {
+          // The picture in the copies' drawing (Local) or the document (World): the shape's own frame is not the copies'.
+          const u = uniforms.picture, got = pictureOf(pic.href);
+          const place = got && got.width ? imageFillMatrix({ ...shape, patternTransform: undefined }, got.width, got.height) : null;
+          const back = place ? invert(place) : null;
+          if (got && back) { u.across.value.set(back[0], back[2], back[4]); u.down.value.set(back[1], back[3], back[5]); u.map.value = got.texture; }
+          u.shown.value = got && back ? 1 : 0;
+          u.tiling.value = tilingOf(shape);
+          const bg = parseColor(pic.background);
+          u.under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);
+        }
         if (rigid) {
           // Each copy's pivot: its drawing's centre; its turn measured a short step away (the engine's mapDeformer).
           const b = rigidPivot(layout.drawing);

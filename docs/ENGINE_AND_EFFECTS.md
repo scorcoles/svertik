@@ -1085,14 +1085,27 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 
 ### 7.4 Style (`kind: "style"`): colour and paint, not geometry
 
-1. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
+1. **`texture`** (Texture, menu Style): A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead.
+   - `pattern`: "checker" | "noise" | "voronoi", default `"voronoi"`, not animatable
+   - `mapping`: "local" | "world", default `"local"`, not animatable
+   - `colors`: palette, default `["#111114","#ff5a36","#f3ece0","#09fdd1"]`, not animatable
+   - `size`: number, default `40`, 1..2000, px
+   - `rotation`: angle, default `0`
+   - `offsetX` (**Offset X**): number, default `0`, px
+   - `offsetY` (**Offset Y**): number, default `0`, px
+   - `contrast`: number, default `1`, 0..4, only when `pattern` is `noise`
+   - `jitter`: number, default `1`, 0..1, only when `pattern` is `voronoi`
+   - `edge`: number, default `2`, 0..100, px, only when `pattern` is `voronoi`
+   - `evolution`: number, default `0`, only when `pattern` is `noise` or `voronoi`
+   - `seed`: number, default `1`, 0..9999, only when `pattern` is `noise` or `voronoi`
+2. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
    - `preset` (**Material**): "wood" | "metal" | "paper" | "glass" | "drum" | "custom", default `"wood"`, not animatable
    - `patch`: text, default `"{\n  instrument: 'MembraneSynth',\n  options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },\n  note: 'G4',\n  duration: 0.08,\n  effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],\n}"`, not animatable, only when `preset` is `custom`
    - `volume`: number, default `0.8`, 0..1
    - `pitch`: number, default `0`, -36..36, st
    - `sizePitch` (**Size pitch**): number, default `0.5`, 0..1
    - `pan`: number, default `0.6`, 0..1
-2. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
+3. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
    - `mode`: "solid" | "shift" | "gradient" | "random" | "palette" | "field", default `"shift"`, not animatable
    - `palette` (**Colors**): palette, default `["#ff6b5e","#ffc857","#09fdd1","#4d8dff","#b894f6"]`, not animatable, only when `mode` is `palette`
    - `paletteMode` (**Choose**): "random" | "index", default `"random"`, not animatable, only when `mode` is `palette`
@@ -1108,11 +1121,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `variation`: number, default `0.3`, 0..1
    - `seed`: seed, default `1`
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-3. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
+4. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
    - `color`: color, default `"#ffffff"`
    - `amount`: number, default `0.3`, 0..1
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-4. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
+5. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
    - `fill`: boolean, default `true`, not animatable
    - `fillColor` (**Color**): color, default `"#09fdd1"`
    - `fillAmount` (**Amount**): number, default `1`, 0..1
@@ -1128,7 +1141,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gap`: number, default `0`, 0..400, px, only when `stroke` is `true`
    - `dashOffset` (**Dash offset**): number, default `0`, -10000..10000, px, only when `stroke` is `true`
    - `behind` (**Behind fill**): boolean, default `false`, not animatable, only when `stroke` is `true`
-5. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
+6. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
    - `kind`: "linear" | "radial", default `"linear"`, not animatable
    - `from`: color, default `"#09fdd1"`
    - `to`: color, default `"#5c3cff"`
@@ -1145,22 +1158,25 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `spread`: "pad" | "reflect" | "repeat", default `"pad"`, not animatable
    - `transform`: text, default `""`
    - `apply` (**Apply to**): "fill" | "stroke", default `"fill"`, not animatable
-6. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Uses the original stack bounds as one shared image frame; Crack shards, Clone copies and Voronoi cells preserve that image material through generation, and it moves with Gravity.
+7. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture.
    - `source`: node, default `""`, not animatable
    - `hideSource` (**Hide source**): boolean, default `true`, not animatable
    - `fit`: "cover" | "contain" | "stretch", default `"cover"`, not animatable
    - `scale`: number, default `1`, 0.1..5
    - `position`: point, default `[0.5,0.5]`, fraction
-7. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
+   - `rotation`: angle, default `0`
+   - `mapping`: "local" | "world", default `"local"`, not animatable
+   - `repeat`: "none" | "repeat" | "mirror", default `"none"`, not animatable
+8. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
    - `mode`: "contour" | "radial", default `"contour"`, not animatable
    - `softness`: number, default `0.2`, 0..0.6, fraction
    - `bands`: number, default `12`, 3..32, not animatable, only when `mode` is `contour`
-8. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
+9. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
    - `source` (**Mask**): node, default `""`
    - `mode`: "shape" | "luminance", default `"shape"`, not animatable
    - `whole` (**Whole elements**): boolean, default `false`, not animatable, only when `mode` is `shape`
    - `invert`: boolean, default `false`, not animatable, only when `mode` is `shape`
-9. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
+10. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
    - `opacity`: number, default `0.5`, 0..1
 
 ### 7.5 SVG filters (`kind: "filter"`): applied by the browser after the whole stack
@@ -1878,6 +1894,16 @@ In Wire, in the editor and in both players, every visible object with Bones show
 { "id": "kb", "type": "keepbounds", "params": { "mode": "edges", "softness": 1 },
   "children": [{ "id": "tw", "type": "twist", "params": { "angle": 140, "radius": 0.8 } }] }
 ```
+
+## Texture (procedural patterns on the GPU)
+
+Texture (`texture`, Style) paints a procedural pattern inside every filled path, worked out per pixel by svertikGL. `pattern`: `checker` (the first two of `colors`), `noise` (smooth noise across the list as a gradient; `contrast`) or `voronoi` (a colour per cell from the list after the first, which draws the edges `edge` px wide; `jitter` 0–1 how irregular the cells are). `size` is a cell across in px, with `rotation`, `offsetX`/`offsetY` and `seed`; `evolution` makes Noise and Voronoi change in place (animate it, e.g. `{ "$expr": "scene.time * 0.8" }`): numbers are uniforms, so animating them builds nothing again. `mapping`: `local` (the drawing's own frame: the pattern goes along with the shape, and each Clone copy has its own, turning and scaling with it) or `world` (document coordinates: one pattern the shapes are windows on). `colors` takes up to 8 `#rrggbb`.
+
+On a single shape it is its own pass; after a Clone, or a Clone › Each, it stays the batch's one draw (put it after the Clone). It is GPU-only: SVG, animated SVG, Lottie and the command line draw the shape's fill colour instead, and the editor's SVG, animated SVG and Lottie exports say so; PNG and MP4 export paint with svertikGL when the canvas does. Demo: **Windows** (the same Voronoi Local and World on two grids of 100 circles).
+
+### Image Fill: Mapping, Repeat, Rotation
+
+Image Fill (`imagefill`) has `mapping`: `local` (default: the picture stays on the drawing; Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move, and after a Clone each copy shows the whole picture fitted to the copies' drawing) or `world` (the picture covers the document, which needs a fixed `document`, and the shapes are windows on it, whatever moves them). `rotation` (degrees) turns it about its box's centre. `repeat`: `none`, `repeat` (tiles) or `mirror` (every other tile turned over): drawn by svertikGL, while SVG draws one picture. In svertikGL a Clone (or Clone › Each) with an Image Fill, before or after it, stays one draw.
 
 ## Effect presets and the mesh editor (editor)
 

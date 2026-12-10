@@ -1,7 +1,7 @@
 // Geometry → SVG: as text (a plain SVG) or by updating a live <svg>.
 
 import type { Mat } from './matrix';
-import { instanceOf, type Geometry, type Gradient, type InstanceRef, type Shape, type Style, type SubPath } from './geometry';
+import { imageFillMatrix, instanceOf, type Geometry, type Gradient, type InstanceRef, type Shape, type Style, type SubPath } from './geometry';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -214,19 +214,10 @@ function imageFillDefs(geo: Geometry, prefix = ''): string {
 }
 
 function imageFillPlacement(shape: Shape): { x: number; y: number; width: number; height: number; transform?: string } {
-  const image = shape.imageFill!;
-  const scale = Math.max(0.01, image.scale);
-  const sourceWidth = Math.max(1, image.sourceWidth), sourceHeight = Math.max(1, image.sourceHeight);
-  const fitScale = image.fit === 'stretch' ? 1 : image.fit === 'cover'
-    ? Math.max(image.width / sourceWidth, image.height / sourceHeight)
-    : Math.min(image.width / sourceWidth, image.height / sourceHeight);
-  const width = (image.fit === 'stretch' ? image.width : sourceWidth * fitScale) * scale;
-  const height = (image.fit === 'stretch' ? image.height : sourceHeight * fitScale) * scale;
-  const x = image.x + (image.width - width) * image.position[0];
-  const y = image.y + (image.height - height) * image.position[1];
-  const m = shape.patternTransform;
-  const transform = m && !m.every((n, k) => n === [1, 0, 0, 1, 0, 0][k]) ? `matrix(${m.join(' ')})` : undefined;
-  return { x, y, width, height, transform };
+  // The picture as a unit square through its matrix (rotation and the shape's frame included; one picture: the
+  // GPU's Repeat is not drawn here).
+  const m = imageFillMatrix(shape, Math.max(1, shape.imageFill!.sourceWidth), Math.max(1, shape.imageFill!.sourceHeight));
+  return m ? { x: 0, y: 0, width: 1, height: 1, transform: `matrix(${m.join(' ')})` } : { x: 0, y: 0, width: 0, height: 0 };
 }
 
 function imageFillMarkup(shape: Shape, i: number, prefix = '', precision = 2): string {

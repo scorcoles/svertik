@@ -505,7 +505,7 @@ describe('svertikGL Each', () => {
       expect(batch.rigid).toBe(true);
       before.shapes.forEach((shape, i) => {
         const m = shape.local!.matrix, det = m[0] * m[3] - m[1] * m[2];
-        const local = ([x, y]: [number, number]): [number, number] => [(m[3] * (x - m[4]) - m[2] * (y - m[5])) / det, (m[0] * (y - m[5]) - m[1] * (x - m[4])) / det];
+        const local = ([x, y]: readonly [number, number]): [number, number] => [(m[3] * (x - m[4]) - m[2] * (y - m[5])) / det, (m[0] * (y - m[5]) - m[1] * (x - m[4])) / det];
         const points = shape.subpaths[0]!.segs.map((seg) => local(seg.p));
         const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
         const pivot: [number, number] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
@@ -516,6 +516,26 @@ describe('svertikGL Each', () => {
     }
     // Nested effects, part of the way (Amount) or another pivot: the engine's.
     for (const params of [{ amount: 0.5 }, { pivot: 'n' }]) expect(eachBatchOf(at(a, box([grid, { ...rigid, params }, sph]), 0).shapes[0])).toBeFalsy();
+  });
+
+  it('Texture rides on a Clone\'s batch (before or after it, with an Each too) and on single shapes, and the painter builds its shader', () => {
+    const dots = (stack: unknown[]) => {
+      const s = scene(stack);
+      return { ...s, objects: [{ ...(s.objects[0] as object), shape: 'ellipse', params: { width: 30, height: 30, fill: true, fillColor: '#ff5a36' } }] } as unknown as SceneV1;
+    };
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 10, rows: 10, spacing: [1.2, 1.2] } };
+    const tex = (pattern: string, mapping: string) => ({ id: 'x', type: 'texture', params: { pattern, mapping, size: 12, evolution: 0.5 } });
+    const turned = { id: 'e', type: 'each', params: {}, children: [{ id: 'tt', type: 'transform', params: { rotation: { $expr: 'element.index * 10', fallback: 0 } } }] };
+    const a = gpu();
+    for (const [stack, batched] of [[[grid, tex('voronoi', 'local')], true], [[tex('noise', 'world'), grid], true], [[grid, turned, tex('checker', 'world')], true], [[tex('voronoi', 'world')], false]] as const) {
+      const g = at(a, dots(stack as unknown as unknown[]), 0.5);
+      const textured = g.shapes.filter((shape) => shape.texture);
+      expect(textured.length, JSON.stringify(stack.map((m) => m.type))).toBeGreaterThan(0);
+      if (batched) expect(g.shapes.filter((shape) => eachBatchOf(shape))).toHaveLength(1);
+      const painter = createPainter();
+      expect(() => painter.update(g, 1)).not.toThrow();
+      painter.dispose();
+    }
   });
 
   it('Noise is the engine\'s when an effect after it works on the points', () => {

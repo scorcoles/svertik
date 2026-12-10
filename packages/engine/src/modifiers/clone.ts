@@ -351,7 +351,8 @@ export const clone = defineModifier({
           ...rest,
           // A placed copy of its source shape (or of what that one already was a copy of): drawn as a <use>.
           instance: shape.instance ? { source: shape.instance.source, matrix: multiply(matrix, shape.instance.matrix) } : { source: from, matrix },
-          ...(shape.imageFill
+          ...(shape.imageFill?.mapping === 'world' ? {}
+            : shape.imageFill || shape.texture
             ? { patternTransform: multiply(matrix, shape.patternTransform ?? IDENTITY) }
             : { materialTransform: multiply(matrix, shape.materialTransform ?? IDENTITY) }),
           clone: index,
@@ -379,7 +380,7 @@ function mergedOf(source: Geometry): Shape | null {
   let out: Shape | null = null;
   const first = source.shapes[0];
   const simple = (shape: Shape) =>
-    !shape.image && !shape.imageFill && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
+    !shape.image && !shape.imageFill && !shape.texture && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
     !shape.softBody && !shape.cloth && (shape.style['fill-rule'] ?? 'nonzero') === 'nonzero' && (!shape.style.stroke || shape.style.stroke === 'none');
   if (first && source.shapes.every((shape) => simple(shape) && JSON.stringify(shape.style) === JSON.stringify(first.style))) {
     const { instance: _i, clone: _c, part: _pt, gridRow: _r, gridColumn: _col, gridSpan: _s, materialTransform: _m, subpaths: _p, ...rest } = first;

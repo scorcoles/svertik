@@ -316,7 +316,7 @@ function layoutOf(geo: Geometry, parts: Part[]): EachLayout | null {
   const matrices: Mat[] = [], boxes: Bounds[] = [], shapes: Shape[] = [];
   for (const { shapes: [shape], box } of parts) {
     const ref = shape && instanceOf(shape);
-    if (!ref || ref.source !== source || shape.image || shape.imageFill || shape.deform?.length || shape.softBody || shape.cloth) return null;
+    if (!ref || ref.source !== source || shape.image || (shape.imageFill && shape.imageFill !== first0Fill(parts)) || shape.deform?.length || shape.softBody || shape.cloth) return null;
     // Only their colours may differ (a Color before the Each): `bind` reads each one's, plain and as opaque as the first.
     if (shape.style !== style && (STYLE_KEYS.some((key) => shape.style[key] !== style[key]) || unpainted(shape.style.fill) === fill || (!!shape.style.stroke && !unpainted(shape.style.stroke)) !== (!!style.stroke && !unpainted(style.stroke)))) return null;
     matrices.push(ref.matrix);
@@ -671,7 +671,7 @@ export const deferredEach: ModifierDef<any> = {
     let expanded: Geometry | undefined;
     const batches = ctx.final ? batchesOf(geo, p.seed, ctx, () => (expanded ??= realEach.apply(geo, p, ctx))) : null;
     if (!batches) return realEach.apply(geo, p, ctx);
-    return { viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch })) };
+    return { viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch, ...paintsOf(batch.binding.layout.drawing) })) };
   },
 };
 
@@ -964,7 +964,7 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
   const packed = first?.packed;
   if (!first || !packed) return null;
   const { source, matrices: placed } = packed, count = placed.length / 6;
-  if (count < least || first.image || first.imageFill || first.deform?.length || first.softBody || first.cloth || first.batch) return null;
+  if (count < least || first.image || first.deform?.length || first.softBody || first.cloth || first.batch) return null;
   const style = first.style;
   const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
   if (!fill && !stroke) return null;
@@ -1051,7 +1051,7 @@ function plainBatches(packed: Shape[], id: string, expand: () => Geometry, least
     // Several shapes per copy: woven in depth, so a copy's shapes stay together over the copies before it.
     if (packed.length > 1) { found.batch.weave = { group, offset: steps, stride: 0 }; steps += layout.fill && layout.stroke ? 2 : 1; }
     // (With the filters of part of the drawing its shape carried: a pack's, RGB Split's.)
-    out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch, ...(shape.wrap ? { wrap: shape.wrap } : {}) });
+    out.push({ subpaths: found.outline, style: layout.drawing.style, batch: found.batch, ...(shape.wrap ? { wrap: shape.wrap } : {}), ...paintsOf(shape) });
   }
   for (const shape of out) { const weave = eachBatchOf(shape)?.weave; if (weave) weave.stride = steps; }
   return out;
@@ -1442,6 +1442,35 @@ export const deferredRigidPieces: ModifierDef<any> = {
     return { viewBox: geo.viewBox, shapes: geo.shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, rigid: true, expand } })) };
   },
 };
+
+/** What paints a drawing's fill per pixel (a Texture, an Image Fill), for the shape that stands for its copies. */
+function paintsOf(shape: Shape): Partial<Shape> {
+  return { ...(shape.texture ? { texture: shape.texture } : {}), ...(shape.imageFill ? { imageFill: shape.imageFill } : {}) };
+}
+
+/** The Image Fill of a set of copies' first (they may all have it, if it is the same one). */
+const first0Fill = (parts: { shapes: Shape[] }[]): Shape['imageFill'] => parts[0]?.shapes[0]?.imageFill;
+
+/**
+ * Image Fill after a Clone or an Each left to the GPU: Local fits the picture to the copies' drawing (each copy
+ * shows all of it, as the engine's copies do); World is the document's either way.
+ */
+export const deferredImageFill: ModifierDef<any> = {
+  ...realOf('imagefill'),
+  batches: true,
+  apply(geo, p, ctx) {
+    const out = realOf('imagefill').apply(geo, p, ctx);
+    return { ...out, shapes: out.shapes.map((shape) => {
+      const batch = eachBatchOf(shape);
+      if (!batch || !shape.imageFill || shape.imageFill.mapping === 'world') return shape;
+      const box = bounds({ viewBox: geo.viewBox, shapes: [batch.binding.layout.drawing] });
+      return { ...shape, imageFill: { ...shape.imageFill, x: box.x, y: box.y, width: box.width, height: box.height } };
+    }) };
+  },
+};
+
+/** Texture after a Clone or an Each left to the GPU: it only names the pattern on the shape that stands for the copies (texture.ts paints it). */
+export const deferredTexture: ModifierDef<any> = { ...realOf('texture'), batches: true };
 
 const realKeep = realOf('keepbounds');
 /**

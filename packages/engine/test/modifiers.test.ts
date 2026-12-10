@@ -294,6 +294,25 @@ describe('distortions', () => {
     }
   });
 
+  it('texture names its pattern on filled shapes, and Clone copies carry their frame for Local', () => {
+    const engine = createEngine(builtins);
+    const geo = engine.evaluateDocument({
+      version: 1,
+      objects: [{ kind: 'shape', id: 'd', name: 'D', shape: 'ellipse', params: { width: 20, height: 20, fill: true }, stack: [
+        { id: 'c', type: 'clone', params: { mode: 'linear', count: 3 } },
+        { id: 't', type: 'texture', params: { pattern: 'checker', size: 8, colors: ['#000000', '#ffffff', 'nope'] } },
+      ] }],
+    } as never).geometry;
+    expect(geo.shapes).toHaveLength(3);
+    for (const shape of geo.shapes) {
+      expect(shape.texture).toMatchObject({ pattern: 'checker', mapping: 'local', size: 8, colors: ['#000000', '#ffffff'] });
+      expect(shape.patternTransform).toBeDefined();
+    }
+    expect(geo.shapes[0]!.patternTransform).not.toEqual(geo.shapes[1]!.patternTransform);
+    // The SVG keeps the fill colour.
+    expect(engine.toSVG({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { fill: true, fillColor: '#ff0000' }, stack: [{ id: 't2', type: 'texture', params: {} }] }] } as never)).toContain('#ff0000');
+  });
+
   it('keep bounds holds nested deformers inside the box', () => {
     const kept = (mode: string, child: { type: string; params: Record<string, unknown> }) =>
       createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 'k', type: 'keepbounds', params: { mode }, children: [{ id: 'c', ...child }] }] });
