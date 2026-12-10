@@ -4,7 +4,7 @@
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
 import { Vector2, Vector3 } from 'three';
-import { Fn, abs, atan, attribute, cbrt, clamp, cos, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, pow, select, sin, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { Fn, abs, atan, attribute, cbrt, clamp, cos, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, pow, select, sin, smoothstep, sqrt, uniform, varying, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
@@ -88,6 +88,31 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
  *   length, start, end, the profile's power (negative: the other way), 1 along x or 0 along y.
  * - perspective (perspective.ts): a b c d e f g h of the map x' = (ax + by + c) / (gx + hy + 1), y' likewise with d e f.
  */
+/**
+ * The warps one after another, with Keep Bounds' brackets: at `keep` the point is held, and at `keepend` it goes
+ * only part of the way the warps between took it, by its weight in the box (each.ts `warpAll` on the CPU).
+ */
+export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N): [N, N] {
+  let p: [N, N] = [x, y];
+  const held: { at: [N, N]; u: N[] }[] = [];
+  kinds.forEach((kind, i) => {
+    if (kind === 'keep') held.push({ at: p, u: us[i]! });
+    else if (kind === 'keepend') {
+      const from = held.pop();
+      if (from) p = keepFaded(from.u, from.at, p);
+    } else p = warped(kind, us[i]!, p[0], p[1]);
+  });
+  return p;
+}
+
+/** From `a` towards `b` by the weight of `a` in the box `u` (x, y, width, height, softness): keepbounds.ts. */
+function keepFaded(u: N[], a: [N, N], b: [N, N]): [N, N] {
+  const soft = max(u[4]!, float(0.01));
+  const across = (v: N, from: N, size: N) => smoothstep(float(0), soft, float(1).sub(abs(v.sub(from).mul(2).div(max(size, float(1e-9))).sub(1))));
+  const w = across(a[0], u[0]!, u[2]!).mul(across(a[1], u[1]!, u[3]!)).toVar();
+  return [a[0].add(b[0].sub(a[0]).mul(w)).toVar(), a[1].add(b[1].sub(a[1]).mul(w)).toVar()];
+}
+
 export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
   if (kind === 'spherize') {
     const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
@@ -404,7 +429,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const ox = x.sub(cx).toVar(), oy = y.sub(cy).toVar();
       const wide = length(vec2(ox, oy)).toVar();
       const step = max(wide.mul(0.05), float(0.01)).toVar();
-      const all = (ax: N, ay: N): [N, N] => warps.reduce((p: [N, N], kind, i) => warped(kind, uniforms.warps[i]!, p[0], p[1]), [ax, ay]);
+      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay);
       const at = all(cx, cy), alongX = all(cx.add(step), cy), alongY = all(cx, cy.add(step));
       const jxx = alongX[0].sub(at[0]).toVar(), jxy = alongX[1].sub(at[1]).toVar(), jyx = alongY[0].sub(at[0]).toVar(), jyy = alongY[1].sub(at[1]).toVar();
       // (Mirrored by the warp: the push still goes outwards.)

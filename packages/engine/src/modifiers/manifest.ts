@@ -24,6 +24,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   bones: one(() => import('./bones'), 'bones'),
   cylinder: one(() => import('./cylinder'), 'cylinder'),
   envelope: one(() => import('./envelope'), 'envelope'),
+  keepbounds: one(() => import('./keepbounds'), 'keepbounds'),
   followpath: one(() => import('./followpath'), 'followpath'),
   lookat: one(() => import('./lookat'), 'lookat'),
   swarm: one(() => import('./swarm'), 'swarm'),

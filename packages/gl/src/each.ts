@@ -1276,7 +1276,35 @@ deferredStyles.tint = {
  * of the drawing by where it is, so the shader does it after placing each copy (batch.ts `warped`). `values`:
  * its numbers there (eight at most), in the drawing's own units.
  */
-export interface Warp { type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective'; values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
+export interface Warp {
+  /**
+   * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
+   * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
+   */
+  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend';
+  values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
+
+/** Keep Bounds' weight of a point in its box (`keep`'s values): 0 on the outline, 1 from `softness` in (keepbounds.ts). */
+export function keptBy(u: readonly number[], x: number, y: number): number {
+  const soft = Math.max(0.01, u[4] ?? 1), step = (v: number) => { const t = Math.max(0, Math.min(1, v / soft)); return t * t * (3 - 2 * t); };
+  return step(1 - Math.abs((2 * (x - u[0]!)) / (u[2] || 1) - 1)) * step(1 - Math.abs((2 * (y - u[1]!)) / (u[3] || 1) - 1));
+}
+
+/** Where a list of warps takes a point, one after another (Keep Bounds' brackets too): batch.ts's on the CPU. */
+export function warpAll(warps: readonly Warp[], x: number, y: number): [number, number] {
+  let p: [number, number] = [x, y];
+  const held: { at: [number, number]; values: number[] }[] = [];
+  for (const warp of warps) {
+    if (warp.type === 'keep') held.push({ at: p, values: warp.values });
+    else if (warp.type === 'keepend') {
+      const from = held.pop();
+      if (!from) continue;
+      const w = keptBy(from.values, from.at[0], from.at[1]);
+      p = [from.at[0] + (p[0] - from.at[0]) * w, from.at[1] + (p[1] - from.at[1]) * w];
+    } else p = warpPoint(warp, p[0], p[1]);
+  }
+  return p;
+}
 
 /** Where a warp takes a point: batch.ts `warped` on the CPU, case by case (change them together). */
 export function warpPoint({ type, values: u }: Warp, x: number, y: number): [number, number] {
@@ -1351,27 +1379,61 @@ function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => 
     batches: true,
     apply(geo, p, ctx) {
       const found = warp(p, ctx.bounds);
-      if (found === null) return geo;
-      let shapes = geo.shapes;
-      let whole: Geometry | undefined;
-      if (found && shapes.length && !shapes.some((shape) => eachBatchOf(shape))) {
-        // Ordinary shapes: each a batch of one, if nothing else reads them and they can be drawn so.
-        const made = ctx.final ? single(geo, ctx.id ?? real.type, () => (whole ??= real.apply(geo, p, ctx))) : null;
-        if (!made) return real.apply(geo, p, ctx);
-        return { viewBox: geo.viewBox, shapes: made.map((shape) => ({ ...shape, batch: { ...eachBatchOf(shape)!, warps: [found] } })) };
-      }
-      const batches = shapes.map((shape) => eachBatchOf(shape));
-      const first = batches[0];
-      if (!first) return real.apply(geo, p, ctx);
-      // (Pieces marked rigid are moved whole by the engine's deformers: its own work.)
-      if (!found || batches.some((batch) => !batch || batch.binding.layout.drawing.rigidGroup !== undefined)) {
-        return batches.every((batch) => batch) ? real.apply(first.expand(), p, ctx) : real.apply(geo, p, ctx);
-      }
-      const expand = () => (whole ??= real.apply(first.expand(), p, ctx));
-      return { viewBox: geo.viewBox, shapes: shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), found], expand } })) };
+      return withWarps(geo, found && [found], found === null, real.type, ctx, (g) => real.apply(g, p, ctx));
     },
   };
 }
+
+/**
+ * Leaves `found` (warps, in order) to the GPU on the batches of `geo`; `none`: they do nothing; `found` undefined:
+ * the shader can't do them, so `run` (the engine's effect) does it on the shapes.
+ */
+function withWarps(geo: Geometry, found: Warp[] | null | undefined, none: boolean, type: string, ctx: ModifierContext, run: (geo: Geometry) => Geometry): Geometry {
+  if (none) return geo;
+  const shapes = geo.shapes;
+  let whole: Geometry | undefined;
+  if (found && shapes.length && !shapes.some((shape) => eachBatchOf(shape))) {
+    // Ordinary shapes: each a batch of one, if nothing else reads them and they can be drawn so.
+    const made = ctx.final ? single(geo, ctx.id ?? type, () => (whole ??= run(geo))) : null;
+    if (!made) return run(geo);
+    return { viewBox: geo.viewBox, shapes: made.map((shape) => ({ ...shape, batch: { ...eachBatchOf(shape)!, warps: found } })) };
+  }
+  const batches = shapes.map((shape) => eachBatchOf(shape));
+  const first = batches[0];
+  if (!first) return run(geo);
+  // (Pieces marked rigid are moved whole by the engine's deformers: its own work.)
+  if (!found || batches.some((batch) => !batch || batch.binding.layout.drawing.rigidGroup !== undefined)) {
+    return batches.every((batch) => batch) ? run(first.expand()) : run(geo);
+  }
+  const expand = () => (whole ??= run(first.expand()));
+  return { viewBox: geo.viewBox, shapes: shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), ...found], expand } })) };
+}
+
+const realKeep = realOf('keepbounds');
+/**
+ * Keep Bounds (Edges) on the GPU: its deformers, when the shader can do them all, between the brackets that fade
+ * them out towards the box (Warp `keep`). Box, or a deformer it can't do: the engine's.
+ */
+export const deferredKeepBounds: ModifierDef<any> = {
+  ...realKeep,
+  batches: true,
+  apply(geo, p, ctx) {
+    const run = (g: Geometry) => realKeep.apply(g, p, ctx);
+    const b = ctx.bounds;
+    const children = ctx.children.filter((c) => c.enabled && c.def.kind === 'deformer');
+    if (!children.length) return geo;
+    let found: Warp[] | undefined;
+    if (p.mode === 'edges' && b.width > 0 && b.height > 0) {
+      const inner = children.map((c) => (c.children.some((n) => n.enabled) ? undefined : warpFor(c.def.type, c.params, b)));
+      if (inner.every((w) => w !== undefined)) {
+        const live = inner.filter((w): w is Warp => w !== null);
+        if (!live.length) return geo;
+        found = [{ type: 'keep', values: [b.x, b.y, b.width, b.height, Math.max(0.01, Math.min(1, p.softness))], size: Infinity }, ...live, { type: 'keepend', values: [], size: Infinity }];
+      }
+    }
+    return withWarps(geo, found, false, realKeep.type, ctx, run);
+  },
+};
 
 // ── Swarm on a Clone's batch ─────────────────────────────────────────────────────────────────────────────────────
 

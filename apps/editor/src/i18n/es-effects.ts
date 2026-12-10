@@ -71,6 +71,9 @@ export const ES_EFFECTS: Record<string, string> = {
   // perspective
   'Free perspective: each corner of the drawing goes where you drag its handle.':
     'Perspectiva libre: cada esquina del dibujo va adonde arrastres su tirador.',
+  // keepbounds
+  'Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box.':
+    'Mantiene los deformadores que lleva dentro en la caja del dibujo: Edges los apaga hacia el contorno, que se queda en su sitio; Box vuelve a encajar el resultado en su caja.',
   // envelope
   'Envelope distortion: drag the nine points of the mesh and the drawing bends with it.':
     'Distorsión por envolvente: arrastra los nueve puntos de la malla y el dibujo se dobla con ella.',

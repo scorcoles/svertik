@@ -294,6 +294,22 @@ describe('distortions', () => {
     }
   });
 
+  it('keep bounds holds nested deformers inside the box', () => {
+    const kept = (mode: string, child: { type: string; params: Record<string, unknown> }) =>
+      createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 'k', type: 'keepbounds', params: { mode }, children: [{ id: 'c', ...child }] }] });
+    const twisted = { type: 'twist', params: { angle: 120, radius: 1 } };
+    // Twist alone turns the square's outline; inside Keep Bounds (Edges) the outline stays where it was.
+    expect(bounds(run('twist', twisted.params)).width).not.toBeCloseTo(60);
+    const edges = kept('edges', twisted);
+    for (const p of edges.shapes[0]!.subpaths[0]!.segs.map((s) => s.p)) {
+      const onEdge = Math.min(Math.abs(p[0] - 20), Math.abs(p[0] - 80), Math.abs(p[1] - 20), Math.abs(p[1] - 80));
+      expect(onEdge).toBeCloseTo(0);
+    }
+    // Box: the wave acts in full and the result is stretched back into the square's box.
+    const b = bounds(kept('box', { type: 'wave', params: { amplitude: 0.2 } }));
+    expect([b.x, b.y, b.width, b.height].map((v) => Math.round(v * 1000) / 1000)).toEqual([20, 20, 60, 60]);
+  });
+
   it('taper narrows the end; shear slants', () => {
     const t = run('taper', { amount: 0.5 }).shapes[0]!.subpaths[0]!.segs.map((s) => s.p);
     const bottom = t.filter((p) => p[1] > 79.999);

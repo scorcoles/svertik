@@ -491,6 +491,23 @@ Object.assign(builders, {
     return { lines, handles: [] };
   },
 
+  keepbounds(p: Params, b: Bounds): Gizmo {
+    // The box it keeps, and (Edges) the inner one where its deformers act in full: its corner handle sets Softness.
+    if (p.mode === 'box') return { lines: [{ ...boxLine(b), dashed: false }], handles: [] };
+    const s = clamp(Number(p.softness ?? 1), 0.01, 1);
+    const inner = (k: number): Bounds => ({ x: b.x + (b.width / 2) * k, y: b.y + (b.height / 2) * k, width: b.width * (1 - k), height: b.height * (1 - k) });
+    const i = inner(s);
+    return {
+      lines: [{ ...boxLine(b), dashed: false }, boxLine(i)],
+      handles: [{
+        at: [i.x, i.y],
+        label: 'Softness',
+        // Towards the corner: a harder edge; towards the middle: softer.
+        drag: (_p0, _f, to) => ({ softness: round(clamp(Math.max((to[0] - b.x) / (b.width / 2 || 1), (to[1] - b.y) / (b.height / 2 || 1)), 0.01, 1), 100) }),
+      }],
+    };
+  },
+
   cylinder(p: Params, b: Bounds): Gizmo {
     // The cylinder it wraps around: caps (ellipses) and sides; the side handle changes `wrap`.
     const W = b.width || 1;

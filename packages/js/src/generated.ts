@@ -966,6 +966,18 @@ export function envelope(params?: EnvelopeParams, ...rest: EffectRest<EnvelopePa
 export function envelope(name: string, params?: EnvelopeParams, ...rest: EffectRest<EnvelopeParams>): Effect<EnvelopeParams>;
 export function envelope(...args: unknown[]): Effect<EnvelopeParams> { return effect<EnvelopeParams>("envelope", ...(args as [])); }
 
+export interface KeepBoundsParams {
+  /** Keep. Default "edges". */
+  mode?: "edges" | "box";
+  /** Softness. Default 1. 0.01 to 1. Only when mode is edges. */
+  softness?: Num;
+}
+
+/** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
+export function keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): Effect<KeepBoundsParams>;
+export function keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): Effect<KeepBoundsParams>;
+export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { return effect<KeepBoundsParams>("keepbounds", ...(args as [])); }
+
 export interface PathWrapParams {
   /** Path. Default "". */
   target?: Ref;
@@ -3012,6 +3024,9 @@ declare module './core' {
     /** Envelope. Envelope distortion: drag the nine points of the mesh and the drawing bends with it. */
     envelope(params?: EnvelopeParams, ...rest: EffectRest<EnvelopeParams>): this;
     envelope(name: string, params?: EnvelopeParams, ...rest: EffectRest<EnvelopeParams>): this;
+    /** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
+    keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
+    keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
     /** Path Wrap. Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`. */
     pathWrap(params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
     pathWrap(name: string, params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
@@ -3283,6 +3298,7 @@ export const EFFECT_METHODS = {
   cylinder: "cylinder",
   perspective: "perspective",
   envelope: "envelope",
+  keepBounds: "keepbounds",
   pathWrap: "pathwrap",
   followPath: "followpath",
   flowField: "flowfield",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bounds, builtins, createEngine, isPendingCopy, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
 import { deferredNoise } from '../src/deform';
-import { copyOf, deferredEach, eachBatchOf, shapeOf, warpPoint } from '../src/each';
+import { copyOf, deferredEach, eachBatchOf, shapeOf, warpAll, warpPoint } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
 import { tuning } from '../src/tuning';
@@ -454,6 +454,36 @@ describe('svertikGL Each', () => {
         const [x, y] = warpPoint(warp, (m[3] * (p[0] - m[4]) - m[2] * (p[1] - m[5])) / det, (m[0] * (p[1] - m[5]) - m[1] * (p[0] - m[4])) / det);
         close([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], q, 4);
       });
+    }
+  });
+
+  it('Keep Bounds (Edges) leaves its deformers to the GPU, faded towards the box as the engine does', () => {
+    const box = (stack: unknown[]) => {
+      const s = scene(stack);
+      return { ...s, objects: [{ ...(s.objects[0] as object), shape: 'rectangle', params: { width: 60, height: 40, fill: false, stroke: true, strokeColor: '#ffbfa3', strokeWidth: 2 } }] } as unknown as SceneV1;
+    };
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 5, spacing: [1.2, 1.3], rotateJitter: 25 } };
+    const kept = (children: unknown[], params: Record<string, unknown> = {}) => box([grid, { id: 'k', type: 'keepbounds', params: { mode: 'edges', ...params }, children }]);
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    const before = at(b, box([grid]), 0);
+    const twist = { id: 't', type: 'twist', params: { angle: 160, radius: 0.7 } };
+    const wave = { id: 'w', type: 'wave', params: { amplitude: 0.08, wavelength: 0.3 } };
+    for (const s of [kept([twist]), kept([twist, wave], { softness: 0.4 })]) {
+      const g = at(a, s, 0), c = at(b, s, 0);
+      expect(g.shapes).toHaveLength(1);
+      const warps = eachBatchOf(g.shapes[0])!.warps!;
+      expect(warps[0]!.type).toBe('keep');
+      expect(warps.at(-1)!.type).toBe('keepend');
+      before.shapes.forEach((shape, i) => {
+        const p = shape.subpaths[0]!.start, q = c.shapes[i]!.subpaths[0]!.start;
+        const m = shape.local!.matrix, det = m[0] * m[3] - m[1] * m[2];
+        const [x, y] = warpAll(warps, (m[3] * (p[0] - m[4]) - m[2] * (p[1] - m[5])) / det, (m[0] * (p[1] - m[5]) - m[1] * (p[0] - m[4])) / det);
+        close([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], q, 4);
+      });
+    }
+    // Box, or a deformer the shader can't do: the engine's points.
+    for (const s of [kept([twist], { mode: 'box' }), kept([{ id: 'r', type: 'roughen', params: {} }])]) {
+      expect(at(a, s, 0).shapes.some((shape) => eachBatchOf(shape)?.warps?.length)).toBe(false);
     }
   });
 

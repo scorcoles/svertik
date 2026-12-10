@@ -27,6 +27,7 @@ export const effectDescriptions: Record<string, string> = {
   melt: 'The drawing drips downwards, more the lower it is; noise decides where the drops fall.',
   cylinder: 'Wraps the drawing around a vertical cylinder (like the label of a can). `wrap` is the part of the turn the drawing covers; the sides compress and move closer or away.',
   perspective: 'Free perspective: each corner of the drawing goes where you drag its handle.',
+  keepbounds: 'Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box.',
   envelope: 'Envelope distortion: drag the nine points of the mesh and the drawing bends with it.',
   pathwrap: "Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`.",
   arrange: 'Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one\'s (Turn and Resize switch those off). Amount from 0 to 1 plays it: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object\'s spare ones grow in at their places (not when nested).',
