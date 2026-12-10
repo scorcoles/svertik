@@ -60,7 +60,8 @@ values to nested effects. The same names are free-standing factories (`const s =
 `.effect(type, params)` takes any type.
 
 Effectors (`step`, `stagger`, `range`, `field`, `each`, `oscillate`, `wiggle`, `pulse`, `shake`…) take
-their nested effects after the parameters: `.stagger({ stagger: 0.2 }, transform({ y: -20 }))`. An
+their nested effects after the parameters: `.stagger({ stagger: 0.2 }, transform({ y: -20 }))`, and so do
+the effects that hold others (`rgbSplit`, `halo`, `keepBounds`: `.keepBounds({ mode: 'edges' }, twist({ angle: 90 }))`). An
 effector inside another throws. `.each({ … })` with values that aren't Each's own makes a Shape
 (`shapevalues`) for every copy.
 

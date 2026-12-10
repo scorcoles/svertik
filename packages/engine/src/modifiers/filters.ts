@@ -306,6 +306,7 @@ function erfinv(x: number): number {
  */
 export const halo = defineModifier({
   type: 'halo',
+  holds: true,
   label: 'Halo',
   kind: 'filter',
   params: {

@@ -401,6 +401,7 @@ const move = (m: MultiPolygon, dx: number, dy: number): MultiPolygon => m.map((p
  */
 export const rgbsplit = defineModifier({
   type: 'rgbsplit',
+  holds: true,
   label: 'RGB Split',
   kind: 'generator',
   family: 'glitch',

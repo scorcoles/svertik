@@ -77,9 +77,11 @@ abstract class Animatable {
 
 // ── Effects ──────────────────────────────────────────────────────────────────────────────────────────
 
-const effectDefs = new Map((builtins as { type: string; kind: string; params?: Record<string, unknown> }[]).map((d) => [d.type, d]));
+const effectDefs = new Map((builtins as { type: string; kind: string; holds?: boolean; params?: Record<string, unknown> }[]).map((d) => [d.type, d]));
 /** Types whose `children` are nested effects (Step, Stagger, Each…). */
 const EFFECTORS = new Set([...effectDefs.values()].filter((d) => d.kind === 'effector').map((d) => d.type));
+/** What takes nested effects: the effectors, and the effects that hold others (RGB Split, Halo, Keep Bounds). */
+const HOLDERS = new Set([...effectDefs.values()].filter((d) => d.kind === 'effector' || d.holds).map((d) => d.type));
 
 /** An effect in an object's stack. Effectors keep nested effects in `children`. */
 export class Effect<P extends object = Record<string, unknown>> extends Animatable {
@@ -139,7 +141,7 @@ function makeEffect(type: string, args: unknown[]): [Effect, ((e: Effect) => voi
   for (; i < args.length; i++) {
     const a = args[i];
     if (a instanceof Effect) {
-      if (!EFFECTORS.has(type)) throw new Error(`svertikJS: "${type}" takes no nested effects`);
+      if (!HOLDERS.has(type)) throw new Error(`svertikJS: "${type}" takes no nested effects`);
       if (EFFECTORS.has(a.type)) throw new Error(`svertikJS: an effector ("${a.type}") can't go inside another ("${type}")`);
       effect.children.push(a);
     } else if (typeof a === 'function') callbacks.push(a as (e: Effect) => void);

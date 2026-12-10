@@ -249,6 +249,8 @@ export interface ModifierDef<P extends ParamSchema = ParamSchema> {
   freeParams?: boolean;
   /** Family (to group them in the menus even when their kinds differ): 'glitch', 'utils'. */
   family?: string;
+  /** Holds nested effects (`children`) though it is not an effector: RGB Split, Halo, Keep Bounds. */
+  holds?: boolean;
   params: P;
   apply(geo: Geometry, params: ParamValues<P>, ctx: ModifierContext): Geometry;
   /**

@@ -25,6 +25,7 @@ export const keepbounds = defineModifier({
   type: 'keepbounds',
   label: 'Keep Bounds',
   kind: 'deformer',
+  holds: true,
   params: {
     mode: { type: 'enum', default: 'edges', options: ['edges', 'box'] as const, label: 'Keep', animatable: false },
     softness: { type: 'number', display: 'percent', default: 1, min: 0.01, max: 1, step: 0.01, label: 'Softness', ramp: false, showIf: { mode: ['edges'] } },
