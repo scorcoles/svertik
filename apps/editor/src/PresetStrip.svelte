@@ -25,7 +25,7 @@
   const schema = $derived((m ? registry.get(m.type)?.params ?? {} : primitive ? shapeRegistry.get(primitive.shape)?.params ?? {} : {}) as Record<string, ParamSpec>);
   const values = $derived(((m ?? primitive)?.params ?? {}) as Record<string, unknown>);
   const keep = $derived(primitive ? keptByShapes : undefined);
-  const active = $derived(presets.findIndex((p) => matchesPreset(schema, values, p, keep)));
+  const active = $derived(presets.findIndex((p) => matchesPreset(schema, values, p, keep, m?.children)));
 
   let tiles = $state<SVGSVGElement[]>([]);
   let failed = $state<boolean[]>([]);
@@ -40,7 +40,7 @@
     const node = structuredClone(found) as SceneNode;
     if (primitive && node.kind === 'shape') node.params = presetValues(schema, node.params as Record<string, unknown>, preset, keep) as typeof node.params;
     const swap = (list: ModifierInstance[] | undefined): ModifierInstance[] | undefined => list?.map((inst) =>
-      inst.id === effect?.id ? { ...inst, enabled: true, params: presetValues(schema, (inst.params ?? {}) as Record<string, unknown>, preset) } : { ...inst, ...(inst.children ? { children: swap(inst.children) } : {}) });
+      inst.id === effect?.id ? { ...inst, enabled: true, params: presetValues(schema, (inst.params ?? {}) as Record<string, unknown>, preset), ...(preset.children ? { children: preset.children.map((c, k) => ({ id: `preset-${k}`, type: c.type, params: structuredClone(c.params) })) } : {}) } : { ...inst, ...(inst.children ? { children: swap(inst.children) } : {}) });
     node.stack = swap(node.stack) ?? [];
     node.transform = { ...node.transform, x: 0, y: 0 };
     node.visible = true;
@@ -110,7 +110,10 @@
     const next = presetValues(schema, $state.snapshot(values) as Record<string, unknown>, preset, keep);
     editor.flush();
     if (primitive) editor.setShapeParams(primitive.id, next);
-    else if (m) for (const [name, value] of Object.entries(next)) editor.setParam(name, value);
+    else if (m) {
+      for (const [name, value] of Object.entries(next)) editor.setParam(name, value);
+      if (preset.children) editor.setChildren(preset.children);
+    }
     editor.flush();
   }
 </script>

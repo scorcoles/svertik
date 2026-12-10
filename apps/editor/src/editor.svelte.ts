@@ -3365,6 +3365,14 @@ export class Editor {
     this.record();
   }
 
+  /** What the selected effect holds (a preset's), in place of what it held. */
+  setChildren(children: readonly { type: string; params: Record<string, unknown> }[]) {
+    if (this.activeNode && this.isLocked(this.activeNode.id)) return;
+    if (!this.current || !containers.has(this.current.type)) return;
+    this.current.children = children.map((c) => ({ id: `${c.type}-${uid()}`, type: c.type, enabled: true, params: structuredClone(c.params) }));
+    this.record();
+  }
+
   /** An object's position, scale, rotation or opacity set to a formula (or back to a number) from the inspector. */
   setNodeFormula(id: string, key: 'x' | 'y' | 'scale' | 'rotation' | 'opacity', value: unknown) {
     const at = this.scene ? locateNode(this.scene.objects, id) : null;

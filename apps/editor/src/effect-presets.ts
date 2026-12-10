@@ -12,6 +12,8 @@ export interface EffectPreset {
   name: string;
   tip?: string;
   params: Record<string, unknown>;
+  /** For an effect that holds others (Keep Bounds): what goes inside it, replacing what was. */
+  children?: { type: string; params: Record<string, unknown> }[];
 }
 
 const fx = (expr: string, fallback = 0) => ({ $expr: expr, fallback });
@@ -186,6 +188,13 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Wall left'), params: { topLeft: [0, 0.15], topRight: [1, 0], bottomRight: [1, 1], bottomLeft: [0, 0.85] } },
     { name: t('Wall right'), params: { topLeft: [0, 0], topRight: [1, 0.15], bottomRight: [1, 0.85], bottomLeft: [0, 1] } },
     { name: t('Tower'), params: { topLeft: [0, 0], topRight: [1, 0], bottomRight: [0.85, 1], bottomLeft: [0.15, 1] } },
+  ],
+  keepbounds: [
+    { name: t('Swirl'), params: { mode: 'edges', softness: 1 }, children: [{ type: 'twist', params: { angle: fx('sin(scene.time * 1.6) * 150', 120), radius: 0.8 } }] },
+    { name: t('Hard rim'), params: { mode: 'edges', softness: 0.15 }, children: [{ type: 'twist', params: { angle: 70, radius: 1 } }] },
+    { name: t('Fisheye'), params: { mode: 'edges', softness: 0.6 }, children: [{ type: 'spherize', params: { strength: 0.9, radius: 0.7 } }] },
+    { name: t('Pond'), params: { mode: 'edges', softness: 1 }, children: [{ type: 'ripple', params: { amplitude: 0.03, wavelength: 0.15, phase: fx('scene.time * 360') } }] },
+    { name: t('Flag'), params: { mode: 'box' }, children: [{ type: 'wave', params: { amplitude: 0.05, wavelength: 0.5, phase: fx('scene.time * 180') } }] },
   ],
   envelope: [
     { name: t('Arch'), params: { p10: [0.5, -0.3] } },
@@ -405,9 +414,10 @@ export function presetValues(schema: Record<string, ParamSpec>, current: Record<
   return out;
 }
 
-/** Whether the effect is exactly as the preset leaves it (what it keeps aside). */
-export function matchesPreset(schema: Record<string, ParamSpec>, current: Record<string, unknown>, preset: EffectPreset, keep = kept): boolean {
+/** Whether the effect is exactly as the preset leaves it (what it keeps aside), and so is what it holds. */
+export function matchesPreset(schema: Record<string, ParamSpec>, current: Record<string, unknown>, preset: EffectPreset, keep = kept, children?: readonly { type: string; params?: Record<string, unknown> }[]): boolean {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  if (preset.children && !same((children ?? []).map((c) => [c.type, c.params ?? {}]), preset.children.map((c) => [c.type, c.params]))) return false;
   return Object.entries(schema).every(([name, spec]) => {
     const value = name in current ? current[name] : (spec as { default?: unknown }).default;
     if (name in preset.params) return same(value, preset.params[name]);

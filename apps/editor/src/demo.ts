@@ -969,3 +969,69 @@ export function wiresProject() {
   };
   return { svertik: 'project', version: 1, name: 'svertik wires', scene: { ...scene, background: night } };
 }
+
+export function holdTheLineProject() {
+  const expr = (source: string, fallback = 0) => ({ $expr: source, fallback });
+  const ink = '#111114', paper = '#f3ece0', ember = '#ff5a36', mint = '#09fdd1', dim = '#6b6f7a';
+  const mono = { font: 'Commit Mono' };
+  // Three boxes of the same size: whatever their deformers do, nothing leaves its box (the frames show it).
+  const SIDE = 440, GAP = 560;
+  const frame = (id: string, x: number) => ({ kind: 'shape', id, name: `Frame ${id.slice(-1)}`, shape: 'rectangle', params: { width: SIDE + 40, height: SIDE + 40, fill: false, stroke: true, strokeColor: '#2a2c33', strokeWidth: 1 }, transform: { x, y: 0 }, stack: [] });
+  // Labels, art and frames each in a layer of their own (the labels can go at once, the art stays clear).
+  const layer = (id: string, name: string, children: unknown[]) => ({ kind: 'group', id, name, layer: true, stack: [], children });
+  const label = (id: string, x: number, text: string) => ({ kind: 'shape', id, name: `Label ${id.slice(-1)}`, shape: 'text', params: { ...mono, text, size: 13, tracking: 200, fillColor: dim }, transform: { x, y: SIDE / 2 + 60 }, stack: [] });
+  const scene = {
+    version: 1,
+    notes: 'Hold the Line, a Keep Bounds demo. Three boxes whose deformers never leave them. Left: a text block, Keep Bounds (Edges, Softness 1) holding a Twist whose angle swings with a sin of scene.time: the middle turns and the outline stays pinned. Middle: a Clone grid of 1,296 dots, Keep Bounds (Edges, Softness 0.5) holding a Ripple whose phase runs, a pond that never laps over its edges. Right: a Clone grid of 900 squares, Keep Bounds (Edges, Softness 0.7) holding a Spherize that breathes in and out. In Play (svertikGL) all three are drawn on the GPU: the shader fades each deformer towards its box. Labels, art and frames are in layers of their own. $speed scales every clock.',
+    document: { width: 1920, height: 1080 },
+    custom: { speed: 1 },
+    objects: [
+      layer('layer-labels', 'Labels', [
+      { kind: 'shape', id: 'caption', name: 'Caption', shape: 'text', params: { ...mono, text: 'KEEP BOUNDS   DEFORMERS THAT STAY IN THEIR BOX', size: 13, tracking: 200, align: 'left', anchor: 'left', fillColor: dim }, transform: { x: -900, y: -480 }, stack: [] },
+      { kind: 'shape', id: 'clock', name: 'Clock', shape: 'text', params: { ...mono, text: '{{fixed(scene.time, 2, 2)}}', size: 13, tracking: 200, align: 'right', anchor: 'right', fillColor: dim }, transform: { x: 900, y: -480 }, stack: [] },
+      label('label-1', -GAP, 'TWIST  /  EDGES'),
+      label('label-2', 0, 'RIPPLE  /  EDGES'),
+      label('label-3', GAP, 'SPHERIZE  /  EDGES'),
+      ]),
+      layer('layer-art', 'Art', [
+      {
+        kind: 'shape', id: 'words', name: 'Words', shape: 'text',
+        params: { text: 'HOLD\nTHE\nLINE', font: 'Commit Mono', weight: 700, size: 150, lineHeight: 0.92, fillColor: paper },
+        transform: { x: -GAP, y: 0 },
+        stack: [
+          { id: 'words-keep', type: 'keepbounds', params: { mode: 'edges', softness: 1 }, children: [
+            { id: 'words-twist', type: 'twist', params: { angle: expr('sin(scene.time * 0.9 * $speed) * 150', 120), radius: 0.75 } },
+          ] },
+        ],
+      },
+      {
+        kind: 'shape', id: 'dots', name: 'Dots', shape: 'ellipse', params: { width: 8, height: 8, fillColor: mint },
+        transform: { x: 0, y: 0 },
+        stack: [
+          { id: 'dots-grid', type: 'clone', params: { mode: 'grid', columns: 36, rows: 36, spacing: [1.5, 1.5] } },
+          { id: 'dots-keep', type: 'keepbounds', params: { mode: 'edges', softness: 0.5 }, children: [
+            { id: 'dots-ripple', type: 'ripple', params: { amplitude: 0.035, wavelength: 0.16, decay: 1, phase: expr('scene.time * 300 * $speed') } },
+          ] },
+        ],
+      },
+      {
+        kind: 'shape', id: 'tiles', name: 'Tiles', shape: 'rectangle', params: { width: 10, height: 10, fillColor: ember },
+        transform: { x: GAP, y: 0 },
+        stack: [
+          { id: 'tiles-grid', type: 'clone', params: { mode: 'grid', columns: 30, rows: 30, spacing: [1.48, 1.48] } },
+          { id: 'tiles-keep', type: 'keepbounds', params: { mode: 'edges', softness: 0.7 }, children: [
+            { id: 'tiles-lens', type: 'spherize', params: { strength: expr('sin(scene.time * 1.2 * $speed) * 0.95', 0.8), radius: 0.7 } },
+          ] },
+        ],
+      },
+      ]),
+      layer('layer-frames', 'Frames', [
+      frame('frame-1', -GAP),
+      frame('frame-2', 0),
+      frame('frame-3', GAP),
+      ]),
+    ],
+    animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] },
+  };
+  return { svertik: 'project', version: 1, name: 'svertik hold the line', scene: { ...scene, background: ink } };
+}
