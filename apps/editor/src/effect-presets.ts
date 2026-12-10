@@ -189,6 +189,17 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Wall right'), params: { topLeft: [0, 0], topRight: [1, 0.15], bottomRight: [1, 0.85], bottomLeft: [0, 1] } },
     { name: t('Tower'), params: { topLeft: [0, 0], topRight: [1, 0], bottomRight: [0.85, 1], bottomLeft: [0.15, 1] } },
   ],
+  texture: [
+    { name: t('Stained glass'), params: { pattern: 'voronoi', mapping: 'local', colors: ['#111114', '#ff5a36', '#ffc857', '#09fdd1', '#4d8dff', '#b894f6'], size: 26, jitter: 0.9, edge: 4, evolution: 0, seed: 4 } },
+    { name: t('Cells'), params: { pattern: 'voronoi', mapping: 'local', colors: ['#0d3b4f', '#09fdd1', '#4d8dff', '#0b6e8a'], size: 16, jitter: 1, edge: 0, evolution: fx('scene.time * 1.2'), seed: 2 } },
+    { name: t('Marble'), params: { pattern: 'noise', mapping: 'local', colors: ['#f3ece0', '#c9c2b6', '#2a2c33'], size: 34, contrast: 2.6, evolution: fx('scene.time * 0.2'), seed: 7 } },
+    { name: t('Fog'), params: { pattern: 'noise', mapping: 'world', colors: ['#1c2230', '#5a6b86', '#c9d4e6'], size: 90, contrast: 0.8, evolution: fx('scene.time * 0.35'), seed: 1 } },
+    { name: t('Checker'), params: { pattern: 'checker', mapping: 'local', colors: ['#111114', '#f3ece0'], size: 12, rotation: 0 } },
+  ],
+  imagefill: [
+    { name: t('Tiles'), params: { mapping: 'local', repeat: 'repeat', fit: 'contain', scale: 0.25, rotation: 0 } },
+    { name: t('Kaleido'), params: { mapping: 'local', repeat: 'mirror', fit: 'contain', scale: 0.35, rotation: fx('scene.time * 20', 0) } },
+  ],
   keepbounds: [
     { name: t('Swirl'), params: { mode: 'edges', softness: 1 }, children: [{ type: 'twist', params: { angle: fx('sin(scene.time * 1.6) * 150', 120), radius: 0.8 } }] },
     { name: t('Hard rim'), params: { mode: 'edges', softness: 0.15 }, children: [{ type: 'twist', params: { angle: 70, radius: 1 } }] },
@@ -391,6 +402,9 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * Effects whose look lives in fine detail (dots, lines, grain): their thumbnails show a close-up of the middle
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
+/** Effects only svertikGL paints: their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
+export const GPU_PRESETS = new Set(['texture', 'imagefill']);
+
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,
 };

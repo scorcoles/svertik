@@ -7,7 +7,8 @@
   import { bounds, createEngine, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
   import { DEFAULT_CANVAS, registry, stageBackground, type Editor } from './editor.svelte';
-  import { EFFECT_PRESETS, PRESET_ZOOM, SHAPE_PRESETS, keptByShapes, matchesPreset, presetValues, type EffectPreset } from './effect-presets';
+  import { createGLFrames, type GLFrames } from './gl-painter';
+  import { EFFECT_PRESETS, GPU_PRESETS, PRESET_ZOOM, SHAPE_PRESETS, keptByShapes, matchesPreset, presetValues, type EffectPreset } from './effect-presets';
 
   let { editor, shape = false }: { editor: Editor; shape?: boolean } = $props();
 
@@ -47,6 +48,16 @@
     return presetScene(sampled, node);
   }
 
+  // Effects only the GPU paints (a Texture): their thumbnails drawn by a svertikGL of their own, when the canvas uses it.
+  let gl: GLFrames | null = null, glStarting: Promise<GLFrames | null> | null = null;
+  const onGpu = $derived(!!m && GPU_PRESETS.has(m.type) && editor.canvasRenderer === 'gl');
+  $effect(() => {
+    if (!onGpu || glStarting) return;
+    glStarting = createGLFrames(builtins).then((made) => { gl = made; presets.forEach((_, i) => draw(i, STILL)); return made; });
+  });
+  $effect(() => () => { gl?.dispose(); gl = null; });
+  const THUMB = 160;
+
   function draw(i: number, at: number) {
     const el = tiles[i], preset = presets[i];
     if (!el || !preset) return;
@@ -54,12 +65,35 @@
       const scene = sceneFor(preset, at);
       if (!scene) return;
       const geometry = engine.evaluateDocument(scene).geometry;
-      renderInto(el, geometry);
       // Fine detail: a close-up of the middle of the drawing (a square, so it fills the tile).
       const zoom = m ? PRESET_ZOOM[m.type] : undefined;
+      let box: number[] | null = null;
       if (zoom) {
         const b = bounds(geometry), side = Math.max(b.width, b.height) * zoom;
-        if (side > 0) el.setAttribute('viewBox', [b.x + b.width / 2 - side / 2, b.y + b.height / 2 - side / 2, side, side].join(' '));
+        if (side > 0) box = [b.x + b.width / 2 - side / 2, b.y + b.height / 2 - side / 2, side, side];
+      }
+      if (onGpu && gl) {
+        // A square around the drawing, painted by the GPU and shown as a picture in the tile.
+        const b = bounds(geometry), side = Math.max(b.width, b.height) * 1.08;
+        const vb = (box ?? [b.x + b.width / 2 - side / 2, b.y + b.height / 2 - side / 2, side, side]) as [number, number, number, number];
+        gl.paint({ ...geometry, viewBox: vb }, THUMB, THUMB);
+        el.setAttribute('viewBox', `0 0 ${THUMB} ${THUMB}`);
+        // The same picture element each frame, only its pixels changed: an element replaced under the pointer
+        // between press and release would lose the click.
+        let picture = el.querySelector(':scope > image[data-gl]');
+        if (!picture) {
+          el.replaceChildren();
+          picture = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+          picture.setAttribute('data-gl', '');
+          picture.setAttribute('width', String(THUMB));
+          picture.setAttribute('height', String(THUMB));
+          el.appendChild(picture);
+        }
+        picture.setAttribute('href', gl.canvas.toDataURL());
+      } else {
+        el.querySelector(':scope > image[data-gl]')?.remove();
+        renderInto(el, geometry);
+        if (box) el.setAttribute('viewBox', box.join(' '));
       }
       failed[i] = false;
     } catch {
@@ -154,7 +188,8 @@
   .preset[data-active] { color: var(--sv-accent-text); border-color: var(--sv-accent-fill); }
   .preset:focus-visible { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
   /* The thumbnails sit on the canvas's colour: the drawing reads as it does on the canvas. */
-  .thumb { display: block; width: 100%; aspect-ratio: 1; padding: 6px; box-sizing: border-box; overflow: hidden; }
+  /* (The drawing lets the pointer through to its button: what it draws changes while hovered.) */
+  .thumb { pointer-events: none; display: block; width: 100%; aspect-ratio: 1; padding: 6px; box-sizing: border-box; overflow: hidden; }
   .thumb[data-failed] { opacity: 0.3; }
   .name { overflow: hidden; font-size: var(--sv-font-size-10); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 </style>
