@@ -47,7 +47,7 @@ export const MAX_HASH = 60_000;
  * The short-link service (apps/link, e.g. https://link.svertik.com), set at build time with VITE_SHARE_URL.
  * Empty: Share puts the whole scene in the link.
  */
-export const SHARE_SERVICE = ((import.meta.env.VITE_SHARE_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
+export const SHARE_SERVICE = ((import.meta.env?.VITE_SHARE_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
 /** What the service accepts (encoded text). */
 export const MAX_SHORT = 4 * 1024 * 1024;
 /** Short-link ids: base62, as the service makes them. */
