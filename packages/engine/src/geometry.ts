@@ -126,6 +126,16 @@ export interface ShapeDeform {
   before: Mat | null;
 }
 
+/** See Shape.relief (modifiers/relief.ts). */
+export interface ReliefFill {
+  /** px; light angle (degrees, the direction it comes from, clockwise from the right) and elevation (degrees). */
+  depth: number; angle: number; elevation: number;
+  /** 0–1. */
+  ambient: number; specular: number; roughness: number;
+  /** #rrggbb. */
+  light: string;
+}
+
 /** See Shape.texture (modifiers/texture.ts). */
 export interface TextureFill {
   pattern: 'checker' | 'noise' | 'voronoi';
@@ -220,6 +230,11 @@ export interface Shape {
    * so it goes along with the shape; world: in document coordinates, one pattern the shapes are windows on.
    */
   texture?: TextureFill;
+  /**
+   * Light and depth over what its Texture or Image Fill paints (the Relief effect): the pattern's height or the
+   * picture's brightness as a surface lit by svertikGL. SVG and other exports leave it out.
+   */
+  relief?: ReliefFill;
   subpaths: SubPath[];
   style: Style;
   /** Copy number given by Clone (for effectors like Step). */

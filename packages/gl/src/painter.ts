@@ -27,7 +27,7 @@ import { attachInstances, instanceColor, instanceData, instancePosition, markIns
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
 import { imagePass, pictureOf, sweepImages, tilingOf, type ImagePass } from './image';
-import { texturePass, updateTexture, type TexturePass } from './texture';
+import { texturePass, updateRelief, updateTexture, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
@@ -203,18 +203,18 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     } else {
       const paint = pass.color && pictured && colourOf === 'fill' ? 'picture' : pass.color && gradients[colourOf] ? 'gradient' : 'plain';
       // (A Texture's pattern and mapping are its shader's shape: meshes are only reused with the same.)
-      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${drawing.texture.pattern}:${drawing.texture.mapping}` : paint, pass);
+      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${drawing.texture.pattern}:${drawing.texture.mapping}:${!!drawing.relief}` : paint === 'picture' ? `picture:${!!drawing.relief}` : paint, pass);
       const old = spare.get(kind)?.pop();
       if (old) {
         mesh = old;
         mesh.geometry = geometry;
       } else if (paint === 'picture' && drawing.texture) {
         // A Texture: its pattern worked out per pixel (texture.ts).
-        const p = texturePass(drawing.texture, materialParams(pass));
+        const p = texturePass(drawing.texture, materialParams(pass), !!drawing.relief);
         mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
         mesh.userData.pass = p;
       } else if (paint === 'picture') {
-        const p = imagePass(materialParams(pass));
+        const p = imagePass(materialParams(pass), !!drawing.relief);
         mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
         mesh.userData.pass = p;
       } else if (paint === 'gradient') {
@@ -529,7 +529,7 @@ export function createPainter(tag = ''): Painter {
     if (hasStroke && !uniform && !perspective) return plain(shape, scale, opaqueStroke, paints);
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
-    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${shape.texture ? `${shape.texture.pattern}:${shape.texture.mapping}` : ''}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
+    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${shape.texture ? `${shape.texture.pattern}:${shape.texture.mapping}` : ''}|${!!shape.relief}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
     if (!ref && deform && shape.node !== undefined && (crowd.get(shape.node) ?? 0) > CROWD) {
       // (Kept by what it was drawn from, for as long as its Noise and its place are the same.)
       const now = `${whole.elements.join(',')}|${JSON.stringify(deform.params)}|${deform.bounds.x},${deform.bounds.y},${deform.bounds.width},${deform.bounds.height}|${(deform.before ?? IDENTITY).join(',')}`;
@@ -910,7 +910,8 @@ export function createPainter(tag = ''): Painter {
         const rigid = !!batch.rigid && warps.length > 0;
         const tex = filled ? shape.texture ?? null : null;
         const pic = filled && !tex ? shape.imageFill ?? null : null;
-        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${tex.pattern}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : ''].join('|');
+        const rel = (tex || pic) ? shape.relief ?? null : null;
+        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${tex.pattern}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -934,7 +935,7 @@ export function createPainter(tag = ''): Painter {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
-          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic);
+          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, !!rel);
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
@@ -993,12 +994,13 @@ export function createPainter(tag = ''): Painter {
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
         if (tex && uniforms.texture) updateTexture(uniforms.texture, tex);
+        if (rel && uniforms.relief) updateRelief(uniforms.relief, rel);
         if (pic && uniforms.picture) {
           // The picture in the copies' drawing (Local) or the document (World): the shape's own frame is not the copies'.
           const u = uniforms.picture, got = pictureOf(pic.href);
           const place = got && got.width ? imageFillMatrix({ ...shape, patternTransform: undefined }, got.width, got.height) : null;
           const back = place ? invert(place) : null;
-          if (got && back) { u.across.value.set(back[0], back[2], back[4]); u.down.value.set(back[1], back[3], back[5]); u.map.value = got.texture; }
+          if (got && back) { u.across.value.set(back[0], back[2], back[4]); u.down.value.set(back[1], back[3], back[5]); u.map.value = got.texture; u.texels.value.set(got.width, got.height); }
           u.shown.value = got && back ? 1 : 0;
           u.tiling.value = tilingOf(shape);
           const bg = parseColor(pic.background);

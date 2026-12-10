@@ -25,6 +25,7 @@
     { label: 'Effect', icon: 'step', types: of('Effect') },
     { label: 'Motion', icon: 'gravity', types: motion },
     { label: 'Style', icon: 'color', types: of('Style') },
+    { label: 'Shaders', icon: 'relief', types: of('Shaders') },
     { label: 'Glitch', icon: 'glitch', types: of('Glitch') },
     { label: 'Filters', icon: 'shadow', types: of('Filters') },
   ] as const;

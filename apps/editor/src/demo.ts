@@ -1077,3 +1077,52 @@ export function windowsProject() {
   };
   return { svertik: 'project', version: 1, name: 'svertik windows', scene: { ...scene, background: ink } };
 }
+
+export function surfaceProject() {
+  const expr = (source: string, fallback = 0) => ({ $expr: source, fallback });
+  const ink = '#111114', dim = '#6b6f7a';
+  const mono = { font: 'Commit Mono' };
+  const GAP = 470;
+  const layer = (id: string, name: string, children: unknown[]) => ({ kind: 'group', id, name, layer: true, stack: [], children });
+  const label = (id: string, x: number, text: string) => ({ kind: 'shape', id, name: `Label ${id.slice(-1)}`, shape: 'text', params: { ...mono, text, size: 13, tracking: 200, fillColor: dim }, transform: { x, y: 420 }, stack: [] });
+  // One light for both: it goes round the document ($light, degrees), and both reliefs read it.
+  const relief = (id: string, more: Record<string, unknown>) => ({ id, type: 'relief', params: { angle: expr('$light', 225), elevation: 32, ...more } });
+  const scene = {
+    version: 1,
+    notes: 'Surface, a Relief demo. One light goes round ($light, from scene.time). Left: a circle with a Voronoi Texture and a Relief (stone: cells bulge, edges sink) lit by it. Right: a Clone grid of 64 rounded squares with a Noise Texture (Local) and a glossy Relief; an Each turns each copy, and since the light stays put in the document the shine moves over their relief as they turn. Reliefs and Textures are painted by svertikGL: SVG and the command line show the plain fill. Labels and art are in layers of their own. $speed scales every clock.',
+    document: { width: 1920, height: 1080 },
+    custom: { speed: 1, light: { $expr: 'scene.time * 40 * $speed + 225', fallback: 225 } },
+    objects: [
+      layer('layer-labels', 'Labels', [
+        { kind: 'shape', id: 'caption', name: 'Caption', shape: 'text', params: { ...mono, text: 'RELIEF   A FLAT SHAPE, A LIT SURFACE', size: 13, tracking: 200, align: 'left', anchor: 'left', fillColor: dim }, transform: { x: -900, y: -480 }, stack: [] },
+        { kind: 'shape', id: 'clock', name: 'Clock', shape: 'text', params: { ...mono, text: '{{fixed(scene.time, 2, 2)}}', size: 13, tracking: 200, align: 'right', anchor: 'right', fillColor: dim }, transform: { x: 900, y: -480 }, stack: [] },
+        label('label-1', -GAP, 'VORONOI  /  STONE'),
+        label('label-2', GAP, 'NOISE  /  GLOSSY  /  TURNING'),
+      ]),
+      layer('layer-art', 'Art', [
+        {
+          kind: 'shape', id: 'stone', name: 'Stone', shape: 'ellipse', params: { width: 640, height: 640, fillColor: '#8a8072' },
+          transform: { x: -GAP, y: 0 },
+          stack: [
+            { id: 'stone-tex', type: 'texture', params: { pattern: 'voronoi', mapping: 'local', colors: ['#2a2622', '#b8ab98', '#a39582', '#cbbfae', '#8f826f'], size: 70, jitter: 0.9, edge: 3, evolution: 0, seed: 5 } },
+            relief('stone-relief', { depth: 22, ambient: 0.28, specular: 0.12, roughness: 0.85, light: '#fff1de' }),
+          ],
+        },
+        {
+          kind: 'shape', id: 'tiles', name: 'Tiles', shape: 'rectangle', params: { width: 64, height: 64, radius: 14, fillColor: '#ff5a36' },
+          transform: { x: GAP, y: 0 },
+          stack: [
+            { id: 'tiles-grid', type: 'clone', params: { mode: 'grid', columns: 8, rows: 8, spacing: [1.18, 1.18] } },
+            { id: 'tiles-each', type: 'each', params: {}, children: [
+              { id: 'tiles-turn', type: 'transform', params: { rotation: expr('scene.time * 30 * $speed + element.index * 17', 0) } },
+            ] },
+            { id: 'tiles-tex', type: 'texture', params: { pattern: 'noise', mapping: 'local', colors: ['#7a1d0e', '#ff5a36', '#ffc857'], size: 22, contrast: 1.4, evolution: 0, seed: 3 } },
+            relief('tiles-relief', { depth: 9, ambient: 0.3, specular: 0.85, roughness: 0.12 }),
+          ],
+        },
+      ]),
+    ],
+    animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] },
+  };
+  return { svertik: 'project', version: 1, name: 'svertik surface', scene: { ...scene, background: ink } };
+}

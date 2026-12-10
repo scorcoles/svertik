@@ -1,0 +1,32 @@
+import { defineModifier } from '../modifier';
+
+/**
+ * Relief: depth and light over what a Texture or Image Fill before it paints, worked out per pixel by svertikGL.
+ * The pattern's height (Voronoi cells that bulge, Noise hills, bevelled Checker squares) or the picture's
+ * brightness is a surface lit from Light angle and Elevation; the light stays put in the document, so a copy that
+ * turns shows it moving over its relief. The geometry stays flat. SVG and other exports leave it out.
+ */
+export const relief = defineModifier({
+  type: 'relief',
+  label: 'Relief',
+  kind: 'style',
+  params: {
+    depth: { type: 'number', default: 12, min: 0, max: 200, step: 0.1, unit: 'px', label: 'Depth' },
+    angle: { type: 'angle', default: 225, label: 'Light angle', group: 'Light' },
+    elevation: { type: 'number', default: 40, min: 1, max: 90, step: 1, unit: '°', label: 'Elevation', group: 'Light' },
+    light: { type: 'color', default: '#ffffff', solid: true, label: 'Light color', group: 'Light' },
+    ambient: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient', group: 'Light' },
+    specular: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Specular', group: 'Shine' },
+    roughness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Roughness', group: 'Shine' },
+  },
+  apply(geo, p) {
+    const light = /^#[0-9a-f]{6}$/i.test(p.light) ? p.light : '#ffffff';
+    const fill = {
+      depth: Math.max(0, p.depth), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
+      ambient: p.ambient, specular: p.specular, roughness: p.roughness, light,
+    };
+    // Only over what is painted per pixel: a Texture's or an Image Fill's.
+    const shapes = geo.shapes.map((shape) => (shape.texture || shape.imageFill ? { ...shape, relief: fill } : shape));
+    return { viewBox: geo.viewBox, shapes };
+  },
+});

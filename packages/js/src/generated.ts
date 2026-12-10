@@ -1010,6 +1010,28 @@ export function texture(params?: TextureParams, ...rest: EffectRest<TextureParam
 export function texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(...args: unknown[]): Effect<TextureParams> { return effect<TextureParams>("texture", ...(args as [])); }
 
+export interface ReliefParams {
+  /** Depth. Default 12. 0 to 200. In px. */
+  depth?: Num;
+  /** Light angle. Default 225. */
+  angle?: Num;
+  /** Elevation. Default 40. 1 to 90. In °. */
+  elevation?: Num;
+  /** Light color. Default "#ffffff". */
+  light?: string;
+  /** Ambient. Default 0.35. 0 to 1. */
+  ambient?: Num;
+  /** Specular. Default 0.4. 0 to 1. */
+  specular?: Num;
+  /** Roughness. Default 0.5. 0 to 1. */
+  roughness?: Num;
+}
+
+/** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
+export function relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
+export function relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
+export function relief(...args: unknown[]): Effect<ReliefParams> { return effect<ReliefParams>("relief", ...(args as [])); }
+
 export interface PathWrapParams {
   /** Path. Default "". */
   target?: Ref;
@@ -3068,6 +3090,9 @@ declare module './core' {
     /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead. */
     texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
+    /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
+    relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
+    relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
     /** Path Wrap. Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`. */
     pathWrap(params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
     pathWrap(name: string, params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
@@ -3341,6 +3366,7 @@ export const EFFECT_METHODS = {
   envelope: "envelope",
   keepBounds: "keepbounds",
   texture: "texture",
+  relief: "relief",
   pathWrap: "pathwrap",
   followPath: "followpath",
   flowField: "flowfield",

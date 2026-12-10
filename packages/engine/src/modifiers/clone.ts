@@ -380,7 +380,7 @@ function mergedOf(source: Geometry): Shape | null {
   let out: Shape | null = null;
   const first = source.shapes[0];
   const simple = (shape: Shape) =>
-    !shape.image && !shape.imageFill && !shape.texture && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
+    !shape.image && !shape.imageFill && !shape.texture && !shape.relief && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
     !shape.softBody && !shape.cloth && (shape.style['fill-rule'] ?? 'nonzero') === 'nonzero' && (!shape.style.stroke || shape.style.stroke === 'none');
   if (first && source.shapes.every((shape) => simple(shape) && JSON.stringify(shape.style) === JSON.stringify(first.style))) {
     const { instance: _i, clone: _c, part: _pt, gridRow: _r, gridColumn: _col, gridSpan: _s, materialTransform: _m, subpaths: _p, ...rest } = first;

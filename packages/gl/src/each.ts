@@ -1445,7 +1445,7 @@ export const deferredRigidPieces: ModifierDef<any> = {
 
 /** What paints a drawing's fill per pixel (a Texture, an Image Fill), for the shape that stands for its copies. */
 function paintsOf(shape: Shape): Partial<Shape> {
-  return { ...(shape.texture ? { texture: shape.texture } : {}), ...(shape.imageFill ? { imageFill: shape.imageFill } : {}) };
+  return { ...(shape.texture ? { texture: shape.texture } : {}), ...(shape.imageFill ? { imageFill: shape.imageFill } : {}), ...(shape.relief ? { relief: shape.relief } : {}) };
 }
 
 /** The Image Fill of a set of copies' first (they may all have it, if it is the same one). */
@@ -1471,6 +1471,8 @@ export const deferredImageFill: ModifierDef<any> = {
 
 /** Texture after a Clone or an Each left to the GPU: it only names the pattern on the shape that stands for the copies (texture.ts paints it). */
 export const deferredTexture: ModifierDef<any> = { ...realOf('texture'), batches: true };
+/** Relief over that Texture or Image Fill: it only names its light on the shape too. */
+export const deferredRelief: ModifierDef<any> = { ...realOf('relief'), batches: true };
 
 const realKeep = realOf('keepbounds');
 /**

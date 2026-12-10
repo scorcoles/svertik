@@ -196,6 +196,12 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Fog'), params: { pattern: 'noise', mapping: 'world', colors: ['#1c2230', '#5a6b86', '#c9d4e6'], size: 90, contrast: 0.8, evolution: fx('scene.time * 0.35'), seed: 1 } },
     { name: t('Checker'), params: { pattern: 'checker', mapping: 'local', colors: ['#111114', '#f3ece0'], size: 12, rotation: 0 } },
   ],
+  relief: [
+    { name: t('Stone'), params: { depth: 14, angle: 225, elevation: 35, ambient: 0.3, specular: 0.1, roughness: 0.9, light: '#fff4e6' } },
+    { name: t('Hammered'), params: { depth: 8, angle: 210, elevation: 45, ambient: 0.25, specular: 0.9, roughness: 0.15, light: '#ffffff' } },
+    { name: t('Emboss'), params: { depth: 5, angle: 135, elevation: 55, ambient: 0.55, specular: 0.15, roughness: 0.7, light: '#ffffff' } },
+    { name: t('Glossy'), params: { depth: 10, angle: fx('scene.time * 45', 225), elevation: 50, ambient: 0.35, specular: 1, roughness: 0.05, light: '#ffffff' } },
+  ],
   imagefill: [
     { name: t('Tiles'), params: { mapping: 'local', repeat: 'repeat', fit: 'contain', scale: 0.25, rotation: 0 } },
     { name: t('Kaleido'), params: { mapping: 'local', repeat: 'mirror', fit: 'contain', scale: 0.35, rotation: fx('scene.time * 20', 0) } },
@@ -403,7 +409,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints: their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['texture', 'imagefill']);
+export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,

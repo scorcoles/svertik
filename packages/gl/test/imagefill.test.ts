@@ -18,7 +18,7 @@ describe('svertikGL Image Fill', () => {
       picture,
     ] }) as unknown as SceneV1;
     const a = gpu();
-    for (const stack of [[grid, fill('local')], [fill('local', 'mirror'), grid], [grid, fill('world', 'repeat')], [grid, { id: 'e', type: 'each', params: {}, children: [{ id: 'tt', type: 'transform', params: { rotation: { $expr: 'element.index * 10', fallback: 0 } } }] }, fill('local')]]) {
+    for (const stack of [[grid, fill('local')], [fill('local', 'mirror'), grid], [grid, fill('world', 'repeat')], [grid, { id: 'e', type: 'each', params: {}, children: [{ id: 'tt', type: 'transform', params: { rotation: { $expr: 'element.index * 10', fallback: 0 } } }] }, fill('local')], [grid, fill('local'), { id: 'rl', type: 'relief', params: {} }]]) {
       const g = at(a, dots(stack), 0);
       const batches = g.shapes.filter((shape) => eachBatchOf(shape));
       expect(batches, JSON.stringify(stack.map((m) => m.type))).toHaveLength(1);

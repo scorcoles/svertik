@@ -668,8 +668,8 @@
     const scene = frame();
     download(name, engine.toSVG(scene), 'image/svg+xml');
     // A Texture is the GPU's: in an SVG its shapes keep their fill colour.
-    const textured = engine.evaluateDocument(scene).geometry.shapes.some((shape) => shape.texture);
-    say(textured ? t('Saved {name}. Textures are GPU only: their shapes keep the fill colour.', { name }) : t('Saved {name}', { name }));
+    const textured = engine.evaluateDocument(scene).geometry.shapes.some((shape) => shape.texture || shape.relief);
+    say(textured ? t('Saved {name}. Textures and Relief are GPU only: their shapes keep the fill colour.', { name }) : t('Saved {name}', { name }));
   }
   // The command line's "export <format>" goes through the same functions as the Export menu.
   editor.exporter = (format) => ({

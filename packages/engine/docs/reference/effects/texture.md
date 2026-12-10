@@ -1,6 +1,6 @@
 # Texture
 
-`type: "texture"` · Style: changes colours or paint, not the geometry. · Editor menu: **Style**.
+`type: "texture"` · Style: changes colours or paint, not the geometry. · Editor menu: **Shaders**.
 
 A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead.
 

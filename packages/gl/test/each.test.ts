@@ -525,13 +525,15 @@ describe('svertikGL Each', () => {
     };
     const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 10, rows: 10, spacing: [1.2, 1.2] } };
     const tex = (pattern: string, mapping: string) => ({ id: 'x', type: 'texture', params: { pattern, mapping, size: 12, evolution: 0.5 } });
+    const lit = { id: 'rl', type: 'relief', params: { depth: 10 } };
     const turned = { id: 'e', type: 'each', params: {}, children: [{ id: 'tt', type: 'transform', params: { rotation: { $expr: 'element.index * 10', fallback: 0 } } }] };
     const a = gpu();
-    for (const [stack, batched] of [[[grid, tex('voronoi', 'local')], true], [[tex('noise', 'world'), grid], true], [[grid, turned, tex('checker', 'world')], true], [[tex('voronoi', 'world')], false]] as const) {
+    for (const [stack, batched] of [[[grid, tex('voronoi', 'local')], true], [[tex('noise', 'world'), grid], true], [[grid, turned, tex('checker', 'world')], true], [[tex('voronoi', 'world')], false], [[grid, tex('voronoi', 'local'), lit], true], [[tex('noise', 'local'), lit, grid], true], [[tex('checker', 'local'), lit], false]] as const) {
       const g = at(a, dots(stack as unknown as unknown[]), 0.5);
       const textured = g.shapes.filter((shape) => shape.texture);
       expect(textured.length, JSON.stringify(stack.map((m) => m.type))).toBeGreaterThan(0);
       if (batched) expect(g.shapes.filter((shape) => eachBatchOf(shape))).toHaveLength(1);
+      if (stack.some((m) => m.type === 'relief')) expect(textured.every((shape) => shape.relief?.depth === 10)).toBe(true);
       const painter = createPainter();
       expect(() => painter.update(g, 1)).not.toThrow();
       painter.dispose();

@@ -106,7 +106,6 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
-| [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. |
 | [Color](effects/color.md) | `color` | Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. |
 | [Tint](effects/tint.md) | `tint` | Pushes the colour towards a target colour. |
 | [Paint](effects/paint.md) | `paint` | Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order. |
@@ -115,6 +114,13 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Feather](effects/feather.md) | `feather` | Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. |
 | [Mask](effects/mask.md) | `mask` | Native SVG mask: the object only shows where another object lets it (`source`). |
 | [Opacity](effects/opacity.md) | `opacity` | Makes the drawing transparent. |
+
+### Shaders
+
+| Effect | Type | What it does |
+| --- | --- | --- |
+| [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. |
+| [Relief](effects/relief.md) | `relief` | Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. |
 
 ### Glitch
 

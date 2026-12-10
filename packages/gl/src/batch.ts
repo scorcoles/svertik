@@ -4,11 +4,11 @@
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
 import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
-import { Fn, abs, atan, attribute, cbrt, clamp, cos, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
-import { patternColour, textureUniforms, type TextureUniforms } from './texture';
-import { sampled } from './image';
+import { lit, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureUniforms } from './texture';
+import { brightness, reliefStep, sampled } from './image';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
 
@@ -47,13 +47,16 @@ export interface BatchUniforms {
   /** A Texture on the copies' fill (texture.ts), when there is one. */
   texture?: TextureUniforms;
   /** An Image Fill on the copies' fill: picture → place (two rows), what lies under it, Repeat, 1 once loaded. */
-  picture?: { map: N; across: N; down: N; under: N; tiling: N; shown: N };
+  picture?: { map: N; across: N; down: N; under: N; tiling: N; shown: N; texels: N };
+  /** A Relief over that Texture or Image Fill. */
+  relief?: ReliefUniforms;
 }
 
-export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false): BatchUniforms {
   return {
+    ...(relieved ? { relief: reliefUniforms() } : {}),
     ...(textured ? { texture: textureUniforms() } : {}),
-    ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0) } } : {}),
+    ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0), texels: uniform(new Vector2(1, 1)) } } : {}),
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
     layers: uniform(1),
@@ -520,13 +523,17 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   let opacity: N = mix(uniforms.fillOpacity, uniforms.strokeOpacity, layer);
   for (const step of program.steps) if (step.type === 'opacity') opacity = opacity.mul(value(step.opacity).clamp(0, 1));
   let shown: N = varying(color);
+  // Where a pixel is in the document (Relief's light stays there).
+  const docAt = (): N => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return w.xy.div(w.w); };
   if (texture && uniforms.texture) {
     // Texture: the fill's colour worked out per pixel, in the drawing's own frame (each copy alike, going along with
     // it) or in the document's (the copies are windows on one pattern). The stroke keeps its own.
     const at: N = texture.mapping === 'world'
       ? (() => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return w.xy.div(w.w); })()
       : varying((attribute('position', 'vec3') as N).xy);
-    shown = mix(patternColour(texture.pattern, uniforms.texture, at), shown, varying(layer));
+    const { colour } = patternSample(texture.pattern, uniforms.texture, at);
+    const tex = uniforms.texture;
+    shown = mix(uniforms.relief ? lit(colour, (q: N) => patternSample(texture.pattern, tex, q).height, at, docAt(), uniforms.relief) : colour, shown, varying(layer));
   }
   let seen: N = varying(opacity) as N;
   if (picture && uniforms.picture) {
@@ -535,10 +542,12 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const where: N = picture === 'world'
       ? (() => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return vec3(w.xy.div(w.w), 1); })()
       : vec3(varying((attribute('position', 'vec3') as N).xy) as N, 1);
-    const { inside, texel } = sampled(u.map, vec2(u.across.dot(where), u.down.dot(where)), u.tiling);
+    const uv: N = vec2(u.across.dot(where), u.down.dot(where)).toVar();
+    const { inside, texel } = sampled(u.map, uv, u.tiling);
     const a: N = texel.a.mul(inside).mul(u.shown), b: N = u.under.w.mul(float(1).sub(a)), alpha: N = a.add(b);
     const fillLayer: N = float(1).sub(varying(layer) as N);
-    shown = mix(shown, texel.rgb.mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5)), fillLayer);
+    const colour: N = texel.rgb.mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
+    shown = mix(shown, uniforms.relief ? lit(colour, (q: N) => brightness(u.map, q, u.tiling, u.texels).mul(u.shown), uv, docAt(), uniforms.relief, reliefStep(u.texels)) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };

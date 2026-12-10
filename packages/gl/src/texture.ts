@@ -2,9 +2,9 @@
 // The pattern and its mapping are the shader's shape (a change makes another); every number is a uniform, so
 // animating Evolution or moving the pattern never builds anything again. Colours are sRGB as they come, as every
 // other paint here (see meshes.ts).
-import { IDENTITY, invert, parseColor, type Shape, type TextureFill } from '@svertik/engine';
+import { IDENTITY, invert, parseColor, type ReliefFill, type Shape, type TextureFill } from '@svertik/engine';
 import { Vector2, Vector3 } from 'three';
-import { cos, dot, float, floor, fract, max, min, mix, modelWorldMatrix, positionLocal, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, cos, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -69,20 +69,30 @@ function entry(u: TextureUniforms, i: N): N {
 
 /** The colour of `pattern` at the point `p` (px, in the frame the mapping says). */
 export function patternColour(pattern: TextureFill['pattern'], u: TextureUniforms, p: N): N {
+  return patternSample(pattern, u, p).colour;
+}
+
+/**
+ * The colour of `pattern` at `p` and its height there (0–1, for Relief): Checker squares bevelled at their edges,
+ * Noise as it is, Voronoi cells high in the middle and low along their edges.
+ */
+export function patternSample(pattern: TextureFill['pattern'], u: TextureUniforms, p: N): { colour: N; height: N } {
   // Into the pattern's own units: moved, turned, a cell across; the seed shifts it somewhere else.
   const d: N = p.sub(u.offset).toVar();
   const c: N = cos(u.rotation).toVar(), s: N = sin(u.rotation).toVar();
   const q: N = vec2(d.x.mul(c).add(d.y.mul(s)), d.y.mul(c).sub(d.x.mul(s))).div(max(u.size, float(1e-3))).toVar();
   if (pattern === 'checker') {
     const odd: N = fract(floor(q.x).add(floor(q.y)).mul(0.5)).mul(2);
-    return mix(entry(u, float(0)), entry(u, float(1)), odd);
+    const f: N = fract(q).toVar(), rim: N = min(min(f.x, float(1).sub(f.x)), min(f.y, float(1).sub(f.y)));
+    return { colour: mix(entry(u, float(0)), entry(u, float(1)), odd), height: smoothstep(0, 0.18, rim) };
   }
   const seeded: N = q.add(vec2(u.seed.mul(13.17), u.seed.mul(7.31))).toVar();
   if (pattern === 'noise') {
     const t: N = u.evolution.mul(0.5);
     const n: N = noise3(vec3(seeded, t)).mul(0.65).add(noise3(vec3(seeded.mul(2.03), t.mul(1.7).add(5.1))).mul(0.35));
-    const v: N = n.sub(0.5).mul(u.contrast).add(0.5).clamp(0, 1).mul(u.count.sub(1)).toVar();
-    return mix(entry(u, v), entry(u, v.add(1)), fract(v));
+    const level: N = n.sub(0.5).mul(u.contrast).add(0.5).clamp(0, 1).toVar();
+    const v: N = level.mul(u.count.sub(1)).toVar();
+    return { colour: mix(entry(u, v), entry(u, v.add(1)), fract(v)), height: level };
   }
   // Voronoi: the nearest of the points scattered one per cell (and the next nearest, for the edges between cells).
   const cell: N = floor(seeded).toVar(), f: N = fract(seeded).toVar();
@@ -101,7 +111,63 @@ export function patternColour(pattern: TextureFill['pattern'], u: TextureUniform
   const cells: N = select(u.count.greaterThan(1.5), entry(u, float(1).add(id.mul(u.count.sub(1)))), entry(u, float(0)));
   const width: N = u.edge.div(max(u.size, float(1e-3))), soft: N = float(1).div(max(u.size, float(1)));
   const line: N = select(u.edge.greaterThan(0), float(1).sub(smoothstep(width.mul(0.5), width.mul(0.5).add(soft), d2.sub(d1).mul(0.5))), float(0));
-  return mix(cells, entry(u, float(0)), line);
+  return { colour: mix(cells, entry(u, float(0)), line), height: smoothstep(0, 0.45, d2.sub(d1)) };
+}
+
+export interface ReliefUniforms { depth: N; light: N; ambient: N; specular: N; shine: N; tint: N }
+
+export function reliefUniforms(): ReliefUniforms {
+  return { depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)) };
+}
+
+/** This frame's values of a Relief. */
+export function updateRelief(u: ReliefUniforms, r: ReliefFill): void {
+  u.depth.value = r.depth;
+  const a = (r.angle * Math.PI) / 180, e = (r.elevation * Math.PI) / 180;
+  // Towards the light: from where it comes (clockwise from the right, y down), up towards the viewer by the elevation.
+  u.light.value.set(Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e));
+  u.ambient.value = r.ambient;
+  u.specular.value = r.specular;
+  // Roughness: from a small sharp highlight to a broad dull one.
+  u.shine.value = 4 + (1 - Math.min(1, Math.max(0, r.roughness))) ** 2 * 160;
+  const rgb = parseColor(r.light);
+  u.tint.value.set(rgb ? rgb[0] / 255 : 1, rgb ? rgb[1] / 255 : 1, rgb ? rgb[2] / 255 : 1);
+}
+
+/**
+ * `colour` lit as a surface whose height (0–1, times Depth px) `heightAt` gives at a point of `frame` (the pattern's
+ * or picture's own coordinates, here `frame`), at `at` (document px). The slope is sampled a pixel away in that
+ * frame (smooth across hard edges, where neighbouring pixels' differences would show steps) and turned into the
+ * document's through how both frames change across the screen: the light stays put in the document however the
+ * shape is turned or scaled.
+ */
+export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: ReliefUniforms, step: N | null = null): N {
+  const ax: N = dFdx(frame), ay: N = dFdy(frame);
+  const pixel: N = max(max(length(ax), length(ay)), float(1e-5));
+  let fx: N, fy: N;
+  if (step) {
+    // On both sides, at least `step` away (a picture's: over a few of its pixels, so the slope doesn't jump from
+    // one of them to the next).
+    const e: N = max(pixel, step).toVar();
+    fx = heightAt(frame.add(vec2(e, 0))).sub(heightAt(frame.sub(vec2(e, 0)))).mul(u.depth).div(e.mul(2));
+    fy = heightAt(frame.add(vec2(0, e))).sub(heightAt(frame.sub(vec2(0, e)))).mul(u.depth).div(e.mul(2));
+  } else {
+    const e: N = pixel.toVar(), h0: N = heightAt(frame).mul(u.depth);
+    fx = heightAt(frame.add(vec2(e, 0))).mul(u.depth).sub(h0).div(e);
+    fy = heightAt(frame.add(vec2(0, e))).mul(u.depth).sub(h0).div(e);
+  }
+  // Its change across the screen, from its change across its own frame.
+  const hx: N = fx.mul(ax.x).add(fy.mul(ax.y)), hy: N = fx.mul(ay.x).add(fy.mul(ay.y));
+  const px: N = dFdx(at), py: N = dFdy(at);
+  // The slope in document coordinates: the screen's changes of height through the screen's changes of place.
+  const det: N = px.x.mul(py.y).sub(px.y.mul(py.x));
+  const safe: N = select(abs(det).lessThan(1e-9), float(1e-9), det);
+  const gx: N = py.y.mul(hx).sub(px.y.mul(hy)).div(safe), gy: N = px.x.mul(hy).sub(py.x.mul(hx)).div(safe);
+  const normal: N = normalize(vec3(gx.negate(), gy.negate(), 1));
+  const diffuse: N = max(dot(normal, u.light), float(0));
+  const half: N = normalize(u.light.add(vec3(0, 0, 1)));
+  const shine: N = pow(max(dot(normal, half), float(0)), u.shine).mul(u.specular);
+  return colour.mul(u.ambient.add(float(1).sub(u.ambient).mul(diffuse).mul(u.tint))).add(u.tint.mul(shine)).clamp(0, 1);
 }
 
 export interface TexturePass {
@@ -111,18 +177,20 @@ export interface TexturePass {
 }
 
 /** A single shape's fill painted with its Texture (the pass's other settings in `params`). */
-export function texturePass(fill: TextureFill, params: Record<string, unknown>): TexturePass {
-  const u = textureUniforms(), opacity = uniform(1) as N;
+export function texturePass(fill: TextureFill, params: Record<string, unknown>, relieved = false): TexturePass {
+  const u = textureUniforms(), r = reliefUniforms(), opacity = uniform(1) as N;
   const world: N = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N);
   const doc: N = vec3(world.xy.div(world.w), 1);
   const at: N = fill.mapping === 'world' ? doc.xy : vec2(u.across.dot(doc), u.down.dot(doc));
   const material = new MeshBasicNodeMaterial(params as never);
-  material.colorNode = patternColour(fill.pattern, u, at);
+  const { colour } = patternSample(fill.pattern, u, at);
+  material.colorNode = relieved ? lit(colour, (q: N) => patternSample(fill.pattern, u, q).height, at, doc.xy, r) : colour;
   material.opacityNode = opacity;
   return {
     material,
     update(shape, o) {
       if (shape.texture) updateTexture(u, shape.texture, shape);
+      if (shape.relief) updateRelief(r, shape.relief);
       opacity.value = o;
     },
   };

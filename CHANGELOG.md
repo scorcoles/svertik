@@ -13,7 +13,11 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
-- Texture (Style): a procedural pattern inside the fill, worked out per pixel by svertikGL: Checker, Noise or Voronoi in the colours of its list, with Size, Rotation, Offset, Seed and an Evolution to animate. Local keeps it on each shape (each Clone copy its own, turning with it); World makes it one pattern across the document that the shapes are windows on. On a Clone (and Clone › Each) it stays one draw. SVG, animated SVG, Lottie and the command line draw the fill colour, and say so. New demo: Windows.
+- A Shaders menu for what svertikGL paints per pixel: Texture and Relief.
+
+- Relief (Shaders): light and depth over what a Texture or Image Fill paints, per pixel in svertikGL. The pattern's height (Voronoi cells that bulge, Noise hills, bevelled Checker squares) or the picture's brightness, lit from a light angle and elevation that stay put in the document, with Ambient, Specular and Roughness; one draw on a Clone too. Presets Stone, Hammered, Emboss and Glossy; new demo: Surface.
+
+- Texture (Shaders menu): a procedural pattern inside the fill, worked out per pixel by svertikGL: Checker, Noise or Voronoi in the colours of its list, with Size, Rotation, Offset, Seed and an Evolution to animate. Local keeps it on each shape (each Clone copy its own, turning with it); World makes it one pattern across the document that the shapes are windows on. On a Clone (and Clone › Each) it stays one draw. SVG, animated SVG, Lottie and the command line draw the fill colour, and say so. New demo: Windows.
 - Image Fill: Mapping (Local, World: the picture over the document, shapes as windows), Rotation and Repeat (Repeat, Mirror; on the GPU). After a Clone each copy now shows the whole picture fitted to its drawing (they all showed the same small patch), and in svertikGL a Clone with an Image Fill stays one draw instead of a draw per copy.
 - Presets for Texture (Stained glass, Cells, Marble, Fog, Checker) and Image Fill (Tiles, Kaleido); their thumbnails are painted with svertikGL when the canvas is.
 - PNG export paints with svertikGL when the canvas does, as the MP4 already did: what only the GPU draws is in the picture.

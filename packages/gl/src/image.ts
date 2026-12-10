@@ -2,9 +2,10 @@
 // shape (`Shape.imageFill`, the Image effect). Both are a fill whose colour comes from a picture: each pixel finds
 // where it falls on the picture from its place in the document.
 import { imageFillMatrix, invert, parseColor, type Mat, type Shape } from '@svertik/engine';
-import { LinearFilter, Texture, Vector3, Vector4 } from 'three';
-import { abs, dFdx, dFdy, float, fract, max, modelWorldMatrix, positionLocal, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { LinearFilter, Texture, Vector2, Vector3, Vector4 } from 'three';
+import { abs, dFdx, dFdy, dot, float, fract, length, log2, max, min, modelWorldMatrix, positionLocal, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { lit, reliefUniforms, updateRelief } from './texture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -84,6 +85,22 @@ export function sampled(map: N, at: N, tiling: N): { inside: N; texel: N } {
   return { inside: select(tiling.lessThan(0.5), edge, float(1)), texel: map.sample(uv).grad(dFdx(at), dFdy(at)) };
 }
 
+/** The picture's brightness at `at` (0 outside it, without Repeat): Relief's height. */
+export function brightness(map: N, at: N, tiling: N, texels: N): N {
+  // From a softer level of the picture (a step coarser than it shows at, never finer than a texel and a half): the
+  // edges of its pixels, which a lit surface would follow as steps, are smoothed; its colour stays sharp.
+  const footprint: N = max(max(length(dFdx(at).mul(texels)), length(dFdy(at).mul(texels))), float(1));
+  const lod: N = log2(footprint).add(1.5);
+  const wrapped: N = fract(at), turned: N = abs(fract(at.mul(0.5)).mul(2).sub(1)).oneMinus();
+  const uv: N = select(tiling.lessThan(0.5), at.clamp(0, 1), select(tiling.lessThan(1.5), wrapped, turned));
+  const edge: N = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1));
+  const texel: N = map.sample(uv).level(lod);
+  return dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722)).mul(texel.a).mul(select(tiling.lessThan(0.5), edge, float(1)));
+}
+
+/** How far apart a picture's relief is measured (1–0 across it): a pixel and a half of it. */
+export const reliefStep = (texels: N): N => float(1.5).div(max(min(texels.x, texels.y), float(1)));
+
 export interface ImagePass {
   material: MeshBasicNodeMaterial;
   /** This frame's picture for `shape` (as the engine drew it), at `opacity`. */
@@ -91,10 +108,11 @@ export interface ImagePass {
 }
 
 /** A colour pass painted with a picture (the pass's other settings in `params`). */
-export function imagePass(params: Record<string, unknown>): ImagePass {
+export function imagePass(params: Record<string, unknown>, relieved = false): ImagePass {
+  const r = reliefUniforms();
   // Document → picture (0–1): u = across · (x, y, 1), v = down · (x, y, 1). `shown`: 1 once the picture is there.
   const across = uniform(new Vector3(1, 0, 0)) as N, down = uniform(new Vector3(0, 1, 0)) as N;
-  const shown = uniform(0) as N, opacity = uniform(1) as N, tiling = uniform(0) as N;
+  const shown = uniform(0) as N, opacity = uniform(1) as N, tiling = uniform(0) as N, texels = uniform(new Vector2(1, 1)) as N;
   // What lies under the picture (the Image effect's background), not premultiplied.
   const under = uniform(new Vector4(0, 0, 0, 0)) as N;
   const map = texture(new Texture()) as N;
@@ -106,7 +124,9 @@ export function imagePass(params: Record<string, unknown>): ImagePass {
   const a: N = texel.a.mul(inside), b: N = under.a.mul(float(1).sub(a));
   const alpha: N = a.add(b);
   const material = new MeshBasicNodeMaterial(params as never);
-  material.colorNode = texel.rgb.mul(a).add(under.rgb.mul(b)).div(max(alpha, 1e-5));
+  const colour: N = texel.rgb.mul(a).add(under.rgb.mul(b)).div(max(alpha, 1e-5));
+  // Relief: the picture's brightness as the height.
+  material.colorNode = relieved ? lit(colour, (q: N) => brightness(map, q, tiling, texels).mul(shown), at, doc.xy, r, reliefStep(texels)) : colour;
   material.opacityNode = alpha.mul(opacity);
   return {
     material,
@@ -119,10 +139,12 @@ export function imagePass(params: Record<string, unknown>): ImagePass {
         across.value.set(back[0], back[2], back[4]);
         down.value.set(back[1], back[3], back[5]);
         map.value = p.texture;
+        texels.value.set(p.width, p.height);
       }
       shown.value = p && back ? 1 : 0;
       tiling.value = tilingOf(shape);
       opacity.value = o;
+      if (shape.relief) updateRelief(r, shape.relief);
       const bg = shape.imageFill ? parseColor(shape.imageFill.background) : null;
       under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);
     },
