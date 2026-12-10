@@ -26,6 +26,8 @@ export const relief = defineModifier({
     envRotation: { type: 'angle', default: 0, label: 'Env rotation', group: 'Finish' },
     iridescence: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Iridescence', group: 'Finish' },
     thickness: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.01, label: 'Thickness', group: 'Finish' },
+    parallax: { type: 'number', default: 0, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Parallax', group: 'Parallax' },
+    view: { type: 'angle', default: 270, label: 'View angle', group: 'Parallax' },
   },
   apply(geo, p) {
     const hex = (c: string, or: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : or);
@@ -33,7 +35,7 @@ export const relief = defineModifier({
     const fill = {
       depth: Math.max(0, p.depth), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
       ambient: p.ambient, specular: p.specular, roughness: p.roughness, light,
-      reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness),
+      reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,
       sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#4a4642'),
     };
     // Only over what is painted per pixel: a Texture's or an Image Fill's.

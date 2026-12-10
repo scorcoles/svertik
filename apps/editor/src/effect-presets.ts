@@ -201,6 +201,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Hammered'), params: { depth: 8, angle: 210, elevation: 45, ambient: 0.25, specular: 0.9, roughness: 0.15, light: '#ffffff' } },
     { name: t('Emboss'), params: { depth: 5, angle: 135, elevation: 55, ambient: 0.55, specular: 0.15, roughness: 0.7, light: '#ffffff' } },
     { name: t('Glossy'), params: { depth: 10, angle: fx('scene.time * 45', 225), elevation: 50, ambient: 0.35, specular: 1, roughness: 0.05, light: '#ffffff' } },
+    { name: t('Deep'), params: { depth: 14, angle: 225, elevation: 35, ambient: 0.3, specular: 0.2, roughness: 0.8, parallax: 10, view: fx('270 + sin(scene.time * 0.8) * 60', 270) } },
     { name: t('Chrome'), params: { depth: 7, angle: 225, elevation: 45, ambient: 0.2, specular: 1, roughness: 0.05, reflection: 1, metalness: 1, sky: '#e8eef7', ground: '#4a4642', envRotation: fx('scene.time * 20', 0) } },
     { name: t('Gold'), params: { depth: 7, angle: 225, elevation: 45, ambient: 0.25, specular: 0.9, roughness: 0.2, reflection: 0.9, metalness: 1, sky: '#fff6e0', ground: '#5a4320', envRotation: fx('scene.time * 15', 0) } },
     { name: t('Brushed'), params: { depth: 4, angle: 225, elevation: 40, ambient: 0.3, specular: 0.5, roughness: 0.6, reflection: 0.6, metalness: 0.9, sky: '#c9ced6', ground: '#3a3d42' } },

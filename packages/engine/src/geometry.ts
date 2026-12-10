@@ -140,6 +140,8 @@ export interface ReliefFill {
    * iridescence (0–1, with `thickness`).
    */
   reflection: number; metalness: number; sky: string; ground: string; envRotation: number; iridescence: number; thickness: number;
+  /** Parallax: px the highest parts shift against the lowest, as seen from `view` (degrees, the direction it is seen from). */
+  parallax: number; view: number;
 }
 
 /** See Shape.texture (modifiers/texture.ts). */

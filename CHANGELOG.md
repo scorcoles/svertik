@@ -13,6 +13,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Relief › Parallax: the pattern or picture shifts by its height as if seen from View angle (animate it for depth). Preset Deep.
+
 - Relief › Finish: Reflection of a procedural studio (sky, ground, a bright horizon; Env rotation), Metalness and thin-film Iridescence. Presets Chrome, Gold, Brushed, Soap and Beetle; new demo: Finishes.
 
 - A Shaders menu for what svertikGL paints per pixel: Texture and Relief.

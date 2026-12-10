@@ -7,7 +7,7 @@ import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
 import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
-import { lit, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureUniforms } from './texture';
+import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureUniforms } from './texture';
 import { brightness, reliefStep, sampled } from './image';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
@@ -524,16 +524,19 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   for (const step of program.steps) if (step.type === 'opacity') opacity = opacity.mul(value(step.opacity).clamp(0, 1));
   let shown: N = varying(color);
   // Where a pixel is in the document (Relief's light stays there).
-  const docAt = (): N => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return w.xy.div(w.w); };
+  let docPos: N = null;
+  const docAt = (): N => { if (!docPos) { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); docPos = w.xy.div(w.w); } return docPos; };
   if (texture && uniforms.texture) {
     // Texture: the fill's colour worked out per pixel, in the drawing's own frame (each copy alike, going along with
     // it) or in the document's (the copies are windows on one pattern). The stroke keeps its own.
     const at: N = texture.mapping === 'world'
       ? (() => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return w.xy.div(w.w); })()
       : varying((attribute('position', 'vec3') as N).xy);
-    const { colour } = patternSample(texture.pattern, uniforms.texture, at);
-    const tex = uniforms.texture;
-    shown = mix(uniforms.relief ? lit(colour, (q: N) => patternSample(texture.pattern, tex, q).height, at, docAt(), uniforms.relief) : colour, shown, varying(layer));
+    const tex = uniforms.texture, rel = uniforms.relief;
+    const heightAt = (q: N): N => patternSample(texture.pattern, tex, q).height;
+    const seen: N = rel ? parallaxed(heightAt, at, docAt(), rel) : at;
+    const { colour } = patternSample(texture.pattern, tex, seen);
+    shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel) : colour, shown, varying(layer));
   }
   let seen: N = varying(opacity) as N;
   if (picture && uniforms.picture) {
@@ -542,12 +545,14 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const where: N = picture === 'world'
       ? (() => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return vec3(w.xy.div(w.w), 1); })()
       : vec3(varying((attribute('position', 'vec3') as N).xy) as N, 1);
-    const uv: N = vec2(u.across.dot(where), u.down.dot(where)).toVar();
+    const flat: N = vec2(u.across.dot(where), u.down.dot(where)).toVar();
+    const heightAt = (q: N): N => brightness(u.map, q, u.tiling, u.texels).mul(u.shown);
+    const uv: N = uniforms.relief ? parallaxed(heightAt, flat, docAt(), uniforms.relief) : flat;
     const { inside, texel } = sampled(u.map, uv, u.tiling);
     const a: N = texel.a.mul(inside).mul(u.shown), b: N = u.under.w.mul(float(1).sub(a)), alpha: N = a.add(b);
     const fillLayer: N = float(1).sub(varying(layer) as N);
     const colour: N = texel.rgb.mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
-    shown = mix(shown, uniforms.relief ? lit(colour, (q: N) => brightness(u.map, q, u.tiling, u.texels).mul(u.shown), uv, docAt(), uniforms.relief, reliefStep(u.texels)) : colour, fillLayer);
+    shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels)) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };

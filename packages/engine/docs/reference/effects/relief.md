@@ -2,7 +2,7 @@
 
 `type: "relief"` · Style: changes colours or paint, not the geometry. · Editor menu: **Shaders**.
 
-Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). The shape stays flat for every other effect. SVG, Lottie and the command line leave it out.
+Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out.
 
 ## Parameters
 
@@ -22,6 +22,8 @@ Depth and light over what a Texture or Image Fill before it paints, worked out p
 | `envRotation` | angle | `0` | degrees | group: Finish; label: Env rotation |
 | `iridescence` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Finish |
 | `thickness` | number | `1` | min 0.1, max 4, step 0.01 | group: Finish |
+| `parallax` | number | `0` | min 0, max 100, step 0.1 | unit: px; group: Parallax |
+| `view` | angle | `270` | degrees | group: Parallax; label: View angle |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -47,7 +49,9 @@ Inside a node's `stack` (effects run top to bottom):
     "ground": "#4a4642",
     "envRotation": 0,
     "iridescence": 0,
-    "thickness": 1
+    "thickness": 1,
+    "parallax": 0,
+    "view": 270
   }
 }
 ```

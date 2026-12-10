@@ -115,12 +115,12 @@ export function patternSample(pattern: TextureFill['pattern'], u: TextureUniform
   return { colour: mix(cells, entry(u, float(0)), line), height: smoothstep(0, 0.45, d2.sub(d1)) };
 }
 
-export interface ReliefUniforms { depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N }
+export interface ReliefUniforms { depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N }
 
 export function reliefUniforms(): ReliefUniforms {
   return {
     depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
-    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1),
+    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()),
   };
 }
 
@@ -144,6 +144,24 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill): void {
   u.envTurn.value = ((r.envRotation ?? 0) * Math.PI) / 180;
   u.iridescence.value = r.iridescence ?? 0;
   u.thickness.value = r.thickness ?? 1;
+  // Parallax: seen from `view`, the high parts shift away from it (px in the document, per unit of height).
+  const v = ((r.view ?? 270) * Math.PI) / 180, amount = r.parallax ?? 0;
+  u.shift.value.set(-Math.cos(v) * amount, -Math.sin(v) * amount);
+}
+
+/**
+ * Where to look in `frame` (the pattern's or picture's own coordinates) so its height shows Parallax: the point
+ * moved by the shift (document px, per unit of height above the middle) carried into that frame through how both
+ * change across the screen. One step: cheap, and steady while the shift is a fraction of the pattern's detail.
+ */
+export function parallaxed(heightAt: (p: N) => N, frame: N, at: N, u: ReliefUniforms): N {
+  const ax: N = dFdx(frame), ay: N = dFdy(frame), px: N = dFdx(at), py: N = dFdy(at);
+  const det: N = px.x.mul(py.y).sub(px.y.mul(py.x));
+  const safe: N = select(abs(det).lessThan(1e-9), float(1e-9), det);
+  const o: N = u.shift.mul(heightAt(frame).sub(0.5));
+  // The document offset as a screen one, then as a frame one.
+  const wx: N = py.y.mul(o.x).sub(py.x.mul(o.y)).div(safe), wy: N = px.x.mul(o.y).sub(px.y.mul(o.x)).div(safe);
+  return frame.add(ax.mul(wx)).add(ay.mul(wy));
 }
 
 /**
@@ -216,8 +234,10 @@ export function texturePass(fill: TextureFill, params: Record<string, unknown>, 
   const doc: N = vec3(world.xy.div(world.w), 1);
   const at: N = fill.mapping === 'world' ? doc.xy : vec2(u.across.dot(doc), u.down.dot(doc));
   const material = new MeshBasicNodeMaterial(params as never);
-  const { colour } = patternSample(fill.pattern, u, at);
-  material.colorNode = relieved ? lit(colour, (q: N) => patternSample(fill.pattern, u, q).height, at, doc.xy, r) : colour;
+  const heightAt = (q: N): N => patternSample(fill.pattern, u, q).height;
+  const seen: N = relieved ? parallaxed(heightAt, at, doc.xy, r) : at;
+  const { colour } = patternSample(fill.pattern, u, seen);
+  material.colorNode = relieved ? lit(colour, heightAt, seen, doc.xy, r) : colour;
   material.opacityNode = opacity;
   return {
     material,

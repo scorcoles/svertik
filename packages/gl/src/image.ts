@@ -5,7 +5,7 @@ import { imageFillMatrix, invert, parseColor, type Mat, type Shape } from '@sver
 import { LinearFilter, Texture, Vector2, Vector3, Vector4 } from 'three';
 import { abs, dFdx, dFdy, dot, float, fract, length, log2, max, min, modelWorldMatrix, positionLocal, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { lit, reliefUniforms, updateRelief } from './texture';
+import { lit, parallaxed, reliefUniforms, updateRelief } from './texture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -119,14 +119,16 @@ export function imagePass(params: Record<string, unknown>, relieved = false): Im
   const world = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
   const doc: N = vec3(world.xy.div(world.w), 1);
   const at: N = vec2(across.dot(doc), down.dot(doc));
-  const { inside: within, texel } = sampled(map, at, tiling);
+  const heightAt = (q: N): N => brightness(map, q, tiling, texels).mul(shown);
+  const seen: N = relieved ? parallaxed(heightAt, at, doc.xy, r) : at;
+  const { inside: within, texel } = sampled(map, seen, tiling);
   const inside: N = within.mul(shown);
   const a: N = texel.a.mul(inside), b: N = under.a.mul(float(1).sub(a));
   const alpha: N = a.add(b);
   const material = new MeshBasicNodeMaterial(params as never);
   const colour: N = texel.rgb.mul(a).add(under.rgb.mul(b)).div(max(alpha, 1e-5));
   // Relief: the picture's brightness as the height.
-  material.colorNode = relieved ? lit(colour, (q: N) => brightness(map, q, tiling, texels).mul(shown), at, doc.xy, r, reliefStep(texels)) : colour;
+  material.colorNode = relieved ? lit(colour, heightAt, seen, doc.xy, r, reliefStep(texels)) : colour;
   material.opacityNode = alpha.mul(opacity);
   return {
     material,
