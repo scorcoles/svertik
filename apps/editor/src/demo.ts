@@ -1126,3 +1126,43 @@ export function surfaceProject() {
   };
   return { svertik: 'project', version: 1, name: 'svertik surface', scene: { ...scene, background: ink } };
 }
+
+export function finishesProject() {
+  const expr = (source: string, fallback = 0) => ({ $expr: source, fallback });
+  const ink = '#111114', dim = '#6b6f7a';
+  const mono = { font: 'Commit Mono' };
+  const GAP = 560;
+  const layer = (id: string, name: string, children: unknown[]) => ({ kind: 'group', id, name, layer: true, stack: [], children });
+  const label = (id: string, x: number, text: string) => ({ kind: 'shape', id, name: `Label ${id.slice(-1)}`, shape: 'text', params: { ...mono, text, size: 13, tracking: 200, fillColor: dim }, transform: { x, y: 330 }, stack: [] });
+  // The same disc, the same Noise and the same light: only the Relief's finish changes.
+  const disc = (id: string, x: number, colors: string[], finish: Record<string, unknown>) => ({
+    kind: 'shape', id, name: id[0]!.toUpperCase() + id.slice(1), shape: 'ellipse', params: { width: 440, height: 440, fillColor: colors[1] },
+    transform: { x, y: -20 },
+    stack: [
+      { id: `${id}-tex`, type: 'texture', params: { pattern: 'noise', mapping: 'local', colors, size: 60, contrast: 1.3, evolution: expr('scene.time * 0.15 * $speed', 0), seed: 4 } },
+      { id: `${id}-relief`, type: 'relief', params: { depth: 16, angle: expr('$light', 225), elevation: 42, ...finish } },
+    ],
+  });
+  const scene = {
+    version: 1,
+    notes: 'Finishes, a Relief demo. Three discs with the same slowly changing Noise Texture and one light going round ($light): only the Relief finish differs. Left: stone (matte, no reflection). Middle: chrome (Reflection 1, Metalness 1: it mirrors a studio of sky, ground and a bright horizon, turned by Env rotation). Right: soap (Iridescence 1: thin-film colours that follow the slope). Painted by svertikGL; SVG and the command line show the plain fill. Labels and art are in layers of their own. $speed scales every clock.',
+    document: { width: 1920, height: 1080 },
+    custom: { speed: 1, light: { $expr: 'scene.time * 35 * $speed + 225', fallback: 225 } },
+    objects: [
+      layer('layer-labels', 'Labels', [
+        { kind: 'shape', id: 'caption', name: 'Caption', shape: 'text', params: { ...mono, text: 'RELIEF   ONE SURFACE, THREE FINISHES', size: 13, tracking: 200, align: 'left', anchor: 'left', fillColor: dim }, transform: { x: -900, y: -480 }, stack: [] },
+        { kind: 'shape', id: 'clock', name: 'Clock', shape: 'text', params: { ...mono, text: '{{fixed(scene.time, 2, 2)}}', size: 13, tracking: 200, align: 'right', anchor: 'right', fillColor: dim }, transform: { x: 900, y: -480 }, stack: [] },
+        label('label-1', -GAP, 'STONE'),
+        label('label-2', 0, 'CHROME'),
+        label('label-3', GAP, 'SOAP'),
+      ]),
+      layer('layer-art', 'Art', [
+        disc('stone', -GAP, ['#5e554a', '#9a8e7e', '#c4b8a6'], { ambient: 0.3, specular: 0.1, roughness: 0.9, light: '#fff1de' }),
+        disc('chrome', 0, ['#8d939c', '#b9bec6', '#e3e6ea'], { ambient: 0.15, specular: 1, roughness: 0.05, reflection: 1, metalness: 1, sky: '#e8eef7', ground: '#4a4642', depth: 9, envRotation: expr('scene.time * 20 * $speed', 0) }),
+        disc('soap', GAP, ['#c9c4d8', '#e4e0ee', '#f6f4fa'], { ambient: 0.45, specular: 0.8, roughness: 0.1, reflection: 0.35, iridescence: 1, thickness: expr('1 + sin(scene.time * 0.7 * $speed) * 0.4', 1) }),
+      ]),
+    ],
+    animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] },
+  };
+  return { svertik: 'project', version: 1, name: 'svertik finishes', scene: { ...scene, background: ink } };
+}

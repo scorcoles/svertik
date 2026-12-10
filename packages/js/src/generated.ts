@@ -1025,9 +1025,23 @@ export interface ReliefParams {
   specular?: Num;
   /** Roughness. Default 0.5. 0 to 1. */
   roughness?: Num;
+  /** Reflection. Default 0. 0 to 1. */
+  reflection?: Num;
+  /** Metalness. Default 0. 0 to 1. */
+  metalness?: Num;
+  /** Sky. Default "#dfe8f5". */
+  sky?: string;
+  /** Ground. Default "#4a4642". */
+  ground?: string;
+  /** Env rotation. Default 0. */
+  envRotation?: Num;
+  /** Iridescence. Default 0. 0 to 1. */
+  iridescence?: Num;
+  /** Thickness. Default 1. 0.1 to 4. */
+  thickness?: Num;
 }
 
-/** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
+/** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
 export function relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
 export function relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
 export function relief(...args: unknown[]): Effect<ReliefParams> { return effect<ReliefParams>("relief", ...(args as [])); }
@@ -3090,7 +3104,7 @@ declare module './core' {
     /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead. */
     texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
-    /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
+    /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
     relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
     relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
     /** Path Wrap. Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`. */

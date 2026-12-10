@@ -4,7 +4,7 @@
 // other paint here (see meshes.ts).
 import { IDENTITY, invert, parseColor, type ReliefFill, type Shape, type TextureFill } from '@svertik/engine';
 import { Vector2, Vector3 } from 'three';
-import { abs, cos, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -92,7 +92,8 @@ export function patternSample(pattern: TextureFill['pattern'], u: TextureUniform
     const n: N = noise3(vec3(seeded, t)).mul(0.65).add(noise3(vec3(seeded.mul(2.03), t.mul(1.7).add(5.1))).mul(0.35));
     const level: N = n.sub(0.5).mul(u.contrast).add(0.5).clamp(0, 1).toVar();
     const v: N = level.mul(u.count.sub(1)).toVar();
-    return { colour: mix(entry(u, v), entry(u, v.add(1)), fract(v)), height: level };
+    // (Its height unclipped: Contrast steepens the hills without flattening their tops into plateaus and cliffs.)
+    return { colour: mix(entry(u, v), entry(u, v.add(1)), fract(v)), height: n.sub(0.5).mul(u.contrast).add(0.5) };
   }
   // Voronoi: the nearest of the points scattered one per cell (and the next nearest, for the edges between cells).
   const cell: N = floor(seeded).toVar(), f: N = fract(seeded).toVar();
@@ -114,10 +115,13 @@ export function patternSample(pattern: TextureFill['pattern'], u: TextureUniform
   return { colour: mix(cells, entry(u, float(0)), line), height: smoothstep(0, 0.45, d2.sub(d1)) };
 }
 
-export interface ReliefUniforms { depth: N; light: N; ambient: N; specular: N; shine: N; tint: N }
+export interface ReliefUniforms { depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N }
 
 export function reliefUniforms(): ReliefUniforms {
-  return { depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)) };
+  return {
+    depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
+    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1),
+  };
 }
 
 /** This frame's values of a Relief. */
@@ -132,6 +136,14 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill): void {
   u.shine.value = 4 + (1 - Math.min(1, Math.max(0, r.roughness))) ** 2 * 160;
   const rgb = parseColor(r.light);
   u.tint.value.set(rgb ? rgb[0] / 255 : 1, rgb ? rgb[1] / 255 : 1, rgb ? rgb[2] / 255 : 1);
+  u.reflection.value = r.reflection ?? 0;
+  u.metalness.value = r.metalness ?? 0;
+  const sky = parseColor(r.sky ?? '#dfe8f5'), ground = parseColor(r.ground ?? '#4a4642');
+  if (sky) u.sky.value.set(sky[0] / 255, sky[1] / 255, sky[2] / 255);
+  if (ground) u.ground.value.set(ground[0] / 255, ground[1] / 255, ground[2] / 255);
+  u.envTurn.value = ((r.envRotation ?? 0) * Math.PI) / 180;
+  u.iridescence.value = r.iridescence ?? 0;
+  u.thickness.value = r.thickness ?? 1;
 }
 
 /**
@@ -166,8 +178,29 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
   const normal: N = normalize(vec3(gx.negate(), gy.negate(), 1));
   const diffuse: N = max(dot(normal, u.light), float(0));
   const half: N = normalize(u.light.add(vec3(0, 0, 1)));
+  const facing: N = max(normal.z, float(0)).toVar();
+  // Iridescence: a thin film whose colour turns with the slope (how far the surface faces away from the viewer).
+  const phase: N = u.thickness.mul(float(1).add(float(1).sub(facing).mul(1.5)));
+  const film: N = vec3(0.5).add(cos(vec3(phase, phase.add(0.33), phase.add(0.67)).mul(6.2831)).mul(0.5));
+  const sheen: N = mix(vec3(1), film, u.iridescence).toVar();
+  // Metal: its reflections take its colour; plastic reflects a little, more at grazing angles (Fresnel).
+  // (A film reflects more than bare plastic.)
+  const f0: N = mix(mix(vec3(0.04), vec3(0.3), u.iridescence), colour, u.metalness);
+  const fresnel: N = f0.add(vec3(1).sub(f0).mul(pow(float(1).sub(facing), 5))).mul(sheen);
   const shine: N = pow(max(dot(normal, half), float(0)), u.shine).mul(u.specular);
-  return colour.mul(u.ambient.add(float(1).sub(u.ambient).mul(diffuse).mul(u.tint))).add(u.tint.mul(shine)).clamp(0, 1);
+  // A studio it mirrors: the view reflected off the surface, turned, looks up (sky), down (ground) or along a bright horizon.
+  const mirrored: N = vec3(normal.x.mul(normal.z).mul(2), normal.y.mul(normal.z).mul(2), normal.z.mul(normal.z).mul(2).sub(1));
+  const c: N = cos(u.envTurn), sn: N = sin(u.envTurn);
+  // (Up is −y, turned; a flat face sees straight back, a little above the horizon.)
+  const up: N = mirrored.z.mul(0.35).sub(mirrored.x.mul(sn).add(mirrored.y.mul(c)).mul(0.6));
+  // (And a little lighter on one side than the other, so a flat face isn't one even sky.)
+  const side: N = mirrored.x.mul(c).sub(mirrored.y.mul(sn));
+  const studio: N = mix(u.ground, u.sky, smoothstep(-0.55, 0.45, up)).mul(side.mul(0.12).add(1)).add(vec3(exp(abs(up.sub(0.05)).mul(-7)).mul(0.45)));
+  const lightness: N = u.ambient.add(float(1).sub(u.ambient).mul(diffuse).mul(u.tint));
+  const base: N = colour.mul(lightness).mul(float(1).sub(u.metalness.mul(u.reflection)));
+  const highlight: N = u.tint.mul(shine).mul(mix(vec3(1), colour, u.metalness)).mul(sheen);
+  const mirror: N = studio.mul(fresnel).mul(u.reflection);
+  return mix(base, base.mul(film).mul(1.6), u.iridescence.mul(0.45)).add(highlight).add(mirror).add(film.mul(u.iridescence.mul(0.12))).clamp(0, 1);
 }
 
 export interface TexturePass {

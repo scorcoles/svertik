@@ -13,5 +13,6 @@
   { "which": "holdline", "title": "Hold the Line", "description": "Twist, ripple and lens that never leave their box" },
   { "which": "windows", "title": "Windows", "description": "One pattern on each shape or across the document" },
   { "which": "surface", "title": "Surface", "description": "Flat shapes lit as stone and glossy tiles" },
+  { "which": "finishes", "title": "Finishes", "description": "Three finishes under one light" },
   { "which": "shatter", "title": "Shatter", "description": "A triangle that explodes" }
 ]

@@ -13,6 +13,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Relief › Finish: Reflection of a procedural studio (sky, ground, a bright horizon; Env rotation), Metalness and thin-film Iridescence. Presets Chrome, Gold, Brushed, Soap and Beetle; new demo: Finishes.
+
 - A Shaders menu for what svertikGL paints per pixel: Texture and Relief.
 
 - Relief (Shaders): light and depth over what a Texture or Image Fill paints, per pixel in svertikGL. The pattern's height (Voronoi cells that bulge, Noise hills, bevelled Checker squares) or the picture's brightness, lit from a light angle and elevation that stay put in the document, with Ambient, Specular and Roughness; one draw on a Clone too. Presets Stone, Hammered, Emboss and Glossy; new demo: Surface.

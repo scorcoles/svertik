@@ -134,6 +134,12 @@ export interface ReliefFill {
   ambient: number; specular: number; roughness: number;
   /** #rrggbb. */
   light: string;
+  /**
+   * Finish: how much it mirrors a studio around it (sky above, ground below, a bright horizon; `envRotation`
+   * degrees), how much it is metal (its reflection takes its colour, its diffuse light goes), and a thin-film
+   * iridescence (0–1, with `thickness`).
+   */
+  reflection: number; metalness: number; sky: string; ground: string; envRotation: number; iridescence: number; thickness: number;
 }
 
 /** See Shape.texture (modifiers/texture.ts). */

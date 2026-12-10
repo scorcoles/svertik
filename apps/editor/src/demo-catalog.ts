@@ -1,5 +1,5 @@
 import demoMetadata from './demo-metadata.json';
-import { cellsProject, fireworksProject, softCellsProject, liftSinkProject, fridgeMagnetsProject, wiresProject, holdTheLineProject, windowsProject, surfaceProject, orreryProject, plotterProject, printLabProject, playgroundProject, shatterProject, titleSequenceProject } from './demo';
+import { cellsProject, fireworksProject, softCellsProject, liftSinkProject, fridgeMagnetsProject, wiresProject, holdTheLineProject, windowsProject, surfaceProject, finishesProject, orreryProject, plotterProject, printLabProject, playgroundProject, shatterProject, titleSequenceProject } from './demo';
 
 /** How a demo opens: with the timeline, on the bare canvas or presenting. */
 type DemoView = 'timeline' | 'canvas' | 'presenter';
@@ -19,6 +19,7 @@ const factories = {
   holdline: holdTheLineProject,
   windows: windowsProject,
   surface: surfaceProject,
+  finishes: finishesProject,
   shatter: shatterProject,
 };
 
@@ -39,6 +40,7 @@ const views: Record<DemoName, DemoView> = {
   holdline: 'canvas',
   windows: 'canvas',
   surface: 'canvas',
+  finishes: 'canvas',
   shatter: 'timeline',
 };
 
