@@ -543,12 +543,21 @@
     const vb = /viewBox="([^"]+)"/.exec(svg)?.[1]?.split(/\s+/).map(Number) ?? [0, 0, 100, 100];
     const [w, h] = [Math.max(1, Math.round(vb[2]! * scale)), Math.max(1, Math.round(vb[3]! * scale))];
     const url = URL.createObjectURL(new Blob([svg.replace('<svg ', `<svg width="${w}" height="${h}" `)], { type: 'image/svg+xml' }));
+    // Painted by svertikGL where the canvas is, so what only the GPU draws is in the picture too (as the MP4).
+    let frames: Awaited<ReturnType<typeof import('./gl-painter').createGLFrames>> = null;
     try {
-      const img = new Image();
-      img.src = url;
-      await img.decode();
       const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
-      canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
+      frames = editor.canvasRenderer === 'gl' ? await (await import('./gl-painter')).createGLFrames(builtins) : null;
+      if (frames) {
+        const geo = createEngine(frames.effects, { locals: true }).evaluateDocument(scene).geometry;
+        frames.paint({ ...geo, viewBox: vb as [number, number, number, number] }, w, h);
+        canvas.getContext('2d')!.drawImage(frames.canvas, 0, 0, w, h);
+      } else {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
+      }
       const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'));
       if (!blob) throw new Error('no PNG');
       const name = `${editor.name}.png`;
@@ -559,6 +568,7 @@
     } catch {
       say(t('Could not export the PNG'));
     } finally {
+      frames?.dispose();
       URL.revokeObjectURL(url);
     }
   }
