@@ -429,6 +429,8 @@ export interface EachBatch {
   ropes?: RopeSpec;
   /** Arrange after that Swarm, left to the GPU too: each copy taken from where the simulation has it towards its counterpart (see Settle). */
   settle?: Settle;
+  /** Rigid Pieces after the Clone (whole, about each copy's centre): the warps after it move each copy whole (batch.ts). */
+  rigid?: boolean;
 }
 
 /**
@@ -1306,6 +1308,17 @@ export function warpAll(warps: readonly Warp[], x: number, y: number): [number, 
   return p;
 }
 
+/**
+ * Where warps take a point of a copy moved whole (Rigid Pieces): `pivot`, the copy's centre, goes where they take it
+ * and the copy turns as they turn what is `step` to its right (batch.ts, and the engine's mapDeformer).
+ */
+export function warpRigid(warps: readonly Warp[], pivot: [number, number], step: number, x: number, y: number): [number, number] {
+  const at = warpAll(warps, pivot[0], pivot[1]), along = warpAll(warps, pivot[0] + step, pivot[1]);
+  const turn = Math.atan2(along[1] - at[1], along[0] - at[0]), c = Math.cos(turn), s = Math.sin(turn);
+  const ox = x - pivot[0], oy = y - pivot[1];
+  return [at[0] + ox * c - oy * s, at[1] + ox * s + oy * c];
+}
+
 /** Where a warp takes a point: batch.ts `warped` on the CPU, case by case (change them together). */
 export function warpPoint({ type, values: u }: Warp, x: number, y: number): [number, number] {
   const n = (i: number) => u[i] ?? 0;
@@ -1408,6 +1421,27 @@ function withWarps(geo: Geometry, found: Warp[] | null | undefined, none: boolea
   const expand = () => (whole ??= run(first.expand()));
   return { viewBox: geo.viewBox, shapes: shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), ...found], expand } })) };
 }
+
+const realRigid = realOf('rigidpieces');
+/**
+ * Rigid Pieces on a Clone's batch: with nothing nested, whole (Amount 100 %) and about each copy's centre, it only
+ * marks the batch, and the deformers after it left to the GPU move each copy whole there. Anything else: the engine's.
+ */
+export const deferredRigidPieces: ModifierDef<any> = {
+  ...realRigid,
+  batches: true,
+  apply(geo, p, ctx) {
+    const batches = geo.shapes.map((shape) => eachBatchOf(shape));
+    const first = batches[0];
+    const run = (g: Geometry) => realRigid.apply(g, p, ctx);
+    if (!first) return run(geo);
+    const whole = () => run(first.expand());
+    if (ctx.children.some((c) => c.enabled) || p.amount !== 1 || p.pivot !== 'center' || batches.some((b) => !b || b.warps?.length || b.flock || b.ropes || b.settle || b.rigid)) return whole();
+    let made: Geometry | undefined;
+    const expand = () => (made ??= whole());
+    return { viewBox: geo.viewBox, shapes: geo.shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, rigid: true, expand } })) };
+  },
+};
 
 const realKeep = realOf('keepbounds');
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bounds, builtins, createEngine, isPendingCopy, multiply, parseColor, sampleScene, type Geometry, type Mat, type SceneV1, type Shape } from '@svertik/engine';
 import { deferredNoise } from '../src/deform';
-import { copyOf, deferredEach, eachBatchOf, shapeOf, warpAll, warpPoint } from '../src/each';
+import { copyOf, deferredEach, eachBatchOf, shapeOf, warpAll, warpPoint, warpRigid } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
 import { tuning } from '../src/tuning';
@@ -485,6 +485,37 @@ describe('svertikGL Each', () => {
     for (const s of [kept([twist], { mode: 'box' }), kept([{ id: 'r', type: 'roughen', params: {} }])]) {
       expect(at(a, s, 0).shapes.some((shape) => eachBatchOf(shape)?.warps?.length)).toBe(false);
     }
+  });
+
+  it('Rigid Pieces after a Clone stays on the GPU: the deformers after it move each copy whole, as the engine does', () => {
+    const box = (stack: unknown[]) => {
+      const s = scene(stack);
+      return { ...s, objects: [{ ...(s.objects[0] as object), shape: 'rectangle', params: { width: 60, height: 40, fill: true, fillColor: '#ffbfa3' } }] } as unknown as SceneV1;
+    };
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 5, spacing: [1.2, 1.3], rotateJitter: 25 } };
+    const rigid = { id: 'r', type: 'rigidpieces', params: {} };
+    const sph = { id: 's', type: 'spherize', params: { strength: 0.9, radius: 0.6 } };
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    const before = at(b, box([grid]), 0);
+    for (const tail of [[sph], [{ id: 'k', type: 'keepbounds', params: { softness: 0.6 }, children: [{ id: 't', type: 'twist', params: { angle: 140, radius: 0.8 } }] }]]) {
+      const s = box([grid, rigid, ...tail]);
+      const g = at(a, s, 0), c = at(b, s, 0);
+      expect(g.shapes).toHaveLength(1);
+      const batch = eachBatchOf(g.shapes[0])!;
+      expect(batch.rigid).toBe(true);
+      before.shapes.forEach((shape, i) => {
+        const m = shape.local!.matrix, det = m[0] * m[3] - m[1] * m[2];
+        const local = ([x, y]: [number, number]): [number, number] => [(m[3] * (x - m[4]) - m[2] * (y - m[5])) / det, (m[0] * (y - m[5]) - m[1] * (x - m[4])) / det];
+        const points = shape.subpaths[0]!.segs.map((seg) => local(seg.p));
+        const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+        const pivot: [number, number] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+        const step = Math.max(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 1e-4, 1e-3);
+        const [x, y] = warpRigid(batch.warps!, pivot, step, ...local(shape.subpaths[0]!.start));
+        close([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], c.shapes[i]!.subpaths[0]!.start, 4);
+      });
+    }
+    // Nested effects, part of the way (Amount) or another pivot: the engine's.
+    for (const params of [{ amount: 0.5 }, { pivot: 'n' }]) expect(eachBatchOf(at(a, box([grid, { ...rigid, params }, sph]), 0).shapes[0])).toBeFalsy();
   });
 
   it('Noise is the engine\'s when an effect after it works on the points', () => {

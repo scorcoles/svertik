@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- Rigid Pieces after a Clone is far cheaper: svertikGL keeps the copies as one draw and moves each one whole in the shader with the deformers after it (it used to break them into hundreds of separate shapes); on the CPU, whole pieces no longer work out the bending they would have mixed with, and Keep Bounds asks its deformers only for the points it needs (about 16 ms to 7 ms for 900 tiles).
 - svertikGL keeps a Random Instance's copies on the GPU with up to 64 drawings (it was 16): past that, every copy and its Each went back to the CPU, and each reshuffle stalled the frame.
 - svertikGL builds an Each's shape fine enough for its largest copy, looking at a stretch of copies more each frame: one copy grown among others that shrink (a dot that the grid shrinks back into) no longer turns into a polygon or a diamond.
 - Play and the embeddable player painting with the GPU find what is under the pointer in the frame's geometry: Physics' Click push, Drag & throw and Double-click burst, and clicks on objects, work again (the editor's hit-testing moved into the engine, `objectsAt`)

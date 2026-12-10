@@ -37,6 +37,11 @@ export interface BatchUniforms {
   tints: N[][];
   /** The colour fields over them (each.ts ColorField): the radius, how many points, and each point's place and colour. */
   fields: { radius: N; count: N; at: N[]; rgb: N[] }[];
+  /**
+   * Rigid Pieces (each.ts EachBatch `rigid`): the drawing's own centre, where each copy is pivoted, and the short
+   * step its turn is measured across (x, y, step).
+   */
+  rigid: N;
 }
 
 export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = []): BatchUniforms {
@@ -53,6 +58,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     warps: warps.map(() => Array.from({ length: 8 }, () => uniform(0))),
     tints: tints.map(() => Array.from({ length: 4 }, () => uniform(0))),
     fields: fields.map(() => ({ radius: uniform(1), count: uniform(0), at: Array.from({ length: MAX_FIELD_POINTS }, () => uniform(new Vector2())), rgb: Array.from({ length: MAX_FIELD_POINTS }, () => uniform(new Vector3())) })),
+    rigid: uniform(new Vector3()),
   };
 }
 
@@ -268,7 +274,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -418,7 +424,18 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         [x, y] = rest(at[0].add(off[0]).toVar(), at[1].add(off[1]).toVar());
       }
     } else [x, y] = place(src);
-    if (warps.length) {
+    if (warps.length && rigid) {
+      // Rigid Pieces: each copy moved whole, as the engine's mapDeformer does: its pivot (the drawing's centre, placed)
+      // goes where the warps take it, and the copy turns as they turn what is a short step to its right.
+      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay);
+      const pivot = place(vec2(uniforms.rigid.x, uniforms.rigid.y));
+      const px: N = pivot[0].toVar(), py: N = pivot[1].toVar();
+      const at = all(px, py), along = all(px.add(uniforms.rigid.z), py);
+      const turn = atan(along[1].sub(at[1]), along[0].sub(at[0])).toVar();
+      const c = cos(turn).toVar(), s = sin(turn).toVar(), ox = x.sub(px).toVar(), oy = y.sub(py).toVar();
+      x = at[0].add(ox.mul(c)).sub(oy.mul(s));
+      y = at[1].add(ox.mul(s)).add(oy.mul(c));
+    } else if (warps.length) {
       // Warps move the outline, and the stroke stays as wide as it was along it (as the engine's, which strokes
       // the moved outline): the outline's point warped, and the stroke's pushed from it as far as before, the way
       // the warp turns it.

@@ -88,6 +88,17 @@ interface BatchBuilt {
 }
 
 /** Copies looked at on the CPU to size an Each's build (how fine, how short its pieces). */
+/** Rigid Pieces on the GPU: a drawing's centre and the step its copies' turn is measured across (as the engine's mapDeformer). */
+const pivots = new WeakMap<object, [number, number, number]>();
+function rigidPivot(drawing: Shape): [number, number, number] {
+  let found = pivots.get(drawing.subpaths);
+  if (!found) {
+    const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [drawing] });
+    pivots.set(drawing.subpaths, (found = [b.x + b.width / 2, b.y + b.height / 2, Math.max(Math.hypot(b.width, b.height) * 1e-4, 1e-3)]));
+  }
+  return found;
+}
+
 const SAMPLES = 16;
 /**
  * How large an Each's copies get, swept a stretch at a time: each frame looks at SWEEP more copies and keeps the
@@ -889,7 +900,8 @@ export function createPainter(tag = ''): Painter {
         const lit = style['mix-blend-mode'] === 'screen';
         // What its shader depends on, and with the outline, what its mesh does.
         const settle = batch.flock ? batch.settle ?? null : null;
-        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0].join('|');
+        const rigid = !!batch.rigid && warps.length > 0;
+        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -920,7 +932,7 @@ export function createPainter(tag = ''): Painter {
           const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -971,6 +983,11 @@ export function createPainter(tag = ''): Painter {
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
+        if (rigid) {
+          // Each copy's pivot: its drawing's centre; its turn measured a short step away (the engine's mapDeformer).
+          const b = rigidPivot(layout.drawing);
+          (uniforms.rigid as unknown as { value: { set(x: number, y: number, z: number): void } }).value.set(b[0], b[1], b[2]);
+        }
         uniforms.fields.forEach((u, i) => {
           const { radius, points } = fields[i]!;
           u.radius.value = radius;

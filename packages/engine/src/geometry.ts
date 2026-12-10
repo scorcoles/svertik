@@ -538,6 +538,8 @@ export function mapDeformer(geo: Geometry, fn: (p: Vec2) => Vec2, maxLength = 0,
       activated.add(id);
     }
     transforms.set(id, (source) => {
+      // Whole (Amount 100 %): only the piece's own move, never the flexible one it would be mixed with.
+      if (amount === 1) return rigidMap(source);
       const flexible = fn(source);
       if (amount === 0) return flexible;
       const rigid = rigidMap(source);
