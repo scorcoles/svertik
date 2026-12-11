@@ -1129,6 +1129,7 @@ export const ES: Record<string, string> = {
   'Marble': 'Mármol',
   'Fog': 'Niebla',
   'Checker': 'Damero',
+  'Foam': 'Espuma',
   'Wood': 'Madera',
   'Pool': 'Piscina',
   'Glitter': 'Purpurina',

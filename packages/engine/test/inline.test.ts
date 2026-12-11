@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { bounds, type Geometry, type SubPath, type Vec2 } from '../src/geometry';
 import { inline } from '../src/modifiers/inline';
-import { evaluateTextExpression } from '../src/expression';
+import { evaluateExpression, evaluateTextExpression } from '../src/expression';
 
 const square = (x: number, y: number, s: number): SubPath => {
   const pts: Vec2[] = [[x + s, y], [x + s, y + s], [x, y + s], [x, y]];
@@ -47,5 +47,22 @@ describe('Text formulas: char and word', () => {
   });
   it('picks a word from a list separated by |', () => {
     expect(evaluateTextExpression("word('uno|dos|tres', 2.7)", ctx)).toBe('tres');
+  });
+});
+
+describe('Noise functions: perlin, fbm, worley, cells', () => {
+  const ctx = { time: 0, custom: {} } as never;
+  const at = (f: string) => evaluateExpression(f, ctx);
+  it('stay in their ranges and are smooth or cell-wise as named', () => {
+    for (let i = 0; i < 40; i++) {
+      const x = i * 0.37, y = i * 0.61;
+      expect(Math.abs(at(`perlin(${x}, ${y})`))).toBeLessThanOrEqual(1);
+      expect(Math.abs(at(`fbm(${x}, ${y}, 0, 5)`))).toBeLessThan(2);
+      expect(at(`worley(${x}, ${y})`)).toBeGreaterThanOrEqual(0);
+      const c = at(`cells(${x}, ${y})`);
+      expect(c).toBeGreaterThanOrEqual(0);
+      expect(c).toBeLessThan(1);
+    }
+    expect(at('cells(2.1, 3.2)')).toBe(at('cells(2.9, 3.8)'));
   });
 });

@@ -146,6 +146,10 @@ const FUNCTIONS: Record<string, (args: number[]) => number> = {
   tan: ([x]) => Math.tan(x!),
   // Smooth noise over a plane in −1…1; z (optional) moves through it, as time does. The same as svertikGL's.
   noise2: ([x, y, z]) => planeNoise(x!, y!, z ?? 0),
+  perlin: ([x, y, z]) => planeNoise(x!, y!, z ?? 0),
+  fbm: ([x, y, z, octaves]) => fractalNoise(x!, y!, z ?? 0, octaves ?? 4),
+  worley: ([x, y, z, jitter]) => cellDistance(x!, y!, z ?? 0, jitter ?? 1),
+  cells: ([x, y, z]) => cellValue(Math.floor(x!), Math.floor(y!), Math.floor(z ?? 0)),
 };
 
 /** Value noise in 3D (0–1 per lattice point from a sine hash, smoothly blended), mapped to −1…1. */
@@ -159,11 +163,36 @@ function planeNoise(x: number, y: number, z: number): number {
   const row = (j: number, k: number) => lerp(at(ix, iy + j, iz + k), at(ix + 1, iy + j, iz + k), sx);
   return lerp(lerp(row(0, 0), row(1, 0), sy), lerp(row(0, 1), row(1, 1), sy), sz) * 2 - 1;
 }
+/** A random value 0–1 for an integer cell. */
+function cellValue(i: number, j: number, k: number): number {
+  const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+/** Noise in layers (octaves), each twice as fine and half as strong, in about −1…1. */
+function fractalNoise(x: number, y: number, z: number, octaves: number): number {
+  let sum = 0, amp = 1, freq = 1;
+  for (let o = 0; o < Math.max(1, Math.min(8, Math.round(octaves))); o++) {
+    sum += planeNoise(x * freq, y * freq, z * freq) * amp;
+    amp *= 0.5; freq *= 2;
+  }
+  return sum;
+}
+/** Distance to the nearest of one random point per cell (Worley, F1), 0 at a point, about 1 at most. */
+function cellDistance(x: number, y: number, z: number, jitter: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  let best = Infinity;
+  for (let dk = -1; dk <= 1; dk++) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ix + di, j = iy + dj, k = iz + dk;
+    const px = i + 0.5 + (cellValue(i, j, k) - 0.5) * jitter, py = j + 0.5 + (cellValue(i + 17, j, k) - 0.5) * jitter, pz = k + 0.5 + (cellValue(i, j + 31, k) - 0.5) * jitter;
+    best = Math.min(best, Math.hypot(px - x, py - y, pz - z));
+  }
+  return best;
+}
 const ARITY: Record<string, [number, number]> = {
   abs: [1, 1], atan: [1, 1], atan2: [2, 2], deg: [1, 1], ceil: [1, 1], clamp: [3, 3], cos: [1, 1], floor: [1, 1], lerp: [3, 3], 'scene.countDown': [1, 1],
   random: [2, 3], max: [1, Infinity], min: [1, Infinity], pow: [2, 2], round: [1, 1], sin: [1, 1], sqrt: [1, 1], tan: [1, 1], exp: [1, 1], hypot: [2, Infinity],
   map: [5, 5], mod: [2, 2], step: [2, 2], smoothstep: [3, 3], easeIn: [1, 1], easeOut: [1, 1], easeInOut: [1, 1], pick: [2, Infinity],
-  noise: [1, 2], noise2: [2, 3], smooth: [1, 2], spring: [1, 3],
+  noise: [1, 2], noise2: [2, 3], perlin: [2, 3], fbm: [2, 4], worley: [2, 4], cells: [2, 3], smooth: [1, 2], spring: [1, 3],
 };
 const SCENE_VARIABLES = {
   cycle: 'scene.cycle', time: 'scene.time', frame: 'scene.frame', fps: 'scene.fps', duration: 'scene.duration', progress: 'scene.progress', seedGenerator: 'scene.seedGenerator', width: 'scene.width', height: 'scene.height',
@@ -1130,6 +1159,10 @@ const FUNCTION_ABOUT: Record<string, ExpressionReferenceEntry> = {
   pick: { name: 'pick(i, a, b, …)', about: 'The value at index i, from 0, wrapping' },
   noise: { name: 'noise(x, seed?)', about: 'Smooth noise in −1…1 along x (e.g. scene.time)' },
   noise2: { name: 'noise2(x, y, z?)', about: 'Smooth noise in −1…1 over a plane; z moves through it (e.g. pixel.x, pixel.y, pixel.t in a Texture)' },
+  perlin: { name: 'perlin(x, y, z?)', about: 'Perlin gradient noise in about −1…1 (in a Texture, MaterialX’s on the GPU)' },
+  fbm: { name: 'fbm(x, y, z?, octaves?)', about: 'Fractal noise: octaves layers of Perlin, each finer and fainter (4 by default); clouds, smoke, terrain' },
+  worley: { name: 'worley(x, y, z?, jitter?)', about: 'Distance to the nearest of one random point per cell (Worley): 0 at the points, bubbles and cells; jitter 0–1 how irregular' },
+  cells: { name: 'cells(x, y, z?)', about: 'A random value 0–1 that stays the same across each whole cell: tiles, mosaics' },
   smooth: { name: 'smooth(x, seconds?)', about: 'Follows x with lag: ~95% of a jump in seconds (0.3); while playing' },
   spring: { name: 'spring(x, seconds?, bounce?)', about: 'Follows x like a spring (period 0.5 s, bounce 0–1); while playing' },
 };

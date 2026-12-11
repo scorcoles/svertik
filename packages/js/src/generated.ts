@@ -980,7 +980,7 @@ export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { retur
 
 export interface TextureParams {
   /** Pattern. Default "voronoi". */
-  pattern?: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "glitter" | "custom";
+  pattern?: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "glitter" | "bubbles" | "custom";
   /** Mapping. Default "local". */
   mapping?: "local" | "world";
   /** Colors. Default ["#111114","#ff5a36","#f3ece0","#09fdd1"]. */
@@ -995,11 +995,11 @@ export interface TextureParams {
   offsetY?: Num;
   /** Formula. Default "0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)". Only when pattern is custom. */
   formula?: string;
-  /** Contrast. Default 1. 0 to 4. Only when pattern is noise or smoke or marble or wood or custom. */
+  /** Contrast. Default 1. 0 to 4. Only when pattern is noise or smoke or marble or wood or bubbles or custom. */
   contrast?: Num;
   /** Amount. Default 0.5. 0 to 1. Only when pattern is stripes or rings or dots or caustics or glitter. */
   amount?: Num;
-  /** Jitter. Default 1. 0 to 1. Only when pattern is voronoi or caustics. */
+  /** Jitter. Default 1. 0 to 1. Only when pattern is voronoi or caustics or bubbles. */
   jitter?: Num;
   /** Edge. Default 2. 0 to 100. In px. Only when pattern is voronoi. */
   edge?: Num;
@@ -1013,7 +1013,7 @@ export interface TextureParams {
   warpScale?: Num;
 }
 
-/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */
+/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */
 export function texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(...args: unknown[]): Effect<TextureParams> { return effect<TextureParams>("texture", ...(args as [])); }
@@ -3129,7 +3129,7 @@ declare module './core' {
     /** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
     keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
     keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
-    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */
+    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */
     texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */

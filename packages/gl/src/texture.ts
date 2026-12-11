@@ -4,7 +4,7 @@
 // other paint here (see meshes.ts).
 import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type ReliefFill, type Shape, type TextureFill } from '@svertik/engine';
 import { Vector2, Vector3 } from 'three';
-import { abs, atan, ceil, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -156,6 +156,12 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
       const n: N = fbm(seeded, t.mul(0.4), 5);
       return { colour: ramp(u, contrasted(u, n)), height: contrasted(u, n) };
     }
+    case 'bubbles': {
+      // Worley (MaterialX): dark at each cell's point, light towards the edges between them, as soap foam.
+      const n: N = mx_worley_noise_float(vec3(seeded, t.mul(0.5)), u.jitter, 0);
+      const v: N = min(n.mul(1.4), float(1));
+      return { colour: ramp(u, contrasted(u, v)), height: contrasted(u, v) };
+    }
     case 'marble': {
       // Veins: a wave across, bent hard by layered noise.
       const n: N = fbm(seeded.mul(0.5), t.mul(0.3), 5);
@@ -280,6 +286,11 @@ function customValue(source: string, q: N, t: N): N {
           // noise(x, seed?): along x; noise2(x, y, z?): over the plane (both −1…1, as the engine's).
           case 'noise': return noise3(vec3(a, (b ?? float(0)).mul(13.1), float(0))).mul(2).sub(1);
           case 'noise2': return noise3(vec3(a, b, c ?? float(0))).mul(2).sub(1);
+          // perlin, fbm, worley and cells: MaterialX's noises (three.js), the engine's in about the same ranges.
+          case 'perlin': return mx_noise_float(vec3(a, b, c ?? float(0)));
+          case 'fbm': return mx_fractal_noise_float(vec3(a, b, c ?? float(0)), int(d ?? float(4)), 2, 0.5);
+          case 'worley': return mx_worley_noise_float(vec3(a, b, c ?? float(0)), d ?? float(1), 0);
+          case 'cells': return mx_cell_noise_float(vec3(a, b, c ?? float(0)));
           case 'random': { const h = hash(vec2(c ?? float(0), float(17.3))); return a.add(b.sub(a).mul(h)); }
           case 'pick': {
             const values = v.slice(1), n = values.length, i = floor(a), k = i.sub(floor(i.div(n)).mul(n));

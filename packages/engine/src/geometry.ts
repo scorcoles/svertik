@@ -145,7 +145,7 @@ export interface ReliefFill {
 }
 
 /** See Shape.texture (modifiers/texture.ts). */
-export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'dots', 'smoke', 'marble', 'wood', 'caustics', 'glitter', 'custom'] as const;
+export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'dots', 'smoke', 'marble', 'wood', 'caustics', 'glitter', 'bubbles', 'custom'] as const;
 
 export interface TextureFill {
   pattern: (typeof TEXTURE_PATTERNS)[number];

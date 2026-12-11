@@ -200,6 +200,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Liquid'), params: { pattern: 'stripes', mapping: 'local', colors: ['#111114', '#ff5a36', '#f3ece0'], size: 24, amount: 0.5, rotation: 30, evolution: fx('scene.time * 0.4'), seed: 2, warp: 1.6, warpScale: 0.35 } },
     { name: t('Halftone'), params: { pattern: 'dots', mapping: 'world', colors: ['#f3ece0', '#2f4bd8'], size: 14, amount: 0.7, rotation: 45, evolution: 0, seed: 1, warp: 0 } },
     { name: t('Vortex'), params: { pattern: 'custom', mapping: 'local', colors: ['#111114', '#b894f6', '#09fdd1', '#f3ece0'], size: 40, contrast: 1, formula: '0.5 + 0.5 * sin(pixel.r * 5 + pixel.a * 3 - pixel.t * 3 + noise2(pixel.x, pixel.y, pixel.t) * 2)', evolution: fx('scene.time'), seed: 1, warp: 0 } },
+    { name: t('Foam'), params: { pattern: 'bubbles', mapping: 'local', colors: ['#0b3954', '#bfd7ea', '#ffffff'], size: 30, contrast: 1.3, jitter: 1, evolution: fx('scene.time * 0.4'), seed: 6, warp: 0 } },
     { name: t('Checker'), params: { pattern: 'checker', mapping: 'local', colors: ['#111114', '#f3ece0'], size: 12, rotation: 0, warp: 0 } },
   ],
   relief: [

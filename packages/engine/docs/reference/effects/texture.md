@@ -2,13 +2,13 @@
 
 `type: "texture"` · Style: changes colours or paint, not the geometry. · Editor menu: **GL**.
 
-A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead.
+A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `pattern` | enum | `"voronoi"` | `checker`, `noise`, `voronoi`, `stripes`, `rings`, `dots`, `smoke`, `marble`, `wood`, `caustics`, `glitter`, `custom` | not animatable |
+| `pattern` | enum | `"voronoi"` | `checker`, `noise`, `voronoi`, `stripes`, `rings`, `dots`, `smoke`, `marble`, `wood`, `caustics`, `glitter`, `bubbles`, `custom` | not animatable |
 | `mapping` | enum | `"local"` | `local`, `world` | not animatable |
 | `colors` | palette | `["#111114","#ff5a36","#f3ece0","#09fdd1"]` | non-empty array of #rrggbb colors | not animatable |
 | `size` | number | `40` | min 1, max 2000, step 1 | unit: px; group: Transform |
@@ -16,9 +16,9 @@ A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL
 | `offsetX` | number | `0` | step 1 | unit: px; group: Transform; label: Offset X |
 | `offsetY` | number | `0` | step 1 | unit: px; group: Transform; label: Offset Y |
 | `formula` | text | `"0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)"` |  | only when `pattern` is `custom` |
-| `contrast` | number | `1` | min 0, max 4, step 0.01 | only when `pattern` is `noise` or `smoke` or `marble` or `wood` or `custom` |
+| `contrast` | number | `1` | min 0, max 4, step 0.01 | only when `pattern` is `noise` or `smoke` or `marble` or `wood` or `bubbles` or `custom` |
 | `amount` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `pattern` is `stripes` or `rings` or `dots` or `caustics` or `glitter` |
-| `jitter` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `pattern` is `voronoi` or `caustics` |
+| `jitter` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `pattern` is `voronoi` or `caustics` or `bubbles` |
 | `edge` | number | `2` | min 0, max 100, step 0.1 | unit: px; only when `pattern` is `voronoi` |
 | `evolution` | number | `0` | step 0.01 |  |
 | `seed` | number | `1` | min 0, max 9999, step 1 |  |

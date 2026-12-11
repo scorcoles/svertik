@@ -5,7 +5,7 @@ import { defineModifier } from '../modifier';
 
 const PATTERNS = TEXTURE_PATTERNS;
 /** The patterns made of a value that runs across the colours (Contrast steepens it). */
-const RAMPS = ['noise', 'smoke', 'marble', 'wood', 'custom'] as const;
+const RAMPS = ['noise', 'smoke', 'marble', 'wood', 'bubbles', 'custom'] as const;
 
 /**
  * Texture: a procedural pattern painted inside every filled path, worked out per pixel by svertikGL (Checker, Noise,
@@ -29,7 +29,7 @@ export const texture = defineModifier({
     formula: { type: 'text', default: '0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)', label: 'Formula', showIf: { pattern: ['custom'] } },
     contrast: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Contrast', showIf: { pattern: [...RAMPS] } },
     amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { pattern: ['stripes', 'rings', 'dots', 'caustics', 'glitter'] } },
-    jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi', 'caustics'] } },
+    jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi', 'caustics', 'bubbles'] } },
     edge: { type: 'number', default: 2, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Edge', showIf: { pattern: ['voronoi'] } },
     evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, label: 'Seed' },
