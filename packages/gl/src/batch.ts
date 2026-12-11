@@ -4,7 +4,7 @@
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
 import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
-import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, normalize, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms } from './texture';
@@ -113,7 +113,7 @@ export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N): [N, 
   let p: [N, N] = [x, y];
   const held: { at: [N, N]; u: N[] }[] = [];
   kinds.forEach((kind, i) => {
-    if (kind === 'shade' || kind === 'shadeend') return;
+    if (kind === 'foldlight') return;
     if (kind === 'keep') held.push({ at: p, u: us[i]! });
     else if (kind === 'keepend') {
       const from = held.pop();
@@ -131,6 +131,17 @@ function keepFaded(u: N[], a: [N, N], b: [N, N]): [N, N] {
   return [a[0].add(b[0].sub(a[0]).mul(w)).toVar(), a[1].add(b[1].sub(a[1]).mul(w)).toVar()];
 }
 
+/** Where a Fold puts `along` (across its pleats, from its middle): soft waves solved in steps, sharp faces outright. */
+function foldAcross(u: N[], along: N): N {
+  const k: N = max(u[3]!, float(1e-6)), q: N = u[5]!;
+  const turn: N = k.mul(along).add(u[4]!).toVar();
+  const at: N = turn.sub(floor(turn.div(2 * Math.PI)).mul(2 * Math.PI)).toVar();
+  const sharp: N = along.sub(at.div(k)).add(select(at.lessThan(Math.PI), at.div(k).mul(float(1).sub(q)), float(Math.PI).div(k).mul(float(1).sub(q)).add(at.sub(Math.PI).div(k).mul(float(1).add(q)))));
+  let t: N = along;
+  for (let i = 0; i < 6; i++) t = along.add(q.div(k.mul(2)).mul(sin(k.mul(2).mul(t).add(u[4]!.mul(2)))));
+  return select(u[7]!.greaterThan(0.5), sharp, t).toVar();
+}
+
 export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
   if (kind === 'spherize') {
     const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
@@ -144,6 +155,13 @@ export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
     const f = lens.mul(u[2]).div(max(r, float(1e-9)));
     const by = select(r.lessThan(u[2]).and(r.greaterThan(0)), f, float(1)).toVar();
     return [u[0].add(dx.mul(by)).toVar(), u[1].add(dy.mul(by)).toVar()];
+  }
+  if (kind === 'fold') {
+    // Fold (fold.ts foldPoint): across the pleats, the sheet's own length to where it is seen.
+    const c = cos(u[2]).toVar(), s = sin(u[2]).toVar(), dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
+    const along = dx.mul(c).add(dy.mul(s)).toVar(), side = dy.mul(c).sub(dx.mul(s)).toVar();
+    const t = foldAcross(u, along);
+    return [u[0].add(t.mul(c)).sub(side.mul(s)).toVar(), u[1].add(t.mul(s)).add(side.mul(c)).toVar()];
   }
   if (kind === 'twist') {
     const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
@@ -306,8 +324,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   /** 0 on the fill's vertices, 1 on the stroke's. */
   const layer: N = (attribute('push', 'vec3') as N).z;
 
-  // Fold Shade: where each point is before its deformers, for the pixels to measure them (see the shade below).
-  const shading = !rigid && warps.includes('shade');
+  // A Fold's light: where each point is before the deformers, for each pixel to find its pleat (see the light below).
+  const shading = !rigid && warps.includes('foldlight');
   const prePoint: N = shading ? varyingProperty('vec2', 'vFoldPre') : null;
   const position = Fn(() => {
     const m0 = slot(COPY.matrix), m1 = slot(COPY.matrix + 4);
@@ -561,21 +579,32 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
   if (prePoint) {
-    // Fold Shade: how much its deformers squeeze or stretch the drawing at this pixel (measured a short step away
-    // either way), darker where they squeeze it and lighter where they stretch it.
-    const at = warps.indexOf('shade'), end = warps.indexOf('shadeend', at);
-    const before = warps.slice(0, at), inner = warps.slice(at + 1, end < 0 ? undefined : end);
-    const us = uniforms.warps, u = us[at]!, innerUs = us.slice(at + 1, end < 0 ? undefined : end);
-    const [sx0, sy0] = warpedAll(before, us.slice(0, at), prePoint.x, prePoint.y);
-    const px: N = sx0.toVar(), py: N = sy0.toVar(), h = float(0.5);
-    const o = warpedAll(inner, innerUs, px, py), ax = warpedAll(inner, innerUs, px.add(h), py), ay = warpedAll(inner, innerUs, px, py.add(h));
-    const jxx = ax[0].sub(o[0]).div(h), jxy = ax[1].sub(o[1]).div(h), jyx = ay[0].sub(o[0]).div(h), jyy = ay[1].sub(o[1]).div(h);
-    // Going across (or down) the drawing, how much the deformation pulls it apart or bends it: stretching or a
-    // slope up lights it, squeezing or a slope down shades it (a curtain's folds, a sheet's waves).
-    const across = jxx.sub(1).add(jxy), down = jyy.sub(1).add(jyx);
-    const fold: N = select(u[1].lessThan(0.5), across, select(u[1].lessThan(1.5), down, across.add(down))).mul(u[0]).toVar();
-    const dark = vec3(u[2], u[3], u[4]), lit3 = vec3(u[5], u[6], u[7]);
-    shown = mix(mix(shown, dark, fold.negate().clamp(0, 1)), lit3, fold.clamp(0, 1));
+    // Each Fold's pleats lit from its Light: the pixel's place on the sheet (before the deformers after the Fold),
+    // the slope of the pleat there, and how much that slope faces the light, with a shine where it faces the eye.
+    warps.forEach((kind, i) => {
+      if (kind !== 'fold' || warps[i + 1] !== 'foldlight') return;
+      const u = uniforms.warps[i]!, l = uniforms.warps[i + 1]!;
+      const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y);
+      const c: N = cos(u[2]!).toVar(), s: N = sin(u[2]!).toVar(), k: N = max(u[3]!, float(1e-6));
+      const along: N = bx.sub(u[0]!).mul(c).add(by.sub(u[1]!).mul(s)).toVar();
+      const slope: N = sqrt(u[5]!).mul(1.2).toVar();
+      // Soft: the wave's slope where the pleat is seen; sharp: one face or the other, as steep all over.
+      const turnSoft: N = k.mul(foldAcross(u, along)).add(u[4]!), turnSharp: N = k.mul(along).add(u[4]!);
+      const soft: N = sin(turnSoft).mul(slope);
+      const face: N = turnSharp.sub(floor(turnSharp.div(2 * Math.PI)).mul(2 * Math.PI));
+      const sharp: N = select(face.lessThan(Math.PI), slope, slope.negate());
+      const tilt: N = select(u[7]!.greaterThan(0.5), sharp, soft).toVar();
+      const normal = normalize(vec3(tilt.mul(c), tilt.mul(s), 1)).toVar();
+      const elevation = 0.9;
+      const light: N = vec3(cos(u[6]!).mul(Math.cos(elevation)), sin(u[6]!).mul(Math.cos(elevation)), Math.sin(elevation));
+      // (A third of the light reaches every face: the one turned away is in shade, not black.)
+      const lit: N = max(dot(normal, light), float(0)).div(Math.sin(elevation)).mul(0.7).add(0.3).toVar();
+      const half: N = normalize(light.add(vec3(0, 0, 1)));
+      const shine: N = pow(max(dot(normal, half), float(0)), float(48)).mul(l[6]!);
+      const dark = vec3(l[0]!, l[1]!, l[2]!), bright = vec3(l[3]!, l[4]!, l[5]!);
+      const shaded: N = mix(mix(mix(dark, shown, lit.clamp(0, 1)), bright, lit.sub(1).clamp(0, 1)), bright, shine.clamp(0, 1));
+      shown = mix(shown, shaded, l[7]!);
+    });
   }
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };
 }

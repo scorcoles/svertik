@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, foldPoint, foldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -1291,7 +1291,7 @@ export interface Warp {
    * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
    * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
    */
-  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'shade' | 'shadeend';
+  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldlight';
   values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
 
 /** Keep Bounds' weight of a point in its box (`keep`'s values): 0 on the outline, 1 from `softness` in (keepbounds.ts). */
@@ -1305,7 +1305,7 @@ export function warpAll(warps: readonly Warp[], x: number, y: number): [number, 
   let p: [number, number] = [x, y];
   const held: { at: [number, number]; values: number[] }[] = [];
   for (const warp of warps) {
-    if (warp.type === 'shade' || warp.type === 'shadeend') continue;
+    if (warp.type === 'foldlight') continue;
     if (warp.type === 'keep') held.push({ at: p, values: warp.values });
     else if (warp.type === 'keepend') {
       const from = held.pop();
@@ -1331,6 +1331,7 @@ export function warpRigid(warps: readonly Warp[], pivot: [number, number], step:
 /** Where a warp takes a point: batch.ts `warped` on the CPU, case by case (change them together). */
 export function warpPoint({ type, values: u }: Warp, x: number, y: number): [number, number] {
   const n = (i: number) => u[i] ?? 0;
+  if (type === 'fold') return foldPoint({ cx: n(0), cy: n(1), angle: n(2), k: n(3), phase: n(4), squeeze: n(5), sharp: n(7) > 0.5 }, x, y);
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   if (type === 'spherize') {
     const dx = x - n(0), dy = y - n(1), r = Math.hypot(dx, dy);
@@ -1388,20 +1389,20 @@ export function warpPoint({ type, values: u }: Warp, x: number, y: number): [num
  * nothing, undefined when the shader can't do it. Shapes that are not batches become batches of one copy when
  * nothing else reads them (`ctx.final`).
  */
-const warpMakers = new Map<string, (p: any, bounds: Bounds) => Warp | null | undefined>();
+const warpMakers = new Map<string, (p: any, bounds: Bounds) => Warp | Warp[] | null | undefined>();
 /**
  * The warp of a deformer with these values on this box, for what warps something else than shapes (a picture:
  * the deformers nested in a Halo). Null: it does nothing; undefined: not one the GPU does.
  */
-export const warpFor = (type: string, params: Record<string, unknown>, bounds: Bounds): Warp | null | undefined => warpMakers.get(type)?.(params, bounds);
-function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | null | undefined): ModifierDef<any> {
+export const warpFor = (type: string, params: Record<string, unknown>, bounds: Bounds): Warp | Warp[] | null | undefined => warpMakers.get(type)?.(params, bounds);
+function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | Warp[] | null | undefined): ModifierDef<any> {
   warpMakers.set(real.type, warp);
   return {
     ...real,
     batches: true,
     apply(geo, p, ctx) {
       const found = warp(p, ctx.bounds);
-      return withWarps(geo, found && [found], found === null, real.type, ctx, (g) => real.apply(g, p, ctx));
+      return withWarps(geo, found && (Array.isArray(found) ? found : [found]), found === null, real.type, ctx, (g) => real.apply(g, p, ctx));
     },
   };
 }
@@ -1484,40 +1485,30 @@ export const deferredTexture: ModifierDef<any> = { ...realOf('texture'), batches
 export const deferredRelief: ModifierDef<any> = { ...realOf('relief'), batches: true };
 
 /**
- * The warps of a container's deformers for the shader, Keep Bounds (Edges) and Fold Shade nested in one another
- * too (each with its brackets); undefined when one of them is something the shader can't do.
+ * The warps of a container's deformers for the shader, a Keep Bounds (Edges) nested in it too (with its brackets); undefined when one of them is something the shader can't do.
  */
 function nestedWarps(children: ModifierContext['children'], b: { x: number; y: number; width: number; height: number }): Warp[] | undefined {
   const out: Warp[] = [];
   for (const c of children) {
     if (!c.enabled || c.def.kind !== 'deformer') continue;
     const p = c.params as Record<string, unknown>;
-    if (c.def.type === 'keepbounds' || c.def.type === 'foldshade') {
-      if (c.def.type === 'keepbounds' && (p.mode !== 'edges' || !(b.width > 0) || !(b.height > 0))) return undefined;
+    if (c.def.type === 'keepbounds') {
+      if (p.mode !== 'edges' || !(b.width > 0) || !(b.height > 0)) return undefined;
       const inner = nestedWarps(c.children, b);
       if (!inner) return undefined;
       if (!inner.length) continue;
-      out.push(...(c.def.type === 'keepbounds' ? keepBracket(p, b, inner) : shadeBracket(p, inner)));
+      out.push(...keepBracket(p, b, inner));
       continue;
     }
     if (c.children.some((n) => n.enabled)) return undefined;
     const w = warpFor(c.def.type, c.params, b);
     if (w === undefined) return undefined;
-    if (w) out.push(w);
+    if (w) out.push(...(Array.isArray(w) ? w : [w]));
   }
   return out;
 }
 const keepBracket = (p: Record<string, unknown>, b: { x: number; y: number; width: number; height: number }, inner: Warp[]): Warp[] =>
   [{ type: 'keep', values: [b.x, b.y, b.width, b.height, Math.max(0.01, Math.min(1, Number(p.softness ?? 1)))], size: Infinity }, ...inner, { type: 'keepend', values: [], size: Infinity }];
-function shadeBracket(p: Record<string, unknown>, inner: Warp[]): Warp[] {
-  const dark = parseColor(String(p.shadow ?? '#000000')) ?? [0, 0, 0, 1], light = parseColor(String(p.light ?? '#ffffff')) ?? [255, 255, 255, 1];
-  const direction = p.direction === 'across' ? 0 : p.direction === 'down' ? 1 : 2;
-  return [
-    { type: 'shade', values: [Math.max(0, Number(p.amount) || 0), direction, dark[0] / 255, dark[1] / 255, dark[2] / 255, light[0] / 255, light[1] / 255, light[2] / 255], size: Infinity },
-    ...inner,
-    { type: 'shadeend', values: [], size: Infinity },
-  ];
-}
 
 const realKeep = realOf('keepbounds');
 /**
@@ -1539,26 +1530,6 @@ export const deferredKeepBounds: ModifierDef<any> = {
       if (inner) found = keepBracket(p, b, inner);
     }
     return withWarps(geo, found, false, realKeep.type, ctx, run);
-  },
-};
-
-const realFold = realOf('foldshade');
-/**
- * Fold Shade on the GPU: its deformers, when the shader can do them all, between brackets that mark them (Warp
- * `shade`, with the amount, the direction and both colours), so the shader shades each pixel by how much they
- * squeeze or stretch the drawing there. A deformer it can't do: the engine's, unshaded.
- */
-export const deferredFoldShade: ModifierDef<any> = {
-  ...realFold,
-  batches: true,
-  apply(geo, p, ctx) {
-    const run = (g: Geometry) => realFold.apply(g, p, ctx);
-    const children = ctx.children.filter((c) => c.enabled && c.def.kind === 'deformer');
-    if (!children.length) return geo;
-    const inner = nestedWarps(children, ctx.bounds);
-    if (inner && !inner.length) return geo;
-    const found = inner ? shadeBracket(p, inner) : undefined;
-    return withWarps(geo, found, false, realFold.type, ctx, run);
   },
 };
 
@@ -1810,6 +1781,16 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
     const width = b.width || 1;
     const radius = width / (2 * Math.PI * Math.max(0.01, p.wrap));
     return { type: 'cylinder', values: [b.x + width / 2, b.y + b.height / 2, radius, (p.rotation * Math.PI) / 180, p.perspective], size: radius };
+  }),
+  fold: deferredWarp(realOf('fold'), (p, b) => {
+    const f = foldSheet(p, b);
+    if (!f) return null;
+    const dark = parseColor(String(p.shadow)) ?? [0, 0, 0, 1], light = parseColor(String(p.highlight)) ?? [255, 255, 255, 1];
+    return [
+      { type: 'fold', values: [f.cx, f.cy, f.angle, f.k, f.phase, f.squeeze, (p.light * Math.PI) / 180, f.sharp ? 1 : 0], size: Math.PI / f.k / 2 },
+      // (How the pleats are lit: the shader's alone.)
+      { type: 'foldlight', values: [dark[0] / 255, dark[1] / 255, dark[2] / 255, light[0] / 255, light[1] / 255, light[2] / 255, Math.max(0, Math.min(1, p.shine)), Math.max(0, Math.min(1, p.lighting))], size: Infinity },
+    ];
   }),
   wave: deferredWarp(realOf('wave'), (p, b) => {
     const size = Math.max(b.width, b.height), amplitude = p.amplitude * size, length = p.wavelength * size;

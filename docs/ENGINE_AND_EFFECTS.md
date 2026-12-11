@@ -503,11 +503,17 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 23. **`keepbounds`** (Keep Bounds, menu Deform): Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box.
    - `mode` (**Keep**): "edges" | "box", default `"edges"`, not animatable
    - `softness`: number, default `1`, 0.01..1, only when `mode` is `edges`
-24. **`foldshade`** (Fold Shade, menu GL): Shades the drawing by how the deformers nested in it fold it: darker towards Shadow where they squeeze it, lighter towards Highlight where they stretch it (Direction: across, down or both), as a curtain or a folded sheet. Painted by svertikGL; SVG and the command line draw the deformation alone.
-   - `amount`: number, default `1`, 0..4
-   - `direction`: "both" | "across" | "down", default `"both"`, not animatable
+24. **`fold`** (Fold, menu Deform): The drawing as a sheet folded in pleats (a curtain, a fan): soft waves or sharp ones (Profile Sharp: /\/\/, an accordion), Folds across it, Depth (it is seen foreshortened where it turns away), Angle and Phase (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone.
+   - `profile`: "soft" | "sharp", default `"soft"`, not animatable
+   - `folds`: number, default `6`, 0.5..60
+   - `depth`: number, default `0.6`, 0..1
+   - `angle`: angle, default `0`
+   - `phase`: angle, default `0`
+   - `light`: angle, default `200`
+   - `lighting`: number, default `1`, 0..1
+   - `shine`: number, default `0.35`, 0..1
    - `shadow`: color, default `"#000000"`
-   - `light` (**Highlight**): color, default `"#ffffff"`
+   - `highlight`: color, default `"#ffffff"`
 25. **`pathwrap`** (Path Wrap, menu Deform): Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`.
    - `target` (**Path**): node, default `""`
    - `axis`: "horizontal" | "vertical", default `"horizontal"`, not animatable

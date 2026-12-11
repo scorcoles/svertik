@@ -427,7 +427,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',
   // Painted per pixel by svertikGL (GPU only): patterns and the light over them.
-  foldshade: 'GL', texture: 'GL', relief: 'GL',
+  texture: 'GL', relief: 'GL',
   gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.

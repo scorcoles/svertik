@@ -29,6 +29,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Perspective](effects/perspective.md) | `perspective` | Free perspective: each corner of the drawing goes where you drag its handle. |
 | [Envelope](effects/envelope.md) | `envelope` | Envelope distortion: drag the nine points of the mesh and the drawing bends with it. |
 | [Keep Bounds](effects/keepbounds.md) | `keepbounds` | Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. |
+| [Fold](effects/fold.md) | `fold` | The drawing as a sheet folded in pleats (a curtain, a fan): soft waves or sharp ones (Profile Sharp: /\/\/, an accordion), Folds across it, Depth (it is seen foreshortened where it turns away), Angle and Phase (animate it to make them travel). |
 | [Path Wrap](effects/pathwrap.md) | `pathwrap` | Wraps the drawing along another object's path (its longest one). |
 | [Morph](effects/morph.md) | `morph` | Morphs this drawing into another object's shape. |
 | [Trim](effects/trim.md) | `trim` | Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. |
@@ -121,7 +122,6 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
-| [Fold Shade](effects/foldshade.md) | `foldshade` | Shades the drawing by how the deformers nested in it fold it: darker towards Shadow where they squeeze it, lighter towards Highlight where they stretch it (Direction: across, down or both), as a curtain or a folded sheet. |
 | [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. |
 | [Relief](effects/relief.md) | `relief` | Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. |
 

@@ -487,21 +487,26 @@ describe('svertikGL Each', () => {
     }
   });
 
-  it('Fold Shade leaves its deformers to the GPU between shade brackets, the letters of a text as one draw', () => {
-    const s = scene([{ id: 'f', type: 'foldshade', params: { amount: 1.5, shadow: '#102030' }, children: [{ id: 'w', type: 'wave', params: { amplitude: 0.08, wavelength: 0.3 } }] }]);
+  it('Fold stays on the GPU with its light, where the engine puts the points, inside a Keep Bounds too', () => {
     const rect = (id: string, x: number) => ({ kind: 'shape', id, name: id, shape: 'rectangle', params: { width: 40, height: 40, fill: true, fillColor: '#ffffff' }, stack: [], transform: { x, y: 0 } });
-    const text = { ...s, objects: [{ kind: 'group', id: 'g', name: 'g', children: [rect('a', -40), rect('b', 40)], stack: (s.objects[0] as { stack: unknown[] }).stack }] } as unknown as SceneV1;
-    const g = at(gpu(), text, 0);
-    expect(g.shapes).toHaveLength(1);
-    const warps = eachBatchOf(g.shapes[0])!.warps!;
-    expect(warps.map((w) => w.type)).toEqual(['shade', 'wave', 'shadeend']);
-    expect(warps[0]!.values.slice(0, 5)).toEqual([1.5, 2, 0x10 / 255, 0x20 / 255, 0x30 / 255]);
-    // Inside a Keep Bounds (Edges): both brackets, the shade's within the box's.
-    const kept = { ...text, objects: [{ ...(text.objects[0] as object), stack: [{ id: 'k', type: 'keepbounds', params: { mode: 'edges' }, children: (text.objects[0] as { stack: unknown[] }).stack }] }] } as unknown as SceneV1;
-    expect(eachBatchOf(at(gpu(), kept, 0).shapes[0])!.warps!.map((w) => w.type)).toEqual(['keep', 'shade', 'wave', 'shadeend', 'keepend']);
-    // What the shader can't do: the engine's points, unshaded.
-    const rough = scene([{ id: 'f', type: 'foldshade', params: {}, children: [{ id: 'r', type: 'roughen', params: {} }] }]);
-    expect(at(gpu(), rough, 0).shapes.some((shape) => eachBatchOf(shape)?.warps?.length)).toBe(false);
+    const group = (stack: unknown[]) => ({ ...scene([]), objects: [{ kind: 'group', id: 'g', name: 'g', children: [rect('a', -40), rect('b', 40)], stack }] }) as unknown as SceneV1;
+    for (const profile of ['soft', 'sharp']) {
+      const fold = { id: 'f', type: 'fold', params: { profile, folds: 3, depth: 0.7, shadow: '#102030' } };
+      const g = at(gpu(), group([fold]), 0);
+      expect(g.shapes).toHaveLength(1);
+      const warps = eachBatchOf(g.shapes[0])!.warps!;
+      expect(warps.map((w) => w.type)).toEqual(['fold', 'foldlight']);
+      expect(warps[1]!.values.slice(0, 3)).toEqual([0x10 / 255, 0x20 / 255, 0x30 / 255]);
+      // The shader's fold is the engine's: a corner of each square goes where the engine puts it.
+      const c = at(createEngine(builtins), group([fold]), 0);
+      for (const shape of c.shapes) {
+        const q = shape.subpaths[0]!.start;
+        const before = at(createEngine(builtins), group([]), 0).shapes[c.shapes.indexOf(shape)]!.subpaths[0]!.start;
+        close(warpAll(warps, before[0], before[1]), q, 0.5);
+      }
+      const kept = at(gpu(), group([{ id: 'k', type: 'keepbounds', params: { mode: 'edges' }, children: [fold] }]), 0);
+      expect(eachBatchOf(kept.shapes[0])!.warps!.map((w) => w.type)).toEqual(['keep', 'fold', 'foldlight', 'keepend']);
+    }
   });
 
   it('Hop after a grid Clone stays one draw: each copy moved to the cell the engine puts it in', () => {

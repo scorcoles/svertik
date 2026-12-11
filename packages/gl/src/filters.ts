@@ -750,7 +750,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
           if (child.box) {
             // A deformer: the halo's picture, warped.
             const [bx, by, bw, bh] = child.box;
-            const warp = warpFor(child.type, child.params, { x: bx, y: by, width: bw, height: bh } as never);
+            const found = warpFor(child.type, child.params, { x: bx, y: by, width: bw, height: bh } as never);
+            // (A Fold's light is the shader's own: the picture takes its shape.)
+            const warp = Array.isArray(found) ? found[0] : found;
             if (!warp) continue;
             const made = netOf(warp.type);
             made.values.forEach((u, i) => (u.value = warp.values[i] ?? 0));

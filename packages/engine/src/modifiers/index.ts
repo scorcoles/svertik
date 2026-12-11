@@ -5,7 +5,7 @@ import { wiggle } from './wiggle';
 import { cylinder } from './cylinder';
 import { envelope } from './envelope';
 import { keepbounds } from './keepbounds';
-import { foldshade } from './foldshade';
+import { fold } from './fold';
 import { texture } from './texture';
 import { relief } from './relief';
 import { gravity } from './gravity';
@@ -125,7 +125,7 @@ export const builtins = [
   perspective,
   envelope,
   keepbounds,
-  foldshade,
+  fold,
   texture,
   relief,
   pathwrap,
@@ -216,5 +216,6 @@ export { elementsOf, type DrawingElement } from './each';
 export { arrangeMoves, type ArrangeMove } from './arrange';
 export { eventChanges, fireEvent, type Fired, type Look } from './event';
 export { flockAt, swarmGoals, swarmSpots, type SwarmSettings } from './swarm';
+export { foldPoint, foldSheet, type FoldSheet } from './fold';
 export { hopShifts, type HopSettings } from './hop';
 export { ropePoints, ROPE_KEEP } from './rope';
