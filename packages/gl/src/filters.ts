@@ -956,7 +956,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const spacing = Math.max(4, num(p.spacing, 18)), cellSize = spacing / 9;
       const w = Math.max(8, Math.min(1024, Math.round(space[2] / scale / cellSize))), h = Math.max(8, Math.min(1024, Math.round(space[3] / scale / cellSize)));
       const seed = Math.round(num(p.seed, 1));
-      let g = grown.get(growing);
+      let g = grown.get(growing), fresh = false;
       if (!g || g.seed !== seed) {
         if (g) { g.a.dispose(); g.b.dispose(); }
         g = { a: simTarget(w, h), b: simTarget(w, h), w, h, seed, used: tick };
@@ -964,6 +964,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         reactSeed.seed.value = seed;
         runGrid(reactSeed.material, g.a);
         grown.set(growing, g);
+        fresh = true;
       } else if (g.w !== w || g.h !== h) {
         const a = simTarget(w, h), b = simTarget(w, h);
         reactCopy.from.value = g.a.texture;
@@ -976,7 +977,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       reactStep.drawing.value = input.texture;
       reactStep.texel.value.set(1 / w, 1 / h);
       reactStep.rates.value.set(feed, kill, Math.max(0.2, Math.min(1, num(p.dense, 0.45))), 0);
-      for (let i = Math.max(1, Math.min(40, Math.round(num(p.speed, 12)))); i > 0; i--) {
+      // A new pattern starts grown (seen at once, playing or not); then Speed steps a frame.
+      for (let i = fresh ? 1200 : Math.max(1, Math.min(40, Math.round(num(p.speed, 12)))); i > 0; i--) {
         reactStep.state.value = g.a.texture;
         runGrid(reactStep.material, g.b);
         [g.a, g.b] = [g.b, g.a];
