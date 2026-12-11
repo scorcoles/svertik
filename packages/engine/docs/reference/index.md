@@ -121,6 +121,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
+| [Fold Shade](effects/foldshade.md) | `foldshade` | Shades the drawing by how the deformers nested in it fold it: darker towards Shadow where they squeeze it, lighter towards Highlight where they stretch it (Direction: across, down or both), as a curtain or a folded sheet. |
 | [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. |
 | [Relief](effects/relief.md) | `relief` | Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. |
 

@@ -1075,8 +1075,14 @@ function copiesOf(shape: Shape): Shape[] {
 const ONE = new Float64Array([1, 0, 0, 1, 0, 0]);
 /** Ordinary shapes as batches of one copy each (what a deformer left to the GPU works on), or null. */
 function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | null {
-  // One shape only: several (a few Clone copies, letters) are elements the styles after it number one by one.
-  if (geo.shapes.length !== 1 || geo.shapes.some((shape) => shape.rigidGroup !== undefined || shape.packed || !shape.subpaths.length || shape.style['stroke-dasharray'])) return null;
+  if (geo.shapes.some((shape) => shape.rigidGroup !== undefined || shape.packed || !shape.subpaths.length || shape.style['stroke-dasharray'])) return null;
+  // Several (a text's letters) in one paint, with nothing after it to number them (this is the stack's end):
+  // drawn as one, as the effects act on the whole drawing.
+  if (geo.shapes.length > 1) {
+    const look = JSON.stringify(geo.shapes[0]!.style);
+    if (geo.shapes.some((shape) => JSON.stringify(shape.style) !== look || shape.texture || shape.relief || shape.imageFill)) return null;
+    geo = { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, subpaths: geo.shapes.flatMap((shape) => shape.subpaths) }] };
+  }
   const packed = geo.shapes.map((shape): Shape => {
     const b = bounds({ viewBox: geo.viewBox, shapes: [shape] });
     const { instance: _instance, ...rest } = shape;
@@ -1285,7 +1291,7 @@ export interface Warp {
    * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
    * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
    */
-  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend';
+  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'shade' | 'shadeend';
   values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
 
 /** Keep Bounds' weight of a point in its box (`keep`'s values): 0 on the outline, 1 from `softness` in (keepbounds.ts). */
@@ -1299,6 +1305,7 @@ export function warpAll(warps: readonly Warp[], x: number, y: number): [number, 
   let p: [number, number] = [x, y];
   const held: { at: [number, number]; values: number[] }[] = [];
   for (const warp of warps) {
+    if (warp.type === 'shade' || warp.type === 'shadeend') continue;
     if (warp.type === 'keep') held.push({ at: p, values: warp.values });
     else if (warp.type === 'keepend') {
       const from = held.pop();
@@ -1499,6 +1506,37 @@ export const deferredKeepBounds: ModifierDef<any> = {
       }
     }
     return withWarps(geo, found, false, realKeep.type, ctx, run);
+  },
+};
+
+const realFold = realOf('foldshade');
+/**
+ * Fold Shade on the GPU: its deformers, when the shader can do them all, between brackets that mark them (Warp
+ * `shade`, with the amount, the direction and both colours), so the shader shades each pixel by how much they
+ * squeeze or stretch the drawing there. A deformer it can't do: the engine's, unshaded.
+ */
+export const deferredFoldShade: ModifierDef<any> = {
+  ...realFold,
+  batches: true,
+  apply(geo, p, ctx) {
+    const run = (g: Geometry) => realFold.apply(g, p, ctx);
+    const children = ctx.children.filter((c) => c.enabled && c.def.kind === 'deformer');
+    if (!children.length) return geo;
+    const b = ctx.bounds;
+    const inner = children.map((c) => (c.children.some((n) => n.enabled) ? undefined : warpFor(c.def.type, c.params, b)));
+    let found: Warp[] | undefined;
+    if (inner.every((w) => w !== undefined)) {
+      const live = inner.filter((w): w is Warp => w !== null);
+      if (!live.length) return geo;
+      const dark = parseColor(String(p.shadow)) ?? [0, 0, 0, 1], light = parseColor(String(p.light)) ?? [255, 255, 255, 1];
+      const direction = p.direction === 'down' ? 1 : p.direction === 'both' ? 2 : 0;
+      found = [
+        { type: 'shade', values: [Math.max(0, Number(p.amount) || 0), direction, dark[0] / 255, dark[1] / 255, dark[2] / 255, light[0] / 255, light[1] / 255, light[2] / 255], size: Infinity },
+        ...live,
+        { type: 'shadeend', values: [], size: Infinity },
+      ];
+    }
+    return withWarps(geo, found, false, realFold.type, ctx, run);
   },
 };
 

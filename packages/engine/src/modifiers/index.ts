@@ -5,6 +5,7 @@ import { wiggle } from './wiggle';
 import { cylinder } from './cylinder';
 import { envelope } from './envelope';
 import { keepbounds } from './keepbounds';
+import { foldshade } from './foldshade';
 import { texture } from './texture';
 import { relief } from './relief';
 import { gravity } from './gravity';
@@ -124,6 +125,7 @@ export const builtins = [
   perspective,
   envelope,
   keepbounds,
+  foldshade,
   texture,
   relief,
   pathwrap,

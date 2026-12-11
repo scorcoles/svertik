@@ -978,6 +978,22 @@ export function keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBo
 export function keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): Effect<KeepBoundsParams>;
 export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { return effect<KeepBoundsParams>("keepbounds", ...(args as [])); }
 
+export interface FoldShadeParams {
+  /** Amount. Default 1. 0 to 4. */
+  amount?: Num;
+  /** Direction. Default "across". */
+  direction?: "across" | "down" | "both";
+  /** Shadow. Default "#000000". */
+  shadow?: string;
+  /** Highlight. Default "#ffffff". */
+  light?: string;
+}
+
+/** Fold Shade. Shades the drawing by how the deformers nested in it fold it: darker towards Shadow where they squeeze it, lighter towards Highlight where they stretch it (Direction: across, down or both), as a curtain or a folded sheet. Painted by svertikGL; SVG and the command line draw the deformation alone. */
+export function foldShade(params?: FoldShadeParams, ...rest: EffectRest<FoldShadeParams>): Effect<FoldShadeParams>;
+export function foldShade(name: string, params?: FoldShadeParams, ...rest: EffectRest<FoldShadeParams>): Effect<FoldShadeParams>;
+export function foldShade(...args: unknown[]): Effect<FoldShadeParams> { return effect<FoldShadeParams>("foldshade", ...(args as [])); }
+
 export interface TextureParams {
   /** Pattern. Default "voronoi". */
   pattern?: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "glitter" | "bubbles" | "custom";
@@ -3159,6 +3175,9 @@ declare module './core' {
     /** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
     keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
     keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
+    /** Fold Shade. Shades the drawing by how the deformers nested in it fold it: darker towards Shadow where they squeeze it, lighter towards Highlight where they stretch it (Direction: across, down or both), as a curtain or a folded sheet. Painted by svertikGL; SVG and the command line draw the deformation alone. */
+    foldShade(params?: FoldShadeParams, ...rest: EffectRest<FoldShadeParams>): this;
+    foldShade(name: string, params?: FoldShadeParams, ...rest: EffectRest<FoldShadeParams>): this;
     /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */
     texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
@@ -3443,6 +3462,7 @@ export const EFFECT_METHODS = {
   perspective: "perspective",
   envelope: "envelope",
   keepBounds: "keepbounds",
+  foldShade: "foldshade",
   texture: "texture",
   relief: "relief",
   pathWrap: "pathwrap",

@@ -8,6 +8,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Fold Shade (GL): holds deformers and shades the drawing by how they fold it, darker where they squeeze it or slope it down and lighter where they stretch it or slope it up (a curtain of text); on the GPU, a text's letters in one paint are drawn as one.
 - Swarm › Aim Outline: each element heads to a spot of its own on the goals' outlines, spread evenly (surround an object with a hidden ring, write a word), and Flow moves the spots along them; on the GPU too. New effects whose Time follows `scene.time` by default (Swarm, Hop, Life…) now start with that formula in the editor instead of a frozen 0.
 - Cameras: a `camera` object, first in its layer, through which the layer is seen (X, Y, Rotation, Scale as zoom; animated as any object); layers without one stay put, and `follow` + `depth` give parallax. Utils → Camera. Export warnings are shown in Spanish when the editor is.
 

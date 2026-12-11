@@ -25,6 +25,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   cylinder: one(() => import('./cylinder'), 'cylinder'),
   envelope: one(() => import('./envelope'), 'envelope'),
   keepbounds: one(() => import('./keepbounds'), 'keepbounds'),
+  foldshade: one(() => import('./foldshade'), 'foldshade'),
   texture: one(() => import('./texture'), 'texture'),
   relief: one(() => import('./relief'), 'relief'),
   followpath: one(() => import('./followpath'), 'followpath'),

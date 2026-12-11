@@ -4,7 +4,7 @@
 import { ELEMENT_FIELDS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
 import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
-import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms } from './texture';
@@ -113,6 +113,7 @@ export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N): [N, 
   let p: [N, N] = [x, y];
   const held: { at: [N, N]; u: N[] }[] = [];
   kinds.forEach((kind, i) => {
+    if (kind === 'shade' || kind === 'shadeend') return;
     if (kind === 'keep') held.push({ at: p, u: us[i]! });
     else if (kind === 'keepend') {
       const from = held.pop();
@@ -305,6 +306,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   /** 0 on the fill's vertices, 1 on the stroke's. */
   const layer: N = (attribute('push', 'vec3') as N).z;
 
+  // Fold Shade: where each point is before its deformers, for the pixels to measure them (see the shade below).
+  const shading = !rigid && warps.includes('shade');
+  const prePoint: N = shading ? varyingProperty('vec2', 'vFoldPre') : null;
   const position = Fn(() => {
     const m0 = slot(COPY.matrix), m1 = slot(COPY.matrix + 4);
     const box: N = slot(COPY.box);
@@ -454,6 +458,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       // a good part of a wave), and the push, which is across the outline, turns as what is across it does.
       const placed = centred ?? place(mid);
       const cx: N = placed[0].toVar(), cy: N = placed[1].toVar();
+      if (prePoint) prePoint.assign(vec2(cx, cy));
       const ox = x.sub(cx).toVar(), oy = y.sub(cy).toVar();
       const wide = length(vec2(ox, oy)).toVar();
       const step = max(wide.mul(0.05), float(0.01)).toVar();
@@ -554,6 +559,23 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const colour: N = texel.rgb.mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
     shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels)) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
+  }
+  if (prePoint) {
+    // Fold Shade: how much its deformers squeeze or stretch the drawing at this pixel (measured a short step away
+    // either way), darker where they squeeze it and lighter where they stretch it.
+    const at = warps.indexOf('shade'), end = warps.indexOf('shadeend', at);
+    const before = warps.slice(0, at), inner = warps.slice(at + 1, end < 0 ? undefined : end);
+    const us = uniforms.warps, u = us[at]!, innerUs = us.slice(at + 1, end < 0 ? undefined : end);
+    const [sx0, sy0] = warpedAll(before, us.slice(0, at), prePoint.x, prePoint.y);
+    const px: N = sx0.toVar(), py: N = sy0.toVar(), h = float(0.5);
+    const o = warpedAll(inner, innerUs, px, py), ax = warpedAll(inner, innerUs, px.add(h), py), ay = warpedAll(inner, innerUs, px, py.add(h));
+    const jxx = ax[0].sub(o[0]).div(h), jxy = ax[1].sub(o[1]).div(h), jyx = ay[0].sub(o[0]).div(h), jyy = ay[1].sub(o[1]).div(h);
+    // Going across (or down) the drawing, how much the deformation pulls it apart or bends it: stretching or a
+    // slope up lights it, squeezing or a slope down shades it (a curtain's folds, a sheet's waves).
+    const across = jxx.sub(1).add(jxy), down = jyy.sub(1).add(jyx);
+    const fold: N = select(u[1].lessThan(0.5), across, select(u[1].lessThan(1.5), down, across.add(down))).mul(u[0]).toVar();
+    const dark = vec3(u[2], u[3], u[4]), lit3 = vec3(u[5], u[6], u[7]);
+    shown = mix(mix(shown, dark, fold.negate().clamp(0, 1)), lit3, fold.clamp(0, 1));
   }
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };
 }
