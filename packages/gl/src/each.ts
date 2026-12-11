@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -58,7 +58,7 @@ export interface EachProgram {
   /** The column that holds each copy's weight (Range, Field, Stagger), or -1. */
   weight: number;
   /** Arrange nested in it: where each copy's move is kept (four columns from `slot`: x, y, turn, growth). */
-  arranges: { target: string; turn: boolean; resize: boolean; slot: number }[];
+  arranges: { target: string; then: string[]; turn: boolean; resize: boolean; slot: number }[];
 }
 
 /**
@@ -209,7 +209,7 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       };
       const fixed = (value: number): Formula => ({ root: { op: 'const', value }, fallback: value, valid: -1, reads: [] });
       steps.push({ type: 'transform', x: part(0, 0), y: part(1, 0), rotation: part(2, 0), scale: part(3, 1), scaleX: fixed(1), scaleY: fixed(1), even: true, pivot: [fixed(0.5), fixed(0.5)] });
-      arranges.push({ target: p.target, turn: p.turn !== false, resize: p.resize !== false, slot });
+      arranges.push({ target: p.target, then: Array.isArray(p.then) ? p.then.filter((id: unknown): id is string => typeof id === 'string') : [], turn: p.turn !== false, resize: p.resize !== false, slot });
     } else if (child.def.type === 'opacity') {
       const opacity = add(p.opacity);
       if (!opacity) return null;
@@ -753,29 +753,42 @@ function writeColumn(binding: EachBinding, slot: number, value: (i: number) => n
   if (changed) binding.version++;
 }
 
-const movesOf = new WeakMap<EachBinding, Map<number, { other: Geometry | null; moves: ArrangeMove[] | null }>>();
+const movesOf = new WeakMap<EachBinding, Map<string, { other: Geometry | null; moves: ArrangeMove[] | null }>>();
 
-/** Each copy's way to its counterpart in the Arrange's other object (see the engine's arrangeMoves). */
-function arranged(batches: EachBatch[], geo: Geometry, ctx: ModifierContext): void {
+/**
+ * Each copy's way to its counterpart in the Arrange's other object (see the engine's arrangeMoves), or with Then,
+ * the way to where `amount` has it along them (the shader takes it all of that way past 100 %). False when that
+ * can't be known here (Then without one amount for all the copies): the engine's then.
+ */
+function arranged(batches: EachBatch[], geo: Geometry, ctx: ModifierContext, amount?: number): boolean {
   for (const { binding } of batches) {
     for (const arrange of binding.program.arranges) {
-      const other = ctx.target?.(arrange.target) ?? null;
+      if (arrange.then.length && amount === undefined) return false;
       const { layout } = binding;
-      // The same copies towards the same drawing of the other object: the same moves.
+      // The same copies towards the same drawing of an object: the same moves.
       let known = movesOf.get(binding);
       if (!known) movesOf.set(binding, (known = new Map()));
-      let held = known.get(arrange.slot);
-      if (!held || held.other !== other) {
-        held = { other, moves: other ? arrangeMoves(layout.shapes.map((shape, i) => ({ shapes: [shape], index: layout.elements[i]!.index })), geo.viewBox, other, arrange.turn, arrange.resize).moves : null };
-        known.set(arrange.slot, held);
+      const towards = (id: string): ArrangeMove[] | null => {
+        const other = ctx.target?.(id) ?? null, key = `${arrange.slot}:${id}`;
+        let held = known!.get(key);
+        if (!held || held.other !== other) {
+          held = { other, moves: other ? arrangeMoves(layout.shapes.map((shape, i) => ({ shapes: [shape], index: layout.elements[i]!.index })), geo.viewBox, other, arrange.turn, arrange.resize).moves : null };
+          known!.set(key, held);
+        }
+        return held.moves;
+      };
+      let moves = towards(arrange.target);
+      if (moves && arrange.then.length && amount! > 1) {
+        const ways = [moves, ...arrange.then.map(towards).filter((m): m is ArrangeMove[] => !!m)];
+        moves = alongMoves(ways, Math.min(ways.length, amount!));
       }
-      const { moves } = held;
       writeColumn(binding, arrange.slot, (i) => moves?.[i]!.x ?? 0);
       writeColumn(binding, arrange.slot + 1, (i) => moves?.[i]!.y ?? 0);
       writeColumn(binding, arrange.slot + 2, (i) => moves?.[i]!.rotation ?? 0);
       writeColumn(binding, arrange.slot + 3, (i) => moves?.[i]!.scale ?? 0);
     }
   }
+  return true;
 }
 
 const drawn = (geo: Geometry, batches: EachBatch[]): Geometry => ({ viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch })) });
@@ -807,7 +820,8 @@ export const weighGL: NonNullable<ModifierContext['weigh']> = (geo, ctx, keyOf, 
     if (binding.program.weight < 0) continue;
     writeColumn(binding, binding.program.weight, (i) => weights.get(keyOfShape.get(shapes[i]!) ?? -1) ?? 0);
   }
-  arranged(batches, geo, ctx);
+  // (With Then, how far along varies with the weight: the engine's.)
+  if (!arranged(batches, geo, ctx)) return null;
   return drawn(geo, batches);
 };
 
@@ -899,7 +913,7 @@ export function deferredWeighted(real: ModifierDef<any>): ModifierDef<any> {
       let whole: Geometry | undefined;
       const plain = () => (whole ??= real.apply(first ? first.expand() : geo, p, ctx.final ? { ...ctx, weigh: weighGL } : ctx));
       const children = ctx.children.filter((child) => child.enabled);
-      if (!first?.flock || !tuning.compute || geo.shapes.length !== 1 || children.length !== 1 || children[0]!.def.type !== 'arrange') return plain();
+      if (!first?.flock || !tuning.compute || geo.shapes.length !== 1 || children.length !== 1 || children[0]!.def.type !== 'arrange' || (Array.isArray(children[0]!.params.then) && children[0]!.params.then.length)) return plain();
       // The same effect with the same values weighs the same copies the same.
       const { layout } = first.binding, key = JSON.stringify(p), settling = settlingOf(first), kept = settling.weights;
       if (kept?.key === key) return settled(geo, first, children[0]!.params, (i) => kept.weights[i]!, ctx, plain) ?? plain();
@@ -930,7 +944,7 @@ export const deferredArrange: ModifierDef<any> = {
     const first = geo.shapes.map((shape) => eachBatchOf(shape)).find((batch) => batch);
     if (first) {
       let whole: Geometry | undefined;
-      const made = geo.shapes.length === 1 && !ctx.element ? settled(geo, first, p, () => 1, ctx, () => (whole ??= realArrange.apply(first.expand(), p, ctx))) : null;
+      const made = geo.shapes.length === 1 && !ctx.element && !(Array.isArray(p.then) && p.then.length) ? settled(geo, first, p, () => 1, ctx, () => (whole ??= realArrange.apply(first.expand(), p, ctx))) : null;
       if (made) return made;
       geo = first.expand();
     }
@@ -941,7 +955,7 @@ export const deferredArrange: ModifierDef<any> = {
     let expanded: Geometry | undefined;
     const batches = batchesOf(geo, 1, { ...ctx, children: [child], expressions: { ...BARE, custom: { amount: p.amount } }, rebuild: undefined }, () => (expanded ??= realArrange.apply(geo, p, ctx)));
     if (!batches) return realArrange.apply(geo, p, ctx);
-    arranged(batches, geo, ctx);
+    if (!arranged(batches, geo, ctx, p.amount)) return realArrange.apply(geo, p, ctx);
     return drawn(geo, batches);
   },
 };

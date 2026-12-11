@@ -1361,7 +1361,9 @@ export function morph(...args: unknown[]): Effect<MorphParams> { return effect<M
 export interface ArrangeParams {
   /** To. Default "". */
   target?: Ref;
-  /** Amount. Default 0.5. 0 to 1. */
+  /** Then. Default []. */
+  then?: Ref[];
+  /** Amount. Default 0.5. 0 to 9. */
   amount?: Num;
   /** Turn. Default true. */
   turn?: boolean;
@@ -1369,7 +1371,7 @@ export interface ArrangeParams {
   resize?: boolean;
 }
 
-/** Arrange. Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested). */
+/** Arrange. Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it, and on through the objects of Then, one more each 100 % (200 %: the first of them, 300 %: the next): a Clone that changes from one layout to another and another: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested). */
 export function arrange(params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): Effect<ArrangeParams>;
 export function arrange(name: string, params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): Effect<ArrangeParams>;
 export function arrange(...args: unknown[]): Effect<ArrangeParams> { return effect<ArrangeParams>("arrange", ...(args as [])); }
@@ -3239,7 +3241,7 @@ declare module './core' {
     /** Morph. Morphs this drawing into another object's shape. Paths are paired (largest with largest), resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements. */
     morph(params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
     morph(name: string, params?: MorphParams, ...rest: EffectRest<MorphParams>): this;
-    /** Arrange. Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested). */
+    /** Arrange. Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it, and on through the objects of Then, one more each 100 % (200 %: the first of them, 300 %: the next): a Clone that changes from one layout to another and another: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested). */
     arrange(params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): this;
     arrange(name: string, params?: ArrangeParams, ...rest: EffectRest<ArrangeParams>): this;
     /** Trim. Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects. */

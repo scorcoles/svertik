@@ -509,6 +509,24 @@ describe('svertikGL Each', () => {
     }
   });
 
+  it('Arrange with Then after a Clone stays one draw, each copy where the engine puts it along the destinations', () => {
+    const dots = (id: string, mode: Record<string, unknown>, visible = true, stack: unknown[] = []) => ({ kind: 'shape', id, name: id, shape: 'ellipse', visible, params: { width: 10, height: 10, fill: true, fillColor: '#ffffff' }, stack: [{ id: id + '-c', type: 'clone', params: mode }, ...stack], transform: { x: 0, y: 0 } });
+    const make = (amount: number) => ({ ...scene([]), objects: [
+      dots('a', { mode: 'grid', columns: 6, rows: 4 }, true, [{ id: 'arr', type: 'arrange', params: { target: 'ring', then: ['line'], amount } }]),
+      dots('ring', { mode: 'radial', count: 24, radius: 8 }, false),
+      dots('line', { mode: 'linear', count: 24 }, false),
+    ] }) as unknown as SceneV1;
+    for (const amount of [0.5, 1.5, 2]) {
+      const g = at(gpu(), make(amount), 0), c = at(createEngine(builtins), make(amount), 0);
+      expect(g.shapes).toHaveLength(1);
+      expect(eachBatchOf(g.shapes[0])).toBeDefined();
+      const want = bounds({ viewBox: c.viewBox, shapes: c.shapes });
+      const got = bounds({ viewBox: g.viewBox, shapes: eachBatchOf(g.shapes[0])!.expand().shapes });
+      close([got.x, got.y], [want.x, want.y], 0.5);
+      close([got.width, got.height], [want.width, want.height], 0.5);
+    }
+  });
+
   it('Hop after a grid Clone stays one draw: each copy moved to the cell the engine puts it in', () => {
     const box = (stack: unknown[]) => {
       const s = scene(stack);

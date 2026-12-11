@@ -555,9 +555,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `points`: number, default `200`, 16..1000
    - `colors` (**Blend colors**): boolean, default `true`, not animatable
    - `steps`: number, default `0`, 0..100
-30. **`arrange`** (Arrange, menu Motion): Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested).
+30. **`arrange`** (Arrange, menu Motion): Moves each element (Clone copy, letter, piece…) to where its counterpart sits in another object: the first to its first, the second to its second… Each keeps its own drawing and goes from its place, turn and size to the other one's (Turn and Resize switch those off). Amount from 0 to 1 plays it, and on through the objects of Then, one more each 100 % (200 %: the first of them, 300 %: the next): a Clone that changes from one layout to another and another: animate it, or nest Arrange in a Stagger (one after another), a Field (a sweep) or an Each. With more elements here than there, the spare ones shrink away; with fewer, the other object's spare ones grow in at their places (not when nested).
    - `target` (**To**): node, default `""`
-   - `amount`: number, default `0.5`, 0..1
+   - `then`: nodes, default `[]`, not animatable
+   - `amount`: number, default `0.5`, 0..9
    - `turn`: boolean, default `true`, not animatable
    - `resize`: boolean, default `true`, not animatable
 31. **`trim`** (Trim, menu Deform): Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects.
