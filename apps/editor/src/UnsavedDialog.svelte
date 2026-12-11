@@ -39,13 +39,16 @@
     top: 50%;
     left: 50%;
     translate: -50% -50%;
-    width: min(380px, calc(100vw - 32px));
+    width: min(440px, calc(100vw - 32px));
     padding: var(--sv-space-16);
     font-family: var(--sv-font-mono);
     font-size: var(--sv-font-size-11);
     color: var(--sv-text-primary);
     background: var(--sv-surface-raised);
     border: var(--sv-border-1) solid var(--sv-rule-strong);
+    /* Its buttons stand out from its raised face (the panel's would almost match it). */
+    --sv-surface-button: var(--sv-surface-button-raised);
+    --sv-surface-button-hover: var(--sv-surface-button-raised-hover);
   }
   :global(.sv-dialog-title) { margin: 0 0 var(--sv-space-8); font-size: var(--sv-font-size-12); font-weight: var(--sv-font-weight-bold); }
   :global(.sv-dialog-text) { margin: 0 0 var(--sv-space-16); color: var(--sv-text-secondary); }

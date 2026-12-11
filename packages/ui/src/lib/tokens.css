@@ -51,6 +51,9 @@
   /* A button's face: the field's on dark; on light, darker than the panel so it reads as something to press. */
   --sv-surface-button: var(--sv-surface-field);
   --sv-surface-button-hover: var(--sv-surface-raised);
+  /* A button on a raised surface (a dialog): a step away from it either way. */
+  --sv-surface-button-raised: var(--sv-gray-800);
+  --sv-surface-button-raised-hover: var(--sv-gray-600);
   --sv-surface-hover: var(--sv-gray-800);
   --sv-surface-raised: var(--sv-gray-700);
   --sv-rule-default: var(--sv-gray-700);
@@ -100,6 +103,8 @@
   --sv-surface-field: #ebebe7;
   --sv-surface-button: #d8d8d2;
   --sv-surface-button-hover: #c4c4bc;
+  --sv-surface-button-raised: #ebebe7;
+  --sv-surface-button-raised-hover: #f4f4f1;
   --sv-surface-hover: #d8d8d2;
   --sv-surface-raised: #d0d0c9;
   --sv-rule-default: #d0d0c9;
