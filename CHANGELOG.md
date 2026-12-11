@@ -4,6 +4,8 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.46
+
 ### Fixed
 
 - Rigid Pieces after a Clone is far cheaper: svertikGL keeps the copies as one draw and moves each one whole in the shader with the deformers after it (it used to break them into hundreds of separate shapes); on the CPU, whole pieces no longer work out the bending they would have mixed with, and Keep Bounds asks its deformers only for the points it needs (about 16 ms to 7 ms for 900 tiles).
