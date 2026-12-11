@@ -13,7 +13,7 @@ export const foldshade = defineModifier({
   holds: true,
   params: {
     amount: { type: 'number', display: 'percent', default: 1, min: 0, max: 4, step: 0.01, label: 'Amount' },
-    direction: { type: 'enum', default: 'across', options: ['across', 'down', 'both'] as const, label: 'Direction', animatable: false },
+    direction: { type: 'enum', default: 'both', options: ['both', 'across', 'down'] as const, label: 'Direction', animatable: false },
     shadow: { type: 'color', default: '#000000', label: 'Shadow' },
     light: { type: 'color', default: '#ffffff', label: 'Highlight' },
   },

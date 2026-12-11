@@ -505,7 +505,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `softness`: number, default `1`, 0.01..1, only when `mode` is `edges`
 24. **`foldshade`** (Fold Shade, menu GL): Shades the drawing by how the deformers nested in it fold it: darker towards Shadow where they squeeze it, lighter towards Highlight where they stretch it (Direction: across, down or both), as a curtain or a folded sheet. Painted by svertikGL; SVG and the command line draw the deformation alone.
    - `amount`: number, default `1`, 0..4
-   - `direction`: "across" | "down" | "both", default `"across"`, not animatable
+   - `direction`: "both" | "across" | "down", default `"both"`, not animatable
    - `shadow`: color, default `"#000000"`
    - `light` (**Highlight**): color, default `"#ffffff"`
 25. **`pathwrap`** (Path Wrap, menu Deform): Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`.

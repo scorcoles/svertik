@@ -495,7 +495,10 @@ describe('svertikGL Each', () => {
     expect(g.shapes).toHaveLength(1);
     const warps = eachBatchOf(g.shapes[0])!.warps!;
     expect(warps.map((w) => w.type)).toEqual(['shade', 'wave', 'shadeend']);
-    expect(warps[0]!.values.slice(0, 5)).toEqual([1.5, 0, 0x10 / 255, 0x20 / 255, 0x30 / 255]);
+    expect(warps[0]!.values.slice(0, 5)).toEqual([1.5, 2, 0x10 / 255, 0x20 / 255, 0x30 / 255]);
+    // Inside a Keep Bounds (Edges): both brackets, the shade's within the box's.
+    const kept = { ...text, objects: [{ ...(text.objects[0] as object), stack: [{ id: 'k', type: 'keepbounds', params: { mode: 'edges' }, children: (text.objects[0] as { stack: unknown[] }).stack }] }] } as unknown as SceneV1;
+    expect(eachBatchOf(at(gpu(), kept, 0).shapes[0])!.warps!.map((w) => w.type)).toEqual(['keep', 'shade', 'wave', 'shadeend', 'keepend']);
     // What the shader can't do: the engine's points, unshaded.
     const rough = scene([{ id: 'f', type: 'foldshade', params: {}, children: [{ id: 'r', type: 'roughen', params: {} }] }]);
     expect(at(gpu(), rough, 0).shapes.some((shape) => eachBatchOf(shape)?.warps?.length)).toBe(false);

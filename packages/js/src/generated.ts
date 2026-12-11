@@ -981,8 +981,8 @@ export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { retur
 export interface FoldShadeParams {
   /** Amount. Default 1. 0 to 4. */
   amount?: Num;
-  /** Direction. Default "across". */
-  direction?: "across" | "down" | "both";
+  /** Direction. Default "both". */
+  direction?: "both" | "across" | "down";
   /** Shadow. Default "#000000". */
   shadow?: string;
   /** Highlight. Default "#ffffff". */

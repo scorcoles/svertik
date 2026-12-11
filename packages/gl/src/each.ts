@@ -1483,6 +1483,42 @@ export const deferredTexture: ModifierDef<any> = { ...realOf('texture'), batches
 /** Relief over that Texture or Image Fill: it only names its light on the shape too. */
 export const deferredRelief: ModifierDef<any> = { ...realOf('relief'), batches: true };
 
+/**
+ * The warps of a container's deformers for the shader, Keep Bounds (Edges) and Fold Shade nested in one another
+ * too (each with its brackets); undefined when one of them is something the shader can't do.
+ */
+function nestedWarps(children: ModifierContext['children'], b: { x: number; y: number; width: number; height: number }): Warp[] | undefined {
+  const out: Warp[] = [];
+  for (const c of children) {
+    if (!c.enabled || c.def.kind !== 'deformer') continue;
+    const p = c.params as Record<string, unknown>;
+    if (c.def.type === 'keepbounds' || c.def.type === 'foldshade') {
+      if (c.def.type === 'keepbounds' && (p.mode !== 'edges' || !(b.width > 0) || !(b.height > 0))) return undefined;
+      const inner = nestedWarps(c.children, b);
+      if (!inner) return undefined;
+      if (!inner.length) continue;
+      out.push(...(c.def.type === 'keepbounds' ? keepBracket(p, b, inner) : shadeBracket(p, inner)));
+      continue;
+    }
+    if (c.children.some((n) => n.enabled)) return undefined;
+    const w = warpFor(c.def.type, c.params, b);
+    if (w === undefined) return undefined;
+    if (w) out.push(w);
+  }
+  return out;
+}
+const keepBracket = (p: Record<string, unknown>, b: { x: number; y: number; width: number; height: number }, inner: Warp[]): Warp[] =>
+  [{ type: 'keep', values: [b.x, b.y, b.width, b.height, Math.max(0.01, Math.min(1, Number(p.softness ?? 1)))], size: Infinity }, ...inner, { type: 'keepend', values: [], size: Infinity }];
+function shadeBracket(p: Record<string, unknown>, inner: Warp[]): Warp[] {
+  const dark = parseColor(String(p.shadow ?? '#000000')) ?? [0, 0, 0, 1], light = parseColor(String(p.light ?? '#ffffff')) ?? [255, 255, 255, 1];
+  const direction = p.direction === 'across' ? 0 : p.direction === 'down' ? 1 : 2;
+  return [
+    { type: 'shade', values: [Math.max(0, Number(p.amount) || 0), direction, dark[0] / 255, dark[1] / 255, dark[2] / 255, light[0] / 255, light[1] / 255, light[2] / 255], size: Infinity },
+    ...inner,
+    { type: 'shadeend', values: [], size: Infinity },
+  ];
+}
+
 const realKeep = realOf('keepbounds');
 /**
  * Keep Bounds (Edges) on the GPU: its deformers, when the shader can do them all, between the brackets that fade
@@ -1498,12 +1534,9 @@ export const deferredKeepBounds: ModifierDef<any> = {
     if (!children.length) return geo;
     let found: Warp[] | undefined;
     if (p.mode === 'edges' && b.width > 0 && b.height > 0) {
-      const inner = children.map((c) => (c.children.some((n) => n.enabled) ? undefined : warpFor(c.def.type, c.params, b)));
-      if (inner.every((w) => w !== undefined)) {
-        const live = inner.filter((w): w is Warp => w !== null);
-        if (!live.length) return geo;
-        found = [{ type: 'keep', values: [b.x, b.y, b.width, b.height, Math.max(0.01, Math.min(1, p.softness))], size: Infinity }, ...live, { type: 'keepend', values: [], size: Infinity }];
-      }
+      const inner = nestedWarps(children, b);
+      if (inner && !inner.length) return geo;
+      if (inner) found = keepBracket(p, b, inner);
     }
     return withWarps(geo, found, false, realKeep.type, ctx, run);
   },
@@ -1522,20 +1555,9 @@ export const deferredFoldShade: ModifierDef<any> = {
     const run = (g: Geometry) => realFold.apply(g, p, ctx);
     const children = ctx.children.filter((c) => c.enabled && c.def.kind === 'deformer');
     if (!children.length) return geo;
-    const b = ctx.bounds;
-    const inner = children.map((c) => (c.children.some((n) => n.enabled) ? undefined : warpFor(c.def.type, c.params, b)));
-    let found: Warp[] | undefined;
-    if (inner.every((w) => w !== undefined)) {
-      const live = inner.filter((w): w is Warp => w !== null);
-      if (!live.length) return geo;
-      const dark = parseColor(String(p.shadow)) ?? [0, 0, 0, 1], light = parseColor(String(p.light)) ?? [255, 255, 255, 1];
-      const direction = p.direction === 'down' ? 1 : p.direction === 'both' ? 2 : 0;
-      found = [
-        { type: 'shade', values: [Math.max(0, Number(p.amount) || 0), direction, dark[0] / 255, dark[1] / 255, dark[2] / 255, light[0] / 255, light[1] / 255, light[2] / 255], size: Infinity },
-        ...live,
-        { type: 'shadeend', values: [], size: Infinity },
-      ];
-    }
+    const inner = nestedWarps(children, ctx.bounds);
+    if (inner && !inner.length) return geo;
+    const found = inner ? shadeBracket(p, inner) : undefined;
     return withWarps(geo, found, false, realFold.type, ctx, run);
   },
 };

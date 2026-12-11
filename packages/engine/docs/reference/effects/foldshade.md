@@ -9,7 +9,7 @@ Shades the drawing by how the deformers nested in it fold it: darker towards Sha
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `amount` | number | `1` | min 0, max 4, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
-| `direction` | enum | `"across"` | `across`, `down`, `both` | not animatable |
+| `direction` | enum | `"both"` | `both`, `across`, `down` | not animatable |
 | `shadow` | color | `"#000000"` | #rrggbb |  |
 | `light` | color | `"#ffffff"` | #rrggbb | label: Highlight |
 
@@ -25,7 +25,7 @@ Inside a node's `stack` (effects run top to bottom):
   "type": "foldshade",
   "params": {
     "amount": 1,
-    "direction": "across",
+    "direction": "both",
     "shadow": "#000000",
     "light": "#ffffff"
   }
