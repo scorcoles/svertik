@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -257,6 +257,8 @@ export interface EachLayout {
   matrices: Mat[];
   /** A Clone's own batch: its copies' matrices, six numbers each, instead of `matrices` (and no shapes). */
   placed?: Float64Array;
+  /** Each copy's grid row and column (−1 off a grid), in pairs: a Clone's own batch, on a grid. */
+  cells?: Int32Array;
   boxes: Bounds[];
   /** A box around them all: the outline of the shape that stands for them. */
   outline: SubPath[];
@@ -1000,7 +1002,7 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
   const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
   const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
   const { packed: _packed, ...rest } = first;
-  const layout: EachLayout = { count, drawing: { ...rest, subpaths: source }, fill, stroke, shapes: [], keys: [], elements: [], matrices: [], placed, boxes: [], outline };
+  const layout: EachLayout = { count, drawing: { ...rest, subpaths: source }, fill, stroke, shapes: [], keys: [], elements: [], matrices: [], placed, ...(packed.cells ? { cells: packed.cells } : {}), boxes: [], outline };
   const binding: EachBinding = { layout, program, data, fills: held.fills, strokes: held.strokes, stretch: [], version: 1, columns: { values: new Float32Array(0), ok: [] }, columnsKey: '', seeds: null, seedsKey: '', seedsVersion: 0 };
   return { batch: { kind: 'each', binding, frame: new Float32Array(program.formulas.slots), expand, plain: true }, outline };
 }
@@ -1571,6 +1573,65 @@ export const deferredSwarm: ModifierDef<any> = {
     const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
     const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
     const batch: EachBatch = { ...from, binding: { ...binding, layout: { ...layout, placed, outline }, data }, expand: whole };
+    return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, subpaths: outline, batch }] };
+  },
+};
+
+// ── Hop on a Clone's batch ───────────────────────────────────────────────────────────────────────────────────────
+
+const realHop = realOf('hop');
+/** Each Hop's own copy of the batch's floats and matrices (the Clone's are its own). */
+const hopped = new WeakMap<SubPath[], Map<string, { data: Float32Array; placed: Float64Array }>>();
+
+/**
+ * Hop on a plain Clone's batch on a grid: where each copy is now (the engine's walk, hopShifts) moves its matrix in
+ * the batch, the copies never made into shapes. Anything else: the engine's shapes.
+ */
+export const deferredHop: ModifierDef<any> = {
+  ...realHop,
+  batches: true,
+  apply(geo, p, ctx) {
+    const from = geo.shapes.length === 1 ? eachBatchOf(geo.shapes[0]) : null;
+    const whole = () => realHop.apply(geo.shapes.some((shape) => eachBatchOf(shape)) ? eachBatchOf(geo.shapes.find((shape) => eachBatchOf(shape)))!.expand() : geo, p, ctx);
+    const was = from?.binding.layout.placed, cells = from?.binding.layout.cells;
+    if (!from || !was || !cells || !from.plain || from.weave || from.warps?.length || from.tints?.length || from.flock || from.ropes || from.rigid) return whole();
+    const { binding } = from, { layout, program } = binding, { count } = layout, source = layout.drawing.subpaths;
+    let box = sourceBoxes.get(source);
+    if (!box) sourceBoxes.set(source, (box = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: source, style: {} }] })));
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const centres = new Float64Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const m = i * 6;
+      centres[i * 2] = was[m]! * cx + was[m + 2]! * cy + was[m + 4]!;
+      centres[i * 2 + 1] = was[m + 1]! * cx + was[m + 3]! * cy + was[m + 5]!;
+    }
+    const shifts = hopShifts(cells, centres, p as HopSettings, ctx.id ?? 'hop');
+    if (!shifts) return geo;
+    let mine = hopped.get(source);
+    if (!mine) hopped.set(source, (mine = new Map()));
+    const key = ctx.id ?? 'hop';
+    let held = mine.get(key);
+    if (!held || held.data.length !== binding.data.length) {
+      if (mine.size > 8) mine.clear();
+      mine.set(key, (held = { data: new Float32Array(binding.data.length), placed: new Float64Array(was.length) }));
+    }
+    const { data, placed } = held, { stride } = program;
+    data.set(binding.data);
+    placed.set(was);
+    let reach = 0;
+    for (let i = 0; i < count; i++) {
+      const dx = shifts[i * 2]!, dy = shifts[i * 2 + 1]!;
+      if (!dx && !dy) continue;
+      placed[i * 6 + 4] = was[i * 6 + 4]! + dx; placed[i * 6 + 5] = was[i * 6 + 5]! + dy;
+      data[i * stride + 4] = placed[i * 6 + 4]!; data[i * stride + 5] = placed[i * 6 + 5]!;
+      reach = Math.max(reach, Math.abs(dx), Math.abs(dy));
+    }
+    // The box around them all, grown by the furthest any has gone (they never leave the grid, so a little).
+    const o = layout.outline[0]!, xs = [o.start[0], ...o.segs.map((g) => g.p[0])], ys = [o.start[1], ...o.segs.map((g) => g.p[1])];
+    const x0 = Math.min(...xs) - reach, x1 = Math.max(...xs) + reach, y0 = Math.min(...ys) - reach, y1 = Math.max(...ys) + reach;
+    const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
+    const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
+    const batch: EachBatch = { ...from, binding: { ...binding, layout: { ...layout, placed, outline }, data, version: binding.version + 1 }, expand: whole };
     return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, subpaths: outline, batch }] };
   },
 };

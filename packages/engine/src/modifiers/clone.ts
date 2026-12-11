@@ -271,13 +271,16 @@ export const clone = defineModifier({
         matrices.set([a, b2, c2, d, e, f], index * 6);
       });
       const box: [number, number, number, number] = [x0, y0, x1, y1];
+      // Each copy's grid cell, for what moves copies between cells (Hop).
+      const gridded = copies.some((k) => k.row !== undefined);
+      const cells = gridded ? Int32Array.from(copies.flatMap((k) => [k.row ?? -1, k.column ?? -1])) : undefined;
       // One shape per shape of the drawing, all with the copies' matrices (its own before them if it was a copy).
       const shapes = geo.shapes.map((shape) => {
         const { subpaths: from, ...rest } = shape;
-        if (!shape.instance) return { ...rest, subpaths: [], packed: { source: from, matrices, box } };
+        if (!shape.instance) return { ...rest, subpaths: [], packed: { source: from, matrices, box, ...(cells ? { cells } : {}) } };
         const own = new Float64Array(matrices.length);
         for (let i = 0; i < copies.length; i++) own.set(multiply(Array.from(matrices.subarray(i * 6, i * 6 + 6)) as unknown as Mat, shape.instance.matrix), i * 6);
-        return { ...rest, subpaths: [], packed: { source: shape.instance.source, matrices: own, box } };
+        return { ...rest, subpaths: [], packed: { source: shape.instance.source, matrices: own, box, ...(cells ? { cells } : {}) } };
       });
       return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
     }

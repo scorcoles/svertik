@@ -487,6 +487,33 @@ describe('svertikGL Each', () => {
     }
   });
 
+  it('Hop after a grid Clone stays one draw: each copy moved to the cell the engine puts it in', () => {
+    const box = (stack: unknown[]) => {
+      const s = scene(stack);
+      return { ...s, objects: [{ ...(s.objects[0] as object), shape: 'rectangle', params: { width: 60, height: 40, fill: true, fillColor: '#ffbfa3' } }] } as unknown as SceneV1;
+    };
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 5, spacing: [1.5, 1.5] } };
+    const a = gpu(), b = createEngine(builtins, { locals: true });
+    const run = (time: number) => {
+      const s = box([grid, { id: 'h', type: 'hop', params: { interval: 1, travel: 0.6, share: time ? 0.5 : 0, time, seed: 4 } }]);
+      const g = at(a, s, 0);
+      expect(g.shapes).toHaveLength(1);
+      return { placed: eachBatchOf(g.shapes[0])!.binding.layout.placed!, engine: at(b, s, 0).shapes.map((shape) => shape.subpaths[0]!.start) };
+    };
+    const home = run(0);
+    let moved = 0;
+    for (const time of [0.3, 3.7]) {
+      const now = run(time);
+      now.engine.forEach((p, i) => {
+        // (The engine's shapes are where the object puts them, turned with it: compare how far each moved.)
+        const gpuMoved = Math.hypot(now.placed[i * 6 + 4]! - home.placed[i * 6 + 4]!, now.placed[i * 6 + 5]! - home.placed[i * 6 + 5]!);
+        expect(gpuMoved).toBeCloseTo(Math.hypot(p[0] - home.engine[i]![0], p[1] - home.engine[i]![1]), 2);
+        if (p[0] !== home.engine[i]![0] || p[1] !== home.engine[i]![1]) moved++;
+      });
+    }
+    expect(moved).toBeGreaterThan(0);
+  });
+
   it('Rigid Pieces after a Clone stays on the GPU: the deformers after it move each copy whole, as the engine does', () => {
     const box = (stack: unknown[]) => {
       const s = scene(stack);

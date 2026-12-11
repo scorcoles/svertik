@@ -4,9 +4,12 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.47
+
 ### Added
 
-- Hop (Motion): grid elements move to neighbouring cells and stay there, every Interval a Share of them, eased over Travel; deterministic in time. A Clone per layer, each with its own Hop, gives layers that rearrange on their own.
+- The editor no longer goes back a page with a sideways swipe on the trackpad.
+- Hop (Motion), on the GPU as one draw after a grid Clone: grid elements move to neighbouring cells and stay there, every Interval a Share of them, eased over Travel; deterministic in time. A Clone per layer, each with its own Hop, gives layers that rearrange on their own.
 - Noise functions for formulas: `perlin`, `fbm`, `worley` and `cells`; in a Texture's Custom formula they are three.js's MaterialX noises on the GPU. Texture gains Bubbles (Worley cells) and the Foam preset.
 - Inline (Deform): only bands along the inside of each filled shape's outline (Width, Lines, Gap): hollow letters, letters of several inner lines; animating Width fills a shape from its edge inwards.
 - Text formulas `char("letters", index)` and `word("one|two", index)`: a text shows the character or word a formula picks, so letters can change over time.

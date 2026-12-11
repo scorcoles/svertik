@@ -1,5 +1,5 @@
 import { ease, EASES, type Ease } from '../animation';
-import { mapPoints, placeInstance, type Geometry, type Shape } from '../geometry';
+import { mapPoints, placeInstance, type Shape } from '../geometry';
 import { defineModifier } from '../modifier';
 import { rng } from '../random';
 import { keyFor } from './weighted';
@@ -18,6 +18,90 @@ const walks = new Map<string, Walk>();
 
 const STRAIGHT: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0]];
 const DIAGONAL: [number, number][] = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+export interface HopSettings { interval: number; travel: number; ease: string; share: number; directions: string; steps: number; free: boolean; time: unknown; seed: number }
+
+/**
+ * Where each element is now, as a shift (dx, dy per element) from where it was drawn: `cells` its grid row and
+ * column, `centres` where it is drawn (for the pitch between cells). Null when nothing moves. svertikGL's Hop
+ * uses it on a Clone's packed copies.
+ */
+export function hopShifts(cells: Int32Array, centres: Float64Array, p: HopSettings, id: string): Float64Array | null {
+  const n = cells.length / 2;
+  if (!n) return null;
+  let rows = 0, cols = 0;
+  for (let i = 0; i < n; i++) { rows = Math.max(rows, cells[i * 2]! + 1); cols = Math.max(cols, cells[i * 2 + 1]! + 1); }
+  // The pitch between cells, from where the elements are: the mean centre of the first and last column (row).
+  const along = (axis: 0 | 1, last: number) => {
+    let a = 0, na = 0, b = 0, nb = 0, lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) { const c = cells[i * 2 + 1 - axis]!; lo = Math.min(lo, c); hi = Math.max(hi, c); }
+    if (hi <= lo || last < 2) return 0;
+    for (let i = 0; i < n; i++) {
+      const c = cells[i * 2 + 1 - axis]!, v = centres[i * 2 + axis]!;
+      if (c === lo) { a += v; na++; } else if (c === hi) { b += v; nb++; }
+    }
+    return (b / nb - a / na) / (hi - lo);
+  };
+  const px = along(0, cols), py = along(1, rows);
+
+  // The walk: step by step from each element's own cell.
+  const dirs = p.directions === 'diagonal' ? DIAGONAL : p.directions === 'all' ? [...STRAIGHT, ...DIAGONAL] : STRAIGHT;
+  const reach = Math.max(1, Math.round(p.steps));
+  const interval = Math.max(0.05, p.interval);
+  const time = Math.max(0, Number(p.time) || 0);
+  const target = Math.floor(time / interval + 1e-9) + 1;
+  const key = `${id}|${rows}x${cols}|${n}|${p.share}|${p.directions}|${reach}|${p.free}|${p.seed}`;
+  let walk = walks.get(key);
+  if (!walk || walk.step > target) {
+    const r = new Int32Array(n), c = new Int32Array(n);
+    for (let i = 0; i < n; i++) { r[i] = cells[i * 2]!; c[i] = cells[i * 2 + 1]!; }
+    walk = { step: 0, rows: [r], cols: [c] };
+  }
+  for (let budget = 20000; walk.step < target && budget > 0; budget--) {
+    const r0: Int32Array = walk.rows[walk.step]!, c0: Int32Array = walk.cols[walk.step]!;
+    const r1: Int32Array = r0.slice(), c1: Int32Array = c0.slice();
+    const random = rng(Math.round(p.seed) * 7919 + (walk.step + 1) * 104729);
+    const taken = new Set<number>();
+    if (p.free) for (let i = 0; i < n; i++) taken.add(r0[i]! * cols + c0[i]!);
+    // In a random order, so no element always goes first.
+    const order = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j]!, order[i]!]; }
+    for (const i of order) {
+      const go = random() < p.share, pick = random(), far = random();
+      if (!go) continue;
+      const [dr, dc] = dirs[Math.floor(pick * dirs.length)]!;
+      const k = 1 + Math.floor(far * reach);
+      const r = r0[i]! + dr * k, c = c0[i]! + dc * k;
+      if (r < 0 || c < 0 || r >= rows || c >= cols) continue;
+      if (p.free) {
+        if (taken.has(r * cols + c)) continue;
+        taken.delete(r0[i]! * cols + c0[i]!);
+        taken.add(r * cols + c);
+      }
+      r1[i] = r; c1[i] = c;
+    }
+    walk = { step: walk.step + 1, rows: [...walk.rows, r1], cols: [...walk.cols, c1] };
+  }
+  if (walks.size > 64 && !walks.has(key)) walks.clear();
+  walks.set(key, walk);
+
+  // Now: on the way from the cell of the step before to this one's, over the first Travel seconds of the interval.
+  const k = Math.min(walk.step, target);
+  const from = Math.max(0, k - 1);
+  const travel = Math.max(0, p.travel);
+  const local = time - (k - 1) * interval;
+  const done = travel <= 0 ? 1 : ease(p.ease as Ease, Math.max(0, Math.min(1, local / travel)));
+  const out = new Float64Array(n * 2);
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    const rA = walk.rows[from]![i]!, cA = walk.cols[from]![i]!, rB = walk.rows[k]![i]!, cB = walk.cols[k]![i]!;
+    const r = rA + (rB - rA) * done, c = cA + (cB - cA) * done;
+    const dx = (c - cells[i * 2 + 1]!) * px, dy = (r - cells[i * 2]!) * py;
+    out[i * 2] = dx; out[i * 2 + 1] = dy;
+    if (dx || dy) any = true;
+  }
+  return any ? out : null;
+}
 
 export const hop = defineModifier({
   type: 'hop',
@@ -38,88 +122,21 @@ export const hop = defineModifier({
     // The cells: each element with its grid place (its first shape's row and column), as Life reads them.
     const keyOf = keyFor(geo, 'elements');
     const first = new Map<number, Shape>();
-    geo.shapes.forEach((s, i) => {
-      const k = keyOf(s, i);
-      if (k < 0) return;
-      if (!first.has(k)) first.set(k, s);
-    });
+    geo.shapes.forEach((s, i) => { const k = keyOf(s, i); if (k >= 0 && !first.has(k)) first.set(k, s); });
     const keys = [...first.keys()].filter((k) => first.get(k)!.gridRow !== undefined && first.get(k)!.gridColumn !== undefined).sort((a, b) => a - b);
     if (!keys.length) return geo;
-    let rows = 0, cols = 0;
-    for (const k of keys) { const s = first.get(k)!; rows = Math.max(rows, s.gridRow! + 1); cols = Math.max(cols, s.gridColumn! + 1); }
-    // The pitch between cells, from where the elements are: the centres of each column and each row.
-    const colX = new Map<number, number[]>(), rowY = new Map<number, number[]>();
-    for (const k of keys) {
+    const cells = new Int32Array(keys.length * 2), centres = new Float64Array(keys.length * 2);
+    keys.forEach((k, i) => {
       const s = first.get(k)!;
+      cells[i * 2] = s.gridRow!; cells[i * 2 + 1] = s.gridColumn!;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const sp of s.subpaths) for (const q of [sp.start, ...sp.segs.map((g) => g.p)]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
-      if (!(x1 >= x0)) continue;
-      (colX.get(s.gridColumn!) ?? colX.set(s.gridColumn!, []).get(s.gridColumn!)!).push((x0 + x1) / 2);
-      (rowY.get(s.gridRow!) ?? rowY.set(s.gridRow!, []).get(s.gridRow!)!).push((y0 + y1) / 2);
-    }
-    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-    const pitch = (m: Map<number, number[]>) => {
-      const at = [...m.entries()].sort((a, b) => a[0] - b[0]);
-      if (at.length < 2) return 0;
-      return (mean(at[at.length - 1]![1]) - mean(at[0]![1])) / (at[at.length - 1]![0] - at[0]![0]);
-    };
-    const px = pitch(colX), py = pitch(rowY);
-
-    // The walk: step by step from each element's own cell.
-    const n = keys.length;
-    const dirs = p.directions === 'diagonal' ? DIAGONAL : p.directions === 'all' ? [...STRAIGHT, ...DIAGONAL] : STRAIGHT;
-    const reach = Math.max(1, Math.round(p.steps));
-    const interval = Math.max(0.05, p.interval);
-    const time = Math.max(0, Number(p.time) || 0);
-    const target = Math.floor(time / interval + 1e-9) + 1;
-    const id = `${ctx.id ?? ''}|${rows}x${cols}|${n}|${keys.join(',').length}|${p.share}|${p.directions}|${reach}|${p.free}|${p.seed}`;
-    let walk = walks.get(id);
-    if (!walk || walk.step > target) {
-      walk = { step: 0, rows: [Int32Array.from(keys, (k) => first.get(k)!.gridRow!)], cols: [Int32Array.from(keys, (k) => first.get(k)!.gridColumn!)] };
-    }
-    for (let budget = 20000; walk.step < target && budget > 0; budget--) {
-      const r0: Int32Array = walk.rows[walk.step]!, c0: Int32Array = walk.cols[walk.step]!;
-      const r1: Int32Array = r0.slice(), c1: Int32Array = c0.slice();
-      const random = rng(Math.round(p.seed) * 7919 + (walk.step + 1) * 104729);
-      const taken = new Set<number>();
-      if (p.free) for (let i = 0; i < n; i++) taken.add(r0[i]! * cols + c0[i]!);
-      // In a random order, so no element always goes first.
-      const order = Array.from({ length: n }, (_, i) => i);
-      for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j]!, order[i]!]; }
-      for (const i of order) {
-        const go = random() < p.share, pick = random(), far = random();
-        if (!go) continue;
-        const [dr, dc] = dirs[Math.floor(pick * dirs.length)]!;
-        const k = 1 + Math.floor(far * reach);
-        const r = r0[i]! + dr * k, c = c0[i]! + dc * k;
-        if (r < 0 || c < 0 || r >= rows || c >= cols) continue;
-        if (p.free) {
-          if (taken.has(r * cols + c)) continue;
-          taken.delete(r0[i]! * cols + c0[i]!);
-          taken.add(r * cols + c);
-        }
-        r1[i] = r; c1[i] = c;
-      }
-      walk = { step: walk.step + 1, rows: [...walk.rows, r1], cols: [...walk.cols, c1] };
-    }
-    if (walks.size > 64 && !walks.has(id)) walks.clear();
-    walks.set(id, walk);
-
-    // Now: on the way from the cell of the step before to this one's, over the first Travel seconds of the interval.
-    const k = Math.min(walk.step, target);
-    const from = Math.max(0, k - 1);
-    const travel = Math.max(0, p.travel);
-    const local = time - (k - 1) * interval;
-    const done = travel <= 0 ? 1 : ease(p.ease as Ease, Math.max(0, Math.min(1, local / travel)));
-    const index = new Map(keys.map((key, i) => [key, i]));
+      centres[i * 2] = (x0 + x1) / 2; centres[i * 2 + 1] = (y0 + y1) / 2;
+    });
+    const shifts = hopShifts(cells, centres, p, ctx.id ?? '');
+    if (!shifts) return geo;
     const shift = new Map<number, [number, number]>();
-    for (const [key, i] of index) {
-      const home = first.get(key)!;
-      const rA = walk.rows[from]![i]!, cA = walk.cols[from]![i]!, rB = walk.rows[k]![i]!, cB = walk.cols[k]![i]!;
-      const r = rA + (rB - rA) * done, c = cA + (cB - cA) * done;
-      const dx = (c - home.gridColumn!) * px, dy = (r - home.gridRow!) * py;
-      if (dx || dy) shift.set(key, [dx, dy]);
-    }
+    keys.forEach((k, i) => { const dx = shifts[i * 2]!, dy = shifts[i * 2 + 1]!; if (dx || dy) shift.set(k, [dx, dy]); });
     if (!shift.size) return geo;
     return {
       ...geo,

@@ -172,7 +172,7 @@ export interface Shape {
    * Copies of one drawing, packed (see ModifierContext.packed): the drawing and six numbers per copy, its matrix.
    * `box`: around them all (x0, y0, x1, y1). A shape with this has no points of its own.
    */
-  packed?: { source: SubPath[]; matrices: Float64Array; box: [number, number, number, number] };
+  packed?: { source: SubPath[]; matrices: Float64Array; box: [number, number, number, number]; /** Each copy's grid row and column (−1 off a grid), in pairs. */ cells?: Int32Array };
   /**
    * This shape stands for many that the renderer draws itself (svertikGL's Each on the GPU): what it needs to,
    * the renderer's own. Its outline is only the box around them. Only from an effect told its result is `final`.

@@ -14,8 +14,9 @@
         : typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     </script>
     <style>
+      /* No swipe back or forward with the trackpad (and no bounce): a sideways scroll is the canvas's. */
+      html, body { margin: 0; background: var(--sv-surface-app, #0b0b0b); overscroll-behavior: none; }
       /* Loading screen: while the startup chunks (core, engine, UI…) arrive, in stages. main.ts removes it on start. */
-      html, body { margin: 0; background: var(--sv-surface-app, #0b0b0b); }
       html[data-sv-theme='light'] { --sv-surface-app: #dededb; --sv-text-primary: #202522; --sv-accent-fill: #4ccab3; color-scheme: light; }
       #boot {
         position: fixed;
