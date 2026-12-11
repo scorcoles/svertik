@@ -591,6 +591,12 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       // How far this bit of sheet turns away: turn·sin(ks + phase) for soft pleats, ±turn for sharp faces.
       const wave: N = sin(k.mul(along).add(u[4]!)).toVar();
       const tilt: N = select(u[5]!.greaterThan(0.5), select(wave.greaterThanEqual(0), w[0]!, w[0]!.negate()), w[0]!.mul(wave)).toVar();
+      // Less light reaches into each valley (where the turn is half way round): every face shades from its crest
+      // down to the crease, more the more folded the sheet is.
+      const round: N = k.mul(along).add(u[4]!).toVar();
+      const at: N = round.sub(floor(round.div(2 * Math.PI)).mul(2 * Math.PI));
+      const crest: N = abs(at.sub(Math.PI)).div(Math.PI).toVar();
+      const crease: N = float(1).sub(min(w[0]!.div(Math.PI / 2).mul(1.6), float(0.85)).mul(float(1).sub(crest))).toVar();
       const st: N = sin(tilt).toVar(), ct: N = cos(tilt).toVar();
       const normal: N = (vec3 as (...a: N[]) => N)(st.mul(c), st.mul(s), ct).toVar();
       const elevation = 0.9;
@@ -601,7 +607,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const shine: N = pow(max(dot(normal, half), float(0)), float(48)).mul(l[6]!);
       const dark = vec3(l[0]!, l[1]!, l[2]!), bright = vec3(l[3]!, l[4]!, l[5]!);
       const shaded: N = mix(mix(mix(dark, shown, lit.clamp(0, 1)), bright, lit.sub(1).clamp(0, 1)), bright, shine.clamp(0, 1));
-      shown = mix(shown, shaded, l[7]!);
+      shown = mix(shown, mix(dark, shaded, crease), l[7]!);
     });
   }
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };
