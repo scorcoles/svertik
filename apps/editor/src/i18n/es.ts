@@ -1156,6 +1156,7 @@ export const ES: Record<string, string> = {
     'Las interacciones (hover, click, enter) no se exportan: el SVG animado se reproduce solo. Para tenerlas, usa el código exportado.',
   'diagonal': 'diagonal',
   'straight': 'recta',
+  'Origin': 'Origen',
   'Phase': 'Fase',
   'Lighting': 'Iluminación',
   'Shine': 'Brillo',

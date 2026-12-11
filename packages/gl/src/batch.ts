@@ -113,7 +113,8 @@ export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N): [N, 
   let p: [N, N] = [x, y];
   const held: { at: [N, N]; u: N[] }[] = [];
   kinds.forEach((kind, i) => {
-    if (kind === 'foldlight') return;
+    if (kind === 'foldlight' || kind === 'foldwave') return;
+    if (kind === 'fold') { p = folded(us[i]!, us[i + 1]!, p[0], p[1]); return; }
     if (kind === 'keep') held.push({ at: p, u: us[i]! });
     else if (kind === 'keepend') {
       const from = held.pop();
@@ -131,15 +132,22 @@ function keepFaded(u: N[], a: [N, N], b: [N, N]): [N, N] {
   return [a[0].add(b[0].sub(a[0]).mul(w)).toVar(), a[1].add(b[1].sub(a[1]).mul(w)).toVar()];
 }
 
-/** Where a Fold puts `along` (across its pleats, from its middle): soft waves solved in steps, sharp faces outright. */
-function foldAcross(u: N[], along: N): N {
-  const k: N = max(u[3]!, float(1e-6)), q: N = u[5]!;
-  const turn: N = k.mul(along).add(u[4]!).toVar();
-  const at: N = turn.sub(floor(turn.div(2 * Math.PI)).mul(2 * Math.PI)).toVar();
-  const sharp: N = along.sub(at.div(k)).add(select(at.lessThan(Math.PI), at.div(k).mul(float(1).sub(q)), float(Math.PI).div(k).mul(float(1).sub(q)).add(at.sub(Math.PI).div(k).mul(float(1).add(q)))));
-  let t: N = along;
-  for (let i = 0; i < 6; i++) t = along.add(q.div(k.mul(2)).mul(sin(k.mul(2).mul(t).add(u[4]!.mul(2)))));
-  return select(u[7]!.greaterThan(0.5), sharp, t).toVar();
+/**
+ * How far along the sheet `s` (across a Fold's pleats, from its origin) is seen (fold.ts foldAlong): `u` the
+ * fold's values, `w` its wave's terms.
+ */
+function foldAlong(u: N[], w: N[], s: N): N {
+  const k: N = max(u[3]!, float(1e-6)), phase: N = u[4]!;
+  let wave: N = float(0);
+  for (let n = 1; n <= 3; n++) wave = wave.add(w[n]!.mul(sin(k.mul(s).add(phase).mul(2 * n)).sub(sin(phase.mul(2 * n)))).div(k.mul(n)));
+  return select(u[5]!.greaterThan(0.5), s, s.add(wave)).mul(u[7]!).toVar();
+}
+/** Where a Fold puts a point (fold.ts foldPoint): towards its origin across the pleats. */
+function folded(u: N[], w: N[], x: N, y: N): [N, N] {
+  const c: N = cos(u[2]!).toVar(), s: N = sin(u[2]!).toVar(), dx: N = x.sub(u[0]!).toVar(), dy: N = y.sub(u[1]!).toVar();
+  const along: N = dx.mul(c).add(dy.mul(s)), side: N = dy.mul(c).sub(dx.mul(s)).toVar();
+  const t: N = foldAlong(u, w, along);
+  return [u[0]!.add(t.mul(c)).sub(side.mul(s)).toVar(), u[1]!.add(t.mul(s)).add(side.mul(c)).toVar()];
 }
 
 export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
@@ -155,13 +163,6 @@ export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
     const f = lens.mul(u[2]).div(max(r, float(1e-9)));
     const by = select(r.lessThan(u[2]).and(r.greaterThan(0)), f, float(1)).toVar();
     return [u[0].add(dx.mul(by)).toVar(), u[1].add(dy.mul(by)).toVar()];
-  }
-  if (kind === 'fold') {
-    // Fold (fold.ts foldPoint): across the pleats, the sheet's own length to where it is seen.
-    const c = cos(u[2]).toVar(), s = sin(u[2]).toVar(), dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
-    const along = dx.mul(c).add(dy.mul(s)).toVar(), side = dy.mul(c).sub(dx.mul(s)).toVar();
-    const t = foldAcross(u, along);
-    return [u[0].add(t.mul(c)).sub(side.mul(s)).toVar(), u[1].add(t.mul(s)).add(side.mul(c)).toVar()];
   }
   if (kind === 'twist') {
     const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
@@ -580,21 +581,18 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   }
   if (prePoint) {
     // Each Fold's pleats lit from its Light: the pixel's place on the sheet (before the deformers after the Fold),
-    // the slope of the pleat there, and how much that slope faces the light, with a shine where it faces the eye.
+    // how far the pleat turns there, and how much it then faces the light, with a shine where it faces the eye.
     warps.forEach((kind, i) => {
-      if (kind !== 'fold' || warps[i + 1] !== 'foldlight') return;
-      const u = uniforms.warps[i]!, l = uniforms.warps[i + 1]!;
+      if (kind !== 'fold' || warps[i + 1] !== 'foldwave' || warps[i + 2] !== 'foldlight') return;
+      const u = uniforms.warps[i]!, w = uniforms.warps[i + 1]!, l = uniforms.warps[i + 2]!;
       const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y);
       const c: N = cos(u[2]!).toVar(), s: N = sin(u[2]!).toVar(), k: N = max(u[3]!, float(1e-6));
       const along: N = bx.sub(u[0]!).mul(c).add(by.sub(u[1]!).mul(s)).toVar();
-      const slope: N = sqrt(u[5]!).mul(1.2).toVar();
-      // Soft: the wave's slope where the pleat is seen; sharp: one face or the other, as steep all over.
-      const turnSoft: N = k.mul(foldAcross(u, along)).add(u[4]!), turnSharp: N = k.mul(along).add(u[4]!);
-      const soft: N = sin(turnSoft).mul(slope);
-      const face: N = turnSharp.sub(floor(turnSharp.div(2 * Math.PI)).mul(2 * Math.PI));
-      const sharp: N = select(face.lessThan(Math.PI), slope, slope.negate());
-      const tilt: N = select(u[7]!.greaterThan(0.5), sharp, soft).toVar();
-      const normal = normalize(vec3(tilt.mul(c), tilt.mul(s), 1)).toVar();
+      // How far this bit of sheet turns away: turn·sin(ks + phase) for soft pleats, ±turn for sharp faces.
+      const wave: N = sin(k.mul(along).add(u[4]!)).toVar();
+      const tilt: N = select(u[5]!.greaterThan(0.5), select(wave.greaterThanEqual(0), w[0]!, w[0]!.negate()), w[0]!.mul(wave)).toVar();
+      const st: N = sin(tilt).toVar(), ct: N = cos(tilt).toVar();
+      const normal: N = (vec3 as (...a: N[]) => N)(st.mul(c), st.mul(s), ct).toVar();
       const elevation = 0.9;
       const light: N = vec3(cos(u[6]!).mul(Math.cos(elevation)), sin(u[6]!).mul(Math.cos(elevation)), Math.sin(elevation));
       // (A third of the light reaches every face: the one turned away is in shade, not black.)

@@ -981,10 +981,12 @@ export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { retur
 export interface FoldParams {
   /** Profile. Default "soft". */
   profile?: "soft" | "sharp";
+  /** Amount. Default 0.5. 0 to 1. */
+  amount?: Num;
+  /** Origin. Default [0.5,0.5]. In fractions of the size. */
+  origin?: [Num, Num];
   /** Folds. Default 6. 0.5 to 60. */
   folds?: Num;
-  /** Depth. Default 0.6. 0 to 1. */
-  depth?: Num;
   /** Angle. Default 0. */
   angle?: Num;
   /** Phase. Default 0. */
@@ -1001,7 +1003,7 @@ export interface FoldParams {
   highlight?: string;
 }
 
-/** Fold. The drawing as a sheet folded in pleats (a curtain, a fan): soft waves or sharp ones (Profile Sharp: /\/\/, an accordion), Folds across it, Depth (it is seen foreshortened where it turns away), Angle and Phase (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
+/** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Folds how many across it, Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
 export function fold(params?: FoldParams, ...rest: EffectRest<FoldParams>): Effect<FoldParams>;
 export function fold(name: string, params?: FoldParams, ...rest: EffectRest<FoldParams>): Effect<FoldParams>;
 export function fold(...args: unknown[]): Effect<FoldParams> { return effect<FoldParams>("fold", ...(args as [])); }
@@ -3187,7 +3189,7 @@ declare module './core' {
     /** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
     keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
     keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
-    /** Fold. The drawing as a sheet folded in pleats (a curtain, a fan): soft waves or sharp ones (Profile Sharp: /\/\/, an accordion), Folds across it, Depth (it is seen foreshortened where it turns away), Angle and Phase (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
+    /** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Folds how many across it, Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
     fold(params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
     fold(name: string, params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
     /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */

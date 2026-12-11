@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, foldPoint, foldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -1291,7 +1291,7 @@ export interface Warp {
    * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
    * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
    */
-  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldlight';
+  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight';
   values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
 
 /** Keep Bounds' weight of a point in its box (`keep`'s values): 0 on the outline, 1 from `softness` in (keepbounds.ts). */
@@ -1305,7 +1305,7 @@ export function warpAll(warps: readonly Warp[], x: number, y: number): [number, 
   let p: [number, number] = [x, y];
   const held: { at: [number, number]; values: number[] }[] = [];
   for (const warp of warps) {
-    if (warp.type === 'foldlight') continue;
+    if (warp.type === 'foldlight' || warp.type === 'foldwave') continue;
     if (warp.type === 'keep') held.push({ at: p, values: warp.values });
     else if (warp.type === 'keepend') {
       const from = held.pop();
@@ -1329,9 +1329,12 @@ export function warpRigid(warps: readonly Warp[], pivot: [number, number], step:
 }
 
 /** Where a warp takes a point: batch.ts `warped` on the CPU, case by case (change them together). */
+/** A Fold's sheet back from its warp's values (its wave's terms follow them: see the Fold's warp maker). */
+const foldOf = (u: readonly number[]): FoldSheet => ({ ox: u[0]!, oy: u[1]!, angle: u[2]!, k: u[3]!, phase: u[4]!, sharp: u[5]! > 0.5, turn: u[8] ?? 0, seen: u[7]!, terms: [u[9] ?? 0, u[10] ?? 0, u[11] ?? 0] });
+
 export function warpPoint({ type, values: u }: Warp, x: number, y: number): [number, number] {
   const n = (i: number) => u[i] ?? 0;
-  if (type === 'fold') return foldPoint({ cx: n(0), cy: n(1), angle: n(2), k: n(3), phase: n(4), squeeze: n(5), sharp: n(7) > 0.5 }, x, y);
+  if (type === 'fold') return foldPoint(foldOf(u), x, y);
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   if (type === 'spherize') {
     const dx = x - n(0), dy = y - n(1), r = Math.hypot(dx, dy);
@@ -1786,8 +1789,11 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
     const f = foldSheet(p, b);
     if (!f) return null;
     const dark = parseColor(String(p.shadow)) ?? [0, 0, 0, 1], light = parseColor(String(p.highlight)) ?? [255, 255, 255, 1];
+    // (The CPU's warpPoint reads the wave's terms after the fold's own eight values: see foldOf.)
+    const wave = [f.turn, ...f.terms];
     return [
-      { type: 'fold', values: [f.cx, f.cy, f.angle, f.k, f.phase, f.squeeze, (p.light * Math.PI) / 180, f.sharp ? 1 : 0], size: Math.PI / f.k / 2 },
+      { type: 'fold', values: [f.ox, f.oy, f.angle, f.k, f.phase, f.sharp ? 1 : 0, (p.light * Math.PI) / 180, f.seen, ...wave], size: Math.PI / f.k / 2 },
+      { type: 'foldwave', values: wave, size: Infinity },
       // (How the pleats are lit: the shader's alone.)
       { type: 'foldlight', values: [dark[0] / 255, dark[1] / 255, dark[2] / 255, light[0] / 255, light[1] / 255, light[2] / 255, Math.max(0, Math.min(1, p.shine)), Math.max(0, Math.min(1, p.lighting))], size: Infinity },
     ];

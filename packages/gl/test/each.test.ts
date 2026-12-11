@@ -491,12 +491,12 @@ describe('svertikGL Each', () => {
     const rect = (id: string, x: number) => ({ kind: 'shape', id, name: id, shape: 'rectangle', params: { width: 40, height: 40, fill: true, fillColor: '#ffffff' }, stack: [], transform: { x, y: 0 } });
     const group = (stack: unknown[]) => ({ ...scene([]), objects: [{ kind: 'group', id: 'g', name: 'g', children: [rect('a', -40), rect('b', 40)], stack }] }) as unknown as SceneV1;
     for (const profile of ['soft', 'sharp']) {
-      const fold = { id: 'f', type: 'fold', params: { profile, folds: 3, depth: 0.7, shadow: '#102030' } };
+      const fold = { id: 'f', type: 'fold', params: { profile, folds: 3, amount: 0.6, origin: [0.3, 0.5], shadow: '#102030' } };
       const g = at(gpu(), group([fold]), 0);
       expect(g.shapes).toHaveLength(1);
       const warps = eachBatchOf(g.shapes[0])!.warps!;
-      expect(warps.map((w) => w.type)).toEqual(['fold', 'foldlight']);
-      expect(warps[1]!.values.slice(0, 3)).toEqual([0x10 / 255, 0x20 / 255, 0x30 / 255]);
+      expect(warps.map((w) => w.type)).toEqual(['fold', 'foldwave', 'foldlight']);
+      expect(warps[2]!.values.slice(0, 3)).toEqual([0x10 / 255, 0x20 / 255, 0x30 / 255]);
       // The shader's fold is the engine's: a corner of each square goes where the engine puts it.
       const c = at(createEngine(builtins), group([fold]), 0);
       for (const shape of c.shapes) {
@@ -505,7 +505,7 @@ describe('svertikGL Each', () => {
         close(warpAll(warps, before[0], before[1]), q, 0.5);
       }
       const kept = at(gpu(), group([{ id: 'k', type: 'keepbounds', params: { mode: 'edges' }, children: [fold] }]), 0);
-      expect(eachBatchOf(kept.shapes[0])!.warps!.map((w) => w.type)).toEqual(['keep', 'fold', 'foldlight', 'keepend']);
+      expect(eachBatchOf(kept.shapes[0])!.warps!.map((w) => w.type)).toEqual(['keep', 'fold', 'foldwave', 'foldlight', 'keepend']);
     }
   });
 

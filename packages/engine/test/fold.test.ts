@@ -2,24 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { foldPoint, foldSheet } from '../src';
 
 const box = { x: -200, y: -50, width: 400, height: 100 };
+const sheet = (amount: number, profile: string, origin = [0.5, 0.5]) => foldSheet({ folds: 4, amount, angle: 0, phase: 0, profile, origin }, box);
 
 describe('fold', () => {
-  it('keeps a whole pleat as wide, squeezed on the slopes (soft) or on every other face (sharp)', () => {
+  it('folds towards its origin: at 50 % a whole pleat is seen half as wide, always onwards', () => {
     for (const profile of ['soft', 'sharp']) {
-      const f = foldSheet({ folds: 4, depth: 0.6, angle: 0, phase: 0, profile }, box)!;
-      const pleat = (2 * Math.PI) / f.k;
-      const x = (u: number) => foldPoint(f, u, 0)[0];
-      // A whole pleat further along is exactly as far on the page.
-      expect(x(30 + pleat) - x(30)).toBeCloseTo(pleat, 3);
-      // Never folded back on itself: always onwards.
-      for (let u = -150; u < 150; u += 3) expect(x(u + 3)).toBeGreaterThan(x(u));
+      const f = sheet(0.5, profile)!;
+      const pleat = (2 * Math.PI) / f.k, x = (u: number) => foldPoint(f, u, 0)[0];
+      expect(x(pleat) - x(0)).toBeCloseTo(pleat * 0.5, 3);
+      expect(x(0)).toBeCloseTo(0, 6);
+      for (let u = -200; u < 200; u += 3) expect(x(u + 3)).toBeGreaterThan(x(u));
     }
-    const sharp = foldSheet({ folds: 4, depth: 0.6, angle: 0, phase: 0, profile: 'sharp' }, box)!;
-    const half = Math.PI / sharp.k;
-    // Sharp: the first face of a pleat seen narrower, the second wider.
-    expect(foldPoint(sharp, half, 0)[0] - foldPoint(sharp, 0, 0)[0]).toBeCloseTo(half * (1 - sharp.squeeze), 3);
   });
-  it('does nothing without depth', () => {
-    expect(foldSheet({ folds: 4, depth: 0, angle: 0, phase: 0 }, box)).toBeNull();
+  it('flat at 0, closed into the origin at 1', () => {
+    expect(sheet(0, 'soft')).toBeNull();
+    const shut = sheet(1, 'sharp', [0, 0.5])!;
+    expect(foldPoint(shut, 200, 0)[0]).toBeCloseTo(-200, 3);
   });
 });
