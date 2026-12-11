@@ -32,10 +32,11 @@ export function foldSheet(p: { folds: number; amount: number; angle: number; pha
   if (!(across > 0) || !(amount > 0)) return null;
   const o = Array.isArray(p.origin) ? p.origin as number[] : [0.5, 0.5];
   // Amount is how much narrower it is seen across the pleats (50 %: half as wide): each face turns as far as that takes.
-  const turn = Math.acos(1 - amount), j0 = bessel(0, turn);
+  const turn = Math.acos(1 - amount), j0 = bessel(0, turn), folds = Math.max(1, Math.round(p.folds));
   return {
     ox: b.x + (o[0] ?? 0.5) * b.width, oy: b.y + (o[1] ?? 0.5) * b.height, angle: a,
-    k: (2 * Math.PI * Math.max(1, Math.round(p.folds))) / across, phase: (p.phase * Math.PI) / 180, sharp: p.profile === 'sharp',
+    // Folds creases across the drawing: Folds + 1 faces, the Origin on a crease when they are odd, mid-face when even.
+    k: (Math.PI * (folds + 1)) / across, phase: (p.phase * Math.PI) / 180 + (folds % 2 ? 0 : Math.PI / 2), sharp: p.profile === 'sharp',
     turn, seen: 1 - amount, terms: [bessel(2, turn) / j0, bessel(4, turn) / j0, bessel(6, turn) / j0],
     near: 0.12 * Math.max(0, Math.min(1, p.perspective ?? 0)) * Math.sin(turn),
   };
@@ -77,7 +78,7 @@ export function foldPoint(f: FoldSheet, x: number, y: number): [number, number] 
  * (Profile: /\/\/\, an accordion). Amount is how folded it is, as how much narrower it is seen across the pleats
  * (0 flat, 50 % half as wide, 1 closed up into its Origin: nothing to see). Perspective makes the crests, nearer, look
  * taller and the creases shorter (its edges zigzag).
- * Folds is how many pleats there are across the drawing, Angle which way they run and Phase where they are (animate
+ * Folds is how many creases there are across the drawing (1: folded once, through the Origin), Angle which way they run and Phase where they are (animate
  * it to make them travel). svertikGL lights each pleat from Light: the side that faces it lighter towards
  * Highlight, the other darker towards Shadow, with Shine on the crests, as much as Lighting says (0: the fold
  * alone); SVG and the command line draw the folded shape alone.

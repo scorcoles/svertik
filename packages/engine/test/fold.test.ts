@@ -16,9 +16,16 @@ describe('fold', () => {
   });
   it('with perspective, crests are seen taller than creases', () => {
     const f = foldSheet({ folds: 4, amount: 0.5, angle: 0, phase: 0, profile: 'sharp', perspective: 1 }, box)!;
-    const crest = foldPoint(f, 0, 40)[1], crease = foldPoint(f, Math.PI / f.k, 40)[1];
+    const crest = foldPoint(f, -f.phase / f.k, 40)[1], crease = foldPoint(f, (Math.PI - f.phase) / f.k, 40)[1];
     expect(crest).toBeGreaterThan(40);
     expect(crease).toBeLessThan(40);
+  });
+  it('Folds counts the creases: one through the origin, two either side of it', () => {
+    const turnAt = (folds: number, x: number) => { const f = foldSheet({ folds, amount: 0.5, angle: 0, phase: 0, profile: 'sharp' }, box)!; return f.k * x + f.phase; };
+    const creases = (folds: number) => { let n = 0; for (let x = -199; x < 199; x++) if (Math.floor(turnAt(folds, x) / Math.PI) !== Math.floor(turnAt(folds, x + 1) / Math.PI)) n++; return n; };
+    expect(creases(1)).toBe(1);
+    expect(creases(2)).toBe(2);
+    expect(creases(5)).toBe(5);
   });
   it('flat at 0, closed into the origin at 1', () => {
     expect(sheet(0, 'soft')).toBeNull();
