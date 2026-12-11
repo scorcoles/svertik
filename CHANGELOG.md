@@ -13,6 +13,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- `scripts/gl-frame.ts`: paints one frame of a scene with svertikGL on the machine's GPU (Deno's WebGPU, no browser) and writes a PNG; the website's demo previews use it for what only the GPU paints.
+
 - World (GL): a 3D world raymarched inside a flat shape on the GPU: Sphere, Blobs (metaballs that drift and melt together) or an endless Lattice, with its own camera and Relief's light and finish; one draw on a Clone. Presets Planet, Lava, Mercury, Grid.
 
 - Relief › Parallax: the pattern or picture shifts by its height as if seen from View angle (animate it for depth). Preset Deep.
