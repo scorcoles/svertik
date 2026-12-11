@@ -488,7 +488,7 @@
         locked={!!n.locked}
         onlock={() => editor.toggleLock(n.id)}
         tabbable={editor.isSelected(n.id) || (!editor.selected && n.id === editor.root[0]?.id)}
-        ondragstart={locked ? undefined : (e) => startDrag(e, n.id, 'node')}
+        ondragstart={locked || n.kind === 'camera' ? undefined : (e) => startDrag(e, n.id, 'node')}
       />
     </div>
     {#if open}
