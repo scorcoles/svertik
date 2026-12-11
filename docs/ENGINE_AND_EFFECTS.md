@@ -1085,19 +1085,23 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 
 ### 7.4 Style (`kind: "style"`): colour and paint, not geometry
 
-1. **`texture`** (Texture, menu GL): A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead.
-   - `pattern`: "checker" | "noise" | "voronoi", default `"voronoi"`, not animatable
+1. **`texture`** (Texture, menu GL): A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead.
+   - `pattern`: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "glitter" | "custom", default `"voronoi"`, not animatable
    - `mapping`: "local" | "world", default `"local"`, not animatable
    - `colors`: palette, default `["#111114","#ff5a36","#f3ece0","#09fdd1"]`, not animatable
    - `size`: number, default `40`, 1..2000, px
    - `rotation`: angle, default `0`
    - `offsetX` (**Offset X**): number, default `0`, px
    - `offsetY` (**Offset Y**): number, default `0`, px
-   - `contrast`: number, default `1`, 0..4, only when `pattern` is `noise`
-   - `jitter`: number, default `1`, 0..1, only when `pattern` is `voronoi`
+   - `formula`: text, default `"0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)"`, only when `pattern` is `custom`
+   - `contrast`: number, default `1`, 0..4, only when `pattern` is `noise` or `smoke` or `marble` or `wood` or `custom`
+   - `amount`: number, default `0.5`, 0..1, only when `pattern` is `stripes` or `rings` or `dots` or `caustics` or `glitter`
+   - `jitter`: number, default `1`, 0..1, only when `pattern` is `voronoi` or `caustics`
    - `edge`: number, default `2`, 0..100, px, only when `pattern` is `voronoi`
-   - `evolution`: number, default `0`, only when `pattern` is `noise` or `voronoi`
-   - `seed`: number, default `1`, 0..9999, only when `pattern` is `noise` or `voronoi`
+   - `evolution`: number, default `0`
+   - `seed`: number, default `1`, 0..9999
+   - `warp`: number, default `0`, 0..4
+   - `warpScale` (**Warp size**): number, default `0.5`, 0.02..8
 2. **`relief`** (Relief, menu GL): Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out.
    - `depth`: number, default `12`, 0..200, px
    - `angle` (**Light angle**): angle, default `225`
@@ -1158,7 +1162,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gap`: number, default `0`, 0..400, px, only when `stroke` is `true`
    - `dashOffset` (**Dash offset**): number, default `0`, -10000..10000, px, only when `stroke` is `true`
    - `behind` (**Behind fill**): boolean, default `false`, not animatable, only when `stroke` is `true`
-7. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
+7. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
    - `kind`: "linear" | "radial", default `"linear"`, not animatable
    - `from`: color, default `"#09fdd1"`
    - `to`: color, default `"#5c3cff"`
@@ -1184,7 +1188,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotation`: angle, default `0`
    - `mapping`: "local" | "world", default `"local"`, not animatable
    - `repeat`: "none" | "repeat" | "mirror", default `"none"`, not animatable
-9. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
+9. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter). Contour: the fade follows the real outline of each separate piece (every blob of a Metaball), as Bands outlines further and further out, more and more transparent. Radial: one native radial gradient from the centre of the whole drawing (a text's whole word, a Clone's whole set); inside an Each, each element gets its own, much lighter for hundreds of round copies (dots, particles).
    - `mode`: "contour" | "radial", default `"contour"`, not animatable
    - `softness`: number, default `0.2`, 0..0.6, fraction
    - `bands`: number, default `12`, 3..32, not animatable, only when `mode` is `contour`
@@ -1914,7 +1918,7 @@ In Wire, in the editor and in both players, every visible object with Bones show
 
 ## Texture (procedural patterns on the GPU)
 
-Texture (`texture`, GL menu: shown with svertik → View → GL effects, off by default) paints a procedural pattern inside every filled path, worked out per pixel by svertikGL. `pattern`: `checker` (the first two of `colors`), `noise` (smooth noise across the list as a gradient; `contrast`) or `voronoi` (a colour per cell from the list after the first, which draws the edges `edge` px wide; `jitter` 0–1 how irregular the cells are). `size` is a cell across in px, with `rotation`, `offsetX`/`offsetY` and `seed`; `evolution` makes Noise and Voronoi change in place (animate it, e.g. `{ "$expr": "scene.time * 0.8" }`): numbers are uniforms, so animating them builds nothing again. `mapping`: `local` (the drawing's own frame: the pattern goes along with the shape, and each Clone copy has its own, turning and scaling with it) or `world` (document coordinates: one pattern the shapes are windows on). `colors` takes up to 8 `#rrggbb`.
+Texture (`texture`, GL menu: shown with svertik → View → GL effects, off by default) paints a procedural pattern inside every filled path, worked out per pixel by svertikGL. `pattern`: `checker` (the first two of `colors`), `noise` (smooth noise across the list as a gradient; `contrast`), `voronoi` (a colour per cell from the list after the first, which draws the edges `edge` px wide; `jitter` 0–1 how irregular the cells are), `stripes` and `rings` (lines a cell apart, across or around the centre, `amount` 0–1 as wide, each band the next colour after the first), `dots` (a dot per cell, `amount` as big, from the colours after the first), `smoke` (layered noise), `marble` (veins), `wood` (growth rings with grain), `caustics` (a net of light, as at the bottom of a pool; `amount` how wide), `glitter` (flakes that catch the light as Evolution goes on; `amount` how many) or `custom`: `formula`, a ƒx formula giving each pixel a value 0–1 through the colours, with `pixel.x`, `pixel.y` (in cells, after Warp), `pixel.r`, `pixel.a` (polar, radians) and `pixel.t` (the Evolution), the math functions and `noise2(x, y, z?)` (smooth noise over a plane in −1…1; also available in every other formula), e.g. `0.5 + 0.5 * sin(pixel.r * 5 - pixel.t * 3 + noise2(pixel.x, pixel.y, pixel.t) * 3)`; each formula is its own shader, built once. `contrast` steepens the value patterns (Noise, Smoke, Marble, Wood, Custom). `warp` (cells, 0 = off) and `warpScale` bend any pattern with noise: a checker or stripes turned liquid. `size` is a cell across in px, with `rotation`, `offsetX`/`offsetY` and `seed`; `evolution` makes Noise and Voronoi change in place (animate it, e.g. `{ "$expr": "scene.time * 0.8" }`): numbers are uniforms, so animating them builds nothing again. `mapping`: `local` (the drawing's own frame: the pattern goes along with the shape, and each Clone copy has its own, turning and scaling with it) or `world` (document coordinates: one pattern the shapes are windows on). `colors` takes up to 8 `#rrggbb`.
 
 On a single shape it is its own pass; after a Clone, or a Clone › Each, it stays the batch's one draw (put it after the Clone). It is GPU-only: SVG, animated SVG, Lottie and the command line draw the shape's fill colour instead, and the editor's SVG, animated SVG and Lottie exports say so; PNG and MP4 export paint with svertikGL when the canvas does. Demo: **Windows** (the same Voronoi Local and World on two grids of 100 circles). Presets: Stained glass, Cells, Marble, Fog, Checker; Image Fill has Tiles and Kaleido. When the canvas paints with svertikGL, the thumbnails of these two effects are painted by it too.
 

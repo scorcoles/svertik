@@ -7,7 +7,8 @@ import { offsetOutlines } from '../offset';
  * Softens a filled shape outwards from its edge, keeping it solid inside, with vectors (no raster filter). Each
  * piece of a shape (an outline with the holes inside it: every blob of a Metaball) on its own. Contour: the fade
  * follows the real outline, as Bands outlines further and further out (from one distance field), more and more
- * transparent. Radial: a native radial gradient from the piece's centre, much lighter for many round copies.
+ * transparent. Radial: one native radial gradient from the centre of the whole drawing (a text's whole word, a
+ * Clone's whole set; inside an Each, each element's own), the drawing grown so its edge is where the fade ends.
  */
 export const feather = defineModifier({
   type: 'feather',
@@ -29,11 +30,25 @@ export const feather = defineModifier({
       const opacity = i === 16 ? 0 : Math.exp(-4 * t * t);
       return { offset: core + softness * t, opacity };
     });
-    const shapes = geo.shapes.flatMap(pieces).map((shape) => {
+    // The whole drawing grown from its centre, so the solid core keeps its size and the fade lies outside it.
+    const whole = bounds(geo);
+    if (!(whole.width > 0 && whole.height > 0)) return geo;
+    const cx = whole.x + whole.width / 2, cy = whole.y + whole.height / 2;
+    const scale = 1 / core;
+    const grown = mapPoints(geo, ([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
+    const box = bounds(grown);
+    const r = (v: number) => Math.round(v * 1e6) / 1e6;
+    const shapes = grown.shapes.map((result, i) => {
+      const shape = geo.shapes[i]!;
       const color = parseColor(shape.style.fill);
-      if (!color || color[3] <= 0) return shape;
+      if (!color || color[3] <= 0) return result;
       const solid = toHex([color[0], color[1], color[2], 1]);
-      const id = `svk-feather-${hash(`${solid}:${color[3]}:${softness}`)}`;
+      // Measured on the whole drawing's box: mapped into this shape's own box (as Gradient does).
+      const own = bounds({ viewBox: geo.viewBox, shapes: [result] });
+      const same = own.x === box.x && own.y === box.y && own.width === box.width && own.height === box.height;
+      const matrix: [number, number, number, number, number, number] | null = same || !(own.width > 0 && own.height > 0) ? null
+        : [r(box.width / own.width), 0, 0, r(box.height / own.height), r((box.x - own.x) / own.width), r((box.y - own.y) / own.height)];
+      const id = `svk-feather-${hash(`${solid}:${color[3]}:${softness}:${matrix?.join(',') ?? ''}`)}`;
       const gradient: Gradient = {
         id,
         kind: 'radial',
@@ -43,13 +58,8 @@ export const feather = defineModifier({
         fx: 0.5,
         fy: 0.5,
         stops: fades.map(({ offset, opacity }) => ({ offset, color: solid, opacity: color[3] * opacity })),
+        ...(matrix ? { matrix, gradientTransform: `matrix(${matrix.join(' ')})` } : {}),
       };
-      const one: Geometry = { viewBox: geo.viewBox, shapes: [shape] };
-      const box = bounds(one);
-      const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-      const scale = 1 / core;
-      const expanded = mapPoints(one, ([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
-      const result: Shape = expanded.shapes[0]!;
       return {
         ...result,
         style: { ...shape.style, fill: `url(#${id})` },

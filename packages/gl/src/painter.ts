@@ -27,7 +27,7 @@ import { attachInstances, instanceColor, instanceData, instancePosition, markIns
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
 import { imagePass, pictureOf, sweepImages, tilingOf, type ImagePass } from './image';
-import { texturePass, updateRelief, updateTexture, type TexturePass } from './texture';
+import { lookKey, texturePass, updateRelief, updateTexture, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
@@ -203,7 +203,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     } else {
       const paint = pass.color && pictured && colourOf === 'fill' ? 'picture' : pass.color && gradients[colourOf] ? 'gradient' : 'plain';
       // (A Texture's pattern and mapping are its shader's shape: meshes are only reused with the same.)
-      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${drawing.texture.pattern}:${drawing.texture.mapping}:${!!drawing.relief}` : paint === 'picture' ? `picture:${!!drawing.relief}` : paint, pass);
+      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${lookKey(drawing.texture)}:${drawing.texture.mapping}:${!!drawing.relief}` : paint === 'picture' ? `picture:${!!drawing.relief}` : paint, pass);
       const old = spare.get(kind)?.pop();
       if (old) {
         mesh = old;
@@ -529,7 +529,7 @@ export function createPainter(tag = ''): Painter {
     if (hasStroke && !uniform && !perspective) return plain(shape, scale, opaqueStroke, paints);
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
-    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${shape.texture ? `${shape.texture.pattern}:${shape.texture.mapping}` : ''}|${!!shape.relief}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
+    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${shape.texture ? `${lookKey(shape.texture)}:${shape.texture.mapping}` : ''}|${!!shape.relief}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
     if (!ref && deform && shape.node !== undefined && (crowd.get(shape.node) ?? 0) > CROWD) {
       // (Kept by what it was drawn from, for as long as its Noise and its place are the same.)
       const now = `${whole.elements.join(',')}|${JSON.stringify(deform.params)}|${deform.bounds.x},${deform.bounds.y},${deform.bounds.width},${deform.bounds.height}|${(deform.before ?? IDENTITY).join(',')}`;
@@ -911,7 +911,7 @@ export function createPainter(tag = ''): Painter {
         const tex = filled ? shape.texture ?? null : null;
         const pic = filled && !tex ? shape.imageFill ?? null : null;
         const rel = (tex || pic) ? shape.relief ?? null : null;
-        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${tex.pattern}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel].join('|');
+        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -942,7 +942,7 @@ export function createPainter(tag = ''): Painter {
           const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;

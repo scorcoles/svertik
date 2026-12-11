@@ -74,6 +74,8 @@ export interface ElementValues {
   /** Left by a Life before it: 0 dead, 1 alive, 2… dying (rules with /C states, as Brian's Brain). */
   state: number;
 }
+/** What a Texture's Custom formula reads per pixel: x, y (in cells), r, a (polar, radians) and t (its Evolution). */
+export const PIXEL_FIELDS = ['x', 'y', 'r', 'a', 't'] as const;
 export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species', 'state'] as const;
 /** What `event.*` gives inside an Event, for the event that fired on this element. */
 export interface EventValues {
@@ -142,12 +144,26 @@ const FUNCTIONS: Record<string, (args: number[]) => number> = {
   // The length of (x, y, …): the distance from the origin, hypot(dx, dy) the one between two points.
   hypot: (xs) => Math.hypot(...xs),
   tan: ([x]) => Math.tan(x!),
+  // Smooth noise over a plane in −1…1; z (optional) moves through it, as time does. The same as svertikGL's.
+  noise2: ([x, y, z]) => planeNoise(x!, y!, z ?? 0),
 };
+
+/** Value noise in 3D (0–1 per lattice point from a sine hash, smoothly blended), mapped to −1…1. */
+function planeNoise(x: number, y: number, z: number): number {
+  const fract = (v: number) => v - Math.floor(v);
+  const at = (i: number, j: number, k: number) => fract(Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453);
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), sz = fz * fz * (3 - 2 * fz);
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const row = (j: number, k: number) => lerp(at(ix, iy + j, iz + k), at(ix + 1, iy + j, iz + k), sx);
+  return lerp(lerp(row(0, 0), row(1, 0), sy), lerp(row(0, 1), row(1, 1), sy), sz) * 2 - 1;
+}
 const ARITY: Record<string, [number, number]> = {
   abs: [1, 1], atan: [1, 1], atan2: [2, 2], deg: [1, 1], ceil: [1, 1], clamp: [3, 3], cos: [1, 1], floor: [1, 1], lerp: [3, 3], 'scene.countDown': [1, 1],
   random: [2, 3], max: [1, Infinity], min: [1, Infinity], pow: [2, 2], round: [1, 1], sin: [1, 1], sqrt: [1, 1], tan: [1, 1], exp: [1, 1], hypot: [2, Infinity],
   map: [5, 5], mod: [2, 2], step: [2, 2], smoothstep: [3, 3], easeIn: [1, 1], easeOut: [1, 1], easeInOut: [1, 1], pick: [2, Infinity],
-  noise: [1, 2], smooth: [1, 2], spring: [1, 3],
+  noise: [1, 2], noise2: [2, 3], smooth: [1, 2], spring: [1, 3],
 };
 const SCENE_VARIABLES = {
   cycle: 'scene.cycle', time: 'scene.time', frame: 'scene.frame', fps: 'scene.fps', duration: 'scene.duration', progress: 'scene.progress', seedGenerator: 'scene.seedGenerator', width: 'scene.width', height: 'scene.height',
@@ -204,6 +220,12 @@ function parse(source: string): Expr {
         const key = take();
         if (!key || !(EVENT_FIELDS as readonly string[]).includes(key)) throw new Error(`Use a supported event value: ${EVENT_FIELDS.join(', ')}.`);
         return { kind: 'variable', name: `event.${key}` };
+      }
+      if (token === 'pixel') {
+        expect('.');
+        const key = take();
+        if (!key || !(PIXEL_FIELDS as readonly string[]).includes(key)) throw new Error(`Use a supported pixel value: ${PIXEL_FIELDS.join(', ')}.`);
+        return { kind: 'variable', name: `pixel.${key}` };
       }
       if (token === 'element') {
         expect('.');
@@ -345,6 +367,7 @@ function finite(value: number | undefined, message: string): number {
 }
 
 function compileVariable(name: string): Compiled {
+  if (name.startsWith('pixel.')) return () => { throw new Error('pixel.* is only available in a Texture\'s Custom formula.'); };
   if (name.startsWith('event.')) {
     const key = name.slice('event.'.length) as keyof EventValues;
     return (c) => finite(c.event?.[key], 'event.* is only available in an Event.');
@@ -690,7 +713,7 @@ function readsOf(effects: readonly { params?: Record<string, unknown>; props?: R
   const walk = (tree: Expr): boolean => {
     switch (tree.kind) {
       case 'number': return true;
-      case 'variable': if (!tree.name.startsWith('element.') && !tree.name.startsWith('event.')) names.add(tree.name); return true;
+      case 'variable': if (!tree.name.startsWith('element.') && !tree.name.startsWith('event.') && !tree.name.startsWith('pixel.')) names.add(tree.name); return true;
       case 'child': kids.add(JSON.stringify([tree.id, tree.property])); return true;
       case 'unary': return walk(tree.value);
       case 'binary': return walk(tree.left) && walk(tree.right);
@@ -1095,6 +1118,7 @@ const FUNCTION_ABOUT: Record<string, ExpressionReferenceEntry> = {
   easeInOut: { name: 'easeInOut(t)', about: 'Slow at both ends (t from 0 to 1)' },
   pick: { name: 'pick(i, a, b, …)', about: 'The value at index i, from 0, wrapping' },
   noise: { name: 'noise(x, seed?)', about: 'Smooth noise in −1…1 along x (e.g. scene.time)' },
+  noise2: { name: 'noise2(x, y, z?)', about: 'Smooth noise in −1…1 over a plane; z moves through it (e.g. pixel.x, pixel.y, pixel.t in a Texture)' },
   smooth: { name: 'smooth(x, seconds?)', about: 'Follows x with lag: ~95% of a jump in seconds (0.3); while playing' },
   spring: { name: 'spring(x, seconds?, bounce?)', about: 'Follows x like a spring (period 0.5 s, bounce 0–1); while playing' },
 };

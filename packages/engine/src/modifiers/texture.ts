@@ -1,11 +1,16 @@
+import { parseExpression, PIXEL_FIELDS } from '../expression';
+import { TEXTURE_PATTERNS } from '../geometry';
 import { IDENTITY, multiply } from '../matrix';
 import { defineModifier } from '../modifier';
 
-const PATTERNS = ['checker', 'noise', 'voronoi'] as const;
+const PATTERNS = TEXTURE_PATTERNS;
+/** The patterns made of a value that runs across the colours (Contrast steepens it). */
+const RAMPS = ['noise', 'smoke', 'marble', 'wood', 'custom'] as const;
 
 /**
- * Texture: a procedural pattern painted inside every filled path, worked out per pixel by svertikGL (Checker,
- * Noise, Voronoi), in the colours of its list. Local: in the drawing's own frame, so it goes along with each shape
+ * Texture: a procedural pattern painted inside every filled path, worked out per pixel by svertikGL (Checker, Noise,
+ * Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom: a formula of your own), in the
+ * colours of its list. Warp bends any of them with noise; Evolution makes them move. Local: in the drawing's own frame, so it goes along with each shape
  * (each Clone copy its own); World: in document coordinates, one pattern the shapes are windows on. SVG and other
  * exports draw the fill colour instead.
  */
@@ -21,11 +26,15 @@ export const texture = defineModifier({
     rotation: { type: 'angle', default: 0, label: 'Rotation', group: 'Transform' },
     offsetX: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Offset X', group: 'Transform' },
     offsetY: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Offset Y', group: 'Transform' },
-    contrast: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Contrast', showIf: { pattern: ['noise'] } },
-    jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi'] } },
+    formula: { type: 'text', default: '0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)', label: 'Formula', showIf: { pattern: ['custom'] } },
+    contrast: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Contrast', showIf: { pattern: [...RAMPS] } },
+    amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { pattern: ['stripes', 'rings', 'dots', 'caustics', 'glitter'] } },
+    jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi', 'caustics'] } },
     edge: { type: 'number', default: 2, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Edge', showIf: { pattern: ['voronoi'] } },
-    evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution', showIf: { pattern: ['noise', 'voronoi'] } },
-    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, label: 'Seed', showIf: { pattern: ['noise', 'voronoi'] } },
+    evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution' },
+    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, label: 'Seed' },
+    warp: { type: 'number', default: 0, min: 0, max: 4, step: 0.01, label: 'Warp', group: 'Warp' },
+    warpScale: { type: 'number', default: 0.5, min: 0.02, max: 8, step: 0.01, label: 'Warp size', group: 'Warp' },
   },
   apply(geo, p) {
     const colors = p.colors.filter((c: string) => /^#[0-9a-f]{6}$/i.test(c));
@@ -35,6 +44,9 @@ export const texture = defineModifier({
       mapping: p.mapping as 'local' | 'world',
       size: Math.max(1e-3, p.size), rotation: p.rotation, offset: [p.offsetX, p.offsetY] as [number, number],
       colors, seed: p.seed, evolution: p.evolution, contrast: p.contrast, jitter: p.jitter, edge: Math.max(0, p.edge),
+      amount: Math.min(1, Math.max(0, p.amount)), warp: Math.max(0, p.warp), warpScale: Math.max(0.02, p.warpScale),
+      // A formula that doesn't read as one paints like Noise would at its middle (the shader gets none).
+      ...(p.pattern === 'custom' && validFormula(p.formula) ? { formula: String(p.formula) } : {}),
     };
     const shapes = geo.shapes.map((shape) => {
       if ((shape.style.fill ?? 'black') === 'none') return shape;
@@ -49,3 +61,21 @@ export const texture = defineModifier({
     return { viewBox: geo.viewBox, shapes };
   },
 });
+
+/** Whether `source` is a formula the GPU can paint per pixel (it reads only pixel.x, y, r, a, t, pi and e). */
+export function validFormula(source: unknown): boolean {
+  if (typeof source !== 'string' || !source.trim()) return false;
+  try {
+    const known = new Set(['pi', 'e', ...PIXEL_FIELDS.map((key) => `pixel.${key}`)]);
+    const walk = (tree: ReturnType<typeof parseExpression>): boolean =>
+      tree.kind === 'number' ? true
+        : tree.kind === 'variable' ? known.has(tree.name)
+        : tree.kind === 'unary' ? walk(tree.value)
+        : tree.kind === 'binary' ? walk(tree.left) && walk(tree.right)
+        : tree.kind === 'call' ? tree.args.every(walk)
+        : false;
+    return walk(parseExpression(source));
+  } catch {
+    return false;
+  }
+}

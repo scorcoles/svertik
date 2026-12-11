@@ -7,7 +7,7 @@ import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
 import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
-import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureUniforms } from './texture';
+import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms } from './texture';
 import { brightness, reliefStep, sampled } from './image';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
@@ -285,7 +285,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: { pattern: 'checker' | 'noise' | 'voronoi'; mapping: 'local' | 'world' } | null = null, picture: 'local' | 'world' | null = null): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world' }) | null = null, picture: 'local' | 'world' | null = null): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -533,9 +533,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       ? (() => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return w.xy.div(w.w); })()
       : varying((attribute('position', 'vec3') as N).xy);
     const tex = uniforms.texture, rel = uniforms.relief;
-    const heightAt = (q: N): N => patternSample(texture.pattern, tex, q).height;
+    const heightAt = (q: N): N => patternSample(texture, tex, q).height;
     const seen: N = rel ? parallaxed(heightAt, at, docAt(), rel) : at;
-    const { colour } = patternSample(texture.pattern, tex, seen);
+    const { colour } = patternSample(texture, tex, seen);
     shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel) : colour, shown, varying(layer));
   }
   let seen: N = varying(opacity) as N;

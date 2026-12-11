@@ -176,8 +176,36 @@
     invalidDrop = id;
   };
 
+  /** Where the drag started across the panel: moving right from there nests (see `indentInto`). */
+  let dragX = 0;
+  /**
+   * Moved right (an indent's worth from where the drag began) over a row right after a container that takes it, or
+   * over its own row there: into that container, at its end, as an outliner indents. Null otherwise.
+   */
+  function indentInto(e: DragEvent, m: ModifierInstance, depth: number): { id: string; where: Where; depth: number } | null {
+    if (!drag || !editor.scene || e.clientX - dragX < 24) return null;
+    const to = locateModifier(editor.scene, m.id), from = locateModifier(editor.scene, drag.id);
+    if (!to || !from || to.index === 0) return null;
+    // Its own row, or the top half of the row below the container.
+    if (m.id !== drag.id && zone(e, false) !== 'before') return null;
+    const box = to.list[to.index - 1];
+    if (!box || box.id === drag.id || !canNest(box.type, from.inst.type)) return null;
+    const last = box.children?.at(-1);
+    // An open container with children: the line goes under its last one; otherwise the container row lights up.
+    return last && !editor.isCollapsed(box.id) ? { id: last.id, where: 'after', depth: depth + 1 } : { id: box.id, where: 'inside', depth };
+  }
+
   function overModifier(e: DragEvent, m: ModifierInstance, depth: number) {
     if (!drag || drag.kind !== 'modifier' || !editor.scene) return;
+    const into = indentInto(e, m, depth);
+    if (into) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = e.shiftKey ? 'copy' : 'move';
+      invalidDrop = null;
+      drop = into;
+      return;
+    }
     // Over itself: nowhere to go (and no mark left over from the row before).
     if (drag.id === m.id) { e.preventDefault(); e.stopPropagation(); drop = null; invalidDrop = null; return; }
     // Effects move to any stack, also another object's; with ⇧, they are copied.
@@ -345,6 +373,7 @@
   }
   function startDrag(e: DragEvent, id: string, kind: 'node' | 'modifier') {
     drag = { id, kind };
+    dragX = e.clientX;
     if (!e.dataTransfer) return;
     e.dataTransfer.setData('text/plain', id);
     e.dataTransfer.effectAllowed = kind === 'node' ? 'move' : 'copyMove';

@@ -2,7 +2,7 @@
 
 `type: "feather"` · Style: changes colours or paint, not the geometry. · Editor menu: **Style**.
 
-Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
+Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter). Contour: the fade follows the real outline of each separate piece (every blob of a Metaball), as Bands outlines further and further out, more and more transparent. Radial: one native radial gradient from the centre of the whole drawing (a text's whole word, a Clone's whole set); inside an Each, each element gets its own, much lighter for hundreds of round copies (dots, particles).
 
 ## Parameters
 

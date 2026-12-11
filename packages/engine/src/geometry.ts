@@ -145,14 +145,22 @@ export interface ReliefFill {
 }
 
 /** See Shape.texture (modifiers/texture.ts). */
+export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'dots', 'smoke', 'marble', 'wood', 'caustics', 'glitter', 'custom'] as const;
+
 export interface TextureFill {
-  pattern: 'checker' | 'noise' | 'voronoi';
+  pattern: (typeof TEXTURE_PATTERNS)[number];
   mapping: 'local' | 'world';
   /** px across a cell; degrees; px. */
   size: number; rotation: number; offset: Vec2;
   /** #rrggbb, at least one. */
   colors: string[];
   seed: number; evolution: number; contrast: number; jitter: number; edge: number;
+  /** Stripes and Rings: how wide the lines are; Dots: how big; Glitter: how many flakes; Caustics: how wide the light (0–1). */
+  amount: number;
+  /** Noise that bends the pattern (in cells) and how fine it is: a checker or stripes turned liquid. */
+  warp: number; warpScale: number;
+  /** Custom: the value of each pixel (0–1 across the colours), a formula of pixel.x, y, r, a (in cells) and t (Evolution). */
+  formula?: string;
 }
 
 export interface Shape {
@@ -341,6 +349,12 @@ export interface Gradient {
   gradientUnits?: 'objectBoundingBox' | 'userSpaceOnUse';
   /** Transform applied to the gradient (SVG transform value). */
   gradientTransform?: string;
+  /**
+   * Where its box coordinates are measured, when not on this shape's own box: this matrix takes them (fractions of
+   * another box, such as the whole drawing's) into this shape's box. SVG gets it at the head of gradientTransform;
+   * svertikGL and Lottie read it here.
+   */
+  matrix?: Mat;
   /** How the gradient extends beyond its bounds. */
   spreadMethod?: 'pad' | 'reflect' | 'repeat';
   /** Reference to another gradient (its id), whose attributes/stops are inherited. */

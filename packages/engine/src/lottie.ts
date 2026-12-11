@@ -222,7 +222,12 @@ function gradientFill(g: Gradient, s: Shape, at: (p: readonly [number, number]) 
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
   const [w, h] = [Math.max(...xs) - x0, Math.max(...ys) - y0];
-  const box = (fx: number, fy: number) => [r3(x0 + fx * w), r3(y0 + fy * h)];
+  // (A gradient measured on another box, the whole drawing's: its coordinates into this shape's box first.)
+  const m = g.matrix;
+  const box = (gx: number, gy: number) => {
+    const [fx, fy] = m ? [m[0] * gx + m[2] * gy + m[4], m[1] * gx + m[3] * gy + m[5]] : [gx, gy];
+    return [r3(x0 + fx * w), r3(y0 + fy * h)];
+  };
   const colors = g.stops.flatMap((st) => {
     const c = parseColor(st.color) ?? [0, 0, 0, 1];
     return [st.offset, c[0] / 255, c[1] / 255, c[2] / 255];

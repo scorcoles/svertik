@@ -1,11 +1,12 @@
 import { mixColor, parseColor, toHex } from '../color';
-import type { Gradient } from '../geometry';
+import { bounds, type Gradient } from '../geometry';
 import { defineModifier } from '../modifier';
 
 /**
  * A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus),
  * with an optional middle colour (`via`).
- * It is relative to each shape's box, so it follows the shape when moved or scaled.
+ * It spans the whole drawing it is given (a text's whole word, a Clone's whole set); inside an Each, every element
+ * is a drawing of its own, so there each letter or copy gets it whole. It goes along with the shapes when they move.
  */
 export const gradient = defineModifier({
   type: 'gradient',
@@ -50,16 +51,28 @@ export const gradient = defineModifier({
         ? { x1: r(0.5 - dx * k), y1: r(0.5 - dy * k), x2: r(0.5 + dx * k), y2: r(0.5 + dy * k) }
         : { cx: r(p.center[0]), cy: r(p.center[1]), r: r(p.radius), fx: r(p.focus[0]), fy: r(p.focus[1]), ...(p.focalRadius ? { fr: r(p.focalRadius) } : {}) }),
     };
-    // Same gradient, same id: so the SVG doesn't repeat definitions.
-    const id = `svk-${hash(JSON.stringify(g))}`;
-    const def: Gradient = { id, ...g };
+    // Across the whole drawing: each shape's own box coordinates are mapped from the whole one's (none needed when
+    // they are the same box).
+    const whole = geo.shapes.length > 1 ? bounds(geo) : null;
     return {
       viewBox: geo.viewBox,
-      shapes: geo.shapes.map((s) => ({
-        ...s,
-        style: { ...s.style, [p.apply]: `url(#${id})` },
-        gradients: [...(s.gradients ?? []).filter((x) => x.id !== id), def],
-      })),
+      shapes: geo.shapes.map((s) => {
+        let own: Omit<Gradient, 'id'> = g;
+        if (whole && whole.width > 0 && whole.height > 0) {
+          const b = bounds({ viewBox: geo.viewBox, shapes: [s] });
+          if (b.width > 0 && b.height > 0 && (b.x !== whole.x || b.y !== whole.y || b.width !== whole.width || b.height !== whole.height)) {
+            const m: [number, number, number, number, number, number] = [r(whole.width / b.width), 0, 0, r(whole.height / b.height), r((whole.x - b.x) / b.width), r((whole.y - b.y) / b.height)];
+            own = { ...g, matrix: m, gradientTransform: `matrix(${m.join(' ')})${p.transform ? ` ${p.transform}` : ''}` };
+          }
+        }
+        // Same gradient, same id: so the SVG doesn't repeat definitions.
+        const id = `svk-${hash(JSON.stringify(own))}`;
+        return {
+          ...s,
+          style: { ...s.style, [p.apply]: `url(#${id})` },
+          gradients: [...(s.gradients ?? []).filter((x) => x.id !== id), { id, ...own }],
+        };
+      }),
     };
   },
 });

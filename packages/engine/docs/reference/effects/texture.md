@@ -2,24 +2,28 @@
 
 `type: "texture"` · Style: changes colours or paint, not the geometry. · Editor menu: **GL**.
 
-A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead.
+A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `pattern` | enum | `"voronoi"` | `checker`, `noise`, `voronoi` | not animatable |
+| `pattern` | enum | `"voronoi"` | `checker`, `noise`, `voronoi`, `stripes`, `rings`, `dots`, `smoke`, `marble`, `wood`, `caustics`, `glitter`, `custom` | not animatable |
 | `mapping` | enum | `"local"` | `local`, `world` | not animatable |
 | `colors` | palette | `["#111114","#ff5a36","#f3ece0","#09fdd1"]` | non-empty array of #rrggbb colors | not animatable |
 | `size` | number | `40` | min 1, max 2000, step 1 | unit: px; group: Transform |
 | `rotation` | angle | `0` | degrees | group: Transform |
 | `offsetX` | number | `0` | step 1 | unit: px; group: Transform; label: Offset X |
 | `offsetY` | number | `0` | step 1 | unit: px; group: Transform; label: Offset Y |
-| `contrast` | number | `1` | min 0, max 4, step 0.01 | only when `pattern` is `noise` |
-| `jitter` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `pattern` is `voronoi` |
+| `formula` | text | `"0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)"` |  | only when `pattern` is `custom` |
+| `contrast` | number | `1` | min 0, max 4, step 0.01 | only when `pattern` is `noise` or `smoke` or `marble` or `wood` or `custom` |
+| `amount` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `pattern` is `stripes` or `rings` or `dots` or `caustics` or `glitter` |
+| `jitter` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `pattern` is `voronoi` or `caustics` |
 | `edge` | number | `2` | min 0, max 100, step 0.1 | unit: px; only when `pattern` is `voronoi` |
-| `evolution` | number | `0` | step 0.01 | only when `pattern` is `noise` or `voronoi` |
-| `seed` | number | `1` | min 0, max 9999, step 1 | only when `pattern` is `noise` or `voronoi` |
+| `evolution` | number | `0` | step 0.01 |  |
+| `seed` | number | `1` | min 0, max 9999, step 1 |  |
+| `warp` | number | `0` | min 0, max 4, step 0.01 | group: Warp |
+| `warpScale` | number | `0.5` | min 0.02, max 8, step 0.01 | group: Warp; label: Warp size |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -44,11 +48,15 @@ Inside a node's `stack` (effects run top to bottom):
     "rotation": 0,
     "offsetX": 0,
     "offsetY": 0,
+    "formula": "0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)",
     "contrast": 1,
+    "amount": 0.5,
     "jitter": 1,
     "edge": 2,
     "evolution": 0,
-    "seed": 1
+    "seed": 1,
+    "warp": 0,
+    "warpScale": 0.5
   }
 }
 ```

@@ -980,7 +980,7 @@ export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { retur
 
 export interface TextureParams {
   /** Pattern. Default "voronoi". */
-  pattern?: "checker" | "noise" | "voronoi";
+  pattern?: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "glitter" | "custom";
   /** Mapping. Default "local". */
   mapping?: "local" | "world";
   /** Colors. Default ["#111114","#ff5a36","#f3ece0","#09fdd1"]. */
@@ -993,19 +993,27 @@ export interface TextureParams {
   offsetX?: Num;
   /** Offset Y. Default 0. In px. */
   offsetY?: Num;
-  /** Contrast. Default 1. 0 to 4. Only when pattern is noise. */
+  /** Formula. Default "0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)". Only when pattern is custom. */
+  formula?: string;
+  /** Contrast. Default 1. 0 to 4. Only when pattern is noise or smoke or marble or wood or custom. */
   contrast?: Num;
-  /** Jitter. Default 1. 0 to 1. Only when pattern is voronoi. */
+  /** Amount. Default 0.5. 0 to 1. Only when pattern is stripes or rings or dots or caustics or glitter. */
+  amount?: Num;
+  /** Jitter. Default 1. 0 to 1. Only when pattern is voronoi or caustics. */
   jitter?: Num;
   /** Edge. Default 2. 0 to 100. In px. Only when pattern is voronoi. */
   edge?: Num;
-  /** Evolution. Default 0. Only when pattern is noise or voronoi. */
+  /** Evolution. Default 0. */
   evolution?: Num;
-  /** Seed. Default 1. 0 to 9999. Only when pattern is noise or voronoi. */
+  /** Seed. Default 1. 0 to 9999. */
   seed?: Num;
+  /** Warp. Default 0. 0 to 4. */
+  warp?: Num;
+  /** Warp size. Default 0.5. 0.02 to 8. */
+  warpScale?: Num;
 }
 
-/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead. */
+/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */
 export function texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(...args: unknown[]): Effect<TextureParams> { return effect<TextureParams>("texture", ...(args as [])); }
@@ -2698,7 +2706,7 @@ export interface GradientParams {
   apply?: "fill" | "stroke";
 }
 
-/** Gradient. A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape. */
+/** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
 export function gradient(params?: GradientParams, ...rest: EffectRest<GradientParams>): Effect<GradientParams>;
 export function gradient(name: string, params?: GradientParams, ...rest: EffectRest<GradientParams>): Effect<GradientParams>;
 export function gradient(...args: unknown[]): Effect<GradientParams> { return effect<GradientParams>("gradient", ...(args as [])); }
@@ -2736,7 +2744,7 @@ export interface FeatherParams {
   bands?: Num;
 }
 
-/** Feather. Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles). */
+/** Feather. Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter). Contour: the fade follows the real outline of each separate piece (every blob of a Metaball), as Bands outlines further and further out, more and more transparent. Radial: one native radial gradient from the centre of the whole drawing (a text's whole word, a Clone's whole set); inside an Each, each element gets its own, much lighter for hundreds of round copies (dots, particles). */
 export function feather(params?: FeatherParams, ...rest: EffectRest<FeatherParams>): Effect<FeatherParams>;
 export function feather(name: string, params?: FeatherParams, ...rest: EffectRest<FeatherParams>): Effect<FeatherParams>;
 export function feather(...args: unknown[]): Effect<FeatherParams> { return effect<FeatherParams>("feather", ...(args as [])); }
@@ -3105,7 +3113,7 @@ declare module './core' {
     /** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
     keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
     keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
-    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make Noise and Voronoi move. SVG, Lottie and the command line draw the fill colour instead. */
+    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. */
     texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
@@ -3306,13 +3314,13 @@ declare module './core' {
     /** Paint. Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order. */
     paint(params?: PaintParams, ...rest: EffectRest<PaintParams>): this;
     paint(name: string, params?: PaintParams, ...rest: EffectRest<PaintParams>): this;
-    /** Gradient. A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape. */
+    /** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
     gradient(params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
     gradient(name: string, params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
     /** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture. */
     imageFill(params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): this;
     imageFill(name: string, params?: ImageFillParams, ...rest: EffectRest<ImageFillParams>): this;
-    /** Feather. Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles). */
+    /** Feather. Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter). Contour: the fade follows the real outline of each separate piece (every blob of a Metaball), as Bands outlines further and further out, more and more transparent. Radial: one native radial gradient from the centre of the whole drawing (a text's whole word, a Clone's whole set); inside an Each, each element gets its own, much lighter for hundreds of round copies (dots, particles). */
     feather(params?: FeatherParams, ...rest: EffectRest<FeatherParams>): this;
     feather(name: string, params?: FeatherParams, ...rest: EffectRest<FeatherParams>): this;
     /** Mask. Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works. */

@@ -2,9 +2,10 @@
 // is taken in the document (after the object's matrix, perspective included), then into the drawn shape's box
 // (objectBoundingBox, the default; userSpaceOnUse: document coordinates as they are); the stops become a small
 // texture (colours and opacity interpolated as the browser does, without premultiplying). Radial gradients with a
-// focus follow SVG's two-circle cone. Not yet: gradientTransform (the gradient is drawn without it).
+// focus follow SVG's two-circle cone. A gradient measured on another box (`matrix`: the whole drawing's) is read in
+// it; not yet: the rest of gradientTransform (a Gradient's own Transform text).
 import type { Gradient, Shape } from '@svertik/engine';
-import { parseColor } from '@svertik/engine';
+import { invert, parseColor } from '@svertik/engine';
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, RGBAFormat, UnsignedByteType } from 'three';
 import { float, Fn, If, max, modelWorldMatrix, mod, positionLocal, sqrt, texture, uniform, varying, vec2, vec4, select, abs } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -86,6 +87,8 @@ export function gradientPass(params: Record<string, unknown>): GradientPass {
   // Radial: r, fr; kind (0 linear, 1 radial); spread (0 pad, 1 reflect, 2 repeat).
   const b = uniform(vec4(0.5, 0, 0, 0)) as N;
   const units = uniform(float(0)) as N;
+  // From this shape's box to the box the gradient is measured on (its `matrix` undone), two rows.
+  const across = uniform(vec4(1, 0, 0, 0)) as N, down = uniform(vec4(0, 1, 0, 0)) as N;
   const opacity = uniform(float(1)) as N;
   const ramp = texture(new DataTexture(new Uint8Array(4), 1, 1)) as N;
   // The point in the document: the object's matrix applied, perspective divided.
@@ -93,7 +96,8 @@ export function gradientPass(params: Record<string, unknown>): GradientPass {
   const paint = Fn(() => {
     const doc = world.xy.div(world.w);
     // objectBoundingBox: fractions of the shape's box; userSpaceOnUse: the document's units.
-    const p: N = select(units.equal(0), doc.sub(box.xy).div(max(box.zw, vec2(1e-9, 1e-9))), doc);
+    const own: N = select(units.equal(0), doc.sub(box.xy).div(max(box.zw, vec2(1e-9, 1e-9))), doc);
+    const p: N = vec2(across.x.mul(own.x).add(across.y.mul(own.y)).add(across.z), down.x.mul(own.x).add(down.y.mul(own.y)).add(down.z));
     const t: N = float(0).toVar();
     If(b.z.equal(0), () => {
       const d = a.zw.sub(a.xy);
@@ -135,6 +139,9 @@ export function gradientPass(params: Record<string, unknown>): GradientPass {
         b.value.set(0, 0, 0, g.spreadMethod === 'reflect' ? 1 : g.spreadMethod === 'repeat' ? 2 : 0);
       }
       units.value = g.gradientUnits === 'userSpaceOnUse' ? 1 : 0;
+      const back = g.matrix ? invert(g.matrix) : null;
+      across.value.set(back ? back[0] : 1, back ? back[2] : 0, back ? back[4] : 0, 0);
+      down.value.set(back ? back[1] : 0, back ? back[3] : 1, back ? back[5] : 0, 0);
       opacity.value = o;
       ramp.value = rampOf(g);
     },

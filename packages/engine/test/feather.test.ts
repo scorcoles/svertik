@@ -1,4 +1,4 @@
-// Feather: a radial fade that grows each piece of a shape around its own centre.
+// Feather: a radial fade from the centre of the whole drawing it is given.
 import { describe, expect, it } from 'vitest';
 import { bounds, type Geometry, type SubPath, type Vec2 } from '../src/geometry';
 import { feather } from '../src/modifiers/feather';
@@ -14,13 +14,20 @@ const run = (subpaths: SubPath[], softness = 0.2, mode: 'radial' | 'contour' = '
 };
 
 describe('Feather › Radial', () => {
-  it('grows each separate piece around its own centre, not the whole shape (a Metaball of blobs)', () => {
+  it('grows the whole drawing around its centre, one fade across it (a word, not each letter)', () => {
     const out = run([square(0, 0, 100), square(400, 0, 100)]);
-    expect(out.shapes).toHaveLength(2);
+    expect(out.shapes).toHaveLength(1);
     const b = bounds(out);
-    // Each 100 px square grows to 125 px around its centre: −12.5 … 512.5, not 625 px across.
-    expect(b.x).toBeCloseTo(-12.5, 3);
-    expect(b.width).toBeCloseTo(525, 3);
+    // 500 px across grows to 625 around its centre (250): −62.5 … 562.5.
+    expect(b.x).toBeCloseTo(-62.5, 3);
+    expect(b.width).toBeCloseTo(625, 3);
+  });
+
+  it('measures each shape of a drawing on the whole box (letters of a word)', () => {
+    const geo: Geometry = { viewBox: [0, 0, 1000, 1000], shapes: [square(0, 0, 100), square(400, 0, 100)].map((sp) => ({ subpaths: [sp], style: { fill: '#000000' } })) };
+    const out = feather.apply(geo, { softness: 0.2, mode: 'radial', bands: 12 }, {} as never);
+    expect(bounds(out).width).toBeCloseTo(625, 3);
+    for (const s of out.shapes) expect(s.gradients?.[0]?.matrix).toBeDefined();
   });
 
   it('keeps a hole with the outline around it, as one piece', () => {

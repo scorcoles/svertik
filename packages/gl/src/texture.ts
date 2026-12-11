@@ -2,9 +2,9 @@
 // The pattern and its mapping are the shader's shape (a change makes another); every number is a uniform, so
 // animating Evolution or moving the pattern never builds anything again. Colours are sRGB as they come, as every
 // other paint here (see meshes.ts).
-import { IDENTITY, invert, parseColor, type ReliefFill, type Shape, type TextureFill } from '@svertik/engine';
+import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type ReliefFill, type Shape, type TextureFill } from '@svertik/engine';
 import { Vector2, Vector3 } from 'three';
-import { abs, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, ceil, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -14,7 +14,7 @@ type N = any;
 export const MAX_TEXTURE_COLORS = 8;
 
 export interface TextureUniforms {
-  size: N; rotation: N; offset: N; seed: N; evolution: N; contrast: N; jitter: N; edge: N; count: N; colors: N[];
+  size: N; rotation: N; offset: N; seed: N; evolution: N; contrast: N; jitter: N; edge: N; amount: N; warp: N; warpScale: N; count: N; colors: N[];
   /** Local mapping on a single shape: document → its own frame (the inverse of its patternTransform), two rows. */
   across: N; down: N;
 }
@@ -22,7 +22,7 @@ export interface TextureUniforms {
 export function textureUniforms(): TextureUniforms {
   return {
     size: uniform(40), rotation: uniform(0), offset: uniform(new Vector2()), seed: uniform(1), evolution: uniform(0),
-    contrast: uniform(1), jitter: uniform(1), edge: uniform(0), count: uniform(1),
+    contrast: uniform(1), jitter: uniform(1), edge: uniform(0), amount: uniform(0.5), warp: uniform(0), warpScale: uniform(0.5), count: uniform(1),
     colors: Array.from({ length: MAX_TEXTURE_COLORS }, () => uniform(new Vector3())),
     across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)),
   };
@@ -38,6 +38,9 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
   u.contrast.value = fill.contrast;
   u.jitter.value = fill.jitter;
   u.edge.value = fill.edge;
+  u.amount.value = fill.amount ?? 0.5;
+  u.warp.value = fill.warp ?? 0;
+  u.warpScale.value = fill.warpScale ?? 0.5;
   const colors = fill.colors.slice(0, MAX_TEXTURE_COLORS);
   u.count.value = Math.max(1, colors.length);
   u.colors.forEach((c: N, i: number) => {
@@ -67,52 +70,228 @@ function entry(u: TextureUniforms, i: N): N {
   return u.colors.slice(0, -1).reduceRight((rest: N, c: N, at: number) => select(k.lessThan(at + 0.5), c, rest), u.colors[MAX_TEXTURE_COLORS - 1]);
 }
 
-/** The colour of `pattern` at the point `p` (px, in the frame the mapping says). */
-export function patternColour(pattern: TextureFill['pattern'], u: TextureUniforms, p: N): N {
-  return patternSample(pattern, u, p).colour;
+/** What decides a Texture's shader: its pattern, and a Custom one's formula. */
+export type TextureLook = Pick<TextureFill, 'pattern' | 'formula'>;
+
+/** The key of a look, for reusing meshes and batches: the same pattern and formula paint with the same shader. */
+export const lookKey = (look: TextureLook): string => (look.pattern === 'custom' ? `custom:${look.formula ?? ''}` : look.pattern);
+
+/** The colour of the pattern at the point `p` (px, in the frame the mapping says). */
+export function patternColour(look: TextureLook, u: TextureUniforms, p: N): N {
+  return patternSample(look, u, p).colour;
 }
 
-/**
- * The colour of `pattern` at `p` and its height there (0–1, for Relief): Checker squares bevelled at their edges,
- * Noise as it is, Voronoi cells high in the middle and low along their edges.
- */
-export function patternSample(pattern: TextureFill['pattern'], u: TextureUniforms, p: N): { colour: N; height: N } {
-  // Into the pattern's own units: moved, turned, a cell across; the seed shifts it somewhere else.
-  const d: N = p.sub(u.offset).toVar();
-  const c: N = cos(u.rotation).toVar(), s: N = sin(u.rotation).toVar();
-  const q: N = vec2(d.x.mul(c).add(d.y.mul(s)), d.y.mul(c).sub(d.x.mul(s))).div(max(u.size, float(1e-3))).toVar();
-  if (pattern === 'checker') {
-    const odd: N = fract(floor(q.x).add(floor(q.y)).mul(0.5)).mul(2);
-    const f: N = fract(q).toVar(), rim: N = min(min(f.x, float(1).sub(f.x)), min(f.y, float(1).sub(f.y)));
-    return { colour: mix(entry(u, float(0)), entry(u, float(1)), odd), height: smoothstep(0, 0.18, rim) };
+/** Smooth noise layered at finer and finer scales (fractal: smoke, marble, wood), 0–1. */
+function fbm(p: N, t: N, octaves: number): N {
+  let sum: N = float(0), weight = 0.5, total = 0, at: N = p;
+  for (let i = 0; i < octaves; i++) {
+    sum = sum.add(noise3(vec3(at, t.mul(1 + i * 0.35).add(i * 3.1))).mul(weight));
+    total += weight;
+    weight *= 0.5;
+    at = vec2(at.x.mul(1.6).sub(at.y.mul(1.2)), at.x.mul(1.2).add(at.y.mul(1.6))).mul(1.02);
   }
-  const seeded: N = q.add(vec2(u.seed.mul(13.17), u.seed.mul(7.31))).toVar();
-  if (pattern === 'noise') {
-    const t: N = u.evolution.mul(0.5);
-    const n: N = noise3(vec3(seeded, t)).mul(0.65).add(noise3(vec3(seeded.mul(2.03), t.mul(1.7).add(5.1))).mul(0.35));
-    const level: N = n.sub(0.5).mul(u.contrast).add(0.5).clamp(0, 1).toVar();
-    const v: N = level.mul(u.count.sub(1)).toVar();
-    // (Its height unclipped: Contrast steepens the hills without flattening their tops into plateaus and cliffs.)
-    return { colour: mix(entry(u, v), entry(u, v.add(1)), fract(v)), height: n.sub(0.5).mul(u.contrast).add(0.5) };
-  }
-  // Voronoi: the nearest of the points scattered one per cell (and the next nearest, for the edges between cells).
-  const cell: N = floor(seeded).toVar(), f: N = fract(seeded).toVar();
+  return sum.div(total);
+}
+
+/** The colour `v` (0–1) runs through: the list as a gradient. */
+function ramp(u: TextureUniforms, v: N): N {
+  const k: N = v.clamp(0, 1).mul(u.count.sub(1)).toVar();
+  return mix(entry(u, k), entry(u, k.add(1)), fract(k));
+}
+
+/** A value steepened by Contrast around its middle. */
+const contrasted = (u: TextureUniforms, v: N): N => v.sub(0.5).mul(u.contrast).add(0.5);
+
+/** The nearest and next nearest of the points scattered one per cell (moving with Evolution), and the nearest one's id. */
+function voronoi(q: N, u: TextureUniforms, t: N): { d1: N; d2: N; id: N } {
+  const cell: N = floor(q).toVar(), f: N = fract(q).toVar();
   let d1: N = float(9), d2: N = float(9), id: N = float(0);
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
     const o: N = vec2(i, j), at: N = cell.add(o);
     const h: N = vec2(hash(at), hash(at.add(vec2(19.19, 47.3)))).toVar();
-    const point: N = o.add(0.5).add(sin(h.mul(6.2831).add(u.evolution)).mul(0.5).mul(u.jitter));
+    const point: N = o.add(0.5).add(sin(h.mul(6.2831).add(t)).mul(0.5).mul(u.jitter));
     const dist: N = point.sub(f).length().toVar();
     const closer: N = dist.lessThan(d1);
     d2 = select(closer, d1, min(d2, dist)).toVar();
     id = select(closer, hash(at.add(vec2(3.7, 1.3))), id).toVar();
     d1 = min(d1, dist).toVar();
   }
-  // Cells take the colours after the first (all of them when there is only one); the first draws the edges.
-  const cells: N = select(u.count.greaterThan(1.5), entry(u, float(1).add(id.mul(u.count.sub(1)))), entry(u, float(0)));
-  const width: N = u.edge.div(max(u.size, float(1e-3))), soft: N = float(1).div(max(u.size, float(1)));
-  const line: N = select(u.edge.greaterThan(0), float(1).sub(smoothstep(width.mul(0.5), width.mul(0.5).add(soft), d2.sub(d1).mul(0.5))), float(0));
-  return { colour: mix(cells, entry(u, float(0)), line), height: smoothstep(0, 0.45, d2.sub(d1)) };
+  return { d1, d2, id };
+}
+
+/**
+ * The colour of the pattern at `p` and its height there (0–1, for Relief). Every pattern is worked out in its own
+ * units (a cell across), moved, turned and bent by Warp first.
+ */
+export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { colour: N; height: N } {
+  const pattern = look.pattern;
+  // Into the pattern's own units: moved, turned, a cell across.
+  const d: N = p.sub(u.offset).toVar();
+  const c: N = cos(u.rotation).toVar(), s: N = sin(u.rotation).toVar();
+  const flat: N = vec2(d.x.mul(c).add(d.y.mul(s)), d.y.mul(c).sub(d.x.mul(s))).div(max(u.size, float(1e-3))).toVar();
+  const t: N = u.evolution.toVar();
+  // Warp: noise pushes each point some cells aside (none at 0), so straight lines and squares turn liquid.
+  const w: N = flat.mul(u.warpScale).add(vec2(u.seed.mul(5.3), u.seed.mul(2.9))).toVar();
+  const push: N = vec2(noise3(vec3(w, t.mul(0.3))), noise3(vec3(w.add(vec2(31.7, 11.3)), t.mul(0.3).add(7.7)))).sub(0.5).mul(u.warp.mul(2));
+  const q: N = flat.add(push).toVar();
+  // How much of a cell a pixel covers, for edges that stay soft without blurring.
+  const aa: N = max(length(dFdx(flat)), float(1e-4)).toVar();
+  const seeded: N = q.add(vec2(u.seed.mul(13.17), u.seed.mul(7.31))).toVar();
+  const first: N = entry(u, float(0));
+  // The colour of band or cell `i` among the colours after the first (all of them when there is only one).
+  const others = (i: N): N => { const n: N = max(u.count.sub(1), float(1)); return select(u.count.greaterThan(1.5), entry(u, float(1).add(i.sub(n.mul(floor(i.div(n)))))), first); };
+  switch (pattern) {
+    case 'checker': {
+      const odd: N = fract(floor(q.x).add(floor(q.y)).mul(0.5)).mul(2);
+      const f: N = fract(q).toVar(), rim: N = min(min(f.x, float(1).sub(f.x)), min(f.y, float(1).sub(f.y)));
+      return { colour: mix(entry(u, float(0)), entry(u, float(1)), odd), height: smoothstep(0, 0.18, rim) };
+    }
+    case 'noise': {
+      const tt: N = t.mul(0.5);
+      const n: N = noise3(vec3(seeded, tt)).mul(0.65).add(noise3(vec3(seeded.mul(2.03), tt.mul(1.7).add(5.1))).mul(0.35));
+      // (Its height unclipped: Contrast steepens the hills without flattening their tops into plateaus and cliffs.)
+      return { colour: ramp(u, contrasted(u, n)), height: contrasted(u, n) };
+    }
+    case 'smoke': {
+      const n: N = fbm(seeded, t.mul(0.4), 5);
+      return { colour: ramp(u, contrasted(u, n)), height: contrasted(u, n) };
+    }
+    case 'marble': {
+      // Veins: a wave across, bent hard by layered noise.
+      const n: N = fbm(seeded.mul(0.5), t.mul(0.3), 5);
+      const v: N = float(1).sub(abs(sin(q.x.mul(2).add(n.mul(7)).mul(Math.PI))));
+      const level: N = pow(v, float(5)).add(n.mul(0.35)).toVar();
+      return { colour: ramp(u, contrasted(u, level)), height: contrasted(u, level) };
+    }
+    case 'wood': {
+      // Growth rings around a trunk along x, wobbled by noise, with fine grain along them.
+      const n: N = fbm(seeded.mul(vec2(0.35, 1.4)), t.mul(0.2), 4);
+      const rings: N = fract(length(vec2(q.y, q.x.mul(0.08))).add(n.mul(1.4)));
+      const grain: N = noise3(vec3(seeded.mul(vec2(0.6, 24)), t)).mul(0.25);
+      const v: N = smoothstep(0, 0.8, rings).mul(0.75).add(grain).toVar();
+      return { colour: ramp(u, contrasted(u, v)), height: contrasted(u, v) };
+    }
+    case 'stripes':
+    case 'rings': {
+      // Lines a cell apart (across x, or around the centre), Amount as wide; each band takes the next colour.
+      const along: N = pattern === 'stripes' ? q.x : length(q);
+      const f: N = abs(fract(along).sub(0.5)).mul(2);
+      const inside: N = float(1).sub(smoothstep(u.amount.sub(aa), u.amount.add(aa), f)).toVar();
+      return { colour: mix(first, others(floor(along).add(u.seed)), inside), height: float(1).sub(smoothstep(0, max(u.amount, float(1e-3)), f)) };
+    }
+    case 'dots': {
+      // A dot in every cell, Amount as big (1: touching), each from the colours after the first.
+      const cell: N = floor(q).toVar(), f: N = fract(q).sub(0.5);
+      const r: N = u.amount.mul(0.5).toVar(), dist: N = length(f);
+      const inside: N = float(1).sub(smoothstep(r.sub(aa), r.add(aa), dist)).toVar();
+      const dome: N = sqrt(max(float(1).sub(pow(dist.div(max(r, float(1e-3))), float(2))), float(0)));
+      return { colour: mix(first, others(floor(hash(cell.add(u.seed)).mul(97))), inside), height: dome.mul(inside) };
+    }
+    case 'caustics': {
+      // Light gathered in a net of bright lines, as at the bottom of a pool: the edges of two drifting Voronois.
+      const a1 = voronoi(seeded, u, t.mul(1.3));
+      const b1 = voronoi(seeded.mul(1.7).add(vec2(4.1, 2.7)), u, t.mul(-0.9).add(2));
+      const width: N = u.amount.mul(0.35).add(0.03);
+      const line: N = float(1).sub(smoothstep(0, width, a1.d2.sub(a1.d1))).mul(0.6).add(float(1).sub(smoothstep(0, width, b1.d2.sub(b1.d1))).mul(0.4));
+      const v: N = pow(line, float(1.6)).toVar();
+      return { colour: ramp(u, v), height: v };
+    }
+    case 'glitter': {
+      // A flake in some cells (Amount: how many), each catching the light now and then as Evolution goes on.
+      const cell: N = floor(seeded).toVar(), h: N = hash(cell).toVar();
+      const on: N = select(h.greaterThan(float(1).sub(u.amount)), float(1), float(0));
+      const spark: N = pow(sin(t.mul(3).add(h.mul(40))).mul(0.5).add(0.5), float(8));
+      const where: N = vec2(hash(cell.add(vec2(5.1, 9.2))), hash(cell.add(vec2(2.3, 7.7)))).mul(0.5).add(0.25);
+      const flake: N = float(1).sub(smoothstep(0.08, 0.32, length(fract(seeded).sub(where)))).mul(on).mul(spark.mul(0.75).add(0.25)).toVar();
+      return { colour: mix(first, others(floor(hash(cell.add(1.7)).mul(97))), flake), height: flake };
+    }
+    case 'custom': {
+      // Your formula of pixel.x, y (in cells, after Warp), r, a (polar) and t (Evolution): a value through the colours.
+      const v: N = look.formula ? customValue(look.formula, q, t) : float(0.5);
+      const level: N = contrasted(u, v).toVar();
+      return { colour: ramp(u, level), height: level };
+    }
+    default: {
+      // Voronoi: cells in the colours after the first; the first draws the edges between them.
+      const { d1, d2, id } = voronoi(seeded, u, t);
+      const cells: N = select(u.count.greaterThan(1.5), entry(u, float(1).add(id.mul(u.count.sub(1)))), entry(u, float(0)));
+      const width: N = u.edge.div(max(u.size, float(1e-3))), soft: N = float(1).div(max(u.size, float(1)));
+      const line: N = select(u.edge.greaterThan(0), float(1).sub(smoothstep(width.mul(0.5), width.mul(0.5).add(soft), d2.sub(d1).mul(0.5))), float(0));
+      return { colour: mix(cells, entry(u, float(0)), line), height: smoothstep(0, 0.45, d2.sub(d1)) };
+    }
+  }
+}
+
+/**
+ * A Custom formula (svertik's ƒx) as shader code, worked out per pixel: pixel.x and pixel.y in cells, pixel.r and
+ * pixel.a (radians) around the pattern's origin, pixel.t the Evolution. Its math functions are the GPU's; noise(x, y?, z?) is smooth noise in −1…1
+ * and random(lo, hi, seed?) a hash of its seed. Anything else reads as 0 (the engine only passes formulas that parse).
+ */
+function customValue(source: string, q: N, t: N): N {
+  let tree: ExpressionTree;
+  try { tree = parseExpression(source); } catch { return float(0.5); }
+  const vars: Record<string, N> = { 'pixel.x': q.x, 'pixel.y': q.y, 'pixel.r': length(q), 'pixel.a': atan(q.y, q.x), 'pixel.t': t, pi: float(Math.PI), e: float(Math.E) };
+  const unit = (v: N): N => min(float(1), max(float(0), v));
+  const go = (node: ExpressionTree): N => {
+    switch (node.kind) {
+      case 'number': return float(node.value);
+      case 'variable': return vars[node.name] ?? float(0);
+      case 'unary': return node.op === '-' ? go(node.value).negate() : go(node.value);
+      case 'binary': {
+        const a = go(node.left), b = go(node.right);
+        switch (node.op) {
+          case '+': return a.add(b);
+          case '-': return a.sub(b);
+          case '*': return a.mul(b);
+          case '/': return a.div(b);
+          case '%': return a.sub(b.mul(floor(a.div(b))));
+          default: return pow(a, b);
+        }
+      }
+      case 'call': {
+        const v = node.args.map(go);
+        const [a, b, c, d, e] = v as [N, N, N, N, N];
+        switch (node.name) {
+          case 'abs': return abs(a);
+          case 'atan': return atan(a);
+          case 'atan2': return atan(a, b);
+          case 'ceil': return ceil(a);
+          case 'floor': return floor(a);
+          case 'round': return floor(a.add(0.5));
+          case 'sin': return sin(a);
+          case 'cos': return cos(a);
+          case 'tan': return tan(a);
+          case 'sqrt': return sqrt(a);
+          case 'exp': return exp(a);
+          case 'pow': return pow(a, b);
+          case 'deg': return a.mul(180 / Math.PI);
+          case 'min': return v.reduce((m: N, x: N) => min(m, x));
+          case 'max': return v.reduce((m: N, x: N) => max(m, x));
+          case 'clamp': return min(c, max(b, a));
+          case 'lerp': return a.add(b.sub(a).mul(c));
+          case 'map': return d.add(a.sub(b).mul(e.sub(d)).div(select(c.equal(b), float(1e-6), c.sub(b))));
+          case 'mod': return a.sub(b.mul(floor(a.div(b))));
+          case 'step': return select(b.lessThan(a), float(0), float(1));
+          case 'smoothstep': { const k = unit(c.sub(a).div(select(b.equal(a), float(1e-6), b.sub(a)))); return k.mul(k).mul(float(3).sub(k.mul(2))); }
+          case 'easeIn': { const k = unit(a); return k.mul(k).mul(k); }
+          case 'easeOut': { const k = float(1).sub(unit(a)); return float(1).sub(k.mul(k).mul(k)); }
+          case 'easeInOut': { const k = unit(a), w = float(2).sub(k.mul(2)); return select(k.lessThan(0.5), k.mul(k).mul(k).mul(4), float(1).sub(w.mul(w).mul(w).div(2))); }
+          case 'hypot': return sqrt(v.map((x: N) => x.mul(x)).reduce((sum: N, x: N) => sum.add(x)));
+          // noise(x, seed?): along x; noise2(x, y, z?): over the plane (both −1…1, as the engine's).
+          case 'noise': return noise3(vec3(a, (b ?? float(0)).mul(13.1), float(0))).mul(2).sub(1);
+          case 'noise2': return noise3(vec3(a, b, c ?? float(0))).mul(2).sub(1);
+          case 'random': { const h = hash(vec2(c ?? float(0), float(17.3))); return a.add(b.sub(a).mul(h)); }
+          case 'pick': {
+            const values = v.slice(1), n = values.length, i = floor(a), k = i.sub(floor(i.div(n)).mul(n));
+            return values.slice(0, -1).reduceRight((rest: N, x: N, at: number) => select(k.lessThan(at + 0.5), x, rest), values[n - 1]);
+          }
+          default: return float(0);
+        }
+      }
+      default: return float(0);
+    }
+  };
+  return go(tree);
 }
 
 export interface ReliefUniforms { depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N }
@@ -241,9 +420,9 @@ export function texturePass(fill: TextureFill, params: Record<string, unknown>, 
   const doc: N = vec3(world.xy.div(world.w), 1);
   const at: N = fill.mapping === 'world' ? doc.xy : vec2(u.across.dot(doc), u.down.dot(doc));
   const material = new MeshBasicNodeMaterial(params as never);
-  const heightAt = (q: N): N => patternSample(fill.pattern, u, q).height;
+  const heightAt = (q: N): N => patternSample(fill, u, q).height;
   const seen: N = relieved ? parallaxed(heightAt, at, doc.xy, r) : at;
-  const { colour } = patternSample(fill.pattern, u, seen);
+  const { colour } = patternSample(fill, u, seen);
   material.colorNode = relieved ? lit(colour, heightAt, seen, doc.xy, r) : colour;
   material.opacityNode = opacity;
   return {

@@ -2,7 +2,7 @@
 
 `type: "gradient"` · Style: changes colours or paint, not the geometry. · Editor menu: **Style**.
 
-A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
+A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
 
 ## Parameters
 

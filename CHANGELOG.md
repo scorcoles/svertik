@@ -4,6 +4,18 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+
+- Texture: Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics and Glitter, Warp (noise that bends any pattern) and Custom, a ƒx formula of `pixel.x`, `pixel.y`, `pixel.r`, `pixel.a` and `pixel.t` painted per pixel on the GPU. ƒx gains `noise2(x, y, z?)`, smooth noise over a plane.
+- The stack panel nests an effect in the container right above it when it is dragged to the right (as it already took one out when dragged to the left).
+
+### Changed
+
+- A text's Weight and Italic are one Style list (Regular, Bold, Light Italic…, only those its font has), and the font field is as wide as the lists under it.
+- Texture presets for the new patterns: Smoke, Wood, Pool, Glitter, Liquid, Halftone, Vortex (a Custom formula); Marble uses the Marble pattern.
+- Feather › Radial fades the whole drawing from its centre (a word as one), not each letter or piece; inside an Each, each element its own.
+- Gradient spans the whole drawing it is given (a text's whole word, a Clone's whole set) instead of each shape's own box; inside an Each every letter or copy still gets it whole.
+
 ### Removed
 
 - World: a ready-made 3D scene inside a shape was not a tool to author with. Texture becomes the place for living surfaces instead.
