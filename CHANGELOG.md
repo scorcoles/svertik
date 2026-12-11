@@ -8,7 +8,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
-- Fold (Deform): the drawing as a sheet folded in pleats, soft or sharp (an accordion); Amount folds it from flat (0) through half as wide (50 %) to closed up into its Origin (1), with Perspective (crests nearer and taller, creases shorter); svertikGL lights each pleat (Light, Shine, Shadow, Highlight, Lighting), every face shading from its crest into the crease. It nests in Keep Bounds on the GPU, and a text's letters in one paint are drawn as one batch.
+- Fold (Deform): the drawing as a sheet folded in pleats, soft or sharp (an accordion); Amount folds it from flat (0) through half as wide (50 %) to closed up into its Origin (1), with Perspective (crests nearer and taller, creases shorter); svertikGL lights each pleat (Light, Shine, Shadow, Highlight, Lighting), every face shading from its crest into the crease. Presets: Curtain, Accordion, Folded card, Folded map, Close up, Rippling sheet. It nests in Keep Bounds on the GPU, and a text's letters in one paint are drawn as one batch.
 - Swarm › Aim Outline: each element heads to a spot of its own on the goals' outlines, spread evenly (surround an object with a hidden ring, write a word), and Flow moves the spots along them; on the GPU too. New effects whose Time follows `scene.time` by default (Swarm, Hop, Life…) now start with that formula in the editor instead of a frozen 0.
 - Cameras: a `camera` object, first in its layer, through which the layer is seen (X, Y, Rotation, Scale as zoom; animated as any object); layers without one stay put, and `follow` + `depth` give parallax. Utils → Camera. Export warnings are shown in Spanish when the editor is.
 

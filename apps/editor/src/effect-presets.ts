@@ -203,6 +203,14 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Foam'), params: { pattern: 'bubbles', mapping: 'local', colors: ['#0b3954', '#bfd7ea', '#ffffff'], size: 30, contrast: 1.3, jitter: 1, evolution: fx('scene.time * 0.4'), seed: 6, warp: 0 } },
     { name: t('Checker'), params: { pattern: 'checker', mapping: 'local', colors: ['#111114', '#f3ece0'], size: 12, rotation: 0, warp: 0 } },
   ],
+  fold: [
+    { name: t('Curtain'), params: { profile: 'soft', folds: 7, amount: 0.35, perspective: 0.2, phase: fx('scene.time * 40', 0), shine: 0.2, lighting: 1 } },
+    { name: t('Accordion'), params: { profile: 'sharp', folds: 6, amount: fx('0.35 + 0.25 * sin(scene.time * 1.5)', 0.35), perspective: 0.4, shine: 0.35, lighting: 1 } },
+    { name: t('Folded card'), params: { profile: 'sharp', folds: 1, amount: 0.4, perspective: 0.5, shine: 0.4, lighting: 1 } },
+    { name: t('Folded map'), params: { profile: 'sharp', folds: 3, amount: 0.25, perspective: 0.3, shine: 0.15, lighting: 0.8 } },
+    { name: t('Close up'), params: { profile: 'sharp', folds: 4, amount: fx('0.5 - 0.48 * cos(scene.time * 0.8)', 0.3), perspective: 0.3, shine: 0.3, lighting: 1 } },
+    { name: t('Rippling sheet'), params: { profile: 'soft', folds: 4, amount: 0.3, perspective: 0.3, phase: fx('scene.time * 60', 0), lighting: 0 } },
+  ],
   relief: [
     { name: t('Stone'), params: { depth: 14, angle: 225, elevation: 35, ambient: 0.3, specular: 0.1, roughness: 0.9, light: '#fff4e6' } },
     { name: t('Hammered'), params: { depth: 8, angle: 210, elevation: 45, ambient: 0.25, specular: 0.9, roughness: 0.15, light: '#ffffff' } },
