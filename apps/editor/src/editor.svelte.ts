@@ -1571,6 +1571,23 @@ export class Editor {
     if (depth === 1) delete n.depth; else n.depth = depth;
     this.record();
   }
+  /**
+   * A camera's movement from a preset: formulas for its X, Y, Scale and Rotation (what a preset leaves out goes back
+   * to still), all in one step to undo.
+   */
+  applyCameraPreset(id: string, values: Partial<Record<'x' | 'y' | 'scale' | 'rotation', string>>) {
+    const n = this.scene && locateNode(this.scene.objects, id)?.node;
+    if (!n || n.kind !== 'camera' || this.isLocked(id)) return;
+    const still = { x: 0, y: 0, scale: 1, rotation: 0 };
+    const next: Record<string, unknown> = { ...n.transform };
+    for (const key of ['x', 'y', 'scale', 'rotation'] as const) {
+      const formula = values[key];
+      next[key] = formula ? { $expr: formula, fallback: still[key] } : still[key];
+    }
+    n.transform = next as typeof n.transform;
+    for (const key of ['x', 'y', 'scale', 'rotation'] as const) this.#parameterChanged({ node: id, on: 'node', param: key }, next[key]);
+    this.record();
+  }
   /** Cameras stay first in their layer (or the scene), never inside a group. */
   #pinCameras() {
     const scene = this.scene;

@@ -29,6 +29,19 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
     title: t('Use an expression with scene variables'),
     onclick: () => editor.setNodeFormula(node.id, key, { $expr: String(value), fallback: value }),
   });
+  // A camera's movements, as formulas on its placement (a preset is a start: its formulas can be edited after).
+  const CAMERA_PRESETS: { name: string; values: Partial<Record<'x' | 'y' | 'scale' | 'rotation', string>> }[] = [
+    { name: t('Still'), values: {} },
+    { name: t('Push in'), values: { scale: '1 / lerp(1, 1.6, easeInOut(scene.time / 8))' } },
+    { name: t('Pull out'), values: { scale: '1 / lerp(1.6, 1, easeInOut(scene.time / 8))' } },
+    { name: t('Handheld'), values: { x: 'noise(scene.time * 0.4, 1) * 14', y: 'noise(scene.time * 0.4, 2) * 10', rotation: 'noise(scene.time * 0.3, 3) * 1.2' } },
+    { name: t('Earthquake'), values: { x: 'noise(scene.time * 14, 1) * 12', y: 'noise(scene.time * 14, 2) * 12', rotation: 'noise(scene.time * 10, 3) * 1.5' } },
+    { name: t('Pan'), values: { x: 'sin(scene.time * 0.4) * 160' } },
+    { name: t('Drift'), values: { x: 'cos(scene.time * 0.25) * 90', y: 'sin(scene.time * 0.25) * 50', scale: '1 / (1.15 + 0.05 * sin(scene.time * 0.2))' } },
+    { name: t('Breathe'), values: { scale: '1 / (1 + 0.06 * sin(scene.time * 1.2))' } },
+    { name: t('Dutch tilt'), values: { rotation: 'sin(scene.time * 0.5) * 6', scale: '1 / 1.12' } },
+    { name: t('Spin'), values: { rotation: 'scene.time * 12', scale: '1 / 1.5' } },
+  ];
   let positionSpace = $state<'local' | 'world'>('local');
   const parentInfo = $derived.by(() => {
     const parent = editor.scene ? locateNode(editor.scene.objects, node.id)?.parent : null;
@@ -265,6 +278,9 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   {/if}
   {#if node.kind === 'camera'}
     <Section title={t('Camera')}>
+      <ParamRow label={t('Preset')} for="cam-preset">
+        <Select value="" options={[{ value: '', label: t('Choose…') }, ...CAMERA_PRESETS.map((c, i) => ({ value: String(i), label: c.name }))]} label={t('Preset')} onchange={(v) => { const c = CAMERA_PRESETS[Number(v)]; if (v !== '' && c) editor.applyCameraPreset(node.id, c.values); }} />
+      </ParamRow>
       <ParamRow label={t('Follow')} for="cam-follow">
         <Select value={node.follow ?? ''} options={[{ value: '', label: t('None') }, ...others.filter((n) => n.kind === 'camera').map((n) => ({ value: n.id, label: n.name }))]} label={t('Follow')} onchange={(v) => editor.setCameraFollow(node.id, String(v))} />
       </ParamRow>
