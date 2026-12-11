@@ -26,7 +26,7 @@ export const texture = defineModifier({
     rotation: { type: 'angle', default: 0, label: 'Rotation', group: 'Transform' },
     offsetX: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Offset X', group: 'Transform' },
     offsetY: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Offset Y', group: 'Transform' },
-    formula: { type: 'text', default: '0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)', label: 'Formula', showIf: { pattern: ['custom'] } },
+    formula: { type: 'text', default: '0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)', label: 'Formula', code: 'formula', showIf: { pattern: ['custom'] } },
     contrast: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Contrast', showIf: { pattern: [...RAMPS] } },
     amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { pattern: ['stripes', 'rings', 'dots', 'caustics', 'glitter'] } },
     jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi', 'caustics', 'bubbles'] } },

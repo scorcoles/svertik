@@ -222,9 +222,12 @@
       {label}
       onchange={(v) => onchange(v)}
     />
+  {:else if spec.type === 'text' && spec.code === 'formula'}
+    <!-- A formula kept as text (a Texture's Custom): one line here, written in the formula editor. -->
+    <FormulaButton {label} value={value as string} commit={(next) => onchange(next)} />
   {:else if spec.type === 'text' && spec.code}
     <!-- A Sound patch: one line here (its instrument and effects), written in the formula editor, as a formula is. -->
-    <FormulaButton {label} value={value as string} kind={spec.code} summary={patchSummary(value as string)} commit={(next) => onchange(next)} />
+    <FormulaButton {label} value={value as string} kind="patch" summary={patchSummary(value as string)} commit={(next) => onchange(next)} />
   {:else if spec.type === 'text'}
     <!-- Applied after a short pause in typing (every keystroke rebuilds the letters). -->
     <div class="text-control">

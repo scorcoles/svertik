@@ -71,6 +71,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   metaball: one(() => import('./metaball'), 'metaball'),
   expand: one(() => import('./expand'), 'expand'),
   inline: one(() => import('./inline'), 'inline'),
+  hop: one(() => import('./hop'), 'hop'),
   mirror: one(() => import('./mirror'), 'mirror'),
   morph: one(() => import('./morph'), 'morph'),
   arrange: one(() => import('./arrange'), 'arrange'),

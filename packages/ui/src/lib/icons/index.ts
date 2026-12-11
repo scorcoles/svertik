@@ -125,6 +125,7 @@ export const icons = {
   crosshatch: 'M2 6l4-4 M2 10l8-8 M2 14l12-12 M6 14l8-8 M10 14l4-4 M6 6l4 4 M10 10l4 4 M2 10l4 4',
   dithering: 'M2 2h3v3H2z M7 2h3v3H7z M12 2h2v3h-2z M2 7h3v3H2z M7 7h3v3H7z M12 7h2v3h-2z M2 12h3v2H2z M7 12h3v2H7z M12 12h2v2h-2z',
   contour: 'M2 13c1-4 2-4 3-1s2 3 3-1 2-4 3-1 2 3 3-1 M2 9c1-4 2-4 3-1s2 3 3-1 2-4 3-1 2 3 3-1 M2 5c1-4 2-4 3-1s2 3 3-1',
+  hop: 'M2 9h5v5H2z M9 2h5v5H9z M4.5 7.5V5.5a2 2 0 0 1 2-2h1.5 M6.5 2l1.5 1.5L6.5 5',
   inline: 'M2 2h12v12H2z M4.5 4.5h7v7h-7z M7 7h2v2H7z',
   expand: 'M6 6h4v4H6z M3.5 1.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z',
   metaball: 'M5.5 8m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M12 8m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M8.8 6.2c.6.5 1 .6 1.6.4 M8.8 9.8c.6-.5 1-.6 1.6-.4',

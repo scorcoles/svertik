@@ -2084,6 +2084,32 @@ export function inline(params?: InlineParams, ...rest: EffectRest<InlineParams>)
 export function inline(name: string, params?: InlineParams, ...rest: EffectRest<InlineParams>): Effect<InlineParams>;
 export function inline(...args: unknown[]): Effect<InlineParams> { return effect<InlineParams>("inline", ...(args as [])); }
 
+export interface HopParams {
+  /** Interval. Default 1. 0.05 to 20. In s. */
+  interval?: Num;
+  /** Travel. Default 0.5. 0 to 20. In s. */
+  travel?: Num;
+  /** Ease. Default "ease-in-out". */
+  ease?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "expo-in" | "expo-out" | "back-in" | "back-out" | "elastic-in" | "elastic-out" | "bounce-in" | "bounce-out";
+  /** Share. Default 0.2. 0 to 1. */
+  share?: Num;
+  /** Directions. Default "straight". */
+  directions?: "straight" | "diagonal" | "all";
+  /** Steps. Default 1. 1 to 16. */
+  steps?: Num;
+  /** Free cells only. Default false. */
+  free?: boolean;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+  /** Default 1. */
+  seed?: Num;
+}
+
+/** Hop. Moves the elements of a grid (Clone grid copies, Mosaic tiles) to neighbouring cells, where they stay: every Interval a Share of them sets off in a random direction (Directions: straight, diagonal or all) up to Steps cells, never off the grid (Free cells only: never two in one cell), and gets there in Travel seconds along its Ease. The same time always gives the same picture. A Clone per layer, each with its own Hop and Seed, makes layers that rearrange on their own. */
+export function hop(params?: HopParams, ...rest: EffectRest<HopParams>): Effect<HopParams>;
+export function hop(name: string, params?: HopParams, ...rest: EffectRest<HopParams>): Effect<HopParams>;
+export function hop(...args: unknown[]): Effect<HopParams> { return effect<HopParams>("hop", ...(args as [])); }
+
 export interface PixelateParams {
   /** Size. Default 8. 0 to 200. In px. */
   size?: Num;
@@ -3261,6 +3287,9 @@ declare module './core' {
     /** Inline. Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). A text becomes hollow letters, or letters drawn with several inner lines; wide enough, a band reaches the middle and the shape is whole again, so animating Width fills it from the edge inwards. Nested in a Stagger, Range or Field it is hollow where the weight is full and whole where it is none: letters that fill in one after another. */
     inline(params?: InlineParams, ...rest: EffectRest<InlineParams>): this;
     inline(name: string, params?: InlineParams, ...rest: EffectRest<InlineParams>): this;
+    /** Hop. Moves the elements of a grid (Clone grid copies, Mosaic tiles) to neighbouring cells, where they stay: every Interval a Share of them sets off in a random direction (Directions: straight, diagonal or all) up to Steps cells, never off the grid (Free cells only: never two in one cell), and gets there in Travel seconds along its Ease. The same time always gives the same picture. A Clone per layer, each with its own Hop and Seed, makes layers that rearrange on their own. */
+    hop(params?: HopParams, ...rest: EffectRest<HopParams>): this;
+    hop(name: string, params?: HopParams, ...rest: EffectRest<HopParams>): this;
     /** Pixelate. Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size. */
     pixelate(params?: PixelateParams, ...rest: EffectRest<PixelateParams>): this;
     pixelate(name: string, params?: PixelateParams, ...rest: EffectRest<PixelateParams>): this;
@@ -3454,6 +3483,7 @@ export const EFFECT_METHODS = {
   metaball: "metaball",
   expand: "expand",
   inline: "inline",
+  hop: "hop",
   pixelate: "pixelate",
   step: "step",
   each: "each",
