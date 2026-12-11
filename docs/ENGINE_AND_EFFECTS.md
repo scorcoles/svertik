@@ -503,11 +503,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 23. **`keepbounds`** (Keep Bounds, menu Deform): Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box.
    - `mode` (**Keep**): "edges" | "box", default `"edges"`, not animatable
    - `softness`: number, default `1`, 0.01..1, only when `mode` is `edges`
-24. **`fold`** (Fold, menu Deform): The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Folds how many across it, Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone.
+24. **`fold`** (Fold, menu Deform): The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Perspective (crests nearer and taller, creases shorter), Folds how many across it, Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone.
    - `profile`: "soft" | "sharp", default `"soft"`, not animatable
    - `amount`: number, default `0.5`, 0..1
    - `origin`: point, default `[0.5,0.5]`, fraction
    - `folds`: number, default `6`, 0.5..60
+   - `perspective`: number, default `0.3`, 0..1
    - `angle`: angle, default `0`
    - `phase`: angle, default `0`
    - `light`: angle, default `200`

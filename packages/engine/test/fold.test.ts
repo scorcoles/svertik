@@ -14,6 +14,12 @@ describe('fold', () => {
       for (let u = -200; u < 200; u += 3) expect(x(u + 3)).toBeGreaterThan(x(u));
     }
   });
+  it('with perspective, crests are seen taller than creases', () => {
+    const f = foldSheet({ folds: 4, amount: 0.5, angle: 0, phase: 0, profile: 'sharp', perspective: 1 }, box)!;
+    const crest = foldPoint(f, 0, 40)[1], crease = foldPoint(f, Math.PI / f.k, 40)[1];
+    expect(crest).toBeGreaterThan(40);
+    expect(crease).toBeLessThan(40);
+  });
   it('flat at 0, closed into the origin at 1', () => {
     expect(sheet(0, 'soft')).toBeNull();
     const shut = sheet(1, 'sharp', [0, 0.5])!;

@@ -147,7 +147,12 @@ function folded(u: N[], w: N[], x: N, y: N): [N, N] {
   const c: N = cos(u[2]!).toVar(), s: N = sin(u[2]!).toVar(), dx: N = x.sub(u[0]!).toVar(), dy: N = y.sub(u[1]!).toVar();
   const along: N = dx.mul(c).add(dy.mul(s)), side: N = dy.mul(c).sub(dx.mul(s)).toVar();
   const t: N = foldAlong(u, w, along);
-  return [u[0]!.add(t.mul(c)).sub(side.mul(s)).toVar(), u[1]!.add(t.mul(s)).add(side.mul(c)).toVar()];
+  // Perspective (fold.ts foldNear): the crests, nearer, seen taller; the creases shorter.
+  const turn: N = max(u[3]!, float(1e-6)).mul(along).add(u[4]!);
+  const at: N = turn.sub(floor(turn.div(2 * Math.PI)).mul(2 * Math.PI)).toVar();
+  const height: N = select(u[5]!.greaterThan(0.5), abs(at.sub(Math.PI)).mul(2 / Math.PI).sub(1), cos(at));
+  const seen: N = side.div(float(1).sub(w[4]!.mul(height)));
+  return [u[0]!.add(t.mul(c)).sub(seen.mul(s)).toVar(), u[1]!.add(t.mul(s)).add(seen.mul(c)).toVar()];
 }
 
 export function warped(kind: string, u: N[], x: N, y: N): [N, N] {

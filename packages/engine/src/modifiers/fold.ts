@@ -11,6 +11,8 @@ export interface FoldSheet {
   turn: number; seen: number;
   /** Soft pleats: the waves' terms (J2, J4, J6 over J0 of `turn`), so the sheet's length becomes what is seen. */
   terms: [number, number, number];
+  /** Perspective: how much nearer the crests are than the creases, as a share of a sheet seen at its distance (0: none). */
+  near: number;
 }
 
 /** Bessel function of the first kind, order m (its series: enough up to 90°). */
@@ -24,7 +26,7 @@ function bessel(m: number, x: number): number {
   return sum;
 }
 
-export function foldSheet(p: { folds: number; amount: number; angle: number; phase: number; profile?: string; origin?: unknown }, b: Bounds): FoldSheet | null {
+export function foldSheet(p: { folds: number; amount: number; angle: number; phase: number; profile?: string; origin?: unknown; perspective?: number }, b: Bounds): FoldSheet | null {
   const a = (p.angle * Math.PI) / 180, across = Math.abs(b.width * Math.cos(a)) + Math.abs(b.height * Math.sin(a));
   const amount = Math.max(0, Math.min(1, p.amount));
   if (!(across > 0) || !(amount > 0)) return null;
@@ -35,6 +37,7 @@ export function foldSheet(p: { folds: number; amount: number; angle: number; pha
     ox: b.x + (o[0] ?? 0.5) * b.width, oy: b.y + (o[1] ?? 0.5) * b.height, angle: a,
     k: (2 * Math.PI * Math.max(0.1, p.folds)) / across, phase: (p.phase * Math.PI) / 180, sharp: p.profile === 'sharp',
     turn, seen: 1 - amount, terms: [bessel(2, turn) / j0, bessel(4, turn) / j0, bessel(6, turn) / j0],
+    near: 0.12 * Math.max(0, Math.min(1, p.perspective ?? 0)) * Math.sin(turn),
   };
 }
 
@@ -51,17 +54,29 @@ export function foldAlong(f: FoldSheet, s: number): number {
   return f.seen * (s + wave);
 }
 
+/**
+ * How much larger the sheet at `s` is seen for being nearer (a crest) or smaller for being further (a crease):
+ * its height over the pleat's middle, from −1 in a crease to 1 on a crest, through the perspective.
+ */
+export function foldNear(f: FoldSheet, s: number): number {
+  if (!f.near) return 1;
+  const turn = f.k * s + f.phase, at = turn - 2 * Math.PI * Math.floor(turn / (2 * Math.PI));
+  const height = f.sharp ? (2 * Math.abs(at - Math.PI)) / Math.PI - 1 : Math.cos(at);
+  return 1 / (1 - f.near * height);
+}
+
 /** Where a point of the sheet is seen once folded (towards the origin across the pleats; along them, where it was). */
 export function foldPoint(f: FoldSheet, x: number, y: number): [number, number] {
   const c = Math.cos(f.angle), s = Math.sin(f.angle), dx = x - f.ox, dy = y - f.oy;
-  const u = dx * c + dy * s, v = -dx * s + dy * c, t = foldAlong(f, u);
+  const u = dx * c + dy * s, v = (-dx * s + dy * c) * foldNear(f, u), t = foldAlong(f, u);
   return [f.ox + t * c - v * s, f.oy + t * s + v * c];
 }
 
 /**
  * Fold: the drawing as a sheet folded in pleats (a curtain, a fan, a folded poster), soft waves or sharp ones
  * (Profile: /\/\/\, an accordion). Amount is how folded it is, as how much narrower it is seen across the pleats
- * (0 flat, 50 % half as wide, 1 closed up into its Origin: nothing to see).
+ * (0 flat, 50 % half as wide, 1 closed up into its Origin: nothing to see). Perspective makes the crests, nearer, look
+ * taller and the creases shorter (its edges zigzag).
  * Folds is how many pleats there are across the drawing, Angle which way they run and Phase where they are (animate
  * it to make them travel). svertikGL lights each pleat from Light: the side that faces it lighter towards
  * Highlight, the other darker towards Shadow, with Shine on the crests, as much as Lighting says (0: the fold
@@ -76,6 +91,7 @@ export const fold = defineModifier({
     amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount' },
     origin: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Origin' },
     folds: { type: 'number', default: 6, min: 0.5, max: 60, step: 0.5, label: 'Folds' },
+    perspective: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Perspective' },
     angle: { type: 'angle', default: 0, label: 'Angle' },
     phase: { type: 'angle', default: 0, label: 'Phase' },
     light: { type: 'angle', default: 200, label: 'Light' },

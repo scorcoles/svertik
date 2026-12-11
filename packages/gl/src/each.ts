@@ -1330,7 +1330,7 @@ export function warpRigid(warps: readonly Warp[], pivot: [number, number], step:
 
 /** Where a warp takes a point: batch.ts `warped` on the CPU, case by case (change them together). */
 /** A Fold's sheet back from its warp's values (its wave's terms follow them: see the Fold's warp maker). */
-const foldOf = (u: readonly number[]): FoldSheet => ({ ox: u[0]!, oy: u[1]!, angle: u[2]!, k: u[3]!, phase: u[4]!, sharp: u[5]! > 0.5, turn: u[8] ?? 0, seen: u[7]!, terms: [u[9] ?? 0, u[10] ?? 0, u[11] ?? 0] });
+const foldOf = (u: readonly number[]): FoldSheet => ({ ox: u[0]!, oy: u[1]!, angle: u[2]!, k: u[3]!, phase: u[4]!, sharp: u[5]! > 0.5, turn: u[8] ?? 0, seen: u[7]!, terms: [u[9] ?? 0, u[10] ?? 0, u[11] ?? 0], near: u[12] ?? 0 });
 
 export function warpPoint({ type, values: u }: Warp, x: number, y: number): [number, number] {
   const n = (i: number) => u[i] ?? 0;
@@ -1790,7 +1790,7 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
     if (!f) return null;
     const dark = parseColor(String(p.shadow)) ?? [0, 0, 0, 1], light = parseColor(String(p.highlight)) ?? [255, 255, 255, 1];
     // (The CPU's warpPoint reads the wave's terms after the fold's own eight values: see foldOf.)
-    const wave = [f.turn, ...f.terms];
+    const wave = [f.turn, ...f.terms, f.near];
     return [
       { type: 'fold', values: [f.ox, f.oy, f.angle, f.k, f.phase, f.sharp ? 1 : 0, (p.light * Math.PI) / 180, f.seen, ...wave], size: Math.PI / f.k / 2 },
       { type: 'foldwave', values: wave, size: Infinity },
