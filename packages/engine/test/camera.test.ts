@@ -1,6 +1,7 @@
 // Cameras: what a layer shows is seen through its camera; the scene's own coordinates don't move.
 import { describe, expect, it } from 'vitest';
 import { bounds, builtins, createEngine, sampleScene, validateScene, type SceneV1 } from '../src';
+import { cameraView } from '../src/document';
 
 const box = (id: string, x: number) => ({ kind: 'shape', id, name: id, shape: 'rectangle', params: { width: 100, height: 100, fill: true, fillColor: '#ffffff' }, stack: [], transform: { x, y: 0 } });
 const cam = (id: string, transform: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ kind: 'camera', id, name: id, stack: [], transform, ...extra });
@@ -46,5 +47,12 @@ describe('camera', () => {
     const w = validateScene(s).warnings.join('\n');
     expect(w).toMatch(/camera.*effects/i);
     expect(w).toMatch(/follow/i);
+  });
+  it('a flipped camera sees its layer mirrored around the document centre', () => {
+    const view = cameraView({ document: { width: 200, height: 100 } }, { x: 0, y: 0, scale: 1, rotation: 0, flipX: true })!;
+    expect(view).not.toBeNull();
+    const [x, y] = [view[0] * 150 + view[2] * 20 + view[4], view[1] * 150 + view[3] * 20 + view[5]];
+    expect(x).toBeCloseTo(-150, 6);
+    expect(y).toBeCloseTo(20, 6);
   });
 });

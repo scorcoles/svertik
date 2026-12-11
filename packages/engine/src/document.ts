@@ -1096,9 +1096,12 @@ function cameraPlacement(cam: CameraNode, byId: Map<string, SceneNode>, seen = n
  */
 export function cameraView(scene: Pick<SceneV1, 'document'>, p: Placement): Mat | null {
   const scale = Math.max(1e-4, Number(p.scale) || 1);
-  if (!p.x && !p.y && !p.rotation && scale === 1) return null;
+  // Flip and Stretch too: a camera flipped sees its layer mirrored, one stretched sees it squeezed that way.
+  const sx = (p.flipX ? -1 : 1) / (Number(p.stretch?.[0]) || 1), sy = (p.flipY ? -1 : 1) / (Number(p.stretch?.[1]) || 1);
+  if (!p.x && !p.y && !p.rotation && scale === 1 && sx === 1 && sy === 1) return null;
   const r = docFrame(scene), c: Vec2 = [r.x + r.width / 2, r.y + r.height / 2];
-  return multiply(translate(c[0], c[1]), multiply(rotateScale(-p.rotation, 1 / scale), translate(-(c[0] + p.x), -(c[1] + p.y))));
+  const view: Mat = multiply([sx, 0, 0, sy, 0, 0], rotateScale(-p.rotation, 1 / scale));
+  return multiply(translate(c[0], c[1]), multiply(view, translate(-(c[0] + p.x), -(c[1] + p.y))));
 }
 
 /** Each top-level object's view: a layer through its first camera; without layers, everything through the scene's. */
