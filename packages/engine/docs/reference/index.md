@@ -124,6 +124,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | --- | --- | --- |
 | [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. |
 | [Relief](effects/relief.md) | `relief` | Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. |
+| [Reaction](effects/reaction.md) | `reaction` | A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). |
 
 ### Glitch
 

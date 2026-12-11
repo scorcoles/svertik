@@ -441,6 +441,33 @@ export const bevel = defineModifier({
 });
 
 /**
+ * Reaction: a reaction-diffusion (Gray–Scott, Turing's patterns) grown over the drawing, its stripes as close as
+ * Spacing where the drawing is dark and Dense times that where it is light: the drawing's brightness is the map,
+ * the pattern what is seen. Pattern picks the kind (a labyrinth, spots, holes, coral); Speed, how many steps a
+ * frame; Draw, its outlines (Width px) or the stripes filled, in Color over Background. It grows from the frame
+ * before, so it moves while the scene plays (Infinite time); svertikGL only: SVG shows the drawing as it is.
+ */
+export const reaction = defineModifier({
+  type: 'reaction',
+  label: 'Reaction',
+  kind: 'filter',
+  params: {
+    pattern: { type: 'enum', default: 'labyrinth', options: ['labyrinth', 'spots', 'holes', 'coral'] as const, label: 'Pattern', animatable: false },
+    spacing: { type: 'number', default: 18, min: 4, max: 120, step: 0.5, unit: 'px', label: 'Spacing' },
+    dense: { type: 'number', display: 'percent', default: 0.45, min: 0.2, max: 1, step: 0.01, label: 'Dense' },
+    speed: { type: 'number', default: 12, min: 1, max: 40, step: 1, label: 'Speed', ramp: false },
+    draw: { type: 'enum', default: 'lines', options: ['lines', 'fill'] as const, label: 'Draw', animatable: false },
+    width: { type: 'number', default: 1.5, min: 0.25, max: 12, step: 0.25, unit: 'px', label: 'Width' },
+    color: { type: 'color', default: '#ffffff', label: 'Color' },
+    background: { type: 'color', default: '#000000', label: 'Background' },
+    seed: { type: 'seed', default: 1 },
+  },
+  apply: same,
+  // (A simulation of the frames before: svertikGL's alone. SVG keeps the drawing.)
+  filter: (_p, { input, out }) => `<feOffset in="${input}" dx="0" dy="0" result="${out}"/>`,
+});
+
+/**
  * Makes the drawing thicker or thinner (`amount` px; negative, thinner), or a coloured outline around it, like
  * a sticker (`outline`). Done by the browser on what is painted: works for text, strokes and anything else.
  */

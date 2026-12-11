@@ -8,6 +8,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Reaction (GL, filter): a reaction-diffusion (labyrinth, spots, holes, coral) grown over a group from frame to frame, its stripes finer where the drawing is light (the drawing's brightness is the map), drawn as outlines or filled.
 - Arrange › Then: more destinations after To, one each 100 % of Amount (200 %: the first of Then…), so one Arrange takes a Clone from layout to layout; on the GPU too (nested in a Stagger, Field or Each it is the engine's).
 - Dialogs: buttons that stand out from the dialog, and room for Save.
 - Camera: Zoom in the inspector (1 / scale, up to ×100), Flip and Stretch apply to the view, and it is never dragged; presets (Still, Push in, Pull out, Handheld, Earthquake, Pan, Drift, Breathe, Dutch tilt, Spin) write its movement as formulas.

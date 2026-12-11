@@ -72,6 +72,8 @@ view.resize({ width: canvas.width, height: canvas.height });
 view.render(geo);
 await new Promise((r) => setTimeout(r, 50));
 view.render(geo);
+// GL_FRAMES=n: that many more frames of the same picture first (what grows from frame to frame, as a Reaction).
+for (let i = Number(Deno.env.get('GL_FRAMES') ?? 0); i > 0; i--) view.render(geo);
 
 // Read back: rows padded to 256 bytes, as copies to a buffer need.
 const w = canvas.width, h = canvas.height, row = Math.ceil((w * 4) / 256) * 256;

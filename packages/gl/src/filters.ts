@@ -25,7 +25,7 @@ import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { Fn, abs, cos, dot, exp, float, floor, fract, length, max, min, mix, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { Fn, abs, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
 import { warped } from './batch';
@@ -36,7 +36,7 @@ import { warpFor } from './each';
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'bevel']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'bevel', 'reaction']);
 
 /** The groups a mesh is painted in (ids of filters done here, and of masks), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
@@ -664,6 +664,73 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   let shapeAt: RenderTarget | null = null;
   // …and the distances to it, worked out once for the Halos outside it and once for those inside (as far as the
   // one that reaches furthest needs). `chain`: the object's filters, to know that.
+  // ── Reaction: a Gray–Scott reaction-diffusion that goes on from frame to frame ──────────────────────────────────
+  // Its state (how much of the two substances, in red and green) is kept per filter, on a grid of its own: a cell
+  // is Spacing / 9 document units (the stripes come out about nine cells apart), so it looks the same at any zoom.
+  interface Grown { a: RenderTarget; b: RenderTarget; w: number; h: number; seed: number; used: number }
+  const grown = new Map<string, Grown>();
+  /** Which filter and step is being run (for its state): set as each group's filters are. */
+  let growing = '';
+  const simTarget = (w: number, h: number) => {
+    const t = new RenderTarget(w, h, { depthBuffer: false, type: HalfFloatType });
+    t.texture.minFilter = t.texture.magFilter = LinearFilter;
+    t.texture.generateMipmaps = false;
+    return t;
+  };
+  /** A pass over a whole grid (not the frame's rectangle). */
+  const runGrid = (m: NodeMaterial, target: RenderTarget) => {
+    renderer.setRenderTarget(target);
+    quad.material = m;
+    const keep = renderer.autoClear;
+    renderer.autoClear = true;
+    quad.render(renderer);
+    renderer.autoClear = keep;
+  };
+  const cell: N = uv();
+  // Seeding: everywhere the first substance, and a few cells of the second to start from (a hash of the cell).
+  const reactSeed = (() => {
+    const texels = uniform(new Vector2(1, 1)) as N, seed = uniform(1) as N;
+    const at: N = floor(cell.mul(texels).div(3));
+    const h: N = fract(sin(dot(at, vec2(12.9898, 78.233)).add(seed.mul(7.31))).mul(43758.5453));
+    const v: N = edge(0.92, h).mul(0.5);
+    return { texels, seed, material: material(vec4(float(1).sub(v), v, 0, 1)) };
+  })();
+  // Carried over to a grid of another size (the frame changed): the pattern stretched, not lost.
+  const reactCopy = (() => {
+    const from = map();
+    return { from, material: material(vec4(from.sample(cell).xy, 0, 1)) };
+  })();
+  // One step: diffusion (3 × 3 neighbourhood) slowed where the drawing is light (finer stripes there), and the reaction.
+  const reactStep = (() => {
+    const state = map(), drawing = map(), texel = uniform(new Vector2(1, 1)) as N, rates = uniform(new Vector4(0.029, 0.057, 0.45, 0)) as N;
+    const s0: N = state.sample(cell).xy;
+    let lap: N = s0.mul(-1);
+    for (const [dx, dy, w] of [[1, 0, 0.2], [-1, 0, 0.2], [0, 1, 0.2], [0, -1, 0.2], [1, 1, 0.05], [-1, 1, 0.05], [1, -1, 0.05], [-1, -1, 0.05]] as const)
+      lap = lap.add(state.sample(cell.add(texel.mul(vec2(dx, dy)))).xy.mul(w));
+    const seen: N = drawing.sample(cell);
+    const light: N = clamp(dot(seen.xyz, vec3(0.2126, 0.7152, 0.0722)), 0, 1);
+    // Stripes as far apart as the square root of the diffusion: Dense² of it where the drawing is white.
+    const slow: N = pow(mix(float(1), rates.z, light), float(2));
+    const u: N = s0.x, v: N = s0.y, uvv: N = u.mul(v).mul(v);
+    const nu: N = u.add(lap.x.mul(slow).sub(uvv).add(rates.x.mul(float(1).sub(u))));
+    const nv: N = v.add(lap.y.mul(0.5).mul(slow).add(uvv).sub(rates.x.add(rates.y).mul(v)));
+    return { state, drawing, texel, rates, material: material(vec4(clamp(nu, 0, 1), clamp(nv, 0, 1), 0, 1)) };
+  })();
+  // What is seen: the pattern's outlines (or its stripes), in its colours, where the drawing is.
+  const reactShow = (() => {
+    const src = map(), state = map(), ink = uniform(new Vector4(1, 1, 1, 1)) as N, back = uniform(new Vector4(0, 0, 0, 1)) as N, shape = uniform(new Vector4(1.5, 0, 0, 0)) as N;
+    const own: N = read(src, at);
+    const local: N = at.sub(srcAt.xy).div(srcAt.zw);
+    const v: N = state.sample(local).y;
+    const across: N = max(fwidth(v), float(1e-5));
+    const line: N = float(1).sub(smoothstep(shape.x.mul(0.5).sub(0.5), shape.x.mul(0.5).add(0.5), abs(v.sub(0.2)).div(across)));
+    const band: N = smoothstep(float(0.2).sub(across), float(0.2).add(across), v);
+    const k: N = mix(line, band, shape.y);
+    const rgb: N = mix(back.xyz.mul(back.w), ink.xyz.mul(ink.w), k), alpha: N = mix(back.w, ink.w, k);
+    return { src, state, ink, back, shape, material: material(vec4(rgb, alpha).mul(own.a)) };
+  })();
+  const PATTERNS: Record<string, [number, number]> = { labyrinth: [0.029, 0.057], spots: [0.0367, 0.0649], holes: [0.039, 0.058], coral: [0.0545, 0.062] };
+
   let chain: FilterStep[] = [];
   const fields: (RenderTarget | null)[] = [null, null];
   // How far a Halo may reach, in pixels (where it varies, up to twice its reach; a streak, twice again).
@@ -885,6 +952,43 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       pass.reach.value.set(amount / size.x, amount / size.y);
       pass.frequency.value = 1 / Math.max(2, num(p.scale, 40));
       run(pass.material, out);
+    } else if (s.type === 'reaction') {
+      const spacing = Math.max(4, num(p.spacing, 18)), cellSize = spacing / 9;
+      const w = Math.max(8, Math.min(1024, Math.round(space[2] / scale / cellSize))), h = Math.max(8, Math.min(1024, Math.round(space[3] / scale / cellSize)));
+      const seed = Math.round(num(p.seed, 1));
+      let g = grown.get(growing);
+      if (!g || g.seed !== seed) {
+        if (g) { g.a.dispose(); g.b.dispose(); }
+        g = { a: simTarget(w, h), b: simTarget(w, h), w, h, seed, used: tick };
+        reactSeed.texels.value.set(w, h);
+        reactSeed.seed.value = seed;
+        runGrid(reactSeed.material, g.a);
+        grown.set(growing, g);
+      } else if (g.w !== w || g.h !== h) {
+        const a = simTarget(w, h), b = simTarget(w, h);
+        reactCopy.from.value = g.a.texture;
+        runGrid(reactCopy.material, a);
+        g.a.dispose(); g.b.dispose();
+        Object.assign(g, { a, b, w, h });
+      }
+      g.used = tick;
+      const [feed, kill] = PATTERNS[String(p.pattern)] ?? PATTERNS.labyrinth!;
+      reactStep.drawing.value = input.texture;
+      reactStep.texel.value.set(1 / w, 1 / h);
+      reactStep.rates.value.set(feed, kill, Math.max(0.2, Math.min(1, num(p.dense, 0.45))), 0);
+      for (let i = Math.max(1, Math.min(40, Math.round(num(p.speed, 12)))); i > 0; i--) {
+        reactStep.state.value = g.a.texture;
+        runGrid(reactStep.material, g.b);
+        [g.a, g.b] = [g.b, g.a];
+      }
+      out = take('plain');
+      const ink = rgbOf(p.color), back = rgbOf(p.background);
+      reactShow.src.value = input.texture;
+      reactShow.state.value = g.a.texture;
+      reactShow.ink.value.set(ink.rgb[0], ink.rgb[1], ink.rgb[2], ink.alpha);
+      reactShow.back.value.set(back.rgb[0], back.rgb[1], back.rgb[2], back.alpha);
+      reactShow.shape.value.set(Math.max(0.25, num(p.width, 1.5)) * scale, p.draw === 'fill' ? 1 : 0, 0, 0);
+      run(reactShow.material, out);
     } else if (s.type === 'bevel') {
       const sigma = (Math.max(0.25, num(p.depth, 4)) / 2) * scale;
       const made = blurred(source.texture, sigma, sigma);
@@ -922,6 +1026,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       frame.value.set(...view);
       pixel.value.set(1 / size.x, 1 / size.y);
       tick++;
+      // A Reaction nobody has shown for a while is let go (its pattern would start again).
+      if (tick % 120 === 0) for (const [key, g] of grown) if (tick - g.used > 600) { g.a.dispose(); g.b.dispose(); grown.delete(key); }
       // Pictures nobody has used for a while are let go.
       if (tick % 120 === 0) for (const [target, info] of all) {
         if (tick - info.used < 240) continue;
@@ -1146,8 +1252,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         let current: RenderTarget = painted;
         shapeAt = null;
         chain = filters[piece.filter]?.steps ?? [];
-        for (const s of chain) {
+        for (const [i, s] of chain.entries()) {
           if (raw || !DONE.has(s.type)) continue;
+          growing = `${piece.filter}:${i}`;
           const next = step(s, current, painted, scale, view);
           if (next !== current && current !== painted && current !== shapeAt) give(current);
           current = next;
@@ -1173,6 +1280,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       renderer.autoClear = autoClear;
     },
     dispose() {
+      for (const g of grown.values()) { g.a.dispose(); g.b.dispose(); }
+      grown.clear();
       for (const target of all.keys()) target.dispose();
       all.clear();
       free.clear();
