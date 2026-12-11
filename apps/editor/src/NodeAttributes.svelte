@@ -151,6 +151,8 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
     { value: 'toggle', label: t('Toggle an effect') },
   ] as const;
   // Animation: diamonds for the primitive's parameters and the placement.
+  /** A camera's zoom: its frame's scale the other way round (Zoom 4: a frame a quarter as large). */
+  const changeZoom = (zoom: number) => editor.setNode(node.id, 'scale', 1 / Math.min(100, Math.max(0.01, zoom)));
   function changeScale(value: number) {
     if (editor.selectedNodes.length > 1) editor.scaleSelection(Math.max(0.01, value) / (p.scale || 1));
     else editor.setNode(node.id, 'scale', value);
@@ -339,11 +341,19 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
         {/if}
       </ParamRow>
     {/if}
+    {#if node.kind === 'camera' && !formulaOf('scale')}
+    <!-- A camera's Scale is the size of its frame: shown as Zoom (1 / scale), so close-ups are large numbers. -->
+    <ParamRow label={t('Zoom')} for="node-zoom" keyState={nodeKey('scale')} onkey={(step) => toggleNode(step, 'scale')} scrub={{ value: 1 / (p.scale || 1), step: 0.05, min: 0.01, onchange: changeZoom }}>
+      <NumberField id="node-zoom" value={Math.round(10000 / (p.scale || 1)) / 10000} step={0.05} min={0.01} max={100} trailingAction={toFormula('scale', t('Scale'), p.scale)} onchange={changeZoom} />
+      <Slider value={1 / (p.scale || 1)} min={0.1} max={100} step={0.01} curve="quadratic" label={t('Zoom')} onchange={changeZoom} />
+    </ParamRow>
+    {:else}
     <ParamRow label={t('Scale')} for="node-scale" keyState={nodeKey('scale')} onkey={(step) => toggleNode(step, 'scale')} scrub={formulaOf('scale') ? undefined : { value: p.scale, step: 0.01, min: 0, onchange: changeScale }}>
       {#if formulaOf('scale')}<NodeFormula label={t('Scale')} value={formulaOf('scale')!} onchange={setFormula('scale')} />{:else}
       <NumberField id="node-scale" value={p.scale} step={0.01} min={0} trailingAction={toFormula('scale', t('Scale'), p.scale)} onchange={changeScale} />
       <Slider value={p.scale} min={0} max={scaleSliderMax} step={0.01} curve="quadratic" label={t('Scale')} onchange={changeScale} />{/if}
     </ParamRow>
+    {/if}
     <ParamRow label={t('Stretch')} for="node-stretch">
       <PointField id="node-stretch" label={t('Stretch')} step={0.01} value={p.stretch ?? [1, 1]} onchange={(v) => editor.setNode(node.id, 'stretch', v)} />
     </ParamRow>

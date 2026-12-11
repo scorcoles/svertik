@@ -1163,6 +1163,7 @@ export const ES: Record<string, string> = {
   'diagonal': 'diagonal',
   'straight': 'recta',
   'Origin': 'Origen',
+  'Zoom': 'Zoom',
   'Perspective': 'Perspectiva',
   'Phase': 'Fase',
   'Lighting': 'Iluminación',
