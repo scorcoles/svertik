@@ -231,7 +231,7 @@ Every node in `objects` includes:
 
 ### Project files and external SVGs
 
-The editor saves a project as JSON: `{ "svertik": "project", "version": 1, "name", "canvas"?, "script", "embedSources"?, "scene": SceneV1 }`. Every host also opens a bare SceneV1. By default imported SVGs are embedded in each object's `source`. With **Document → SVGs** off (`embedSources: false`), each object keeps `source: ""` and an `href`: a file name relative to the project (identical SVGs share one file; different ones never do, e.g. `logo.svg`, `logo-2.svg`).
+The editor saves a project as JSON: `{ "svertik": "project", "version": 1, "name", "canvas"?, "script", "embedSources"?, "scene": SceneV1 }`. Every host also opens a bare SceneV1. By default imported SVGs are embedded in each object's `source`. With **Document → Included SVGs** off (`embedSources: false`), each object keeps `source: ""` and an `href`: a file name relative to the project (identical SVGs share one file; different ones never do, e.g. `logo.svg`, `logo-2.svg`). Saving then writes those files next to the project: the editor asks once for the project's folder (browsers can't write beside a saved file otherwise) and rewrites only the files that changed; without folder access it downloads them.
 
 - **CLI:** reads each `href` next to the project file and fails naming the missing file.
 - **Player:** `loadScene(url)` fetches each `href` relative to the JSON's URL; inline `data-svertik-scene` resolves against the page.

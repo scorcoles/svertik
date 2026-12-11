@@ -3755,6 +3755,12 @@ export class Editor {
     });
   }
 
+  /** The SVGs the project keeps outside (Document › SVGs off), by the file name its objects point to; empty when it embeds them. */
+  sourceFiles(): Map<string, string> {
+    if (!this.scene || this.embedSources) return new Map();
+    return detachSources($state.snapshot(this.#rootScene) as SceneV1).files;
+  }
+
   /**
    * Fills in the SVGs the project keeps outside, by file name. Not an edit: undo history restarts from here
    * and a saved project stays saved. Returns how many of the missing files it found.

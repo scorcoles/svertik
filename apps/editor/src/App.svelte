@@ -16,7 +16,7 @@
   import { DEFAULT_CANVAS, Editor, locateModifier, locateNode, modifierTypes } from './editor.svelte';
   import { providePalettes } from '@svertik/ui';
   import { DEMOS, type DemoName } from './demo-catalog';
-  import { canPickFiles, download, saveProjectFile, sceneJSON } from './exporters';
+  import { canPickFiles, download, saveProjectFile, saveSourceFiles, sceneJSON } from './exporters';
   import InspectorPanel from './InspectorPanel.svelte';
   import Presenter from './Presenter.svelte';
   import Timeline from './Timeline.svelte';
@@ -394,7 +394,7 @@
     if (/\.json$/i.test(file.name) || /^\s*\{/.test(text)) {
       guard(() => {
         if (editor.openProject(text, file.name)) {
-          projectHandle = null;
+          projectHandle = null; projectFolder = null;
           missingDismissed = false;
           recordActivity('Opened project');
           say(t('Opened {name}', { name: file.name }));
@@ -416,6 +416,8 @@
   }
   // The file this project was saved to (Chrome, Edge): ⌘S writes into it again; Save as picks another.
   let projectHandle: FileSystemFileHandle | null = null;
+  // The folder that project is in, once picked to write its SVGs beside it (Document › SVGs off).
+  let projectFolder: FileSystemDirectoryHandle | null = null;
   /** Saves the project; resolves false if the user cancelled the file picker or writing failed. */
   async function saveProject(as = false): Promise<boolean> {
     const text = editor.projectFile();
@@ -436,7 +438,17 @@
       }
       editor.markSaved();
       const file = saved === 'downloaded' ? `${editor.name}.json` : saved.name;
-      say(editor.embedSources ? t('Saved {name}', { name: file }) : t('Saved {name} without its SVGs: keep them next to it', { name: file }));
+      // SVGs kept outside: written next to the project, where it will look for them.
+      const svgs = editor.sourceFiles();
+      if (!svgs.size) say(t('Saved {name}', { name: file }));
+      else {
+        const wrote = await saveSourceFiles(svgs, saved, projectFolder);
+        if (typeof wrote === 'object') projectFolder = wrote;
+        say(wrote === 'cancelled' ? t('Saved {name} without its SVGs: keep them next to it', { name: file })
+          : wrote === 'elsewhere' ? t('Saved {name}, but not its SVGs: pick the folder the project is in', { name: file })
+          : svgs.size === 1 ? t('Saved {name} and 1 SVG next to it', { name: file })
+          : t('Saved {name} and {count} SVGs next to it', { name: file, count: svgs.size }));
+      }
       return true;
     } catch (error) {
       console.error('svertik: could not save the project', error);
@@ -599,7 +611,7 @@
     const demo = DEMOS.find((item) => item.which === which);
     if (!demo) return;
     if (editor.openProject(JSON.stringify(demo.create()))) {
-      projectHandle = null;
+      projectHandle = null; projectFolder = null;
       recordActivity('Opened demo', which);
       editor.demoOrigin = demo.which;
       editor.selected = null;
@@ -935,10 +947,10 @@
     ondemo={openDemo}
     ontour={startTour}
     onrecent={(recent) => guard(async () => {
-      if (await editor.openRecent(recent)) { projectHandle = null; recordActivity('Opened recent', recent.name); }
+      if (await editor.openRecent(recent)) { projectHandle = null; projectFolder = null; recordActivity('Opened recent', recent.name); }
       else say(t('This recent scene can no longer be opened.'));
     })}
-    onnew={() => guard(() => { projectHandle = null; editor.returnToStart(); })}
+    onnew={() => guard(() => { projectHandle = null; projectFolder = null; editor.returnToStart(); })}
   />
   <main class:panel-maximized={panelMaximized} class:console-right={sideOpen} style:--console-width={`${consoleWidth}px`} style:--inspector-width={`${inspectorWidth}px`}>
     {#if !panelMaximized}<ModifierRail {editor} {placeAtCenter} />{/if}

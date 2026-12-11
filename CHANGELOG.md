@@ -4,6 +4,10 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Changed
+
+- Document › SVGs is now **Included SVGs**. With it off, saving writes the project's SVGs next to it (the editor asks once for the project's folder, and rewrites only those that changed; without folder access it downloads them), instead of leaving them for you to keep.
+
 ## 0.0.46
 
 ### Fixed

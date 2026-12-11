@@ -51,6 +51,46 @@ export const canPickFiles = () => typeof window !== 'undefined' && 'showSaveFile
  * (Save as). Returns the handle written, null if the user cancelled, or 'downloaded' where the browser
  * can't pick files and the text went out as a download.
  */
+/**
+ * Writes the SVGs a project keeps outside (Document › SVGs off) where it points to them: next to the project file.
+ * A browser can't write beside a file it saved, so it asks once for the folder the project is in (opening the
+ * picker there) and keeps that folder for later saves; files already there with the same text are left alone.
+ * Without the File System Access API each SVG is downloaded. Resolves to the folder written to, 'downloaded',
+ * 'cancelled' (no folder picked) or 'elsewhere' (a folder that isn't the project's).
+ */
+export async function saveSourceFiles(
+  files: ReadonlyMap<string, string>, project: FileSystemFileHandle | 'downloaded', folder: FileSystemDirectoryHandle | null,
+): Promise<FileSystemDirectoryHandle | 'downloaded' | 'cancelled' | 'elsewhere'> {
+  if (project === 'downloaded' || !('showDirectoryPicker' in window)) {
+    for (const [name, text] of files) download(name.replace(/^.*[\\/]/, ''), text, 'image/svg+xml');
+    return 'downloaded';
+  }
+  let dir = folder;
+  if (!dir || !(await dir.resolve(project))?.length) {
+    try {
+      dir = await (window as unknown as { showDirectoryPicker: (o: object) => Promise<FileSystemDirectoryHandle> })
+        .showDirectoryPicker({ id: 'svertik-project', mode: 'readwrite', startIn: project });
+    } catch (error) {
+      if ((error as DOMException)?.name === 'AbortError') return 'cancelled';
+      throw error;
+    }
+  }
+  // The project's own folder: its file is right inside it (hrefs are relative to the project).
+  if ((await dir.resolve(project))?.length !== 1) return 'elsewhere';
+  for (const [href, text] of files) {
+    const parts = href.split(/[\\/]/).filter((part) => part && part !== '.');
+    if (!parts.length || parts.includes('..')) continue;
+    let at = dir;
+    for (const part of parts.slice(0, -1)) at = await at.getDirectoryHandle(part, { create: true });
+    const handle = await at.getFileHandle(parts.at(-1)!, { create: true });
+    if ((await (await handle.getFile()).text()) === text) continue;
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+  }
+  return dir;
+}
+
 export async function saveProjectFile(text: string, suggestedName: string, handle: FileSystemFileHandle | null): Promise<FileSystemFileHandle | 'downloaded' | null> {
   if (!canPickFiles()) {
     download(suggestedName, text, 'application/json');

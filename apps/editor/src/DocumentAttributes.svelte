@@ -97,8 +97,8 @@
         <Checkbox id="doc-physics-bounds" label={t('Document edges are physics walls')} checked={editor.scene?.physicsBounds === true} onchange={(value) => editor.setPhysicsBounds(value)} />
       </ParamRow>
     {/if}
-    <ParamRow label={t('SVGs')} for="doc-embed-svgs" info={t('Save imported SVGs inside the project file. Off: the project keeps only their file names, and the SVGs stay next to it')} showInfo={editor.showInfo}>
-      <Checkbox id="doc-embed-svgs" label={t('Embed SVG files in the project')} checked={editor.embedSources} onchange={(value) => (editor.embedSources = value)} />
+    <ParamRow label={t('Included SVGs')} for="doc-embed-svgs" info={t('Imported SVGs and pictures are saved inside the project file. Off: the project keeps only their file names, and saving writes them as files next to it (it asks once for the project\'s folder).')} showInfo={editor.showInfo}>
+      <Checkbox id="doc-embed-svgs" label={t('Inside the project file')} checked={editor.embedSources} onchange={(value) => (editor.embedSources = value)} />
     </ParamRow>
     {#if editor.viewportFit}
       <ParamRow label={t('Fit')} info={t('In Play, Contain shows the whole document, Cover fills and crops, and Stretch fills both axes. Adapt gives the document the screen\'s shape, so formulas and physics walls see the screen\'s size. The editor and exports keep the document size.')} showInfo={editor.showInfo}>

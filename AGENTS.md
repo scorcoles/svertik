@@ -129,7 +129,7 @@ Play, the editor canvas and the embeddable player (`apps/player`, `play()` / `da
 
 ## Project files and external SVGs
 
-Projects are JSON (`{ svertik: "project", version: 1, name, script, embedSources?, scene }`, or a bare SceneV1). An object may keep its SVG outside: `source: ""` plus `href: "logo.svg"` (relative to the project file). The CLI reads it next to the file, the player fetches it relative to the JSON, and the editor asks for it on open. When generating scenes, embed `source` unless asked otherwise. See Project files in `docs/ENGINE_AND_EFFECTS.md`.
+Projects are JSON (`{ svertik: "project", version: 1, name, script, embedSources?, scene }`, or a bare SceneV1). An object may keep its SVG outside: `source: ""` plus `href: "logo.svg"` (relative to the project file). The CLI reads it next to the file, the player fetches it relative to the JSON, and the editor asks for it on open (and, with Document → Included SVGs off, writes it next to the project on save). When generating scenes, embed `source` unless asked otherwise. See Project files in `docs/ENGINE_AND_EFFECTS.md`.
 
 ## Layers
 
