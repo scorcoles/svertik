@@ -70,6 +70,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   contour: one(() => import('./contour'), 'contour'),
   metaball: one(() => import('./metaball'), 'metaball'),
   expand: one(() => import('./expand'), 'expand'),
+  inline: one(() => import('./inline'), 'inline'),
   mirror: one(() => import('./mirror'), 'mirror'),
   morph: one(() => import('./morph'), 'morph'),
   arrange: one(() => import('./arrange'), 'arrange'),

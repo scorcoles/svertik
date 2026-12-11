@@ -570,8 +570,19 @@ export function evaluateExpression(source: string, context: ExpressionContext): 
   return value;
 }
 
-/** Text-only formatter: fixed(value, decimals[, integerDigits]). */
+/**
+ * Text-only formatters: fixed(value, decimals[, integerDigits]); char("letters", index), the character at a
+ * formula's index (floored, wrapping); word("one|two|three", index), the same over words separated by `|`.
+ */
 export function evaluateTextExpression(source: string, context: ExpressionContext): string {
+  const pickFrom = source.trim().match(/^(char|word)\(\s*(?:"([^"]*)"|'([^']*)')\s*,([\s\S]+)\)$/);
+  if (pickFrom) {
+    const list = pickFrom[2] ?? pickFrom[3] ?? '';
+    const items = pickFrom[1] === 'char' ? Array.from(list) : list.split('|');
+    if (!items.length) return '';
+    const i = Math.floor(evaluateExpression(pickFrom[4]!, context));
+    return items[((i % items.length) + items.length) % items.length]!;
+  }
   const fixed = source.trim().match(/^fixed\((.*?),\s*(\d+)(?:\s*,\s*(\d+))?\)$/);
   if (!fixed) {
     const value = evaluateExpression(source, context);

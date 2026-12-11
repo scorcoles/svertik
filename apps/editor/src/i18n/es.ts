@@ -1049,6 +1049,7 @@ export const ES: Record<string, string> = {
   'Koch': 'Koch',
   'Lens': 'Lupa',
   'Lines': 'Líneas',
+  'Gap': 'Separación',
   'Liquid': 'Líquido',
   'Living': 'Vivo',
   'Meltdown': 'Derretido',

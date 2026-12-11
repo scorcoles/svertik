@@ -7,8 +7,8 @@ An experiment by [VERTIK](https://www.vertik.net).
 
 ## Features
 
-- **Effects** (95, plus 6 experimental), in the editor's menus:
-  - **Deform:** Transform, Transform 3D, Spherize, Twist, Bend, Bones, Taper, Gather, Compress, Shear, Wave, Ripple, Noise, Roughen, Round Corners, Expand, Blob, Spikes, Melt, Cylinder, Perspective, Envelope, Keep Bounds (holds other deformers inside the drawing's box), Path Wrap, Morph, Trim, and breaking or combining the shape: Crack, Radial Cut, Partition, Damage, Mosaic, Voronoi, Boolean, Metaball.
+- **Effects** (96, plus 6 experimental), in the editor's menus:
+  - **Deform:** Transform, Transform 3D, Spherize, Twist, Bend, Bones, Taper, Gather, Compress, Shear, Wave, Ripple, Noise, Roughen, Round Corners, Expand, Inline, Blob, Spikes, Melt, Cylinder, Perspective, Envelope, Keep Bounds (holds other deformers inside the drawing's box), Path Wrap, Morph, Trim, and breaking or combining the shape: Crack, Radial Cut, Partition, Damage, Mosaic, Voronoi, Boolean, Metaball.
   - **Repeat:** Clone, Mirror, Fractal, Particles.
   - **Draw** (new marks and lines from the drawing): Halftone, Wave Lines, Crosshatch, Dithering, Contour, Pixelate, Network, Weave, String Art, Connect, Trace.
   - **Effect** (per element): Step, Each (formulas per element; Shape inside it gives each copy its own shape values), Event (on an impact) and Sound (a Tone.js note per event), Stagger, Range, Field, Oscillate, Wiggle, Pulse, Shake, Rigid Pieces.

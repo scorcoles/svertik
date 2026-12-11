@@ -422,7 +422,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',
   // Breaking and combining the drawing's own shape.
-  crack: 'Deform', radialcut: 'Deform', partition: 'Deform', damage: 'Deform', mosaic: 'Deform', voronoi: 'Deform', boolean: 'Deform', metaball: 'Deform', expand: 'Deform',
+  crack: 'Deform', radialcut: 'Deform', partition: 'Deform', damage: 'Deform', mosaic: 'Deform', voronoi: 'Deform', boolean: 'Deform', metaball: 'Deform', expand: 'Deform', inline: 'Deform',
   // Movement, simulation and following other objects.
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',

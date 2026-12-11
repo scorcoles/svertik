@@ -6,6 +6,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Inline (Deform): only bands along the inside of each filled shape's outline (Width, Lines, Gap): hollow letters, letters of several inner lines; animating Width fills a shape from its edge inwards.
+- Text formulas `char("letters", index)` and `word("one|two", index)`: a text shows the character or word a formula picks, so letters can change over time.
 - Texture: Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics and Glitter, Warp (noise that bends any pattern) and Custom, a ƒx formula of `pixel.x`, `pixel.y`, `pixel.r`, `pixel.a` and `pixel.t` painted per pixel on the GPU. ƒx gains `noise2(x, y, z?)`, smooth noise over a plane.
 - The stack panel nests an effect in the container right above it when it is dragged to the right (as it already took one out when dragged to the left).
 

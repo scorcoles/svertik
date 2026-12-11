@@ -119,6 +119,14 @@
       </div>
     {/if}
   </Section>
+  <Section title={t('Background')} bind:open={sectionOpen.canvas}>
+    <ParamRow label={t('Color')} info={t('Behind the whole scene: on the canvas, in Play and in every export. None: transparent.')} showInfo={editor.showInfo}>
+      <ColorField value={editor.background || DEFAULT_CANVAS} none={!editor.background} onnone={() => editor.setBackground('')} label={t('Scene background')} swatches={editor.docColors} onchange={(v) => editor.setBackground(v)} />
+      <span class="background-actions">
+        <IconButton icon="eyedropper" label={canPick ? t('Pick document background from screen') : t('Screen color picker is not supported in this browser')} disabled={!canPick || pickingBackground} onclick={pickBackground} />
+      </span>
+    </ParamRow>
+  </Section>
   <Section title={t('Time')} bind:open={sectionOpen.time}>
     <ParamRow label={t('Infinite')} for="doc-infinite-time" info={editor.animation?.infinite ? "The clock keeps running after the duration. Timeline tracks hold their final state; use a looping composition for repetition." : undefined} showInfo={editor.showInfo}>
       <Checkbox id="doc-infinite-time" label={t('Infinite time')} checked={editor.animation?.infinite === true} onchange={(value) => editor.setInfiniteTime(value)} />
@@ -143,14 +151,6 @@
     <div class="actions">
       <Button label={t('Link all seeds')} title={t('Link numeric effect seeds to this generator, preserving their current differences')} onclick={() => editor.linkSeedsToGenerator()} />
     </div>
-  </Section>
-  <Section title={t('Background')} bind:open={sectionOpen.canvas}>
-    <ParamRow label={t('Color')} info={t('Behind the whole scene: on the canvas, in Play and in every export. None: transparent.')} showInfo={editor.showInfo}>
-      <ColorField value={editor.background || DEFAULT_CANVAS} none={!editor.background} onnone={() => editor.setBackground('')} label={t('Scene background')} swatches={editor.docColors} onchange={(v) => editor.setBackground(v)} />
-      <span class="background-actions">
-        <IconButton icon="eyedropper" label={canPick ? t('Pick document background from screen') : t('Screen color picker is not supported in this browser')} disabled={!canPick || pickingBackground} onclick={pickBackground} />
-      </span>
-    </ParamRow>
   </Section>
   {#if editor.hasSound}
     <Section title={t('Sound')} bind:open={sectionOpen.sound}>

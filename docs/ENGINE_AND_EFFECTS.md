@@ -930,7 +930,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 33. **`expand`** (Expand, menu Deform): Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result.
    - `amount`: number, default `12`, -200..200, px
    - `quality`: number, default `100`, 30..300, not animatable
-34. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
+34. **`inline`** (Inline, menu Deform): Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). A text becomes hollow letters, or letters drawn with several inner lines; wide enough, a band reaches the middle and the shape is whole again, so animating Width fills it from the edge inwards. Nested in a Stagger, Range or Field it is hollow where the weight is full and whole where it is none: letters that fill in one after another.
+   - `width`: number, default `4`, 0..200, px
+   - `lines`: number, default `1`, 1..12
+   - `gap`: number, default `4`, 0..200, px
+   - `quality`: number, default `100`, 30..300, not animatable
+35. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
    - `size`: number, default `8`, 0..200, px
    - `gap`: number, default `0`, 0..50, px
    - `shape`: "square" | "dot", default `"square"`, not animatable
@@ -1784,6 +1789,8 @@ For headless use, `sampleScene(scene, 180)` sets elapsed `at: 180`, holds timeli
 | `random(0, 100, scene.cycle + 1000)` | Separate variation from the same cycle counter. |
 | `floor(random(0, 6, scene.cycle)) + 1` | Integer from 1 to 6. |
 | `{{fixed(random(0, 100, scene.cycle), 2)}}` | Text interpolation with two decimal places. |
+| `{{char("THOMAS", scene.time * 8)}}` | The character of a text at a formula's index (floored, wrapping): a letter that changes eight times a second. |
+| `{{word('one\|two\|three', scene.cycle)}}` | A word of a list separated by `\|`, picked the same way. |
 
 The third argument supplements the document seed; it does not replace it. Identical seed/salt pairs produce correlated values in separate fields, so assign different salts for independent variation. Fractional and negative salts are supported without truncation. `random(100, 0)` normalizes the reversed bounds; equal bounds return that number. Values normally lie in `[min, max)`. All inputs must be finite; runtime errors use the numeric expression's `fallback`. This is part of the expression language, not `Math.random()` or JavaScript.
 

@@ -2068,6 +2068,22 @@ export function expand(params?: ExpandParams, ...rest: EffectRest<ExpandParams>)
 export function expand(name: string, params?: ExpandParams, ...rest: EffectRest<ExpandParams>): Effect<ExpandParams>;
 export function expand(...args: unknown[]): Effect<ExpandParams> { return effect<ExpandParams>("expand", ...(args as [])); }
 
+export interface InlineParams {
+  /** Width. Default 4. 0 to 200. In px. */
+  width?: Num;
+  /** Lines. Default 1. 1 to 12. */
+  lines?: Num;
+  /** Gap. Default 4. 0 to 200. In px. */
+  gap?: Num;
+  /** Quality. Default 100. 30 to 300. */
+  quality?: Num;
+}
+
+/** Inline. Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). A text becomes hollow letters, or letters drawn with several inner lines; wide enough, a band reaches the middle and the shape is whole again, so animating Width fills it from the edge inwards. Nested in a Stagger, Range or Field it is hollow where the weight is full and whole where it is none: letters that fill in one after another. */
+export function inline(params?: InlineParams, ...rest: EffectRest<InlineParams>): Effect<InlineParams>;
+export function inline(name: string, params?: InlineParams, ...rest: EffectRest<InlineParams>): Effect<InlineParams>;
+export function inline(...args: unknown[]): Effect<InlineParams> { return effect<InlineParams>("inline", ...(args as [])); }
+
 export interface PixelateParams {
   /** Size. Default 8. 0 to 200. In px. */
   size?: Num;
@@ -3242,6 +3258,9 @@ declare module './core' {
     /** Expand. Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result. */
     expand(params?: ExpandParams, ...rest: EffectRest<ExpandParams>): this;
     expand(name: string, params?: ExpandParams, ...rest: EffectRest<ExpandParams>): this;
+    /** Inline. Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). A text becomes hollow letters, or letters drawn with several inner lines; wide enough, a band reaches the middle and the shape is whole again, so animating Width fills it from the edge inwards. Nested in a Stagger, Range or Field it is hollow where the weight is full and whole where it is none: letters that fill in one after another. */
+    inline(params?: InlineParams, ...rest: EffectRest<InlineParams>): this;
+    inline(name: string, params?: InlineParams, ...rest: EffectRest<InlineParams>): this;
     /** Pixelate. Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size. */
     pixelate(params?: PixelateParams, ...rest: EffectRest<PixelateParams>): this;
     pixelate(name: string, params?: PixelateParams, ...rest: EffectRest<PixelateParams>): this;
@@ -3434,6 +3453,7 @@ export const EFFECT_METHODS = {
   boolean: "boolean",
   metaball: "metaball",
   expand: "expand",
+  inline: "inline",
   pixelate: "pixelate",
   step: "step",
   each: "each",
