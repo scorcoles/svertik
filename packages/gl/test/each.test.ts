@@ -540,6 +540,31 @@ describe('svertikGL Each', () => {
     }
   });
 
+  it('World rides on a Clone\'s batch (framed on the copies\' drawing) and on single shapes, and the painter builds its shader', () => {
+    const dots = (stack: unknown[]) => {
+      const s = scene(stack);
+      return { ...s, objects: [{ ...(s.objects[0] as object), shape: 'ellipse', params: { width: 30, height: 30, fill: true, fillColor: '#202020' } }] } as unknown as SceneV1;
+    };
+    const grid = { id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 6, spacing: [1.2, 1.2] } };
+    const world = (scene: string, background = 'fill') => ({ id: 'w', type: 'world', params: { scene, background, evolution: 1.5, reflection: 0.5 } });
+    const turned = { id: 'e', type: 'each', params: {}, children: [{ id: 'tt', type: 'transform', params: { rotation: { $expr: 'element.index * 10', fallback: 0 } } }] };
+    const a = gpu();
+    for (const [stack, batched] of [[[grid, world('blobs')], true], [[world('sphere'), grid], true], [[grid, turned, world('lattice', 'transparent')], true], [[world('blobs', 'transparent')], false], [[world('lattice')], false]] as const) {
+      const g = at(a, dots(stack as unknown as unknown[]), 0.5);
+      const worlds = g.shapes.filter((shape) => shape.world);
+      expect(worlds.length, JSON.stringify(stack.map((m) => m.type))).toBeGreaterThan(0);
+      if (batched) {
+        const batch = g.shapes.filter((shape) => eachBatchOf(shape));
+        expect(batch).toHaveLength(1);
+        // Framed on one copy's drawing (30 px), not on the whole grid.
+        expect(batch[0]!.world!.width).toBeCloseTo(30, 0);
+      }
+      const painter = createPainter();
+      expect(() => painter.update(g, 1)).not.toThrow();
+      painter.dispose();
+    }
+  });
+
   it('Noise is the engine\'s when an effect after it works on the points', () => {
     const marked = (g: Geometry) => g.shapes.filter((shape) => shape.deform?.length || shape.local?.shape.deform?.length).length;
     const trim = { id: 't', type: 'trim', params: { end: 0.5 } };

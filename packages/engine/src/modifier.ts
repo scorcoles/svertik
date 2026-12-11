@@ -411,7 +411,7 @@ export const fromFraction = (b: Bounds, [fx, fy]: readonly [number, number]): [n
 export const deg = (a: number) => (a * Math.PI) / 180;
 
 /** The editor menus effects are grouped in, in the order the top bar shows them. */
-export const EFFECT_MENUS = ['Deform', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'Shaders', 'Glitch', 'Filters', 'Experimental'] as const;
+export const EFFECT_MENUS = ['Deform', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'GL', 'Glitch', 'Filters', 'Experimental'] as const;
 export type EffectMenu = (typeof EFFECT_MENUS)[number];
 
 /** Effects whose menu is not their kind's: what they are for, not how the engine runs them. */
@@ -427,7 +427,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',
   // Painted per pixel by svertikGL (GPU only): patterns and the light over them.
-  texture: 'Shaders', relief: 'Shaders',
+  texture: 'GL', relief: 'GL', world: 'GL',
   gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.

@@ -1,12 +1,13 @@
 // The shader of svertikGL's Each (each.ts): every copy placed, bent and coloured on the GPU, from its floats
 // (each.ts's COPY), the frame's values (uniforms) and the Each's nested effects compiled into the shader itself.
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
-import { ELEMENT_FIELDS } from '@svertik/engine';
+import { ELEMENT_FIELDS, type WorldFill } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
 import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
 import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
+import { worldColour, worldUniforms, type WorldUniforms } from './world';
 import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureUniforms } from './texture';
 import { brightness, reliefStep, sampled } from './image';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
@@ -48,12 +49,15 @@ export interface BatchUniforms {
   texture?: TextureUniforms;
   /** An Image Fill on the copies' fill: picture → place (two rows), what lies under it, Repeat, 1 once loaded. */
   picture?: { map: N; across: N; down: N; under: N; tiling: N; shown: N; texels: N };
-  /** A Relief over that Texture or Image Fill. */
+  /** A Relief over that Texture or Image Fill (or a World's light). */
   relief?: ReliefUniforms;
+  /** A World raymarched in the copies' fill (world.ts). */
+  world?: WorldUniforms;
 }
 
-export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false, worlded = false): BatchUniforms {
   return {
+    ...(worlded ? { world: worldUniforms() } : {}),
     ...(relieved ? { relief: reliefUniforms() } : {}),
     ...(textured ? { texture: textureUniforms() } : {}),
     ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0), texels: uniform(new Vector2(1, 1)) } } : {}),
@@ -285,7 +289,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: { pattern: 'checker' | 'noise' | 'voronoi'; mapping: 'local' | 'world' } | null = null, picture: 'local' | 'world' | null = null): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: { pattern: 'checker' | 'noise' | 'voronoi'; mapping: 'local' | 'world' } | null = null, picture: 'local' | 'world' | null = null, world: Pick<WorldFill, 'scene' | 'quality' | 'background'> | null = null): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -553,6 +557,13 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const fillLayer: N = float(1).sub(varying(layer) as N);
     const colour: N = texel.rgb.mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
     shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels)) : colour, fillLayer);
+    seen = seen.mul(mix(float(1), alpha, fillLayer));
+  }
+  if (world && uniforms.world && uniforms.relief) {
+    // World: raymarched per pixel in the drawing's own frame, each copy alike (its light stays in the document).
+    const fillLayer: N = float(1).sub(varying(layer) as N);
+    const { colour, alpha } = worldColour(world, uniforms.world, uniforms.relief, varying((attribute('position', 'vec3') as N).xy), shown);
+    shown = mix(shown, colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };

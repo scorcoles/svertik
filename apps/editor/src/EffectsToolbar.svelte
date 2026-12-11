@@ -25,12 +25,13 @@
     { label: 'Effect', icon: 'step', types: of('Effect') },
     { label: 'Motion', icon: 'gravity', types: motion },
     { label: 'Style', icon: 'color', types: of('Style') },
-    { label: 'Shaders', icon: 'relief', types: of('Shaders') },
     { label: 'Glitch', icon: 'glitch', types: of('Glitch') },
     { label: 'Filters', icon: 'shadow', types: of('Filters') },
   ] as const;
   // Effects still being tried (slow or odd at times): only with svertik → View → Experimental effects.
   const experimental = of('Experimental');
+  // What only the GPU paints (svertikGL): only with svertik → View → GL effects.
+  const gl = of('GL');
 </script>
 
 <nav class="effects" aria-label="Effects">
@@ -40,6 +41,7 @@
       <GroupMenu {editor} label={group.label} icon={group.icon} types={[...group.types]} />
     {/each}
     <UtilsMenu {editor} />
+    {#if editor.showGL}<GroupMenu {editor} label="GL" icon="relief" types={gl} />{/if}
     {#if editor.showExperimental}<GroupMenu {editor} label="Experimental" icon="experimental" types={experimental} />{/if}
   {/if}
 </nav>

@@ -966,6 +966,10 @@ export class Editor {
   #showPresets = $state(readPref('svertik.showPresets') !== 'off');
   get showPresets() { return this.#showPresets; }
   set showPresets(on: boolean) { this.#showPresets = on; writePref('svertik.showPresets', on ? '' : 'off'); }
+  /** The GL effects menu (what only svertikGL paints; those effects in the command line too): off by default, remembered in this browser. */
+  #showGL = $state(readPref('svertik.showGL') === 'on');
+  get showGL() { return this.#showGL; }
+  set showGL(on: boolean) { this.#showGL = on; writePref('svertik.showGL', on ? 'on' : ''); }
   /** The Experimental effects menu (and those effects in the command line): off by default, remembered in this browser. */
   #showExperimental = $state(readPref('svertik.showExperimental') === 'on');
   get showExperimental() { return this.#showExperimental; }

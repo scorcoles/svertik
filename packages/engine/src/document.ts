@@ -135,7 +135,7 @@ const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
   const moved = mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
   moved.shapes = moved.shapes.map((shape) => {
     let out = placeInstance(shape, m);
-    if (shape.imageFill || shape.texture) out = { ...out, patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) };
+    if (shape.imageFill || shape.texture || shape.world) out = { ...out, patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) };
     else if (shape.materialTransform) out = { ...out, materialTransform: multiply(m, shape.materialTransform) };
     if (shape.local) out = { ...out, local: { ...shape.local, matrix: multiply(m, shape.local.matrix) } };
     if (shape.force) out = { ...out, force: transformForce(shape.force, m) };
@@ -671,7 +671,7 @@ export function createDocumentEvaluator(
           const m = placementMatrix(originPivot ? { ...p, pivot: originPivot } : p, ref, [0, 0], origin);
           const world = multiply(parentMatrix, m);
           inScene(world);
-          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.texture, s.relief, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
+          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.texture, s.relief, s.world, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
           // Each › Shape: the shape rebuilt with other values for its own parameters (one per element).
           const rebuild = node.kind === 'shape' && !childShapes.length
             ? (over: Record<string, number>) => (Object.keys(over).length ? buildShape(node.shape, { ...node.params, ...over }, { document: scene.document }) : null)
@@ -768,7 +768,7 @@ export function createDocumentEvaluator(
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.
-          const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background, s.imageFill.mapping, s.imageFill.repeat, s.imageFill.rotation], s.texture, s.relief, s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
+          const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background, s.imageFill.mapping, s.imageFill.repeat, s.imageFill.rotation], s.texture, s.relief, s.world, s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
           const gkey = JSON.stringify([resolution, stack]) + '|' + childrenKey;
           // (A shape that stands for work left to the renderer carries this frame's values: never yesterday's.)
           const live = childShapes.some((s) => s.batch);
@@ -1233,6 +1233,7 @@ function hashOf(geo: Geometry): number {
       for (const value of [s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.scale, ...s.imageFill.position, ...(s.patternTransform ?? [])]) add(value);
     }
     if (s.relief) { h ^= stringHash(JSON.stringify(s.relief)); h = Math.imul(h, 16777619); }
+    if (s.world) { h ^= stringHash(JSON.stringify(s.world)); h = Math.imul(h, 16777619); for (const value of s.patternTransform ?? []) add(value); }
     if (s.texture) {
       h ^= stringHash(JSON.stringify(s.texture)); h = Math.imul(h, 16777619);
       for (const value of s.patternTransform ?? []) add(value);

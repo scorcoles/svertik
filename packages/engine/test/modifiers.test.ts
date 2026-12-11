@@ -313,6 +313,24 @@ describe('distortions', () => {
     expect(engine.toSVG({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { fill: true, fillColor: '#ff0000' }, stack: [{ id: 't2', type: 'texture', params: {} }] }] } as never)).toContain('#ff0000');
   });
 
+  it('world frames its 3D on the drawing (each Clone copy on its source) and leaves the SVG its fill colour', () => {
+    const engine = createEngine(builtins);
+    const geo = engine.evaluateDocument({
+      version: 1,
+      objects: [{ kind: 'shape', id: 'd', name: 'D', shape: 'ellipse', params: { width: 20, height: 20, fill: true }, stack: [
+        { id: 'c', type: 'clone', params: { mode: 'linear', count: 3 } },
+        { id: 'w', type: 'world', params: { scene: 'lattice', count: 12, colors: ['#ff0000', 'nope'], rotateY: 90 } },
+      ] }],
+    } as never).geometry;
+    expect(geo.shapes).toHaveLength(3);
+    for (const shape of geo.shapes) {
+      expect(shape.world).toMatchObject({ scene: 'lattice', count: 8, colors: ['#ff0000'], rotation: [-20, 90, 0], width: 20, height: 20 });
+      expect(shape.world!.light.depth).toBe(0);
+      expect(shape.patternTransform).toBeDefined();
+    }
+    expect(engine.toSVG({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { fill: true, fillColor: '#ff0000' }, stack: [{ id: 'w2', type: 'world', params: {} }] }] } as never)).toContain('#ff0000');
+  });
+
   it('keep bounds holds nested deformers inside the box', () => {
     const kept = (mode: string, child: { type: string; params: Record<string, unknown> }) =>
       createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 'k', type: 'keepbounds', params: { mode }, children: [{ id: 'c', ...child }] }] });

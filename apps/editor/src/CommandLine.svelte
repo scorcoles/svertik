@@ -16,8 +16,8 @@
 
   // Descriptions in the interface's language (searching matches their words too).
   const everything = buildCatalog(builtins as never, autonomousGenerators as never, Object.fromEntries(Object.entries({ ...effectDescriptions, ...shapeDescriptions }).map(([type, text]) => [type, t(text)])));
-  // Experimental effects only when svertik → View → Experimental effects is on (scenes that use them still work).
-  const catalog = $derived(editor.showExperimental ? everything : everything.filter((entry) => entry.category !== 'Experimental'));
+  // Experimental and GL effects only when their switch in svertik → View is on (scenes that use them still work).
+  const catalog = $derived(everything.filter((entry) => (editor.showExperimental || entry.category !== 'Experimental') && (editor.showGL || entry.category !== 'GL')));
   const listId = 'command-results';
 
   let input: HTMLInputElement;

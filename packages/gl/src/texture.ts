@@ -193,7 +193,14 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
   const det: N = px.x.mul(py.y).sub(px.y.mul(py.x));
   const safe: N = select(abs(det).lessThan(1e-9), float(1e-9), det);
   const gx: N = py.y.mul(hx).sub(px.y.mul(hy)).div(safe), gy: N = px.x.mul(hy).sub(py.x.mul(hx)).div(safe);
-  const normal: N = normalize(vec3(gx.negate(), gy.negate(), 1));
+  return shade(colour, normalize(vec3(gx.negate(), gy.negate(), 1)), u);
+}
+
+/**
+ * `colour` lit with `normal` (x right, y down, z towards the viewer, who looks straight in): diffuse and specular
+ * from the light, the studio it mirrors and its film. Relief's surfaces and World's 3D share it, so both light alike.
+ */
+export function shade(colour: N, normal: N, u: ReliefUniforms): N {
   const diffuse: N = max(dot(normal, u.light), float(0));
   const half: N = normalize(u.light.add(vec3(0, 0, 1)));
   const facing: N = max(normal.z, float(0)).toVar();

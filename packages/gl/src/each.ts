@@ -1445,7 +1445,7 @@ export const deferredRigidPieces: ModifierDef<any> = {
 
 /** What paints a drawing's fill per pixel (a Texture, an Image Fill), for the shape that stands for its copies. */
 function paintsOf(shape: Shape): Partial<Shape> {
-  return { ...(shape.texture ? { texture: shape.texture } : {}), ...(shape.imageFill ? { imageFill: shape.imageFill } : {}), ...(shape.relief ? { relief: shape.relief } : {}) };
+  return { ...(shape.texture ? { texture: shape.texture } : {}), ...(shape.imageFill ? { imageFill: shape.imageFill } : {}), ...(shape.relief ? { relief: shape.relief } : {}), ...(shape.world ? { world: shape.world } : {}) };
 }
 
 /** The Image Fill of a set of copies' first (they may all have it, if it is the same one). */
@@ -1473,6 +1473,21 @@ export const deferredImageFill: ModifierDef<any> = {
 export const deferredTexture: ModifierDef<any> = { ...realOf('texture'), batches: true };
 /** Relief over that Texture or Image Fill: it only names its light on the shape too. */
 export const deferredRelief: ModifierDef<any> = { ...realOf('relief'), batches: true };
+
+/** World after a Clone or an Each left to the GPU: framed on the copies' drawing, as each copy of the engine's is. */
+export const deferredWorld: ModifierDef<any> = {
+  ...realOf('world'),
+  batches: true,
+  apply(geo, p, ctx) {
+    const out = realOf('world').apply(geo, p, ctx);
+    return { ...out, shapes: out.shapes.map((shape) => {
+      const batch = eachBatchOf(shape);
+      if (!batch || !shape.world) return shape;
+      const box = bounds({ viewBox: geo.viewBox, shapes: [batch.binding.layout.drawing] });
+      return { ...shape, world: { ...shape.world, x: box.x, y: box.y, width: box.width, height: box.height } };
+    }) };
+  },
+};
 
 const realKeep = realOf('keepbounds');
 /**

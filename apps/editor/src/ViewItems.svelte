@@ -61,6 +61,14 @@
       <span class="text">{t('Effect menus')}{#if editor.showInfo}<span class="hint">{t('Top bar menus; all are also in /')}</span>{/if}</span>
     {/snippet}
   </DropdownMenu.CheckboxItem>
+  <DropdownMenu.CheckboxItem class="sv-menu-item" closeOnSelect={false} checked={editor.showGL} onCheckedChange={(v) => (editor.showGL = v)}>
+    {#snippet children({ checked })}
+      <span class="box" data-checked={checked || undefined} aria-hidden="true">
+        {#if checked}<svg viewBox="0 0 10 10"><path d="M2 5.2 4.2 7.4 8 2.8" /></svg>{/if}
+      </span>
+      <span class="text">{t('GL effects')}{#if editor.showInfo}<span class="hint">{t('Texture, Relief, World: painted only by the GPU (svertikGL)')}</span>{/if}</span>
+    {/snippet}
+  </DropdownMenu.CheckboxItem>
   <DropdownMenu.CheckboxItem class="sv-menu-item" closeOnSelect={false} checked={editor.showExperimental} onCheckedChange={(v) => (editor.showExperimental = v)}>
     {#snippet children({ checked })}
       <span class="box" data-checked={checked || undefined} aria-hidden="true">
