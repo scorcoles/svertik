@@ -985,7 +985,7 @@ export interface FoldParams {
   amount?: Num;
   /** Origin. Default [0.5,0.5]. In fractions of the size. */
   origin?: [Num, Num];
-  /** Folds. Default 6. 0.5 to 60. */
+  /** Folds. Default 6. 1 to 60. */
   folds?: Num;
   /** Perspective. Default 0.3. 0 to 1. */
   perspective?: Num;

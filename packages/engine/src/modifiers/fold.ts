@@ -35,7 +35,7 @@ export function foldSheet(p: { folds: number; amount: number; angle: number; pha
   const turn = Math.acos(1 - amount), j0 = bessel(0, turn);
   return {
     ox: b.x + (o[0] ?? 0.5) * b.width, oy: b.y + (o[1] ?? 0.5) * b.height, angle: a,
-    k: (2 * Math.PI * Math.max(0.1, p.folds)) / across, phase: (p.phase * Math.PI) / 180, sharp: p.profile === 'sharp',
+    k: (2 * Math.PI * Math.max(1, Math.round(p.folds))) / across, phase: (p.phase * Math.PI) / 180, sharp: p.profile === 'sharp',
     turn, seen: 1 - amount, terms: [bessel(2, turn) / j0, bessel(4, turn) / j0, bessel(6, turn) / j0],
     near: 0.12 * Math.max(0, Math.min(1, p.perspective ?? 0)) * Math.sin(turn),
   };
@@ -90,7 +90,7 @@ export const fold = defineModifier({
     profile: { type: 'enum', default: 'soft', options: ['soft', 'sharp'] as const, label: 'Profile', animatable: false },
     amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount' },
     origin: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Origin' },
-    folds: { type: 'number', default: 6, min: 0.5, max: 60, step: 0.5, label: 'Folds' },
+    folds: { type: 'number', default: 6, min: 1, max: 60, step: 1, label: 'Folds' },
     perspective: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Perspective' },
     angle: { type: 'angle', default: 0, label: 'Angle' },
     phase: { type: 'angle', default: 0, label: 'Phase' },

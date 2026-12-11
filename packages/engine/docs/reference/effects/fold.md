@@ -11,7 +11,7 @@ The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp 
 | `profile` | enum | `"soft"` | `soft`, `sharp` | not animatable |
 | `amount` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `origin` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
-| `folds` | number | `6` | min 0.5, max 60, step 0.5 |  |
+| `folds` | number | `6` | min 1, max 60, step 1 |  |
 | `perspective` | number | `0.3` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `angle` | angle | `0` | degrees |  |
 | `phase` | angle | `0` | degrees |  |

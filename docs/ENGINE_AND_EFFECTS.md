@@ -507,7 +507,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `profile`: "soft" | "sharp", default `"soft"`, not animatable
    - `amount`: number, default `0.5`, 0..1
    - `origin`: point, default `[0.5,0.5]`, fraction
-   - `folds`: number, default `6`, 0.5..60
+   - `folds`: number, default `6`, 1..60
    - `perspective`: number, default `0.3`, 0..1
    - `angle`: angle, default `0`
    - `phase`: angle, default `0`
