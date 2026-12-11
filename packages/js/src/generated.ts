@@ -1050,68 +1050,6 @@ export function relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>)
 export function relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
 export function relief(...args: unknown[]): Effect<ReliefParams> { return effect<ReliefParams>("relief", ...(args as [])); }
 
-export interface WorldParams {
-  /** Scene. Default "blobs". */
-  scene?: "sphere" | "blobs" | "lattice";
-  /** Colors. Default ["#ff5a36","#ffc857","#09fdd1","#4d8dff"]. */
-  colors?: string[];
-  /** Count. Default 5. 1 to 8. Only when scene is blobs. */
-  count?: Num;
-  /** Blend. Default 0.5. 0 to 1. Only when scene is blobs. */
-  blend?: Num;
-  /** Evolution. Default 0. Only when scene is blobs. */
-  evolution?: Num;
-  /** Cell. Default 1.5. 0.5 to 10. Only when scene is lattice. */
-  cell?: Num;
-  /** Size. Default 0.35. 0.05 to 1. Only when scene is lattice. */
-  size?: Num;
-  /** Background. Default "fill". */
-  background?: "fill" | "transparent";
-  /** Quality. Default "medium". */
-  quality?: "low" | "medium" | "high";
-  /** Distance. Default 4. 1.2 to 30. */
-  distance?: Num;
-  /** FOV. Default 45. 10 to 120. In °. */
-  fov?: Num;
-  /** Rotation X. Default -20. */
-  rotateX?: Num;
-  /** Rotation Y. Default 30. */
-  rotateY?: Num;
-  /** Rotation Z. Default 0. */
-  rotateZ?: Num;
-  /** Light angle. Default 225. */
-  angle?: Num;
-  /** Elevation. Default 40. 1 to 90. In °. */
-  elevation?: Num;
-  /** Light color. Default "#ffffff". */
-  light?: string;
-  /** Ambient. Default 0.35. 0 to 1. */
-  ambient?: Num;
-  /** Specular. Default 0.4. 0 to 1. */
-  specular?: Num;
-  /** Roughness. Default 0.5. 0 to 1. */
-  roughness?: Num;
-  /** Reflection. Default 0. 0 to 1. */
-  reflection?: Num;
-  /** Metalness. Default 0. 0 to 1. */
-  metalness?: Num;
-  /** Sky. Default "#dfe8f5". */
-  sky?: string;
-  /** Ground. Default "#4a4642". */
-  ground?: string;
-  /** Env rotation. Default 0. */
-  envRotation?: Num;
-  /** Iridescence. Default 0. 0 to 1. */
-  iridescence?: Num;
-  /** Thickness. Default 1. 0.1 to 4. */
-  thickness?: Num;
-}
-
-/** World. A small 3D world raymarched inside the fill on the GPU (svertikGL): a Sphere, Blobs that drift and melt together (Count, Blend; animate Evolution with scene.time) or an endless Lattice (Cell, Size), seen through its own camera (Distance, FOV, Rotation X/Y/Z) and lit as a Relief is (light, shine, reflection, metalness, iridescence). Background Fill shows the shape's colour where nothing is hit, Transparent nothing. Quality sets how far each ray looks; the cost grows with the area on screen. The shape stays flat for every other effect, and 3D never hides other objects. SVG, Lottie and the command line draw the fill colour instead. */
-export function world(params?: WorldParams, ...rest: EffectRest<WorldParams>): Effect<WorldParams>;
-export function world(name: string, params?: WorldParams, ...rest: EffectRest<WorldParams>): Effect<WorldParams>;
-export function world(...args: unknown[]): Effect<WorldParams> { return effect<WorldParams>("world", ...(args as [])); }
-
 export interface PathWrapParams {
   /** Path. Default "". */
   target?: Ref;
@@ -3173,9 +3111,6 @@ declare module './core' {
     /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
     relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
     relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
-    /** World. A small 3D world raymarched inside the fill on the GPU (svertikGL): a Sphere, Blobs that drift and melt together (Count, Blend; animate Evolution with scene.time) or an endless Lattice (Cell, Size), seen through its own camera (Distance, FOV, Rotation X/Y/Z) and lit as a Relief is (light, shine, reflection, metalness, iridescence). Background Fill shows the shape's colour where nothing is hit, Transparent nothing. Quality sets how far each ray looks; the cost grows with the area on screen. The shape stays flat for every other effect, and 3D never hides other objects. SVG, Lottie and the command line draw the fill colour instead. */
-    world(params?: WorldParams, ...rest: EffectRest<WorldParams>): this;
-    world(name: string, params?: WorldParams, ...rest: EffectRest<WorldParams>): this;
     /** Path Wrap. Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`. */
     pathWrap(params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
     pathWrap(name: string, params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
@@ -3450,7 +3385,6 @@ export const EFFECT_METHODS = {
   keepBounds: "keepbounds",
   texture: "texture",
   relief: "relief",
-  world: "world",
   pathWrap: "pathwrap",
   followPath: "followpath",
   flowField: "flowfield",

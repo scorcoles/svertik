@@ -126,24 +126,6 @@ export interface ShapeDeform {
   before: Mat | null;
 }
 
-/** See Shape.world (modifiers/world.ts). */
-export interface WorldFill {
-  scene: 'sphere' | 'blobs' | 'lattice';
-  /** #rrggbb, at least one: Sphere and Lattice take them by place, Blobs one per ball. */
-  colors: string[];
-  /** Blobs: how many (1–8), how much they melt together, where their drift has got to. Lattice: cell and size. */
-  count: number; blend: number; evolution: number; cell: number; size: number;
-  /** Camera: distance, field of view (degrees) and turn (degrees about x, y, z). */
-  distance: number; fov: number; rotation: [number, number, number];
-  /** Where no ray meets anything: the shape's fill colour, or nothing. */
-  background: 'fill' | 'transparent';
-  quality: 'low' | 'medium' | 'high';
-  /** The box the world is framed in, in the drawing's own coordinates (patternTransform takes it to where it is). */
-  x: number; y: number; width: number; height: number;
-  /** Its light and finish, as a Relief's (depth and parallax unused). */
-  light: ReliefFill;
-}
-
 /** See Shape.relief (modifiers/relief.ts). */
 export interface ReliefFill {
   /** px; light angle (degrees, the direction it comes from, clockwise from the right) and elevation (degrees). */
@@ -261,11 +243,6 @@ export interface Shape {
    * picture's brightness as a surface lit by svertikGL. SVG and other exports leave it out.
    */
   relief?: ReliefFill;
-  /**
-   * A small 3D world raymarched inside this path by svertikGL (the World effect): a sphere, melting blobs or an
-   * endless lattice, seen through its own camera. SVG and other exports draw the fill colour instead.
-   */
-  world?: WorldFill;
   subpaths: SubPath[];
   style: Style;
   /** Copy number given by Clone (for effectors like Step). */

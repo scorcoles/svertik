@@ -178,7 +178,7 @@ export function toAnimatedSVG(engine: Engine, scene: SceneV1): AnimatedSVGExport
 
   const warnings: string[] = [];
   if (scene.interactions?.length) warnings.push('Interactions (hover, click, enter) are not exported: the animated SVG plays on its own. For them, use the exported code.');
-  if (all.shapes.some((shape) => shape.texture || shape.relief || shape.world)) warnings.push('Textures, Relief and World are painted on the GPU only: here their shapes keep the fill colour (or plain picture). Use PNG or MP4 export with svertikGL.');
+  if (all.shapes.some((shape) => shape.texture || shape.relief)) warnings.push('Textures and Relief are painted on the GPU only: here their shapes keep the fill colour (or plain picture). Use PNG or MP4 export with svertikGL.');
   if (a.filtersChange) warnings.push('Filters that change during the animation (animated values, or an Area on a moving object) keep their first frame.');
   if (a.heavy.length) warnings.push(`Partly exported frame by frame (their shape changes, so the file is heavier): ${a.heavy.join(', ')}.`);
   if (!a.autoplay) warnings.push('Autoplay is off here, but the animated SVG always plays on its own.');

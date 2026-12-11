@@ -1115,42 +1115,14 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `thickness`: number, default `1`, 0.1..4
    - `parallax`: number, default `0`, 0..100, px
    - `view` (**View angle**): angle, default `270`
-3. **`world`** (World, menu GL): A small 3D world raymarched inside the fill on the GPU (svertikGL): a Sphere, Blobs that drift and melt together (Count, Blend; animate Evolution with scene.time) or an endless Lattice (Cell, Size), seen through its own camera (Distance, FOV, Rotation X/Y/Z) and lit as a Relief is (light, shine, reflection, metalness, iridescence). Background Fill shows the shape's colour where nothing is hit, Transparent nothing. Quality sets how far each ray looks; the cost grows with the area on screen. The shape stays flat for every other effect, and 3D never hides other objects. SVG, Lottie and the command line draw the fill colour instead.
-   - `scene`: "sphere" | "blobs" | "lattice", default `"blobs"`, not animatable
-   - `colors`: palette, default `["#ff5a36","#ffc857","#09fdd1","#4d8dff"]`, not animatable
-   - `count`: number, default `5`, 1..8, only when `scene` is `blobs`
-   - `blend`: number, default `0.5`, 0..1, only when `scene` is `blobs`
-   - `evolution`: number, default `0`, only when `scene` is `blobs`
-   - `cell`: number, default `1.5`, 0.5..10, only when `scene` is `lattice`
-   - `size`: number, default `0.35`, 0.05..1, only when `scene` is `lattice`
-   - `background`: "fill" | "transparent", default `"fill"`, not animatable
-   - `quality`: "low" | "medium" | "high", default `"medium"`, not animatable
-   - `distance`: number, default `4`, 1.2..30
-   - `fov`: number, default `45`, 10..120, °
-   - `rotateX` (**Rotation X**): angle, default `-20`
-   - `rotateY` (**Rotation Y**): angle, default `30`
-   - `rotateZ` (**Rotation Z**): angle, default `0`
-   - `angle` (**Light angle**): angle, default `225`
-   - `elevation`: number, default `40`, 1..90, °
-   - `light` (**Light color**): color, default `"#ffffff"`
-   - `ambient`: number, default `0.35`, 0..1
-   - `specular`: number, default `0.4`, 0..1
-   - `roughness`: number, default `0.5`, 0..1
-   - `reflection`: number, default `0`, 0..1
-   - `metalness`: number, default `0`, 0..1
-   - `sky`: color, default `"#dfe8f5"`
-   - `ground`: color, default `"#4a4642"`
-   - `envRotation` (**Env rotation**): angle, default `0`
-   - `iridescence`: number, default `0`, 0..1
-   - `thickness`: number, default `1`, 0.1..4
-4. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
+3. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
    - `preset` (**Material**): "wood" | "metal" | "paper" | "glass" | "drum" | "custom", default `"wood"`, not animatable
    - `patch`: text, default `"{\n  instrument: 'MembraneSynth',\n  options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },\n  note: 'G4',\n  duration: 0.08,\n  effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],\n}"`, not animatable, only when `preset` is `custom`
    - `volume`: number, default `0.8`, 0..1
    - `pitch`: number, default `0`, -36..36, st
    - `sizePitch` (**Size pitch**): number, default `0.5`, 0..1
    - `pan`: number, default `0.6`, 0..1
-5. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
+4. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
    - `mode`: "solid" | "shift" | "gradient" | "random" | "palette" | "field", default `"shift"`, not animatable
    - `palette` (**Colors**): palette, default `["#ff6b5e","#ffc857","#09fdd1","#4d8dff","#b894f6"]`, not animatable, only when `mode` is `palette`
    - `paletteMode` (**Choose**): "random" | "index", default `"random"`, not animatable, only when `mode` is `palette`
@@ -1166,11 +1138,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `variation`: number, default `0.3`, 0..1
    - `seed`: seed, default `1`
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-6. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
+5. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
    - `color`: color, default `"#ffffff"`
    - `amount`: number, default `0.3`, 0..1
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-7. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
+6. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
    - `fill`: boolean, default `true`, not animatable
    - `fillColor` (**Color**): color, default `"#09fdd1"`
    - `fillAmount` (**Amount**): number, default `1`, 0..1
@@ -1186,7 +1158,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gap`: number, default `0`, 0..400, px, only when `stroke` is `true`
    - `dashOffset` (**Dash offset**): number, default `0`, -10000..10000, px, only when `stroke` is `true`
    - `behind` (**Behind fill**): boolean, default `false`, not animatable, only when `stroke` is `true`
-8. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
+7. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). Relative to each shape's box, so it follows the shape.
    - `kind`: "linear" | "radial", default `"linear"`, not animatable
    - `from`: color, default `"#09fdd1"`
    - `to`: color, default `"#5c3cff"`
@@ -1203,7 +1175,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `spread`: "pad" | "reflect" | "repeat", default `"pad"`, not animatable
    - `transform`: text, default `""`
    - `apply` (**Apply to**): "fill" | "stroke", default `"fill"`, not animatable
-9. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture.
+8. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture.
    - `source`: node, default `""`, not animatable
    - `hideSource` (**Hide source**): boolean, default `true`, not animatable
    - `fit`: "cover" | "contain" | "stretch", default `"cover"`, not animatable
@@ -1212,16 +1184,16 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotation`: angle, default `0`
    - `mapping`: "local" | "world", default `"local"`, not animatable
    - `repeat`: "none" | "repeat" | "mirror", default `"none"`, not animatable
-10. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
+9. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter): each separate piece (every blob of a Metaball) on its own. Contour: the fade follows the real outline, as Bands outlines further and further out, more and more transparent. Radial: a native radial gradient from the centre of each piece, much lighter for hundreds of round copies (dots, particles).
    - `mode`: "contour" | "radial", default `"contour"`, not animatable
    - `softness`: number, default `0.2`, 0..0.6, fraction
    - `bands`: number, default `12`, 3..32, not animatable, only when `mode` is `contour`
-11. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
+10. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
    - `source` (**Mask**): node, default `""`
    - `mode`: "shape" | "luminance", default `"shape"`, not animatable
    - `whole` (**Whole elements**): boolean, default `false`, not animatable, only when `mode` is `shape`
    - `invert`: boolean, default `false`, not animatable, only when `mode` is `shape`
-12. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
+11. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
    - `opacity`: number, default `0.5`, 0..1
 
 ### 7.5 SVG filters (`kind: "filter"`): applied by the browser after the whole stack
@@ -1950,17 +1922,13 @@ On a single shape it is its own pass; after a Clone, or a Clone › Each, it sta
 
 Relief (`relief`, GL menu) lights what a Texture or Image Fill before it paints as a surface, per pixel in svertikGL; without one before it, it does nothing. The height is the pattern's (Voronoi: cells high in the middle, low along their edges; Noise: its value; Checker: squares bevelled at their edges) or the picture's brightness, times `depth` px. `angle` (degrees, where the light comes from, clockwise from the right; default 225, the top left) and `elevation` (1–90°) place the light, which stays put in the document: a copy that turns shows the light moving over its relief. `ambient` (0–1) is how much of the colour shows in shade, `specular` and `roughness` (0–1) the shine (low roughness: a small sharp highlight), `light` its colour. The slope is sampled a pixel away in the pattern or picture (two more samples per pixel, smooth across hard edges) and it stays one draw on a Clone (or Clone › Each). Finish: `reflection` (0–1) mirrors a procedural studio around it (`sky` above, `ground` below, a bright horizon, turned by `envRotation` degrees), more at grazing angles; `metalness` (0–1) makes it metal (the reflection and highlight take its colour, its diffuse light goes); `iridescence` (0–1) adds a thin-film shimmer whose colours follow the slope, `thickness` (0.1–4) shifting them. Parallax: `parallax` (px) shifts the pattern or picture by its height, the high parts against the low, as if seen from `view` (degrees, default 270: from the top); animate `view` for a relief that seems to have real depth (one step: keep it a fraction of the pattern's detail). The geometry stays flat for every other effect. SVG, Lottie and the CLI leave it out. Presets: Stone, Hammered, Emboss, Glossy, Deep, Chrome, Gold, Brushed, Soap, Beetle. Demos: **Surface** (one light going round a stone circle and 64 glossy tiles that turn) and **Finishes** (stone, chrome and soap on the same surface and light).
 
-### World (3D inside a flat shape, on the GPU)
-
-World (GL; its design is still open) raymarches a small 3D world inside every filled path, per pixel in svertikGL. `scene`: `sphere` (colours in bands from top to bottom), `blobs` (up to 8 balls, `count`, each its colour, drifting along their own paths as `evolution` goes on and melting together by `blend`) or `lattice` (an endless grid of rounded cubes: `cell` world units apart, `size` of the cell, a colour each; far ones fade). Its own camera: `distance`, `fov` (degrees), `rotateX`/`rotateY`/`rotateZ` (degrees, all animatable); it is not an object of the scene. Light and finish are a Relief's (`angle`, `elevation`, `light`, `ambient`, `specular`, `roughness`, `reflection`, `metalness`, `sky`, `ground`, `envRotation`, `iridescence`, `thickness`), with the same shading, so a chrome blob and a chrome Relief look alike under the same light. `background`: `fill` shows the shape's fill colour where no ray meets anything, `transparent` nothing. `quality` (`low`, `medium`, `high`: 48, 96 or 160 steps per ray) sets how far each ray looks; the cost grows with the area the shape covers on screen, not with how many objects there are. The world is framed on the drawing's box (its shorter side spans −1…1 at the origin); after a Clone (or Clone › Each) every copy shows the same world from its own place, and it stays one draw. Scene, quality and background are the shader's shape; every number is a uniform, so animating the camera, the light or `evolution` builds nothing again. The shape stays flat for every other effect, and 3D never hides other objects: the layers' order stays. SVG, Lottie and the command line draw the fill colour; PNG and MP4 export paint with the GPU when the canvas does. Presets: Planet, Lava, Mercury, Grid.
-
 ### Image Fill: Mapping, Repeat, Rotation
 
 Image Fill (`imagefill`) has `mapping`: `local` (default: the picture stays on the drawing; Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move, and after a Clone each copy shows the whole picture fitted to the copies' drawing) or `world` (the picture covers the document, which needs a fixed `document`, and the shapes are windows on it, whatever moves them). `rotation` (degrees) turns it about its box's centre. `repeat`: `none`, `repeat` (tiles) or `mirror` (every other tile turned over): drawn by svertikGL, while SVG draws one picture. In svertikGL a Clone (or Clone › Each) with an Image Fill, before or after it, stays one draw.
 
 ## Effect presets and the mesh editor (editor)
 
-Selecting an effect in the editor shows its presets above the parameters (63 effects; also the generator primitives Random wave and Random bars, whose presets keep the object's size, style, seed and clock): live thumbnails of the selected object with each preset applied, drawn on the canvas colour; hovering one plays it (presets may hold `scene.time` formulas), clicking applies it in one undo step. A preset sets its own values and puts the others back to their defaults, keeping the effect's placement and links (centre-like points, node targets, the clock `time`, seeds). Effects whose look lives in fine detail (Halftone, Dithering, Crosshatch, Pixelate, Scanlines, Wave Lines, Grain) show a close-up. Weave's presets only differ on crossing open strokes. **svertik → View → Show presets** hides them. Presets are ordinary parameter values: nothing about them is stored in the scene.
+Selecting an effect in the editor shows its presets above the parameters (62 effects; also the generator primitives Random wave and Random bars, whose presets keep the object's size, style, seed and clock): live thumbnails of the selected object with each preset applied, drawn on the canvas colour; hovering one plays it (presets may hold `scene.time` formulas), clicking applies it in one undo step. A preset sets its own values and puts the others back to their defaults, keeping the effect's placement and links (centre-like points, node targets, the clock `time`, seeds). Effects whose look lives in fine detail (Halftone, Dithering, Crosshatch, Pixelate, Scanlines, Wave Lines, Grain) show a close-up. Weave's presets only differ on crossing open strokes. **svertik → View → Show presets** hides them. Presets are ordinary parameter values: nothing about them is stored in the scene.
 
 Envelope and Perspective are edited on a picture in the panel: the box at rest, the warped grid the effect makes (Envelope's control net too) and the points to drag (⇧ locks an axis, double-click resets a point); **Show values** lists the numbers. Point handles there and on the canvas turn into diamonds when animated (filled where there is a key at the playhead); Alt+click a point to add or remove a key.
 

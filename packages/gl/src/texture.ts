@@ -198,7 +198,7 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
 
 /**
  * `colour` lit with `normal` (x right, y down, z towards the viewer, who looks straight in): diffuse and specular
- * from the light, the studio it mirrors and its film. Relief's surfaces and World's 3D share it, so both light alike.
+ * from the light, the studio it mirrors and its film. Relief's surfaces use it.
  */
 export function shade(colour: N, normal: N, u: ReliefUniforms): N {
   const diffuse: N = max(dot(normal, u.light), float(0));

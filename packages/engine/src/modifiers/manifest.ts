@@ -27,7 +27,6 @@ export const effectLoaders: Record<string, EffectLoader> = {
   keepbounds: one(() => import('./keepbounds'), 'keepbounds'),
   texture: one(() => import('./texture'), 'texture'),
   relief: one(() => import('./relief'), 'relief'),
-  world: one(() => import('./world'), 'world'),
   followpath: one(() => import('./followpath'), 'followpath'),
   lookat: one(() => import('./lookat'), 'lookat'),
   swarm: one(() => import('./swarm'), 'swarm'),

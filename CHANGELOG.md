@@ -4,6 +4,10 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Removed
+
+- World: a ready-made 3D scene inside a shape was not a tool to author with. Texture becomes the place for living surfaces instead.
+
 ### Changed
 
 - Document › SVGs is now **Included SVGs**. With it off, saving writes the project's SVGs next to it (the editor asks once for the project's folder, and rewrites only those that changed; without folder access it downloads them), instead of leaving them for you to keep.

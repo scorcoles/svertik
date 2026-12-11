@@ -121,7 +121,6 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | --- | --- | --- |
 | [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL): Checker, Noise or Voronoi, in the colours of its list. |
 | [Relief](effects/relief.md) | `relief` | Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. |
-| [World](effects/world.md) | `world` | A small 3D world raymarched inside the fill on the GPU (svertikGL): a Sphere, Blobs that drift and melt together (Count, Blend; animate Evolution with scene.time) or an endless Lattice (Cell, Size), seen through its own camera (Distance, FOV, Rotation X/Y/Z) and lit as a Relief is (light, shine, reflection, metalness, iridescence). |
 
 ### Glitch
 

@@ -58,7 +58,7 @@ export function toLottie(engine: Engine, scene: SceneV1, options: { name?: strin
 
   const warnings: string[] = [];
   if (a.layers.some((l) => l.shapes.some((shape) => shape.imageFill))) warnings.push('Image fills are not exported to Lottie; use SVG or video export to preserve them.');
-  if (a.layers.some((l) => l.shapes.some((shape) => shape.texture || shape.relief || shape.world))) warnings.push('Textures, Relief and World are painted on the GPU only: here their shapes keep the fill colour (or plain picture). Use PNG or MP4 export with svertikGL.');
+  if (a.layers.some((l) => l.shapes.some((shape) => shape.texture || shape.relief))) warnings.push('Textures and Relief are painted on the GPU only: here their shapes keep the fill colour (or plain picture). Use PNG or MP4 export with svertikGL.');
   if (Object.keys(a.filters).length) warnings.push('Filters (Shadow, Blur, Glow, Grain, Displace) are not exported: Lottie players don’t support them reliably.');
   if (scene.interactions?.length) warnings.push('Interactions (hover, click, enter) are not exported: Lottie has none.');
   if (a.heavy.length) warnings.push(`Partly exported frame by frame (their shape changes, so the file is heavier): ${a.heavy.join(', ')}.`);

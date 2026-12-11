@@ -208,12 +208,6 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Soap'), params: { depth: 14, angle: 225, elevation: 50, ambient: 0.5, specular: 0.8, roughness: 0.1, reflection: 0.35, metalness: 0, iridescence: 1, thickness: fx('1 + sin(scene.time * 0.7) * 0.4', 1) } },
     { name: t('Beetle'), params: { depth: 10, angle: 225, elevation: 45, ambient: 0.2, specular: 0.9, roughness: 0.15, reflection: 0.8, metalness: 0.8, iridescence: 0.8, thickness: 1.6 } },
   ],
-  world: [
-    { name: t('Planet'), params: { scene: 'sphere', colors: ['#1d3b6e', '#2f6fb0', '#3f8f5a', '#d9c9a0', '#f4f1ea'], distance: 3.2, rotateX: -15, rotateY: fx('scene.time * 25', 0), ambient: 0.2, specular: 0.4, roughness: 0.5, reflection: 0.15, metalness: 0, iridescence: 0, background: 'fill' } },
-    { name: t('Lava'), params: { scene: 'blobs', colors: ['#ff3b1f', '#ff7a1a', '#ffb000', '#c2160a'], count: 6, blend: 0.75, evolution: fx('scene.time * 0.6', 0), distance: 4, ambient: 0.35, specular: 0.5, roughness: 0.45, reflection: 0.1, metalness: 0, iridescence: 0, background: 'fill' } },
-    { name: t('Mercury'), params: { scene: 'blobs', colors: ['#c9ced6', '#e3e6ea', '#aab1bb'], count: 5, blend: 0.6, evolution: fx('scene.time * 0.5', 0), distance: 4, ambient: 0.15, specular: 1, roughness: 0.05, reflection: 1, metalness: 1, sky: '#e8eef7', ground: '#4a4642', iridescence: 0, background: 'fill' } },
-    { name: t('Grid'), params: { scene: 'lattice', colors: ['#09fdd1', '#4d8dff', '#f3ece0'], cell: 1.5, size: 0.4, distance: 6, rotateX: fx('-20 + sin(scene.time * 0.4) * 15', -20), rotateY: fx('scene.time * 12', 0), ambient: 0.3, specular: 0.6, roughness: 0.3, reflection: 0.2, metalness: 0, iridescence: 0, background: 'fill' } },
-  ],
   imagefill: [
     { name: t('Tiles'), params: { mapping: 'local', repeat: 'repeat', fit: 'contain', scale: 0.25, rotation: 0 } },
     { name: t('Kaleido'), params: { mapping: 'local', repeat: 'mirror', fit: 'contain', scale: 0.35, rotation: fx('scene.time * 20', 0) } },
@@ -421,7 +415,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints: their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief', 'world']);
+export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,
