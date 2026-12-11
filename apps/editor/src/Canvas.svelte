@@ -1450,7 +1450,8 @@
     // two selected objects): dragging moves the selection instead of starting a marquee. ⇧ still marquees.
     let inGap = false;
     if (!id && pointer && !e.shiftKey) {
-      const selected = editor.selectedNodes.filter((n) => !editor.isLocked(n.id));
+      // (A camera's box is the whole document: never dragged from it, set its X, Y, Scale and Rotation instead.)
+      const selected = editor.selectedNodes.filter((n) => !editor.isLocked(n.id) && n.kind !== 'camera');
       const boxes = selected.flatMap((n) => { const b = nodes.get(n.id)?.box; return b ? [b] : []; });
       if (boxes.length) {
         const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
@@ -2044,7 +2045,7 @@
           <span class="doc-corner" data-corner={c} style:left="{p.x}px" style:top="{p.y}px" title={t('Resize the document (⇧ keeps its proportions, ⌥ from its centre)')} onpointerdown={(e) => resizeDocument(e, c)}></span>
         {/each}
       {/if}
-      {#if selection && !editor.tool && !editor.playing && !editor.editingPath}
+      {#if selection && !editor.tool && !editor.playing && !editor.editingPath && editor.currentNode?.kind !== 'camera'}
         {#if editor.currentNode?.kind === 'shape' && editor.currentNode.shape === 'text' && hasTextExpressions(editor.currentNode.params.text)}
           <button class="text-fx-badge" type="button" style:left="{selection.x + selection.w + 10}px" style:top="{selection.y - 22}px" title={t('Edit text expressions')} onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (editor.currentNode) editor.openTextFx(editor.currentNode.id); }}>ƒx</button>
         {/if}
