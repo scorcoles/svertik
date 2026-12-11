@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, flockAt, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -1534,17 +1534,18 @@ export const deferredSwarm: ModifierDef<any> = {
       centres[i * 2 + 1] = w[m + 1]! * cx + w[m + 3]! * cy + w[m + 5]!;
     }
     const goals = swarmGoals(p.goals, ctx.target);
+    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time)) : undefined;
     if (tuning.compute) {
       // On the GPU: the batch as it is, and what the simulation needs (the painter runs it).
       const flock: FlockSpec = {
-        key: ctx.id ?? 'swarm', count, home: Float32Array.from(centres), goals: goals ? goals.flat() : null, time: p.time, seed: p.seed,
+        key: ctx.id ?? 'swarm', count, home: Float32Array.from(centres), goals: goals ? goals.flat() : null, spots, time: p.time, seed: p.seed,
         speed: p.speed, turn: p.turn, twitch: (p.twitch * Math.PI) / 180, separation: p.separation, alignment: p.alignment, cohesion: p.cohesion,
         range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient,
       };
       return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...from, flock, expand: whole } }] };
     }
     if (!was) return whole();
-    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, goals);
+    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, goals, spots);
     let mine = swarmed.get(source);
     if (!mine) swarmed.set(source, (mine = new Map()));
     const key = ctx.id ?? 'swarm';

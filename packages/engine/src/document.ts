@@ -18,6 +18,7 @@ import {
   type Placement,
   type Scene,
   type SceneNode,
+  type CameraNode,
   type SceneV1,
 } from './scene';
 
@@ -38,7 +39,7 @@ export function* walkNodes(nodes: SceneNode[], parent: SceneNode | null = null):
 
 export interface NodeInfo {
   id: string;
-  kind: 'object' | 'shape' | 'group' | 'instance' | 'effector';
+  kind: 'object' | 'shape' | 'group' | 'instance' | 'effector' | 'camera';
   /** Reference box of the node's effects (fractions), in its local coordinates. */
   bounds: Bounds;
   /**
@@ -314,6 +315,13 @@ export function createDocumentEvaluator(
     const parentOf = new Map<string, SceneNode>();
     // Auto-orient (a position track's `orient`): extra rotation along the path, at this time.
     const orients = orientAngles(scene);
+    // Each top-level object's camera view (a layer's own camera; without layers, the scene's), when it moves anything.
+    const views = camerasOf(scene);
+    const reparentAll = (node: SceneNode, m: Mat) => {
+      const info = nodes.get(node.id);
+      if (info) { info.matrix = multiply(m, info.matrix); info.box = transformBox(info.box, m); }
+      for (const c of node.children ?? []) reparentAll(c, m);
+    };
     const placed = (n: SceneNode) => {
       const p = placementOf(n), turn = orients.get(n.id);
       return turn === undefined ? p : { ...p, rotation: p.rotation + turn };
@@ -558,6 +566,14 @@ export function createDocumentEvaluator(
       const evalNode = (node: SceneNode, parentMatrix: Mat, direct = true): Shape[] => {
         seen.add(node.id);
         if (node.kind === 'effector' || (node.kind === 'instance' && node.mouse)) return [];
+        if (node.kind === 'camera') {
+          // A camera draws nothing: its frame is the document, placed as it is (see cameraView).
+          const ref = docFrame(scene), m = placementMatrix(placed(node), ref, centerOf(ref));
+          const world = multiply(parentMatrix, m);
+          results.set(node.id, { viewBox: [0, 0, 0, 0], shapes: [] });
+          nodes.set(node.id, { id: node.id, kind: 'camera', bounds: ref, matrix: world, box: transformBox(ref, world) });
+          return [];
+        }
         let stack = stackOf(node);
         if (inWorld.has(node.id)) {
           const handOver = (m: ModifierInstance): ModifierInstance => m.type === 'gravity' ? { ...m, inWorld: true } : m.children?.length ? { ...m, children: m.children.map(handOver) } : m;
@@ -816,7 +832,11 @@ export function createDocumentEvaluator(
       };
 
       // The first in the list is painted last: it ends up in front.
-      shapes = [...scene.objects].reverse().flatMap((n) => evalNode(n, IDENTITY));
+      // (Each layer through its camera: what is seen moves, the scene's own coordinates don't.)
+      shapes = [...scene.objects].reverse().flatMap((n) => {
+        const out = evalNode(n, IDENTITY), view = views.get(n.id);
+        return view ? transformGeo({ viewBox: [0, 0, 0, 0], shapes: out }, view).shapes : out;
+      });
       // An Effector measures on its first target (its handles go there); it has no box of its own to drag.
       for (const n of byId.values()) {
         if (n.kind !== 'effector') continue;
@@ -854,6 +874,9 @@ export function createDocumentEvaluator(
         history.set(id, arr);
       }
     }
+
+    // Where things are seen: each layer's objects through its camera (after the trails, which stay in the scene).
+    for (const n of scene.objects) { const view = views.get(n.id); if (view) reparentAll(n, view); }
 
     // The source of each object, with its final matrix (its groups' included).
     const placedSources: Shape[] = [];
@@ -1047,6 +1070,55 @@ export function createDocumentEvaluator(
  * The stack each (visible) Effector adds to each of its targets. With `delay` and the scene at a time
  * (`at`), target n gets its effects with the Effector's tracks read n × delay earlier.
  */
+/** The document as a box centred where it is (a camera's frame); a 0×0 box at the origin without one. */
+function docFrame(scene: Pick<SceneV1, 'document'>): Bounds {
+  const d = scene.document;
+  return d ? { x: (d.x ?? 0) - d.width / 2, y: (d.y ?? 0) - d.height / 2, width: d.width, height: d.height } : { x: 0, y: 0, width: 0, height: 0 };
+}
+
+/**
+ * A camera's placement as it moves: its own, on top of the camera it follows by `depth` (a chain of them;
+ * a loop stops where it closes).
+ */
+function cameraPlacement(cam: CameraNode, byId: Map<string, SceneNode>, seen = new Set<string>()): Placement {
+  const own = placementOf(cam);
+  const lead = cam.follow ? byId.get(cam.follow) : undefined;
+  if (!lead || lead.kind !== 'camera' || seen.has(cam.id)) return own;
+  seen.add(cam.id);
+  const d = Number.isFinite(Number(cam.depth)) ? Number(cam.depth) : 1;
+  const l = cameraPlacement(lead, byId, seen);
+  return { ...own, x: own.x + l.x * d, y: own.y + l.y * d, rotation: own.rotation + l.rotation * d, scale: own.scale * Math.pow(Math.max(1e-4, l.scale), d) };
+}
+
+/**
+ * The view through a camera: its frame (the document, placed as the camera is) brought back to the document.
+ * Null when it moves nothing.
+ */
+export function cameraView(scene: Pick<SceneV1, 'document'>, p: Placement): Mat | null {
+  const scale = Math.max(1e-4, Number(p.scale) || 1);
+  if (!p.x && !p.y && !p.rotation && scale === 1) return null;
+  const r = docFrame(scene), c: Vec2 = [r.x + r.width / 2, r.y + r.height / 2];
+  return multiply(translate(c[0], c[1]), multiply(rotateScale(-p.rotation, 1 / scale), translate(-(c[0] + p.x), -(c[1] + p.y))));
+}
+
+/** Each top-level object's view: a layer through its first camera; without layers, everything through the scene's. */
+export function camerasOf(scene: SceneV1): Map<string, Mat> {
+  const out = new Map<string, Mat>();
+  const byId = new Map<string, SceneNode>();
+  for (const { node } of walkNodes(scene.objects)) byId.set(node.id, node);
+  const viewOf = (list: SceneNode[]) => {
+    const cam = list.find((n): n is CameraNode => n.kind === 'camera' && n.visible !== false);
+    return cam ? cameraView(scene, cameraPlacement(cam, byId)) : null;
+  };
+  if (scene.objects.some((n) => n.kind === 'group' && n.layer)) {
+    for (const n of scene.objects) { const v = n.kind === 'group' && n.layer ? viewOf(n.children) : null; if (v) out.set(n.id, v); }
+  } else {
+    const v = viewOf(scene.objects);
+    if (v) for (const n of scene.objects) out.set(n.id, v);
+  }
+  return out;
+}
+
 export function effectorStacks(scene: SceneV1, byId: Map<string, SceneNode>): Map<string, ModifierInstance[]> {
   const out = new Map<string, ModifierInstance[]>();
   for (const n of byId.values()) {

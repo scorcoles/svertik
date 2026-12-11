@@ -1130,8 +1130,35 @@ export const ES: Record<string, string> = {
   'Fog': 'Niebla',
   'Checker': 'Damero',
   'Foam': 'Espuma',
+  'Depth': 'Profundidad',
+  'Camera': 'Cámara',
+  'A camera for the active layer: what the layer shows is seen through it (move, turn or scale it, animate it)': 'Una cámara para la capa activa: lo que muestra la capa se ve a través de ella (muévela, gírala o escálala, anímala)',
+  'Draws nothing. Its layer is seen through it: X and Y where it looks, Rotation its turn, Scale the size of its frame (0.5: zoomed in twice). Animate it as any object. Follow another camera for parallax.': 'No dibuja nada. Su capa se ve a través de ella: X e Y adónde mira, Rotación su giro, Escala el tamaño de su encuadre (0,5: el doble de cerca). Anímala como cualquier objeto. Sigue a otra cámara para hacer parallax.',
+  'This layer already has a camera.': 'Esta capa ya tiene una cámara.',
+  'A camera has no effects: add them to the objects of its layer.': 'Una cámara no tiene efectos: añádelos a los objetos de su capa.',
+  'Autoplay is off here, but Lottie players decide that themselves (autoplay, loop).':
+    'La reproducción automática está desactivada, pero eso lo deciden los reproductores de Lottie (autoplay, loop).',
+  'Interactions (hover, click, enter) are not exported: Lottie has none.':
+    'Las interacciones (hover, click, enter) no se exportan: Lottie no las tiene.',
+  'Filters (Shadow, Blur, Glow, Grain, Displace) are not exported: Lottie players don’t support them reliably.':
+    'Los filtros (Shadow, Blur, Glow, Grain, Displace) no se exportan: los reproductores de Lottie no los admiten bien.',
+  'Image fills are not exported to Lottie; use SVG or video export to preserve them.':
+    'Los rellenos de imagen no se exportan a Lottie; para conservarlos, exporta en SVG o en vídeo.',
+  'Autoplay is off here, but the animated SVG always plays on its own.':
+    'La reproducción automática está desactivada, pero el SVG animado siempre se reproduce solo.',
+  'Partly exported frame by frame (their shape changes, so the file is heavier): {names}.':
+    'Exportado en parte fotograma a fotograma (su forma cambia, así que el archivo pesa más): {names}.',
+  'Filters that change during the animation (animated values, or an Area on a moving object) keep their first frame.':
+    'Los filtros que cambian durante la animación (valores animados, o un Área sobre un objeto que se mueve) se quedan en su primer fotograma.',
+  'Textures and Relief are painted on the GPU only: here their shapes keep the fill colour (or plain picture). Use PNG or MP4 export with svertikGL.':
+    'Texture y Relief solo los pinta la GPU: aquí sus formas conservan el color de relleno (o la imagen sin más). Exporta en PNG o MP4 con svertikGL.',
+  'Interactions (hover, click, enter) are not exported: the animated SVG plays on its own. For them, use the exported code.':
+    'Las interacciones (hover, click, enter) no se exportan: el SVG animado se reproduce solo. Para tenerlas, usa el código exportado.',
   'diagonal': 'diagonal',
   'straight': 'recta',
+  'Flow': 'Flujo',
+  'outline': 'contorno',
+  'centre': 'centro',
   'Free cells only': 'Solo celdas libres',
   'Steps': 'Pasos',
   'Directions': 'Direcciones',

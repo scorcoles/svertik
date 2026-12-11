@@ -41,6 +41,7 @@ it('Full affects only Play and preserves the editor frame, margins and bounds', 
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: (entries: unknown[]) => void) { resize = callback; }
     observe() {}
+    unobserve() {}
     disconnect() {}
   });
   const doc = mount(DocumentAttributes, { target, props: { editor } });

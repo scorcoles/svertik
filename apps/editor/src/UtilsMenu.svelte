@@ -52,6 +52,9 @@
       <DropdownMenu.Item class="sv-menu-item" title={t('Generate copies at the cursor during Play')} onSelect={() => editor.addMouseInstance()}>
         <Icon name="mouse-instance" /> {t('Mouse Instance')}
       </DropdownMenu.Item>
+      <DropdownMenu.Item class="sv-menu-item" title={t('A camera for the active layer: what the layer shows is seen through it (move, turn or scale it, animate it)')} onSelect={() => editor.addCamera()}>
+        <Icon name="camera" /> {t('Camera')}
+      </DropdownMenu.Item>
       <DropdownMenu.Item
         class="sv-menu-item"
         title={t('Effects that apply to other objects (its targets), each on its own. Selected objects become its targets.')}

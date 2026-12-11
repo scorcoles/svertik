@@ -472,7 +472,7 @@
       <StackItem
         label={n.name}
         kind="object"
-        icon={(n.kind === 'group' ? n.composition ? 'composition' : 'group' : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
+        icon={(n.kind === 'group' ? n.composition ? 'composition' : 'group' : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.kind === 'camera' ? 'camera' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
         oniconactivate={n.locked ? undefined : n.kind === 'group' && n.composition ? () => editor.openComposition(n.id) : n.kind === 'shape' && n.shape === 'text' ? () => editor.editText(n.id) : undefined}
         iconAction={n.kind === 'shape' && n.shape === 'text' ? t('Edit the text of {name}', { name: n.name }) : undefined}
         {depth}

@@ -11,6 +11,12 @@
     onclose: () => void;
   }
   let { title, summary, warnings, onclose }: Props = $props();
+  // The engine reports in English: each warning in the interface's language (the frame-by-frame one names objects).
+  const HEAVY = /^Partly exported frame by frame \(their shape changes, so the file is heavier\): (.*)\.$/;
+  const translate = (w: string) => {
+    const heavy = w.match(HEAVY);
+    return heavy ? t('Partly exported frame by frame (their shape changes, so the file is heavier): {names}.', { names: heavy[1]! }) : t(w);
+  };
 </script>
 
 <AlertDialog.Root open onOpenChange={(o) => !o && onclose()}>
@@ -21,7 +27,7 @@
       <AlertDialog.Description class="sv-dialog-text">{summary}</AlertDialog.Description>
       {#if warnings.length}
         <ul class="warnings">
-          {#each warnings as w (w)}<li>{w}</li>{/each}
+          {#each warnings as w (w)}<li>{translate(w)}</li>{/each}
         </ul>
       {/if}
       <div class="actions">

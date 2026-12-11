@@ -118,7 +118,20 @@ export interface EffectorNode extends NodeBase {
   delay?: number;
 }
 
-export type SceneNode = ObjectNode | ShapeNode | GroupNode | InstanceNode | EffectorNode;
+/**
+ * A camera: draws nothing; what its layer shows is seen through it. It is the first object of its layer (of the
+ * scene, without layers) and has no effects or children. Its placement is its frame over the scene: `x`, `y`
+ * where it looks (px from the document's centre, as any object's), `rotation` its turn, `scale` its frame's size
+ * (2: twice as much is seen, zoomed out; 0.5: zoomed in). With `follow` (another camera's id) it moves as that one
+ * does, by `depth` (0.5: half as much, parallax), its own placement on top.
+ */
+export interface CameraNode extends NodeBase {
+  kind: 'camera';
+  follow?: string;
+  depth?: number;
+}
+
+export type SceneNode = ObjectNode | ShapeNode | GroupNode | InstanceNode | EffectorNode | CameraNode;
 
 /** A custom variable: a number, an expression, or a number with a range (min/max/step for a slider). */
 export type CustomVariable = number | { $expr: string; fallback: number } | RangedVariable;

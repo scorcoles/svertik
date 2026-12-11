@@ -8,6 +8,9 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Swarm › Aim Outline: each element heads to a spot of its own on the goals' outlines, spread evenly (surround an object with a hidden ring, write a word), and Flow moves the spots along them; on the GPU too. New effects whose Time follows `scene.time` by default (Swarm, Hop, Life…) now start with that formula in the editor instead of a frozen 0.
+- Cameras: a `camera` object, first in its layer, through which the layer is seen (X, Y, Rotation, Scale as zoom; animated as any object); layers without one stay put, and `follow` + `depth` give parallax. Utils → Camera. Export warnings are shown in Spanish when the editor is.
+
 - The editor no longer goes back a page with a sideways swipe on the trackpad.
 - Hop (Motion), on the GPU as one draw after a grid Clone: grid elements move to neighbouring cells and stay there, every Interval a Share of them, eased over Travel; deterministic in time. A Clone per layer, each with its own Hop, gives layers that rearrange on their own.
 - Noise functions for formulas: `perlin`, `fbm`, `worley` and `cells`; in a Texture's Custom formula they are three.js's MaterialX noises on the GPU. Texture gains Bubbles (Worley cells) and the Foam preset.

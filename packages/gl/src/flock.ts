@@ -29,6 +29,8 @@ export interface FlockSpec {
   home: Float32Array;
   /** The goals' centres (x, y each), or null while they are not known yet (the flock waits). */
   goals: number[] | null;
+  /** Aim Outline: each copy's own spot (x, y each), in place of the nearest goal. */
+  spots?: Float64Array | null;
   time: number;
   seed: number;
   speed: number;
@@ -50,6 +52,8 @@ export interface Flock {
   /** x, y and the heading as a unit vector, per copy; and where each started. */
   state: N;
   home: N;
+  /** Each copy's own spot (Aim Outline), and whether it is used. */
+  spots: N;
   orient: N;
   /** What a step reads. */
   uniforms: Record<string, N> & { goals: N[] };
@@ -82,7 +86,9 @@ const patches = (p: N, seed: N): N => {
 export function createFlock(key: string, count: number): Flock {
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const home: N = instancedArray(new Float32Array(count * 2), 'vec2');
+  const spots: N = instancedArray(new Float32Array(count * 2), 'vec2');
   const u = {
+    spotted: uniform(0),
     goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector2())) as N[],
     goalCount: uniform(0), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
@@ -97,6 +103,7 @@ export function createFlock(key: string, count: number): Flock {
       const e: N = goal.sub(p).toVar(), d: N = dot(e, e).toVar();
       If(u.goalCount.greaterThan(k + 0.5).and(d.lessThan(best)), () => { best.assign(d); to.assign(e); });
     });
+    If(u.spotted.greaterThan(0.5), () => { to.assign(spots.element(instanceIndex).sub(p)); });
     const far: N = max(length(to), float(1e-6)).toVar();
     const dir: N = to.div(far).toVar();
     // How close it lets the others come: less inside a clump (patches some twenty Separations wide, drifting).
@@ -132,7 +139,7 @@ export function createFlock(key: string, count: number): Flock {
     const pace: N = u.speed.mul(STEP).mul(select(u.arrive.greaterThan(0), max(float(0.12), min(float(1), far.div(max(u.arrive, float(1e-6))))), float(1)));
     state.element(instanceIndex).assign(vec4(p.add(unit.mul(pace)), unit));
   })().compute(count);
-  return { key, count, state, home, orient: uniform(1), uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
+  return { key, count, state, home, spots, orient: uniform(1), uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
 }
 
 /** This frame's values, and how many steps to take; started again when it is new, reseeded or time went back. */
@@ -159,6 +166,11 @@ export function updateFlock(flock: Flock, spec: FlockSpec): void {
   const goals = Math.min(MAX_GOALS, spec.goals.length / 2);
   for (let k = 0; k < goals; k++) (u.goals[k].value as Vector2).set(spec.goals[k * 2]!, spec.goals[k * 2 + 1]!);
   u.goalCount.value = goals;
+  // Aim Outline: each its own spot (null: the goals are not there yet, it waits).
+  if (spec.spots === null) return;
+  const spotted = !!spec.spots && spec.spots.length === spec.count * 2;
+  u.spotted.value = spotted ? 1 : 0;
+  if (spotted) { (flock.spots.value.array as Float32Array).set(spec.spots!); flock.spots.value.needsUpdate = true; }
   u.speed.value = spec.speed; u.turn.value = Math.min(1, Math.max(0, spec.turn)); u.twitch.value = spec.twitch;
   u.reach.value = Math.max(0, spec.separation);
   u.align.value = Math.min(1, Math.max(0, spec.alignment)); u.cohere.value = Math.min(1, Math.max(0, spec.cohesion));

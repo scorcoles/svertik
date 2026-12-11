@@ -520,7 +520,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `facing`: angle, default `0`
    - `amount`: number, default `1`, 0..1
    - `pivot`: point, default `[0.5,0.5]`, fraction
-27. **`swarm`** (Swarm, menu Motion): Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
+27. **`swarm`** (Swarm, menu Motion): Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
    - `goals`: nodes, default `[]`, not animatable
    - `speed`: number, default `120`, 0..2000, px/s
    - `turn`: number, default `0.06`, 0..1
@@ -531,6 +531,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `range`: number, default `60`, 0..1000, px
    - `arrive`: number, default `0`, 0..2000, px
    - `clumps`: number, default `0`, 0..1
+   - `aim`: "centre" | "outline", default `"centre"`, not animatable
+   - `flow`: number, default `0`, -2000..2000, px/s
    - `orient`: boolean, default `true`, not animatable
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
    - `seed` (**Random seed**): seed, default `1`
@@ -1633,7 +1635,11 @@ Layers only organize: no effects, transform, opacity or blend (validation warns 
 
 In the editor, the Layers panel (above the Stack) adds, renames, reorders, hides, locks and deletes layers; the Stack lists only the active layer, new objects go into it, and "Move to…" sends the selection to another layer. Selecting an object on the canvas activates its layer.
 
-### Compositions — nested scenes and local clocks
+### Cameras
+
+A camera is an object, `{ "kind": "camera", "id": "cam", "name": "Camera", "stack": [], "transform": { "x": 0, "y": 0, "scale": 1, "rotation": 0 } }` (editor: **Utils → Camera**), the first object of its layer (of the scene, without layers); it draws nothing, has no effects or children, and what its layer shows is seen through it: `x`/`y` where it looks (px from the document's centre), `rotation` its turn, `scale` the size of its frame (0.5: zoomed in twice). Animate it as any object (keys, `position` tracks, formulas). A layer without a camera stays put (titles, labels). `follow: "cam"` with `depth: 0.5` makes another layer's camera move half as much as that one: parallax with no formulas. Only what is seen moves: simulations, walls and `scene.mouse.*` stay in the document's coordinates. Use it instead of zooming content with huge Transforms. The GPU paints it as one matrix per layer. Filters keep their radius in px under a zoom.
+
+## Compositions — nested scenes and local clocks
 
 A composition is stored as a group with empty `children` and a `composition` containing its isolated SceneV1 and clock parameters. It stays a single selectable object in the parent; its child scene is expanded only for rendering. Local node/effect IDs can repeat in other compositions; references resolve within their own scene. Files remain SceneV1 JSON and project files embed all nested scenes.
 

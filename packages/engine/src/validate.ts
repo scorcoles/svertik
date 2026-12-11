@@ -138,8 +138,8 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       // Where an object is goes in its `transform`: written on the object itself it is read by nobody.
       const loose = ['x', 'y', 'scale', 'rotation', 'flipX', 'flipY', 'stretch', 'pivot'].filter((k) => k in (n as object));
       if (loose.length) warnings.push(`${name(n)}: ${loose.map((k) => `"${k}"`).join(', ')} ${loose.length > 1 ? 'belong' : 'belongs'} in "transform" (e.g. transform: { ${loose[0]}: … }); on the object ${loose.length > 1 ? 'they are' : 'it is'} ignored`);
-      if (n.kind !== 'object' && n.kind !== 'group' && n.kind !== 'shape' && n.kind !== 'instance' && n.kind !== 'effector') {
-        errors.push(`${name(n)}: kind must be "object", "shape", "group", "instance" or "effector"`);
+      if (n.kind !== 'object' && n.kind !== 'group' && n.kind !== 'shape' && n.kind !== 'instance' && n.kind !== 'effector' && n.kind !== 'camera') {
+        errors.push(`${name(n)}: kind must be "object", "shape", "group", "instance", "effector" or "camera"`);
         continue;
       }
       if (n.kind === 'object' && typeof n.source !== 'string') errors.push(`${name(n)}: needs a source SVG`);
@@ -185,7 +185,20 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       if (!ancestorSimulation && lastSimulation >= 0 && containsPin(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Pin is after the last simulation; move it before Gravity/Physics so it can hold points`);
       if (!ancestorSimulation && lastSimulation >= 0 && containsCloth(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Cloth is after the last simulation; move the material before Gravity/Physics so it can affect the motion`);
       if (!ancestorSimulation && lastSimulation >= 0 && containsWind(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Wind is after the last simulation; move it before Gravity/Physics so it can blow`);
+      if (n.kind === 'camera') {
+        if (n.stack?.length) warnings.push(`${name(n)}: a camera has no effects; they are ignored`);
+        if (n.children?.length) errors.push(`${name(n)}: a camera has no children`);
+        if (n.follow !== undefined) {
+          const lead = nodes.get(n.follow);
+          if (!lead || lead.kind !== 'camera' || n.follow === n.id) warnings.push(`${name(n)}: follow must be the id of another camera`);
+        }
+        if (n.depth !== undefined && !(typeof n.depth === 'number' && Number.isFinite(n.depth))) errors.push(`${name(n)}: depth must be a number`);
+        const layered = scene.objects.some((o) => o.kind === 'group' && o.layer);
+        const inLayer = scene.objects.some((o) => o.kind === 'group' && o.layer && o.children.includes(n));
+        if (layered ? !inLayer : !root) warnings.push(`${name(n)}: a camera goes directly in a layer (or at the top of a scene without layers); here it moves nothing`);
+      }
       if (n.kind === 'group' && n.layer) {
+        if (n.children.filter((c) => c.kind === 'camera').length > 1) warnings.push(`${name(n)}: a layer has one camera; only the first is used`);
         if (!root) errors.push(`${name(n)}: a layer must be a top-level object of its scene, not nested`);
         if (n.composition) errors.push(`${name(n)}: a layer cannot be a composition`);
         if (n.stack.length) warnings.push(`${name(n)}: layers have no effects; its stack is still applied`);

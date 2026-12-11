@@ -1,4 +1,5 @@
 import { bounds, mapPoints, type Bounds, type Geometry } from '../geometry';
+import { pointAt, polylines } from '../paths';
 import { defineModifier, deg } from '../modifier';
 import { noise2D, rng } from '../random';
 import { perElement } from './each';
@@ -77,11 +78,41 @@ export function swarmGoals(ids: unknown, target: ((id: string) => Geometry | nul
 }
 
 /**
+ * Aim Outline: a spot of its own on the goals' outlines for each element, spread evenly along them (one after
+ * another, as long as they are) and moved `flow` px along them. Who goes where is by angle around the outlines'
+ * middle, from where they start (`homes`), so each heads to the part of the outline on its side and none cross.
+ * Null while goals are named and none is there yet; empty with no goals.
+ */
+export function swarmSpots(ids: unknown, target: ((id: string) => Geometry | null) | undefined, homes: ArrayLike<number>, flow: number): Float64Array | null {
+  const lines: ReturnType<typeof polylines> = [];
+  const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [];
+  for (const id of named) { const other = target?.(id); if (other?.shapes.length) lines.push(...polylines(other, 12)); }
+  if (!lines.length) return named.length ? null : new Float64Array(0);
+  const n = homes.length / 2, total = lines.reduce((a, l) => a + l.length, 0);
+  const at = (s: number, out: Float64Array, k: number) => {
+    let rest = ((s % total) + total) % total;
+    for (const l of lines) {
+      if (rest <= l.length || l === lines[lines.length - 1]) { const { p } = pointAt(l, Math.min(rest, l.length)); out[k * 2] = p[0]; out[k * 2 + 1] = p[1]; return; }
+      rest -= l.length;
+    }
+  };
+  const base = new Float64Array(n * 2);
+  for (let k = 0; k < n; k++) at(((k + 0.5) / n) * total, base, k);
+  let cx = 0, cy = 0;
+  for (let k = 0; k < n; k++) { cx += base[k * 2]!; cy += base[k * 2 + 1]!; }
+  cx /= n || 1; cy /= n || 1;
+  const byAngle = (xy: ArrayLike<number>) => Array.from({ length: n }, (_, i) => i).sort((a, b) => Math.atan2(xy[a * 2 + 1]! - cy, xy[a * 2]! - cx) - Math.atan2(xy[b * 2 + 1]! - cy, xy[b * 2]! - cx));
+  const spots = byAngle(base), elements = byAngle(homes), out = new Float64Array(n * 2), shift = flow;
+  for (let r = 0; r < n; r++) at(((spots[r]! + 0.5) / n) * total + shift, out, elements[r]!);
+  return out;
+}
+
+/**
  * The Swarm `id` at its settings' time: stepped on from where it was (started from `centres`, x and y per element,
  * when it is new, has another number of elements or seed, or time went back). `home`: where each started; `at`:
  * where it is; `heading`: where it heads, in radians. For hosts that place the elements themselves (svertikGL).
  */
-export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null): { home: Float64Array; at: Float64Array; heading: Float64Array } {
+export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null, spots?: Float64Array | null): { home: Float64Array; at: Float64Array; heading: Float64Array } {
   const n = centres.length / 2;
   const key = `${n}|${p.seed}`;
   const time = Math.max(0, p.time);
@@ -95,7 +126,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
   }
   const { home, at, heading } = flock;
   // Its goals not known yet: it stays where it was, and steps when they are (never towards nothing).
-  if (!goals) return flock;
+  if (!goals || spots === null) return flock;
+  const own = spots && spots.length === n * 2 ? spots : null;
   const noise = noise2D(p.seed);
   const turn = Math.min(1, Math.max(0, p.turn)), twitch = deg(p.twitch), reach = Math.max(0, p.separation);
   let steps = Math.floor((time - flock.time) / STEP + 1e-6);
@@ -127,7 +159,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       const x = at[i * 2]!, y = at[i * 2 + 1]!;
       // The nearest goal; with none, its own place.
       let dx = home[i * 2]! - x, dy = home[i * 2 + 1]! - y, nearest = Infinity;
-      for (let g = 0; g < goals.length; g++) {
+      if (own) { dx = own[i * 2]! - x; dy = own[i * 2 + 1]! - y; }
+      else for (let g = 0; g < goals.length; g++) {
         const ex = goals[g]![0] - x, ey = goals[g]![1] - y, d = ex * ex + ey * ey;
         if (d < nearest) { nearest = d; dx = ex; dy = ey; }
       }
@@ -194,7 +227,7 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
  * objects, wherever they are now), turning towards it little by little (Turn) and wandering (Twitch); with
  * Separation they steer away from the ones closer than that; Alignment makes each head the way its neighbours
  * within Range do and Cohesion draws it to where they are (a flock that turns together); Arrive slows them near
- * their goal (they fill a cloud around it) and Clumps lets them fly closer in drifting patches (denser zones). Without goals each one circles its own place. It is a
+ * their goal (they fill a cloud around it) and Clumps lets them fly closer in drifting patches (denser zones). Aim Outline sends each to a spot of its own on the goals' outlines, spread evenly (a ring, a word), which Flow moves along them. Without goals each one circles its own place. It is a
  * simulation: it steps on from the frame before, and a step back in time starts it again from the start.
  */
 export const swarm = defineModifier({
@@ -212,6 +245,8 @@ export const swarm = defineModifier({
     range: { type: 'number', default: 60, min: 0, max: 1000, step: 1, unit: 'px', label: 'Range', ramp: false },
     arrive: { type: 'number', default: 0, min: 0, max: 2000, step: 1, unit: 'px', label: 'Arrive', ramp: false },
     clumps: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Clumps', ramp: false },
+    aim: { type: 'enum', default: 'centre', options: ['centre', 'outline'] as const, label: 'Aim', animatable: false },
+    flow: { type: 'number', default: 0, min: -2000, max: 2000, step: 1, unit: 'px/s', label: 'Flow', ramp: false },
     orient: { type: 'boolean', default: true, label: 'Orient', animatable: false },
     time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false },
     seed: { type: 'seed', default: 1, label: 'Random seed' },
@@ -222,7 +257,8 @@ export const swarm = defineModifier({
     perElement(geo, p.seed, (part) => { const b = bounds(part); centres.push(b.x + b.width / 2, b.y + b.height / 2); return part; });
     const n = centres.length / 2;
     if (!n) return geo;
-    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p, swarmGoals(p.goals, ctx.target));
+    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time)) : undefined;
+    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p, swarmGoals(p.goals, ctx.target), spots);
     let i = 0;
     return perElement(geo, p.seed, (part) => {
       const k = i++;

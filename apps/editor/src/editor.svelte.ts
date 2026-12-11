@@ -54,7 +54,7 @@ import {
   type NodeInfo,
   type ModifierDef,
   type ModifierInstance,
-  type EffectorNode,
+  type CameraNode, type EffectorNode,
   type InstanceNode,
   type ObjectNode,
   type SceneNode,
@@ -1542,6 +1542,48 @@ export class Editor {
   }
 
   /**
+   * A camera for the active layer (for the scene, without layers): first in it, selected. A layer has one: if it
+   * already has it, that one is selected.
+   */
+  addCamera() {
+    if (!this.scene) return;
+    const existing = this.root.find((n) => n.kind === 'camera');
+    if (existing) { this.selected = existing.id; this.notice = t('This layer already has a camera.'); return; }
+    const taken = new Set([...walkNodes(this.scene.objects)].map((x) => x.node.name));
+    let name = 'Camera';
+    for (let i = 2; taken.has(name); i++) name = `Camera ${i}`;
+    // Another layer's camera to follow, as a start for parallax (Depth 1 until it is changed).
+    const node: CameraNode = { kind: 'camera', id: `camera-${uid()}`, name, stack: [] };
+    if (!this.addToRoot(node)) return;
+    this.selected = node.id;
+    this.record(true);
+  }
+  /** Which camera a camera follows (none: its own placement only), and by how much. */
+  setCameraFollow(id: string, follow: string) {
+    const n = this.scene && locateNode(this.scene.objects, id)?.node;
+    if (!n || n.kind !== 'camera') return;
+    if (follow) n.follow = follow; else { delete n.follow; delete n.depth; }
+    this.record(true);
+  }
+  setCameraDepth(id: string, depth: number) {
+    const n = this.scene && locateNode(this.scene.objects, id)?.node;
+    if (!n || n.kind !== 'camera') return;
+    if (depth === 1) delete n.depth; else n.depth = depth;
+    this.record();
+  }
+  /** Cameras stay first in their layer (or the scene), never inside a group. */
+  #pinCameras() {
+    const scene = this.scene;
+    if (!scene) return;
+    const pin = (list: SceneNode[]) => {
+      const i = list.findIndex((n) => n.kind === 'camera');
+      if (i > 0) list.unshift(...list.splice(i, 1));
+    };
+    const layers = scene.objects.filter((n): n is GroupNode => n.kind === 'group' && !!n.layer);
+    if (layers.length) for (const l of layers) pin(l.children); else pin(scene.objects);
+  }
+
+  /**
    * Connector: a line (with its stroke) joining the first two selected objects and following them (the
    * Connect effect). At the top of the list; with fewer than two, the missing ones are picked in the effect later.
    */
@@ -2191,7 +2233,9 @@ export class Editor {
     // A node cannot become a child of one of its descendants.
     if (groupId && at.node.children?.length && locateNode(at.node.children, groupId)) return;
     const target = groupId ? locateNode(this.scene.objects, groupId)?.node : null;
-    if (groupId && (!target || target.kind === 'effector' || (target.kind === 'group' && target.composition))) return;
+    if (groupId && (!target || target.kind === 'effector' || target.kind === 'camera' || (target.kind === 'group' && target.composition))) return;
+    // A camera moves only between layers (or stays at the top of the scene), never into a group.
+    if (at.node.kind === 'camera' && target && !(target.kind === 'group' && target.layer)) return;
     if (target && !target.children) target.children = [];
     const list = target ? target.children! : this.root;
     const info = this.infos.get(id);
@@ -3207,6 +3251,7 @@ export class Editor {
   /** `params`: values that override the defaults (from the command line: "twist angle=45"). */
   add(type: string, params: Record<string, unknown> = {}) {
     if (this.activeNode && this.isLocked(this.activeNode.id)) return;
+    if (this.activeNode?.kind === 'camera') { this.notice = t('A camera has no effects: add them to the objects of its layer.'); return; }
     if (!this.canAdd(type)) { this.notice = t('This effect does not support raster images.'); return; }
     // Boolean with several objects selected: they are grouped first (Boolean works on a group's children).
     if (type === 'boolean' && this.selectedNodes.length > 1 && !this.current) this.group();
@@ -3246,6 +3291,13 @@ export class Editor {
     if (['particles', 'gravity', 'physics', 'voronoi', 'oscillate', 'wiggle', 'pulse', 'shake', 'rope', 'wavelines'].includes(type)) {
       inst.params!.time = { $expr: 'scene.time', fallback: type === 'rope' || type === 'wavelines' ? 0 : 1 };
       this.#ensureAnimation();
+    }
+    // Any other parameter with a default formula (a Swarm's or a Hop's Time) starts as that formula, not frozen at its number.
+    for (const [name, spec] of Object.entries(def.params as Record<string, { type?: string; defaultExpr?: string; default?: unknown; idleWhen?: unknown }>)) {
+      // (One idle until another value changes, as Partition's Time without Drift, waits for that.)
+      if (spec.type !== 'number' || !spec.defaultExpr || spec.idleWhen || typeof inst.params![name] === 'object') continue;
+      inst.params![name] = { $expr: spec.defaultExpr, fallback: spec.default as number };
+      if (spec.defaultExpr.includes('scene.time')) this.#ensureAnimation();
     }
     if (containers.has(type)) inst.children = [];
     // Each on a shape starts with a Shape inside, ready for per-copy values of the shape's own parameters.
@@ -3628,6 +3680,7 @@ export class Editor {
    * it through `scene.object.<name>` are rewritten to its new name, in the same history step.
    */
   #keepReferences() {
+    this.#pinCameras();
     const scene = this.scene;
     if (!scene) { this.#names = null; return; }
     const names = sceneNames(scene);

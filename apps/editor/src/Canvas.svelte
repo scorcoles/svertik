@@ -747,7 +747,7 @@
     const x = [...(editor.scene?.guides?.x ?? [])], y = [...(editor.scene?.guides?.y ?? [])];
     if (editor.smartGuides) {
       for (const [id, info] of nodes) {
-        if (excluded.has(id) || info.kind === 'effector' || info.box.width + info.box.height === 0) continue;
+        if (excluded.has(id) || info.kind === 'effector' || info.kind === 'camera' || info.box.width + info.box.height === 0) continue;
         const b = info.box;
         x.push(b.x, b.x + b.width / 2, b.x + b.width);
         y.push(b.y, b.y + b.height / 2, b.y + b.height);
