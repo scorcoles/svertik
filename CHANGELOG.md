@@ -13,6 +13,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 
+- A single rotated object's frame turns with it on the canvas (its corners, edges and rotate handles too), instead of the upright box around it; a skewed one keeps the upright box.
 - While an effect's handle is dragged on the canvas, the box beside the pointer reads its value as the inspector does (its unit, percentages, degrees; only the dragged point's value), and sizes and the Donut's inner radius say px ("235 × 16 px").
 - Blur with an Area grows with it, from sharp to Amount, instead of fading a sharp picture into a blurred one (no double image halfway), in SVG and on the GPU.
 

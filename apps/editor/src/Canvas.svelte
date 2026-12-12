@@ -720,6 +720,26 @@
     const b = docToStage(info.box.x + info.box.width, info.box.y + info.box.height);
     return a && b ? { x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] } : null;
   };
+  /**
+   * A single object's frame turned as it is (rotated with it): its box before its placement, carried to the stage.
+   * Null when it has no size or its placement skews it (a stretched child of a rotated group): then the upright box.
+   */
+  let frameTurn = $state<{ angle: number; flipped: boolean; cx: number; cy: number } | null>(null);
+  const turnedOf = (id: string): { rect: Rect; angle: number; flipped: boolean } | null => {
+    const info = nodes.get(id);
+    if (!info) return null;
+    const b = info.bounds;
+    if (b.width + b.height === 0) return null;
+    const q = ([[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]] as [number, number][])
+      .map((p) => docToStage(...apply(info.matrix, p)));
+    if (q.some((p) => !p)) return null;
+    const [q0, q1, q2, q3] = q as [number, number][];
+    const u = [q1![0] - q0![0], q1![1] - q0![1]], v = [q3![0] - q0![0], q3![1] - q0![1]];
+    const lu = Math.hypot(u[0]!, u[1]!), lv = Math.hypot(v[0]!, v[1]!);
+    if (lu < 1e-6 || lv < 1e-6 || Math.abs(u[0]! * v[0]! + u[1]! * v[1]!) / (lu * lv) > 0.01) return null;
+    const cx = (q0![0] + q2![0]) / 2, cy = (q0![1] + q2![1]) / 2;
+    return { rect: { x: cx - lu / 2, y: cy - lv / 2, w: lu, h: lv }, angle: Math.atan2(u[1]!, u[0]!) * 180 / Math.PI, flipped: u[0]! * v[1]! - u[1]! * v[0]! < 0 };
+  };
   $effect(() => {
     void view; void stageSize; void viewBox; void nodes;
     const node = editor.currentNode;
@@ -729,10 +749,17 @@
       const main = node ? rectOf(node.id) : null;
       const boxes = [...(main ? [main] : []), ...secondary];
       others = boxes.length > 1 ? boxes : [];
+      frameTurn = null;
       if (boxes.length > 1) {
         const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));
         selection = { x, y, w: Math.max(...boxes.map(b => b.x + b.w)) - x, h: Math.max(...boxes.map(b => b.y + b.h)) - y };
-      } else selection = boxes[0] ?? null;
+      } else {
+        const turned = node && main && node.kind !== 'camera' ? turnedOf(node.id) : null;
+        if (turned && (Math.abs(turned.angle) > 0.01 || turned.flipped)) {
+          selection = turned.rect;
+          frameTurn = { angle: turned.angle, flipped: turned.flipped, cx: turned.rect.x + turned.rect.w / 2, cy: turned.rect.y + turned.rect.h / 2 };
+        } else selection = boxes[0] ?? null;
+      }
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -2053,6 +2080,8 @@
         {#if editor.currentNode?.kind === 'shape' && editor.currentNode.shape === 'text' && hasTextExpressions(editor.currentNode.params.text)}
           <button class="text-fx-badge" type="button" style:left="{selection.x + selection.w + 10}px" style:top="{selection.y - 22}px" title={t('Edit text expressions')} onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (editor.currentNode) editor.openTextFx(editor.currentNode.id); }}>ƒx</button>
         {/if}
+        <!-- The frame turns with a single rotated object; its handles turn with it. -->
+        <div class="frame-turn" style:transform-origin={frameTurn ? `${frameTurn.cx}px ${frameTurn.cy}px` : undefined} style:rotate={frameTurn ? `${frameTurn.angle}deg` : undefined}>
         <span class="selection" style:left="{selection.x}px" style:top="{selection.y}px" style:width="{selection.w}px" style:height="{selection.h}px" aria-hidden="true"></span>
         {#each corners as c (c)}
           {@const p = cornerAt(c, selection)}
@@ -2074,10 +2103,12 @@
               style:height="{edge === 'e' || edge === 'w' ? Math.max(12, selection.h - 24) : 16}px"
               title={edge === 'n' || edge === 's' ? t('Stretch height') : t('Stretch width')}
               onpointerdown={(e) => transformFrom(e,
-                edge === 'n' ? 'stretch-y-top' : edge === 's' ? 'stretch-y-bottom' : edge === 'w' ? 'stretch-x-left' : 'stretch-x-right')}
+                // A flipped frame has the object's top at its bottom edge.
+                (edge === 'n') !== !!frameTurn?.flipped && (edge === 'n' || edge === 's') ? 'stretch-y-top' : edge === 'n' || edge === 's' ? 'stretch-y-bottom' : edge === 'w' ? 'stretch-x-left' : 'stretch-x-right')}
             ></span>
           {/each}
         {/if}
+        </div>
       {/if}
       {#if pivotAt && selection && !editor.editingPath && !editor.tool && !editor.playing && !editor.current && editor.selectedNodes.length < 2}
         <button
@@ -2368,6 +2399,8 @@
   .result :global(path[data-node]), .result :global(image[data-node]) { cursor: default; }
   /* Frame of the selected object or group. */
   .marquee { position: absolute; pointer-events: none; border: 1px solid var(--sv-accent-fill); background: color-mix(in srgb, var(--sv-accent-fill) 10%, transparent); box-sizing: border-box; }
+  .frame-turn { position: absolute; inset: 0; pointer-events: none; }
+  .frame-turn > :not(.selection) { pointer-events: auto; }
   .selection { position: absolute; pointer-events: none; outline: 1px solid var(--sv-accent-fill); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.4); }
   .selection.other { outline-style: dashed; }
   /* Transform centre: a circle with a cross. */
