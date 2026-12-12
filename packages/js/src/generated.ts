@@ -2089,9 +2089,11 @@ export function rgbSplit(...args: unknown[]): Effect<RgbSplitParams> { return ef
 export interface BooleanParams {
   /** Default "union". */
   mode?: "union" | "subtract" | "intersect" | "exclude";
+  /** Bridge. Default 0. 0 to 200. In px. Only when mode is union. */
+  bridge?: Num;
 }
 
-/** Boolean. Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. */
+/** Boolean. Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. Union's Bridge (px) also joins elements less than twice that far apart, with joins rounded to that radius, their outer corners kept as they were: a grid of squares fused at the corners. */
 export function boolean(params?: BooleanParams, ...rest: EffectRest<BooleanParams>): Effect<BooleanParams>;
 export function boolean(name: string, params?: BooleanParams, ...rest: EffectRest<BooleanParams>): Effect<BooleanParams>;
 export function boolean(...args: unknown[]): Effect<BooleanParams> { return effect<BooleanParams>("boolean", ...(args as [])); }
@@ -3394,7 +3396,7 @@ declare module './core' {
     /** RGB Split. Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. */
     rgbSplit(params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
     rgbSplit(name: string, params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
-    /** Boolean. Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. */
+    /** Boolean. Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. Union's Bridge (px) also joins elements less than twice that far apart, with joins rounded to that radius, their outer corners kept as they were: a grid of squares fused at the corners. */
     boolean(params?: BooleanParams, ...rest: EffectRest<BooleanParams>): this;
     boolean(name: string, params?: BooleanParams, ...rest: EffectRest<BooleanParams>): this;
     /** Metaball. The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive. */

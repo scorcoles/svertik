@@ -2,6 +2,7 @@ import { difference, intersection, union, xor, type MultiPolygon, type Pair } fr
 import { inside, regionOf, ring, toSubPath } from '../clip';
 import { line, type Shape, type SubPath, type Vec2 } from '../geometry';
 import { defineModifier } from '../modifier';
+import { offsetOutlines } from '../offset';
 
 /**
  * Boolean operations between elements.
@@ -12,6 +13,8 @@ import { defineModifier } from '../modifier';
  * Open lines have no surface: they don't count for the result, but aren't lost. With union they
  * stay whole; otherwise, clipped by the result (when subtracting, only those of the back one).
  * Curves are approximated with straight segments (the scene's resolution).
+ * Union's Bridge (px) also joins elements less than that far apart, with joins rounded to that radius: the union
+ * grown by Bridge and shrunk back (a morphological closing), its outer corners kept exact.
  */
 export const boolean = defineModifier({
   type: 'boolean',
@@ -19,6 +22,7 @@ export const boolean = defineModifier({
   kind: 'generator',
   params: {
     mode: { type: 'enum', default: 'union', options: ['union', 'subtract', 'intersect', 'exclude'] as const, animatable: false },
+    bridge: { type: 'number', default: 0, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Bridge', random: false, showIf: { mode: ['union'] } },
   },
   apply(geo, p, ctx) {
     // Elements in paint order: the first, the furthest back.
@@ -31,10 +35,11 @@ export const boolean = defineModifier({
     const step = Math.max(ctx.resolution, 1e-3);
     const list = [...elements.values()].map((shapes) => ({ shapes, region: regionOf(shapes, step) }));
     const solid = list.filter((x) => x.region.length);
-    if (solid.length < 2) return geo;
+    if (solid.length < 2 && !(p.mode === 'union' && p.bridge > 0 && solid.length)) return geo;
     const [first, ...rest] = solid.map((x) => x.region) as [MultiPolygon, ...MultiPolygon[]];
-    const out =
+    let out =
       p.mode === 'subtract' ? difference(first, ...rest) : p.mode === 'intersect' ? intersection(first, ...rest) : p.mode === 'exclude' ? xor(first, ...rest) : union(first, ...rest);
+    if (p.mode === 'union' && p.bridge > 0) out = bridged(out, p.bridge, step);
     // Style: the back one's when subtracting (it is what remains); otherwise the front one's.
     const owner = p.mode === 'subtract' ? solid[0]! : solid[solid.length - 1]!;
     const from = owner.shapes.find((s) => s.subpaths.some((sp) => sp.closed)) ?? owner.shapes[0]!;
@@ -83,4 +88,20 @@ function clipLine(sp: SubPath, region: MultiPolygon, step: number): SubPath[] {
   }
   flush();
   return out;
+}
+
+/**
+ * A union with bridges: grown by `r` and shrunk back (worked out on a distance field, so only what it adds is
+ * kept: the exact union stays, its corners sharp), what lies between pieces closer than 2r filled with joins of
+ * radius r. The shrink goes a hair further, so the field's rounding never bulges past the exact outline.
+ */
+function bridged(region: MultiPolygon, r: number, step: number): MultiPolygon {
+  const subpaths = region.flatMap((poly) => poly.map(toSubPath)).filter((s): s is SubPath => !!s);
+  if (!subpaths.length) return region;
+  const [grown] = offsetOutlines(subpaths, [r], 200);
+  if (!grown?.length) return region;
+  const [closed] = offsetOutlines(grown, [-(r + Math.max(step, r * 0.04))], 200);
+  if (!closed?.length) return region;
+  const joins = regionOf([{ subpaths: closed, style: {} } as Shape], step);
+  return joins.length ? union(region, joins) : region;
 }

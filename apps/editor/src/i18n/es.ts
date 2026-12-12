@@ -1048,6 +1048,7 @@ export const ES: Record<string, string> = {
   'Fade': 'Desvanecido',
   'Occlusion': 'Oclusión',
   'Inflate': 'Inflado',
+  'Bridge': 'Puente',
   'Reverse': 'Invertir',
   'By': 'Por',
   'Sort': 'Ordenar',

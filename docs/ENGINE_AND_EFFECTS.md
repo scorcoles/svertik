@@ -964,8 +964,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `layer`: "behind" | "front", default `"behind"`, not animatable, only when `mode` is `duo`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `mode` is `duo`
    - `original`: boolean, default `true`, only when `mode` is `duo`
-31. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments.
+31. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. Union's Bridge (px) also joins elements less than twice that far apart, with joins rounded to that radius, their outer corners kept as they were: a grid of squares fused at the corners.
    - `mode`: "union" | "subtract" | "intersect" | "exclude", default `"union"`, not animatable
+   - `bridge`: number, default `0`, 0..200, px, only when `mode` is `union`
 32. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
    - `reach`: number, default `30`, 0..400, px
    - `grow`: number, default `0`, -100..100, px

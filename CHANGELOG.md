@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Boolean › Union › Bridge (px): also joins elements less than twice that far apart, with joins rounded to that radius and outer corners kept exact (a morphological closing): grids of squares fused at their corners.
 - Keep (Repeat): leaves only the elements (Clone copies, letters, pieces…) where its Where formula gives more than 0; what follows counts only those (a grid cut to a disc: `1 - step(0.7, element.distance)`). Unlike Each's Where, the others are gone.
 - Sort (Repeat): draws the elements in the order of its By formula, the highest in front (Reverse: the lowest): `-element.distance` puts the middle in front.
 - svertikGL: Relief's Inflate field is shared by the same drawing at other places and sizes.
