@@ -20,9 +20,9 @@
 // whole of a picture every time anything is painted on it, however small.)
 // A mask is a group too: its object on one picture, what draws the mask on another, and the first laid on the
 // canvas as much as the second is bright.
-import { parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
+import { blurLevels, MAX_SPOTS, parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
 import {
-  BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector4,
+  BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector3, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
 import { Fn, abs, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
@@ -277,21 +277,38 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // Area: the effect only inside a circle or a band, the picture before it elsewhere. `view`: the document's
   // rectangle on the picture; `shape`: centre x y, radius, falloff; `band`: its normal (0 0: a circle); `ends`:
   // how much effect inside and outside.
+  // `spots`: Area › Points (x, y, amount, 1 when it counts), read when `points` is 1; `level`: a graded blur's step
+  // (its number, how many, 1 on the first), when it has steps.
   const area = (() => {
     const before = map(), after = map(), view = uniform(new Vector4()) as N, shape = uniform(new Vector4()) as N, band = uniform(new Vector2()) as N, ends = uniform(new Vector2()) as N;
-    const p = view.xy.add(at.mul(view.zw)).sub(shape.xy);
+    const points = uniform(0) as N, level = uniform(new Vector3()) as N;
+    const spots = Array.from({ length: MAX_SPOTS }, () => uniform(new Vector4()) as N);
+    const here = view.xy.add(at.mul(view.zw));
+    const p = here.sub(shape.xy);
+    // Points: each weighs as 1 / distance² (spotAmount in the engine).
+    let sum: N = float(0), weights: N = float(0);
+    for (const spot of spots) {
+      const off: N = here.sub(spot.xy);
+      const k: N = spot.w.div(max(dot(off, off), float(1e-4)));
+      sum = sum.add(spot.z.mul(k)); weights = weights.add(k);
+    }
+    const field: N = sum.div(max(weights, float(1e-9)));
     const f = max(shape.w, float(1e-3)), r = max(shape.z, float(1e-3));
     // A circle: full to 1 − falloff of the radius, none at the radius.
     const round = clamp(float(1).sub(length(p).div(r)).div(f), 0, 1);
     // A band 2 × radius wide: none at its edges, full from half the falloff in.
     const across = dot(p, band).div(r.mul(2)).add(0.5);
     const flat = clamp(min(across, float(1).sub(across)).div(f.div(2)), 0, 1);
-    const inside = mix(round, flat, clamp(length(band), 0, 1));
+    const inside = mix(mix(round, flat, clamp(length(band), 0, 1)), field, points);
     const m = mix(ends.y, ends.x, inside);
-    return { before, after, view, shape, band, ends, material: (() => {
+    return { before, after, view, shape, band, ends, points, spots, level, material: (() => {
       // As the engine's SVG writes it: the effect where the area says and the picture elsewhere, added (laid one
       // over the other, the fade between them would come out translucent).
-      return material(mix(read(before, at), read(after, at), m));
+      const faded = mix(read(before, at), read(after, at), m);
+      // A graded blur's step: what came before, plus this step where the area's value is near its own (a tent).
+      const tent = max(float(0), float(1).sub(abs(m.mul(level.y).sub(level.x))));
+      const stepped = read(before, at).mul(float(1).sub(level.z)).add(read(after, at).mul(tent));
+      return material(select(level.y.greaterThan(0.5), stepped, faded));
     })() };
   })();
 
@@ -766,10 +783,46 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     }
     return (fields[inside ? 1 : 0] = field);
   };
+  /** A step's area into the area's uniforms: its circle, band or points, and which way round. */
+  const placeArea = (s: FilterStep, view: [number, number, number, number]) => {
+    const p = s.params;
+    const turn = ((num(p.angle) + s.rotation) * Math.PI) / 180, c = s.center ?? [0, 0];
+    area.view.value.set(...view);
+    area.shape.value.set(c[0], c[1], Math.max(1e-3, num(p.radius, 0.3) * s.size), Math.min(1, Math.max(0.001, num(p.falloff, 0.5))));
+    area.band.value.set(...(p.area === 'band' ? [-Math.sin(turn), Math.cos(turn)] as const : [0, 0] as const));
+    // (Points have no Invert: each one's amount says how much.)
+    const inverted = p.invert === true && p.area !== 'points';
+    area.ends.value.set(inverted ? 0 : 1, inverted ? 1 : 0);
+    area.points.value = p.area === 'points' ? 1 : 0;
+    area.spots.forEach((u: N, i: number) => { const q = s.spots?.[i]; (u.value as Vector4).set(q?.[0] ?? 0, q?.[1] ?? 0, q?.[2] ?? 0, q ? 1 : 0); });
+  };
   const step = (s: FilterStep, input: RenderTarget, source: RenderTarget, scale: number, view: [number, number, number, number]): RenderTarget => {
     const p = s.params;
     const moved = (value: unknown) => { const [dx, dy] = pair(value); return [(dx * scale) / size.x, (dy * scale) / size.y] as const; };
     let out: RenderTarget = input;
+    const zoned = ((p.area === 'radial' || p.area === 'band') && s.center) || (p.area === 'points' && s.spots?.length);
+    if (s.type === 'blur' && zoned) {
+      // With an area, the blur itself grows with it: the picture blurred by 0, 1/N … N/N of the amount, each where
+      // the area's value is near its own (the engine's gradedBlur).
+      const sigma = (Math.max(0, num(p.amount)) / 2) * scale, levels = blurLevels(Math.max(0, num(p.amount)));
+      placeArea(s, view);
+      let sum = take('plain');
+      // (Nothing before the first step: one picture in both of a material's slots is not read again after.)
+      area.before.value = blank; area.after.value = input.texture;
+      area.level.value.set(0, levels, 1);
+      run(area.material, sum);
+      for (let i = 1; i <= levels; i++) {
+        const made = blurred(input.texture, p.direction === 'vertical' ? 0 : (sigma * i) / levels, p.direction === 'horizontal' ? 0 : (sigma * i) / levels);
+        const next = take('plain');
+        area.before.value = sum.texture; area.after.value = made.texture;
+        area.level.value.set(i, levels, 0);
+        run(area.material, next);
+        give(sum); give(made.target);
+        sum = next;
+      }
+      area.level.value.set(0, 0, 0);
+      return sum;
+    }
     if (s.type === 'blur') {
       const sigma = (Math.max(0, num(p.amount)) / 2) * scale;
       const made = blurred(input.texture, p.direction === 'vertical' ? 0 : sigma, p.direction === 'horizontal' ? 0 : sigma);
@@ -1006,15 +1059,11 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       give(made.target);
     }
     // Area: only inside its circle or band.
-    if (out !== input && (p.area === 'radial' || p.area === 'band') && s.center) {
+    if (out !== input && zoned) {
       const mixed = take('plain');
-      const turn = ((num(p.angle) + s.rotation) * Math.PI) / 180;
+      placeArea(s, view);
       area.before.value = input.texture;
       area.after.value = out.texture;
-      area.view.value.set(...view);
-      area.shape.value.set(s.center[0], s.center[1], Math.max(1e-3, num(p.radius, 0.3) * s.size), Math.min(1, Math.max(0.001, num(p.falloff, 0.5))));
-      area.band.value.set(...(p.area === 'band' ? [-Math.sin(turn), Math.cos(turn)] as const : [0, 0] as const));
-      area.ends.value.set(p.invert ? 0 : 1, p.invert ? 1 : 0);
       run(area.material, mixed);
       give(out);
       out = mixed;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { covers, simplify } from '../src/clip';
 import { sampleScene } from '../src/animation';
-import { bend, bones, bounds, builtins, createEngine, validateScene, noise, randomizeParams, resolveParams, rng, spherize, transform, twist, wave, zeroParams, toSVG, type SceneV1, type Shape, type StackInput } from '../src';
+import { spotAmount, bend, bones, bounds, builtins, createEngine, validateScene, noise, randomizeParams, resolveParams, rng, spherize, transform, twist, wave, zeroParams, toSVG, type SceneV1, type Shape, type StackInput } from '../src';
 
 const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="20" y="20" width="60" height="60"/></svg>';
 const scene = (stack: StackInput['stack']): StackInput => ({ source: square, stack });
@@ -498,6 +498,25 @@ describe('gradient', () => {
     const middle = (params: Record<string, unknown>) => e.evaluateStack({ source: square, stack: [{ id: 'g', type: 'gradient', params: { fromOpacity: 0, toOpacity: 0.2, ...params } }] }).shapes[0]!.gradients![0]!.stops[1]!;
     expect(middle({ via: true, viaColor: '#000000', viaOpacity: 0.9 })).toMatchObject({ color: '#000000', opacity: 0.9 });
     expect(middle({}).opacity).toBeCloseTo(0.1);
+  });
+});
+
+describe('area points', () => {
+  it('blends the points\' amounts by distance: each point its own near it, between them a mix', () => {
+    const spots = [[0, 0, 0], [100, 0, 1]] as [number, number, number][];
+    expect(spotAmount(spots, 0, 0)).toBe(0);
+    expect(spotAmount(spots, 100, 0)).toBe(1);
+    expect(spotAmount(spots, 50, 0)).toBeCloseTo(0.5);
+    expect(spotAmount(spots, 20, 0)).toBeLessThan(0.2);
+  });
+
+  it('a Blur with an area is graded: the picture blurred in steps, each where the area is near its own', () => {
+    const e = createEngine(builtins);
+    const svg = e.toSVG({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'r', shape: 'rectangle', params: {}, stack: [
+      { id: 'b', type: 'blur', params: { amount: 24, area: 'points', points: [[0, 0, 0], [1, 1, 1]] } }] }] });
+    expect(svg).toContain('feFuncA type="table"');
+    expect((svg.match(/<feGaussianBlur/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(svg).not.toContain('operator="out"');
   });
 });
 

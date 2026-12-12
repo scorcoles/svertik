@@ -2898,12 +2898,12 @@ export function innerShadow(name: string, params?: InnerShadowParams, ...rest: E
 export function innerShadow(...args: unknown[]): Effect<InnerShadowParams> { return effect<InnerShadowParams>("innershadow", ...(args as [])); }
 
 export interface BlurParams {
-  /** Amount. Default 4. 0 to 400. In px. */
+  /** Amount. Default 4. 0 to 400. In px. Only when area is all or radial or band. */
   amount?: Num;
   /** Direction. Default "both". */
   direction?: "both" | "horizontal" | "vertical";
   /** Area. Default "all". */
-  area?: "all" | "radial" | "band";
+  area?: "all" | "radial" | "band" | "points";
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
   center?: [Num, Num];
   /** Radius. Default 0.3. 0 to 2. In fractions of the size. Only when area is radial or band. */
@@ -2912,11 +2912,13 @@ export interface BlurParams {
   falloff?: Num;
   /** Angle. Default 0. Only when area is band. */
   angle?: Num;
+  /** Points. Default [[0.5,0.2,0],[0.5,0.8,24]]. In fractions of the size. Only when area is points. */
+  points?: [number, number][];
   /** Invert. Default false. Only when area is radial or band. */
   invert?: boolean;
 }
 
-/** Blur. Blur in both directions or only one (motion blur), on the whole drawing or only in an area. */
+/** Blur. Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too. */
 export function blur(params?: BlurParams, ...rest: EffectRest<BlurParams>): Effect<BlurParams>;
 export function blur(name: string, params?: BlurParams, ...rest: EffectRest<BlurParams>): Effect<BlurParams>;
 export function blur(...args: unknown[]): Effect<BlurParams> { return effect<BlurParams>("blur", ...(args as [])); }
@@ -2982,7 +2984,7 @@ export function halo(...args: unknown[]): Effect<HaloParams> { return effect<Hal
 export interface GrainParams {
   /** Default "tone". */
   mode?: "tone" | "stipple";
-  /** Amount. Default 0.35. 0 to 1. */
+  /** Amount. Default 0.35. 0 to 1. Only when area is all or radial or band. */
   amount?: Num;
   /** Size. Default 1. 0.25 to 10. In px. */
   size?: Num;
@@ -2993,7 +2995,7 @@ export interface GrainParams {
   /** Default 1. */
   seed?: Num;
   /** Area. Default "all". */
-  area?: "all" | "radial" | "band";
+  area?: "all" | "radial" | "band" | "points";
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
   center?: [Num, Num];
   /** Radius. Default 0.3. 0 to 2. In fractions of the size. Only when area is radial or band. */
@@ -3002,6 +3004,8 @@ export interface GrainParams {
   falloff?: Num;
   /** Angle. Default 0. Only when area is band. */
   angle?: Num;
+  /** Points. Default [[0.5,0.2,0],[0.5,0.8,0.6]]. In fractions of the size. Only when area is points. */
+  points?: [number, number][];
   /** Invert. Default false. Only when area is radial or band. */
   invert?: boolean;
 }
@@ -3038,7 +3042,7 @@ export function ink(name: string, params?: InkParams, ...rest: EffectRest<InkPar
 export function ink(...args: unknown[]): Effect<InkParams> { return effect<InkParams>("ink", ...(args as [])); }
 
 export interface DisplaceParams {
-  /** Amount. Default 12. 0 to 200. In px. */
+  /** Amount. Default 12. 0 to 200. In px. Only when area is all or radial or band. */
   amount?: Num;
   /** Scale. Default 40. 2 to 500. In px. */
   scale?: Num;
@@ -3047,7 +3051,7 @@ export interface DisplaceParams {
   /** Default 1. */
   seed?: Num;
   /** Area. Default "all". */
-  area?: "all" | "radial" | "band";
+  area?: "all" | "radial" | "band" | "points";
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
   center?: [Num, Num];
   /** Radius. Default 0.3. 0 to 2. In fractions of the size. Only when area is radial or band. */
@@ -3056,6 +3060,8 @@ export interface DisplaceParams {
   falloff?: Num;
   /** Angle. Default 0. Only when area is band. */
   angle?: Num;
+  /** Points. Default [[0.5,0.2,0],[0.5,0.8,24]]. In fractions of the size. Only when area is points. */
+  points?: [number, number][];
   /** Invert. Default false. Only when area is radial or band. */
   invert?: boolean;
 }
@@ -3137,7 +3143,7 @@ export interface ToneParams {
   /** Lights. Default "#ff4fa3". Only when mode is duotone. */
   light?: string;
   /** Area. Default "all". */
-  area?: "all" | "radial" | "band";
+  area?: "all" | "radial" | "band" | "points";
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
   center?: [Num, Num];
   /** Radius. Default 0.3. 0 to 2. In fractions of the size. Only when area is radial or band. */
@@ -3146,6 +3152,8 @@ export interface ToneParams {
   falloff?: Num;
   /** Angle. Default 0. Only when area is band. */
   angle?: Num;
+  /** Points. Default [[0.5,0.2,0],[0.5,0.8,1]]. In fractions of the size. Only when area is points. */
+  points?: [number, number][];
   /** Invert. Default false. Only when area is radial or band. */
   invert?: boolean;
 }
@@ -3460,7 +3468,7 @@ declare module './core' {
     /** Inner Shadow. Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides. */
     innerShadow(params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): this;
     innerShadow(name: string, params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): this;
-    /** Blur. Blur in both directions or only one (motion blur), on the whole drawing or only in an area. */
+    /** Blur. Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too. */
     blur(params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
     blur(name: string, params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
     /** Glow. A coloured halo around the drawing, behind it. */

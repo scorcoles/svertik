@@ -138,3 +138,28 @@ it('gather: a handle per edge on the middle line; dragging it along the edge set
   expect(start!.drag({ start: 0.4 }, [80, 0], [90, 0], false)).toEqual({ start: 0.2 });
   expect(gizmoFor('gather', { axis: 'y', start: 0.4, end: 0 }, box)!.handles[0]!.at).toEqual([0, 40]);
 });
+
+describe('area points', () => {
+  const b = { x: 0, y: 0, width: 200, height: 100 };
+  it('moves a point by its handle and sizes its amount by the ring', () => {
+    const params = { area: 'points', points: [[0.5, 0.5, 0.5], [0, 0, 1]] };
+    const g = gizmoFor('tone', params, b)!;
+    expect(g.lines).toHaveLength(2);
+    const point = g.handles.find((h) => h.label === 'Point 1')!;
+    expect(point.at).toEqual([100, 50]);
+    expect(point.drag(params, [100, 50], [120, 60], false)).toEqual({ points: [[0.6, 0.6, 0.5], [0, 0, 1]] });
+    const amount = g.handles.find((h) => h.label === 'Amount 1')!;
+    // The ring: 3 % of the drawing at nothing, a fifth more at full.
+    expect(amount.drag(params, amount.at, [100 + 6, 50], false)).toEqual({ points: [[0.5, 0.5, 0], [0, 0, 1]] });
+    expect(amount.drag(params, amount.at, [100 + 46, 50], false)).toEqual({ points: [[0.5, 0.5, 1], [0, 0, 1]] });
+    // A double click on a point takes it away.
+    expect(point.remove!(params)).toEqual({ points: [[0, 0, 1]] });
+  });
+
+  it("measures Blur's points in px: the ring as large as the blur", () => {
+    const params = { area: 'points', points: [[0.5, 0.5, 30]] };
+    const amount = gizmoFor('blur', params, b)!.handles.find((h) => h.label === 'Amount 1')!;
+    expect(amount.at).toEqual([100 + 6 + 30, 50]);
+    expect(amount.drag(params, amount.at, [100 + 6 + 60, 50], false)).toEqual({ points: [[0.5, 0.5, 60]] });
+  });
+});

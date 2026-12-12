@@ -1611,3 +1611,24 @@ describe('overlapping fills on import', () => {
     expect(e.noticeAction).toBeNull();
   });
 });
+
+describe('a new text', () => {
+  it('takes its first word as its name, once, and never a name already taken', () => {
+    const e = new Editor();
+    e.load('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>', 'blank');
+    e.addShape('text');
+    const first = e.currentNode!;
+    e.nameAfterText(first.id, '  ¡hola mundo');
+    expect(first.name).toBe('Hola');
+    e.nameAfterText(first.id, 'adiós');
+    expect(first.name).toBe('Hola');
+    e.addShape('text');
+    const second = e.currentNode!;
+    e.nameAfterText(second.id, 'hola otra vez');
+    expect(second.name).toBe('Hola 2');
+    e.addShape('text');
+    const third = e.currentNode!;
+    e.nameAfterText(third.id, '...');
+    expect(third.name).toMatch(/^Text/);
+  });
+});

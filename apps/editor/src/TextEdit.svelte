@@ -81,6 +81,8 @@
   function done() {
     // Left empty (a new text nothing was typed into, or one emptied): it would draw nothing and could not be picked.
     if (!value) { editor.previewShapeParam(node.id, 'text', before); editor.remove(node.id); editor.flush(); onclose(); return; }
+    // A new text takes its first word as its name; in the same undo step as the text.
+    if (!before) editor.nameAfterText(node.id, value);
     // A single undo step: the history still has the previous text.
     if (value !== before) editor.setShapeParam(node.id, 'text', value);
     editor.flush();

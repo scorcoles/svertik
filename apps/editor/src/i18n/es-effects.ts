@@ -288,8 +288,8 @@ export const ES_EFFECTS: Record<string, string> = {
   'Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides.':
     'Sombra interior: una sombra desenfocada y desplazada que entra desde los bordes, solo dentro del dibujo. Sigue el contorno, así que también sombrea cuellos y entrantes. Apila varias para bordes de color iluminados desde distintos lados.',
   // blur
-  'Blur in both directions or only one (motion blur), on the whole drawing or only in an area.':
-    'Desenfoque en las dos direcciones o solo en una (desenfoque de movimiento), en todo el dibujo o solo en una zona.',
+  'Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.':
+    'Desenfoque en las dos direcciones o solo en una (desenfoque de movimiento), en todo el dibujo o solo en una zona. Con una zona el propio desenfoque crece con ella, de nítido a Amount (sin imagen doble entre medias). Area › Points: tantos puntos como se quiera, cada uno con su propio desenfoque en px (Amount entonces se oculta), que se mueven y se dimensionan con sus asas en el lienzo; entre ellos se mezcla por distancia. Los demás filtros con Area también admiten Points.',
   // glow
   'A coloured halo around the drawing, behind it.':
     'Un halo de color alrededor del dibujo, detrás de él.',

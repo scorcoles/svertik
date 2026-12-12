@@ -183,16 +183,22 @@
   {:else if spec.type === 'enum'}
     <Select value={value as string} options={spec.options} {label} {onchange} />
   {:else if spec.type === 'points'}
-    {@const points = Array.isArray(value) ? value as [number, number][] : spec.default}
-    <!-- A list of places: each one its own row (and its own handle on the canvas); a new one goes in the middle. -->
+    {@const points = Array.isArray(value) ? value as number[][] : spec.default as number[][]}
+    <!-- A list of places: each one its own row (and its own handle on the canvas); a new one goes in the middle.
+         With a weight, each also has its own amount (its third number, 0–1). -->
     <div class="palette-editor">
       {#each points as point, i (i)}
         <div class="palette-entry">
-          <PointField value={point} label={t('Point {number}', { number: i + 1 })} step={spec.step ?? 0.01} percent={spec.unit === 'fraction'} onchange={(v) => onchange(points.map((q, j) => j === i ? v : q))} />
+          <PointField value={[point[0] ?? 0, point[1] ?? 0]} label={t('Point {number}', { number: i + 1 })} width={spec.weight ? '54px' : undefined} step={spec.step ?? 0.01} percent={spec.unit === 'fraction'} onchange={(v) => onchange(points.map((q, j) => j === i ? (spec.weight ? [v[0], v[1], q[2] ?? 1] : v) : q))} />
+          {#if spec.weight}
+            {@const px = spec.weightUnit === 'px'}
+            {@const most = spec.weightMax ?? 1}
+            <NumberField value={point[2] ?? spec.weightDefault ?? 1} min={0} max={most} step={spec.weightStep ?? 0.01} percent={!px} unit={px ? 'px' : '%'} width="54px" label={t('{name} of point {number}', { name: t(spec.weight), number: i + 1 })} onchange={(v) => onchange(points.map((q, j) => j === i ? [q[0] ?? 0, q[1] ?? 0, Math.min(most, Math.max(0, v))] : q))} />
+          {/if}
           <IconButton icon="close" label={t('Remove point {number}', { number: i + 1 })} onclick={() => onchange(points.filter((_, j) => j !== i))} />
         </div>
       {/each}
-      <IconButton icon="plus" label={t('Add point')} onclick={() => onchange([...points, spec.unit === 'fraction' ? [0.5, 0.5] : [0, 0]])} />
+      <IconButton icon="plus" label={t('Add point')} onclick={() => onchange([...points, spec.unit === 'fraction' ? (spec.weight ? [0.5, 0.5, spec.weightDefault ?? 0.5] : [0.5, 0.5]) : (spec.weight ? [0, 0, spec.weightDefault ?? 0.5] : [0, 0])])} />
     </div>
   {:else if spec.type === 'palette'}
     {@const colors = Array.isArray(value) ? value as string[] : spec.default}
@@ -274,8 +280,9 @@
 
 <style>
   .palette-editor { display: grid; gap: var(--sv-space-4); padding-block: var(--sv-space-2); }
-  .palette-entry { display: flex; align-items: center; gap: var(--sv-space-4); }
-  .palette-editor :global(.sv-icon-button) { width: 18px; height: 18px; }
+  /* (Wraps rather than clipping: a row with its own amount is wide, and its remove button must stay in sight.) */
+  .palette-entry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sv-space-4); }
+  .palette-editor :global(.sv-icon-button) { width: 18px; height: 18px; flex-shrink: 0; }
 
   .reset { display: flex; }
   .reset :global(.sv-icon-button) { width: 18px; height: 18px; }

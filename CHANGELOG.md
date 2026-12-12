@@ -6,7 +6,13 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- A new text takes its first word as its name as it is first typed ("hola mundo" → Hola; Hola 2 if taken).
+- Area › Points on Blur and the other filters with an Area: as many points as wanted, each with its own amount, blending by distance between them. Blur and Displace points carry px and Grain's its Amount, and the effect's own Amount is hidden in that mode; Tone's points are how much of the effect (0–100 %). On the canvas each point is moved by its handle and a ring around it sets its amount (as large as the blur, for Blur); a double click on a point (or Delete on its handle) removes it. New presets: Blur › Depth and Focus, Grain › Fade, Displace › Melt; Tilt-shift is graded.
 - Gradient › Via opacity: the middle colour has its own opacity, so a band can be denser (or fainter) than both ends, e.g. a dark ring that fades towards both edges. Via color and Via opacity show only with Via on.
+
+### Changed
+
+- Blur with an Area grows with it, from sharp to Amount, instead of fading a sharp picture into a blurred one (no double image halfway), in SVG and on the GPU.
 
 ### Fixed
 

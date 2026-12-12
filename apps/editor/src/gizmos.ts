@@ -1,7 +1,7 @@
 // Canvas actuators: an effect's "wire" (Spherize's sphere, Rotate 3D's rings…)
 // and the handles that change its parameters. All in the node's local coordinates (its reference
 // box); the canvas takes them to the screen with the node's matrix.
-import { apply, bones, IDENTITY, invert, resolveParams, squareToQuad, uprightBounds, type Mat, type Bounds, type Vec2 } from '@svertik/engine';
+import { apply, bones, builtins, IDENTITY, invert, resolveParams, squareToQuad, uprightBounds, type Mat, type Bounds, type Vec2 } from '@svertik/engine';
 
 type Params = Record<string, unknown>;
 
@@ -28,6 +28,8 @@ export interface GizmoHandle {
   label: string;
   drag: Drag;
   tone?: GizmoLine['tone'];
+  /** A double click on the handle: the parameters that change (Area › Points: the point is taken away). */
+  remove?: (p0: Params) => Params;
 }
 
 export interface Gizmo {
@@ -736,8 +738,50 @@ export function gizmoFor(type: string, params: Params, bounds: Bounds, world: Ma
       handles: g.handles.map((h) => ({ ...h, at: apply(inverse, h.at), drag: drag(h.drag) })),
     };
   }
+  // A filter's Area › Points: each point moved by its handle, and a ring around it as large as its amount.
+  if (params.area === 'points' && Array.isArray(params.points)) return bounds.width + bounds.height > 0 ? areaPointsGizmo(params, bounds, (builtins.find((d) => d.type === type)?.params as Record<string, unknown> | undefined)?.points as PointsSpec | undefined) : null;
   const build = builders[type];
   return build && bounds.width + bounds.height > 0 ? build(params, bounds) : null;
+}
+
+/**
+ * Area › Points: a handle on each point that moves it, and a ring around it whose size is its amount (an empty
+ * point a small ring; a full one a fifth of the drawing across), with a handle on its edge to change it.
+ */
+type PointsSpec = { weightUnit?: 'px' | 'percent'; weightMax?: number; weightStep?: number; weightDefault?: number };
+function areaPointsGizmo(p: Params, b: Bounds, spec?: PointsSpec): Gizmo {
+  const points = (p.points as number[][]).filter((q) => Array.isArray(q) && typeof q[0] === 'number' && typeof q[1] === 'number');
+  // In px (Blur's): a ring as large as the amount itself (a 60 px blur, 60 px around). Otherwise 0–100 %: up to a
+  // fifth of the drawing.
+  const px = spec?.weightUnit === 'px', most = spec?.weightMax ?? 1;
+  const size = sizeOf(b), least = size * 0.03, span = px ? 1 : size * 0.2;
+  const ring = (w: number) => least + Math.min(most, Math.max(0, w)) * span;
+  const lines: GizmoLine[] = [], handles: GizmoHandle[] = [];
+  points.forEach((q, i) => {
+    const c = at(b, [q[0]!, q[1]!]), w = q[2] ?? 1, R = ring(w);
+    lines.push({ pts: ellipse(c, R, R), closed: true, dashed: true });
+    const replace = (p0: Params, next: number[]) => ({ points: ((p0.points as number[][] | undefined) ?? points).map((old, j) => (j === i ? next : old)) });
+    handles.push({
+      at: c, label: `Point ${i + 1}`,
+      remove: (p0) => ({ points: ((p0.points as number[][] | undefined) ?? points).filter((_, j) => j !== i) }),
+      drag: (p0, from, to, snap) => {
+        const old = ((p0.points as number[][] | undefined) ?? points)[i] ?? q;
+        const k = snap ? 20 : 1000;
+        return replace(p0, [round(old[0]! + (to[0] - from[0]) / (b.width || 1), k), round(old[1]! + (to[1] - from[1]) / (b.height || 1), k), old[2] ?? 1]);
+      },
+    });
+    handles.push({
+      at: [c[0] + R, c[1]], label: `Amount ${i + 1}`,
+      drag: (p0, _from, to, snap) => {
+        const old = ((p0.points as number[][] | undefined) ?? points)[i] ?? q;
+        const centre = at(b, [old[0]!, old[1]!]);
+        const amount = Math.min(most, Math.max(0, (Math.hypot(to[0] - centre[0], to[1] - centre[1]) - least) / span));
+        // Snapped: 5 % steps, or whole multiples of 5 px.
+        return replace(p0, [old[0]!, old[1]!, px ? (snap ? Math.round(amount / 5) * 5 : round(amount, 2)) : round(amount, snap ? 20 : 100)]);
+      },
+    });
+  });
+  return { lines, handles };
 }
 
 /** Crosshatch's offset is measured in spacing units, rather than box fractions. */

@@ -486,11 +486,16 @@ describe('zoned filters', () => {
   });
   const markup = (s: SceneV1) => engine().evaluateDocument(s).geometry.filters!.a!.markup;
 
-  it('whole, without a mask; with an area, a mask with the gradient and the original outside it', () => {
+  it('whole, without a mask; with an area, a mask with the gradient that grades the blur', () => {
     expect(markup(one({}))).not.toContain('feImage');
     const m = markup(one({ area: 'radial', center: [0, 0.5], radius: 0.5 }));
     expect(m).toContain('<feImage href="data:image/svg+xml');
-    expect(m).toContain('operator="out"');
+    // Blur grows with the area (steps picked from the mask), not a sharp picture faded into a blurred one.
+    expect(m).toContain('feFuncA type="table"');
+    expect(m).not.toContain('operator="out"');
+    // Another filter with an area still fades from the original to its effect.
+    const glow = engine().evaluateDocument({ version: 1, objects: [{ kind: 'object', id: 'a', name: 'a', source: rect(100, 50), stack: [{ id: 'g', type: 'tone', params: { area: 'radial' } }] }] }).geometry.filters!.a!.markup;
+    expect(glow).toContain('operator="out"');
     // The centre, in the document: the object (100 × 50) is centred on the origin → x = −50.
     expect(decodeURIComponent(m)).toContain('cx="-50" cy="0" r="50"');
   });

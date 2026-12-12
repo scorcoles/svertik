@@ -4,54 +4,122 @@
 import type { Geometry } from '../geometry';
 import { defineModifier, type FilterPlace, type ParamSpec } from '../modifier';
 import { parseColor } from '../color';
+import { spotAmount, spotsOf } from '../area-field';
 
 const same = (geo: Geometry) => geo;
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const n = (v: number) => String(Math.round(v * 1000) / 1000);
 
-// ── Area: the whole filter, or only inside a circle or a band (with a soft transition to the original).
+// ── Area: the whole filter, or only inside a circle or a band (with a soft transition to the original), or as much
+// as points say, each with its own amount.
 const zoned = { area: ['radial', 'band'] } as const;
-const AREA = {
-  area: { type: 'enum', default: 'all', options: ['all', 'radial', 'band'] as const, label: 'Area', group: 'Area', animatable: false },
-  center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', group: 'Area', showIf: zoned },
-  radius: { type: 'number', default: 0.3, min: 0, max: 2, step: 0.01, unit: 'fraction', label: 'Radius', group: 'Area', showIf: zoned },
-  falloff: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Falloff', group: 'Area', showIf: zoned },
-  angle: { type: 'angle', default: 0, label: 'Angle', group: 'Area', ramp: false, showIf: { area: ['band'] } },
-  invert: { type: 'boolean', default: false, label: 'Invert', group: 'Area', showIf: zoned },
-} satisfies Record<string, ParamSpec>;
-type AreaParams = { area: string; center: [number, number]; radius: number; falloff: number; angle: number; invert: boolean };
+/** Shown in the modes that use one amount for the whole effect (not with points: each has its own). */
+export const notPoints = { area: ['all', 'radial', 'band'] } as const;
+/**
+ * The Area parameters. `stands`: the effect's amount that each point carries its own of (Blur's `amount`, in px),
+ * with its unit, largest value and the two points' defaults; without it, each point is how much of the effect there
+ * (0–100 %).
+ */
+function areaOf(stands?: { param: string; unit: 'px' | 'percent'; max: number; step: number; defaults: [number, number] }) {
+  const [a, b] = stands?.defaults ?? [0, 1];
+  return {
+    area: { type: 'enum', default: 'all', options: ['all', 'radial', 'band', 'points'] as const, label: 'Area', group: 'Area', animatable: false },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', group: 'Area', showIf: zoned },
+    radius: { type: 'number', default: 0.3, min: 0, max: 2, step: 0.01, unit: 'fraction', label: 'Radius', group: 'Area', showIf: zoned },
+    falloff: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Falloff', group: 'Area', showIf: zoned },
+    angle: { type: 'angle', default: 0, label: 'Angle', group: 'Area', ramp: false, showIf: { area: ['band'] } },
+    // Each point: where (fractions of the box) and its own amount; between them it blends by distance.
+    points: {
+      type: 'points', default: [[0.5, 0.2, a], [0.5, 0.8, b]], unit: 'fraction', label: 'Points', group: 'Area', animatable: false, showIf: { area: ['points'] },
+      weight: stands ? 'Amount' : 'Strength', weightUnit: stands?.unit ?? 'percent', weightMax: stands?.max ?? 1, weightStep: stands?.step ?? 0.01,
+      weightDefault: stands ? b / 2 : 0.5, ...(stands ? { stands: stands.param } : {}),
+    },
+    // (Points need none: each one's amount already says how much there, from nothing to all.)
+    invert: { type: 'boolean', default: false, label: 'Invert', group: 'Area', showIf: zoned },
+  } satisfies Record<string, ParamSpec>;
+}
+const AREA = areaOf();
+
+type AreaParams = { area: string; center: [number, number]; radius: number; falloff: number; angle: number; invert: boolean; points?: unknown };
+const zonedArea = (p: AreaParams) => p.area === 'radial' || p.area === 'band' || p.area === 'points';
+
+/** Cells across the grid an Area › Points is sampled on (smoothed after: its steps don't show). */
+const GRID = 24;
 
 /**
- * The effect (written into `<id>-e`) only where the area says: a mask with a gradient (radial, or a
- * band), inside the filter itself as an image; where it is opaque, the effect; where not, the original.
+ * The area as a picture in the filter (result `<id>-m`): white, as opaque as the effect applies there. A gradient
+ * (radial, or a band) or, for points, their amounts sampled on a grid and smoothed.
+ */
+function areaMask(p: AreaParams, place: FilterPlace, id: string): string {
+  const [rx, ry, rw, rh] = place.region;
+  const [on, off] = p.invert ? [0, 1] : [1, 0];
+  let body: string, smooth = '';
+  if (p.area === 'points') {
+    const spots = spotsOf(p.points, place), cw = rw / GRID, ch = rh / GRID;
+    const cells: string[] = [];
+    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+      const a = spotAmount(spots, rx + (i + 0.5) * cw, ry + (j + 0.5) * ch);
+      if (a > 0.002) cells.push(`<rect x="${n(rx + i * cw)}" y="${n(ry + j * ch)}" width="${n(cw + 0.01)}" height="${n(ch + 0.01)}" fill-opacity="${n(a)}"/>`);
+    }
+    body = `<g fill="#fff">${cells.join('')}</g>`;
+    smooth = `<feGaussianBlur in="${id}-g" stdDeviation="${n(cw * 0.6)} ${n(ch * 0.6)}" edgeMode="duplicate" result="${id}-m"/>`;
+  } else {
+    const [cx, cy] = place.point(p.center[0], p.center[1]);
+    const r = Math.max(1e-3, p.radius * place.size);
+    const f = Math.min(1, Math.max(0.001, p.falloff));
+    const stop = (o: number, a: number) => `<stop offset="${n(o)}" stop-color="#fff" stop-opacity="${a}"/>`;
+    let grad: string;
+    if (p.area === 'radial') {
+      grad = `<radialGradient id="m" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}">${stop(1 - f, on)}${stop(1, off)}</radialGradient>`;
+    } else {
+      // Band along `angle` (plus the object's rotation); its width, 2 × radius.
+      const a = ((p.angle + place.rotation) * Math.PI) / 180;
+      const [nx, ny] = [-Math.sin(a), Math.cos(a)];
+      grad = `<linearGradient id="m" gradientUnits="userSpaceOnUse" x1="${n(cx - nx * r)}" y1="${n(cy - ny * r)}" x2="${n(cx + nx * r)}" y2="${n(cy + ny * r)}">${stop(0, off)}${stop(f / 2, on)}${stop(1 - f / 2, on)}${stop(1, off)}</linearGradient>`;
+    }
+    body = `<defs>${grad}</defs><rect x="${n(rx)}" y="${n(ry)}" width="${n(rw)}" height="${n(rh)}" fill="url(#m)"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(rx)} ${n(ry)} ${n(rw)} ${n(rh)}" width="${n(rw)}" height="${n(rh)}" preserveAspectRatio="none">${body}</svg>`;
+  return `<feImage href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" x="${n(rx)}" y="${n(ry)}" width="${n(rw)}" height="${n(rh)}" preserveAspectRatio="none" result="${smooth ? `${id}-g` : `${id}-m`}"/>${smooth}`;
+}
+
+/**
+ * The effect (written into `<id>-e`) only where the area says: where its mask is opaque, the effect; where not,
+ * the original.
  */
 function withArea(p: AreaParams, place: FilterPlace, io: { input: string; out: string; id: string }, effect: (out: string) => string): string {
-  if (p.area !== 'radial' && p.area !== 'band') return effect(io.out);
-  const [rx, ry, rw, rh] = place.region;
-  const [cx, cy] = place.point(p.center[0], p.center[1]);
-  const r = Math.max(1e-3, p.radius * place.size);
-  const f = Math.min(1, Math.max(0.001, p.falloff));
-  const [on, off] = p.invert ? [0, 1] : [1, 0];
-  const stop = (o: number, a: number) => `<stop offset="${n(o)}" stop-color="#fff" stop-opacity="${a}"/>`;
-  let grad: string;
-  if (p.area === 'radial') {
-    grad = `<radialGradient id="m" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}">${stop(1 - f, on)}${stop(1, off)}</radialGradient>`;
-  } else {
-    // Band along `angle` (plus the object's rotation); its width, 2 × radius.
-    const a = ((p.angle + place.rotation) * Math.PI) / 180;
-    const [nx, ny] = [-Math.sin(a), Math.cos(a)];
-    grad = `<linearGradient id="m" gradientUnits="userSpaceOnUse" x1="${n(cx - nx * r)}" y1="${n(cy - ny * r)}" x2="${n(cx + nx * r)}" y2="${n(cy + ny * r)}">${stop(0, off)}${stop(f / 2, on)}${stop(1 - f / 2, on)}${stop(1, off)}</linearGradient>`;
-  }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(rx)} ${n(ry)} ${n(rw)} ${n(rh)}" width="${n(rw)}" height="${n(rh)}" preserveAspectRatio="none"><defs>${grad}</defs><rect x="${n(rx)}" y="${n(ry)}" width="${n(rw)}" height="${n(rh)}" fill="url(#m)"/></svg>`;
+  if (!zonedArea(p)) return effect(io.out);
   const id = io.id;
   return (
     effect(`${id}-e`) +
-    `<feImage href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" x="${n(rx)}" y="${n(ry)}" width="${n(rw)}" height="${n(rh)}" preserveAspectRatio="none" result="${id}-m"/>` +
+    areaMask(p, place, id) +
     `<feComposite in="${id}-e" in2="${id}-m" operator="in" result="${id}-ei"/>` +
     `<feComposite in="${io.input}" in2="${id}-m" operator="out" result="${id}-io"/>` +
     // Added, not laid one over the other: the two parts share the mask, and "over" would leave the fade translucent.
     `<feComposite in="${id}-io" in2="${id}-ei" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="${io.out}"/>`
   );
+}
+
+/** Blur steps of a graded blur: a few more for a larger amount (each step a small change, so no double image shows). */
+export const blurLevels = (amount: number) => Math.min(6, Math.max(2, Math.ceil(amount / 8)));
+
+/**
+ * A blur that grows with the area instead of fading between sharp and blurred: the picture blurred by
+ * 0, 1/N … N/N of `deviation`, each where the area's value is near its own (a tent on the mask, the tents adding
+ * up to one), so the blur's radius itself follows the area.
+ */
+function gradedBlur(p: AreaParams, place: FilterPlace, io: { input: string; out: string; id: string }, deviation: [number, number]): string {
+  const id = io.id, levels = blurLevels(Math.max(deviation[0], deviation[1]) * 2);
+  let out = areaMask(p, place, id);
+  for (let i = 0; i <= levels; i++) {
+    const table = Array.from({ length: levels + 1 }, (_, k) => (k === i ? 1 : 0)).join(' ');
+    out += `<feComponentTransfer in="${id}-m" result="${id}-t${i}"><feFuncA type="table" tableValues="${table}"/></feComponentTransfer>`;
+    const level = i === 0 ? io.input : `${id}-b${i}`;
+    if (i > 0) out += `<feGaussianBlur in="${io.input}" stdDeviation="${n((deviation[0] * i) / levels)} ${n((deviation[1] * i) / levels)}" result="${level}"/>`;
+    out += `<feComposite in="${level}" in2="${id}-t${i}" operator="in" result="${id}-c${i}"/>`;
+    if (i > 0) out += `<feComposite in="${i === 1 ? `${id}-c0` : `${id}-s${i - 1}`}" in2="${id}-c${i}" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="${i === levels ? io.out : `${id}-s${i}`}"/>`;
+  }
+  return out;
 }
 
 /** Shadow: a blurred, shifted copy behind, in one colour. */
@@ -77,14 +145,16 @@ export const blur = defineModifier({
   label: 'Blur',
   kind: 'filter',
   params: {
-    amount: { type: 'number', default: 4, min: 0, max: 400, step: 0.5, unit: 'px', label: 'Amount' },
+    amount: { type: 'number', default: 4, min: 0, max: 400, step: 0.5, unit: 'px', label: 'Amount', showIf: notPoints },
     direction: { type: 'enum', default: 'both', options: ['both', 'horizontal', 'vertical'] as const, label: 'Direction', animatable: false },
-    ...AREA,
+    ...areaOf({ param: 'amount', unit: 'px', max: 400, step: 0.5, defaults: [0, 24] }),
   },
   apply: same,
   filter: (p, io, place) => {
     const s = Math.max(0, p.amount) / 2;
     const [x, y] = p.direction === 'horizontal' ? [s, 0] : p.direction === 'vertical' ? [0, s] : [s, s];
+    // With an area, the blur itself grows with it (not a fade from sharp to blurred).
+    if (zonedArea(p)) return gradedBlur(p, place, io, [x, y]);
     return withArea(p, place, io, (out) => `<feGaussianBlur in="${io.input}" stdDeviation="${n(x)} ${n(y)}" result="${out}"/>`);
   },
   filterPad: (p) => p.amount * 1.5 + 2,
@@ -160,14 +230,14 @@ export const grain = defineModifier({
   kind: 'filter',
   params: {
     mode: { type: 'enum', options: ['tone', 'stipple'], default: 'tone', animatable: false },
-    amount: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Amount' },
+    amount: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: notPoints },
     size: { type: 'number', default: 1, min: 0.25, max: 10, step: 0.05, unit: 'px', label: 'Size' },
     // One noise for the three channels: grey grain. Off, each channel has its own and the grain is coloured.
     mono: { type: 'boolean', default: false, label: 'Monochrome', showIf: { mode: ['tone'] } },
     // How quickly the dots thin out as the drawing fades: 1 follows its opacity, higher leaves more black between them.
     curve: { type: 'number', default: 2, min: 0.5, max: 6, step: 0.05, showIf: { mode: ['stipple'] } },
     seed: { type: 'seed', default: 1 },
-    ...AREA,
+    ...areaOf({ param: 'amount', unit: 'percent', max: 1, step: 0.01, defaults: [0, 0.6] }),
   },
   apply: same,
   filter: (p, io, place) => {
@@ -383,11 +453,11 @@ export const displace = defineModifier({
   label: 'Displace',
   kind: 'filter',
   params: {
-    amount: { type: 'number', default: 12, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Amount' },
+    amount: { type: 'number', default: 12, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Amount', showIf: notPoints },
     scale: { type: 'number', default: 40, min: 2, max: 500, step: 1, unit: 'px', label: 'Scale' },
     detail: { type: 'number', default: 2, min: 1, max: 6, step: 1, label: 'Detail', ramp: false },
     seed: { type: 'seed', default: 1 },
-    ...AREA,
+    ...areaOf({ param: 'amount', unit: 'px', max: 200, step: 0.5, defaults: [0, 24] }),
   },
   apply: same,
   filter: (p, io, place) =>

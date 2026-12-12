@@ -1248,14 +1248,15 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `blur`: number, default `10`, 0..200, px
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.6`, 0..1
-3. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur), on the whole drawing or only in an area.
-   - `amount`: number, default `4`, 0..400, px
+3. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.
+   - `amount`: number, default `4`, 0..400, px, only when `area` is `all` or `radial` or `band`
    - `direction`: "both" | "horizontal" | "vertical", default `"both"`, not animatable
-   - `area`: "all" | "radial" | "band", default `"all"`, not animatable
+   - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
    - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
+   - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,24]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
 4. **`glow`** (Glow, menu Filters): A coloured halo around the drawing, behind it.
    - `size`: number, default `10`, 0..100, px
@@ -1282,16 +1283,17 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `hide` (**Hide object**): boolean, default `false`, not animatable
 6. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.
    - `mode`: "tone" | "stipple", default `"tone"`, not animatable
-   - `amount`: number, default `0.35`, 0..1
+   - `amount`: number, default `0.35`, 0..1, only when `area` is `all` or `radial` or `band`
    - `size`: number, default `1`, 0.25..10, px
    - `mono` (**Monochrome**): boolean, default `false`, only when `mode` is `tone`
    - `curve`: number, default `2`, 0.5..6, only when `mode` is `stipple`
    - `seed`: seed, default `1`
-   - `area`: "all" | "radial" | "band", default `"all"`, not animatable
+   - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
    - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
+   - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,0.6]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
 7. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do.
    - `mottle`: number, default `0.4`, 0..1
@@ -1304,15 +1306,16 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`
    - `seed`: seed, default `1`
 8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed.
-   - `amount`: number, default `12`, 0..200, px
+   - `amount`: number, default `12`, 0..200, px, only when `area` is `all` or `radial` or `band`
    - `scale`: number, default `40`, 2..500, px
    - `detail`: number, default `2`, 1..6
    - `seed`: seed, default `1`
-   - `area`: "all" | "radial" | "band", default `"all"`, not animatable
+   - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
    - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
+   - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,24]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
 9. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
@@ -1341,11 +1344,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `levels`: number, default `4`, 2..16, only when `mode` is `posterize`
    - `dark` (**Shadows**): color, default `"#1b1464"`, only when `mode` is `duotone`
    - `light` (**Lights**): color, default `"#ff4fa3"`, only when `mode` is `duotone`
-   - `area`: "all" | "radial" | "band", default `"all"`, not animatable
+   - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
    - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
    - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
    - `angle`: angle, default `0`, only when `area` is `band`
+   - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,1]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
 
 <!-- generated:catalog:end -->

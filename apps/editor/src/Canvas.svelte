@@ -1677,7 +1677,7 @@
     return r ? [clientX - r.left, clientY - r.top] : null;
   };
   /** The gizmo already in stage pixels (recomputed after painting, like the handles). */
-  let gizmoScreen = $state<{ lines: { d: string; tone: string; dashed: boolean; ribbon: boolean; drag?: Drag; label?: string }[]; handles: { x: number; y: number; label: string; drag: Drag; tone: string }[] } | null>(null);
+  let gizmoScreen = $state<{ lines: { d: string; tone: string; dashed: boolean; ribbon: boolean; drag?: Drag; label?: string }[]; handles: { x: number; y: number; label: string; drag: Drag; tone: string; remove?: (p0: Record<string, unknown>) => Record<string, unknown> }[] } | null>(null);
   // Like the guides: a pending frame is never cancelled (while playing, the gizmo changes every frame
   // and cancelling would starve it); it draws the latest gizmo.
   let gizmoInput: Gizmo | null = null;
@@ -1699,7 +1699,7 @@
         }),
         handles: g.handles.flatMap((h) => {
           const q = s(h.at);
-          return q ? [{ x: q[0], y: q[1], label: h.label, drag: h.drag, tone: h.tone ?? 'accent' }] : [];
+          return q ? [{ x: q[0], y: q[1], label: h.label, drag: h.drag, tone: h.tone ?? 'accent', ...(h.remove ? { remove: h.remove } : {}) }] : [];
         }),
       };
     });
@@ -1765,6 +1765,12 @@
     return info && d ? apply(invert(info.matrix), d) : null;
   };
 
+  /** A handle's double click or Delete: what it takes away (Area › Points: its point). */
+  function removeGizmo(remove: (p0: Record<string, unknown>) => Record<string, unknown>) {
+    const m = editor.current;
+    if (!m) return;
+    for (const [k, v] of Object.entries(remove(liveParams(m)))) editor.setParam(k, v);
+  }
   function dragGizmo(e: PointerEvent, drag: Drag, label: string, toLocal = toLocalNode) {
     const m = editor.current;
     if (space || !m) return;
@@ -2120,10 +2126,12 @@
             data-offset={editor.current?.type === 'crosshatch' && h.label === 'Offset' ? '' : undefined}
             style:left="{h.x}px"
             style:top="{h.y}px"
-            title={h.label}
-            aria-label={t('{handle} (arrow keys nudge)', { handle: h.label })}
+            title={h.remove ? t('{handle}: double-click or Delete removes it', { handle: h.label }) : h.label}
+            aria-label={h.remove ? t('{handle} (arrow keys nudge, Delete removes it)', { handle: h.label }) : t('{handle} (arrow keys nudge)', { handle: h.label })}
             onpointerdown={(e) => dragGizmo(e, h.drag, h.label)}
+            ondblclick={h.remove ? (e) => { e.stopPropagation(); removeGizmo(h.remove!); } : undefined}
             onkeydown={(e) => {
+              if (h.remove && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); e.stopPropagation(); removeGizmo(h.remove); return; }
               if (!ARROWS[e.key] || e.metaKey || e.ctrlKey || e.altKey || !editor.current) return;
               e.stopPropagation();
               arrowTarget = { effect: editor.current.id, gizmo: h.label };

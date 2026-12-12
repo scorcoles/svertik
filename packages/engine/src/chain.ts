@@ -2,6 +2,7 @@
 // previous one left. The primitives are written once it is known where the object is (`place`).
 import type { FilterStep } from './geometry';
 import type { FilterPlace, ModifierDef } from './modifier';
+import { spotsOf } from './area-field';
 
 export interface FilterChain {
   /** How far they reach beyond the object's box in total, in document units. */
@@ -14,10 +15,29 @@ export interface FilterChain {
 /** A filter with its parameters resolved, and those nested in it (Halo's: they apply to the halo alone). */
 export interface ChainFilter { def: ModifierDef<any>; params: Record<string, unknown>; children?: ChainFilter[] }
 
+/**
+ * Area › Points whose points carry the effect's own amount (Blur's px): the effect at the largest of them, each
+ * point its share of it (0–1). What the filters draw from then: the same as one amount and an area.
+ */
+function withPoints(f: ChainFilter): ChainFilter {
+  const spec = f.def.params?.points as { type?: string; stands?: string } | undefined;
+  if (f.params.area !== 'points' || spec?.type !== 'points' || !spec.stands || !Array.isArray(f.params.points)) return f;
+  const points = (f.params.points as unknown[]).filter((q): q is number[] => Array.isArray(q) && typeof q[0] === 'number' && typeof q[1] === 'number');
+  const most = points.reduce((m, q) => Math.max(m, Number.isFinite(q[2]) ? Math.max(0, q[2]!) : 0), 0);
+  return {
+    ...f,
+    params: { ...f.params, [spec.stands]: most, points: points.map((q) => [q[0], q[1], most > 0 ? Math.max(0, q[2] ?? 0) / most : 0]) },
+  };
+}
+
 /** The chain of a list of filters (with their parameters resolved), or null if there are none. */
 export function chainFrom(list: ChainFilter[]): FilterChain | null {
-  const usable = (all: ChainFilter[]): ChainFilter[] => all.filter((f) => f.def.kind === 'filter' && f.def.filter);
-  const filters = usable(list);
+  // (Each list's points are resolved once: done again, their shares would be read as amounts.)
+  const isFilter = (f: ChainFilter) => f.def.kind === 'filter' && !!f.def.filter;
+  // (Each list's points are resolved once, nested ones too: done again, their shares would be read as amounts.)
+  const resolved = (all: ChainFilter[]): ChainFilter[] => all.map((f) => ({ ...(isFilter(f) ? withPoints(f) : f), ...(f.children ? { children: resolved(f.children) } : {}) }));
+  const usable = (all: ChainFilter[]): ChainFilter[] => all.filter(isFilter);
+  const filters = usable(resolved(list));
   if (!filters.length) return null;
   const padOf = (all: ChainFilter[]): number => usable(all).reduce((sum, f) => sum + (f.def.filterPad?.(f.params as never) ?? 0) + padOf(f.children ?? []), 0);
   // The primitives of a run of filters, each reading the one before: from `input`, the last one into `last`
@@ -53,6 +73,7 @@ export function chainFrom(list: ChainFilter[]): FilterChain | null {
         size: place.size,
         rotation: place.rotation,
         ...(Array.isArray(center) && typeof center[0] === 'number' && typeof center[1] === 'number' ? { center: place.point(center[0], center[1]) } : {}),
+        ...(f.params.area === 'points' && Array.isArray(f.params.points) ? { spots: spotsOf(f.params.points, place) } : {}),
         ...(nested.length ? { children: nested } : {}),
       } as FilterStep;
     });

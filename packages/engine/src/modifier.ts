@@ -75,7 +75,16 @@ export type ParamSpec =
   | (ParamBase & { type: 'angle'; default: number })
   | (ParamBase & { type: 'point'; default: [number, number]; unit?: 'fraction' | 'px'; step?: number; min?: number })
   /** A list of places (fractions of the box by default), each with its own handle; added and removed in the inspector. */
-  | (ParamBase & { type: 'points'; default: [number, number][]; unit?: 'fraction' | 'px'; step?: number })
+  /**
+   * `weight`: each place also carries a value (its third number, with this label), as Area › Points' amount of each
+   * point: in `weightUnit` ('px', or 0–1 shown as a percentage), from 0 to `weightMax`, new ones at `weightDefault`.
+   * `stands`: the effect's parameter it stands for (Blur's `amount`): with points, that one is hidden and the
+   * effect takes the largest point's value, each point its share of it.
+   */
+  | (ParamBase & {
+      type: 'points'; default: [number, number][] | [number, number, number][]; unit?: 'fraction' | 'px'; step?: number;
+      weight?: string; weightUnit?: 'px' | 'percent'; weightMax?: number; weightStep?: number; weightDefault?: number; stands?: string;
+    })
   | (ParamBase & { type: 'seed'; default: number })
   | (ParamBase & { type: 'boolean'; default: boolean })
   | (ParamBase & { type: 'color'; default: string; solid?: boolean })

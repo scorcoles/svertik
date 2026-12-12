@@ -317,6 +317,8 @@ export interface FilterStep {
   size: number;
   rotation: number;
   center?: readonly [number, number];
+  /** Area › Points: each point in the document and its amount (0–1). */
+  spots?: readonly (readonly [number, number, number])[];
   /** The effects nested in this one (Halo: those that apply to the halo alone), in order: filters and deformers. */
   children?: FilterStep[];
   /** On a nested deformer: the object's box in the document, [x, y, width, height] (what it deforms within). */

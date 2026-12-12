@@ -159,6 +159,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
   grain: [
     { name: t('Film'), params: { amount: 0.25, size: 1 } },
     { name: t('Heavy'), params: { amount: 0.6, size: 2 } },
+    { name: t('Fade'), params: { size: 1.5, area: 'points', points: [[0.5, 0, 0], [0.5, 1, 0.7]] } },
   ],
   taper: [
     { name: t('Wedge'), params: { amount: 0.8 } },
@@ -391,7 +392,10 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Soft'), params: { amount: 4 } },
     { name: t('Dreamy'), params: { amount: 12 } },
     { name: t('Motion'), params: { amount: 10, direction: 'horizontal' } },
-    { name: t('Tilt-shift'), params: { amount: 8, area: 'band', invert: true } },
+    { name: t('Tilt-shift'), params: { amount: 14, area: 'band', invert: true, radius: 0.25, falloff: 1 } },
+    // Graded by points: sharp at the top, more and more blurred towards the bottom.
+    { name: t('Depth'), params: { area: 'points', points: [[0.5, 0, 0], [0.5, 1, 24]] } },
+    { name: t('Focus'), params: { amount: 16, area: 'radial', invert: true, radius: 0.6, falloff: 1 } },
   ],
   feather: [
     { name: t('Soft'), params: { softness: 0.2 } },
@@ -409,6 +413,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Water'), params: { amount: 20, scale: 80 } },
     { name: t('Rough'), params: { amount: 40, scale: 10, detail: 4 } },
     { name: t('Shimmer'), params: { amount: 8, scale: 30, seed: fx('floor(scene.time * 12)', 1) } },
+    { name: t('Melt'), params: { scale: 30, area: 'points', points: [[0.5, 0, 0], [0.5, 1, 30]] } },
   ],
   bevel: [
     { name: t('Button'), params: {} },

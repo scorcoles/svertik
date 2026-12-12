@@ -1762,6 +1762,21 @@ export class Editor {
     this.record(true);
   }
 
+  /**
+   * Names a new text after its first word, as it was first typed ("hola mundo" → "Hola"), unless another object
+   * already has that name ("Hola 2"). Only while it still has the name it got when made ("Text", "Text 2"…).
+   */
+  nameAfterText(id: string, text: string) {
+    const at = this.scene ? locateNode(this.scene.objects, id) : null;
+    if (!at || at.node.kind !== 'shape' || at.node.shape !== 'text' || !/^Text( \d+)?$/.test(at.node.name)) return;
+    const word = text.trim().split(/\s+/)[0]?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').slice(0, 32) ?? '';
+    if (!word) return;
+    const base = word[0]!.toLocaleUpperCase() + word.slice(1);
+    const taken = new Set([...walkNodes(this.scene!.objects)].filter((x) => x.node.id !== id).map((x) => x.node.name));
+    let name = base;
+    for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
+    at.node.name = name;
+  }
   setShapeParam(id: string, name: string, value: unknown) {
     if (this.isLocked(id)) return;
     const at = this.scene ? locateNode(this.scene.objects, id) : null;

@@ -41,3 +41,5 @@ export { mouseParams, createMouseInstances, type MouseEventKind } from './mouse'
 export * from './manual-path';
 export { parsePatch, withCharacter, SOUND_MATERIALS, SOUND_PRESETS, PATCH_INSTRUMENTS, PATCH_EFFECTS, type SoundPatch } from './tone-patch';
 export { createImpactAudio, renderImpactAudio, type ImpactAudio } from './impact-audio';
+export { spotAmount, spotsOf, MAX_SPOTS } from './area-field';
+export { blurLevels } from './modifiers/filters';
