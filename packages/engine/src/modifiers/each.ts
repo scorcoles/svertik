@@ -186,9 +186,14 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
  */
 export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number, box: Bounds) => Geometry): Geometry {
   const tagged = geo.shapes.some((s) => s.clone !== undefined);
-  const out: Shape[] = [];
+  // Each element's shapes come back where the element was drawn (Echo puts its higher numbers behind).
+  const first = new Map<number, number>();
+  geo.shapes.forEach((s, i) => { const k = tagged ? (s.clone ?? -1) : i; if (!first.has(k)) first.set(k, i); });
+  const done: { at: number; shapes: Shape[] }[] = [];
   let inner = geo.inner;
   for (const { key, shapes, element, box } of elementsOf(geo, seed)) {
+    const out: Shape[] = [];
+    done.push({ at: first.get(key) ?? 0, shapes: out });
     // A copy made of elements (a group's children…) shows them as its elements; they go back to parts after.
     const whole = shapes.some((s) => s.part !== undefined);
     const inside = whole ? shapes.map((s) => ({ ...s, clone: s.part ?? 0 })) : shapes;
@@ -200,6 +205,7 @@ export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, 
     }
     if (part.inner) inner = { ...inner, ...part.inner };
   }
+  const out = done.sort((a, b) => a.at - b.at).flatMap((d) => d.shapes);
   const untouched = tagged ? geo.shapes.filter((s) => (s.clone ?? -1) < 0) : [];
   return { viewBox: geo.viewBox, shapes: [...out, ...untouched], ...(inner ? { inner } : {}) };
 }

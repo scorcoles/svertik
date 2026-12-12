@@ -4,8 +4,11 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.50
+
 ### Added
 
+- Echo (Repeat): copies of the drawing as it was earlier in the animation, Delay seconds apart, behind it or in front (Order); animate its scale, position or shape and the echoes trail it. Each echo is an element (index 0 the drawing), so Color by gradient or palette, Each, Field or Stagger style them; Fade, Follow placement and Loop (echoes before 0 from the end of the timeline).
 - Reset frame (inspector, rotated objects): the rotation goes into the drawing (a Transform right before its first Repeat effect, or at the end) and the object's own rotation to 0: it looks the same, its frame is upright and what its effects make (a Clone's grid) is laid out upright.
 - Keep presets: Disc, Ring, Frame, Checker, Diagonal, Scatter and Reveal (grows from the middle outwards).
 - Boolean presets: Union, Subtract, Intersect, Exclude, Fuse (Bridge 12 px) and Weld (necks that grow and shrink).
@@ -22,12 +25,14 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 
+- Export menu: Animated SVG comes right after SVG.
 - A single rotated object's frame turns with it on the canvas (its corners, edges and rotate handles too), instead of the upright box around it; a skewed one keeps the upright box.
 - While an effect's handle is dragged on the canvas, the box beside the pointer reads its value as the inspector does (its unit, percentages, degrees; only the dragged point's value), and sizes and the Donut's inner radius say px ("235 × 16 px").
 - Blur with an Area grows with it, from sharp to Amount, instead of fading a sharp picture into a blurred one (no double image halfway), in SVG and on the GPU.
 
 ### Fixed
 
+- Each keeps the elements in the order they are drawn (it used to redraw them in order of their number).
 - A text made in the editor turned on its anchor (the start of its line) instead of its pivot: the engine took `updateRate`, which every such text has, as the sign of live values. Now only a text with `{{…}}` turns on its anchor, and the canvas draws and uses the pivot the engine turns on.
 - A filter on a group (Grain, Blur…) no longer takes away its children's blend mode: in a Multiply group with Grain the children went on covering each other instead of multiplying (SVG and svertikGL).
 

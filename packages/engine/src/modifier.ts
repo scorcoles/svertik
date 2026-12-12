@@ -225,8 +225,14 @@ export interface HistoryLookup {
   scope: string;
   /** The scene time now, in seconds. */
   now: number;
-  /** Input and parameters at scene time `t` (seconds); null if it can't be known. */
-  at(t: number): { geo: Geometry; params: Record<string, unknown> } | null;
+  /** The scene's frames per second and its timeline's length (seconds). */
+  fps: number;
+  duration: number;
+  /**
+   * Input and parameters at scene time `t` (seconds); null if it can't be known. `matrix`: where the object was
+   * placed then (its local coordinates to the document's).
+   */
+  at(t: number): { geo: Geometry; params: Record<string, unknown>; matrix?: Mat } | null;
 }
 
 export type TrailLookup = (id: string, length: number, samples: number) => [number, number][] | null;
@@ -429,6 +435,8 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   clone: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
   // What a Clone made (or any elements): which stay, and in which order they are drawn.
   keep: 'Repeat', sort: 'Repeat',
+  // The drawing as it was earlier in the animation.
+  echo: 'Repeat',
   // New marks and lines drawn from the drawing (tone, links, curves).
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',

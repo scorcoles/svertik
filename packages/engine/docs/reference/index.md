@@ -48,6 +48,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
+| [Echo](effects/echo.md) | `echo` | Copies of the drawing as it was earlier in the animation, Delay seconds apart (negative: as it will be), behind it or in front (Order): animate its scale, position or shape and the echoes trail it. |
 | [Clone](effects/clone.md) | `clone` | Duplicates the drawing in a grid, concentric rings or a line, around the original. |
 | [Particles](effects/particles.md) | `particles` | Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. |
 | [Mirror](effects/mirror.md) | `mirror` | Reflects the drawing on an axis at a fraction of its box. |

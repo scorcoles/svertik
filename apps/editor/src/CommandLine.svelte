@@ -220,7 +220,7 @@
     }
     const q = v.rest.trim().toLowerCase();
     const format = (EXPORT_FORMATS.find((f) => f.format === q)?.format ?? choice?.value) as ExportFormat | undefined;
-    if (!format) return void (error = t('Export as svg, png, mp4, animsvg, lottie, web or json.'));
+    if (!format) return void (error = t('Export as svg, animsvg, png, mp4, lottie, web or json.'));
     if (!editor.exporter) return void (error = 'Export is not available here.');
     done(command, t('Exporting {format}', { format }));
     editor.exporter(format);

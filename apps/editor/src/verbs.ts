@@ -13,14 +13,14 @@ export const VERBS: readonly { verb: Verb; usage: string; description: string }[
   { verb: 'key', usage: 'key angle  ·  key angle=90', description: t('Put a keyframe at the playhead on each parameter named. With a value, set it first.') },
   { verb: 'select', usage: 'select Comet', description: t('Select an object or an effect by its name.') },
   { verb: 'goto', usage: 'goto 1.5  ·  goto 30f  ·  goto end', description: t('Move the playhead: seconds, frames (30f), start, end or a marker name.') },
-  { verb: 'export', usage: 'export png', description: t('Export the document: svg, png, mp4, animsvg, lottie, web, or json (copies it).') },
+  { verb: 'export', usage: 'export png', description: t('Export the document: svg, animsvg, png, mp4, lottie, web, or json (copies it).') },
 ];
 
 export const EXPORT_FORMATS = [
   { format: 'svg', label: 'SVG', detail: t('Vector, the current frame') },
+  { format: 'animsvg', label: t('Animated SVG'), detail: t('One .svg that plays by itself') },
   { format: 'png', label: 'PNG', detail: t('Pixels at the last scale chosen (1×, 2× or 4×), the current frame') },
   { format: 'mp4', label: 'MP4', detail: t('Video of one cycle') },
-  { format: 'animsvg', label: t('Animated SVG'), detail: t('One .svg that plays by itself') },
   { format: 'lottie', label: 'Lottie (.json)', detail: t('For Lottie players') },
   { format: 'web', label: t('Web (.zip)'), detail: t('A folder for any web server') },
   { format: 'json', label: t('Copy JSON'), detail: t('The scene, to the clipboard') },

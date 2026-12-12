@@ -1292,6 +1292,26 @@ export function trace(params?: TraceParams, ...rest: EffectRest<TraceParams>): E
 export function trace(name: string, params?: TraceParams, ...rest: EffectRest<TraceParams>): Effect<TraceParams>;
 export function trace(...args: unknown[]): Effect<TraceParams> { return effect<TraceParams>("trace", ...(args as [])); }
 
+export interface EchoParams {
+  /** Echoes. Default 8. 1 to 64. */
+  count?: Num;
+  /** Delay. Default 0.1. -5 to 5. In s. */
+  delay?: Num;
+  /** Fade. Default 1. 0 to 1. */
+  fade?: Num;
+  /** Order. Default "back". */
+  order?: "back" | "front";
+  /** Follow placement. Default true. */
+  follow?: boolean;
+  /** Loop. Default false. */
+  loop?: boolean;
+}
+
+/** Echo. Copies of the drawing as it was earlier in the animation, Delay seconds apart (negative: as it will be), behind it or in front (Order): animate its scale, position or shape and the echoes trail it. Each echo is an element (element.index 0 is the drawing, 1 the nearest echo), so an Each, a Color by index (palette or gradient), a Field or a Stagger after it styles them. Fade is how much of the previous echo's opacity each one keeps. Follow placement keeps the echoes where the object was then (its animated position, scale and turn); off, only the drawing's own changes echo. Before time 0 there is nothing to echo, unless Loop takes those times from the end of the timeline. */
+export function echo(params?: EchoParams, ...rest: EffectRest<EchoParams>): Effect<EchoParams>;
+export function echo(name: string, params?: EchoParams, ...rest: EffectRest<EchoParams>): Effect<EchoParams>;
+export function echo(...args: unknown[]): Effect<EchoParams> { return effect<EchoParams>("echo", ...(args as [])); }
+
 export interface LookAtParams {
   /** Target. Default "". */
   target?: Ref;
@@ -3312,6 +3332,9 @@ declare module './core' {
     /** Trace. A trail: the drawing becomes the path another object's center followed during the last `length` seconds of the animation, keeping its style. Shown while playing or scrubbing. Utils → Tracer creates it. */
     trace(params?: TraceParams, ...rest: EffectRest<TraceParams>): this;
     trace(name: string, params?: TraceParams, ...rest: EffectRest<TraceParams>): this;
+    /** Echo. Copies of the drawing as it was earlier in the animation, Delay seconds apart (negative: as it will be), behind it or in front (Order): animate its scale, position or shape and the echoes trail it. Each echo is an element (element.index 0 is the drawing, 1 the nearest echo), so an Each, a Color by index (palette or gradient), a Field or a Stagger after it styles them. Fade is how much of the previous echo's opacity each one keeps. Follow placement keeps the echoes where the object was then (its animated position, scale and turn); off, only the drawing's own changes echo. Before time 0 there is nothing to echo, unless Loop takes those times from the end of the timeline. */
+    echo(params?: EchoParams, ...rest: EffectRest<EchoParams>): this;
+    echo(name: string, params?: EchoParams, ...rest: EffectRest<EchoParams>): this;
     /** Look At. Turns the object so that it faces another one (its center), around `pivot`. `facing` says which side is the front (0 right, -90 up, 90 down, 180 left); `amount`, how much it turns. If the other moves, it keeps looking. */
     lookAt(params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
     lookAt(name: string, params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
@@ -3582,6 +3605,7 @@ export const EFFECT_METHODS = {
   stringArt: "stringart",
   spirograph: "spirograph",
   trace: "trace",
+  echo: "echo",
   lookAt: "lookat",
   swarm: "swarm",
   morph: "morph",

@@ -420,6 +420,8 @@ export function createDocumentEvaluator(
               key: `${past.key()}|${nodeId}|${inst.id}`,
               scope: `${past.scope()}|${nodeId}|${inst.id}`,
               now: scene.at ?? 0,
+              fps: scene.animation?.fps ?? 30,
+              duration: scene.animation?.duration ?? 0,
               at(t) {
                 const then = past.at(t);
                 const geo = then?.doc.resultOf(nodeId);
@@ -429,7 +431,8 @@ export function createDocumentEvaluator(
                 for (const { node } of walkNodes(then.scene.objects)) nodesThen.set(node.id, node);
                 const node = nodesThen.get(nodeId);
                 const stackThen = node ? [...node.stack, ...(effectorStacks(then.scene, nodesThen).get(nodeId) ?? [])] : [];
-                return { geo, params: stackThen.find((m) => m.id === inst.id)?.params ?? inst.params ?? {} };
+                const matrix = then.doc.nodes.get(nodeId)?.matrix;
+                return { geo, params: stackThen.find((m) => m.id === inst.id)?.params ?? inst.params ?? {}, ...(matrix ? { matrix } : {}) };
               },
             };
           }
@@ -708,7 +711,7 @@ export function createDocumentEvaluator(
               : node.kind === 'object' ? JSON.stringify([resolution, head]) + '\n' + node.source + childKey : JSON.stringify([resolution, head, node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, hasPercent(node.params) ? [scene.document?.width, scene.document?.height] : 0]) + childKey;
           let entry = cache.get(node.id);
           // One that uses another object is valid if what it sees of it hasn't changed.
-          // A trail depends on the time: it is not cached.
+          // A trail, or an effect that reads its past (Echo), depends on the time: it is not cached.
           const fresh = entry && !entry.volatile && entry.key === key && (!entry.dynamic || entry.deps.every(([id, h]) => depOf(node.id, id) === h));
           if (entry && fresh && entry.dynamic) {
             asked = true;
@@ -723,7 +726,7 @@ export function createDocumentEvaluator(
             const deps: [string, number][] = [];
             const refs: StackRefs = {};
             usedTrail = false;
-            const computed = runStack(combinedSource, head, ref, resolution, lookupFor(node.id, deps), memoOf(node.id), refs, trailFor(node.id), historyFor(node.id), rebuild, alternatives);
+            const computed = runStack(combinedSource, head, ref, resolution, lookupFor(node.id, deps), memoOf(node.id), refs, trailFor(node.id), historyFor(node.id, () => (usedTrail = true)), rebuild, alternatives);
             const result = local.length ? { ...computed, shapes: computed.shapes.map(({ signalGroup: _signalGroup, ...shape }) => shape) } : computed;
             entry = { key, source, result, dynamic: asked, deps, refs, volatile: usedTrail };
             asked = asked || before;

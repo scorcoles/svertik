@@ -82,6 +82,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   particles: one(() => import('./particles'), 'particles'),
   pixelate: one(() => import('./pixelate'), 'pixelate'),
   trace: one(() => import('./trace'), 'trace'),
+  echo: one(() => import('./echo'), 'echo'),
   trim: one(() => import('./trim'), 'trim'),
   flowfield: one(() => import('./flowfield'), 'flowfield'),
   network: one(() => import('./network'), 'network'),

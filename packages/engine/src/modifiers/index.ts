@@ -69,6 +69,7 @@ import { rope } from './rope';
 import { ends } from './ends';
 import { tint } from './tint';
 import { trace } from './trace';
+import { echo } from './echo';
 import { trim } from './trim';
 import { bend } from './bend';
 import { bones } from './bones';
@@ -98,7 +99,7 @@ import { wave } from './wave';
 
 export { corrupt };
 export { bevel, blocks, blur, displace, glow, grain, halo, ink, innershadow, reaction, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
-export { pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, keepbounds, texture, relief, explosion, expand, inline, hop, feather, gravity, softbody, cloth, pin, wind, ends, physics, rigidbody, rigidpieces, field, life, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, keep, sort, taper, tint, trace, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
+export { pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, keepbounds, texture, relief, explosion, expand, inline, hop, feather, gravity, softbody, cloth, pin, wind, ends, physics, rigidbody, rigidpieces, field, life, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, keep, sort, taper, tint, trace, echo, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
 
 /** Every built-in modifier. For a lighter bundle, import only the ones you need. */
 export const builtins = [
@@ -139,6 +140,7 @@ export const builtins = [
   stringart,
   spirograph,
   trace,
+  echo,
   lookat,
   swarm,
   morph,

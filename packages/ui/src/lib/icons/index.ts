@@ -170,6 +170,8 @@ export const icons = {
   mirror: 'M8 1.5v13 M6 3.5l-4.5 4.5 4.5 4.5z M10 3.5l4.5 4.5-4.5 4.5z',
   'flip-h': 'M8 1.5v2 M8 6v4 M8 12.5v2 M6 3.5l-4.5 9h4.5z M10 3.5l4.5 9h-4.5z',
   'flip-v': 'M1.5 8h2 M6 8h4 M12.5 8h2 M3.5 6l9-4.5v4.5z M3.5 10l9 4.5v-4.5z',
+  // Echo: the drawing in front, two earlier ones peeking out behind it.
+  echo: 'M6 6h8.5v8.5H6z M3.75 11.5V3.75h7.75 M1.5 9V1.5H9',
   clone: 'M1.5 1.5h5v5h-5z M9.5 1.5h5v5h-5z M1.5 9.5h5v5h-5z M9.5 9.5h5v5h-5z',
   step: 'M1.5 14.5h4v-4h4v-4h4v-4h1',
   each: 'M3 3m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M8 3m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13 3m-.5 0a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0 M3 8m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M8 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M13 8m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M3 13m-.5 0a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0 M8 13m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13 13m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
