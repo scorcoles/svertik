@@ -998,6 +998,26 @@ export class Editor {
   /** Clip artwork to the document frame in the editor; this does not affect exports. */
   /** What paints the canvas now: svertikGL (the GPU) or SVG. Set by the canvas. */
   canvasRenderer = $state<'gl' | 'svg'>('svg');
+  /**
+   * Reset frame: the object's rotation goes into its drawing (a Transform in its stack) and its own
+   * rotation back to 0, so it looks the same but its frame is upright and what its effects make (a Clone's grid)
+   * is laid out upright. A rotation animated with keys stays where it is.
+   */
+  resetFrame(id: string) {
+    const node = this.scene ? locateNode(this.scene.objects, id)?.node : null;
+    const turn = node?.transform?.rotation;
+    if (!node || turn === undefined || turn === 0) return;
+    const keyed = this.scene!.animation?.tracks?.some((k) => k.on === 'node' && k.node === id && k.param === 'rotation');
+    if (keyed) { this.notice = t('Its rotation is animated with keys: the frame can’t be reset.'); return; }
+    // Right before the first effect that lays copies out (Clone, Mirror…): what comes before it (Blob, Texture…)
+    // works on the drawing as it did and turns with it (a Texture's pattern too); the layout is then upright.
+    // With none, at the end: it looks exactly the same.
+    const at = node.stack.findIndex((m) => menuOf({ type: m.type, kind: registry.get(m.type)?.kind }) === 'Repeat');
+    node.stack.splice(at < 0 ? node.stack.length : at, 0, { id: `transform-${uid()}`, type: 'transform', name: t('Rotation'), params: { rotation: turn } });
+    node.transform = { ...node.transform!, rotation: 0 };
+    this.#applyTime();
+    this.record(true);
+  }
   #hideOutside = $state(readPref('svertik.hideOutside') === 'on');
   get hideOutside() { return this.#hideOutside; }
   set hideOutside(on: boolean) {

@@ -561,6 +561,9 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
       {#if node.kind === 'object' && editor.overlaps(node.id)}<Button label={t('Merge overlaps')} title={t('Make each fill whose pieces overlap into one clean outline, so copies of this SVG draw all at once on the GPU. Curves become short straight pieces.')} onclick={() => editor.mergeOverlaps(node.id)} />{/if}
       {#if node.kind === 'shape' && node.shape !== 'path'}<Button label={t('Convert to path')} title={t('Bake this primitive into SVG paths. Position and effects stay; shape parameters can no longer be edited.')} onclick={() => editor.outline(node.id)} />{/if}
     {/if}
+    {#if node.kind !== 'camera' && node.kind !== 'effector' && !(node.kind === 'group' && node.layer) && node.transform?.rotation !== undefined && node.transform.rotation !== 0}
+      <Button label={t('Reset frame')} title={t('Rotation 0 and the frame upright: the turn goes into the drawing (a Transform before its first Repeat effect), so it looks the same and its copies lay out upright')} onclick={() => editor.resetFrame(node.id)} />
+    {/if}
     {#if node.kind === 'group' && !node.composition}
       <Button label={t('Ungroup')} onclick={() => editor.ungroup(node.id)} />
     {:else if node.kind !== 'effector' && node.kind !== 'group'}

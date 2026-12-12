@@ -25,6 +25,15 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Sliced'), params: { pattern: 'slices', slices: 7, separation: 10, angleVariation: 8 } },
     { name: t('Earthquake'), params: { cracks: 8, length: 1.4, branching: 0.8, jagged: 0.9, separation: 20, growth: fx('clamp(scene.time / 2, 0, 1)', 1) } },
   ],
+  keep: [
+    { name: t('Disc'), tip: t('Only the elements within a circle'), params: { where: fx('1 - step(0.75, element.distance)', 1) } },
+    { name: t('Ring'), params: { where: fx('step(0.45, element.distance) * (1 - step(0.85, element.distance))', 1) } },
+    { name: t('Frame'), tip: t('Only the edge of the grid'), params: { where: fx('step(0.9, max(abs(element.u - 0.5), abs(element.v - 0.5)) * 2)', 1) } },
+    { name: t('Checker'), params: { where: fx('mod(element.row + element.column, 2)', 1) } },
+    { name: t('Diagonal'), params: { where: fx('step(element.u, element.v)', 1) } },
+    { name: t('Scatter'), tip: t('About half, at random'), params: { where: fx('step(0.5, element.random)', 1) } },
+    { name: t('Reveal'), tip: t('Grows from the middle outwards'), params: { where: fx('1 - step(mod(scene.time * 0.4, 1.2), element.distance)', 1) } },
+  ],
   boolean: [
     { name: t('Union'), params: { mode: 'union' } },
     { name: t('Subtract'), params: { mode: 'subtract' } },

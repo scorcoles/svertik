@@ -5,6 +5,9 @@ import { EFFECT_PRESETS, matchesPreset, presetValues } from './effect-presets';
 const registry = new Map(builtins.map((m) => [m.type, m]));
 const schemaOf = (type: string) => registry.get(type)!.params as Record<string, ParamSpec>;
 
+// Effects that pick among elements: their presets are tried on a grid of copies (a lone shape may be left out).
+const ON_ELEMENTS = new Set(['keep']);
+
 describe('effect presets', () => {
   it('every preset names real parameters of a real effect, and renders', () => {
     const engine = createEngine(builtins);
@@ -13,7 +16,7 @@ describe('effect presets', () => {
       expect(schema, type).toBeTruthy();
       for (const preset of presets) {
         for (const name of Object.keys(preset.params)) expect(schema[name], `${type} › ${preset.name} › ${name}`).toBeTruthy();
-        const scene: SceneV1 = { version: 1, objects: [{ kind: 'shape', id: 's', name: 'S', shape: 'star', params: {}, stack: [{ id: 'e', type, params: presetValues(schema, {}, preset) }] }] };
+        const scene: SceneV1 = { version: 1, objects: [{ kind: 'shape', id: 's', name: 'S', shape: 'star', params: {}, stack: [...(ON_ELEMENTS.has(type) ? [{ id: 'c', type: 'clone', params: { mode: 'grid', columns: 6, rows: 6 } }] : []), { id: 'e', type, params: presetValues(schema, {}, preset) }] }] };
         expect(validateScene(scene).errors, `${type} › ${preset.name}`).toEqual([]);
         expect(engine.evaluateDocument({ ...scene, at: 1.2 }).geometry.shapes.length, `${type} › ${preset.name}`).toBeGreaterThan(0);
       }

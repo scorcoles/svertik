@@ -6,6 +6,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Reset frame (inspector, rotated objects): the rotation goes into the drawing (a Transform right before its first Repeat effect, or at the end) and the object's own rotation to 0: it looks the same, its frame is upright and what its effects make (a Clone's grid) is laid out upright.
+- Keep presets: Disc, Ring, Frame, Checker, Diagonal, Scatter and Reveal (grows from the middle outwards).
 - Boolean presets: Union, Subtract, Intersect, Exclude, Fuse (Bridge 12 px) and Weld (necks that grow and shrink).
 - Boolean › Union › Bridge (px): also joins elements less than twice that far apart, with joins rounded to that radius and outer corners kept exact (a morphological closing): grids of squares fused at their corners.
 - Keep (Repeat): leaves only the elements (Clone copies, letters, pieces…) where its Where formula gives more than 0; what follows counts only those (a grid cut to a disc: `1 - step(0.7, element.distance)`). Unlike Each's Where, the others are gone.
