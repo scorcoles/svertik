@@ -107,6 +107,8 @@ export const effectLoaders: Record<string, EffectLoader> = {
   step: one(() => import('./step'), 'step'),
   each: one(() => import('./each'), 'each'),
   shapevalues: one(() => import('./each'), 'shapevalues'),
+  keep: one(() => import('./elements'), 'keep'),
+  sort: one(() => import('./elements'), 'sort'),
   // Style
   color: one(() => import('./color'), 'color'),
   gradient: one(() => import('./gradient'), 'gradient'),

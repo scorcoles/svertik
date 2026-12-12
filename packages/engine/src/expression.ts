@@ -965,7 +965,10 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
       const own = isNumericExpression(where) && readsElement(where.$expr) ? { where } : undefined;
       // A radial Clone's Count that reads this.ring: kept to be worked out per ring (3 + this.ring: 4, 5, 6…).
       const count = item.type === 'clone' ? item.params?.count : undefined;
-      const perRing = isNumericExpression(count) && /\bthis\.ring\b/.test(count.$expr) ? { count } : undefined;
+      // Keep's Where and Sort's By: formulas of the element, worked out per element.
+      const byElement = item.type === 'keep' ? item.params?.where : item.type === 'sort' ? item.params?.by : undefined;
+      const perRing = isNumericExpression(count) && /\bthis\.ring\b/.test(count.$expr) ? { count }
+        : isNumericExpression(byElement) && readsElement(byElement.$expr) ? { [item.type === 'keep' ? 'where' : 'by']: byElement } : undefined;
       resolveTogether([item.params], ctx, options.defaults?.('effect', item.type));
       if (perRing) {
         const { memory: _memory, ...plain } = ctx;

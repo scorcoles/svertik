@@ -2213,6 +2213,32 @@ export function shapeValues(params?: ShapeValuesParams, ...rest: EffectRest<Shap
 export function shapeValues(name: string, params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): Effect<ShapeValuesParams>;
 export function shapeValues(...args: unknown[]): Effect<ShapeValuesParams> { return effect<ShapeValuesParams>("shapevalues", ...(args as [])); }
 
+export interface KeepParams {
+  /** Where. Default 1. */
+  where?: Num;
+  /** Random seed. Default 1. */
+  seed?: Num;
+}
+
+/** Keep. Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). */
+export function keep(params?: KeepParams, ...rest: EffectRest<KeepParams>): Effect<KeepParams>;
+export function keep(name: string, params?: KeepParams, ...rest: EffectRest<KeepParams>): Effect<KeepParams>;
+export function keep(...args: unknown[]): Effect<KeepParams> { return effect<KeepParams>("keep", ...(args as [])); }
+
+export interface SortParams {
+  /** By. Default 0. */
+  by?: Num;
+  /** Reverse. Default false. */
+  reverse?: boolean;
+  /** Random seed. Default 1. */
+  seed?: Num;
+}
+
+/** Sort. Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. Equal values keep their order; what follows sees the elements numbered in the new order. */
+export function sort(params?: SortParams, ...rest: EffectRest<SortParams>): Effect<SortParams>;
+export function sort(name: string, params?: SortParams, ...rest: EffectRest<SortParams>): Effect<SortParams>;
+export function sort(...args: unknown[]): Effect<SortParams> { return effect<SortParams>("sort", ...(args as [])); }
+
 export interface OscillateParams {
   /** Wave. Default "sine". */
   wave?: "sine" | "triangle" | "square" | "saw";
@@ -3395,6 +3421,12 @@ declare module './core' {
     /** Shape. Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style. */
     shapeValues(params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): this;
     shapeValues(name: string, params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): this;
+    /** Keep. Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). */
+    keep(params?: KeepParams, ...rest: EffectRest<KeepParams>): this;
+    keep(name: string, params?: KeepParams, ...rest: EffectRest<KeepParams>): this;
+    /** Sort. Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. Equal values keep their order; what follows sees the elements numbered in the new order. */
+    sort(params?: SortParams, ...rest: EffectRest<SortParams>): this;
+    sort(name: string, params?: SortParams, ...rest: EffectRest<SortParams>): this;
     /** Oscillate (effector: nested effects go after the parameters). Periodic modulation of nested effects: sine, triangle, square or saw. Frequency is cycles per second; amplitude and offset control signal strength. Phase and Element phase are degrees. Disable Per element to move the whole object together. Time follows scene.time unless it is set; numeric child parameters move around their neutral values (scale around 1). */
     oscillate(params?: OscillateParams, ...rest: EffectRest<OscillateParams>): this;
     oscillate(name: string, params?: OscillateParams, ...rest: EffectRest<OscillateParams>): this;
@@ -3585,6 +3617,8 @@ export const EFFECT_METHODS = {
   step: "step",
   each: "each",
   shapeValues: "shapevalues",
+  keep: "keep",
+  sort: "sort",
   oscillate: "oscillate",
   wiggle: "wiggle",
   pulse: "pulse",

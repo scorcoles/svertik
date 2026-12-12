@@ -427,6 +427,8 @@ export type EffectMenu = (typeof EFFECT_MENUS)[number];
 const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Copies of the drawing.
   clone: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
+  // What a Clone made (or any elements): which stay, and in which order they are drawn.
+  keep: 'Repeat', sort: 'Repeat',
   // New marks and lines drawn from the drawing (tone, links, curves).
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',

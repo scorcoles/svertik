@@ -131,16 +131,23 @@ function keyOf(subpaths: readonly SubPath[]): string {
  */
 export function inflateField(subpaths: readonly SubPath[]): InflateField | null {
   if (byDrawing.has(subpaths)) return byDrawing.get(subpaths)!;
+  // Kept apart from where it is and how big: moved to its first point and scaled to a size of 100, so the same
+  // drawing at other places and sizes (a Clone's copies made into shapes, an Each that sizes them) shares one field.
   const o: Vec2 = subpaths[0]?.start ?? [0, 0];
-  const at = (p: Vec2): Vec2 => [p[0] - o[0], p[1] - o[1]];
+  let reach = 0;
+  for (const sp of subpaths) for (const p of [sp.start, ...sp.segs.flatMap((g) => [g.c1, g.c2, g.p])]) reach = Math.max(reach, Math.abs(p[0] - o[0]), Math.abs(p[1] - o[1]));
+  const k = reach > 0 ? 100 / reach : 1;
+  const at = (p: Vec2): Vec2 => [(p[0] - o[0]) * k, (p[1] - o[1]) * k];
   const moved: SubPath[] = subpaths.map((sp) => ({ start: at(sp.start), closed: sp.closed, segs: sp.segs.map((g) => ({ c1: at(g.c1), c2: at(g.c2), p: at(g.p) })) }));
-  const key = keyOf(moved);
+  // Its detail still follows its real size, in steps (a big letter keeps a fine field; balls of near sizes share one).
+  const size = Math.min(MAX_SIZE, Math.max(MIN_SIZE, 2 ** Math.round(Math.log2(Math.max(reach, 1)))));
+  const key = `${size}:${keyOf(moved)}`;
   let field = byKey.get(key);
   if (field === undefined) {
-    const made = fieldValues(moved);
+    const made = fieldValues(moved, size);
     if (made) {
       const half = new Uint16Array(made.values.length);
-      for (let k = 0; k < half.length; k++) half[k] = DataUtils.toHalfFloat(made.values[k]!);
+      for (let n = 0; n < half.length; n++) half[n] = DataUtils.toHalfFloat(made.values[n]!);
       const texture = new DataTexture(half, made.width, made.height, RedFormat, HalfFloatType);
       texture.magFilter = texture.minFilter = LinearFilter;
       texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
@@ -150,7 +157,7 @@ export function inflateField(subpaths: readonly SubPath[]): InflateField | null 
     if (byKey.size > 256) byKey.clear();
     byKey.set(key, field);
   }
-  const placed = field ? { ...field, box: [field.box[0] + o[0], field.box[1] + o[1], field.box[2], field.box[3]] as [number, number, number, number] } : null;
+  const placed = field ? { ...field, depth: field.depth / k, box: [field.box[0] / k + o[0], field.box[1] / k + o[1], field.box[2] / k, field.box[3] / k] as [number, number, number, number] } : null;
   byDrawing.set(subpaths, placed);
   return placed;
 }

@@ -6,6 +6,9 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Keep (Repeat): leaves only the elements (Clone copies, letters, pieces…) where its Where formula gives more than 0; what follows counts only those (a grid cut to a disc: `1 - step(0.7, element.distance)`). Unlike Each's Where, the others are gone.
+- Sort (Repeat): draws the elements in the order of its By formula, the highest in front (Reverse: the lowest): `-element.distance` puts the middle in front.
+- svertikGL: Relief's Inflate field is shared by the same drawing at other places and sizes.
 - Clone › Per ring: a radial Clone adds that many copies in each ring outwards (Count 4, Per ring 1: 4, 5, 6…), and a Count formula may read `this.ring` (1 the innermost: `3 + this.ring`); `element.ring` in Each gives a copy's ring, 1 the innermost up to Rings (SVG and svertikGL).
 - Relief › Inflate rounds the drawing itself from its outline (a circle becomes a sphere, a letter puffs up), over a Texture, an Image Fill or a plain fill, Occlusion darkens it towards the outline, and Dome bulges the whole drawing (all its pieces: Voronoi cells, letters) as one sphere; on single shapes and on a Clone's copies (one draw), svertikGL only.
 - Variables (document and Props) have a type: Number, Integer (read rounded), Switch (1 or 0, a checkbox) or Text (shown in a Text with `{{$name}}`, taken by char()/word()), and an optional title and description (an ⓘ beside the name), set in their settings. A uses button lists the objects, effects and variables that read one; a click goes there.

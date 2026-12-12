@@ -178,6 +178,9 @@ export const icons = {
   shake: 'M1 5l2-2 M1 11l2 2 M13 3l2 2 M13 13l2-2 M5 8l2-4 2 8 2-4',
   oscillate: 'M1 8c2-8 5-8 7 0s5 8 7 0 M1 8h14',
   wiggle: 'M1 9l2-3 2 5 2-9 2 12 2-8 2 4 2-3',
+  // Keep: the elements that stay (a plus of dots out of a grid). Sort: shorter to longer, an arrow along.
+  keep: 'M8 3m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M3 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M8 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M13 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M8 13m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
+  sort: 'M1.5 3.5h4 M1.5 7h6.5 M1.5 10.5h9 M13.5 2v11 M11.5 11l2 2 2-2',
   stagger: 'M1.5 3.5h5 M3.5 7h5 M5.5 10.5h5 M7.5 14h5',
   range: 'M1.5 11.5h2v-3h2v-4h2v-2h2v2h2v4h2v3h1 M1.5 13.5h13',
   field: 'M8 8m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0 M8 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M8 8m-.5 0a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0',
