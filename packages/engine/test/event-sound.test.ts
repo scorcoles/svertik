@@ -1,6 +1,6 @@
 // Event (Impact) and Sound: hits recorded by the live world, nested effects per element, notes keyed once.
 import { describe, expect, it } from 'vitest';
-import { bounds, builtins, createEngine, parsePatch, sampleScene, SOUND_PRESETS, validateScene, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, parsePatch, sampleScene, SOUND_MATERIALS, SOUND_PRESETS, validateScene, withCharacter, type SceneV1 } from '../src';
 
 describe('Sound patches', () => {
   it('reads every material, and JavaScript-like literals (unquoted keys, single quotes, trailing commas, comments)', () => {
@@ -50,6 +50,17 @@ describe('Event › Impact', () => {
     expect(keys.length).toBeLessThanOrEqual(4);
   });
 
+  it('pans each note by where it happened, and leaves none at no volume', () => {
+    const s = scene([{ id: 'tock', type: 'sound', params: { preset: 'wood' } }, { id: 'mute', type: 'sound', params: { preset: 'bell', volume: 0 } }]);
+    (s.objects[0] as { transform: { x: number; y: number } }).transform = { x: 150, y: -200 };
+    const cues = play(s, 2).flatMap(({ geo }) => geo.shapes.flatMap((x) => x.sounds ?? []));
+    expect(cues.length).toBeGreaterThan(0);
+    // A box 100–200 px right of the centre of a 400 px wide document: the note sits on the right (by its contact point).
+    expect(cues[0]!.x).toBeGreaterThanOrEqual(0.5);
+    expect(cues[0]!.x).toBeLessThanOrEqual(1);
+    expect(cues.every((c) => c.patch === SOUND_PRESETS.wood)).toBe(true);
+  });
+
   it('applies its nested effects only for Decay seconds after a hit, reading event.strength', () => {
     const s = scene([{ id: 'squash', type: 'transform', params: { scaleY: { $expr: '1 - 0.5 * event.strength', fallback: 1 }, pivot: [0.5, 1] } }]);
     const frames = play(s, 2);
@@ -62,8 +73,8 @@ describe('Event › Impact', () => {
     expect(frames.some(({ geo }, i) => i > hitFrame + 10 && Math.abs(bounds(geo).height - 100) < 0.5)).toBe(true);
   });
 
-  it('warns about a Sound outside an Event, and about a Custom patch that does not read', () => {
-    const s = { version: 1, objects: [{ kind: 'shape', id: 'b', name: 'B', shape: 'rectangle', params: {}, stack: [{ id: 'snd', type: 'sound', params: { preset: 'custom', patch: '{ instrument: 1 }' } }] }] } as unknown as SceneV1;
+  it('warns about a Sound outside an Event, and about a patch of its own that does not read', () => {
+    const s = { version: 1, objects: [{ kind: 'shape', id: 'b', name: 'B', shape: 'rectangle', params: {}, stack: [{ id: 'snd', type: 'sound', params: { patch: '{ instrument: 1 }' } }] }] } as unknown as SceneV1;
     const { warnings } = validateScene(s);
     expect(warnings.some((w) => w.includes('only plays inside an Event'))).toBe(true);
     expect(warnings.some((w) => w.includes('patch doesn'))).toBe(true);
@@ -116,5 +127,31 @@ describe('Event › Appear, Disappear, Color', () => {
     const rest = width(1.9);
     expect(width(0.5)).toBeGreaterThan(width(0.45));
     expect(width(1.9)).toBeCloseTo(rest, 3);
+  });
+});
+
+describe('Sound › Material and Character', () => {
+  it('has a patch that reads for every material', () => {
+    for (const m of SOUND_MATERIALS) expect(parsePatch(SOUND_PRESETS[m]).instrument).toBeTruthy();
+  });
+
+  it('leaves a material as it is with the default Character', () => {
+    expect(withCharacter(SOUND_PRESETS.bell, { length: 1, brightness: 0, reverb: 0, echo: 0 })).toBe(SOUND_PRESETS.bell);
+  });
+
+  it('stretches the envelopes and adds a filter, a delay and a room', () => {
+    const p = parsePatch(withCharacter(SOUND_PRESETS.wood, { length: 2, brightness: -1, reverb: 0.5, echo: 0.5 }));
+    const base = parsePatch(SOUND_PRESETS.wood);
+    expect(p.duration).toBeCloseTo(base.duration * 2);
+    expect((p.options.envelope as { decay: number }).decay).toBeCloseTo((base.options.envelope as { decay: number }).decay * 2);
+    expect(p.effects.map((e) => e.effect)).toEqual(['Filter', 'Filter', 'FeedbackDelay', 'Reverb']);
+    expect(p.effects[1]!.options.frequency).toBe(300);
+    expect(parsePatch(withCharacter(SOUND_PRESETS.wood, { length: 1, brightness: 1, reverb: 0, echo: 0 })).effects.at(-1)!.effect).toBe('EQ3');
+  });
+
+  it('rounds the Character, so values that vary share a few instruments', () => {
+    const a = withCharacter(SOUND_PRESETS.glass, { length: 1, brightness: 0, reverb: 0.31, echo: 0 });
+    const b = withCharacter(SOUND_PRESETS.glass, { length: 1, brightness: 0, reverb: 0.29, echo: 0 });
+    expect(a).toBe(b);
   });
 });

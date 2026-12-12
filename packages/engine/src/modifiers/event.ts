@@ -25,8 +25,8 @@ export const event = defineModifier({
     threshold: { type: 'number', default: 120, min: 0, max: 5000, step: 10, unit: 'px/s', label: 'Threshold', ramp: false, showIf: { trigger: ['impact'] } },
     full: { type: 'number', default: 1200, min: 10, max: 10000, step: 10, unit: 'px/s', label: 'Full', ramp: false, showIf: { trigger: ['impact'] } },
     decay: { type: 'number', default: 0.5, min: 0, max: 10, step: 0.05, unit: 's', label: 'Decay', ramp: false },
-    time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false },
-    seed: { type: 'seed', default: 1, label: 'Random seed' },
+    time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false, group: 'Advanced' },
+    seed: { type: 'seed', default: 1, label: 'Random seed', group: 'Advanced' },
   },
   apply(geo, p, ctx): Geometry {
     const children = ctx.children.filter((c) => c.enabled);

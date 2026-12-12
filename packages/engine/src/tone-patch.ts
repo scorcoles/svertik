@@ -102,8 +102,11 @@ function readLiteral(text: string): PatchValue {
   return result;
 }
 
-/** The materials Sound offers; each is a patch, and Custom starts from one of them. */
-export const SOUND_PRESETS: Record<'wood' | 'metal' | 'paper' | 'glass' | 'drum', string> = {
+/** The materials Sound offers, each a patch (an agent may write its own in Sound's `patch`). */
+export const SOUND_MATERIALS = ['wood', 'marimba', 'metal', 'bell', 'glass', 'pluck', 'bass', 'pad', 'paper', 'click', 'drum', 'kick', 'snare', 'hihat'] as const;
+export type SoundMaterial = (typeof SOUND_MATERIALS)[number];
+
+export const SOUND_PRESETS: Record<SoundMaterial, string> = {
   wood: `{
   instrument: 'MembraneSynth',
   options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },
@@ -111,17 +114,25 @@ export const SOUND_PRESETS: Record<'wood' | 'metal' | 'paper' | 'glass' | 'drum'
   duration: 0.08,
   effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],
 }`,
+  marimba: `{
+  instrument: 'FMSynth',
+  options: { harmonicity: 4, modulationIndex: 2, oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.5, sustain: 0, release: 0.3 }, modulationEnvelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.05 } },
+  note: 'C5',
+  duration: 0.3,
+  effects: [],
+}`,
   metal: `{
   instrument: 'MetalSynth',
   options: { frequency: 320, harmonicity: 5.1, modulationIndex: 24, resonance: 3200, octaves: 1.2, envelope: { attack: 0.001, decay: 0.35, release: 0.1 } },
   duration: 0.25,
   effects: [],
 }`,
-  paper: `{
-  instrument: 'NoiseSynth',
-  options: { noise: { type: 'pink' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 } },
-  duration: 0.06,
-  effects: [{ effect: 'Filter', frequency: 3000, type: 'bandpass', Q: 0.8 }],
+  bell: `{
+  instrument: 'FMSynth',
+  options: { harmonicity: 1.41, modulationIndex: 8, envelope: { attack: 0.001, decay: 2, sustain: 0, release: 1.5 }, modulationEnvelope: { attack: 0.001, decay: 0.8, sustain: 0, release: 0.5 } },
+  note: 'A4',
+  duration: 1,
+  effects: [{ effect: 'Reverb', decay: 2.5, wet: 0.2 }],
 }`,
   glass: `{
   instrument: 'FMSynth',
@@ -130,6 +141,40 @@ export const SOUND_PRESETS: Record<'wood' | 'metal' | 'paper' | 'glass' | 'drum'
   duration: 0.3,
   effects: [{ effect: 'Reverb', decay: 1.8, wet: 0.25 }],
 }`,
+  pluck: `{
+  instrument: 'PluckSynth',
+  options: { attackNoise: 1, dampening: 4000, resonance: 0.92 },
+  note: 'C4',
+  duration: 0.5,
+  effects: [],
+}`,
+  bass: `{
+  instrument: 'MonoSynth',
+  options: { oscillator: { type: 'sawtooth' }, filter: { Q: 2, type: 'lowpass' }, envelope: { attack: 0.005, decay: 0.3, sustain: 0, release: 0.2 }, filterEnvelope: { attack: 0.001, decay: 0.2, sustain: 0, baseFrequency: 120, octaves: 3 } },
+  note: 'C2',
+  duration: 0.3,
+  effects: [],
+}`,
+  pad: `{
+  instrument: 'AMSynth',
+  options: { harmonicity: 2, envelope: { attack: 0.4, decay: 0.8, sustain: 0.6, release: 1.5 } },
+  note: 'C4',
+  duration: 1.2,
+  effects: [{ effect: 'Reverb', decay: 3, wet: 0.35 }],
+}`,
+  paper: `{
+  instrument: 'NoiseSynth',
+  options: { noise: { type: 'pink' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 } },
+  duration: 0.06,
+  effects: [{ effect: 'Filter', frequency: 3000, type: 'bandpass', Q: 0.8 }],
+}`,
+  click: `{
+  instrument: 'Synth',
+  options: { oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.015, sustain: 0, release: 0.01 } },
+  note: 'C6',
+  duration: 0.02,
+  effects: [],
+}`,
   drum: `{
   instrument: 'MembraneSynth',
   options: { pitchDecay: 0.05, octaves: 6, envelope: { attack: 0.001, decay: 0.5, sustain: 0, release: 0.2 } },
@@ -137,4 +182,60 @@ export const SOUND_PRESETS: Record<'wood' | 'metal' | 'paper' | 'glass' | 'drum'
   duration: 0.4,
   effects: [],
 }`,
+  kick: `{
+  instrument: 'MembraneSynth',
+  options: { pitchDecay: 0.02, octaves: 10, envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 } },
+  note: 'C1',
+  duration: 0.3,
+  effects: [],
+}`,
+  snare: `{
+  instrument: 'NoiseSynth',
+  options: { noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.15, sustain: 0 } },
+  duration: 0.15,
+  effects: [{ effect: 'Filter', frequency: 1800, type: 'bandpass', Q: 0.6 }],
+}`,
+  hihat: `{
+  instrument: 'MetalSynth',
+  options: { frequency: 200, harmonicity: 5.1, modulationIndex: 32, resonance: 4000, octaves: 1.5, envelope: { attack: 0.001, decay: 0.05, release: 0.01 } },
+  duration: 0.05,
+  effects: [{ effect: 'Filter', frequency: 7000, type: 'highpass' }],
+}`,
 };
+
+/** How Sound's Character changes a material: Length (×), Brightness (−1 dull … 1 bright), Reverb and Echo (0–1). */
+export interface SoundCharacter { length: number; brightness: number; reverb: number; echo: number }
+
+/** The envelopes in an instrument's options whose times Length stretches. */
+const ENVELOPES = ['envelope', 'modulationEnvelope', 'filterEnvelope'];
+
+/**
+ * A patch with a Character on top, as patch text (what a note carries, and what the player builds its instruments
+ * from): Length stretches the hold and the envelopes' decay and release, Brightness ends it in a low-pass (dull) or
+ * lifts its highs (bright), Echo and Reverb add a delay and a room. Values are rounded so a handful of instruments
+ * serve a scene even if they vary. Unchanged (and a patch that doesn't read) comes back as it was.
+ */
+export function withCharacter(text: string, c: SoundCharacter): string {
+  const q = (v: number, step: number) => Math.round(v / step) * step;
+  const length = Math.max(0.1, q(c.length, 0.05)), brightness = Math.max(-1, Math.min(1, q(c.brightness, 0.05)));
+  const reverb = Math.max(0, Math.min(1, q(c.reverb, 0.05))), echo = Math.max(0, Math.min(1, q(c.echo, 0.05)));
+  if (length === 1 && brightness === 0 && reverb === 0 && echo === 0) return text;
+  let patch: SoundPatch;
+  try { patch = parsePatch(text); } catch { return text; }
+  const options: Record<string, PatchValue> = { ...patch.options };
+  if (length !== 1) {
+    for (const name of ENVELOPES) {
+      const env = options[name];
+      if (!env || typeof env !== 'object' || Array.isArray(env)) continue;
+      const out = { ...env };
+      for (const key of ['decay', 'release']) if (typeof out[key] === 'number') out[key] = (out[key] as number) * length;
+      options[name] = out;
+    }
+  }
+  const effects: Record<string, PatchValue>[] = patch.effects.map((e) => ({ effect: e.effect, ...e.options }));
+  if (brightness < 0) effects.push({ effect: 'Filter', type: 'lowpass', frequency: Math.round(20000 * (300 / 20000) ** -brightness) });
+  if (brightness > 0) effects.push({ effect: 'EQ3', low: -6 * brightness, mid: 0, high: 12 * brightness });
+  if (echo > 0) effects.push({ effect: 'FeedbackDelay', delayTime: 0.25, feedback: 0.25 + 0.35 * echo, wet: 0.6 * echo });
+  if (reverb > 0) effects.push({ effect: 'Reverb', decay: 1 + 4 * reverb, wet: 0.7 * reverb });
+  return JSON.stringify({ instrument: patch.instrument, options, ...(patch.note !== undefined ? { note: patch.note } : {}), duration: Math.min(10, patch.duration * length), effects });
+}

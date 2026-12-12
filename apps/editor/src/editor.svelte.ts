@@ -1,7 +1,6 @@
 // Editor state: the scene (objects and groups), the selection, the history and the URL.
 import { t } from '@svertik/ui/i18n';
 import {
-  SOUND_PRESETS,
   hasSound,
   DEFAULT_DURATION,
   bounds,
@@ -3421,11 +3420,6 @@ export class Editor {
   setParam(name: string, value: unknown) {
     if (this.activeNode && this.isLocked(this.activeNode.id)) return;
     if (!this.current?.params) return;
-    // Sound › Material to Custom: its patch starts as the material it was (to tweak from there).
-    if (this.current.type === 'sound' && name === 'preset' && value === 'custom') {
-      const was = (this.current.params.preset as string | undefined) ?? 'wood';
-      if (was in SOUND_PRESETS) this.current.params.patch = SOUND_PRESETS[was as keyof typeof SOUND_PRESETS];
-    }
     this.current.params[name] = value;
     const owner = this.activeNode;
     // Halo › Hide object is the object's: ticked or unticked on every Halo of its stack.

@@ -584,7 +584,8 @@ export function createDocumentEvaluator(
         // A node inside a group only knows its place in the group (the group's own placement comes later).
         const inScene = (world: Mat) => {
           const worldPicture = (m: ModifierInstance) => m.type === 'imagefill' && m.params?.mapping === 'world';
-          const needsScene = (m: ModifierInstance): boolean => m.space === 'scene' || m.type === 'gravity' || m.type === 'physics' || worldPicture(m) || (m.type === 'crosshatch' && m.params?.fixLines === true) || !!m.children?.some(needsScene);
+          // Sound too: it pans each note by where it happened across the document.
+          const needsScene = (m: ModifierInstance): boolean => m.space === 'scene' || m.type === 'gravity' || m.type === 'physics' || m.type === 'sound' || worldPicture(m) || (m.type === 'crosshatch' && m.params?.fixLines === true) || !!m.children?.some(needsScene);
           if (!stack.some(needsScene)) return;
           const space: SceneSpace = { world, frame: sceneFrame };
           // Parent translations cancel in Gravity's relative floor frame; its orientation and scale

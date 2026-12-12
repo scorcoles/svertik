@@ -14,8 +14,8 @@ Takes nested effects (`children`): applies them to an element for Decay seconds 
 | `threshold` | number | `120` | min 0, max 5000, step 10 | unit: px/s; only when `trigger` is `impact` |
 | `full` | number | `1200` | min 10, max 10000, step 10 | unit: px/s; only when `trigger` is `impact` |
 | `decay` | number | `0.5` | min 0, max 10, step 0.05 | unit: s |
-| `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time` |
-| `seed` | seed | `1` | integer | label: Random seed |
+| `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time`; group: Advanced |
+| `seed` | seed | `1` | integer | group: Advanced; label: Random seed |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -44,11 +44,15 @@ Inside a node's `stack` (effects run top to bottom):
       "type": "sound",
       "params": {
         "preset": "wood",
-        "patch": "{\n  instrument: 'MembraneSynth',\n  options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },\n  note: 'G4',\n  duration: 0.08,\n  effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],\n}",
+        "patch": "",
         "volume": 0.8,
         "pitch": 0,
         "sizePitch": 0.5,
-        "pan": 0.6
+        "pan": 0.6,
+        "length": 1,
+        "brightness": 0,
+        "echo": 0,
+        "reverb": 0
       }
     },
     {

@@ -27,6 +27,29 @@ const centre = (e: ReturnType<typeof createEngine>, s: SceneV1, t: number, node:
 };
 
 describe('Physics as a live world', () => {
+  it('an acceleration that changes (a formula: a phone\'s tilt) goes on from where the bodies are, never starting again', () => {
+    // Sideways pull that turns from right to left at 1 s, and keeps changing after.
+    const s = scene();
+    const ph = (s.objects[0] as { stack: { params: Record<string, unknown> }[] }).stack[0]!;
+    ph.params.acceleration = [{ $expr: '400 * (1 - 2 * step(1, scene.time)) + 50 * sin(scene.time * 7)', fallback: 0 }, 600];
+    const e = createEngine(builtins);
+    let before = centre(e, s, 0, 'box')!;
+    for (let f = 1; f <= 60; f++) {
+      const now = centre(e, s, f / 30, 'box')!;
+      // No jump from one frame to the next (a world started again would put it where the new pull alone takes it).
+      expect(Math.hypot(now.x - before.x, now.y - before.y)).toBeLessThan(40);
+      before = now;
+    }
+    // Pulled right for a second, then left: at 1.2 s it is still right of where it started.
+    const e2 = createEngine(builtins);
+    for (let f = 0; f <= 36; f++) centre(e2, s, f / 30, 'box');
+    const at = centre(e2, s, 1.2, 'box')!.x;
+    expect(at).toBeGreaterThan(20);
+    // And then the left pull brings it back.
+    for (let f = 37; f <= 90; f++) centre(e2, s, f / 30, 'box');
+    expect(centre(e2, s, 3, 'box')!.x).toBeLessThan(at);
+  });
+
   it('a body born at runtime joins the running simulation at its birth, at rest where it is', () => {
     const e = createEngine(builtins), plain = createEngine(builtins);
     const withCopy = scene(1), without = scene();

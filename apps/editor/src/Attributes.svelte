@@ -192,7 +192,8 @@
             {#if mesh?.kind === 'perspective'}{@render meshEditor()}{/if}
             <ParamList swatches={editor.docColors} params={mainShown} {schema} values={m.params} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />
             {#each groups as [group, entries] (group)}
-              <Section title={group}>
+              <!-- Advanced: rarely changed (an effect's own clock, its seed), so it starts folded. -->
+              <Section title={group} open={group !== 'Advanced'}>
                 {#if mesh?.kind === 'envelope' && group === 'Mesh'}{@render meshEditor()}{/if}
                 {#if !(mesh?.kind === 'envelope' && group === 'Mesh') || meshNumbers}<ParamList swatches={editor.docColors} params={entries} {schema} values={m.params} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />{/if}
               </Section>

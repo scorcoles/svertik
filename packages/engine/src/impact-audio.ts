@@ -34,10 +34,23 @@ type Tone = typeof import('tone');
 interface Voice { synth: any; panner: any }
 interface Instrument { patch: SoundPatch; voices: Voice[]; next: number; base: number; nodes: any[] }
 
+/**
+ * The output of the current Tone context (live, or an offline one), once: a compressor and a limiter, so many notes
+ * at once (a pile of bodies hitting) get quieter together instead of clipping into a rasp.
+ */
+const mastered = new WeakSet<object>();
+function master(T: any) {
+  const out = T.getDestination();
+  if (mastered.has(out)) return;
+  mastered.add(out);
+  out.chain(new T.Compressor({ threshold: -18, ratio: 4, attack: 0.003, release: 0.15 }), new T.Limiter(-1));
+}
+
 /** A patch built as Tone.js nodes, in the current Tone context (live, or an offline one): null if it doesn't read. */
 function buildInstrument(T: any, text: string): Instrument | null {
   try {
     const patch = parsePatch(text);
+    master(T);
     // The effects, in order, to the speakers; each voice goes through its own panner into the first.
     const effects = patch.effects.map((e) => new T[e.effect](e.options));
     const chain = [...effects, T.getDestination()];
@@ -101,7 +114,12 @@ export function createImpactAudio(): ImpactAudio {
   const instruments = new Map<string, Instrument | null>();
   let last = -Infinity;
 
-  const load = () => loading ??= import('tone').then((module) => { tone = module; }).catch(() => { loading = null; });
+  // A context with room to spare ('balanced'): with the smallest buffers ('interactive', the default) a phone busy
+  // drawing and simulating runs short of audio now and then, and the notes crackle.
+  const load = () => loading ??= import('tone').then((module) => {
+    try { (module as any).setContext(new (module as any).Context({ latencyHint: 'balanced' })); } catch { /* keep its own */ }
+    tone = module;
+  }).catch(() => { loading = null; });
   const instrument = (text: string): Instrument | null => {
     if (!instruments.has(text)) instruments.set(text, buildInstrument(tone, text));
     return instruments.get(text)!;
@@ -112,17 +130,16 @@ export function createImpactAudio(): ImpactAudio {
   };
 
   const running = () => (tone as any)?.getContext?.().state === 'running';
-  // Audio starts only from a gesture (hovering is not one): wait for the first, then start Tone.js inside it.
+  // Audio starts only from a gesture (hovering is not one), and only inside it: every gesture tries until it runs.
+  // (A start outside one, on a phone, is left pending: waiting for it would ignore the gestures after it.)
   const GESTURES = ['pointerdown', 'keydown', 'touchend'] as const;
-  let starting = false;
   const unlock = () => {
-    if (!tone || starting) return;
-    starting = true;
+    if (!tone) return;
     void (tone as any).start().then(() => {
       if (!running()) return;
       blocked = false;
       stopListening();
-    }).catch(() => {}).finally(() => { starting = false; });
+    }).catch(() => {});
   };
   // The page already had a gesture (the editor's Play button, a click): the browser lets it start now.
   const activated = () => typeof navigator !== 'undefined' && (navigator as any).userActivation?.hasBeenActive === true;
@@ -136,6 +153,10 @@ export function createImpactAudio(): ImpactAudio {
     listening = true;
     for (const type of GESTURES) addEventListener(type, unlock, true);
   };
+
+  // In a browser, ready from the start: Tone.js loading and the first gesture heard, even before any note (a
+  // tap that comes first would otherwise go by, and a phone only lets audio start inside one).
+  if (typeof window !== 'undefined') { void load(); listen(); }
 
   const audio: ImpactAudio = {
     muted: false,
@@ -158,9 +179,10 @@ export function createImpactAudio(): ImpactAudio {
       if (!tone) { void load(); return; }
       for (const cue of due) played.add(cue.key);
       // Still locked: these notes pass in silence (no start() per note: the browser refuses and warns each time).
+      // A page that already had a gesture (the editor's Play button, a click) may start now; else the next one does.
       if (!running()) {
         if (activated()) unlock();
-        else { blocked = true; listen(); }
+        if (!running()) { blocked = true; listen(); }
         return;
       }
       due.sort((a, b) => b.strength - a.strength).slice(0, PER_FRAME).forEach(play);

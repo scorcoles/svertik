@@ -1150,13 +1150,17 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `thickness`: number, default `1`, 0.1..4
    - `parallax`: number, default `0`, 0..100, px
    - `view` (**View angle**): angle, default `270`
-3. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
-   - `preset` (**Material**): "wood" | "metal" | "paper" | "glass" | "drum" | "custom", default `"wood"`, not animatable
-   - `patch`: text, default `"{\n  instrument: 'MembraneSynth',\n  options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },\n  note: 'G4',\n  duration: 0.08,\n  effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],\n}"`, not animatable, only when `preset` is `custom`
+3. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. Harder events play louder, larger elements lower (Size pitch), Pitch moves it up or down in semitones, and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
+   - `preset` (**Material**): "wood" | "marimba" | "metal" | "bell" | "glass" | "pluck" | "bass" | "pad" | "paper" | "click" | "drum" | "kick" | "snare" | "hihat", default `"wood"`, not animatable
+   - `patch`: text, default `""`, not animatable, JSON only, not shown in the editor
    - `volume`: number, default `0.8`, 0..1
    - `pitch`: number, default `0`, -36..36, st
    - `sizePitch` (**Size pitch**): number, default `0.5`, 0..1
    - `pan`: number, default `0.6`, 0..1
+   - `length`: number, default `1`, 0.25..4, ×
+   - `brightness`: number, default `0`, -1..1
+   - `echo`: number, default `0`, 0..1
+   - `reverb`: number, default `0`, 0..1
 4. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
    - `mode`: "solid" | "shift" | "gradient" | "random" | "palette" | "field", default `"shift"`, not animatable
    - `palette` (**Colors**): palette, default `["#ff6b5e","#ffc857","#09fdd1","#4d8dff","#b894f6"]`, not animatable, only when `mode` is `palette`

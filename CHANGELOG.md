@@ -4,6 +4,24 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+
+- Sound: nine more materials (Marimba, Bell, Pluck, Bass, Pad, Click, Kick, Snare, Hihat) and a Character section that shapes any of them with sliders: Length, Brightness, Echo, Reverb.
+
+### Changed
+
+- Sound no longer offers Custom: the Tone.js patch text left the editor (a scene's JSON may still give its own `patch`, which replaces the material).
+- Event: Time and Random seed sit in an Advanced section, folded.
+- Sound at no volume leaves no note, so a Volume formula of `element.index` gives each element its own Sound within one Event.
+
+### Fixed
+
+- Sound's Pan: notes sat in the middle whatever the place; now each sounds left or right where it happened.
+- Sound on phones: a tap now turns the sound on (it could stay off for good: a start tried outside a tap was left pending and the taps after it were ignored); Tone.js loads with the scene.
+- Sound no longer rasps when many notes sound at once or the device is busy: the output goes through a compressor and a limiter, and the audio runs with larger buffers.
+- Play: the "Click or tap to hear the sound" notice and the buttons stay over a scene painted by svertikGL, and the notice lets touches through.
+- Physics: an Acceleration that changes (a formula, e.g. following a phone's tilt with `scene.device.tiltX`) goes on from where the bodies are; it used to start the world again on every change, slower and slower, with bodies jumping from wall to wall.
+
 ## 0.0.48
 
 ### Added

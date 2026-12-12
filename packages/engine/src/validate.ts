@@ -98,10 +98,10 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       mods.set(m.id, { inst: m, node });
       const where = `${path} › ${def.label} (${m.id})`;
       if (parentType === 'rigidpieces' && def.kind !== 'deformer' && !['color', 'tint', 'opacity', 'paint', 'gradient', 'imagefill', 'feather'].includes(m.type)) warnings.push(`${where}: Rigid Pieces accepts deformers and per-piece style effects only`);
-      // Sound plays when an Event fires: alone it does nothing; and its Custom patch must read as one.
+      // Sound plays when an Event fires: alone it does nothing; and a patch of its own must read as one.
       if (m.type === 'sound') {
         if (parentType !== 'event') warnings.push(`${where}: Sound only plays inside an Event`);
-        if (m.params?.preset === 'custom') {
+        if (typeof m.params?.patch === 'string' && m.params.patch.trim()) {
           try { parsePatch(String(m.params?.patch ?? '')); } catch (e) { warnings.push(`${where}: the patch doesn't read (${e instanceof Error ? e.message : String(e)}); it stays silent`); }
         }
       }

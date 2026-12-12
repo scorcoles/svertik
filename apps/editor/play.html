@@ -23,7 +23,7 @@
       body.wire { background: #101216 !important; }
       #stage { width: min(92vw, 100%); height: 92vh; overflow: visible; }
       #stage.full-viewport { width: 100vw; height: 100dvh; overflow: hidden; }
-      #tools { position: fixed; top: 12px; right: 12px; display: flex; gap: 4px; opacity: 0.46; transition: opacity 180ms; }
+      #tools { position: fixed; top: 12px; right: 12px; z-index: 10; display: flex; gap: 4px; opacity: 0.46; transition: opacity 180ms; }
       #tools[hidden] { display: none; }
       #tools[data-active], #tools:hover, #tools:focus-within { opacity: 1; }
       #tools button {
@@ -33,7 +33,8 @@
       #tools button[hidden] { display: none; }
       #tools button:disabled { opacity: 0.45; cursor: wait; }
       #tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; }
-      #msg { position: fixed; bottom: 16px; margin: 0; padding: 4px 8px; background: rgb(0 0 0 / 0.4); transition: opacity 400ms; }
+      /* Over the scene, svertikGL's canvas included; touches go through it to what is under it. */
+      #msg { position: fixed; bottom: 16px; z-index: 10; margin: 0; padding: 4px 8px; background: rgb(0 0 0 / 0.4); transition: opacity 400ms; pointer-events: none; }
       #msg[hidden] { display: block; opacity: 0; }
     </style>
   </head>

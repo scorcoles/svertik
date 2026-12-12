@@ -384,6 +384,15 @@ function swap<S>(live: Live<S>, run: Run<S>) {
 }
 
 /**
+ * The settings that start the world again when they change. Acceleration is not one: a formula may move it every
+ * frame (a phone's tilt), so a change goes on from where the bodies are (a new run, as a changed input does).
+ */
+function worldKey(settings: { acceleration: Vec2 }, solidsKey: string, settle: number): string {
+  const { acceleration: _, ...rest } = settings;
+  return JSON.stringify([rest, solidsKey, settle]);
+}
+
+/**
  * The world of this Physics at its Time now: the run in force (the input now) and its bodies' state.
  * `runOf` makes the run of an input; `key`, the settings that, when changed, start the world again.
  */
@@ -512,31 +521,36 @@ type RecentImpact = BodyImpact & { at: number };
 
 /** `t`: the simulation's time (s), for the wind's gusts; absent, 0. */
 interface Rigid { states: State[]; pending: Set<number>; t?: number }
-type RigidRun = Run<Rigid> & { layout: Layout };
+type RigidRun = Run<Rigid> & { layout: Layout; withAcceleration(acceleration: Vec2): RigidRun };
 // Runs are kept per input and settings: a frame whose input didn't change reuses its stepper.
 const rigidRuns = new WeakMap<Layout, Map<string, RigidRun>>();
 function rigidRun(layout: Layout, settings: StepSettings): RigidRun {
-  const key = JSON.stringify(settings);
+  const { acceleration, ...rest } = settings;
+  const key = JSON.stringify(rest);
   let runs = rigidRuns.get(layout);
   if (!runs) rigidRuns.set(layout, runs = new Map());
-  let run = runs.get(key);
-  if (!run) runs.set(key, run = makeRigidRun(layout, settings));
-  return run;
+  let base = runs.get(key);
+  if (!base) runs.set(key, base = makeRigidRun(layout, settings));
+  // Another acceleration (a formula that moves it every frame: a phone's tilt) is the same run with that pull on
+  // each step: its stepper (and the index of the walls in it) is shared, so a new one costs next to nothing.
+  return base.withAcceleration(acceleration);
 }
 function makeRigidRun(layout: Layout, settings: StepSettings): RigidRun {
   const stepper = createStepper(layout.bodies, settings);
   // Body index → the identity of its part (node and element key), for the hits.
   const identityOfBody = new Map<number, string>();
   layout.indices.forEach((body, part) => identityOfBody.set(body, `${layout.parts[part]!.node ?? ''}#${layout.parts[part]!.key}`));
-  return {
+  const shared: Omit<RigidRun, 'key' | 'advance' | 'withAcceleration'> = {
     impactsOf: (state) => ((state as Rigid & { impacts?: Impact[] }).impacts ?? []).flatMap((hit) => {
       const identity = identityOfBody.get(hit.body);
       return identity === undefined ? [] : [{ identity, speed: hit.speed, point: [hit.x, hit.y] as Vec2 }];
     }),
-    key: layout.key, pieces: layout.pieces, layout,
+    pieces: layout.pieces, layout,
     initial: () => { const states = stepper.initial(); return { states, pending: stepper.pendingOf(states) }; },
     from(before, state) {
       const old = (before as RigidRun).layout;
+      // The same bodies with another pull: they go on as they are.
+      if (old === layout) return state;
       const { start, carried } = inherit(old, state.states, layout);
       const states = stepper.initial(start);
       const pending = new Set<number>();
@@ -563,7 +577,6 @@ function makeRigidRun(layout: Layout, settings: StepSettings): RigidRun {
       for (const pair of stepper.pendingOf(states, new Set(layout.bodies.map((_, i) => i).filter((i) => !kept.has(i))))) pending.add(pair);
       return { states, pending, ...(state.t !== undefined ? { t: state.t } : {}) };
     },
-    advance: (state, dt) => { const t = state.t ?? 0; return { ...stepper.advance(state.states, state.pending, dt, t), t: t + dt }; },
     ease: (before, after, k) => ({ ...after, states: after.states.map((b, i) => {
       const a = before.states[i];
       return a ? { ...b, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, angle: a.angle + (b.angle - a.angle) * k, vx: b.vx * k, vy: b.vy * k, omega: b.omega * k } : b;
@@ -630,6 +643,20 @@ function makeRigidRun(layout: Layout, settings: StepSettings): RigidRun {
       return states ? { ...state, states } : state;
     },
   };
+  // A run per world acceleration, all on this stepper; the key tells them apart, so a change starts a new epoch.
+  const variants = new Map<string, RigidRun>();
+  const withAcceleration = (acceleration: Vec2): RigidRun => {
+    const id = acceleration.join(',');
+    let run = variants.get(id);
+    if (!run) {
+      run = { ...shared, key: `${layout.key}|${id}`, withAcceleration,
+        advance: (state, dt) => { const t = state.t ?? 0; return { ...stepper.advance(state.states, state.pending, dt, t, acceleration), t: t + dt }; } };
+      variants.set(id, run);
+      if (variants.size > 64) variants.delete(variants.keys().next().value!);
+    }
+    return run;
+  };
+  return withAcceleration(settings.acceleration);
 }
 
 type SoftRun = Run<Frame> & { plan: SoftPlan };
@@ -1055,7 +1082,7 @@ export const physics = defineModifier({
     if (hasSoftMaterial(geo)) {
       // As with rigid bodies below, the world's key leaves out what follows the input's size.
       const settings: SoftSettings = { acceleration: p.acceleration, floor: null, rotation: 0, friction, bounce, collisions: p.collisions, ...(p.damping > 0 ? { damping: p.damping } : {}) };
-      const { run, state } = simulate(geo, time, history, softScope, JSON.stringify([settings, solidsKey, p.settle]), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags, undefined, p.settle);
+      const { run, state } = simulate(geo, time, history, softScope, worldKey(settings, solidsKey, p.settle), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags, undefined, p.settle);
       const plan = (run as SoftRun).plan;
       return pokeable(plan.paths.length || plan.cloths.length ? softGeometry(plan, state) : geo);
     }
@@ -1066,7 +1093,7 @@ export const physics = defineModifier({
     // The world's key leaves out Detail: it follows the input's size, which an animated input (Bones, a Wave…)
     // changes every frame, and a new key would restart the world from the first frame's shapes each time.
     // Shapes and detail are the run's (a change swaps the bodies and goes on).
-    const { run, state, recent } = simulate(geo, time, history, scope, JSON.stringify([settings, solidsKey, p.settle]), (input) => rigidRun(layoutOf(input, solids, detail), settings), kicks, drags, sweep, p.settle);
+    const { run, state, recent } = simulate(geo, time, history, scope, worldKey(settings, solidsKey, p.settle), (input) => rigidRun(layoutOf(input, solids, detail), settings), kicks, drags, sweep, p.settle);
     const now = (run as RigidRun).layout, states = state.states;
 
     const transforms = new Map<Shape, (point: readonly [number, number]) => [number, number]>();

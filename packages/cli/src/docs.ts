@@ -49,7 +49,9 @@ function notes(name: string, s: ParamSpec): string {
   if (s.type === 'number' && s.unit === 'fraction') out.push('fraction of the drawing size');
   if (s.type === 'number' && s.defaultExpr) out.push(`left out, it follows \`${s.defaultExpr}\``);
   if (s.animatable === false) out.push('not animatable');
-  if (s.showIf) out.push('only when ' + Object.entries(s.showIf).map(([k, v]) => `\`${k}\` is ${v.map((x) => '`' + x + '`').join(' or ')}`).join(' and '));
+  // A showIf with no allowed value is never shown: a parameter for JSON only (Sound's own patch).
+  if (s.showIf && Object.values(s.showIf).some((v) => !v.length)) out.push('JSON only, not shown in the editor');
+  else if (s.showIf) out.push('only when ' + Object.entries(s.showIf).map(([k, v]) => `\`${k}\` is ${v.map((x) => '`' + x + '`').join(' or ')}`).join(' and '));
   if (s.group) out.push(`group: ${s.group}`);
   if (s.label && s.label.toLowerCase() !== name.toLowerCase()) out.push(`label: ${s.label}`);
   return out.join('; ');
@@ -181,7 +183,9 @@ function bullet(name: string, s: ParamSpec): string {
   if (s.type === 'number' && (s.min !== undefined || s.max !== undefined)) parts.push(`${s.min ?? '−∞'}..${s.max ?? '∞'}`);
   if ('unit' in s && s.unit) parts.push(s.unit === 'fraction' ? 'fraction' : s.unit);
   if (s.animatable === false) parts.push('not animatable');
-  if (s.showIf) parts.push('only when ' + Object.entries(s.showIf).map(([k, v]) => `\`${k}\` is ${v.map((x) => '`' + x + '`').join(' or ')}`).join(' and '));
+  // A showIf with no allowed value is never shown: a parameter for JSON only (Sound's own patch).
+  if (s.showIf && Object.values(s.showIf).some((v) => !v.length)) parts.push('JSON only, not shown in the editor');
+  else if (s.showIf) parts.push('only when ' + Object.entries(s.showIf).map(([k, v]) => `\`${k}\` is ${v.map((x) => '`' + x + '`').join(' or ')}`).join(' and '));
   const label = s.label && s.label.toLowerCase() !== name.toLowerCase() ? ` (**${s.label}**)` : '';
   return `   - \`${name}\`${label}: ${parts.join(', ')}`;
 }

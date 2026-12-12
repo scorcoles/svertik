@@ -1508,8 +1508,8 @@ export function event(...args: unknown[]): Effect<EventParams> { return effect<E
 
 export interface SoundParams {
   /** Material. Default "wood". */
-  preset?: "wood" | "metal" | "paper" | "glass" | "drum" | "custom";
-  /** Patch. Default "{\n  instrument: 'MembraneSynth',\n  options: { pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } },\n  note: 'G4',\n  duration: 0.08,\n  effects: [{ effect: 'Filter', frequency: 2400, type: 'lowpass' }],\n}". Only when preset is custom. */
+  preset?: "wood" | "marimba" | "metal" | "bell" | "glass" | "pluck" | "bass" | "pad" | "paper" | "click" | "drum" | "kick" | "snare" | "hihat";
+  /** Patch. Default "". Only when preset is . */
   patch?: string;
   /** Volume. Default 0.8. 0 to 1. */
   volume?: Num;
@@ -1519,9 +1519,17 @@ export interface SoundParams {
   sizePitch?: Num;
   /** Pan. Default 0.6. 0 to 1. */
   pan?: Num;
+  /** Length. Default 1. 0.25 to 4. In ×. */
+  length?: Num;
+  /** Brightness. Default 0. -1 to 1. */
+  brightness?: Num;
+  /** Echo. Default 0. 0 to 1. */
+  echo?: Num;
+  /** Reverb. Default 0. 0 to 1. */
+  reverb?: Num;
 }
 
-/** Sound. Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track. */
+/** Sound. Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. Harder events play louder, larger elements lower (Size pitch), Pitch moves it up or down in semitones, and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track. */
 export function sound(params?: SoundParams, ...rest: EffectRest<SoundParams>): Effect<SoundParams>;
 export function sound(name: string, params?: SoundParams, ...rest: EffectRest<SoundParams>): Effect<SoundParams>;
 export function sound(...args: unknown[]): Effect<SoundParams> { return effect<SoundParams>("sound", ...(args as [])); }
@@ -3285,7 +3293,7 @@ declare module './core' {
     /** Event (effector: nested effects go after the parameters). Applies the effects nested in it to an element when something happens to it, for Decay seconds. Trigger Impact: a body of the Gravity or Physics before it in the same stack hits something (another body, the floor, a Solid, a wall) at Threshold px/s or more; hits closer than 0.06 s are one. Trigger Appear, Disappear or Color: the element becomes visible, stops being visible or changes its fill colour (its stroke, for a line with no fill), as the effects before it leave it (a dot a tide reaches, a cell a wave lights up); event.strength is 1. The nested effects read event.strength (0–1: the speed over Full), event.age (seconds since) and event.speed, besides element.*: a Color that flashes, a Transform that squashes, a Sound that plays. An element with no event is left as it is. */
     event(params?: EventParams, ...rest: EffectRest<EventParams>): this;
     event(name: string, params?: EventParams, ...rest: EffectRest<EventParams>): this;
-    /** Sound. Inside an Event, plays a note each time it fires, with Tone.js: a Material (Wood, Metal, Paper, Glass, Drum) or Custom, a patch that describes a Tone.js instrument and its effects as data (never run as code), edited in the formula editor. Harder events play louder, larger elements lower (Size pitch), and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track. */
+    /** Sound. Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. Harder events play louder, larger elements lower (Size pitch), Pitch moves it up or down in semitones, and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track. */
     sound(params?: SoundParams, ...rest: EffectRest<SoundParams>): this;
     sound(name: string, params?: SoundParams, ...rest: EffectRest<SoundParams>): this;
     /** Damage. Wear: cracks coming in from the edges, chips on the edge and specks, cut as holes. Everything comes from a seed; `growth` makes the cracks advance. Surfaces only. */

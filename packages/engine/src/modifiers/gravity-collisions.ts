@@ -232,7 +232,8 @@ export interface Stepper {
   /** Pairs of line bodies born overlapping (hatching strokes): ignored until they separate. `fresh`: only pairs with one of these. */
   pendingOf(states: State[], fresh?: Set<number>): Set<number>;
   /** `t`: the simulation's time at the start of the step (the wind's gusts); 0 if absent. */
-  advance(states: State[], pending: Set<number>, dt: number, t?: number): { states: State[]; pending: Set<number>; impacts?: Impact[] };
+  /** `acceleration`: the world's for this step instead of the settings' (a formula that moves it: a phone's tilt). */
+  advance(states: State[], pending: Set<number>, dt: number, t?: number, acceleration?: Vec2): { states: State[]; pending: Set<number>; impacts?: Impact[] };
 }
 
 function place(collider: CollisionBody, state: State, index: number): Placed {
@@ -255,12 +256,20 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
   const size = Math.max(...bodies.filter((b) => !b.fixed).map((b) => Math.sqrt(b.body.inertia)), 1);
   const attractionSize = Math.max(...bodies.map((b) => Math.sqrt(b.body.inertia)), 1);
   const slop = size * 0.0001;
-  const accelerationOf = bodies.map((b): Vec2 => [acceleration[0] + (b.acceleration?.[0] ?? 0), acceleration[1] + (b.acceleration?.[1] ?? 0)]);
+  // Each body's acceleration (the world's plus its own) and, from the strongest, the speed below which nothing
+  // bounces: slow approaches don't bounce, so bodies resting against each other (pieces of a fracture, a stack) stay
+  // in contact instead of trading tiny rebounds; without acceleration the floor of size × 0.5/s keeps it above zero.
+  // Worked out again only when a step brings another world acceleration.
+  let forces = { key: '', of: [] as Vec2[], threshold: 0 };
+  const forcesFor = (world: Vec2) => {
+    const key = `${world[0]},${world[1]}`;
+    if (forces.key === key) return forces;
+    const of = bodies.map((b): Vec2 => [world[0] + (b.acceleration?.[0] ?? 0), world[1] + (b.acceleration?.[1] ?? 0)]);
+    const strongest = Math.max(Math.hypot(...world), ...of.map((a) => Math.hypot(...a)));
+    return forces = { key, of, threshold: Math.max(Math.sqrt(strongest * size) * 0.05, size * 0.5) };
+  };
+  forcesFor(acceleration);
   const planesOf = bodies.map((b) => b.planes?.length ? [...settings.planes, ...b.planes] : settings.planes);
-  // Slow approaches don't bounce: bodies resting against each other (pieces of a fracture, a stack) stay in contact
-  // instead of trading tiny rebounds. Without acceleration the floor of size × 0.5/s keeps it above zero.
-  const strongest = Math.max(Math.hypot(...acceleration), ...accelerationOf.map((a) => Math.hypot(...a)));
-  const restitutionThreshold = Math.max(Math.sqrt(strongest * size) * 0.05, size * 0.5);
   // Fixed bodies never move while this stepper lives: their convex parts go in a spatial hash, once.
   let fixed: StaticIndex | undefined;
   const staticIndex = (states: State[]): StaticIndex => {
@@ -336,7 +345,7 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     return pending;
   };
 
-  const advance = (before: State[], pending: Set<number>, dt: number, t = 0) => {
+  const advance = (before: State[], pending: Set<number>, dt: number, t = 0, world?: Vec2) => {
     const index = staticIndex(before);
     const stillPending = new Set<number>();
     const attractors = bodies.flatMap((collider, i) => {
@@ -345,6 +354,7 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
       const placed = place(collider, before[i]!, i);
       return [{ index: i, strength: Math.max(0, impulse.attractionStrength ?? 1), absorption: Math.max(0, Math.min(1, impulse.attractionAbsorption ?? 0.5)), range: Math.max(0, impulse.attractionRange ?? 0) * attractionSize, polygons: placed.polygons(), hull: placed.hull }];
     });
+    const { of: accelerationOf, threshold: restitutionThreshold } = forcesFor(world ?? acceleration);
     const bodyAccelerations = before.map((_, i): [number, number] => [accelerationOf[i]![0], accelerationOf[i]![1]]);
     bodies.forEach((collider, i) => {
       if (!collider.wind?.length || collider.fixed || !before[i]) return;
