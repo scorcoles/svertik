@@ -1,6 +1,6 @@
 # svertik
 
-**Alpha 0.0.47 — Non-destructive vector design, motion and interaction.** Non-destructive vector editor: a shape (a primitive, text or an imported SVG) and a stack of effects recalculated live, painted by the GPU. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
+**Alpha 0.0.48 — Non-destructive vector design, motion and interaction.** Non-destructive vector editor: a shape (a primitive, text or an imported SVG) and a stack of effects recalculated live, painted by the GPU. The original geometry is never touched. Animate it with a timeline and bring it to any website as-is: flat SVG, the project in JSON, or runtime code reproducing the effects and animation.
 
 An experiment by [VERTIK](https://www.vertik.net).  
 **For AI Agents & Headless Engine Use:** [AGENTS.md](AGENTS.md) · [Engine & Effects Guide](docs/ENGINE_AND_EFFECTS.md) · [Scene Recipes](docs/SCENE_RECIPES.md).
