@@ -313,6 +313,12 @@ function freshNode(n: SceneNode): SceneNode {
   return { ...base, ...(n.children ? { children: n.children.map(freshNode) } : {}) };
 }
 
+/** A text's name from its first word: letters and digits at its ends only, 32 at most, a capital first ('' if none). */
+function firstWordName(text: string): string {
+  const word = text.trim().split(/\s+/)[0]?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').slice(0, 32) ?? '';
+  return word ? word[0]!.toLocaleUpperCase() + word.slice(1) : '';
+}
+
 export class Editor {
   #rootScene = $state<SceneV1 | null>(null);
   compositionPath = $state<string[]>([]);
@@ -1783,21 +1789,29 @@ export class Editor {
   }
 
   /**
-   * Names a new text after its first word, as it was first typed ("hola mundo" → "Hola"), unless another object
-   * already has that name ("Hola 2"). Only while it still has the name it got when made ("Text", "Text 2"…).
+   * Names a text after its first word ("hola mundo" → "Hola"), unless another object already has that name ("Hola 2").
+   * Only while its name is one it got on its own: the one it had when made ("Text", "Text 2"…) or the one its
+   * `previous` text gave it (so changing the text renames it again, and a name given by hand stays).
    */
-  nameAfterText(id: string, text: string) {
+  nameAfterText(id: string, text: string, previous?: string) {
     const at = this.scene ? locateNode(this.scene.objects, id) : null;
-    if (!at || at.node.kind !== 'shape' || at.node.shape !== 'text' || !/^Text( \d+)?$/.test(at.node.name)) return;
-    const word = text.trim().split(/\s+/)[0]?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').slice(0, 32) ?? '';
-    if (!word) return;
-    const base = word[0]!.toLocaleUpperCase() + word.slice(1);
+    if (!at || at.node.kind !== 'shape' || at.node.shape !== 'text' || hasTextExpressions(text)) return;
+    const own = (name: string, base: string) => name === base || new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\d+$`).test(name);
+    const before = previous === undefined ? '' : firstWordName(previous);
+    if (!own(at.node.name, 'Text') && !(before && own(at.node.name, before))) return;
+    const base = firstWordName(text);
+    if (!base) return;
     const taken = new Set([...walkNodes(this.scene!.objects)].filter((x) => x.node.id !== id).map((x) => x.node.name));
     let name = base;
     for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
     at.node.name = name;
   }
   setShapeParam(id: string, name: string, value: unknown) {
+    // A text renamed after its new first word (see nameAfterText), in the same undo step.
+    if (name === 'text' && typeof value === 'string' && this.scene) {
+      const node = locateNode(this.scene.objects, id)?.node;
+      if (node?.kind === 'shape' && node.shape === 'text' && typeof node.params.text === 'string' && node.params.text !== value) this.nameAfterText(id, value, node.params.text);
+    }
     if (this.isLocked(id)) return;
     const at = this.scene ? locateNode(this.scene.objects, id) : null;
     if (!at || at.node.kind !== 'shape') return;

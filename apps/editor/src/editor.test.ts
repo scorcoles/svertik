@@ -1631,4 +1631,19 @@ describe('a new text', () => {
     e.nameAfterText(third.id, '...');
     expect(third.name).toMatch(/^Text/);
   });
+
+  it('is renamed when its text changes, while its name still comes from its text', () => {
+    const e = new Editor();
+    e.load('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>', 'blank');
+    e.addShape('text');
+    const node = e.currentNode!;
+    e.setShapeParam(node.id, 'text', 'hola mundo');
+    expect(node.name).toBe('Hola');
+    e.setShapeParam(node.id, 'text', 'adiós');
+    expect(node.name).toBe('Adiós');
+    // A name given by hand stays.
+    node.name = 'Title';
+    e.setShapeParam(node.id, 'text', 'otra cosa');
+    expect(node.name).toBe('Title');
+  });
 });

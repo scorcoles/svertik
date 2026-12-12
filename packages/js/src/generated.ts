@@ -2957,7 +2957,9 @@ export interface BlurParams {
   /** Amount. Default 4. 0 to 400. In px. Only when area is all or radial or band. */
   amount?: Num;
   /** Direction. Default "both". */
-  direction?: "both" | "horizontal" | "vertical";
+  direction?: "both" | "horizontal" | "vertical" | "angle";
+  /** Angle. Default 0. Only when direction is angle. */
+  along?: Num;
   /** Area. Default "all". */
   area?: "all" | "radial" | "band" | "points";
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
@@ -2974,7 +2976,7 @@ export interface BlurParams {
   invert?: boolean;
 }
 
-/** Blur. Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too. */
+/** Blur. Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too. */
 export function blur(params?: BlurParams, ...rest: EffectRest<BlurParams>): Effect<BlurParams>;
 export function blur(name: string, params?: BlurParams, ...rest: EffectRest<BlurParams>): Effect<BlurParams>;
 export function blur(...args: unknown[]): Effect<BlurParams> { return effect<BlurParams>("blur", ...(args as [])); }
@@ -3126,6 +3128,30 @@ export interface DisplaceParams {
 export function displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): Effect<DisplaceParams>;
 export function displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): Effect<DisplaceParams>;
 export function displace(...args: unknown[]): Effect<DisplaceParams> { return effect<DisplaceParams>("displace", ...(args as [])); }
+
+export interface GlassParams {
+  /** Rib width. Default 40. 2 to 400. In px. */
+  width?: Num;
+  /** Angle. Default 0. */
+  angle?: Num;
+  /** Profile. Default "lens". */
+  profile?: "lens" | "wedge";
+  /** Refraction. Default 1. -2 to 2. */
+  refraction?: Num;
+  /** Shift. Default 0. -400 to 400. In px. */
+  shift?: Num;
+  /** Offset. Default 0. -10000 to 10000. In px. */
+  offset?: Num;
+  /** Dispersion. Default 0.15. 0 to 1. */
+  dispersion?: Num;
+  /** Frost. Default 0. 0 to 100. In px. */
+  frost?: Num;
+}
+
+/** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; SVG leaves it out. */
+export function glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
+export function glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
+export function glass(...args: unknown[]): Effect<GlassParams> { return effect<GlassParams>("glass", ...(args as [])); }
 
 export interface BevelParams {
   /** Depth. Default 4. 0.5 to 60. In px. */
@@ -3533,7 +3559,7 @@ declare module './core' {
     /** Inner Shadow. Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides. */
     innerShadow(params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): this;
     innerShadow(name: string, params?: InnerShadowParams, ...rest: EffectRest<InnerShadowParams>): this;
-    /** Blur. Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too. */
+    /** Blur. Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too. */
     blur(params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
     blur(name: string, params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
     /** Glow. A coloured halo around the drawing, behind it. */
@@ -3551,6 +3577,9 @@ declare module './core' {
     /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
     displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
+    /** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; SVG leaves it out. */
+    glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
+    glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
     /** Bevel. Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight. */
     bevel(params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
     bevel(name: string, params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
@@ -3678,6 +3707,7 @@ export const EFFECT_METHODS = {
   grain: "grain",
   ink: "ink",
   displace: "displace",
+  glass: "glass",
   bevel: "bevel",
   reaction: "reaction",
   thicken: "thicken",

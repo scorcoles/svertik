@@ -2,14 +2,15 @@
 
 `type: "blur"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **Filters**.
 
-Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.
+Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
 | `amount` | number | `4` | min 0, max 400, step 0.5 | unit: px; only when `area` is `all` or `radial` or `band` |
-| `direction` | enum | `"both"` | `both`, `horizontal`, `vertical` | not animatable |
+| `direction` | enum | `"both"` | `both`, `horizontal`, `vertical`, `angle` | not animatable |
+| `along` | angle | `0` | degrees | only when `direction` is `angle`; label: Angle |
 | `area` | enum | `"all"` | `all`, `radial`, `band`, `points` | not animatable; group: Area |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `area` is `radial` or `band`; group: Area |
 | `radius` | number | `0.3` | min 0, max 2, step 0.01 | fraction of the drawing size; only when `area` is `radial` or `band`; group: Area |
@@ -31,6 +32,7 @@ Inside a node's `stack` (effects run top to bottom):
   "params": {
     "amount": 4,
     "direction": "both",
+    "along": 0,
     "area": "all",
     "center": [
       0.5,

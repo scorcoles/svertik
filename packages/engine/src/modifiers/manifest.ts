@@ -124,6 +124,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   reaction: one(() => import('./filters'), 'reaction'),
   blur: one(() => import('./filters'), 'blur'),
   displace: one(() => import('./filters'), 'displace'),
+  glass: one(() => import('./filters'), 'glass'),
   glow: one(() => import('./filters'), 'glow'),
   halo: one(() => import('./filters'), 'halo'),
   grain: one(() => import('./filters'), 'grain'),

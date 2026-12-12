@@ -511,7 +511,7 @@ function splitChannels(
       };
       style.fill = paint(s.style.fill ?? 'black');
       if (s.style.stroke) style.stroke = paint(s.style.stroke);
-      return { ...s, subpaths: shift(s, sx, sy), style, ...(gradients ? { gradients } : {}) };
+      return { ...s, subpaths: shift(s, sx, sy), style, blendPass: k, ...(gradients ? { gradients } : {}) };
     });
   // Filter each shifted plate independently: putting both in a shared screen-blended filter
   // would composite their overlap normally before blending and lose one of the channels.

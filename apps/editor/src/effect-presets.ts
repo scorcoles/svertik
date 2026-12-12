@@ -409,6 +409,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Soft'), params: { amount: 4 } },
     { name: t('Dreamy'), params: { amount: 12 } },
     { name: t('Motion'), params: { amount: 10, direction: 'horizontal' } },
+    { name: t('Streak'), tip: t('A motion blur along a slanted line'), params: { amount: 14, direction: 'angle', along: 30 } },
     { name: t('Tilt-shift'), params: { amount: 14, area: 'band', invert: true, radius: 0.25, falloff: 1 } },
     // Graded by points: sharp at the top, more and more blurred towards the bottom.
     { name: t('Depth'), params: { area: 'points', points: [[0.5, 0, 0], [0.5, 1, 24]] } },
@@ -424,6 +425,15 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Fat'), params: { amount: 40 } },
     { name: t('Thin'), params: { amount: -8 } },
     { name: t('Breathing'), params: { amount: fx('10 * sin(scene.time * 3)', 0) } },
+  ],
+  glass: [
+    { name: t('Reeded'), tip: t('Tilted ribs, blurred along, with colour fringes'), params: { profile: 'lens', width: 46, angle: 15, refraction: 1, frost: 12, dispersion: 0.25 } },
+    { name: t('Fine'), params: { profile: 'lens', width: 14, angle: 0, refraction: 0.8, frost: 4, dispersion: 0.1 } },
+    { name: t('Wide'), params: { profile: 'lens', width: 120, angle: 0, refraction: 0.6, frost: 0, dispersion: 0.15 } },
+    { name: t('Subtle'), params: { profile: 'lens', width: 40, angle: 0, refraction: 0.3, frost: 2, dispersion: 0.05 } },
+    { name: t('Prism'), tip: t('Each rib bends the same all across, with strong colour'), params: { profile: 'wedge', width: 60, angle: 0, refraction: 0.5, frost: 0, dispersion: 0.4 } },
+    { name: t('Drift'), tip: t('The glass slides across'), params: { profile: 'lens', width: 46, angle: 15, refraction: 1, frost: 8, offset: fx('scene.time * 20', 0) } },
+    { name: t('Focus pull'), tip: t('Sharp and blurred in turns'), params: { profile: 'lens', width: 46, angle: 15, refraction: 1, dispersion: 0.25, frost: fx('12 + 12 * sin(scene.time * 1.5)', 12) } },
   ],
   displace: [
     { name: t('Heat'), params: { amount: 6, scale: 20 } },

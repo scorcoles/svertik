@@ -1,7 +1,7 @@
 // SVG filters: they don't change the geometry; they apply to the whole object when it is painted (shadow,
 // blur, glow, grain, displacement…). The browser computes them: cheap to tweak, but a large or animated
 // blur costs when painting, especially on phones. Units: the document's (px).
-import type { Geometry } from '../geometry';
+import type { Geometry, Vec2 } from '../geometry';
 import { defineModifier, type FilterPlace, type ParamSpec } from '../modifier';
 import { parseColor } from '../color';
 import { spotAmount, spotsOf } from '../area-field';
@@ -108,18 +108,54 @@ export const blurLevels = (amount: number) => Math.min(6, Math.max(2, Math.ceil(
  * 0, 1/N … N/N of `deviation`, each where the area's value is near its own (a tent on the mask, the tents adding
  * up to one), so the blur's radius itself follows the area.
  */
-function gradedBlur(p: AreaParams, place: FilterPlace, io: { input: string; out: string; id: string }, deviation: [number, number]): string {
+function gradedBlur(p: AreaParams, place: FilterPlace, io: { input: string; out: string; id: string }, deviation: [number, number], along?: number): string {
   const id = io.id, levels = blurLevels(Math.max(deviation[0], deviation[1]) * 2);
   let out = areaMask(p, place, id);
   for (let i = 0; i <= levels; i++) {
     const table = Array.from({ length: levels + 1 }, (_, k) => (k === i ? 1 : 0)).join(' ');
     out += `<feComponentTransfer in="${id}-m" result="${id}-t${i}"><feFuncA type="table" tableValues="${table}"/></feComponentTransfer>`;
     const level = i === 0 ? io.input : `${id}-b${i}`;
-    if (i > 0) out += `<feGaussianBlur in="${io.input}" stdDeviation="${n((deviation[0] * i) / levels)} ${n((deviation[1] * i) / levels)}" result="${level}"/>`;
+    if (i > 0) out += along === undefined
+      ? `<feGaussianBlur in="${io.input}" stdDeviation="${n((deviation[0] * i) / levels)} ${n((deviation[1] * i) / levels)}" result="${level}"/>`
+      : lineBlur(io.input, level, `${id}-l${i}`, (deviation[0] * i) / levels, along);
     out += `<feComposite in="${level}" in2="${id}-t${i}" operator="in" result="${id}-c${i}"/>`;
     if (i > 0) out += `<feComposite in="${i === 1 ? `${id}-c0` : `${id}-s${i - 1}`}" in2="${id}-c${i}" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="${i === levels ? io.out : `${id}-s${i}`}"/>`;
   }
   return out;
+}
+
+/** An angle in [0, 180) (a line's direction), snapped to 0 or 90 when within a hundredth of a degree of one. */
+function axisAngle(deg: number): number {
+  const a = ((deg % 180) + 180) % 180;
+  for (const axis of [0, 90, 180]) if (Math.abs(a - axis) < 0.01) return axis % 180;
+  return a;
+}
+
+/**
+ * A Gaussian blur of deviation `sigma` along a line at `deg` degrees (clockwise from the x axis), which SVG
+ * has no primitive for: copies of `input` shifted along the line, each weighted as the Gaussian says, added up,
+ * then a slight blur of the gap between them so they read as one smear.
+ */
+function lineBlur(input: string, out: string, id: string, sigma: number, deg: number): string {
+  if (!(sigma > 0.05)) return `<feOffset in="${input}" dx="0" dy="0" result="${out}"/>`;
+  // Each tap is a picture as large as the filter's region: few of them, the final blur fills the gaps between.
+  const taps = Math.min(4, Math.max(2, Math.ceil(sigma / 2)));
+  const gap = (3 * sigma) / taps;
+  const c = Math.cos((deg * Math.PI) / 180), sn = Math.sin((deg * Math.PI) / 180);
+  const weights = Array.from({ length: 2 * taps + 1 }, (_, i) => Math.exp(-((i - taps) ** 2) / (2 * (sigma / gap) ** 2)));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let markup = '';
+  let acc = '';
+  weights.forEach((w, i) => {
+    const k = i - taps;
+    markup += `<feOffset in="${input}" dx="${n(c * gap * k)}" dy="${n(sn * gap * k)}" result="${id}-o${i}"/>`;
+    const next = `${id}-s${i}`;
+    markup += acc
+      ? `<feComposite in="${acc}" in2="${id}-o${i}" operator="arithmetic" k1="0" k2="1" k3="${n(w / total)}" k4="0" result="${next}"/>`
+      : `<feComposite in="${id}-o${i}" in2="${id}-o${i}" operator="arithmetic" k1="0" k2="${n(w / total)}" k3="0" k4="0" result="${next}"/>`;
+    acc = next;
+  });
+  return markup + `<feGaussianBlur in="${acc}" stdDeviation="${n(gap / 2)}" result="${out}"/>`;
 }
 
 /** Shadow: a blurred, shifted copy behind, in one colour. */
@@ -146,16 +182,21 @@ export const blur = defineModifier({
   kind: 'filter',
   params: {
     amount: { type: 'number', default: 4, min: 0, max: 400, step: 0.5, unit: 'px', label: 'Amount', showIf: notPoints },
-    direction: { type: 'enum', default: 'both', options: ['both', 'horizontal', 'vertical'] as const, label: 'Direction', animatable: false },
+    direction: { type: 'enum', default: 'both', options: ['both', 'horizontal', 'vertical', 'angle'] as const, label: 'Direction', animatable: false },
+    // Angle: the line it blurs along, plus the object's rotation (as Area › Band's angle).
+    along: { type: 'angle', default: 0, label: 'Angle', showIf: { direction: ['angle'] } },
     ...areaOf({ param: 'amount', unit: 'px', max: 400, step: 0.5, defaults: [0, 24] }),
   },
   apply: same,
   filter: (p, io, place) => {
     const s = Math.max(0, p.amount) / 2;
-    const [x, y] = p.direction === 'horizontal' ? [s, 0] : p.direction === 'vertical' ? [0, s] : [s, s];
+    const along = p.direction === 'angle' ? axisAngle(p.along + place.rotation) : undefined;
+    // Along a line that is an axis: a Gaussian blur along it.
+    const [x, y] = p.direction === 'horizontal' || along === 0 ? [s, 0] : p.direction === 'vertical' || along === 90 ? [0, s] : [s, s];
+    const line = along !== undefined && along !== 0 && along !== 90 ? along : undefined;
     // With an area, the blur itself grows with it (not a fade from sharp to blurred).
-    if (zonedArea(p)) return gradedBlur(p, place, io, [x, y]);
-    return withArea(p, place, io, (out) => `<feGaussianBlur in="${io.input}" stdDeviation="${n(x)} ${n(y)}" result="${out}"/>`);
+    if (zonedArea(p)) return gradedBlur(p, place, io, [x, y], line);
+    return withArea(p, place, io, (out) => line !== undefined ? lineBlur(io.input, out, `${io.id}-l`, s, line) : `<feGaussianBlur in="${io.input}" stdDeviation="${n(x)} ${n(y)}" result="${out}"/>`);
   },
   filterPad: (p) => p.amount * 1.5 + 2,
 });
@@ -467,6 +508,83 @@ export const displace = defineModifier({
     ),
   filterPad: (p) => p.amount / 2 + 2,
 });
+
+/**
+ * Glass: fluted (reeded) glass in front of the drawing. Ribs `width` px wide, tilted by `angle` (plus the object's
+ * rotation), each a lens: what is behind it is pulled across the rib by `refraction` (0 clear glass, 1 the whole
+ * rib shows its middle line, above 1 mirrored) and pushed along it by `shift` px from one edge to the other (a
+ * wedge). `offset` slides the glass across (animate it: the drawing stays, the glass moves). `frost` blurs along the
+ * ribs. On the GPU also `dispersion` (red and blue refracted apart); SVG leaves it out.
+ */
+export const glass = defineModifier({
+  type: 'glass',
+  label: 'Glass',
+  kind: 'filter',
+  params: {
+    width: { type: 'number', default: 40, min: 2, max: 400, step: 0.5, unit: 'px', label: 'Rib width' },
+    angle: { type: 'angle', default: 0, label: 'Angle' },
+    // Lens: each rib a half cylinder, bending little in its middle and more and more towards its edges (thin dark
+    // seams, S-shaped edges); Wedge: the same bend all across (a prism).
+    profile: { type: 'enum', default: 'lens', options: ['lens', 'wedge'] as const, label: 'Profile', animatable: false },
+    refraction: { type: 'number', default: 1, min: -2, max: 2, step: 0.01, label: 'Refraction' },
+    shift: { type: 'number', default: 0, min: -400, max: 400, step: 0.5, unit: 'px', label: 'Shift' },
+    offset: { type: 'number', default: 0, min: -10000, max: 10000, step: 0.5, unit: 'px', label: 'Offset' },
+    dispersion: { type: 'number', display: 'percent', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Dispersion' },
+    frost: { type: 'number', default: 0, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Frost' },
+  },
+  apply: same,
+  filter: (p, { input, out, id }, place) => {
+    const w = Math.max(2, p.width);
+    const turn = ((p.angle + place.rotation) * Math.PI) / 180;
+    const across: Vec2 = [Math.cos(turn), Math.sin(turn)], along: Vec2 = [-Math.sin(turn), Math.cos(turn)];
+    // Where a point at f (−½ at a rib's start, ½ at its end) is taken from, from itself: across the rib (its
+    // profile) and along it (Shift, a wedge).
+    const fs = p.profile === 'wedge' ? [-0.5, 0.5] : Array.from({ length: 33 }, (_, i) => -0.5 + i / 32);
+    const moves = fs.map((f) => {
+      const a = -p.refraction * w * glassBend(f, p.profile), b = p.shift * f;
+      return [a * across[0] + b * along[0], a * across[1] + b * along[1]] as const;
+    });
+    const scale = Math.max(1e-3, 2 * Math.max(...moves.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))));
+    // A displacement map: red and green ½ plus the move over the map's scale, across each rib.
+    const ch = (v: number) => Math.round(255 * Math.max(0, Math.min(1, 0.5 + v / scale)));
+    const stops = fs.map((f, i) => `<stop offset="${n(f + 0.5)}" stop-color="rgb(${ch(moves[i]![0])},${ch(moves[i]![1])},128)"/>`).join('');
+    const [rx, ry, rw, rh] = place.region;
+    const deg = (turn * 180) / Math.PI;
+    // The map as one picture, the same while the glass slides or the object moves a little: the browser keeps
+    // every picture it is given, so one that changed every frame (Offset in it, a region that follows the object)
+    // filled the memory until the page died. Its box: the region plus one rib, snapped outwards to 256 px; Offset
+    // moves it across the ribs (feOffset) by what is left of a whole rib. At most 2048 px on its longer side.
+    const snap = (v: number, up: boolean) => (up ? Math.ceil(v / 256) : Math.floor(v / 256)) * 256;
+    const mx = snap(rx - w, false), my = snap(ry - w, false), mw = snap(rx + rw + w, true) - mx, mh = snap(ry + rh + w, true) - my;
+    const fit = Math.min(1, 2048 / Math.max(mw, mh, 1));
+    const map =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${mx} ${my} ${mw} ${mh}" width="${Math.ceil(mw * fit)}" height="${Math.ceil(mh * fit)}" preserveAspectRatio="none">` +
+      `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="0">${stops}</linearGradient>` +
+      `<pattern id="p" patternUnits="userSpaceOnUse" width="${n(w)}" height="10" patternTransform="rotate(${n(deg)})"><rect width="${n(w)}" height="10" fill="url(#g)"/></pattern></defs>` +
+      `<rect x="${mx}" y="${my}" width="${mw}" height="${mh}" fill="url(#p)"/></svg>`;
+    const href = `data:image/svg+xml;utf8,${encodeURIComponent(map)}`;
+    const slide = ((p.offset % w) + w) % w;
+    return (
+      `<feImage href="${href}" x="${mx}" y="${my}" width="${mw}" height="${mh}" preserveAspectRatio="none" result="${id}-i"/>` +
+      `<feOffset in="${id}-i" dx="${n(slide * across[0])}" dy="${n(slide * across[1])}" result="${id}-m"/>` +
+      `<feDisplacementMap in="${input}" in2="${id}-m" scale="${n(scale)}" xChannelSelector="R" yChannelSelector="G" result="${p.frost > 0 ? `${id}-d` : out}"/>` +
+      // Frost: blurred along the ribs.
+      (p.frost > 0 ? lineBlur(`${id}-d`, out, `${id}-f`, p.frost / 2, deg + 90) : '')
+    );
+  },
+  filterPad: (p) => Math.abs(p.refraction) * p.width * Math.abs(glassBend(0.5, p.profile)) + Math.abs(p.shift) / 2 + 2,
+});
+
+/**
+ * How far a rib bends what is behind it at `f` (−½ at its start, ½ at its end), as a fraction of its width. Wedge: `f`
+ * itself. Lens: a half cylinder's slope, ½ of it so its middle bends as the wedge does, growing towards the edges
+ * (kept finite: 0.96 of the way out).
+ */
+export function glassBend(f: number, profile: string): number {
+  if (profile === 'wedge') return f;
+  const x = Math.max(-0.96, Math.min(0.96, 2 * f));
+  return (0.5 * x) / Math.sqrt(1 - x * x);
+}
 
 /** A colour as [r, g, b] from 0 to 1 (black if not understood). */
 const rgb01 = (c: string): [number, number, number] => {

@@ -265,6 +265,11 @@ export interface Shape {
   relief?: ReliefFill;
   subpaths: SubPath[];
   style: Style;
+  /**
+   * Runtime: shapes that must blend with each other (`mix-blend-mode`) though they are of one object, by layer: RGB
+   * Split's plates. A renderer that blends an object's shapes in one pass keeps different layers in different passes.
+   */
+  blendPass?: number;
   /** Copy number given by Clone (for effectors like Step). */
   clone?: number;
   /**

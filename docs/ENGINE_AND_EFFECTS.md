@@ -1280,9 +1280,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `blur`: number, default `10`, 0..200, px
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.6`, 0..1
-3. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.
+3. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.
    - `amount`: number, default `4`, 0..400, px, only when `area` is `all` or `radial` or `band`
-   - `direction`: "both" | "horizontal" | "vertical", default `"both"`, not animatable
+   - `direction`: "both" | "horizontal" | "vertical" | "angle", default `"both"`, not animatable
+   - `along` (**Angle**): angle, default `0`, only when `direction` is `angle`
    - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
    - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
@@ -1349,7 +1350,16 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,24]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-9. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
+9. **`glass`** (Glass, menu Filters): Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; SVG leaves it out.
+   - `width` (**Rib width**): number, default `40`, 2..400, px
+   - `angle`: angle, default `0`
+   - `profile`: "lens" | "wedge", default `"lens"`, not animatable
+   - `refraction`: number, default `1`, -2..2
+   - `shift`: number, default `0`, -400..400, px
+   - `offset`: number, default `0`, -10000..10000, px
+   - `dispersion`: number, default `0.15`, 0..1
+   - `frost`: number, default `0`, 0..100, px
+10. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
    - `height`: number, default `3`, 0..20
    - `angle` (**Light**): angle, default `-135`
@@ -1357,7 +1367,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `strength`: number, default `0.8`, 0..1
    - `shine`: number, default `0.5`, 0..2
    - `shininess`: number, default `20`, 1..128
-10. **`reaction`** (Reaction, menu GL): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
+11. **`reaction`** (Reaction, menu GL): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
    - `pattern`: "labyrinth" | "spots" | "holes" | "coral", default `"labyrinth"`, not animatable
    - `spacing`: number, default `18`, 4..120, px
    - `dense`: number, default `0.45`, 0.2..1
@@ -1367,11 +1377,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#ffffff"`
    - `background`: color, default `"#000000"`
    - `seed`: seed, default `1`
-11. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
+12. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
    - `mode`: "grow" | "outline", default `"grow"`, not animatable
    - `amount`: number, default `3`, -40..40, px
    - `color`: color, default `"#ffffff"`, only when `mode` is `outline`
-12. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
+13. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
    - `mode`: "posterize" | "duotone" | "invert", default `"posterize"`, not animatable
    - `levels`: number, default `4`, 2..16, only when `mode` is `posterize`
    - `dark` (**Shadows**): color, default `"#1b1464"`, only when `mode` is `duotone`

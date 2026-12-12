@@ -250,8 +250,8 @@ export const wrapAttr = (geo: Geometry, id: string, prefix = ''): [string, strin
 
 /**
  * The blend of each filter group: that of all the shapes inside it, when they share one. A filter isolates what it
- * holds, so a blend left on the shapes would only mix them with each other inside it: it goes on the group (every
- * level, so shapes in a filtered group still blend with each other in it, and the group with what is behind).
+ * holds, so a blend left on the shapes alone would only mix them with each other inside it: it goes on the group
+ * too (every level), so the shapes blend with each other in it and the group with what is behind.
  */
 function filterBlends(geo: Geometry): Map<string, string | null> {
   const blends = new Map<string, string | null>();
@@ -265,15 +265,12 @@ function filterBlends(geo: Geometry): Map<string, string | null> {
   return blends;
 }
 
-function drawnStyle(geo: Geometry, shape: Shape, blends: Map<string, string | null>): Style {
-  // The innermost filter group: if it carries the shape's blend, the shape itself is drawn plain inside it.
-  const id = wrapOf(geo, shape).at(-1);
-  const blend = shape.style['mix-blend-mode'];
-  const groupedBlend = !!blend && !!id && blends.get(id) === blend;
-  if (!shape.image && !groupedBlend) return shape.style;
+// A shape keeps its blend inside its filter group too (the group carries it as well, for what is behind): there it
+// mixes with the shapes before it in the group, as it would without the filter (RGB Split's plates add up so).
+function drawnStyle(_geo: Geometry, shape: Shape, _blends: Map<string, string | null>): Style {
+  if (!shape.image) return shape.style;
   const style = { ...shape.style };
-  if (shape.image) for (const key of ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) delete style[key];
-  if (groupedBlend) delete style['mix-blend-mode'];
+  for (const key of ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) delete style[key];
   return style;
 }
 

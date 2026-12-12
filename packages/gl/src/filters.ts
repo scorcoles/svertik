@@ -36,7 +36,7 @@ import { warpFor } from './each';
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'bevel', 'reaction']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'glass', 'bevel', 'reaction']);
 
 /** The groups a mesh is painted in (ids of filters done here, and of masks), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
@@ -617,6 +617,26 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const n = turbulenceNode(table, point, frequency, octaves);
     return { src, table, reach, frequency, material: material(read(src, at.add(n.xy.sub(0.5).mul(reach)))) };
   });
+  // Glass: fluted glass. `rib`: across the ribs (cos, sin), their width and the glass's offset (document px); `bend`:
+  // refraction, shift (px along the rib), dispersion, frost (px along the rib); `toUv`: document px to the picture.
+  const glassPass = (() => {
+    const src = map(), rib = uniform(new Vector4(1, 0, 40, 0)) as N, bend = uniform(new Vector4(1, 0, 0, 0)) as N, toUv = uniform(new Vector2()) as N, lens = uniform(1) as N;
+    const across: N = rib.xy, along: N = vec2(rib.y.negate(), rib.x);
+    // Where in its rib the point is: −½ at the start, ½ at the end.
+    const f: N = fract(dot(point, across).sub(rib.w).div(rib.z)).sub(0.5);
+    // Across it, by its profile (the engine's glassBend): Lens, a half cylinder's slope; Wedge, f itself.
+    const x: N = clamp(f.mul(2), -0.96, 0.96);
+    const bent: N = mix(f, x.mul(0.5).div(sqrt(float(1).sub(x.mul(x)))), lens);
+    const moved: N = across.mul(bend.x.negate().mul(rib.z).mul(bent)).add(along.mul(bend.y.mul(f)));
+    // Each channel refracted a little more or less (dispersion), and a few samples along the rib (frost).
+    const sample = (k: N): N => {
+      let sum: N = vec4(0);
+      for (const t of [-1, -0.5, 0, 0.5, 1]) sum = sum.add(read(src, at.add(moved.mul(k).add(along.mul(bend.w.mul(t))).mul(toUv))));
+      return sum.div(5);
+    };
+    const r: N = sample(float(1).add(bend.z)), g: N = sample(float(1)), b: N = sample(float(1).sub(bend.z));
+    return { src, rib, bend, toUv, lens, material: material(vec4(r.x, g.y, b.z, max(max(r.w, g.w), b.w))) };
+  })();
   // Bevel: light and shade from the slope of `height` (the drawing's opacity, blurred). `light`: its direction;
   // `shape`: how much it stands out, strength, shine, shininess; `flat`: what a flat area is lit by (kept as it is).
   const bevel = (() => {
@@ -660,6 +680,31 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     }
     return { texture: current, target: held };
   };
+  /** A picture blurred by `sigma` (canvas pixels) along a line at `deg` degrees, clockwise from x (Blur › Angle). */
+  const blurredAlong = (input: Texture, sigma: number, deg: number): { texture: Texture; target: RenderTarget | null } => {
+    if (!(sigma > 0.05)) return { texture: input, target: null };
+    const c = Math.cos((deg * Math.PI) / 180), sn = Math.sin((deg * Math.PI) / 180);
+    let current = input, held: RenderTarget | null = null;
+    // As `blurred` does along an axis: a wide one in two goes, the second's samples between the first's.
+    const rounds = (3 * sigma) / TAPS > 4 ? 2 : 1;
+    const each = sigma / Math.sqrt(rounds);
+    for (let round = 0; round < rounds; round++) {
+      const gap = Math.max(1, ((3 * each) / TAPS) * (round ? 0.83 : 1));
+      const out = take('plain');
+      blur.src.value = current;
+      blur.step.value.set((c * gap) / size.x, (sn * gap) / size.y);
+      blur.spread.value = each / gap;
+      run(blur.material, out);
+      give(held);
+      held = out;
+      current = out.texture;
+    }
+    return { texture: current, target: held };
+  };
+  /** Blur's own blur, as its Direction says (Angle: plus the object's rotation, as the engine's filter). */
+  const blurOf = (input: Texture, p: Record<string, unknown>, rotation: number, sigma: number) =>
+    p.direction === 'angle' ? blurredAlong(input, sigma, num(p.along) + rotation)
+      : blurred(input, p.direction === 'vertical' ? 0 : sigma, p.direction === 'horizontal' ? 0 : sigma);
   const morphed = (input: Texture, radius: number, grow: boolean): { texture: Texture; target: RenderTarget | null } => {
     if (!(radius > 0.05)) return { texture: input, target: null };
     const pass = grow ? dilate : erode;
@@ -812,7 +857,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       area.level.value.set(0, levels, 1);
       run(area.material, sum);
       for (let i = 1; i <= levels; i++) {
-        const made = blurred(input.texture, p.direction === 'vertical' ? 0 : (sigma * i) / levels, p.direction === 'horizontal' ? 0 : (sigma * i) / levels);
+        const made = blurOf(input.texture, p, s.rotation, (sigma * i) / levels);
         const next = take('plain');
         area.before.value = sum.texture; area.after.value = made.texture;
         area.level.value.set(i, levels, 0);
@@ -825,7 +870,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     }
     if (s.type === 'blur') {
       const sigma = (Math.max(0, num(p.amount)) / 2) * scale;
-      const made = blurred(input.texture, p.direction === 'vertical' ? 0 : sigma, p.direction === 'horizontal' ? 0 : sigma);
+      const made = blurOf(input.texture, p, s.rotation, sigma);
       if (made.target) out = made.target;
     } else if (s.type === 'shadow' || s.type === 'glow') {
       const glow = s.type === 'glow';
@@ -996,6 +1041,15 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const turn = (num(p.angle, 0) * Math.PI) / 180;
       inked.marks.value.set(Math.cos(turn), Math.sin(turn), streaks, 0);
       run(inked.of(streaks > 0, rim > 0), out);
+    } else if (s.type === 'glass') {
+      const turn = ((num(p.angle) + s.rotation) * Math.PI) / 180;
+      out = take('plain');
+      glassPass.src.value = input.texture;
+      glassPass.rib.value.set(Math.cos(turn), Math.sin(turn), Math.max(2, num(p.width, 40)), num(p.offset));
+      glassPass.bend.value.set(num(p.refraction, 1), num(p.shift), Math.max(0, num(p.dispersion, 0.15)), Math.max(0, num(p.frost)) / 2);
+      glassPass.toUv.value.set(scale / size.x, scale / size.y);
+      glassPass.lens.value = p.profile === 'wedge' ? 0 : 1;
+      run(glassPass.material, out);
     } else if (s.type === 'displace') {
       const pass = displace[Math.max(1, Math.min(6, Math.round(num(p.detail, 2)))) - 1]!;
       const amount = num(p.amount, 12) * scale;
@@ -1340,7 +1394,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       tables.dispose();
     },

@@ -2,7 +2,22 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.51
+
+### Added
+
+- Glass (Filters): fluted glass in front of the drawing. Ribs of Rib width at an Angle, each a lens (Profile Lens: thin seams and S-shaped edges; Wedge: a prism): Refraction, Shift along the rib, Frost (blur along the ribs); animate Offset to slide the glass over a drawing that stays put. On the GPU also Dispersion (red and blue apart).
+- Glass presets: Reeded (tilted ribs, blurred along, colour fringes), Fine, Wide, Subtle, Prism, Drift (the glass slides across) and Focus pull (sharp and blurred in turns); Blur › Streak (a motion blur along a slanted line).
+- Blur › Direction › Angle: a motion blur along a line at any angle (plus the object's rotation), on the GPU and in SVG.
+
+### Changed
+
+- A text's layer takes the first word of its text again when the text changes, while its name still comes from the text (a name given by hand stays).
+
+### Fixed
+
+- Preset thumbnails draw only what the preset needs: the stack up to that effect, without other filters (a filter's presets on the drawing alone, without its copies). A Clone's presets on an object with Glass took the page down.
+- RGB Split under a filter (a Blur after it) or on many elements (a Mosaic's strips) painted only its green plate: its plates add up again, in SVG and on the GPU.
 
 ## 0.0.50
 

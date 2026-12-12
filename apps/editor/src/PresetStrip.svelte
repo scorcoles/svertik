@@ -4,7 +4,7 @@
   // effect or primitive matches now is marked.
   import { presetScene } from './preset-scene';
   import { t } from '@svertik/ui';
-  import { bounds, createEngine, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
+  import { bounds, createEngine, menuOf, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
   import { DEFAULT_CANVAS, registry, stageBackground, type Editor } from './editor.svelte';
   import { createGLFrames, type GLFrames } from './gl-painter';
@@ -42,10 +42,26 @@
     if (primitive && node.kind === 'shape') node.params = presetValues(schema, node.params as Record<string, unknown>, preset, keep) as typeof node.params;
     const swap = (list: ModifierInstance[] | undefined): ModifierInstance[] | undefined => list?.map((inst) =>
       inst.id === effect?.id ? { ...inst, enabled: true, params: presetValues(schema, (inst.params ?? {}) as Record<string, unknown>, preset), ...(preset.children ? { children: preset.children.map((c, k) => ({ id: `preset-${k}`, type: c.type, params: structuredClone(c.params) })) } : {}) } : { ...inst, ...(inst.children ? { children: swap(inst.children) } : {}) });
-    node.stack = swap(node.stack) ?? [];
+    node.stack = trimmed(swap(node.stack) ?? [], effect?.id);
     node.transform = { ...node.transform, x: 0, y: 0 };
     node.visible = true;
     return presetScene(sampled, node);
+  }
+
+  /**
+   * The stack a thumbnail draws: only what the preset needs. What comes after the effect is left out (a Glass after
+   * a Clone, drawn over every copy of each of a Clone's presets, took the page down), and so are the other filters;
+   * a filter's presets are shown on the drawing alone, without the copies made before it (one copy shows the look,
+   * and a filter over a whole Clone is a large picture for each thumbnail).
+   */
+  function trimmed(stack: ModifierInstance[], id: string | undefined): ModifierInstance[] {
+    if (!id) return stack;
+    const holds = (inst: ModifierInstance): boolean => inst.id === id || (inst.children ?? []).some(holds);
+    const at = stack.findIndex(holds);
+    if (at < 0) return stack;
+    const kind = (inst: ModifierInstance) => registry.get(inst.type)?.kind;
+    const filter = kind(stack[at]!) === 'filter';
+    return stack.slice(0, at + 1).filter((inst, i) => i === at || (kind(inst) !== 'filter' && !(filter && menuOf({ type: inst.type, ...(registry.get(inst.type) ?? {}) }) === 'Repeat')));
   }
 
   // Effects only the GPU paints (a Texture): their thumbnails drawn by a svertikGL of their own, when the canvas uses it.

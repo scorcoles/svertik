@@ -1205,8 +1205,9 @@ export function createPainter(tag = ''): Painter {
             chain.push(g);
           }
           groups = chain;
-          shared = null;
-        } else if (mode && mode !== 'normal' && !(mode === 'screen' && (eachBatchOf(shape) || particleBatchOf(shape)))) {
+        }
+        // Inside it too, a shape blends with the shapes before it (RGB Split's plates add up there).
+        if (mode && mode !== 'normal' && !(mode === 'screen' && (eachBatchOf(shape) || particleBatchOf(shape)))) {
           const boxOf = (one: Shape): Blend['box'] => {
             // Where it paints: its box and its stroke (copies in one draw: anywhere).
             if (eachBatchOf(one) || particleBatchOf(one)) return null;
@@ -1222,7 +1223,7 @@ export function createPainter(tag = ''): Painter {
             let end = at + 1;
             while (end < geo.shapes.length) {
               const next = geo.shapes[end]!;
-              if (next.node !== shape.node || next.style['mix-blend-mode'] !== mode || (next.wrap ?? []).join('|') !== (shape.wrap ?? []).join('|')) break;
+              if (next.node !== shape.node || next.style['mix-blend-mode'] !== mode || next.blendPass !== shape.blendPass || (next.wrap ?? []).join('|') !== (shape.wrap ?? []).join('|')) break;
               end++;
             }
             shared = null;

@@ -273,7 +273,17 @@ describe('blend modes', () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg') as SVGSVGElement;
     renderInto(svg, e.evaluateDocument(scene).geometry);
     expect(svg.querySelector('g[data-svertik-fx="image"]')?.getAttribute('style')).toBe('mix-blend-mode:multiply');
-    expect(svg.querySelector('image')?.getAttribute('style')).toBeNull();
+    // The image keeps it too: inside the group it blends with what came before it there (nothing, here).
+    expect(svg.querySelector('image')?.getAttribute('style')).toBe('mix-blend-mode:multiply');
+  });
+
+  it('keeps RGB Split\'s plates adding up under a filter', () => {
+    const scene: SceneV1 = { version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 100, height: 60, fill: true, fillColor: '#ffffff' }, stack: [
+      { id: 's', type: 'rgbsplit', params: { distance: 6 } },
+      { id: 'b', type: 'blur', params: { amount: 4 } },
+    ] }] };
+    const out = engine().toSVG(scene);
+    expect(out.match(/<path[^>]*mix-blend-mode:screen/g)?.length).toBe(3);
   });
 
   it('the mode goes in style (it is CSS, not an SVG attribute); the child mode wins over the group', () => {

@@ -145,12 +145,13 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | --- | --- | --- |
 | [Shadow](effects/shadow.md) | `shadow` | Drop shadow: a blurred, shifted copy behind the drawing, in one colour. |
 | [Inner Shadow](effects/innershadow.md) | `innershadow` | Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. |
-| [Blur](effects/blur.md) | `blur` | Blur in both directions or only one (motion blur), on the whole drawing or only in an area. |
+| [Blur](effects/blur.md) | `blur` | Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. |
 | [Glow](effects/glow.md) | `glow` | A coloured halo around the drawing, behind it. |
 | [Halo](effects/halo.md) | `halo` | Halo: matter around the drawing, outside its outline, in its own Color. |
 | [Grain](effects/grain.md) | `grain` | Grain over the drawing. |
 | [Ink](effects/ink.md) | `ink` | Ink: the drawing as printed or painted by hand, uneven. |
 | [Displace](effects/displace.md) | `displace` | The edges tremble or ripple with organic noise. |
+| [Glass](effects/glass.md) | `glass` | Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. |
 | [Bevel](effects/bevel.md) | `bevel` | Relief: light and shade on the edges, as if the drawing had volume. |
 | [Thicken](effects/thicken.md) | `thicken` | Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). |
 | [Tone](effects/tone.md) | `tone` | Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. |
