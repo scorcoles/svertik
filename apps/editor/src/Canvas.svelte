@@ -11,7 +11,7 @@
   import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
-  import { CORNER_BOX, CORNER_SIZE, cornerTypes, gizmoFor, type Drag, type Gizmo } from './gizmos';
+  import { CORNER_BOX, CORNER_SIZE, cornerTypes, gizmoFor, gizmoReadout, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
   import MotionPath from './MotionPath.svelte';
   import TextEdit from './TextEdit.svelte';
@@ -1010,7 +1010,7 @@
         x: ev.altKey ? d0.x : d0.x + (sx * (w - d0.width)) / 2,
         y: ev.altKey ? d0.y : d0.y + (sy * (h - d0.height)) / 2,
       }, false);
-      gesture = { text: `${w} × ${h}`, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
+      gesture = { text: `${w} × ${h} px`, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
     };
     const up = () => {
       gesture = null;
@@ -1071,7 +1071,7 @@
     };
     const sizeText = (sx: number, sy: number) => {
       const w = info.bounds.width * sx, h = info.bounds.height * sy;
-      return `${Math.round(w)} × ${Math.round(h)}`;
+      return `${Math.round(w)} × ${Math.round(h)} px`;
     };
     const move = (ev: PointerEvent) => {
       let [x, y] = at(ev);
@@ -1745,7 +1745,7 @@
       const local = apply(invert(info.matrix), d);
       const inner = Math.min(outer, Math.max(0, Math.round(Math.hypot(local[0], local[1]))));
       editor.setShapeParam(n.id, 'innerRadius', inner);
-      gesture = { text: t('Inner radius {value}', { value: inner }), x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
+      gesture = { text: t('Inner radius {value}', { value: `${inner} px` }), x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
     };
     const up = () => {
       gizmoActive = false;
@@ -1790,11 +1790,9 @@
       if (!from || !to) return;
       const changed = drag(p0, from, to, ev.shiftKey);
       for (const [k, v] of Object.entries(changed)) editor.setParam(k, v);
-      const vals = Object.values(changed);
-      const v = vals.length > 1 ? vals.map((x) => (typeof x === 'number' ? x : '')).join(' · ') : vals[0];
       // In the corner box, the value goes on its left (next to the pointer it would cover the rings).
       const box = toLocal === toCorner ? cornerEl?.getBoundingClientRect() : undefined;
-      const text = `${label} ${typeof v === 'number' || typeof v === 'string' ? v : ''}`;
+      const text = gizmoReadout(m.type, changed, label);
       gesture = box
         ? { text, x: box.left - r.left - 8, y: box.top - r.top + box.height / 2 - 8, left: true }
         : { text, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };

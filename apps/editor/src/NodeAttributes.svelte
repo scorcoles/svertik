@@ -1,9 +1,10 @@
 <script lang="ts">
   import PresetStrip from './PresetStrip.svelte';
   import { setFormulaWhere, t } from '@svertik/ui';
-import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, isRangedVariable, placementOf, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode, DEFAULT_DURATION } from '@svertik/engine';
+import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, isRangedVariable, placementOf, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode, DEFAULT_DURATION } from '@svertik/engine';
   import FontField from './FontField.svelte';
   import VariableList from './VariableList.svelte';
+  import { showUse } from './variable-uses';
   import InfoTip from './InfoTip.svelte';
   import ThisValues from './ThisValues.svelte';
   import NodeFormula from './NodeFormula.svelte';
@@ -414,6 +415,7 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   {/if}
   <VariableList title={t('Props')} values={ownProps} namespace="props" prefix="prop" addLabel="Add custom prop" reserved={[...reservedProps, ...declaredNames]} allowRanges showInfo={editor.showInfo}
     info={t('The object\'s own values: its formulas and its descendants\' read them as props.name, and an instance of it can give its own. Map a parent value with an expression such as props.rotation; direct-parent native values do not pass through automatically.')}
+    uses={(name) => (editor.scene ? variableUses(editor.scene, name, node.id) : [])} onshowuse={(use) => showUse(use, false)}
     onchange={setCustomProp} onremove={removeCustomProp} onrename={renameCustomProp} />
   <Section title={t('Interactions')}>
     {#snippet action()}{#if editor.showInfo}<InfoTip text="Hover acts while the pointer is over the drawing. Click toggles. Enter triggers when the drawing scrolls into view. Pointer makes a value follow the mouse or finger in Play." />{/if}{/snippet}

@@ -61,6 +61,18 @@
     setShare(next);
   }
 
+  // A variable's use picked in its list: that object or effect, selected and in the Stack tab.
+  $effect(() => {
+    const go = (event: Event) => {
+      const id = (event as CustomEvent<{ id: string }>).detail?.id;
+      if (!id) return;
+      editor.selected = id;
+      active = 'stack';
+    };
+    window.addEventListener('sv-select-use', go);
+    return () => window.removeEventListener('sv-select-use', go);
+  });
+
   // ⌘/Ctrl+click on a document variable in a formula: the Document tab, and its list of variables shows it.
   $effect(() => {
     const show = async (event: Event) => {

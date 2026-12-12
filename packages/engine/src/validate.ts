@@ -1,7 +1,7 @@
 import { parsePatch } from './tone-patch';
 import { isPathContours, parsePathPointParam, readPathPointTarget } from './manual-path';
 import { mouseParams } from './mouse';
-import { isRangedVariable } from './scene';
+import { isRangedVariable, isTextVariable } from './scene';
 import { parseColor } from './color';
 import { isNumericExpression } from './expression';
 import { parsePercent } from './units';
@@ -287,7 +287,9 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   for (const [key, v] of Object.entries(scene.custom ?? {})) {
     if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(key)) warnings.push(`Custom variable "${key}": use letters, digits and _ (not starting with a digit)`);
     if (typeof v === 'number' || isNumericExpression(v)) continue;
-    if (!isRangedVariable(v)) warnings.push(`Custom variable "${key}": must be a number, an expression or { value, min?, max?, step? }`);
+    if (isTextVariable(v)) continue;
+    if (!isRangedVariable(v)) warnings.push(`Custom variable "${key}": must be a number, an expression, { value, type?, min?, max?, step?, label?, description? } or { type: "text", value }`);
+    else if (v.type !== undefined && !['number', 'integer', 'switch'].includes(v.type)) warnings.push(`Custom variable "${key}": type must be number, integer, switch or text`);
     else if (v.min !== undefined && v.max !== undefined && v.min > v.max) warnings.push(`Custom variable "${key}": min is above max`);
     else if (v.step !== undefined && !(v.step > 0)) warnings.push(`Custom variable "${key}": step must be positive`);
   }

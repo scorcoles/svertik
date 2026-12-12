@@ -824,3 +824,38 @@ function crosshatchGizmo(p: Params, b: Bounds, world: Mat): Gizmo {
     ],
   };
 }
+
+/** Decimals worth showing for a value moved in steps of `step` (2 when no step is given). */
+const decimalsOf = (step?: number) => (step && step > 0 ? (step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step) - 1e-9))) : 2);
+const trimmed = (v: number, decimals: number) => String(Number(v.toFixed(decimals)));
+
+/** A value as the inspector reads it: its unit, a percentage where it is one, degrees for an angle. */
+export function formatParam(spec: Record<string, unknown> | undefined, value: unknown, label = ''): string {
+  const type = spec?.type;
+  if (typeof value === 'number') {
+    if (spec?.display === 'percent') return `${trimmed(value * 100, Math.max(0, decimalsOf(spec.step as number | undefined) - 2))} %`;
+    if (type === 'angle') return `${trimmed(value, 1)}°`;
+    const unit = typeof spec?.unit === 'string' && spec.unit !== 'fraction' ? ` ${spec.unit}` : '';
+    return `${trimmed(value, decimalsOf(spec?.step as number | undefined))}${unit}`;
+  }
+  const pair = (p: unknown[], px: boolean) => (px ? `${trimmed(Number(p[0]), 0)}, ${trimmed(Number(p[1]), 0)} px` : `${trimmed(Number(p[0]) * 100, 0)} %, ${trimmed(Number(p[1]) * 100, 0)} %`);
+  if (type === 'point' && Array.isArray(value)) return pair(value, spec?.unit === 'px');
+  if (type === 'points' && Array.isArray(value)) {
+    // A handle of one point ("Point 2", "Amount 2"): that point's place, or its own amount.
+    const i = Number(label.match(/(\d+)$/)?.[1] ?? 0) - 1;
+    const p = value[i];
+    if (!Array.isArray(p)) return '';
+    if (typeof spec?.weight === 'string' && label.startsWith(spec.weight) && typeof p[2] === 'number') {
+      return spec.weightUnit === 'px' ? `${trimmed(p[2], 1)} px` : `${trimmed(p[2] * 100, 0)} %`;
+    }
+    return pair(p, spec?.unit === 'px');
+  }
+  return typeof value === 'string' ? value : '';
+}
+
+/** What a dragged effect handle shows beside the pointer: its name and the values it changed, as the inspector reads them. */
+export function gizmoReadout(type: string, changed: Record<string, unknown>, label: string): string {
+  const specs = (builtins.find((d) => d.type === type)?.params ?? {}) as Record<string, Record<string, unknown>>;
+  const parts = Object.entries(changed).map(([key, v]) => formatParam(specs[key], v, label)).filter(Boolean);
+  return parts.length ? `${label} ${parts.join(' · ')}` : label;
+}

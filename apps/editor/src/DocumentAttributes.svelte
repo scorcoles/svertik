@@ -2,7 +2,8 @@
   import { setFormulaWhere, t } from '@svertik/ui';
   // With nothing selected: the document. Its size is what is exported and what Play mode shows.
   import { Button, Checkbox, ColorField, IconButton, NumberField, ParamRow, Section, Segmented, Select, Slider } from '@svertik/ui';
-  import { type CustomVariable, type ViewportFit } from '@svertik/engine';
+  import { variableUses, type CustomVariable, type ViewportFit } from '@svertik/engine';
+  import { showUse } from './variable-uses';
   import { DEFAULT_CANVAS, type Editor } from './editor.svelte';
   import VariableList from './VariableList.svelte';
 
@@ -160,7 +161,8 @@
       </ParamRow>
     </Section>
   {/if}
-  <VariableList title={t('Variables')} bind:open={sectionOpen.variables} values={custom} namespace="scene.custom" prefix="var" allowRanges showInfo={editor.showInfo} info={t('Add numeric variables for formulas. Names can be edited; double-click to rename. Formulas can reference scene values and other scene.custom variables.')}
+  <VariableList title={t('Variables')} bind:open={sectionOpen.variables} values={custom} namespace="scene.custom" prefix="var" allowRanges showInfo={editor.showInfo} info={t('Variables for the whole document: numbers, integers, switches (1 or 0) or texts, each with a title and a description in its settings. Formulas read them as $name and a Text shows them between double braces; double-click a name to rename it, and its uses button lists what reads it.')}
+    uses={(name) => (editor.scene ? variableUses(editor.scene, name) : [])} onshowuse={(use) => showUse(use, true)}
     onchange={setVariable} onremove={removeVariable} onrename={renameVariable} />
 </div>
 

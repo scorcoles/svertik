@@ -1,6 +1,6 @@
 import { noise2D, rng } from './random';
 import { copyScene } from './scene-copy';
-import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
+import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, customTexts, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
 import type { ModifierInstance } from './engine';
 import { objectValues, readsObjects, sceneNames } from './object-names';
@@ -23,6 +23,8 @@ export interface ExpressionContext {
   custom: Record<string, number>;
   /** Native and explicitly forwarded values received from the direct parent. */
   props?: Record<string, number>;
+  /** Text variables, for a Text's `{{…}}`: the document's (`$name`, `scene.custom.name`) and the props' (`props.name`). */
+  texts?: { custom?: Record<string, string>; props?: Record<string, string> };
   /** The copy being built, inside a shape's Each (`element.*`); absent elsewhere. */
   element?: Partial<ElementValues>;
   /** The event that fired, inside an Event (`event.*`); absent elsewhere. */
@@ -604,12 +606,21 @@ export function evaluateExpression(source: string, context: ExpressionContext): 
  * formula's index (floored, wrapping); word("one|two|three", index), the same over words separated by `|`.
  */
 export function evaluateTextExpression(source: string, context: ExpressionContext): string {
-  const pickFrom = source.trim().match(/^(char|word)\(\s*(?:"([^"]*)"|'([^']*)')\s*,([\s\S]+)\)$/);
+  const textOf = (ref: string): string | undefined => {
+    const m = ref.trim().match(/^(?:\$|scene\.custom\.)([A-Za-z_]\w*)$/);
+    if (m) return context.texts?.custom?.[m[1]!];
+    const p = ref.trim().match(/^props\.([A-Za-z_]\w*)$/);
+    return p ? context.texts?.props?.[p[1]!] : undefined;
+  };
+  // A text variable, as it is.
+  const plain = textOf(source);
+  if (plain !== undefined) return plain;
+  const pickFrom = source.trim().match(/^(char|word)\(\s*(?:"([^"]*)"|'([^']*)'|((?:\$|scene\.custom\.|props\.)[A-Za-z_]\w*))\s*,([\s\S]+)\)$/);
   if (pickFrom) {
-    const list = pickFrom[2] ?? pickFrom[3] ?? '';
+    const list = pickFrom[4] !== undefined ? (textOf(pickFrom[4]) ?? '') : (pickFrom[2] ?? pickFrom[3] ?? '');
     const items = pickFrom[1] === 'char' ? Array.from(list) : list.split('|');
     if (!items.length) return '';
-    const i = Math.floor(evaluateExpression(pickFrom[4]!, context));
+    const i = Math.floor(evaluateExpression(pickFrom[5]!, context));
     return items[((i % items.length) + items.length) % items.length]!;
   }
   const fixed = source.trim().match(/^fixed\((.*?),\s*(\d+)(?:\s*,\s*(\d+))?\)$/);
@@ -701,6 +712,7 @@ export function evaluateSceneVariables(scene: SceneV1, time = scene.at ?? 0, ran
       const n = customNumber(value);
       return n === null ? [] : [[key, n]];
     })),
+    texts: { custom: customTexts(scene.custom) },
   };
   const pending = new Map(Object.entries(scene.custom ?? {}).filter((entry): entry is [string, NumericExpression] => isNumericExpression(entry[1])));
   while (pending.size) {
@@ -924,7 +936,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
     const out: Record<string, number> = {};
     for (const [key, value] of Object.entries(values ?? {})) {
       if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
-      else if (isRangedVariable(value)) { if (Number.isFinite(value.value)) out[key] = value.value; }
+      else if (isRangedVariable(value)) { const n = customNumber(value); if (n !== null) out[key] = n; }
       else if (isNumericExpression(value)) {
         try { out[key] = evaluateExpression(value.$expr, ctx); }
         catch { out[key] = value.fallback; }
@@ -967,7 +979,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
   const collect = (items: SceneNode[]) => { for (const node of items) { originals.set(node.id, node); if (node.children) collect(node.children); } };
   collect(scene.objects);
   const making = new Set<string>();
-  const nodes = (items: SceneNode[], inheritedCustom: Record<string, number> = {}) => {
+  const nodes = (items: SceneNode[], inheritedCustom: Record<string, number> = {}, inheritedTexts: Record<string, string> = {}) => {
     for (const node of items) {
       // `props.*` receives the direct parent's native values plus explicitly forwarded custom values.
       // Custom values flow through the full ancestry; native values are replaced at each level.
@@ -979,10 +991,12 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         directChildren[child.id] = childValues;
       }
       const outer: ExpressionContext = { ...context, props: { ...parentNative, ...inheritedCustom }, children: directChildren };
-      // Its own props (formulas read what comes from above), which its own values read too.
+      // Its own props (formulas read what comes from above), which its own values read too; texts stay as they are.
       const ownCustom = numericValues(node.props, outer);
-      if (node.props) node.props = ownCustom;
-      const nodeContext: ExpressionContext = { ...outer, props: { ...outer.props, ...ownCustom } };
+      const ownTexts = customTexts(node.props);
+      const outgoingTexts = { ...inheritedTexts, ...ownTexts };
+      if (node.props) node.props = { ...ownCustom, ...Object.fromEntries(Object.entries(node.props).filter(([key]) => key in ownTexts)) };
+      const nodeContext: ExpressionContext = { ...outer, props: { ...outer.props, ...ownCustom }, texts: { ...context.texts, props: outgoingTexts } };
       // Shape values, placement and opacity resolve together, so `this.name` reads any of them.
       const opacity = node.opacity === undefined ? undefined : { opacity: node.opacity as unknown };
       resolveTogether(
@@ -996,17 +1010,17 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         // An instance that gives values for props its source declares: the source once more, as this instance's
         // own (ids apart), with those values and its formulas evaluated where the instance is.
         const source = originals.get(node.of);
-        const given = Object.keys(ownCustom).filter((key) => source?.props && key in source.props);
+        const given = [...Object.keys(ownCustom), ...Object.keys(ownTexts)].filter((key) => source?.props && key in source.props);
         if (source && given.length && !making.has(node.id) && making.size < 8) {
           const variant = variantOf(source, `${node.id}::`);
-          variant.props = { ...variant.props, ...Object.fromEntries(given.map((key) => [key, ownCustom[key]])) };
+          variant.props = { ...variant.props, ...Object.fromEntries(given.map((key) => [key, key in ownTexts ? { type: 'text', value: ownTexts[key]! } : ownCustom[key]])) };
           delete variant.transform;
           delete variant.opacity;
           delete variant.blend;
           variant.visible = true;
           making.add(node.id);
           parentNativeById.set(variant.id, parentNative);
-          nodes([variant], inheritedCustom);
+          nodes([variant], inheritedCustom, inheritedTexts);
           parentNativeById.delete(variant.id);
           making.delete(node.id);
           node.variant = variant;
@@ -1045,7 +1059,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         if (typeof node.opacity === 'number') native.opacity = node.opacity;
         // Carry the direct parent's native values on each child during this expression pass.
         for (const child of node.children) parentNativeById.set(child.id, native);
-        nodes(node.children, outgoingCustom);
+        nodes(node.children, outgoingCustom, outgoingTexts);
         for (const child of node.children) parentNativeById.delete(child.id);
       }
     }

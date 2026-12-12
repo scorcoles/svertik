@@ -125,6 +125,71 @@ export function renameVariable(scene: SceneV1, from: string, to: string): number
   return count;
 }
 
+/** Where a variable is read: another variable, or a value of an object or of one of its effects. */
+export interface VariableUse {
+  /** Another document variable (or prop of the object) whose formula reads it. */
+  variable?: string;
+  /** The object that reads it, with its name. */
+  node?: string;
+  nodeName?: string;
+  /** The effect of that object that reads it, with its type and name. */
+  effect?: string;
+  effectType?: string;
+  effectName?: string;
+  /** The value that reads it: a parameter key, `x`, `opacity`, `props.name`, `text`… */
+  param: string;
+}
+
+/**
+ * Every place that reads a variable: the document's (`$name`, `scene.custom.name`) in this scene's own formulas and
+ * texts (a composition has its own), or, with `owner`, that object's prop (`props.name`) in its own values and in
+ * its descendants'.
+ */
+export function variableUses(scene: SceneV1, name: string, owner?: string): VariableUse[] {
+  if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name)) return [];
+  const pattern = owner
+    ? new RegExp(`\\bprops\\s*\\.\\s*${name}(?![A-Za-z_0-9])`)
+    : new RegExp(`(\\$|\\bscene\\s*\\.\\s*custom\\s*\\.\\s*)${name}(?![A-Za-z_0-9])`);
+  const reads = (v: unknown, key: string): boolean => {
+    if (!!v && typeof v === 'object' && typeof (v as { $expr?: unknown }).$expr === 'string') return pattern.test((v as { $expr: string }).$expr);
+    if (Array.isArray(v)) return v.some((item) => reads(item, key));
+    if (key === 'text' && typeof v === 'string') return [...v.matchAll(/\{\{([\s\S]*?)\}\}/g)].some((m) => pattern.test(m[1]!));
+    return false;
+  };
+  const out: VariableUse[] = [];
+  const values = (record: Record<string, unknown> | undefined, where: Omit<VariableUse, 'param'>, prefix = '') => {
+    for (const [key, v] of Object.entries(record ?? {})) if (reads(v, key)) out.push({ ...where, param: prefix + key });
+  };
+  if (!owner) for (const [key, v] of Object.entries(scene.custom ?? {})) if (key !== name && reads(v, key)) out.push({ variable: key, param: key });
+  const stack = (list: ModifierInstance[] | undefined, at: Omit<VariableUse, 'param'>) => {
+    for (const m of list ?? []) {
+      const where = { ...at, effect: m.id, effectType: m.type, ...(m.name ? { effectName: m.name } : {}) };
+      values(m.params, where);
+      values(m.props, where, 'props.');
+      stack(m.children, at);
+    }
+  };
+  const visit = (list: SceneNode[], inside: boolean) => {
+    for (const node of list) {
+      const mine = inside || node.id === owner;
+      if (mine) {
+        const at = { node: node.id, nodeName: node.name };
+        if (node.kind === 'shape') values(node.params as Record<string, unknown>, at);
+        values(node.transform as Record<string, unknown> | undefined, at);
+        for (const [key, v] of Object.entries(node.props ?? {})) if (!(node.id === owner && key === name) && reads(v, key)) out.push(node.id === owner ? { ...at, variable: key, param: `props.${key}` } : { ...at, param: `props.${key}` });
+        if (reads(node.opacity, 'opacity')) out.push({ ...at, param: 'opacity' });
+        if (node.kind === 'instance' && node.mouse) values(node.mouse as unknown as Record<string, unknown>, at, 'mouse.');
+        if (node.kind === 'instance' && node.random) values(node.random as unknown as Record<string, unknown>, at, 'random.');
+        if (node.kind === 'group' && node.composition) { values(node.composition.params as Record<string, unknown> | undefined, at, 'composition.'); values(node.composition.modulation?.params as Record<string, unknown> | undefined, at, 'modulation.'); }
+        stack(node.stack, at);
+      }
+      if (node.children?.length) visit(node.children, mine);
+    }
+  };
+  visit(scene.objects, !owner);
+  return out;
+}
+
 /** Does any formula of the scene read other objects (`scene.object.…`)? */
 export function readsObjects(scene: SceneV1): boolean {
   let found = false;

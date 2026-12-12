@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gizmoFor } from './gizmos';
+import { gizmoFor , gizmoReadout } from './gizmos';
 import { apply, invert, type Mat } from '@svertik/engine';
 
 it('keeps the Gravity guide horizontal and its rotation drag in scene axes', () => {
@@ -161,5 +161,13 @@ describe('area points', () => {
     const amount = gizmoFor('blur', params, b)!.handles.find((h) => h.label === 'Amount 1')!;
     expect(amount.at).toEqual([100 + 6 + 30, 50]);
     expect(amount.drag(params, amount.at, [100 + 6 + 60, 50], false)).toEqual({ points: [[0.5, 0.5, 60]] });
+  });
+});
+
+describe('gizmoReadout', () => {
+  it('shows the values a handle changes as the inspector reads them', () => {
+    expect(gizmoReadout('blur', { points: [[0.5, 0, 0], [0.25, 0.75, 33.33]] }, 'Amount 2')).toBe('Amount 2 33.3 px');
+    expect(gizmoReadout('blur', { points: [[0.5, 0, 0], [0.25, 0.75, 33.33]] }, 'Point 2')).toBe('Point 2 25 %, 75 %');
+    expect(gizmoReadout('grain', { points: [[0.5, 0.5, 0.42]] }, 'Amount 1')).toBe('Amount 1 42 %');
   });
 });

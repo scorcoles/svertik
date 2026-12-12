@@ -133,26 +133,56 @@ export interface CameraNode extends NodeBase {
 
 export type SceneNode = ObjectNode | ShapeNode | GroupNode | InstanceNode | EffectorNode | CameraNode;
 
-/** A custom variable: a number, an expression, or a number with a range (min/max/step for a slider). */
-export type CustomVariable = number | { $expr: string; fallback: number } | RangedVariable;
+/**
+ * A custom variable (the document's `custom`, an object's `props`): a number, an expression, a number with a range
+ * and a description (min/max/step for a slider), or a text.
+ */
+export type CustomVariable = number | { $expr: string; fallback: number } | RangedVariable | TextVariable;
+/** What kind of value a variable holds: a number, a whole number, a switch (1 on, 0 off) or a text. */
+export type VariableType = 'number' | 'integer' | 'switch' | 'text';
 export interface RangedVariable {
   value: number;
+  /** `integer`: read rounded; `switch`: read as 1 (on) or 0 (off). Absent: a number. */
+  type?: 'number' | 'integer' | 'switch';
   min?: number;
   max?: number;
   step?: number;
   /** What a control for it says (svertikJS `expose`); the variable's name without it. */
   label?: string;
+  /** What it does, for whoever changes it. */
+  description?: string;
   /** Unit shown beside its value (px, °, s…). */
   unit?: string;
+}
+/** A text variable: formulas can't use it; a Text shows it with `{{$name}}` (or `{{props.name}}`), and char()/word() take it. */
+export interface TextVariable {
+  type: 'text';
+  value: string;
+  label?: string;
+  description?: string;
 }
 /** Whether a custom variable is a number with a range. */
 export const isRangedVariable = (v: unknown): v is RangedVariable =>
   !!v && typeof v === 'object' && typeof (v as RangedVariable).value === 'number' && !('$expr' in (v as object));
-/** A plain or ranged variable's number (clamped to its range), or null for an expression. */
+/** Whether a custom variable is a text. */
+export const isTextVariable = (v: unknown): v is TextVariable =>
+  !!v && typeof v === 'object' && (v as TextVariable).type === 'text' && typeof (v as TextVariable).value === 'string';
+/** The type of a variable as stored (an expression is a number). */
+export const variableType = (v: unknown): VariableType =>
+  isTextVariable(v) ? 'text' : isRangedVariable(v) && v.type ? v.type : 'number';
+/** A plain or ranged variable's number (clamped to its range; rounded for an integer, 1/0 for a switch), or null for an expression or a text. */
 export function customNumber(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (!isRangedVariable(v) || !Number.isFinite(v.value)) return null;
-  return Math.min(v.max ?? Infinity, Math.max(v.min ?? -Infinity, v.value));
+  if (v.type === 'switch') return v.value ? 1 : 0;
+  const n = Math.min(v.max ?? Infinity, Math.max(v.min ?? -Infinity, v.value));
+  return v.type === 'integer' ? Math.round(n) : n;
+}
+/** The texts among some variables, by name. */
+export function customTexts(values: Record<string, unknown> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, v] of Object.entries(values ?? {})) if (isTextVariable(v)) out[key] = v.value;
+  return out;
 }
 
 export type ViewportFit = 'contain' | 'cover' | 'stretch' | 'adapt';
