@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -24,7 +24,10 @@ function manifestPlugin() {
           if (m) types[m[1]!] = chunk.fileName;
         }
       }
-      writeFileSync(fileURLToPath(new URL('./dist/manifest.json', import.meta.url)), JSON.stringify({ types }, null, 2));
+      // generateBundle runs before Vite writes the bundle: on a clean build dist/ does not exist yet.
+      const dist = new URL('./dist/', import.meta.url);
+      mkdirSync(dist, { recursive: true });
+      writeFileSync(fileURLToPath(new URL('manifest.json', dist)), JSON.stringify({ types }, null, 2));
     },
   };
 }
