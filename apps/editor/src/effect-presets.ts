@@ -25,6 +25,14 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Sliced'), params: { pattern: 'slices', slices: 7, separation: 10, angleVariation: 8 } },
     { name: t('Earthquake'), params: { cracks: 8, length: 1.4, branching: 0.8, jagged: 0.9, separation: 20, growth: fx('clamp(scene.time / 2, 0, 1)', 1) } },
   ],
+  boolean: [
+    { name: t('Union'), params: { mode: 'union' } },
+    { name: t('Subtract'), params: { mode: 'subtract' } },
+    { name: t('Intersect'), params: { mode: 'intersect' } },
+    { name: t('Exclude'), params: { mode: 'exclude' } },
+    { name: t('Fuse'), tip: t('Pieces close to each other joined with rounded necks'), params: { mode: 'union', bridge: 12 } },
+    { name: t('Weld'), tip: t('The necks grow and shrink'), params: { mode: 'union', bridge: fx('12 + 10 * sin(scene.time * 2)', 12) } },
+  ],
   clone: [
     { name: t('Grid'), params: { mode: 'grid', columns: 5, rows: 5, spacing: [1.2, 1.2] } },
     { name: t('Ring'), params: { mode: 'radial', count: 12, radius: 1.6 } },
