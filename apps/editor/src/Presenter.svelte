@@ -184,7 +184,7 @@
     {/if}
     <button type="button" onclick={close} aria-label={t('Back to the editor (Esc)')} title={t('Back to the editor (Esc)')}><Icon name="close" /></button>
   </div>
-  <p class="hint" data-hidden={(!hint && !said) || undefined} aria-live="polite">{said ?? t('Esc to go back to the editor · D for debug · W for wire')}</p>
+  <p class="hint" data-hidden={(!hint && !said) || undefined} aria-live="polite">{said ?? t('Esc goes back to the editor, D shows debug and W the wire.')}</p>
 </div>
 
 <style>

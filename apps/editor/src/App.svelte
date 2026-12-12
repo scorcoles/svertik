@@ -794,7 +794,7 @@
     const agent = editor.fromAgent(text);
     if (agent !== 'none') {
       e.preventDefault();
-      if (agent === 'applied') say(t('Scene from the agent applied · ⌘Z undoes it'), 2800);
+      if (agent === 'applied') say(t('Scene from the agent applied. ⌘Z undoes it.'), 2800);
       // Not valid: a message asking the agent to fix it goes to the clipboard, to paste back to it.
       else if (editor.agentFixRequest) {
         const notice = editor.notice;

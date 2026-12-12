@@ -640,11 +640,12 @@ import { BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpre
   .prop-row code { color: var(--sv-accent-text); }
   /* The composition's buttons: the top one as wide as the pair below, space between them and before the fields. */
   .row-buttons { flex: 1; display: flex; flex-direction: column; gap: var(--sv-space-8); max-width: 320px; min-width: 0; padding: var(--sv-space-4) 0 var(--sv-space-12); }
-  .row-buttons-pair { display: flex; gap: var(--sv-space-8); min-width: 0; }
+  /* Side by side while both labels fit whole; else the second goes under the first. */
+  .row-buttons-pair { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); min-width: 0; }
   /* Every button keeps Button's own height: flex only shares out the width, and only in the pair (in the column,
      flex would size the height and squash the top one). */
   .params :global(.row-button) { flex: none; min-width: 0; height: var(--sv-size-row); }
-  .row-buttons-pair :global(.row-button) { flex: 1 1 0; }
+  .row-buttons-pair :global(.row-button) { flex: 1 1 auto; }
   .params :global(.row-button > span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .actions { display: flex; flex-wrap: wrap; gap: var(--sv-space-8); padding: var(--sv-space-8) var(--sv-space-8) 0 120px; }
 </style>

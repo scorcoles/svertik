@@ -606,7 +606,7 @@ export const ES: Record<string, string> = {
   'Download current frame as PNG': 'Descargar el fotograma actual como PNG',
   'Share a link to this scene': 'Compartir un enlace a esta escena',
   'Back to the editor (Esc)': 'Volver al editor (Esc)',
-  'Esc to go back to the editor · D for debug · W for wire': 'Esc para volver al editor · D para depurar · W para Wire',
+  'Esc goes back to the editor, D shows debug and W the wire.': 'Esc vuelve al editor, D muestra la depuración y W el wire.',
   'Per copy': 'Por copia',
   'Add a per-copy value': 'Añadir un valor por copia',
   'Add a parameter with + and give it a formula, such as 19 * (1 - element.distance).': 'Añade un parámetro con + y dale una fórmula, como 19 * (1 - element.distance).',
@@ -864,7 +864,7 @@ export const ES: Record<string, string> = {
   'Copy for AI agent': 'Copiar para agente IA',
   'Copied for an AI agent: paste it there, write your request at the end, and paste its answer back here.': 'Copiado para un agente IA: pégalo allí, escribe tu petición al final y pega aquí su respuesta.',
   'Could not copy to the clipboard.': 'No se pudo copiar al portapapeles.',
-  'Scene from the agent applied · ⌘Z undoes it': 'Escena del agente aplicada · ⌘Z la deshace',
+  'Scene from the agent applied. ⌘Z undoes it.': 'Escena del agente aplicada. ⌘Z la deshace.',
   'The agent\'s scene has errors: {errors}': 'La escena del agente tiene errores: {errors}',
   // Mesh editor (Envelope, Perspective)
   'Alt+click: key': 'Alt+clic: clave',

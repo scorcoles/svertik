@@ -178,6 +178,11 @@ export interface Shape {
    * the renderer's own. Its outline is only the box around them. Only from an effect told its result is `final`.
    */
   batch?: object;
+  /**
+   * What the renderer draws for this shape may go anywhere, not only inside its outline (svertikGL's Particles: the
+   * GPU moves them). A filter over it then covers the whole document, not the outline's box.
+   */
+  roams?: boolean;
   /** Material properties only; motion is evaluated by Gravity or Physics. */
   softBody?: SoftMaterial;
   /** Cloth material (motion by Gravity or Physics). */

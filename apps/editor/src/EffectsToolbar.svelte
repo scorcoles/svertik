@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '@svertik/ui';
   import { autonomousGenerators } from '@svertik/engine';
   import { modifierTypes, registry, type Editor } from './editor.svelte';
   import GroupMenu from './GroupMenu.svelte';
@@ -34,7 +35,7 @@
   const gl = of('GL');
 </script>
 
-<nav class="effects" aria-label="Effects">
+<nav class="effects" aria-label={t('Effects')}>
   <!-- All effect menus, including Utils, can be hidden from View; the command line has every effect. -->
   {#if editor.showEffectMenus}
     {#each groups as group (group.label)}

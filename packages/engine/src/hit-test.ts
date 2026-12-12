@@ -44,6 +44,10 @@ function zonesOf(geo: Geometry, places: Places | undefined): Zone[] {
     type Batch = { expand?: () => Geometry; flock?: { key: string; count: number }; binding?: { count?: number } };
     const local = shape.local;
     const batch = (shape.batch ?? local?.shape.batch) as Batch | undefined;
+    // Particles the GPU runs: where they are born (the emitter), placed as the box that stands for them was. Their
+    // particles are too small and too many to be clicked, and the engine's own aren't where the GPU has them.
+    const emitter = emitterOf(shape);
+    if (emitter) { zones.push({ node, ...placed(emitter.path, emitter.box, at), fill: emitter.fill, rule: 'nonzero', stroke: emitter.fill ? 0 : 12 }); return; }
     // Copies the GPU draws, in their object's own coordinates: each of them where it is (a Swarm on the GPU: where
     // the simulation has it), while they are not too many and the object is only placed; else their box.
     if (batch?.expand && !at) {
@@ -82,6 +86,44 @@ function zonesOf(geo: Geometry, places: Places | undefined): Zone[] {
   for (const shape of geo.shapes) add(shape, shape.node, null);
   kept.set(geo, { places, zones });
   return zones;
+}
+
+/** The emitter of a Particles left to the GPU (svertikGL's `particles.ts`), in the document: a disc, box or line. */
+function emitterOf(shape: Shape): { path: Path2D; box: [number, number, number, number]; fill: boolean } | null {
+  type Spec = { emitter: number; origin: [number, number]; area: [number, number]; size: number; extent: number };
+  const batch = shape.batch as { kind?: string; spec?: Spec; outline?: SubPath[] } | undefined;
+  if (batch?.kind !== 'particles' || !batch.spec || !batch.outline) return null;
+  const m = movedBox(batch.outline, shape.subpaths);
+  if (!m) return null;
+  const { emitter, origin: [ox, oy], area: [aw, ah] } = batch.spec;
+  // A point: as large as a particle, and never less than a few pixels.
+  const least = Math.max(6, (batch.spec.size * batch.spec.extent) / 2);
+  const local = new Path2D(), w = aw / 2, h = ah / 2;
+  if (emitter === 3 && w > 0 && h > 0) local.ellipse(ox, oy, w, h, 0, 0, Math.PI * 2);
+  else if (emitter === 2 && w > 0 && h > 0) local.rect(ox - w, oy - h, aw, ah);
+  else if (emitter === 1 && w > 0) { local.moveTo(ox - w, oy); local.lineTo(ox + w, oy); }
+  else local.arc(ox, oy, least, 0, Math.PI * 2);
+  const line = emitter === 1 && w > 0;
+  const path = new Path2D();
+  path.addPath(local, { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] });
+  const rx = line ? w : emitter >= 2 && w > 0 ? w : least, ry = line ? 0 : emitter >= 2 && h > 0 ? h : least;
+  const xs: number[] = [], ys: number[] = [];
+  for (const [dx, dy] of [[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry]] as const) {
+    const x = ox + dx, y = oy + dy;
+    xs.push(m[0] * x + m[2] * y + m[4]); ys.push(m[1] * x + m[3] * y + m[5]);
+  }
+  return { path, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], fill: !line };
+}
+
+/** How a box drawn as `from` (a closed four-cornered outline) was moved to `to`: the affine that takes one to the other. */
+function movedBox(from: readonly SubPath[], to: readonly SubPath[]): Matrix | null {
+  const a = from[0], b = to[0];
+  if (!a || !b || a.segs.length < 3 || b.segs.length < 3) return null;
+  const [x, y] = a.start, w = a.segs[0]!.p[0] - x, h = a.segs[2]!.p[1] - y;
+  const p0 = b.start, p1 = b.segs[0]!.p, p3 = b.segs[2]!.p;
+  const ax = w ? (p1[0] - p0[0]) / w : 1, ay = w ? (p1[1] - p0[1]) / w : 0;
+  const cx = h ? (p3[0] - p0[0]) / h : 0, cy = h ? (p3[1] - p0[1]) / h : 1;
+  return [ax, ay, cx, cy, p0[0] - ax * x - cx * y, p0[1] - ay * x - cy * y];
 }
 
 function paintOf(shape: Shape, solid: boolean): { fill: boolean; rule: CanvasFillRule; stroke: number } {

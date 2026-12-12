@@ -141,7 +141,7 @@ export const deferredParticles: ModifierDef<any> = {
     const x0 = b.x, y0 = b.y, x1 = b.x + (b.width || 1), y1 = b.y + (b.height || 1);
     const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
     const batch: ParticleBatch = { kind: 'particles', spec, drawing: first, fill, stroke, outline, expand: whole };
-    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
+    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style, batch, roams: true }], ...(geo.filters ? { filters: geo.filters } : {}) };
   },
 };
 

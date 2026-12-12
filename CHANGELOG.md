@@ -4,6 +4,8 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.49
+
 ### Added
 
 - Sound: nine more materials (Marimba, Bell, Pluck, Bass, Pad, Click, Kick, Snare, Hihat) and a Character section that shapes any of them with sliders: Length, Brightness, Echo, Reverb.
@@ -12,10 +14,14 @@ svertik is alpha software. Save project files regularly.
 
 - Sound no longer offers Custom: the Tone.js patch text left the editor (a scene's JSON may still give its own `patch`, which replaces the material).
 - Event: Time and Random seed sit in an Advanced section, folded.
+- Wind › Steady also says how far the eddies travel with the wind: at 0 they stay where they are and change there, so air that only stirs curls the same way in every direction (it used to stretch everything along Direction).
+- Editor: notices without decorative separators; a composition's Time key and Follow scene time buttons go one under the other when their labels don't fit side by side.
 - Sound at no volume leaves no note, so a Volume formula of `element.index` gives each element its own Sound within one Event.
 
 ### Fixed
 
+- Particles on the GPU can be picked and dragged on the canvas by their emitter (the circle, box or line they are born in), not only by one of the engine's 512 stand-ins the size of a particle.
+- A filter (Blur…) over Particles on the GPU covers the whole document: it showed only a small square, the particle's own box.
 - Sound's Pan: notes sat in the middle whatever the place; now each sounds left or right where it happened.
 - Sound on phones: a tap now turns the sound on (it could stay off for good: a start tried outside a tap was left pending and the taps after it were ignored); Tone.js loads with the scene.
 - Sound no longer rasps when many notes sound at once or the device is busy: the output goes through a compressor and a limiter, and the audio runs with larger buffers.

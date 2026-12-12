@@ -928,7 +928,11 @@ export function createDocumentEvaluator(
       if (!filtered.length || !hasMirrorBranches) {
         // Where its shapes ended up: an ancestor's simulation (Physics, a Cloth sheet) may have carried them
         // far from the node's own box, and a region left behind would clip them away.
-        const b = filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;
+        // Shapes the renderer moves itself (GPU particles) may be anywhere: over the whole document then.
+        const page = filtered.some((s) => s.roams) && scene.document
+          ? { x: (scene.document.x ?? 0) - scene.document.width / 2, y: (scene.document.y ?? 0) - scene.document.height / 2, width: scene.document.width, height: scene.document.height }
+          : null;
+        const b = page ? union([page, bounds({ viewBox: [0, 0, 0, 0], shapes: filtered })]) : filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;
         const pad = f.pad + strokeReach(filtered);
         const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
         (filters ??= {})[id] = { markup: f.markup(id, placeFor(region)), region, steps: f.steps(placeFor(region)) };

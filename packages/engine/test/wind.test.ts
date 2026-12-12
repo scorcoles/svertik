@@ -42,10 +42,28 @@ describe('Wind', () => {
     expect(most).toBeGreaterThan(60);
     expect(Math.abs(sx / n)).toBeLessThan(12);
     expect(Math.abs(sy / n)).toBeLessThan(12);
-    // The same eddies as with the mean wind, less that mean.
-    const full = airAt([{ ...spec, steady: 1, gust: 0 }], 40, 70, 2, [0, 0]), none = airAt([{ ...spec, gust: 0 }], 40, 70, 2, [0, 0]);
+    // At the start, the same eddies as with the mean wind, less that mean.
+    const full = airAt([{ ...spec, steady: 1, gust: 0 }], 40, 70, 0, [0, 0]), none = airAt([{ ...spec, gust: 0 }], 40, 70, 0, [0, 0]);
     expect(full[0] - none[0]).toBeCloseTo(200, 6);
     expect(full[1]).toBeCloseTo(none[1], 6);
+  });
+
+  it('its eddies travel with as much of the wind as pushes: with Steady 0 they stay where they are', () => {
+    const base = { velocity: [200, 0] as [number, number], gust: 0, gustRate: 0, turbulence: 1, scale: 80, catch: 3, seed: 5 };
+    // How far the eddies at (x, t) look like those 0.2 s later, at the same place or 40 px downwind.
+    const gap = (steady: number, shift: number) => {
+      let d = 0;
+      for (let i = 0; i < 400; i++) {
+        const x = (i % 20) * 37.1, y = Math.floor(i / 20) * 41.3;
+        const a = airAt([{ ...base, steady }], x, y, 1, [0, 0]), b = airAt([{ ...base, steady }], x + shift, y, 1.2, [0, 0]);
+        d += Math.hypot(a[0] - b[0], a[1] - b[1]);
+      }
+      return d / 400;
+    };
+    // Steady 1: carried 40 px downwind in 0.2 s.
+    expect(gap(1, 40)).toBeLessThan(gap(1, 0) * 0.3);
+    // Steady 0: still there, only changing slowly.
+    expect(gap(0, 0)).toBeLessThan(gap(0, 40) * 0.5);
   });
 
   it('blows out of a point with Aim: Outward, Direction measured from the line out of it', () => {
