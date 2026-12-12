@@ -69,6 +69,8 @@ export interface ElementValues {
   /** The centre of its box, in px: the drawing's own coordinates, as a nested Transform's x and y move it. */
   x: number;
   y: number;
+  /** Its ring in a radial Clone: 1 the innermost, up to Rings (0 outside one). */
+  ring: number;
   /** Left by a Life before it: 1 if its cell is alive, 0 if not; generations alive; its species (1, 2…; 0 dead). */
   alive: number;
   age: number;
@@ -78,7 +80,7 @@ export interface ElementValues {
 }
 /** What a Texture's Custom formula reads per pixel: x, y (in cells), r, a (polar, radians) and t (its Evolution). */
 export const PIXEL_FIELDS = ['x', 'y', 'r', 'a', 't'] as const;
-export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species', 'state'] as const;
+export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species', 'state', 'ring'] as const;
 /** What `event.*` gives inside an Event, for the event that fired on this element. */
 export interface EventValues {
   /** 0–1: how hard (an Impact's speed over the Event's Full). */
@@ -739,6 +741,14 @@ const BARE_CONTEXT: ExpressionContext = { time: 0, frame: 0, fps: 30, duration: 
  * Parameters with formulas evaluated for one element (Each): numbers stay, formulas (also inside points) run with
  * `element` in `context` (the Each's own context from the scene's formula pass); one that fails gives its fallback.
  */
+/** Works out `params` (formulas reading one another as this.*) in a kept context: a radial Clone's Count per ring. */
+export function evaluateOwn(params: Record<string, unknown>, context?: unknown): Record<string, unknown> {
+  const ctx: ExpressionContext = Object.create((context as ExpressionContext | undefined) ?? BARE_CONTEXT);
+  const out: Record<string, unknown> = { ...params };
+  resolveTogether([out], ctx);
+  return out;
+}
+
 export function evaluateForElement(params: Record<string, unknown>, element: ElementValues, context?: unknown, event?: EventValues): Record<string, unknown> {
   // The scene's context, inherited rather than copied: this runs per element and per effect, hundreds of times a frame.
   const ctx: ExpressionContext = Object.create((context as ExpressionContext | undefined) ?? BARE_CONTEXT);
@@ -953,7 +963,15 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
       // Each's Where is a formula of the element: kept to be worked out per element.
       const where = item.type === 'each' ? item.params?.where : undefined;
       const own = isNumericExpression(where) && readsElement(where.$expr) ? { where } : undefined;
+      // A radial Clone's Count that reads this.ring: kept to be worked out per ring (3 + this.ring: 4, 5, 6…).
+      const count = item.type === 'clone' ? item.params?.count : undefined;
+      const perRing = isNumericExpression(count) && /\bthis\.ring\b/.test(count.$expr) ? { count } : undefined;
       resolveTogether([item.params], ctx, options.defaults?.('effect', item.type));
+      if (perRing) {
+        const { memory: _memory, ...plain } = ctx;
+        item.eachContext = plain;
+        item.eachOwn = perRing;
+      }
       if (item.type === 'each' || item.type === 'event') {
         // Each and Event evaluate their children's formulas per element (element.*, event.*): keep them, with the
         // context they run in.
@@ -1093,6 +1111,7 @@ const ELEMENT_ABOUT: Record<(typeof ELEMENT_FIELDS)[number], string> = {
   distance: 'Each only: distance from the centre of the copies, 0 at the centre to 1 at the furthest',
   random: 'Each only: a fixed random number from 0 to 1 for the copy',
   span: 'Each only: grid cells the copy covers along each side, 2 for a packed 2×2 copy and 1 otherwise',
+  ring: 'Each only: its ring in a radial Clone, 1 the innermost up to Rings (0 outside one)',
   x: 'Each only: the centre of the copy across the drawing, px',
   y: 'Each only: the centre of the copy down the drawing, px',
   alive: 'Each only, after a Life: 1 if the copy\'s cell is alive, 0 if not',

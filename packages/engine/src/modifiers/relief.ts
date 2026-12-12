@@ -1,6 +1,6 @@
 import { defineModifier } from '../modifier';
 import { IDENTITY, multiply } from '../matrix';
-import type { TextureFill } from '../geometry';
+import { bounds, type Geometry, type TextureFill } from '../geometry';
 
 /**
  * Relief: depth and light over a drawing, worked out per pixel by svertikGL. Over a Texture or Image Fill before it,
@@ -19,6 +19,7 @@ export const relief = defineModifier({
     depth: { type: 'number', default: 12, min: 0, max: 200, step: 0.1, unit: 'px', label: 'Depth' },
     inflate: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Inflate' },
     occlusion: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Occlusion' },
+    dome: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Dome' },
     angle: { type: 'angle', default: 225, label: 'Light angle', group: 'Light' },
     elevation: { type: 'number', default: 40, min: 1, max: 90, step: 1, unit: '°', label: 'Elevation', group: 'Light' },
     light: { type: 'color', default: '#ffffff', solid: true, label: 'Light color', group: 'Light' },
@@ -39,7 +40,8 @@ export const relief = defineModifier({
     const hex = (c: string, or: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : or);
     const light = hex(p.light, '#ffffff');
     const fill = {
-      depth: Math.max(0, p.depth), inflate: Math.min(1, Math.max(0, p.inflate)), occlusion: Math.min(1, Math.max(0, p.occlusion)), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
+      depth: Math.max(0, p.depth), inflate: Math.min(1, Math.max(0, p.inflate)), occlusion: Math.min(1, Math.max(0, p.occlusion)),
+      ...domeOf(geo, p.dome), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
       ambient: p.ambient, specular: p.specular, roughness: p.roughness, light,
       reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,
       sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#4a4642'),
@@ -49,7 +51,7 @@ export const relief = defineModifier({
     const shapes = geo.shapes.map((shape) => {
       if (shape.texture || shape.imageFill) return { ...shape, relief: fill };
       const colour = shape.style.fill;
-      if (!(fill.inflate > 0 || fill.occlusion > 0) || !colour || !/^#[0-9a-f]{6}$/i.test(colour)) return shape;
+      if (!(fill.inflate > 0 || fill.occlusion > 0 || (fill.dome ?? 0) > 0) || !colour || !/^#[0-9a-f]{6}$/i.test(colour)) return shape;
       const { materialTransform, ...painted } = shape;
       const texture: TextureFill = {
         pattern: 'checker', mapping: 'local', size: 1e6, rotation: 0, offset: [5e5, 5e5], colors: [colour, colour],
@@ -64,3 +66,12 @@ export const relief = defineModifier({
     return { viewBox: geo.viewBox, shapes };
   },
 });
+
+/** Dome: the whole drawing's box (all its pieces, as drawn now), for the GPU to bulge it as one. */
+function domeOf(geo: Geometry, dome: number): { dome?: number; domeBox?: [number, number, number, number] } {
+  const d = Math.min(1, Math.max(0, dome));
+  if (!(d > 0)) return {};
+  const b = bounds(geo);
+  if (!(b.width > 0 && b.height > 0)) return {};
+  return { dome: d, domeBox: [b.x, b.y, b.x + b.width, b.y + b.height] };
+}

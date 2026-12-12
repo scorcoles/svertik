@@ -2,7 +2,7 @@
 
 `type: "relief"` · Style: changes colours or paint, not the geometry. · Editor menu: **GL**.
 
-Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate rounds the drawing itself from its outline, over those or over a plain fill: a circle becomes a sphere, a letter puffs up; Occlusion darkens it towards the outline, as where rounded things touch. Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out.
+Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate rounds the drawing itself from its outline, over those or over a plain fill: a circle becomes a sphere, a letter puffs up; Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out.
 
 ## Parameters
 
@@ -11,6 +11,7 @@ Depth and light over what a Texture or Image Fill before it paints, worked out p
 | `depth` | number | `12` | min 0, max 200, step 0.1 | unit: px |
 | `inflate` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `occlusion` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `dome` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `angle` | angle | `225` | degrees | group: Light; label: Light angle |
 | `elevation` | number | `40` | min 1, max 90, step 1 | unit: °; group: Light |
 | `light` | color | `"#ffffff"` | #rrggbb | group: Light; label: Light color |
@@ -41,6 +42,7 @@ Inside a node's `stack` (effects run top to bottom):
     "depth": 12,
     "inflate": 0,
     "occlusion": 0,
+    "dome": 0,
     "angle": 225,
     "elevation": 40,
     "light": "#ffffff",

@@ -306,7 +306,7 @@ function customValue(source: string, q: N, t: N): N {
   return go(tree);
 }
 
-export interface ReliefUniforms { rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N }
+export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N }
 
 /** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
 const FLAT_FIELD = (() => {
@@ -317,7 +317,7 @@ const FLAT_FIELD = (() => {
 
 export function reliefUniforms(): ReliefUniforms {
   return {
-    rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
+    domeRise: uniform(0), dome: uniform(new Vector4(0, 0, 1, 1)), rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
     reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()),
   };
 }
@@ -355,6 +355,14 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpa
   if (field) { u.box.value.set(...field.box); u.texels.value.set(field.texture.image.width, field.texture.image.height); }
   u.rise.value = field ? field.depth * inflate : 0;
   u.occlusion.value = field ? occlusion : 0;
+  // Dome: a sphere over the whole drawing's box (in the document), its height its smaller half side times Dome.
+  const box = r.domeBox, dome = Math.min(1, Math.max(0, r.dome ?? 0));
+  // (In the drawing's own coordinates, those its box was measured in: not a Clone's copies, each in its own.)
+  if (box && dome > 0 && !drawing?.local) {
+    const hx = (box[2] - box[0]) / 2, hy = (box[3] - box[1]) / 2;
+    u.dome.value.set((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, hx, hy);
+    u.domeRise.value = Math.min(hx, hy) * dome;
+  } else u.domeRise.value = 0;
   const a = (r.angle * Math.PI) / 180, e = (r.elevation * Math.PI) / 180;
   // Towards the light: from where it comes (clockwise from the right, y down), up towards the viewer by the elevation.
   u.light.value.set(Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e));
@@ -427,6 +435,12 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
   const ox: N = dFdx(own), oy: N = dFdy(own);
   hx = hx.add(lx.mul(ox.x).add(ly.mul(ox.y)));
   hy = hy.add(lx.mul(oy.x).add(ly.mul(oy.y)));
+  // Dome: the whole drawing as one sphere over its box, in its own coordinates (all its pieces share it).
+  const du: N = own.x.sub(u.dome.x).div(u.dome.z), dv: N = own.y.sub(u.dome.y).div(u.dome.w);
+  const up: N = max(sqrt(max(float(1).sub(du.mul(du)).sub(dv.mul(dv)), float(0))), float(0.05));
+  const dx: N = u.domeRise.mul(du).div(u.dome.z.mul(up)).negate(), dy: N = u.domeRise.mul(dv).div(u.dome.w.mul(up)).negate();
+  hx = hx.add(dx.mul(ox.x).add(dy.mul(ox.y)));
+  hy = hy.add(dx.mul(oy.x).add(dy.mul(oy.y)));
   const shade_: N = mix(float(1), smoothstep(0, 0.5, height(uv)), u.occlusion);
   const px: N = dFdx(at), py: N = dFdy(at);
   // The slope in document coordinates: the screen's changes of height through the screen's changes of place.

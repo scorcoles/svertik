@@ -64,12 +64,12 @@ export interface EachProgram {
 /**
  * A copy's floats, as vec4s: 0 matrix a b c d · 4 matrix e f, Noise's rows for x and y (the painter's) ·
  * 8 its box x y width height · 12 element index, count, row, column · 16 u, v, distance, random ·
- * 20 span, stroke r g b · 24 fill r g b · 28… the columns its formulas read.
+ * 20 span, stroke r g b · 24 fill r g b, ring · 28… the columns its formulas read.
  */
-export const COPY = { matrix: 0, rows: 6, box: 8, element: 12, color: 21, fill: 24, columns: 28 } as const;
+export const COPY = { matrix: 0, rows: 6, box: 8, element: 12, color: 21, fill: 24, ring: 27, columns: 28 } as const;
 const ELEMENT_ORDER = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span'] as const;
 /** Where a copy's `element.*` is among its floats (`x` and `y` are not kept: the shader reads them off its box). */
-export const elementSlot = (field: (typeof ELEMENT_ORDER)[number]) => COPY.element + ELEMENT_ORDER.indexOf(field);
+export const elementSlot = (field: (typeof ELEMENT_ORDER)[number] | 'ring') => field === 'ring' ? COPY.ring : COPY.element + ELEMENT_ORDER.indexOf(field);
 
 const hasFormula = (value: unknown): boolean => isNumericExpression(value) || (Array.isArray(value) && value.some(hasFormula));
 const number = (value: unknown, wanted: number) => typeof value === 'number' && value === wanted;
@@ -398,6 +398,7 @@ function bind(layout: EachLayout, program: EachProgram, ctx: ModifierContext): E
     for (let k = 0; k < 6; k++) data[o + COPY.matrix + k] = m[k]!;
     data[o + COPY.box] = box.x; data[o + COPY.box + 1] = box.y; data[o + COPY.box + 2] = box.width; data[o + COPY.box + 3] = box.height;
     for (let k = 0; k < ELEMENT_ORDER.length; k++) data[o + COPY.element + k] = element[ELEMENT_ORDER[k]!];
+    data[o + COPY.ring] = element.ring;
     if (s) { data[o + COPY.color] = s[0] / 255; data[o + COPY.color + 1] = s[1] / 255; data[o + COPY.color + 2] = s[2] / 255; }
     if (f) { data[o + COPY.fill] = f[0] / 255; data[o + COPY.fill + 1] = f[1] / 255; data[o + COPY.fill + 2] = f[2] / 255; }
   }

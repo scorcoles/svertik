@@ -1,6 +1,7 @@
 import { bounds, flatten, insidePolygons, isPendingCopy, placedCopy, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { pointAt, polylines } from '../paths';
 import { rng } from '../random';
+import { evaluateOwn } from '../expression';
 import { defineModifier, deg } from '../modifier';
 import { IDENTITY, multiply, type Mat } from '../matrix';
 
@@ -37,6 +38,8 @@ export const clone = defineModifier({
     radius: { type: 'number', default: 1, min: 0, max: 5, step: 0.01, unit: 'fraction', group: 'Radial', ramp: false },
     rings: { type: 'number', default: 1, min: 1, max: 64, step: 1, group: 'Radial', label: 'Rings', ramp: false, sliderCurve: 'quadratic' },
     ringSpacing: { type: 'number', default: 1.1, min: 0, max: 5, step: 0.01, unit: 'fraction', group: 'Radial', label: 'Ring spacing', ramp: false },
+    // Copies added in each ring outwards (Count in the innermost): 4, 5, 6… with Count 4 and 1 here.
+    ringAdd: { type: 'number', default: 0, min: -64, max: 64, step: 1, group: 'Radial', label: 'Per ring', ramp: false },
     align: { type: 'boolean', default: true, label: 'Align' },
     startAngle: { type: 'angle', default: 0, group: 'Radial', label: 'Start' },
     offset: { type: 'point', default: [1.1, 0], unit: 'fraction', group: 'Linear', label: 'Offset', handle: false },
@@ -134,14 +137,17 @@ export const clone = defineModifier({
         });
       }
     } else if (p.mode === 'radial') {
-      const n = Math.max(1, Math.round(p.count));
       const rings = Math.max(1, Math.min(64, Math.round(p.rings)));
       const gap = Math.max(0, p.ringSpacing) * size;
       for (let ring = 0; ring < rings; ring++) {
         const R = Math.max(0, p.radius) * size + ring * gap;
+        // Count, or its formula worked out for this ring (this.ring: 1 the innermost), plus Per ring.
+        const own = ctx.perElement?.count;
+        const base = own !== undefined ? Number(evaluateOwn({ count: own, ring: ring + 1 }, ctx.expressions).count) : p.count;
+        const n = Math.max(1, Math.min(1024, Math.round((Number.isFinite(base) ? base : p.count) + ring * p.ringAdd)));
         for (let i = 0; i < n; i++) {
           const a = deg(p.startAngle) + (i / n) * Math.PI * 2;
-          copies.push({ dx: Math.cos(a) * R, dy: Math.sin(a) * R, rot: p.align ? a + Math.PI / 2 : 0, scale: 1 });
+          copies.push({ dx: Math.cos(a) * R, dy: Math.sin(a) * R, rot: p.align ? a + Math.PI / 2 : 0, scale: 1, ring: ring + 1 });
         }
       }
     } else if (p.mode === 'object') {
@@ -362,6 +368,7 @@ export const clone = defineModifier({
           ...(shape.clone !== undefined ? { part: shape.clone } : {}),
           gridRow: k.row,
           gridColumn: k.column,
+          ...(k.ring ? { cloneRing: k.ring } : {}),
           ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
         }, from, matrix, exact));
       }
@@ -386,7 +393,7 @@ function mergedOf(source: Geometry): Shape | null {
     !shape.image && !shape.imageFill && !shape.texture && !shape.relief && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
     !shape.softBody && !shape.cloth && (shape.style['fill-rule'] ?? 'nonzero') === 'nonzero' && (!shape.style.stroke || shape.style.stroke === 'none');
   if (first && source.shapes.every((shape) => simple(shape) && JSON.stringify(shape.style) === JSON.stringify(first.style))) {
-    const { instance: _i, clone: _c, part: _pt, gridRow: _r, gridColumn: _col, gridSpan: _s, materialTransform: _m, subpaths: _p, ...rest } = first;
+    const { instance: _i, clone: _c, part: _pt, gridRow: _r, gridColumn: _col, gridSpan: _s, cloneRing: _ring, materialTransform: _m, subpaths: _p, ...rest } = first;
     // (The same outline twice, as a Mirror leaves on its axis, fills as once: kept once, for renderers that fill
     // overlapping outlines one by one.)
     const seen = new Set<string>();
@@ -402,7 +409,7 @@ function mergedOf(source: Geometry): Shape | null {
 }
 
 /** A copy: its offset, rotation and scale around the drawing's centre (`sy`: a different vertical scale; `cells`: grid cells it covers; `span`: cells along each side). */
-interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number }
+interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number; ring?: number }
 
 /** Grows the viewBox just enough to fit everything, with a 5 % margin. */
 export function fitViewBox([x, y, w, h]: [number, number, number, number], b: { x: number; y: number; width: number; height: number }): [number, number, number, number] {

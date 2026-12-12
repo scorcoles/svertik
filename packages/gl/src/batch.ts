@@ -620,4 +620,4 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
 
 // Keeps the element order the shader reads in step with the engine's list.
 // (alive, age, species and state, which Life leaves, are not among them: formulas read them as columns.)
-if (ELEMENT_FIELDS.length !== 15) throw new Error('svertikGL: element.* changed; update each.ts COPY');
+if (ELEMENT_FIELDS.length !== 16) throw new Error('svertikGL: element.* changed; update each.ts COPY');

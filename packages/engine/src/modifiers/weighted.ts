@@ -49,7 +49,7 @@ export function applyWeighted(
       const tag = own[0]!;
       const commonSelections = (tag.rangeSelections ?? []).filter((id) => own.every((s) => s.rangeSelections?.includes(id)));
       const from = out.length;
-      out.push(...part.shapes.map((s) => ({ ...s, clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn, gridSpan: s.gridSpan ?? tag.gridSpan,
+      out.push(...part.shapes.map((s) => ({ ...s, clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn, gridSpan: s.gridSpan ?? tag.gridSpan, cloneRing: s.cloneRing ?? tag.cloneRing,
         ...(selectionId ? { rangeSelections: [...new Set([...(s.rangeSelections ?? commonSelections), selectionId])] } : {}),
       })));
       if (weights) for (let i = from; i < out.length; i++) weights.set(out[i]!, w);

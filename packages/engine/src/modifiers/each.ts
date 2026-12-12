@@ -5,7 +5,7 @@ import { rng } from '../random';
 
 /**
  * Each: applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with
- * formulas that read the element: `element.index`, `count`, `row`, `column`, `u`, `v`, `distance`, `random`, `span`, `x` and `y`.
+ * formulas that read the element: `element.index`, `count`, `row`, `column`, `u`, `v`, `distance`, `random`, `span`, `ring` (a radial Clone's, 1 the innermost), `x` and `y`.
  * Like Step, but the per-element value comes from a formula instead of the element's order. A Shape inside it
  * rebuilds each copy of a shape object with other values for its own parameters (Inner, Outer…). Where leaves out
  * the elements whose formula gives 0 or less. Inside it, a copy made of several elements (a group's children, a
@@ -136,20 +136,21 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
   for (const c of centres) far = Math.max(far, Math.hypot(c[0] - mx, c[1] - my));
   // Its cell and span: of its first shape that says so.
   const cells = parts.map(([, shapes]) => {
-    let row: number | undefined, column: number | undefined, span: number | undefined, life: Shape['life'];
+    let row: number | undefined, column: number | undefined, span: number | undefined, ring: number | undefined, life: Shape['life'];
     for (const s of shapes) {
       row ??= s.gridRow;
       column ??= s.gridColumn;
       span ??= s.gridSpan;
+      ring ??= s.cloneRing;
       life ??= s.life;
     }
     if (row !== undefined) rows = Math.max(rows, row + 1);
     if (column !== undefined) cols = Math.max(cols, column + 1);
-    return { row, column, span: span ?? 1, life };
+    return { row, column, span: span ?? 1, ring: ring ?? 0, life };
   });
 
   return parts.map(([key, shapes], index) => {
-    const { row, column, span, life } = cells[index]!;
+    const { row, column, span, ring, life } = cells[index]!;
     const along = parts.length > 1 ? index / (parts.length - 1) : 0.5;
     const grid = row !== undefined && column !== undefined;
     const [cx, cy] = centres[index]!;
@@ -166,6 +167,7 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
         distance: far > 0 ? Math.hypot(cx - mx, cy - my) / far : 0,
         random: rng(seed * 7919 + index + 1)(),
         span,
+        ring,
         x: cx,
         y: cy,
         alive: life?.alive ?? 0,

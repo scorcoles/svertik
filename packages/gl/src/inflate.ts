@@ -50,11 +50,13 @@ export function fieldValues(subpaths: readonly SubPath[], size?: number): { valu
   const w = x1 - x0, h = y1 - y0;
   if (!(w > 0 && h > 0)) return null;
   size ??= Math.round(Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.max(w, h) / 2)));
-  const width = w >= h ? size : Math.max(4, Math.round(size * w / h));
-  const height = h >= w ? size : Math.max(4, Math.round(size * h / w));
-  // A texel of margin all round, so the edge falls to 0 inside the texture.
-  const cw = w / (width - 2), ch = h / (height - 2);
-  const box: [number, number, number, number] = [x0 - cw, y0 - ch, w + 2 * cw, h + 2 * ch];
+  const inner = { w: w >= h ? size : Math.max(4, Math.round(size * w / h)), h: h >= w ? size : Math.max(4, Math.round(size * h / w)) };
+  // How far the field is softened (texels), and a margin of that much and one more all round: outside the drawing
+  // the distance is 0, so the softening reaches as far near the box's edges as anywhere (no step where it would stop).
+  const radius = Math.max(1, Math.round(Math.min(inner.w, inner.h) / 14)), margin = radius + 1;
+  const width = inner.w + 2 * margin, height = inner.h + 2 * margin;
+  const cw = w / inner.w, ch = h / inner.h;
+  const box: [number, number, number, number] = [x0 - margin * cw, y0 - margin * ch, width * cw, height * ch];
   const dist = new Float32Array(width * height);
   let deepest = 0;
   for (let j = 0; j < height; j++) {
@@ -80,7 +82,7 @@ export function fieldValues(subpaths: readonly SubPath[], size?: number): { valu
   }
   if (!(deepest > 0)) return null;
   // Softened, so the ridges a distance has along the middle of a stroke and from each corner of the outline round off.
-  const soft = blurred(dist, width, height, Math.max(1, Math.round(Math.max(width, height) / 40)));
+  const soft = blurred(dist, width, height, radius);
   // A circular profile: at distance d of the outline, as high as a sphere of radius `deepest` there.
   const values = new Float32Array(width * height);
   for (let k = 0; k < values.length; k++) {
@@ -96,13 +98,13 @@ function blurred(src: Float32Array<ArrayBuffer>, width: number, height: number, 
   for (let pass = 0; pass < 2; pass++) {
     for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
       let sum = 0, n = 0;
-      for (let k = -radius; k <= radius; k++) { const x = i + k; if (x >= 0 && x < width) { sum += a[j * width + x]!; n++; } }
+      for (let k = -radius; k <= radius; k++) { const x = i + k; if (x >= 0 && x < width) sum += a[j * width + x]!; n++; }
       b[j * width + i] = sum / n;
     }
     [a, b] = [b, a === src ? new Float32Array(src.length) : a];
     for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
       let sum = 0, n = 0;
-      for (let k = -radius; k <= radius; k++) { const y = j + k; if (y >= 0 && y < height) { sum += a[y * width + i]!; n++; } }
+      for (let k = -radius; k <= radius; k++) { const y = j + k; if (y >= 0 && y < height) sum += a[y * width + i]!; n++; }
       b[j * width + i] = sum / n;
     }
     [a, b] = [b, a];

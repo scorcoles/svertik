@@ -134,6 +134,9 @@ export interface ReliefFill {
   inflate?: number;
   /** 0–1: darker towards the outline, as where rounded things touch. */
   occlusion?: number;
+  /** 0–1 and the box it sits on (document px, x0 y0 x1 y1): the whole drawing, all its pieces, bulging as one dome. */
+  dome?: number;
+  domeBox?: [number, number, number, number];
   /** 0–1. */
   ambient: number; specular: number; roughness: number;
   /** #rrggbb. */
@@ -273,6 +276,8 @@ export interface Shape {
   life?: { alive: number; age: number; species: number; state: number };
   /** Original zero-based cell of a Clone grid (a packed tile uses its top-left cell). */
   gridRow?: number;
+  /** A radial Clone copy's ring: 1 the innermost (element.ring). */
+  cloneRing?: number;
   gridColumn?: number;
   /** Grid cells a packed tile covers along each side (2 for a 2×2 copy); absent = 1. */
   gridSpan?: number;
