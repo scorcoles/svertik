@@ -19,7 +19,8 @@ export const gradient = defineModifier({
     fromOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'From opacity', ramp: false },
     toOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'To opacity', ramp: false },
     via: { type: 'boolean', default: false, label: 'Via', animatable: false },
-    viaColor: { type: 'color', default: '#ffffff', label: 'Via color' },
+    viaColor: { type: 'color', default: '#ffffff', label: 'Via color', showIf: { via: ['true'] } },
+    viaOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Via opacity', ramp: false, showIf: { via: ['true'] } },
     midpoint: { type: 'number', default: 0.5, min: 0.05, max: 0.95, step: 0.01, label: 'Midpoint', ramp: false },
     angle: { type: 'angle', default: 90, group: 'Linear' },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Radial', label: 'Center' },
@@ -41,8 +42,9 @@ export const gradient = defineModifier({
       kind: p.kind === 'radial' ? 'radial' : 'linear',
       stops: [
         { offset: 0, color: p.from, opacity: p.fromOpacity },
-        // Middle point (where `midpoint` says): the middle colour (`via`) or, without it, the mix of both.
-        { offset: r(p.midpoint), color: p.via ? p.viaColor : mid(p.from, p.to), opacity: r((p.fromOpacity + p.toOpacity) / 2) },
+        // Middle point (where `midpoint` says): the middle colour (`via`, with its own opacity: a band denser or
+        // fainter than both ends) or, without it, the mix of both.
+        { offset: r(p.midpoint), color: p.via ? p.viaColor : mid(p.from, p.to), opacity: r(p.via ? p.viaOpacity : (p.fromOpacity + p.toOpacity) / 2) },
         { offset: 1, color: p.to, opacity: p.toOpacity },
       ],
       ...(spread ? { spreadMethod: spread } : {}),

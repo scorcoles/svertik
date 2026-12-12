@@ -2,7 +2,7 @@
 
 `type: "gradient"` · Style: changes colours or paint, not the geometry. · Editor menu: **Style**.
 
-A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
+A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
 
 ## Parameters
 
@@ -14,7 +14,8 @@ A gradient on the fill or the stroke: linear (with an angle) or radial (centre, 
 | `fromOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: From opacity |
 | `toOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: To opacity |
 | `via` | boolean | `false` |  | not animatable |
-| `viaColor` | color | `"#ffffff"` | #rrggbb | label: Via color |
+| `viaColor` | color | `"#ffffff"` | #rrggbb | only when `via` is `true`; label: Via color |
+| `viaOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `via` is `true`; label: Via opacity |
 | `midpoint` | number | `0.5` | min 0.05, max 0.95, step 0.01 |  |
 | `angle` | angle | `90` | degrees | group: Linear |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Radial |
@@ -43,6 +44,7 @@ Inside a node's `stack` (effects run top to bottom):
     "toOpacity": 1,
     "via": false,
     "viaColor": "#ffffff",
+    "viaOpacity": 1,
     "midpoint": 0.5,
     "angle": 90,
     "center": [

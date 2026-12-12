@@ -1197,14 +1197,15 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gap`: number, default `0`, 0..400, px, only when `stroke` is `true`
    - `dashOffset` (**Dash offset**): number, default `0`, -10000..10000, px, only when `stroke` is `true`
    - `behind` (**Behind fill**): boolean, default `false`, not animatable, only when `stroke` is `true`
-7. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
+7. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
    - `kind`: "linear" | "radial", default `"linear"`, not animatable
    - `from`: color, default `"#09fdd1"`
    - `to`: color, default `"#5c3cff"`
    - `fromOpacity` (**From opacity**): number, default `1`, 0..1
    - `toOpacity` (**To opacity**): number, default `1`, 0..1
    - `via`: boolean, default `false`, not animatable
-   - `viaColor` (**Via color**): color, default `"#ffffff"`
+   - `viaColor` (**Via color**): color, default `"#ffffff"`, only when `via` is `true`
+   - `viaOpacity` (**Via opacity**): number, default `1`, 0..1, only when `via` is `true`
    - `midpoint`: number, default `0.5`, 0.05..0.95
    - `angle`: angle, default `90`
    - `center`: point, default `[0.5,0.5]`, fraction

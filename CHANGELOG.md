@@ -4,6 +4,15 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+
+- Gradient › Via opacity: the middle colour has its own opacity, so a band can be denser (or fainter) than both ends, e.g. a dark ring that fades towards both edges. Via color and Via opacity show only with Via on.
+
+### Fixed
+
+- A filter on a group (Grain, Blur…) no longer takes away its children's blend mode: in a Multiply group with Grain the children went on covering each other instead of multiplying (SVG and svertikGL).
+
+
 ## 0.0.49
 
 ### Added

@@ -248,21 +248,26 @@ function setSvgAttrs(el: Element, attrs: Record<string, string | undefined>): vo
 export const wrapAttr = (geo: Geometry, id: string, prefix = ''): [string, string] =>
   geo.filters?.[id]?.kind === 'mask' ? ['mask', `url(#${prefix}sv-m-${refId(id)})`] : ['filter', `url(#${prefix}sv-f-${refId(id)})`];
 
-/** Blend a filtered result with the scene behind its filter group. */
+/**
+ * The blend of each filter group: that of all the shapes inside it, when they share one. A filter isolates what it
+ * holds, so a blend left on the shapes would only mix them with each other inside it: it goes on the group (every
+ * level, so shapes in a filtered group still blend with each other in it, and the group with what is behind).
+ */
 function filterBlends(geo: Geometry): Map<string, string | null> {
   const blends = new Map<string, string | null>();
   for (const shape of geo.shapes) {
-    const id = shape.wrap?.find((key) => geo.filters?.[key]);
-    if (!id) continue;
     const blend = shape.style['mix-blend-mode'] ?? null;
-    if (!blends.has(id)) blends.set(id, blend);
-    else if (blends.get(id) !== blend) blends.set(id, null);
+    for (const id of wrapOf(geo, shape)) {
+      if (!blends.has(id)) blends.set(id, blend);
+      else if (blends.get(id) !== blend) blends.set(id, null);
+    }
   }
   return blends;
 }
 
 function drawnStyle(geo: Geometry, shape: Shape, blends: Map<string, string | null>): Style {
-  const id = shape.wrap?.find((key) => geo.filters?.[key]);
+  // The innermost filter group: if it carries the shape's blend, the shape itself is drawn plain inside it.
+  const id = wrapOf(geo, shape).at(-1);
   const blend = shape.style['mix-blend-mode'];
   const groupedBlend = !!blend && !!id && blends.get(id) === blend;
   if (!shape.image && !groupedBlend) return shape.style;
@@ -297,7 +302,7 @@ export function toSVG(geo: Geometry, { precision = 2, instances = false }: ToSVG
     for (let i = open.length - 1; i >= same; i--) lines.push(`${'  '.repeat(i + 1)}</g>`);
     for (let i = same; i < wrap.length; i++) {
       const [k, v] = wrapAttr(geo, wrap[i]!);
-      const blend = i === 0 ? blends.get(wrap[i]!) : null;
+      const blend = blends.get(wrap[i]!);
       lines.push(`${'  '.repeat(i + 1)}<g ${k}="${v}"${blend ? ` style="mix-blend-mode:${escapeAttr(blend)}"` : ''}>`);
     }
     open = wrap;
@@ -379,7 +384,7 @@ export function renderInto(svg: SVGSVGElement, geo: Geometry, { precision = 2, i
     path.setAttribute('data-svertik-shape', '');
     // Inside the filter groups that apply to it (from outside in).
     let parent: Element = svg;
-    for (const [depth, id] of wrapOf(geo, shape).entries()) {
+    for (const id of wrapOf(geo, shape)) {
       let g = groups.get(id);
       if (!g) {
         g = svg.ownerDocument.createElementNS(SVG_NS, 'g');
@@ -392,7 +397,7 @@ export function renderInto(svg: SVGSVGElement, geo: Geometry, { precision = 2, i
         const [k, url] = wrapAttr(geo, id, prefix);
         if (g.getAttribute(k) !== url) g.setAttribute(k, url);
         g.removeAttribute(k === 'mask' ? 'filter' : 'mask');
-        const blend = depth === 0 ? blends.get(id) : null;
+        const blend = blends.get(id);
         if (blend) g.setAttribute('style', `mix-blend-mode:${blend}`);
         else g.removeAttribute('style');
       }

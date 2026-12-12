@@ -1178,12 +1178,13 @@ export function createPainter(tag = ''): Painter {
       // the blend goes on the filter's <g> when every shape in it blends the same way. So that blend is a group
       // around the filter's, not inside it (where there is nothing behind to blend with).
       const around = new Map<string, string | null>();
+      // Each filter group's blend: that of all the shapes in it, when they share one (render.ts' filterBlends).
       for (const shape of geo.shapes) {
-        const outer = wrapOf(shape.wrap, geo.filters)[0];
-        if (!outer) continue;
         const mode = shape.style['mix-blend-mode'] ?? null;
-        if (!around.has(outer)) around.set(outer, mode);
-        else if (around.get(outer) !== mode) around.set(outer, null);
+        for (const id of wrapOf(shape.wrap, geo.filters)) {
+          if (!around.has(id)) around.set(id, mode);
+          else if (around.get(id) !== mode) around.set(id, null);
+        }
       }
       for (const [at, shape] of geo.shapes.entries()) {
         // Shapes of different filter groups are never drawn together.
@@ -1191,10 +1192,19 @@ export function createPainter(tag = ''): Painter {
         // A shape that blends with what is behind is a group of its own, the innermost.
         const mode = shape.style['mix-blend-mode'];
         // (Copies in one draw that blend as light are blended by the GPU itself as they are drawn: see `lit`.)
-        if (mode && mode !== 'normal' && groups.length && around.get(groups[0]!) === mode) {
-          const id = `blend:${tag}around:${groups[0]}`;
-          if (!blends.has(id)) blends.set(id, { mode, box: geo.filters?.[groups[0]!]?.region ?? null });
-          groups = [id, ...groups];
+        if (mode && mode !== 'normal' && groups.length && around.get(groups.at(-1)!) === mode) {
+          // A filter isolates what it holds: every filter group that shares the blend blends as a whole (so shapes
+          // inside a filtered group still blend with each other, and the group with what is behind it).
+          const chain: string[] = [];
+          for (const g of groups) {
+            if (around.get(g) === mode) {
+              const id = `blend:${tag}around:${g}`;
+              if (!blends.has(id)) blends.set(id, { mode, box: geo.filters?.[g]?.region ?? null });
+              chain.push(id);
+            }
+            chain.push(g);
+          }
+          groups = chain;
           shared = null;
         } else if (mode && mode !== 'normal' && !(mode === 'screen' && (eachBatchOf(shape) || particleBatchOf(shape)))) {
           const boxOf = (one: Shape): Blend['box'] => {

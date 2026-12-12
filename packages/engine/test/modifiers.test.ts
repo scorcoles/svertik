@@ -492,6 +492,13 @@ describe('gradient', () => {
     expect(svg).toContain('<defs><linearGradient');
     expect(svg).toContain('x1="0" y1="0.5" x2="1" y2="0.5"');
   });
+
+  it('gives the middle colour its own opacity with Via, the mean of both ends without it', () => {
+    const e = createEngine(builtins);
+    const middle = (params: Record<string, unknown>) => e.evaluateStack({ source: square, stack: [{ id: 'g', type: 'gradient', params: { fromOpacity: 0, toOpacity: 0.2, ...params } }] }).shapes[0]!.gradients![0]!.stops[1]!;
+    expect(middle({ via: true, viaColor: '#000000', viaOpacity: 0.9 })).toMatchObject({ color: '#000000', opacity: 0.9 });
+    expect(middle({}).opacity).toBeCloseTo(0.1);
+  });
 });
 
 describe('mosaic', () => {

@@ -250,6 +250,18 @@ describe('pivot', () => {
 });
 
 describe('blend modes', () => {
+  it("keeps the children's blend inside a group with a filter (Grain on a multiplied group)", () => {
+    const ring = (id: string) => ({ kind: 'object' as const, id, name: id, source: rect(10, 10), stack: [{ id: `${id}-blur`, type: 'blur', params: { amount: 2 } }] });
+    const scene: SceneV1 = { version: 1, objects: [
+      { kind: 'group', id: 'inks', name: 'inks', blend: 'multiply', stack: [{ id: 'grain', type: 'grain', params: {} }], children: [ring('a'), ring('b')] },
+    ] };
+    const svg = engine().toSVG(scene);
+    // The group blends with what is behind it, and each child's own filter group still blends inside it.
+    expect(svg).toContain('<g filter="url(#sv-f-inks)" style="mix-blend-mode:multiply">');
+    expect(svg).toContain('<g filter="url(#sv-f-a)" style="mix-blend-mode:multiply">');
+    expect(svg).toContain('<g filter="url(#sv-f-b)" style="mix-blend-mode:multiply">');
+  });
+
   it('blends the filtered image with the scene behind the filter group', () => {
     const source = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="data:image/png;base64,AA==" width="10" height="10"/></svg>';
     const scene: SceneV1 = { version: 1, objects: [

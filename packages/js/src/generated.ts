@@ -2772,8 +2772,10 @@ export interface GradientParams {
   toOpacity?: Num;
   /** Via. Default false. */
   via?: boolean;
-  /** Via color. Default "#ffffff". */
+  /** Via color. Default "#ffffff". Only when via is true. */
   viaColor?: string;
+  /** Via opacity. Default 1. 0 to 1. Only when via is true. */
+  viaOpacity?: Num;
   /** Midpoint. Default 0.5. 0.05 to 0.95. */
   midpoint?: Num;
   /** Default 90. */
@@ -2794,7 +2796,7 @@ export interface GradientParams {
   apply?: "fill" | "stroke";
 }
 
-/** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
+/** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
 export function gradient(params?: GradientParams, ...rest: EffectRest<GradientParams>): Effect<GradientParams>;
 export function gradient(name: string, params?: GradientParams, ...rest: EffectRest<GradientParams>): Effect<GradientParams>;
 export function gradient(...args: unknown[]): Effect<GradientParams> { return effect<GradientParams>("gradient", ...(args as [])); }
@@ -3437,7 +3439,7 @@ declare module './core' {
     /** Paint. Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order. */
     paint(params?: PaintParams, ...rest: EffectRest<PaintParams>): this;
     paint(name: string, params?: PaintParams, ...rest: EffectRest<PaintParams>): this;
-    /** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`). It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
+    /** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
     gradient(params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
     gradient(name: string, params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
     /** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture. */
