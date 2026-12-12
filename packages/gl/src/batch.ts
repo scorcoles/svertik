@@ -565,7 +565,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const heightAt = (q: N): N => patternSample(texture, tex, q).height;
     const seen: N = rel ? parallaxed(heightAt, at, docAt(), rel) : at;
     const { colour } = patternSample(texture, tex, seen);
-    shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel) : colour, shown, varying(layer));
+    shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel, null, varying((attribute('position', 'vec3') as N).xy)) : colour, shown, varying(layer));
   }
   let seen: N = varying(opacity) as N;
   if (picture && uniforms.picture) {
@@ -581,7 +581,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const a: N = texel.a.mul(inside).mul(u.shown), b: N = u.under.w.mul(float(1).sub(a)), alpha: N = a.add(b);
     const fillLayer: N = float(1).sub(varying(layer) as N);
     const colour: N = texel.rgb.mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
-    shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels)) : colour, fillLayer);
+    shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels), varying((attribute('position', 'vec3') as N).xy)) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
   if (prePoint) {

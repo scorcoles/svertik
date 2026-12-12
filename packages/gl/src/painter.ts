@@ -994,7 +994,7 @@ export function createPainter(tag = ''): Painter {
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
         if (tex && uniforms.texture) updateTexture(uniforms.texture, tex);
-        if (rel && uniforms.relief) updateRelief(uniforms.relief, rel);
+        if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (pic && uniforms.picture) {
           // The picture in the copies' drawing (Local) or the document (World): the shape's own frame is not the copies'.
           const u = uniforms.picture, got = pictureOf(pic.href);

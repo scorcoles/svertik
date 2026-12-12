@@ -2,9 +2,10 @@
 // The pattern and its mapping are the shader's shape (a change makes another); every number is a uniform, so
 // animating Evolution or moving the pattern never builds anything again. Colours are sRGB as they come, as every
 // other paint here (see meshes.ts).
-import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type ReliefFill, type Shape, type TextureFill } from '@svertik/engine';
-import { Vector2, Vector3 } from 'three';
-import { abs, atan, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type Mat, type ReliefFill, type Shape, type SubPath, type TextureFill } from '@svertik/engine';
+import { inflateField } from './inflate';
+import { DataTexture, HalfFloatType, RedFormat, Vector2, Vector3, Vector4 } from 'three';
+import { abs, atan, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -305,18 +306,55 @@ function customValue(source: string, q: N, t: N): N {
   return go(tree);
 }
 
-export interface ReliefUniforms { depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N }
+export interface ReliefUniforms { rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N }
+
+/** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
+const FLAT_FIELD = (() => {
+  const t = new DataTexture(new Uint16Array([0x3c00]), 1, 1, RedFormat, HalfFloatType);
+  t.needsUpdate = true;
+  return t;
+})();
 
 export function reliefUniforms(): ReliefUniforms {
   return {
-    depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
+    rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
     reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()),
   };
 }
 
 /** This frame's values of a Relief. */
-export function updateRelief(u: ReliefUniforms, r: ReliefFill): void {
+/**
+ * This frame's values of a Relief. `drawing`: the outline Inflate rounds, and how to carry the document into its own
+ * coordinates (`subpaths` are the document's, then; `local: true`, they are already the drawing's own, as a Clone's).
+ */
+const apply2 = (m: Mat, p: readonly [number, number]): [number, number] => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
+
+/** A drawing's outline in its own coordinates, kept per drawing and placement (the same array on every frame). */
+const outlines = new WeakMap<readonly SubPath[], { key: string; own: readonly SubPath[] }>();
+function ownOutline(subpaths: readonly SubPath[], back: Mat, local: boolean): readonly SubPath[] {
+  if (local) return subpaths;
+  const key = back.map((v) => v.toFixed(4)).join();
+  const kept = outlines.get(subpaths);
+  if (kept && kept.key === key) return kept.own;
+  const own = subpaths.map((sp) => ({
+    start: apply2(back, sp.start), closed: sp.closed,
+    segs: sp.segs.map((g) => ({ c1: apply2(back, g.c1), c2: apply2(back, g.c2), p: apply2(back, g.p) })),
+  }));
+  outlines.set(subpaths, { key, own });
+  return own;
+}
+
+export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpaths: readonly SubPath[]; toLocal: Mat; local?: boolean }): void {
   u.depth.value = r.depth;
+  const inflate = Math.min(1, Math.max(0, r.inflate ?? 0)), occlusion = Math.min(1, Math.max(0, r.occlusion ?? 0));
+  const back = drawing?.toLocal ?? IDENTITY;
+  u.toLocalX.value.set(back[0], back[2], back[4]);
+  u.toLocalY.value.set(back[1], back[3], back[5]);
+  const field = drawing && (inflate > 0 || occlusion > 0) ? inflateField(ownOutline(drawing.subpaths, back, !!drawing.local)) : null;
+  u.field.value = field?.texture ?? FLAT_FIELD;
+  if (field) { u.box.value.set(...field.box); u.texels.value.set(field.texture.image.width, field.texture.image.height); }
+  u.rise.value = field ? field.depth * inflate : 0;
+  u.occlusion.value = field ? occlusion : 0;
   const a = (r.angle * Math.PI) / 180, e = (r.elevation * Math.PI) / 180;
   // Towards the light: from where it comes (clockwise from the right, y down), up towards the viewer by the elevation.
   u.light.value.set(Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e));
@@ -361,7 +399,7 @@ export function parallaxed(heightAt: (p: N) => N, frame: N, at: N, u: ReliefUnif
  * document's through how both frames change across the screen: the light stays put in the document however the
  * shape is turned or scaled.
  */
-export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: ReliefUniforms, step: N | null = null): N {
+export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: ReliefUniforms, step: N | null = null, local: N | null = null): N {
   const ax: N = dFdx(frame), ay: N = dFdy(frame);
   const pixel: N = max(max(length(ax), length(ay)), float(1e-5));
   let fx: N, fy: N;
@@ -377,13 +415,25 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
     fy = heightAt(frame.add(vec2(0, e))).mul(u.depth).sub(h0).div(e);
   }
   // Its change across the screen, from its change across its own frame.
-  const hx: N = fx.mul(ax.x).add(fy.mul(ax.y)), hy: N = fx.mul(ay.x).add(fy.mul(ay.y));
+  let hx: N = fx.mul(ax.x).add(fy.mul(ax.y)), hy: N = fx.mul(ay.x).add(fy.mul(ay.y));
+  // Inflate: the drawing's own surface, rounded from its outline (its field, over its box in its own coordinates),
+  // its slope added to the pattern's; Occlusion darkens it towards the outline.
+  const own: N = (local ?? vec2(u.toLocalX.dot(vec3(at, 1)), u.toLocalY.dot(vec3(at, 1)))).toVar();
+  const uv: N = own.sub(u.box.xy).div(u.box.zw).toVar();
+  const height = (q: N): N => (u.field as N).sample(q).r;
+  const tx: N = float(1).div(u.texels.x), ty: N = float(1).div(u.texels.y);
+  const lx: N = height(uv.add(vec2(tx, 0))).sub(height(uv.sub(vec2(tx, 0)))).mul(u.rise).div(tx.mul(2).mul(u.box.z));
+  const ly: N = height(uv.add(vec2(0, ty))).sub(height(uv.sub(vec2(0, ty)))).mul(u.rise).div(ty.mul(2).mul(u.box.w));
+  const ox: N = dFdx(own), oy: N = dFdy(own);
+  hx = hx.add(lx.mul(ox.x).add(ly.mul(ox.y)));
+  hy = hy.add(lx.mul(oy.x).add(ly.mul(oy.y)));
+  const shade_: N = mix(float(1), smoothstep(0, 0.5, height(uv)), u.occlusion);
   const px: N = dFdx(at), py: N = dFdy(at);
   // The slope in document coordinates: the screen's changes of height through the screen's changes of place.
   const det: N = px.x.mul(py.y).sub(px.y.mul(py.x));
   const safe: N = select(abs(det).lessThan(1e-9), float(1e-9), det);
   const gx: N = py.y.mul(hx).sub(px.y.mul(hy)).div(safe), gy: N = px.x.mul(hy).sub(py.x.mul(hx)).div(safe);
-  return shade(colour, normalize(vec3(gx.negate(), gy.negate(), 1)), u);
+  return shade(colour, normalize(vec3(gx.negate(), gy.negate(), 1)), u).mul(shade_);
 }
 
 /**
@@ -440,7 +490,7 @@ export function texturePass(fill: TextureFill, params: Record<string, unknown>, 
     material,
     update(shape, o) {
       if (shape.texture) updateTexture(u, shape.texture, shape);
-      if (shape.relief) updateRelief(r, shape.relief);
+      if (shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? IDENTITY) });
       opacity.value = o;
     },
   };

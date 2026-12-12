@@ -1,11 +1,15 @@
 import { defineModifier } from '../modifier';
+import { IDENTITY, multiply } from '../matrix';
+import type { TextureFill } from '../geometry';
 
 /**
- * Relief: depth and light over what a Texture or Image Fill before it paints, worked out per pixel by svertikGL.
- * The pattern's height (Voronoi cells that bulge, Noise hills, bevelled Checker squares) or the picture's
- * brightness is a surface lit from Light angle and Elevation; the light stays put in the document, so a copy that
- * turns shows it moving over its relief. Finish: a studio it mirrors (Reflection), metal (Metalness: the reflection
- * takes its colour) and a thin-film Iridescence. The geometry stays flat. SVG and other exports leave it out.
+ * Relief: depth and light over a drawing, worked out per pixel by svertikGL. Over a Texture or Image Fill before it,
+ * the pattern's height (Voronoi cells that bulge, Noise hills, bevelled Checker squares) or the picture's
+ * brightness is a surface; Inflate rounds the drawing itself from its outline (a circle becomes a sphere, a letter
+ * puffs up), over those or over a plain fill, and Occlusion darkens it towards the outline (where rounded things
+ * touch). It is lit from Light angle and Elevation; the light stays put in the document, so a copy that turns
+ * shows it moving over its relief. Finish: a studio it mirrors (Reflection), metal (Metalness: the reflection takes
+ * its colour) and a thin-film Iridescence. The geometry stays flat. SVG and other exports leave it out.
  */
 export const relief = defineModifier({
   type: 'relief',
@@ -13,6 +17,8 @@ export const relief = defineModifier({
   kind: 'style',
   params: {
     depth: { type: 'number', default: 12, min: 0, max: 200, step: 0.1, unit: 'px', label: 'Depth' },
+    inflate: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Inflate' },
+    occlusion: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Occlusion' },
     angle: { type: 'angle', default: 225, label: 'Light angle', group: 'Light' },
     elevation: { type: 'number', default: 40, min: 1, max: 90, step: 1, unit: '°', label: 'Elevation', group: 'Light' },
     light: { type: 'color', default: '#ffffff', solid: true, label: 'Light color', group: 'Light' },
@@ -33,13 +39,28 @@ export const relief = defineModifier({
     const hex = (c: string, or: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : or);
     const light = hex(p.light, '#ffffff');
     const fill = {
-      depth: Math.max(0, p.depth), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
+      depth: Math.max(0, p.depth), inflate: Math.min(1, Math.max(0, p.inflate)), occlusion: Math.min(1, Math.max(0, p.occlusion)), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
       ambient: p.ambient, specular: p.specular, roughness: p.roughness, light,
       reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,
       sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#4a4642'),
     };
-    // Only over what is painted per pixel: a Texture's or an Image Fill's.
-    const shapes = geo.shapes.map((shape) => (shape.texture || shape.imageFill ? { ...shape, relief: fill } : shape));
+    // Over what is painted per pixel (a Texture's or an Image Fill's) and, rounded by Inflate, over a plain fill:
+    // that colour as a flat Texture (one cell far larger than anything drawn, so with no pattern of its own).
+    const shapes = geo.shapes.map((shape) => {
+      if (shape.texture || shape.imageFill) return { ...shape, relief: fill };
+      const colour = shape.style.fill;
+      if (!(fill.inflate > 0 || fill.occlusion > 0) || !colour || !/^#[0-9a-f]{6}$/i.test(colour)) return shape;
+      const { materialTransform, ...painted } = shape;
+      const texture: TextureFill = {
+        pattern: 'checker', mapping: 'local', size: 1e6, rotation: 0, offset: [5e5, 5e5], colors: [colour, colour],
+        seed: 1, evolution: 0, contrast: 1, jitter: 1, edge: 0, amount: 0.5, warp: 0, warpScale: 0.5,
+      };
+      return {
+        ...painted,
+        ...(materialTransform ? { patternTransform: multiply(materialTransform, shape.patternTransform ?? IDENTITY) } : {}),
+        texture, relief: fill,
+      };
+    });
     return { viewBox: geo.viewBox, shapes };
   },
 });

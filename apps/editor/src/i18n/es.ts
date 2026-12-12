@@ -1046,6 +1046,8 @@ export const ES: Record<string, string> = {
   'Hard': 'Dura',
   'Heavy': 'Intenso',
   'Fade': 'Desvanecido',
+  'Occlusion': 'Oclusión',
+  'Inflate': 'Inflado',
   'Melt': 'Derretido',
   'Strength': 'Intensidad',
   'Hexagons': 'Hexágonos',

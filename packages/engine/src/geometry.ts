@@ -130,6 +130,10 @@ export interface ShapeDeform {
 export interface ReliefFill {
   /** px; light angle (degrees, the direction it comes from, clockwise from the right) and elevation (degrees). */
   depth: number; angle: number; elevation: number;
+  /** 0–1: the drawing itself rounded from its outline (a circle: a sphere; a letter: puffed up). */
+  inflate?: number;
+  /** 0–1: darker towards the outline, as where rounded things touch. */
+  occlusion?: number;
   /** 0–1. */
   ambient: number; specular: number; roughness: number;
   /** #rrggbb. */

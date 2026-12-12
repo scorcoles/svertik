@@ -146,7 +146,7 @@ export function imagePass(params: Record<string, unknown>, relieved = false): Im
       shown.value = p && back ? 1 : 0;
       tiling.value = tilingOf(shape);
       opacity.value = o;
-      if (shape.relief) updateRelief(r, shape.relief);
+      if (shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]) });
       const bg = shape.imageFill ? parseColor(shape.imageFill.background) : null;
       under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);
     },

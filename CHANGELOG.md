@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 
+- Relief › Inflate rounds the drawing itself from its outline (a circle becomes a sphere, a letter puffs up), over a Texture, an Image Fill or a plain fill, and Occlusion darkens it towards the outline; on single shapes and on a Clone's copies (one draw), svertikGL only.
 - Variables (document and Props) have a type: Number, Integer (read rounded), Switch (1 or 0, a checkbox) or Text (shown in a Text with `{{$name}}`, taken by char()/word()), and an optional title and description (an ⓘ beside the name), set in their settings. A uses button lists the objects, effects and variables that read one; a click goes there.
 - A new text takes its first word as its name as it is first typed ("hola mundo" → Hola; Hola 2 if taken).
 - Area › Points on Blur and the other filters with an Area: as many points as wanted, each with its own amount, blending by distance between them. Blur and Displace points carry px and Grain's its Amount, and the effect's own Amount is hidden in that mode; Tone's points are how much of the effect (0–100 %). On the canvas each point is moved by its handle and a ring around it sets its amount (as large as the blur, for Blur); a double click on a point (or Delete on its handle) removes it. New presets: Blur › Depth and Focus, Grain › Fade, Displace › Melt; Tilt-shift is graded.
