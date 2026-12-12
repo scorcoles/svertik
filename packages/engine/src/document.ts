@@ -677,7 +677,7 @@ export function createDocumentEvaluator(
           // Dynamic shapes with an explicit origin can change bounds over time. Scaling around that
           // moving box's centre makes the origin drift, so use it as the default pivot.
           const origin = src.geo.origin;
-          const dynamicText = node.kind === 'shape' && node.shape === 'text' && typeof node.params.updateRate === 'number';
+          const dynamicText = node.kind === 'shape' && node.shape === 'text' && node.params.liveText === true;
           const anchoredDynamicShape = node.kind === 'shape' && (dynamicText || node.shape === 'path' || shapeRegistry.get(node.shape)?.timeDriven) && origin;
           const originPivot: [number, number] | undefined = anchoredDynamicShape && node.transform?.pivot === undefined
             ? [

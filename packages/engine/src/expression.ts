@@ -1033,8 +1033,10 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
           // shifting its existing characters. Explicit left/center/right anchors remain respected.
           if (node.params.anchor === undefined || node.params.anchor === 'ink') node.params.anchor = 'left';
           const rate = Math.max(1, Math.min(60, Math.round(Number(node.params.updateRate) || 12)));
-          // Runtime marker: the document evaluator pins the default transform pivot to this text anchor.
           node.params.updateRate = rate;
+          // Runtime marker: the document evaluator pins the default transform pivot to this text's anchor (its
+          // readout grows without moving). Not updateRate, which every text made in the editor has.
+          node.params.liveText = true;
           const time = Math.floor(context.time * rate + 1e-9) / rate;
           const textContext: ExpressionContext = {
             ...nodeContext,

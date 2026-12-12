@@ -19,6 +19,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 
+- A text made in the editor turned on its anchor (the start of its line) instead of its pivot: the engine took `updateRate`, which every such text has, as the sign of live values. Now only a text with `{{…}}` turns on its anchor, and the canvas draws and uses the pivot the engine turns on.
 - A filter on a group (Grain, Blur…) no longer takes away its children's blend mode: in a Multiply group with Grain the children went on covering each other instead of multiplying (SVG and svertikGL).
 
 

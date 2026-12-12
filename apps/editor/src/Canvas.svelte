@@ -1066,7 +1066,7 @@
     el.setPointerCapture(e.pointerId);
     const multiple = editor.selectedNodes.length > 1;
     const scaleAll = multiple && mode === 'scale' ? editor.captureSelectionScale() : null;
-    const pivot: [number, number] | null = multiple && selection ? [selection.x + selection.w / 2, selection.y + selection.h / 2] : docToStage(...apply(info.matrix, pivotPoint(info.bounds, placementOf(node).pivot)));
+    const pivot: [number, number] | null = multiple && selection ? [selection.x + selection.w / 2, selection.y + selection.h / 2] : docToStage(...apply(info.matrix, info.pivot ?? pivotPoint(info.bounds, placementOf(node).pivot)));
     if (!pivot) return;
     const r = stage.getBoundingClientRect();
     const at = (ev: PointerEvent) => [ev.clientX - r.left - pivot[0], ev.clientY - r.top - pivot[1]] as const;
@@ -1075,7 +1075,7 @@
     const d0 = Math.hypot(x0, y0) || 1;
     const a0 = Math.atan2(y0, x0);
     const startDoc = clientToDoc(e.clientX, e.clientY);
-    const pivotDoc = apply(info.matrix, pivotPoint(info.bounds, p0.pivot));
+    const pivotDoc = apply(info.matrix, info.pivot ?? pivotPoint(info.bounds, p0.pivot));
     const toLocal = invert(info.matrix);
     const localStart = startDoc ? apply(toLocal, startDoc) : null;
     const localPivot = apply(toLocal, pivotDoc);
@@ -1186,7 +1186,8 @@
     const pv = node ? $state.snapshot(placementOf(node).pivot) : undefined;
     const frame = requestAnimationFrame(() => {
       const info = node ? nodes.get(node.id) : undefined;
-      pivotAt = info ? docToStage(...apply(info.matrix, pivotPoint(info.bounds, pv as [number, number] | undefined))) : null;
+      // The pivot the engine turns it on (a text with live values turns on its anchor unless given one).
+      pivotAt = info ? docToStage(...apply(info.matrix, info.pivot ?? pivotPoint(info.bounds, pv as [number, number] | undefined))) : null;
     });
     return () => cancelAnimationFrame(frame);
   });
