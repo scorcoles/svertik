@@ -9,6 +9,7 @@
   import { ago, type Recent } from './recents';
   import { effectCount, type Editor } from './editor.svelte';
   import { version } from '../package.json';
+  import { build } from './build-info';
   import type { DemoName } from './demo-catalog';
 
   interface Props {
@@ -152,8 +153,16 @@
         </DropdownMenu.SubContent>
       </DropdownMenu.Sub>
       <DropdownMenu.Separator class="sv-menu-sep" />
-      <!-- Information, not an action: the version and how many modifiers there are (not counting Experimental ones). -->
+      <!-- The source of this very build (the commit it was built from), with its licence (GPL-3.0-only). -->
+      <DropdownMenu.Item class="sv-menu-item" onSelect={() => window.open(build.source, '_blank', 'noopener')}>
+        <Icon name="link" />
+        <span class="label">{t('Source code and licence')}</span>
+      </DropdownMenu.Item>
+      <DropdownMenu.Separator class="sv-menu-sep" />
+      <!-- Information, not an action: the version and how many modifiers there are (not counting Experimental ones),
+           and the legal notice the GPL asks of an interactive program (copyright, licence, no warranty). -->
       <div class="about">{t('svertik {version} alpha · {count} modifiers', { version, count: effectCount })}</div>
+      <div class="about">{t('© 2026 VERTIK · GPL-3.0-only, without warranty')}</div>
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>

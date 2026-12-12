@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { crc32, zip } from './zip';
-import { pageAddress, playFiles, withPreviewTags } from './web-export';
+import { pageAddress, playFiles, webZip, withPreviewTags } from './web-export';
 
 describe('web export', () => {
   it('lists the Play page with everything it may import, once', () => {
@@ -42,5 +42,31 @@ describe('web export', () => {
     const bare = withPreviewTags(html, { name: 'x', address: null, image: true });
     expect(bare).toContain('content="preview.jpg"');
     expect(bare).not.toContain('og:url');
+  });
+
+  it('packs the licence and notices of the Play page with it', async () => {
+    const served: Record<string, string> = {
+      'play-manifest.json': JSON.stringify({ 'play.html': { file: 'assets/play-1.js' } }),
+      'play.html': '<html><head><title>Play</title></head><body></body></html>',
+      'assets/play-1.js': '/*! svertik Play */',
+      LICENSE: 'GNU GENERAL PUBLIC LICENSE',
+      NOTICE: 'svertik notice',
+      'play-SOURCE.txt': 'Built from commit 123',
+      'play-THIRD-PARTY-NOTICES.txt': 'three (MIT)',
+    };
+    const base = new URL('https://editor.example/');
+    vi.stubGlobal('fetch', async (url: URL) => {
+      const body = served[url.pathname.slice(1)];
+      return body === undefined ? new Response('', { status: 404 }) : new Response(body);
+    });
+    try {
+      const text = new TextDecoder().decode(await (await webZip({ name: 'Scene' } as never, {}, base)).arrayBuffer());
+      for (const name of ['LICENSE', 'NOTICE', 'SOURCE.txt', 'THIRD-PARTY-NOTICES.txt']) expect(text).toContain(name);
+      expect(text).toContain('Built from commit 123');
+      expect(text).toContain('three (MIT)');
+      expect(text).not.toContain('play-SOURCE.txt');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

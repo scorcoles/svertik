@@ -4,6 +4,8 @@ import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { threeFromSources } from '../../packages/gl/three-alias';
+import { legalNotices } from '../../scripts/legal-notices';
+import { version } from './package.json';
 
 /**
  * Each effect type (the modifier `type`) and the build chunk it is in.
@@ -67,7 +69,7 @@ function wasmAssetPlugin() {
 // The bundle (svertik.js) and, apart, one chunk per effect. The browser only downloads the
 // effects the scene uses, so the entry stays small.
 export default defineConfig({
-  plugins: [wasmAssetPlugin(), manifestPlugin()],
+  plugins: [wasmAssetPlugin(), manifestPlugin(), legalNotices({ product: 'player', version, build: 'pnpm --filter svertik build' })],
   resolve: { alias: threeFromSources },
   build: {
     lib: {

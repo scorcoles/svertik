@@ -16,3 +16,9 @@ docs/recap.md
 TODO.md
 apps/editor/DESIGN.md
 apps/editor/PRODUCT.md
+
+# LICENSE and NOTICE copied into each package while packing (scripts/pack-notices.mjs)
+packages/*/LICENSE
+packages/*/NOTICE
+apps/*/LICENSE
+apps/*/NOTICE

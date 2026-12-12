@@ -51,8 +51,10 @@ if (dryRun) {
   process.exit(0);
 }
 
-// 3. The private hosting step.
+// 3. The private hosting step. Its build names this commit as its source (SOURCE.txt and a comment in each
+// script): SVERTIK_REQUIRE_CLEAN makes that build stop if the commit weren't committed and pushed.
 if (!existsSync(hosted)) fail(`private hosting script not found at ${hosted}. Set SVERTIK_HOSTED_DEPLOY.`);
+process.env.SVERTIK_REQUIRE_CLEAN = '1';
 run('node', [hosted, repo]);
 
 // 4. Verify: the live index loads, every script it reaches loads, and one of them carries this version

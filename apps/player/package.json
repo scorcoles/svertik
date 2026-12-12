@@ -2,7 +2,7 @@
   "name": "svertik",
   "version": "0.1.0",
   "description": "svertik for the web: drop a scene JSON into any page and it plays. Only the engine, and only the effects the scene uses.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "type": "module",
   "repository": {
     "type": "git",
@@ -22,7 +22,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "exports": {
     ".": "./dist/svertik.js"
@@ -38,7 +39,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "SVERTIK_REQUIRE_CLEAN=1 pnpm build",
+    "prepack": "node ../../scripts/pack-notices.mjs copy",
+    "postpack": "node ../../scripts/pack-notices.mjs clean"
   },
   "devDependencies": {
     "@svertik/engine": "workspace:^",

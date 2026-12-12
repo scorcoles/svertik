@@ -3,14 +3,16 @@
   "version": "0.0.40",
   "type": "module",
   "description": "svertikJS: write svertik scenes in JavaScript, chaining effects and tweens. Builds a SceneV1.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
     "generate": "tsx scripts/generate.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "node ../../scripts/pack-notices.mjs copy",
+    "postpack": "node ../../scripts/pack-notices.mjs clean"
   },
   "dependencies": {
     "@svertik/engine": "workspace:^"

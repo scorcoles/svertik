@@ -1,6 +1,7 @@
 {
   "name": "@svertik/ui",
   "version": "0.0.51",
+  "license": "GPL-3.0-only",
   "type": "module",
   "svelte": "./src/lib/index.ts",
   "exports": {
@@ -16,7 +17,9 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "node ../../scripts/pack-notices.mjs copy",
+    "postpack": "node ../../scripts/pack-notices.mjs clean"
   },
   "dependencies": {
     "bits-ui": "^2.20.6",

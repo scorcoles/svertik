@@ -2,6 +2,13 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Changed
+
+- Licence: svertik's own code moves from MIT to the GNU General Public License, version 3 only (GPL-3.0-only), for every change after commit 689171e (0.0.51). Copies received under MIT keep its permissions; NOTICE keeps the MIT notice and lists third-party code, which keeps its own licence. Exported SVG, PNG, MP4, Lottie, Animated SVG and scene JSON carry no svertik code; Web (.zip) and the player do (see README, License).
+- Every build carries its licence and notices: LICENSE, NOTICE, SOURCE.txt (the exact commit it was built from and how to build it again) and THIRD-PARTY-NOTICES.txt (each bundled package with its licence), plus a comment with that commit at the top of each script. Export › Web (.zip) packs them with the Play page; npm packages get LICENSE and NOTICE when packed. The svertik menu shows the licence and links to the source of that build (Source code and licence). Deploy and publishing refuse builds from uncommitted or unpushed changes.
+
 ## 0.0.51
 
 ### Added

@@ -1,0 +1,73 @@
+svertik
+Copyright (c) 2026 VERTIK
+
+svertik is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, version 3 of the License (GPL-3.0-only).
+
+svertik is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details. Its
+full text is in the LICENSE file.
+
+
+Source code
+-----------
+
+https://github.com/scorcoles/svertik
+
+Every build of svertik names the exact commit it was built from: in SOURCE.txt
+next to its files and in a comment at the top of each of its scripts. The
+source of that build is the repository at that commit
+(https://github.com/scorcoles/svertik/tree/<commit>), which also holds the
+scripts that build it (see README.md, "Getting Started").
+
+
+Licence change
+--------------
+
+svertik was released under the MIT License up to and including commit
+689171efcf5a4f2e2e29041ba2df78b8d35d761e (12 December 2026): the editor and
+engine 0.0.51 and the player package (svertik) 0.1.0. Copies received under
+that licence keep its permissions. Every change made after that commit is
+licensed under GPL-3.0-only only.
+
+The MIT License that applied up to that commit:
+
+  MIT License
+
+  Copyright (c) 2026 VERTIK
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+Third-party code
+----------------
+
+These parts are not svertik's own and keep their own licences:
+
+- packages/engine/src/palettes-chromotome.ts: the chromotome palettes,
+  Copyright (c) 2019 Kjetil Midtgarden Golid, MIT License (its notice is kept
+  at the top of that file). https://github.com/kgolid/chromotome
+- The kernels (packages/kernels, compiled to
+  packages/engine/src/kernels/svertik_kernels.wasm) include Rust crates under
+  the MIT License: packages/kernels/THIRD-PARTY-NOTICES.txt.
+- The npm dependencies, among them the Commit Mono font (SIL Open Font
+  License 1.1) bundled by the editor: each build lists those it carries, with
+  their licences, in THIRD-PARTY-NOTICES.txt.

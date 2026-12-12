@@ -82,8 +82,9 @@ Fonts come from Fontsource (jsDelivr) when the scene has text.
 
 Copy the whole `dist/` folder to your server and point the script at `svertik.js`. Keep the
 `effects/` folder next to it: each effect is a chunk of its own, loaded with a relative URL when a scene
-needs it.
+needs it. Keep `LICENSE`, `NOTICE`, `SOURCE.txt` and `THIRD-PARTY-NOTICES.txt` with it too: they are
+the licence of that code and where its source is.
 
 ## License
 
-MIT
+GPL-3.0-only (the package's `LICENSE`). Versions up to 0.1.0 were released under the MIT License; see `NOTICE`. A page or app that ships `svertik.js` distributes svertik's code: keep the `LICENSE`, `NOTICE`, `SOURCE.txt` and `THIRD-PARTY-NOTICES.txt` of `dist/` with it and offer its source (the commit `SOURCE.txt` names). Your scenes are yours. See "License" in the repository's README.

@@ -102,4 +102,29 @@ The core is ~64 KB gzipped (shapes, animation, filters); each effect the scene u
 
 ## License
 
-MIT. Bundled fonts (Commit Mono) are licensed under OFL.
+svertik is distributed under the GNU General Public License, version 3 only ([GPL-3.0-only](LICENSE)). You may use it professionally, modify it and sell copies. If you distribute a modified version, you must keep it under GPLv3, mark your changes and meet the obligation to provide its corresponding source code. We appreciate it when you share your improvements with the project.
+
+You may sell your own creations. If an export includes svertik's code, check the conditions for distributing that code (see below).
+
+**The licence change.** Up to and including commit [`689171e`](https://github.com/scorcoles/svertik/tree/689171efcf5a4f2e2e29041ba2df78b8d35d761e) (12 December 2026: editor and engine 0.0.51, player package 0.1.0), svertik was released under the MIT License; copies received under it keep its permissions. Every change after that commit is GPL-3.0-only. [NOTICE](NOTICE) keeps the MIT notice and lists the third-party code in the repository, which keeps its own licence (the chromotome palettes, MIT; the kernels' Rust crates, MIT; the npm dependencies, among them the Commit Mono font, OFL-1.1).
+
+**Getting the source of a build.** Every build names the exact commit it was built from: `SOURCE.txt` next to its files and a comment at the top of each script (`/*! svertik … | Source: https://github.com/scorcoles/svertik/tree/<commit> */`), with `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.txt` beside them. The hosted editor links to it in the svertik menu (Source code and licence). That commit of this repository is the complete source, with the scripts that build it (Getting Started above); `pnpm run deploy` and publishing the player refuse to build from uncommitted or unpushed changes (`SVERTIK_REQUIRE_CLEAN`), so the commit named is always public. The npm packages carry `LICENSE` and `NOTICE` (copied in when packing, `scripts/pack-notices.mjs`).
+
+### What carries svertik's code
+
+| Export | Includes svertik's code? | What to keep with it |
+| --- | --- | --- |
+| SVG, PNG, MP4, frames, Lottie, scene JSON | No: the drawing, its SVG filters, pixels or animation data made from your scene | Nothing: your work, under the terms you choose |
+| Animated SVG | No: the drawing with CSS animations, no script | Nothing |
+| Web (.zip) | Yes: the Play page and the engine's chunks (compiled JavaScript, GPL-3.0-only), next to your `scene.json` | The `LICENSE`, `NOTICE`, `SOURCE.txt` and `THIRD-PARTY-NOTICES.txt` the zip carries, and access to that source (the commit in `SOURCE.txt`) |
+| The player (`svertik.js`) or `@svertik/engine` in your page or app | Yes | The same: the licence and notices of the build, and its source |
+
+Your scene (its JSON) stays yours in every case: data that the player reads is not covered by the player's licence.
+
+### FAQ
+
+- **Do I have to publish my changes?** Only when you distribute the modified program. Private modifications, used by you or inside your organisation, need not be published.
+- **And if my changes only run on a server?** Running a modified version only on your own server does not, by itself, oblige you to hand it to the people who use it. The JavaScript your server sends to the browser is distributed, though: check it separately (a page that loads svertik's player sends svertik's code).
+- **Can I sell what I make with svertik?** Yes: images, videos, SVGs and scenes are yours. Only when what you sell includes svertik's code (a Web export, a page or app with the player or the engine) do that code's GPL conditions apply to it.
+
+This summary does not replace the licence: its text is in [LICENSE](LICENSE).

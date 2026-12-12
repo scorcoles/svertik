@@ -39,4 +39,4 @@ from their schemas).
 
 > Alpha: the API and the scene format may still change between 0.x versions.
 
-MIT licensed.
+Licensed under GPL-3.0-only (`LICENSE`); versions up to 0.0.51 were MIT (see `NOTICE`).

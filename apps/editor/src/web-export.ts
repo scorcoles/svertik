@@ -1,6 +1,7 @@
 // Export › Web (.zip): the scene as a folder to put on any web server. It is the Play page (play.html, renamed
 // index.html) with the engine chunks its build listed in play-manifest.json, and the scene in scene.json next to
-// it (Play reads it when its address carries no scene). Only the effects the scene uses ever download.
+// it (Play reads it when its address carries no scene). Only the effects the scene uses ever download. With them
+// go the licence and notices of that code (LICENSE, NOTICE, SOURCE.txt, THIRD-PARTY-NOTICES.txt).
 import type { SharedState } from './share';
 import { zip, type ZipEntry } from './zip';
 
@@ -90,6 +91,11 @@ export async function webZip(state: SharedState, options: WebOptions = {}, base 
     { name: 'index.html', data: withPreviewTags(new TextDecoder().decode(await get('play.html')), { name: state.name, address: pageAddress(options.address ?? ''), image: !!options.preview }) },
     { name: 'scene.json', data: JSON.stringify(state) },
   ];
+  // The Play page is svertik's code (GPL-3.0-only): its licence, notices and the exact source it was built from go
+  // with it, as the build left them (Play's own source and third-party files, under their usual names).
+  for (const [name, path] of [['LICENSE', 'LICENSE'], ['NOTICE', 'NOTICE'], ['SOURCE.txt', 'play-SOURCE.txt'], ['THIRD-PARTY-NOTICES.txt', 'play-THIRD-PARTY-NOTICES.txt']] as const) {
+    entries.push({ name, data: await get(path) });
+  }
   const favicon = await get('favicon.svg').catch(() => null);
   if (favicon) entries.push({ name: 'favicon.svg', data: favicon });
   if (options.preview) entries.push({ name: 'preview.jpg', data: new Uint8Array(await options.preview.arrayBuffer()) });

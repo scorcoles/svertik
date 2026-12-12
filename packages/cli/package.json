@@ -3,12 +3,15 @@
   "version": "0.0.51",
   "type": "module",
   "description": "svertik in the terminal: renders projects (JSON or svertikJS scripts) to SVG or PNG, animation frames, and lists the effects.",
+  "license": "GPL-3.0-only",
   "bin": {
     "svertik": "./bin/svertik.mjs"
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "node ../../scripts/pack-notices.mjs copy",
+    "postpack": "node ../../scripts/pack-notices.mjs clean"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
