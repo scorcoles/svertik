@@ -84,8 +84,8 @@ export const icons = {
   'path-close': 'M2 3h12v10H2z M1 2h2v2H1z M13 2h2v2h-2z M6 3h4',
   path: 'M2 12C4 2 12 2 14 12 M1 11h2v2H1z M13 11h2v2h-2z M4 3h8 M3 2h2v2H3z M11 2h2v2h-2z',
   pencil: 'M10.5 2.5l3 3-8 8h-3v-3z M9 4l3 3',
-  // A paintbrush (the Brush tool): handle, ferrule and a loaded tip.
-  brush: 'M14.5 1.5L9.5 6.5 M7.5 5.5l3 3 M7.5 5.5C5.5 5.5 4.5 7 4.5 9S3.5 12.5 1.5 13.5C5 14.5 9 13 10.5 8.5',
+  // A paintbrush (the Brush tool): a slender handle and a loaded, curved tip.
+  brush: 'M13.5 2.5c-1.5 0-5 3.5-6.5 5.5l1 1c2-1.5 5.5-5 5.5-6.5z M7 8c-2 0-3 1.2-3 3 0 1-.7 2-2.5 2.5 2.5 1 6 .5 6.5-4.5',
   // A pen nib (the Path tool): pointing down-left, with its slit and breather hole.
   pen: 'M3.45 12.55L4.75 5.79L8.13 4.23L11.77 7.87L10.21 11.25z M8 4.1L10.28 1.82L14.18 5.72L11.9 8 M3.45 12.55L6.57 9.43 M6.35 8.65a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   object: 'M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3',
