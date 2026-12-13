@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.60
 
 ### Added
 - Glass › Layout › Blocks (Pavés in Spanish): a grid of square lenses, as glass blocks, Rib width px across, turned by Angle; Bulge magnifies each about its own middle. It stays within the drawing. GPU only; presets Glass blocks and Tiles.
