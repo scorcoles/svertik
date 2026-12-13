@@ -4,6 +4,8 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.52
+
 ### Added
 
 - Glass › Taper and Center: ribs widest at the Center, each one narrower outwards; Bulge: each rib magnifies what is behind it along its length, most in its middle (rounded ends). GPU only.
