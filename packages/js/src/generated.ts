@@ -698,6 +698,28 @@ export function simplify(params?: SimplifyParams, ...rest: EffectRest<SimplifyPa
 export function simplify(name: string, params?: SimplifyParams, ...rest: EffectRest<SimplifyParams>): Effect<SimplifyParams>;
 export function simplify(...args: unknown[]): Effect<SimplifyParams> { return effect<SimplifyParams>("simplify", ...(args as [])); }
 
+export interface WidthProfileParams {
+  /** Width. Default 12. 0 to 400. In px. */
+  width?: Num;
+  /** By. Default "speed". */
+  by?: "constant" | "pressure" | "speed";
+  /** Thinnest. Default 0.2. 0 to 1. Only when by is pressure or speed. */
+  thinnest?: Num;
+  /** Fast. Default 2000. 10 to 20000. In px/s. Only when by is speed. */
+  fast?: Num;
+  /** Taper start. Default 0. 0 to 2000. In px. */
+  taperStart?: Num;
+  /** Taper end. Default 0. 0 to 2000. In px. */
+  taperEnd?: Num;
+  /** Ends. Default "round". */
+  cap?: "round" | "butt";
+}
+
+/** Width Profile. Turns the stroke into a filled band whose width changes along the path: constant, by the pen's pressure, or by the hand's speed where it was drawn (a Pencil stroke's gesture; faster is thinner, down to Thinnest at Fast px/s). Taper start and Taper end narrow it to a point over that many px at its ends; Ends are round or flat. The band takes the stroke's colour; a fill stays behind it. For brush and calligraphic strokes. */
+export function widthProfile(params?: WidthProfileParams, ...rest: EffectRest<WidthProfileParams>): Effect<WidthProfileParams>;
+export function widthProfile(name: string, params?: WidthProfileParams, ...rest: EffectRest<WidthProfileParams>): Effect<WidthProfileParams>;
+export function widthProfile(...args: unknown[]): Effect<WidthProfileParams> { return effect<WidthProfileParams>("widthprofile", ...(args as [])); }
+
 export interface GatherParams {
   /** Axis. Default "x". */
   axis?: "x" | "y";
@@ -3495,6 +3517,9 @@ declare module './core' {
     /** Simplify. Redraws every path with fewer points: smooth curves that stay within Tolerance px of the drawing, with a corner wherever it turns more sharply than Corner angle. A drawn stroke keeps how it was drawn (element.speed, pressure, time). For hand-drawn strokes, imported SVGs or traced outlines with too many points. On a Path, Apply writes the result into the Path's own points and removes the effect (Undo restores it). */
     simplify(params?: SimplifyParams, ...rest: EffectRest<SimplifyParams>): this;
     simplify(name: string, params?: SimplifyParams, ...rest: EffectRest<SimplifyParams>): this;
+    /** Width Profile. Turns the stroke into a filled band whose width changes along the path: constant, by the pen's pressure, or by the hand's speed where it was drawn (a Pencil stroke's gesture; faster is thinner, down to Thinnest at Fast px/s). Taper start and Taper end narrow it to a point over that many px at its ends; Ends are round or flat. The band takes the stroke's colour; a fill stays behind it. For brush and calligraphic strokes. */
+    widthProfile(params?: WidthProfileParams, ...rest: EffectRest<WidthProfileParams>): this;
+    widthProfile(name: string, params?: WidthProfileParams, ...rest: EffectRest<WidthProfileParams>): this;
     /** Gather. Squeezes the drawing towards one side along an axis, by an amount that changes across it: Start applies at one edge (top for axis x, left for axis y), End at the other, positive towards the left/top and negative towards the right/bottom. Straight lines across the axis stay straight, so a row of bars becomes a fan whose spacing drifts (weaves, moiré, fake perspective). Strokes keep their width. */
     gather(params?: GatherParams, ...rest: EffectRest<GatherParams>): this;
     gather(name: string, params?: GatherParams, ...rest: EffectRest<GatherParams>): this;
@@ -3883,6 +3908,7 @@ export const EFFECT_METHODS = {
   bones: "bones",
   taper: "taper",
   simplify: "simplify",
+  widthProfile: "widthprofile",
   gather: "gather",
   compress: "compress",
   rope: "rope",

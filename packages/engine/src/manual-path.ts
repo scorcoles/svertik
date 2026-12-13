@@ -107,14 +107,19 @@ export function freehandContour(stroke: readonly (readonly number[])[], toleranc
     if (!last || Math.hypot(p[0]! - last[0], p[1]! - last[1]) > tolerance / 4) { raw.push([p[0]!, p[1]!]); times.push(p[2] ?? NaN); pressures.push(p[3] ?? 0.5); }
   }
   if (closed && raw.length > 2 && Math.hypot(raw[0]![0] - raw.at(-1)![0], raw[0]![1] - raw.at(-1)![1]) < tolerance * 2) { raw.pop(); times.pop(); pressures.pop(); }
-  const keptAt = raw.length > 2 ? simplify(raw, tolerance) : raw.map((_, i) => i);
-  const kept = keptAt.map((i) => raw[i]!);
   const timed = times.every(Number.isFinite) && raw.length > 1;
-  // The pointer's speed at each raw point: over its two neighbours.
+  // The pointer's speed at each raw point: over its neighbours a few samples away (the pointer's jitter evened out).
   const speeds = timed ? raw.map((_, i) => {
-    const a = Math.max(0, i - 1), b = Math.min(raw.length - 1, i + 1), dt = times[b]! - times[a]!;
-    return dt > 0 ? Math.hypot(raw[b]![0] - raw[a]![0], raw[b]![1] - raw[a]![1]) / dt : 0;
+    const a = Math.max(0, i - 3), b = Math.min(raw.length - 1, i + 3), dt = times[b]! - times[a]!;
+    let d = 0;
+    for (let k = a + 1; k <= b; k++) d += Math.hypot(raw[k]![0] - raw[k - 1]![0], raw[k]![1] - raw[k - 1]![1]);
+    return dt > 0 ? d / dt : 0;
   }) : [];
+  // A drawn stroke keeps a point wherever its gesture changes, not only its shape: 150 px/s of speed or 0.08 of
+  // pressure count as much as Tolerance px.
+  const extra = timed ? raw.map((_, i) => [speeds[i]! / 150 * tolerance, pressures[i]! / 0.08 * tolerance]) : undefined;
+  const keptAt = raw.length > 2 ? simplify(raw, tolerance, extra) : raw.map((_, i) => i);
+  const kept = keptAt.map((i) => raw[i]!);
   const gestureOf = (k: number): GestureSample | undefined => {
     if (!timed) return undefined;
     const from = k > 0 ? Math.ceil((keptAt[k - 1]! + keptAt[k]!) / 2) : 0;
@@ -154,7 +159,10 @@ export function freehandContour(stroke: readonly (readonly number[])[], toleranc
 }
 
 /** Ramer–Douglas–Peucker: the indices of the points that keep a polyline within `tolerance` of the original. */
-function simplify(points: Vec2[], tolerance: number): number[] {
+function simplify(points: Vec2[], tolerance: number, extra?: number[][]): number[] {
+  // (The extra values are read along the path's length, as what is made of them reads them.)
+  const cum = [0];
+  for (let k = 1; k < points.length; k++) cum.push(cum[k - 1]! + Math.hypot(points[k]![0] - points[k - 1]![0], points[k]![1] - points[k - 1]![1]));
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;
   const stack: [number, number][] = [[0, points.length - 1]];
@@ -164,7 +172,12 @@ function simplify(points: Vec2[], tolerance: number): number[] {
     let worst = -1, far = 0;
     for (let k = i + 1; k < j; k++) {
       const p = points[k]!;
-      const d = len ? Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / len : Math.hypot(p[0] - a[0], p[1] - a[1]);
+      let d = len ? Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / len : Math.hypot(p[0] - a[0], p[1] - a[1]);
+      // Other values carried along (in px): how far each is from the straight line between the ends' values.
+      if (extra) {
+        const f = cum[j]! > cum[i]! ? (cum[k]! - cum[i]!) / (cum[j]! - cum[i]!) : (k - i) / (j - i);
+        for (let c = 0; c < extra[k]!.length; c++) d = Math.max(d, Math.abs(extra[k]![c]! - (extra[i]![c]! + (extra[j]![c]! - extra[i]![c]!) * f)));
+      }
       if (d > far) { far = d; worst = k; }
     }
     if (worst >= 0 && far > tolerance) { keep[worst] = 1; stack.push([i, worst], [worst, j]); }

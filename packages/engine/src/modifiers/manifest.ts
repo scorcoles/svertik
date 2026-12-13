@@ -46,6 +46,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   spikes: one(() => import('./spikes'), 'spikes'),
   taper: one(() => import('./taper'), 'taper'),
   simplify: one(() => import('./simplify'), 'simplify'),
+  widthprofile: one(() => import('./widthprofile'), 'widthprofile'),
   gather: one(() => import('./gather'), 'gather'),
   compress: one(() => import('./compress'), 'compress'),
   rope: one(() => import('./rope'), 'rope'),

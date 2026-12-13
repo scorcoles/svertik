@@ -449,7 +449,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   echo: 'Repeat',
   // New marks and lines drawn from the drawing (tone, links, curves).
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
-  network: 'Draw', weave: 'Draw', ends: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',
+  network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',
   // Breaking and combining the drawing's own shape.
   crack: 'Deform', radialcut: 'Deform', partition: 'Deform', damage: 'Deform', mosaic: 'Deform', voronoi: 'Deform', boolean: 'Deform', metaball: 'Deform', expand: 'Deform', inline: 'Deform', hop: 'Motion',
   // Movement, simulation and following other objects.

@@ -427,6 +427,9 @@
     const tool = editor.tool;
     if (editor.editingPath || tool === 'nodes') return { name: t('Edit points'), how: t('Drag points and handles (⇧ along one axis, ⌥ a handle on its own); ⇧-click or drag on empty space to pick several; double-click a segment to insert a point; Delete removes; double-click outside to finish.') };
     if (tool === 'pen') return { name: t('Path'), how: t('Click for corners, drag for curves; click the first point to close; Delete takes back the last point; Enter or a double-click finishes; Esc cancels.') };
+    if (tool === 'brush') return { name: t('Brush'), how: editor.brushNode
+      ? t('Drag to paint like {name}: its effects, or its stamps along the stroke. Right click another object › Use as brush to change it.', { name: editor.brushNode.name })
+      : t('Drag to paint: a stroke with Width Profile (thinner where faster). Right click an object › Use as brush to paint like it.') };
     if (tool === 'pencil') return { name: t('Pencil'), how: t('Drag to draw freehand: it becomes a Path of smooth points you can edit; ending where it began closes it. Stays active, Esc goes back to Select.') };
     if (tool === 'text') return { name: t('Text'), how: t('Drag to add a text, or click one to type into it; stays active, Esc goes back to Select.') };
     if (tool) {
@@ -1304,7 +1307,7 @@
    * A drawn contour (points and handles in document coordinates) as a new Path: inside the selected group
    * when there is one (in its coordinates), centred on its points, with the editor's stroke colour.
    */
-  function placePath(contour: PathContour, keepTool = false) {
+  function placePath(contour: PathContour, keepTool = false, record = true) {
     const group = editor.currentNode;
     const parent = group?.kind === 'group' && !group.composition ? nodes.get(group.id) : undefined;
     const inv = parent ? invert(parent.matrix) : null;
@@ -1317,7 +1320,7 @@
     const cx = pts.reduce((sum, p) => sum + p.point[0], 0) / pts.length;
     const cy = pts.reduce((sum, p) => sum + p.point[1], 0) / pts.length;
     const contours: PathContour[] = [{ closed: contour.closed, points: pts.map((p) => ({ ...p, point: [p.point[0] - cx, p.point[1] - cy] })) }];
-    editor.addShape('path', { contours, fill: contour.closed, stroke: true, strokeColor: editor.strokeOn ? editor.strokeColor : editor.fillColor, strokeWidth: 2 }, { x: cx, y: cy }, { keepTool });
+    editor.addShape('path', { contours, fill: contour.closed, stroke: true, strokeColor: editor.strokeOn ? editor.strokeColor : editor.fillColor, strokeWidth: 2 }, { x: cx, y: cy }, { keepTool, record });
   }
   /**
    * The pencil: a freehand stroke while the pointer is down, made a Path on release (thinned to a few
@@ -1345,7 +1348,10 @@
       for (let i = 1; i < stroke.length; i++) length += Math.hypot(stroke[i]![0] - stroke[i - 1]![0], stroke[i]![1] - stroke[i - 1]![1]);
       if (length < 3 * px) return;
       const closed = length > 40 * px && Math.hypot(last[0] - first[0], last[1] - first[1]) < 10 * px;
-      placePath(freehandContour(stroke, 2 * px, closed), true);
+      // The Brush: the stroke made like the brush (its effects, or stamps along it), as one step.
+      const brush = editor.tool === 'brush';
+      placePath(freehandContour(stroke, 2 * px, closed), true, !brush);
+      if (brush && editor.selected) editor.paintWithBrush(editor.selected);
     };
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
@@ -1504,7 +1510,7 @@
   function pick(e: PointerEvent) {
     if (space || e.button !== 0 || !editor.scene) return;
     if (editor.tool === 'pen') return drawPen(e);
-    if (editor.tool === 'pencil') return drawPencil(e);
+    if (editor.tool === 'pencil' || editor.tool === 'brush') return drawPencil(e);
     // The Text tool on a text edits it, with the caret where it was clicked.
     if (editor.tool === 'text') {
       const id = textAt(e.clientX, e.clientY), at = id ? clientToDoc(e.clientX, e.clientY) : null;

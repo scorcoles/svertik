@@ -2,6 +2,15 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+- Width Profile (Draw): the stroke becomes a filled band whose width changes along the path, constant, by pen pressure or by the hand's speed where it was drawn (a Pencil stroke's gesture: faster, thinner, down to Thinnest at Fast px/s), with Taper start and Taper end (px) and round or flat ends. It takes the stroke's colour; a fill stays behind it.
+- Brush (B): paints like an object of the scene, the brush (right click › Use as brush). A brush with effects gives each stroke those effects and its stroke and fill; a brush whose Clone places copies along a sample Path (stamps) brings a copy of itself along each new stroke, which takes the sample's look (hidden if it is). With no brush, a stroke with Width Profile by speed. Each stroke is one step to undo.
+
+### Changed
+- The Pencil keeps a point wherever the gesture changes (speed, pressure), not only the shape, so a straight stroke drawn slow then fast still thins out along it.
+
 ## 0.0.58
 
 ### Added

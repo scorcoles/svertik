@@ -317,6 +317,34 @@ function freshNode(n: SceneNode): SceneNode {
   return { ...base, ...(n.children ? { children: n.children.map(freshNode) } : {}) };
 }
 
+/** The objects a node's effects point at (node and nodes parameters), its children's included. */
+function referencedNodes(node: SceneNode, out = new Set<string>()): Set<string> {
+  const visit = (list: ModifierInstance[]) => list.forEach((m) => {
+    for (const [name, spec] of Object.entries(registry.get(m.type)?.params ?? {})) {
+      const v = m.params?.[name];
+      if (spec.type === 'node' && typeof v === 'string' && v) out.add(v);
+      if (spec.type === 'nodes' && Array.isArray(v)) v.forEach((x) => typeof x === 'string' && out.add(x));
+    }
+    if (m.children) visit(m.children);
+  });
+  visit(node.stack);
+  node.children?.forEach((c) => referencedNodes(c, out));
+  return out;
+}
+/** Points a node's effects (its children's too) at `to` wherever they pointed at `from`. */
+function retarget(node: SceneNode, from: string, to: string) {
+  const visit = (list: ModifierInstance[]) => list.forEach((m) => {
+    for (const [name, spec] of Object.entries(registry.get(m.type)?.params ?? {})) {
+      const v = m.params?.[name];
+      if (spec.type === 'node' && v === from) m.params![name] = to;
+      if (spec.type === 'nodes' && Array.isArray(v)) m.params![name] = v.map((x) => x === from ? to : x);
+    }
+    if (m.children) visit(m.children);
+  });
+  visit(node.stack);
+  node.children?.forEach((c) => retarget(c, from, to));
+}
+
 /** A text's name from its first word: letters and digits at its ends only, 32 at most, a capital first ('' if none). */
 function firstWordName(text: string): string {
   const word = text.trim().split(/\s+/)[0]?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').slice(0, 32) ?? '';
@@ -1286,7 +1314,7 @@ export class Editor {
     if (!this.scene) {
       if (type === 'pen') { this.addShape('path', { fill: false, stroke: true, strokeWidth: 2 }); this.editingPath = this.selected; }
       // The pencil needs a canvas to draw on: an empty scene, the pencil armed on it.
-      else if (type === 'pencil') { this.scene = newScene(); this.name = 'untitled'; this.#history = []; this.#index = -1; this.record(true); this.tool = type; }
+      else if (type === 'pencil' || type === 'brush') { this.scene = newScene(); this.name = 'untitled'; this.#history = []; this.#index = -1; this.record(true); this.tool = type; }
       else this.addShape(type);
       return;
     }
@@ -1454,7 +1482,7 @@ export class Editor {
   }
 
   /** Adds a primitive (rectangle, star…) at `at` (centre, in the document) with its parameters. */
-  addShape(type: string, params: Record<string, unknown> = {}, at: { x: number; y: number } = { x: 0, y: 0 }, options: { keepTool?: boolean } = {}) {
+  addShape(type: string, params: Record<string, unknown> = {}, at: { x: number; y: number } = { x: 0, y: 0 }, options: { keepTool?: boolean; record?: boolean } = {}) {
     const def = shapeRegistry.get(type);
     if (!def) return;
     // A new text starts empty, left-aligned and anchored at its left (it grows to the right of where it was
@@ -1492,7 +1520,8 @@ export class Editor {
     }
     this.selected = node.id;
     if (!options.keepTool) this.tool = null;
-    this.record(true);
+    // (`record: false`: the caller finishes the change and records it as one step, as the Brush does.)
+    if (options.record !== false) this.record(true);
     if (typing) this.editText(node.id);
   }
 
@@ -2690,6 +2719,61 @@ export class Editor {
   }
 
   /** Bake a Boolean group's current result into an SVG path object, discarding its editable sources. */
+  /**
+   * The brush: an object of the scene that the Brush tool paints like (see `paintWithBrush`). Right click on an
+   * object › Use as brush. Null (or gone): a Width Profile by speed.
+   */
+  brush = $state<string | null>(null);
+  get brushNode(): SceneNode | null {
+    return this.scene && this.brush ? locateNode(this.scene.objects, this.brush)?.node ?? null : null;
+  }
+  useAsBrush(id = this.selected) {
+    const node = this.scene && id ? locateNode(this.scene.objects, id)?.node : null;
+    if (!node) return;
+    this.brush = node.id;
+    this.notice = t('{name} is the brush: the Brush tool (B) paints like it.', { name: node.name });
+  }
+
+  /**
+   * A stroke the Brush just drew (a Path), made like the brush. A brush whose effects point at a Path (a Clone
+   * placing copies along a sample stroke): a copy of the brush, pointing at the new stroke instead, which
+   * takes that sample's look (hidden if it is). Any other brush: the stroke takes its effects and its stroke
+   * and fill. No brush: a Width Profile by speed. One step in the history with the stroke itself.
+   */
+  paintWithBrush(strokeId: string) {
+    const scene = this.scene;
+    const at = scene ? locateNode(scene.objects, strokeId) : null;
+    if (!scene || !at || at.node.kind !== 'shape') return this.record(true);
+    const stroke = at.node;
+    const brush = this.brushNode;
+    const styleOf = (from: SceneNode) => {
+      if (from.kind !== 'shape') return;
+      const own = shapeRegistry.get(stroke.shape)?.params ?? {};
+      for (const [name, spec] of Object.entries(shapeRegistry.get(from.shape)?.params ?? {})) {
+        if (spec.group === 'Style' && name in own && name in from.params) stroke.params[name] = $state.snapshot(from.params[name]);
+      }
+    };
+    const sample = brush ? [...referencedNodes(brush)].map((id) => locateNode(scene.objects, id)?.node).find((n) => n?.kind === 'shape' && n.shape === 'path') : undefined;
+    if (brush && sample) {
+      styleOf(sample);
+      if (sample.visible === false) stroke.visible = false;
+      const copy = freshNode($state.snapshot(brush) as SceneNode);
+      retarget(copy, sample.id, stroke.id);
+      const taken = new Set([...walkNodes(scene.objects)].map((x) => x.node.name));
+      let name = brush.name;
+      for (let i = 2; taken.has(name); i++) name = `${brush.name} ${i}`;
+      copy.name = name;
+      at.list.splice(at.index, 0, copy);
+    } else if (brush) {
+      styleOf(brush);
+      stroke.stack = ($state.snapshot(brush.stack) as ModifierInstance[]).map(freshModifier);
+    } else {
+      const def = registry.get('widthprofile');
+      if (def) stroke.stack = [{ id: `widthprofile-${uid()}`, type: 'widthprofile', params: resolveParams(def.params) }];
+    }
+    this.record(true);
+  }
+
   /** Simplify can write into the Path it is on: a Path's first effect, nested in nothing. */
   get canApplySimplify(): boolean {
     const at = this.scene ? locateModifier(this.scene, this.selected) : null;

@@ -26,6 +26,7 @@
   <IconButton icon="edit-points" label={t('Edit points (N) — select a Path to edit its anchors and handles')} active={editor.tool === 'nodes' || !!editor.editingPath} onclick={() => editor.startPointEditing()} />
   <span class="sep" aria-hidden="true"></span>
   <IconButton icon="pen" label={t('Path (P) — click for corners, drag for curves; Enter finishes, click the first point to close')} active={editor.tool === 'pen'} onclick={() => { if (editor.scene && editor.tool === 'pen') editor.tool = null; else editor.armTool('pen'); }} />
+  <IconButton icon="brush" label={t('Brush (B) — paints like the brush object (right click › Use as brush)')} active={editor.tool === 'brush'} onclick={() => { if (editor.scene && editor.tool === 'brush') editor.tool = null; else editor.armTool('brush'); }} />
   <IconButton icon="pencil" label={t('Pencil (⇧P) — drag to draw freehand; it becomes an editable Path')} active={editor.tool === 'pencil'} onclick={() => { if (editor.scene && editor.tool === 'pencil') editor.tool = null; else editor.armTool('pencil'); }} />
   {#each shapes.filter(s => s.type !== 'path') as s (s.type)}
     <!-- Double-click: the primitive appears at the centre of the canvas, ready to edit. -->
