@@ -201,6 +201,11 @@
             {#if m.type !== 'shapevalues'}<VariableList title={t('Props')} values={m.props ?? {}} namespace="props" prefix="prop" showInfo={editor.showInfo} reserved={Object.keys(m.params ?? {})}
               info={t('Custom numeric values are forwarded to nested modifiers. Formulas can map an incoming value with props.name; native modifier parameters do not pass through automatically.')}
               onchange={setModifierProp} onremove={removeModifierProp} onrename={renameModifierProp} />{/if}
+            {#if m.type === 'simplify' && editor.canApplySimplify}
+              <div class="actions boolean-path-actions">
+                <Button label={t('Apply')} title={t('Write the simplified points into this Path and remove the effect; Undo restores it')} onclick={() => editor.applySimplify()} />
+              </div>
+            {/if}
             {#if m.type === 'boolean' && editor.activeNode?.kind === 'group'}
               <div class="actions boolean-path-actions">
                 <Button label={t('To Path')} title={t('Destructively bake the Boolean result at this frame. Its source objects, effects and animation will be removed; Undo restores them.')} onclick={() => editor.booleanToPath()} />

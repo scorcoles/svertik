@@ -25,7 +25,8 @@
   <IconButton icon="select" label={t('Select (V or Esc)')} active={!editor.tool && !editor.editingPath} onclick={() => { editor.tool = null; editor.editingPath = null; }} />
   <IconButton icon="edit-points" label={t('Edit points (N) — select a Path to edit its anchors and handles')} active={editor.tool === 'nodes' || !!editor.editingPath} onclick={() => editor.startPointEditing()} />
   <span class="sep" aria-hidden="true"></span>
-  <IconButton icon="pencil" label={t('Path (P) — click for corners, drag for curves; Enter finishes, click the first point to close')} active={editor.tool === 'pen'} onclick={() => { if (editor.scene && editor.tool === 'pen') editor.tool = null; else editor.armTool('pen'); }} />
+  <IconButton icon="pen" label={t('Path (P) — click for corners, drag for curves; Enter finishes, click the first point to close')} active={editor.tool === 'pen'} onclick={() => { if (editor.scene && editor.tool === 'pen') editor.tool = null; else editor.armTool('pen'); }} />
+  <IconButton icon="pencil" label={t('Pencil (⇧P) — drag to draw freehand; it becomes an editable Path')} active={editor.tool === 'pencil'} onclick={() => { if (editor.scene && editor.tool === 'pencil') editor.tool = null; else editor.armTool('pencil'); }} />
   {#each shapes.filter(s => s.type !== 'path') as s (s.type)}
     <!-- Double-click: the primitive appears at the centre of the canvas, ready to edit. -->
     <span class="tool" role="none" ondblclick={() => { editor.tool = null; if (editor.scene && Date.now() - created > 600) oncenter?.(s.type); }}>

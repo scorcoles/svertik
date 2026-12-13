@@ -2,6 +2,22 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.58
+
+### Added
+- The tool in use and how it is used, on a line at the top of the canvas (Select, Edit points, Path, Text and each shape: its gestures and keys), while drawing too. It follows View → Info.
+- Pencil (⇧P): drag to draw freehand; on release the stroke becomes an editable Path of a few smooth points (corners where it turns sharply), closed when it ends where it began. It stays armed for the next stroke. `freehandContour()` in the engine does the fitting.
+- The Pencil keeps how each stroke was drawn: every point of its Path holds a `gesture` (pointer speed, pen pressure, time). A Clone › Object › Contour along it gives each copy the gesture where it sits, and Each reads it as `element.speed` (px/s), `element.pressure` (0–1; a mouse gives 0.5) and `element.time` (s from the stroke's start): copies smaller where the hand went faster, on the GPU too. Inserting a point keeps it.
+- Simplify (Deform): redraws every path with fewer points, smooth curves within Tolerance px with corners past Corner angle, for hand-drawn strokes, imported SVGs or traced outlines; a drawn stroke keeps its gesture. On a Path, as its first effect, Apply writes the result into the Path's own points and removes the effect (Undo restores it).
+
+### Changed
+- A shape's stroke options (width, join, cap, dashes, behind fill) have their own Stroke section in the inspector, shown when Stroke is on, instead of sitting under Style.
+- The Path tool has a pen-nib icon; the pencil icon is the Pencil's.
+- Delete reads in red in the objects' menu; in a layer row only the bin turns red on hover (no longer the pencil, ungroup or lock).
+
+### Fixed
+- Delete while drawing with the Path tool takes back the last point drawn, instead of deleting the selected object.
+
 ## 0.0.57
 
 ### Added

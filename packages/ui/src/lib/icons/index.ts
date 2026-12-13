@@ -84,6 +84,8 @@ export const icons = {
   'path-close': 'M2 3h12v10H2z M1 2h2v2H1z M13 2h2v2h-2z M6 3h4',
   path: 'M2 12C4 2 12 2 14 12 M1 11h2v2H1z M13 11h2v2h-2z M4 3h8 M3 2h2v2H3z M11 2h2v2h-2z',
   pencil: 'M10.5 2.5l3 3-8 8h-3v-3z M9 4l3 3',
+  // A pen nib (the Path tool): pointing down-left, with its slit and breather hole.
+  pen: 'M3.45 12.55L4.75 5.79L8.13 4.23L11.77 7.87L10.21 11.25z M8 4.1L10.28 1.82L14.18 5.72L11.9 8 M3.45 12.55L6.57 9.43 M6.35 8.65a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   object: 'M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3',
   // Efectos
   transform: 'M8 1.5v13 M1.5 8h13 M6 3.5l2-2 2 2 M6 12.5l2 2 2-2 M3.5 6l-2 2 2 2 M12.5 6l2 2-2 2',
@@ -140,6 +142,8 @@ export const icons = {
   instance: 'M1.5 1.5h8v8h-8z M6.5 6.5h8v8h-8z',
   spikes: 'M1.5 12.5l2-7 2 7 2.5-9 2.5 9 2-7 2 7 M1.5 14.5h13',
   roundcorners: 'M2.5 13.5v-6a5 5 0 0 1 5-5h6 M2.5 13.5h11v-11',
+  // A jagged stroke above and the smooth curve it becomes below.
+  simplify: 'M1.5 6l1.5-2 1 1.5 1.5-3 1.5 2.5 1-1.5 1.5 2 1.5-2.5 1 1.5 2-2.5 M1.5 13.5c3-5 5-5 6.5-2.5s3.5 2.5 6.5-2.5',
   blob: 'M7.5 2c3.2-.3 6.3 1.4 6.5 4.6.2 3.4-2.6 7.6-6.4 7.4C4.3 13.8 1.8 11.6 2 8.6 2.2 5.3 4.6 2.3 7.5 2z',
   fractal: 'M8 1.5l6.5 12h-13z M4.75 7.75h6.5 M8 13.5l-3.25-5.75 M8 13.5l3.25-5.75',
   glitch: 'M2.5 2.5h9v3h-9z M4.5 6.5h9v3h-9z M1.5 10.5h9v3h-9z M12.5 12h2',

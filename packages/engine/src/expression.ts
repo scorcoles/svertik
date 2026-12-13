@@ -77,10 +77,14 @@ export interface ElementValues {
   species: number;
   /** Left by a Life before it: 0 dead, 1 alive, 2… dying (rules with /C states, as Brian's Brain). */
   state: number;
+  /** A Clone copy along a stroke drawn with the Pencil: the pointer's speed there (px/s), the pen's pressure (0–1; a mouse 0.5) and when (s from the stroke's start). 0 otherwise. */
+  speed: number;
+  pressure: number;
+  time: number;
 }
 /** What a Texture's Custom formula reads per pixel: x, y (in cells), r, a (polar, radians) and t (its Evolution). */
 export const PIXEL_FIELDS = ['x', 'y', 'r', 'a', 't'] as const;
-export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species', 'state', 'ring'] as const;
+export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species', 'state', 'ring', 'speed', 'pressure', 'time'] as const;
 /** What `event.*` gives inside an Event, for the event that fired on this element. */
 export interface EventValues {
   /** 0–1: how hard (an Impact's speed over the Event's Full). */
@@ -1121,6 +1125,9 @@ const ELEMENT_ABOUT: Record<(typeof ELEMENT_FIELDS)[number], string> = {
   age: 'Each only, after a Life: generations the cell has been alive',
   species: 'Each only, after a Life: the cell\'s species, 1, 2… (0 when dead)',
   state: 'Each only, after a Life: 0 dead, 1 alive, 2… dying (Brian\'s Brain and other rules with states)',
+  speed: 'Each only, for a Clone along a Pencil stroke: how fast the stroke was drawn there, px/s (0 otherwise)',
+  pressure: 'Each only, for a Clone along a Pencil stroke: the pen\'s pressure there, 0–1 (a mouse gives 0.5)',
+  time: 'Each only, for a Clone along a Pencil stroke: when it was drawn there, s from the stroke\'s start',
 };
 
 /** What each `scene.*` variable means, keyed like `describeSceneVariables` (`time`, `mouse.posX`…). */

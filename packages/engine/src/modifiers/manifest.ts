@@ -45,6 +45,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   rigidpieces: one(() => import('./rigidpieces'), 'rigidpieces'),
   spikes: one(() => import('./spikes'), 'spikes'),
   taper: one(() => import('./taper'), 'taper'),
+  simplify: one(() => import('./simplify'), 'simplify'),
   gather: one(() => import('./gather'), 'gather'),
   compress: one(() => import('./compress'), 'compress'),
   rope: one(() => import('./rope'), 'rope'),

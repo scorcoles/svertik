@@ -16,6 +16,19 @@ export interface SubPath {
   start: Vec2;
   segs: Cubic[];
   closed: boolean;
+  /**
+   * How it was drawn (a Pencil stroke): one sample per anchor, `start` first and then each segment's end, so a
+   * closed one ends with its start's again. Kept while its points are only moved; gone when it is rebuilt.
+   */
+  gesture?: GestureSample[];
+}
+
+/** How a stroke was drawn at a point: pointer speed (px/s), pen pressure (0–1; a mouse gives 0.5) and time (s from its start). */
+export interface GestureSample { speed: number; pressure: number; time: number }
+
+/** The gesture between two samples, a fraction `t` of the way. */
+export function lerpGesture(a: GestureSample, b: GestureSample, t: number): GestureSample {
+  return { speed: a.speed + (b.speed - a.speed) * t, pressure: a.pressure + (b.pressure - a.pressure) * t, time: a.time + (b.time - a.time) * t };
 }
 
 export type Style = Record<string, string>;
@@ -289,6 +302,8 @@ export interface Shape {
   gridRow?: number;
   /** A radial Clone copy's ring: 1 the innermost (element.ring). */
   cloneRing?: number;
+  /** A Clone copy placed along a drawn stroke: the gesture where it sits (element.speed, pressure, time). */
+  gesture?: GestureSample;
   gridColumn?: number;
   /** Grid cells a packed tile covers along each side (2 for a 2×2 copy); absent = 1. */
   gridSpan?: number;
@@ -512,6 +527,7 @@ export function mapPoints(geo: Geometry, fn: (p: Vec2) => Vec2): Geometry {
     start: fn(sp.start),
     segs: sp.segs.map((s) => ({ c1: fn(s.c1), c2: fn(s.c2), p: fn(s.p) })),
     closed: sp.closed,
+    ...(sp.gesture ? { gesture: sp.gesture } : {}),
   }));
 }
 
@@ -878,7 +894,7 @@ export function placedCopy(rest: Omit<Shape, 'subpaths'>, from: SubPath[], matri
     get() {
       const [a, b, c, d, e, f] = matrix;
       const at = (p: Vec2): Vec2 => [a * p[0] + c * p[1] + e, b * p[0] + d * p[1] + f];
-      const made: SubPath[] = from.map((sp) => ({ start: at(sp.start), segs: sp.segs.map((s) => ({ c1: at(s.c1), c2: at(s.c2), p: at(s.p) })), closed: sp.closed }));
+      const made: SubPath[] = from.map((sp) => ({ start: at(sp.start), segs: sp.segs.map((s) => ({ c1: at(s.c1), c2: at(s.c2), p: at(s.p) })), closed: sp.closed, ...(sp.gesture ? { gesture: sp.gesture } : {}) }));
       pending.delete(shape);
       Object.defineProperty(shape, 'subpaths', { value: made, enumerable: true, configurable: true, writable: true });
       return made;

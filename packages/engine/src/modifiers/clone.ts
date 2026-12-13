@@ -1,4 +1,4 @@
-import { bounds, flatten, insidePolygons, isPendingCopy, placedCopy, type Geometry, type Shape, type Vec2 } from '../geometry';
+import { bounds, flatten, insidePolygons, isPendingCopy, placedCopy, type Geometry, type GestureSample, type Shape, type Vec2 } from '../geometry';
 import { pointAt, polylines } from '../paths';
 import { rng } from '../random';
 import { evaluateOwn } from '../expression';
@@ -203,8 +203,10 @@ export const clone = defineModifier({
         for (let i = 0; i < n; i++) {
           let d = i * gap;
           const l = lines.find((x) => (d <= x.length ? true : ((d -= x.length), false))) ?? lines[lines.length - 1]!;
-          const { p: q, t } = pointAt(l, Math.min(d, l.length));
+          const { p: q, t, g } = pointAt(l, Math.min(d, l.length));
           at(q, p.align ? Math.atan2(t[1], t[0]) : 0);
+          // Along a drawn stroke: how it was drawn there (element.speed, pressure, time).
+          if (g) copies[copies.length - 1]!.gesture = g;
         }
       }
     } else {
@@ -369,6 +371,7 @@ export const clone = defineModifier({
           gridRow: k.row,
           gridColumn: k.column,
           ...(k.ring ? { cloneRing: k.ring } : {}),
+          ...(k.gesture ? { gesture: k.gesture } : {}),
           ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
         }, from, matrix, exact));
       }
@@ -393,7 +396,7 @@ function mergedOf(source: Geometry): Shape | null {
     !shape.image && !shape.imageFill && !shape.texture && !shape.relief && !shape.deform?.length && !shape.batch && !shape.packed && !shape.gradients && !shape.wrap &&
     !shape.softBody && !shape.cloth && (shape.style['fill-rule'] ?? 'nonzero') === 'nonzero' && (!shape.style.stroke || shape.style.stroke === 'none');
   if (first && source.shapes.every((shape) => simple(shape) && JSON.stringify(shape.style) === JSON.stringify(first.style))) {
-    const { instance: _i, clone: _c, part: _pt, gridRow: _r, gridColumn: _col, gridSpan: _s, cloneRing: _ring, materialTransform: _m, subpaths: _p, ...rest } = first;
+    const { instance: _i, clone: _c, part: _pt, gridRow: _r, gridColumn: _col, gridSpan: _s, cloneRing: _ring, gesture: _gesture, materialTransform: _m, subpaths: _p, ...rest } = first;
     // (The same outline twice, as a Mirror leaves on its axis, fills as once: kept once, for renderers that fill
     // overlapping outlines one by one.)
     const seen = new Set<string>();
@@ -409,7 +412,7 @@ function mergedOf(source: Geometry): Shape | null {
 }
 
 /** A copy: its offset, rotation and scale around the drawing's centre (`sy`: a different vertical scale; `cells`: grid cells it covers; `span`: cells along each side). */
-interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number; ring?: number }
+interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number; ring?: number; gesture?: GestureSample }
 
 /** Grows the viewBox just enough to fit everything, with a 5 % margin. */
 export function fitViewBox([x, y, w, h]: [number, number, number, number], b: { x: number; y: number; width: number; height: number }): [number, number, number, number] {

@@ -206,7 +206,7 @@
   {/if}
   {#if (active || editing) && onremove}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <span class="remove" onclick={(e) => e.stopPropagation()}>
+    <span class="remove trash" onclick={(e) => e.stopPropagation()}>
       <IconButton icon="trash" label={`Remove ${label} (Delete)`} tabindex={-1} onclick={onremove} />
     </span>
   {/if}
@@ -307,7 +307,9 @@
   /* The resting buttons' width (each 20 px with a -2 px margin), as one empty slot. */
   .slots { flex: none; width: calc(var(--slots) * (20px - var(--sv-space-2) + var(--sv-space-6)) - var(--sv-space-6)); height: 20px; }
   .remove :global(.sv-icon-button) { width: 20px; height: 20px; }
-  .remove :global(.sv-icon-button:hover) { color: var(--sv-signal-error); background: none; }
+  .remove :global(.sv-icon-button:hover) { background: none; }
+  /* (Only removing reads as destroying: the error colour.) */
+  .remove.trash :global(.sv-icon-button:hover) { color: var(--sv-signal-error); }
   .ungroup :global(.sv-icon-button:hover),
   .pencil :global(.sv-icon-button:hover),
   .lock :global(.sv-icon-button:hover) { color: var(--sv-accent-text); }

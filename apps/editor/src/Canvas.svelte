@@ -5,7 +5,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
-  import { objectsAt, type Places } from '@svertik/engine';
+  import { objectsAt, shapes, freehandContour, type Places } from '@svertik/engine';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
@@ -418,6 +418,26 @@
     } : null;
   });
 
+  /**
+   * The tool in use and how it is used, on a line at the top of the canvas (with Info on): what its button's
+   * tooltip says, while drawing too, when the tooltip has gone.
+   */
+  const toolHelp = $derived.by((): { name: string; how: string } | null => {
+    if (!editor.scene || editor.presenting) return null;
+    const tool = editor.tool;
+    if (editor.editingPath || tool === 'nodes') return { name: t('Edit points'), how: t('Drag points and handles (⇧ along one axis, ⌥ a handle on its own); ⇧-click or drag on empty space to pick several; double-click a segment to insert a point; Delete removes; double-click outside to finish.') };
+    if (tool === 'pen') return { name: t('Path'), how: t('Click for corners, drag for curves; click the first point to close; Delete takes back the last point; Enter or a double-click finishes; Esc cancels.') };
+    if (tool === 'pencil') return { name: t('Pencil'), how: t('Drag to draw freehand: it becomes a Path of smooth points you can edit; ending where it began closes it. Stays active, Esc goes back to Select.') };
+    if (tool === 'text') return { name: t('Text'), how: t('Drag to add a text, or click one to type into it; stays active, Esc goes back to Select.') };
+    if (tool) {
+      const name = t(shapes.find((s) => s.type === tool)?.label ?? tool);
+      if (tool === 'donut') return { name, how: t('Drag for its outer edge, then move for the inner one and click; double-click its button to add it in the centre; Esc cancels.') };
+      if (tool === 'line') return { name, how: t('Drag on the canvas to draw it, or double-click its button to add it in the centre; stays active, Esc goes back to Select.') };
+      return { name, how: t('Drag on the canvas to draw it (⇧: equal sides), or double-click its button to add it in the centre; stays active, Esc goes back to Select.') };
+    }
+    return { name: t('Select'), how: t('Click to select, ⇧-click to add; drag to move (⇧ along one axis, ⌥ a copy) or on empty space to select by area; arrows nudge (⇧ by 10); right click for the object menu.') };
+  });
+
   /** Fit: the framing becomes the current content's, with no zoom or pan. */
   function refit() {
     viewBox = docViewBox;
@@ -500,6 +520,8 @@
     else if (e.key === 'Escape' && donutPicking) { donutPicking(); e.preventDefault(); }
     else if (e.key === 'Escape' && editor.tool) { penPoints = []; editor.tool = null; e.preventDefault(); }
     else if (e.key === 'Enter' && editor.tool === 'pen' && penPoints.length >= 2) { e.preventDefault(); finishPen(); }
+    // Delete, while drawing a path: takes back the last point (never an object).
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && editor.tool === 'pen' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); penPoints = penPoints.slice(0, -1); }
     else if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !shortcutBlocked(e)) { e.preventDefault(); editor.startPointEditing(); }
     else if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !e.altKey) { editor.tool = null; editor.editingPath = null; }
     else if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && !shortcutBlocked(e)) {
@@ -1272,23 +1294,60 @@
     const last = points.at(-1)!, before = points.at(-2)!;
     if (Math.hypot(last.x - before.x, last.y - before.y) < 1) points.pop();
     if (points.length < 2) return;
+    placePath({ closed, points: points.map((p) => ({
+      point: [p.x, p.y], in: [p.x - p.hx, p.y - p.hy], out: [p.hx - p.x, p.hy - p.y],
+      mode: Math.hypot(p.hx - p.x, p.hy - p.y) > .01 ? 'symmetric' : 'corner',
+    })) });
+    penPoints = []; editor.startPointEditing();
+  }
+  /**
+   * A drawn contour (points and handles in document coordinates) as a new Path: inside the selected group
+   * when there is one (in its coordinates), centred on its points, with the editor's stroke colour.
+   */
+  function placePath(contour: PathContour, keepTool = false) {
     const group = editor.currentNode;
     const parent = group?.kind === 'group' && !group.composition ? nodes.get(group.id) : undefined;
-    if (parent) {
-      const inv = invert(parent.matrix);
-      for (let i = 0; i < points.length; i++) {
-        const p = points[i]!, anchor = apply(inv, [p.x, p.y]), handle = apply(inv, [p.hx, p.hy]);
-        points[i] = { x: anchor[0], y: anchor[1], hx: handle[0], hy: handle[1] };
-      }
-    }
-    const cx = points.reduce((sum, p) => sum + p.x, 0) / points.length;
-    const cy = points.reduce((sum, p) => sum + p.y, 0) / points.length;
-    const contours: PathContour[] = [{ closed, points: points.map(p => ({
-      point: [p.x-cx, p.y-cy], in: [p.x-p.hx, p.y-p.hy], out: [p.hx-p.x, p.hy-p.y],
-      mode: Math.hypot(p.hx-p.x, p.hy-p.y) > .01 ? 'symmetric' : 'corner',
-    })) }];
-    editor.addShape('path', { contours, fill: closed, stroke: true, strokeColor: editor.strokeOn ? editor.strokeColor : editor.fillColor, strokeWidth: 2 }, { x: cx, y: cy });
-    penPoints = []; editor.startPointEditing();
+    const inv = parent ? invert(parent.matrix) : null;
+    const local = (p: Vec2): Vec2 => inv ? apply(inv, p) as Vec2 : p;
+    const pts = contour.points.map((q) => {
+      const point = local(q.point);
+      const handle = (h: Vec2): Vec2 => { const a = local([q.point[0] + h[0], q.point[1] + h[1]]); return [a[0] - point[0], a[1] - point[1]]; };
+      return { ...q, point, in: handle(q.in), out: handle(q.out) };
+    });
+    const cx = pts.reduce((sum, p) => sum + p.point[0], 0) / pts.length;
+    const cy = pts.reduce((sum, p) => sum + p.point[1], 0) / pts.length;
+    const contours: PathContour[] = [{ closed: contour.closed, points: pts.map((p) => ({ ...p, point: [p.point[0] - cx, p.point[1] - cy] })) }];
+    editor.addShape('path', { contours, fill: contour.closed, stroke: true, strokeColor: editor.strokeOn ? editor.strokeColor : editor.fillColor, strokeWidth: 2 }, { x: cx, y: cy }, { keepTool });
+  }
+  /**
+   * The pencil: a freehand stroke while the pointer is down, made a Path on release (thinned to a few
+   * smooth points, about 2 screen px from the stroke; closed when it ends where it began). It stays armed.
+   */
+  // Each sample: x, y (document px), when (s) and the pen's pressure (0–1; a mouse gives 0.5).
+  let pencilStroke = $state<[number, number, number, number][]>([]);
+  const pencilPreview = $derived(pencilStroke.length > 1 ? `M${pencilStroke.map((p) => `${p[0]} ${p[1]}`).join(' L')}` : '');
+  function drawPencil(e: PointerEvent) {
+    const q = clientToDoc(e.clientX, e.clientY); if (!q || !editor.scene) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement; el.setPointerCapture(e.pointerId);
+    const px = 1 / Math.abs(result?.getScreenCTM()?.a || 1);
+    const pressure = (ev: PointerEvent) => ev.pointerType === 'mouse' || !ev.pressure ? 0.5 : ev.pressure;
+    pencilStroke = [[q[0], q[1], e.timeStamp / 1000, pressure(e)]];
+    const move = (ev: PointerEvent) => {
+      for (const c of ev.getCoalescedEvents?.() ?? [ev]) { const h = clientToDoc(c.clientX, c.clientY); if (h) pencilStroke.push([h[0], h[1], c.timeStamp / 1000, pressure(c)]); }
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+      const stroke = pencilStroke; pencilStroke = [];
+      if (stroke.length < 2) return;
+      const first = stroke[0]!, last = stroke.at(-1)!;
+      let length = 0;
+      for (let i = 1; i < stroke.length; i++) length += Math.hypot(stroke[i]![0] - stroke[i - 1]![0], stroke[i]![1] - stroke[i - 1]![1]);
+      if (length < 3 * px) return;
+      const closed = length > 40 * px && Math.hypot(last[0] - first[0], last[1] - first[1]) < 10 * px;
+      placePath(freehandContour(stroke, 2 * px, closed), true);
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
   function drawPen(e: PointerEvent) {
     const q = clientToDoc(e.clientX, e.clientY); if (!q) return;
@@ -1445,6 +1504,7 @@
   function pick(e: PointerEvent) {
     if (space || e.button !== 0 || !editor.scene) return;
     if (editor.tool === 'pen') return drawPen(e);
+    if (editor.tool === 'pencil') return drawPencil(e);
     // The Text tool on a text edits it, with the caret where it was clicked.
     if (editor.tool === 'text') {
       const id = textAt(e.clientX, e.clientY), at = id ? clientToDoc(e.clientX, e.clientY) : null;
@@ -1981,6 +2041,9 @@
             {#if draft.inner !== undefined}<circle class="inner" cx={draft.x} cy={draft.y} r={draft.inner} />{/if}
           </svg>
         {/if}
+        {#if pencilPreview}
+          <svg class="draft" viewBox={viewBox.join(' ')} aria-hidden="true"><path d={pencilPreview} fill="none" stroke={editor.strokeOn ? editor.strokeColor : editor.fillColor} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+        {/if}
         {#if penPoints.length}
           <svg class="draft" viewBox={viewBox.join(' ')} aria-hidden="true"><path d={penPreview} fill="none" stroke={editor.strokeOn ? editor.strokeColor : editor.fillColor} stroke-width="2" vector-effect="non-scaling-stroke"/>{#each penPoints as p, i}
             <line x1={2*p.x-p.hx} y1={2*p.y-p.hy} x2={p.hx} y2={p.hy} stroke="var(--sv-canvas-accent)" stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -2049,6 +2112,9 @@
           {#if p}<line class="guide-preview" x1={guideDrag.axis === 'x' ? p[0] : (editor.showRulers ? 21 : 0)} y1={guideDrag.axis === 'x' ? (editor.showRulers ? 21 : 0) : p[1]} x2={guideDrag.axis === 'x' ? p[0] : stageSize[0]} y2={guideDrag.axis === 'x' ? stageSize[1] : p[1]} />{/if}
         {/if}
       </svg>
+      {/if}
+      {#if toolHelp && editor.showInfo}
+        <p class="tool-help" style:top="{editor.showRulers ? 25 : 12}px" style:left="{editor.showRulers ? 25 : 12}px"><strong>{toolHelp.name}</strong> <span>{toolHelp.how}</span></p>
       {/if}
       {#if editor.tool === 'pen' && penPoints.length >= 2}
         <button class="finish-pen" type="button" onclick={() => finishPen()}>{t('Finish path')} <kbd>{t('Enter')}</kbd></button>
@@ -2359,6 +2425,9 @@
   .stage[data-tool='text'][data-over-text], .stage[data-tool='text'][data-over-text] :global(path[data-node]) { cursor: text; }
   .stage[data-tool='nodes'], .stage[data-tool='nodes'] :global(path[data-node]), .stage[data-tool='nodes'] :global(image[data-node]) { cursor: var(--sv-point-cursor); }
   .draft { pointer-events: none; }
+  /* The tool in use and how it is used: one line, cut short where the canvas ends (all of it in its title). */
+  .tool-help { position: absolute; z-index: 11; right: var(--sv-space-12); margin: 0; overflow: hidden; color: var(--sv-text-muted); font-size: var(--sv-font-size-11, 11px); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+  .tool-help strong { margin-right: var(--sv-space-6); color: var(--sv-text-secondary); font-weight: var(--sv-font-weight-bold); }
   .finish-pen { position: absolute; right: var(--sv-space-12); bottom: var(--sv-space-12); z-index: 12; display: flex; align-items: center; gap: var(--sv-space-8); height: 32px; padding: 0 var(--sv-space-8); color: var(--sv-text-primary); background: color-mix(in srgb, var(--sv-surface-panel) 90%, transparent); border: var(--sv-border-1) solid var(--sv-rule-strong); font: inherit; cursor: pointer; backdrop-filter: blur(8px); }
   .finish-pen:hover { border-color: var(--sv-accent-fill); }
   .finish-pen kbd { color: var(--sv-text-muted); font: inherit; font-size: var(--sv-font-size-10); }

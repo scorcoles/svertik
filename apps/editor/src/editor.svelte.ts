@@ -2,6 +2,7 @@
 import { t } from '@svertik/ui/i18n';
 import {
   hasSound,
+  simplifyContours,
   DEFAULT_DURATION,
   bounds,
   apply,
@@ -1284,6 +1285,8 @@ export class Editor {
     this.editingPath = null;
     if (!this.scene) {
       if (type === 'pen') { this.addShape('path', { fill: false, stroke: true, strokeWidth: 2 }); this.editingPath = this.selected; }
+      // The pencil needs a canvas to draw on: an empty scene, the pencil armed on it.
+      else if (type === 'pencil') { this.scene = newScene(); this.name = 'untitled'; this.#history = []; this.#index = -1; this.record(true); this.tool = type; }
       else this.addShape(type);
       return;
     }
@@ -2687,6 +2690,35 @@ export class Editor {
   }
 
   /** Bake a Boolean group's current result into an SVG path object, discarding its editable sources. */
+  /** Simplify can write into the Path it is on: a Path's first effect, nested in nothing. */
+  get canApplySimplify(): boolean {
+    const at = this.scene ? locateModifier(this.scene, this.selected) : null;
+    return !!at && at.inst.type === 'simplify' && !at.parent && at.index === 0 && at.owner.kind === 'shape' && at.owner.shape === 'path' && isPathContours(at.owner.params.contours);
+  }
+
+  /**
+   * Simplify's Apply: the Path's own points become the simplified ones (as the effect drew them) and the effect
+   * goes. Keys on the old points go too (those points are gone); Undo restores everything.
+   */
+  applySimplify() {
+    if (!this.scene || !this.canApplySimplify) return;
+    const at = locateModifier(this.scene, this.selected)!;
+    const owner = at.owner as ShapeNode;
+    if (this.isLocked(owner.id)) return;
+    const value = (v: unknown, fallback: number) => typeof v === 'number' ? v : typeof (v as { fallback?: unknown })?.fallback === 'number' ? (v as { fallback: number }).fallback : fallback;
+    const tolerance = value(at.inst.params?.tolerance, 2), corner = value(at.inst.params?.corner, 70);
+    this.flush();
+    const contours = tolerance > 0 ? simplifyContours($state.snapshot(owner.params.contours) as never, tolerance, corner) : owner.params.contours as never;
+    owner.params.contours = contours;
+    at.list.splice(at.index, 1);
+    const tracks = this.scene.animation?.tracks;
+    if (tracks) this.scene.animation!.tracks = tracks.filter((tr) => !(tr.node === owner.id && tr.on === 'shape' && String(tr.param).startsWith('point:')));
+    this.selected = owner.id;
+    const count = (contours as { points: unknown[] }[]).reduce((n, c) => n + c.points.length, 0);
+    this.notice = t('Simplify applied: the Path has {count} points now.', { count });
+    this.record(true);
+  }
+
   booleanToPath() {
     const scene = this.scene;
     const group = this.activeNode;

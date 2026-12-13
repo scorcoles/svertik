@@ -1,6 +1,6 @@
 {
   "name": "@svertik/cli",
-  "version": "0.0.57",
+  "version": "0.0.58",
   "type": "module",
   "description": "svertik in the terminal: renders projects (JSON or svertikJS scripts) to SVG or PNG, animation frames, and lists the effects.",
   "license": "GPL-3.0-only",

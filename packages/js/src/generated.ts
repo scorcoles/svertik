@@ -686,6 +686,18 @@ export function taper(params?: TaperParams, ...rest: EffectRest<TaperParams>): E
 export function taper(name: string, params?: TaperParams, ...rest: EffectRest<TaperParams>): Effect<TaperParams>;
 export function taper(...args: unknown[]): Effect<TaperParams> { return effect<TaperParams>("taper", ...(args as [])); }
 
+export interface SimplifyParams {
+  /** Tolerance. Default 2. 0 to 100. In px. */
+  tolerance?: Num;
+  /** Corner angle. Default 70. 0 to 180. In °. */
+  corner?: Num;
+}
+
+/** Simplify. Redraws every path with fewer points: smooth curves that stay within Tolerance px of the drawing, with a corner wherever it turns more sharply than Corner angle. A drawn stroke keeps how it was drawn (element.speed, pressure, time). For hand-drawn strokes, imported SVGs or traced outlines with too many points. On a Path, Apply writes the result into the Path's own points and removes the effect (Undo restores it). */
+export function simplify(params?: SimplifyParams, ...rest: EffectRest<SimplifyParams>): Effect<SimplifyParams>;
+export function simplify(name: string, params?: SimplifyParams, ...rest: EffectRest<SimplifyParams>): Effect<SimplifyParams>;
+export function simplify(...args: unknown[]): Effect<SimplifyParams> { return effect<SimplifyParams>("simplify", ...(args as [])); }
+
 export interface GatherParams {
   /** Axis. Default "x". */
   axis?: "x" | "y";
@@ -2235,7 +2247,7 @@ export interface EachParams {
   seed?: Num;
 }
 
-/** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise), element.ring (its ring in a radial Clone: 1 the innermost, up to Rings) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Where (a formula of the element, e.g. step(0.5, element.random)) leaves out the elements where it gives 0 or less. A copy made of several elements (a group's children, a copy of copies) has them as its elements inside Each, so a nested Boolean cuts within each copy: a hole in some of them. */
+/** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise), element.ring (its ring in a radial Clone: 1 the innermost, up to Rings), element.speed, element.pressure and element.time (for a Clone along a stroke drawn with the Pencil: how fast it was drawn there in px/s, the pen's pressure 0–1, and when, in s from its start) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Where (a formula of the element, e.g. step(0.5, element.random)) leaves out the elements where it gives 0 or less. A copy made of several elements (a group's children, a copy of copies) has them as its elements inside Each, so a nested Boolean cuts within each copy: a hole in some of them. */
 export function each(params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): Effect<EachParams>;
 export function each(name: string, params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): Effect<EachParams>;
 export function each(...args: unknown[]): Effect<EachParams> { return effect<EachParams>("each", ...(args as [])); }
@@ -3480,6 +3492,9 @@ declare module './core' {
     /** Taper. Narrows (or widens) one end: the width across the axis changes along it. */
     taper(params?: TaperParams, ...rest: EffectRest<TaperParams>): this;
     taper(name: string, params?: TaperParams, ...rest: EffectRest<TaperParams>): this;
+    /** Simplify. Redraws every path with fewer points: smooth curves that stay within Tolerance px of the drawing, with a corner wherever it turns more sharply than Corner angle. A drawn stroke keeps how it was drawn (element.speed, pressure, time). For hand-drawn strokes, imported SVGs or traced outlines with too many points. On a Path, Apply writes the result into the Path's own points and removes the effect (Undo restores it). */
+    simplify(params?: SimplifyParams, ...rest: EffectRest<SimplifyParams>): this;
+    simplify(name: string, params?: SimplifyParams, ...rest: EffectRest<SimplifyParams>): this;
     /** Gather. Squeezes the drawing towards one side along an axis, by an amount that changes across it: Start applies at one edge (top for axis x, left for axis y), End at the other, positive towards the left/top and negative towards the right/bottom. Straight lines across the axis stay straight, so a row of bars becomes a fan whose spacing drifts (weaves, moiré, fake perspective). Strokes keep their width. */
     gather(params?: GatherParams, ...rest: EffectRest<GatherParams>): this;
     gather(name: string, params?: GatherParams, ...rest: EffectRest<GatherParams>): this;
@@ -3678,7 +3693,7 @@ declare module './core' {
     /** Step (effector: nested effects go after the parameters). Incremental effector: applies the modifiers nested in it to each element separately, with their numbers multiplied by the element's position. A 10° Twist under Step turns the first copy 10°, the second 20°… */
     step(params?: StepParams, ...rest: EffectRest<StepParams>): this;
     step(name: string, params?: StepParams, ...rest: EffectRest<StepParams>): this;
-    /** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise), element.ring (its ring in a radial Clone: 1 the innermost, up to Rings) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Where (a formula of the element, e.g. step(0.5, element.random)) leaves out the elements where it gives 0 or less. A copy made of several elements (a group's children, a copy of copies) has them as its elements inside Each, so a nested Boolean cuts within each copy: a hole in some of them. */
+    /** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise), element.ring (its ring in a radial Clone: 1 the innermost, up to Rings), element.speed, element.pressure and element.time (for a Clone along a stroke drawn with the Pencil: how fast it was drawn there in px/s, the pen's pressure 0–1, and when, in s from its start) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Where (a formula of the element, e.g. step(0.5, element.random)) leaves out the elements where it gives 0 or less. A copy made of several elements (a group's children, a copy of copies) has them as its elements inside Each, so a nested Boolean cuts within each copy: a hole in some of them. */
     each(params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): this;
     each(name: string, params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): this;
     /** Shape. Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). In a Field, Range or Stagger each copy goes only as far as its weight from its own values; a Shape after another starts from what that one gave. The new copy keeps its place and style. */
@@ -3867,6 +3882,7 @@ export const EFFECT_METHODS = {
   bend: "bend",
   bones: "bones",
   taper: "taper",
+  simplify: "simplify",
   gather: "gather",
   compress: "compress",
   rope: "rope",

@@ -180,8 +180,9 @@ export function createFormulas(): Formulas {
         switch (tree.kind) {
           case 'variable': {
             const field = tree.name.slice('element.'.length) as ElementField;
-            // What a Life leaves on its cells: a column, worked out per element when the copies change (each generation).
-            if (field === 'alive' || field === 'age' || field === 'species' || field === 'state') {
+            // What a Life leaves on its cells, and how a Pencil stroke was drawn where each copy sits: a column,
+            // worked out per element when the copies change.
+            if (field === 'alive' || field === 'age' || field === 'species' || field === 'state' || field === 'speed' || field === 'pressure' || field === 'time') {
               const slot = slotFor(columnIndex, tree, () => columns.push(tree) - 1);
               if (!reads.columns.includes(slot)) reads.columns.push(slot);
               return { op: 'column', slot };

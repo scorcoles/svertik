@@ -187,7 +187,13 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   const positionPath = () => (nodeKey('position') !== 'none' ? 'curve' : separate() ? 'separate' : 'none');
   const togglePosition = (step?: -1 | 1) => (separate() && nodeKey('position') === 'none' ? toggleNode(step, 'x', 'y') : toggleNode(step, 'position'));
   // Fill and stroke are edited on the rail (bottom left); the rest of the style here.
-  const shapeStyle = $derived(Object.entries(shapeDef?.params ?? {}).filter(([n, s]) => s.group === 'Style' && n !== 'fillColor' && n !== 'strokeColor' && !(shapeDef?.timeDriven && n === 'fill')));
+  const styleParams = $derived(Object.entries(shapeDef?.params ?? {}).filter(([n, s]) => s.group === 'Style' && n !== 'fillColor' && n !== 'strokeColor' && !(shapeDef?.timeDriven && n === 'fill')));
+  // The stroke's own options (those shown only while Stroke is on) get a section of their own, Stroke,
+  // which appears when it is switched on; the switch stays in Style.
+  const strokeOnly = (spec: { showIf?: Record<string, readonly string[]> }) => !!spec.showIf?.stroke;
+  const shapeStyle = $derived(styleParams.filter(([, s]) => !strokeOnly(s as never)));
+  const shapeStroke = $derived(styleParams.filter(([, s]) => strokeOnly(s as never)));
+  const stroked = $derived(node.kind === 'shape' && (!!shapeDef?.fixedStroke || (node.params.stroke ?? shapeDef?.params.stroke?.default) === true));
   // Typography first, followed by layout; text playback is the final advanced section.
   const isText = $derived(node.kind === 'shape' && node.shape === 'text');
   const beforeFont = $derived(isText ? [] : shapeMain);
@@ -318,6 +324,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     {#if shapeStyle.length}
       <Section title={t('Style')}>
         <ParamList swatches={editor.docColors} params={shapeStyle} values={node.params} keyOf={shapeKey} onkey={toggleShape} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
+      </Section>
+    {/if}
+    {#if shapeStroke.length && stroked}
+      <Section title={t('Stroke')}>
+        <ParamList swatches={editor.docColors} params={shapeStroke} values={node.params} keyOf={shapeKey} onkey={toggleShape} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
       </Section>
     {/if}
     {#if shapeGenerator.length}

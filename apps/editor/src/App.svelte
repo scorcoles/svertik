@@ -746,7 +746,12 @@
       // A tool's letter (T, P, R with nothing selected, O, L): arms it.
       e.preventDefault();
       editor.armTool(toolForKey(e.key)!);
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && editor.selected && !typing(e)) {
+    } else if (!mod && !e.altKey && e.shiftKey && !e.repeat && e.key.toLowerCase() === 'p' && !typing(e) && !editor.presenting && !editor.playing) {
+      // ⇧P: the pencil (P alone is the Path tool).
+      e.preventDefault();
+      editor.armTool('pencil');
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && editor.selected && !typing(e) && editor.tool !== 'pen') {
+      // (With the Path tool, Delete takes back the last point drawn: the canvas handles it.)
       e.preventDefault();
       editor.removeSelection();
     } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && editor.selected && editor.scene && !typing(e)) {

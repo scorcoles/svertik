@@ -136,21 +136,22 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
   for (const c of centres) far = Math.max(far, Math.hypot(c[0] - mx, c[1] - my));
   // Its cell and span: of its first shape that says so.
   const cells = parts.map(([, shapes]) => {
-    let row: number | undefined, column: number | undefined, span: number | undefined, ring: number | undefined, life: Shape['life'];
+    let row: number | undefined, column: number | undefined, span: number | undefined, ring: number | undefined, life: Shape['life'], gesture: Shape['gesture'];
     for (const s of shapes) {
       row ??= s.gridRow;
       column ??= s.gridColumn;
       span ??= s.gridSpan;
       ring ??= s.cloneRing;
       life ??= s.life;
+      gesture ??= s.gesture;
     }
     if (row !== undefined) rows = Math.max(rows, row + 1);
     if (column !== undefined) cols = Math.max(cols, column + 1);
-    return { row, column, span: span ?? 1, ring: ring ?? 0, life };
+    return { row, column, span: span ?? 1, ring: ring ?? 0, life, gesture };
   });
 
   return parts.map(([key, shapes], index) => {
-    const { row, column, span, ring, life } = cells[index]!;
+    const { row, column, span, ring, life, gesture } = cells[index]!;
     const along = parts.length > 1 ? index / (parts.length - 1) : 0.5;
     const grid = row !== undefined && column !== undefined;
     const [cx, cy] = centres[index]!;
@@ -174,6 +175,9 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
         age: life?.age ?? 0,
         species: life?.species ?? 0,
         state: life?.state ?? 0,
+        speed: gesture?.speed ?? 0,
+        pressure: gesture?.pressure ?? 0,
+        time: gesture?.time ?? 0,
       },
       box: boxes[index]!,
     };

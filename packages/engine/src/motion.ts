@@ -220,7 +220,7 @@ const keyOf = (shapes: Shape[], base: number) =>
 /** The shape, carried by matrix `m` (to the object itself, or nowhere). */
 function mapShape(s: Shape, m: Mat): Shape {
   const f = (p: readonly [number, number]) => apply(m, p);
-  return { ...s, subpaths: s.subpaths.map((sp) => ({ start: f(sp.start), closed: sp.closed, segs: sp.segs.map((g) => ({ c1: f(g.c1), c2: f(g.c2), p: f(g.p) })) })) };
+  return { ...s, subpaths: s.subpaths.map((sp) => ({ start: f(sp.start), closed: sp.closed, segs: sp.segs.map((g) => ({ c1: f(g.c1), c2: f(g.c2), p: f(g.p) })), ...(sp.gesture ? { gesture: sp.gesture } : {}) })) };
 }
 const withOpacity = (s: Shape, o: number): Shape => ({ ...s, style: { ...s.style, opacity: String(o) } });
 

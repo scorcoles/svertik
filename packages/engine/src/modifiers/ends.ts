@@ -43,6 +43,7 @@ export const ends = defineModifier({
         ...(shape.gridRow !== undefined ? { gridRow: shape.gridRow } : {}),
         ...(shape.gridColumn !== undefined ? { gridColumn: shape.gridColumn } : {}),
         ...(shape.cloneRing !== undefined ? { cloneRing: shape.cloneRing } : {}),
+        ...(shape.gesture ? { gesture: shape.gesture } : {}),
         ...(shape.gradients && paint.startsWith('url(') ? { gradients: shape.gradients } : {}),
       });
     }
