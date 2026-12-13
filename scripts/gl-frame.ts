@@ -6,8 +6,9 @@
 //     scripts/gl-frame.ts scene.json 1.5 out.png [scale]
 //
 // The scene is a SceneV1 or a project ({ scene }); its time in seconds; the scale of its document (default 1).
+// GL_PLAY=30: plays the scene from 0 up to that time first, as Play does.
 // Fonts: Commit Mono (400, 700) is registered from the editor's packages; other families are not loaded.
-// Simulations that step frame by frame on the GPU (Swarm, Particles, Rope) show their first frame.
+// Simulations that step frame by frame on the GPU (Swarm, Particles, Rope) catch up as they do when time jumps.
 const root = new URL('../', import.meta.url);
 const [file, at = '0', out = 'frame.png', scaleArg = '1'] = Deno.args;
 if (!file) {
@@ -44,6 +45,11 @@ g.cancelAnimationFrame ??= (id: number) => clearTimeout(id);
 g.self ??= globalThis;
 g.devicePixelRatio ??= 1;
 
+// The SVG importer uses DOMParser: happy-dom's, as the command line does.
+if (!g.DOMParser) {
+  const { Window } = await import(new URL('packages/cli/node_modules/happy-dom/lib/index.js', root).href);
+  g.DOMParser = new Window().DOMParser;
+}
 const engineSrc = new URL('packages/engine/src/index.ts', root).href;
 const glSrc = new URL('packages/gl/src/index.ts', root).href;
 const { builtins, createEngine, initKernels, registerFont, sampleScene } = await import(engineSrc);
@@ -68,12 +74,20 @@ canvas.width = Math.max(1, Math.round(vw * scale));
 canvas.height = Math.max(1, Math.round(vh * scale));
 const view = await createGLView(canvas as unknown as HTMLCanvasElement);
 view.resize({ width: canvas.width, height: canvas.height });
+// Again, now that the view runs compute shaders: what simulates on the GPU (Particles, Swarm) is left to it.
+const frame = createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ ...sampleScene(scene, time), at: time }).geometry;
 // Twice: what loads on the first (pictures, kept drawings) is in place for the second.
-view.render(geo);
+// GL_PLAY=fps: played from 0 up to that time at that rate first, as Play does (simulations step on from frame to frame).
+const play = Number(Deno.env.get('GL_PLAY') ?? 0);
+if (play > 0) {
+  const player = createEngine(glModifiers(builtins), { locals: true });
+  for (let t = 0; t < time; t += 1 / play) view.render(player.evaluateDocument({ ...sampleScene(scene, t), at: t }).geometry);
+}
+view.render(frame);
 await new Promise((r) => setTimeout(r, 50));
-view.render(geo);
+view.render(frame);
 // GL_FRAMES=n: that many more frames of the same picture first (what grows from frame to frame, as a Reaction).
-for (let i = Number(Deno.env.get('GL_FRAMES') ?? 0); i > 0; i--) view.render(geo);
+for (let i = Number(Deno.env.get('GL_FRAMES') ?? 0); i > 0; i--) view.render(frame);
 
 // Read back: rows padded to 256 bytes, as copies to a buffer need.
 const w = canvas.width, h = canvas.height, row = Math.ceil((w * 4) / 256) * 256;

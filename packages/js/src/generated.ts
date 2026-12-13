@@ -1753,10 +1753,18 @@ export interface ParticlesParams {
   prewarm?: boolean;
   /** Default 1. */
   seed?: Num;
-  /** Position. Default [0.5,0.5]. In fractions of the size. */
+  /** Position. Default [0.5,0.5]. In fractions of the size. Only when emitter is point or line or box or circle. */
   center?: [Num, Num];
   /** Shape. Default "circle". */
-  emitter?: "point" | "line" | "box" | "circle";
+  emitter?: "point" | "line" | "box" | "circle" | "object";
+  /** Object. Default "". Only when emitter is object. */
+  from?: Ref;
+  /** From. Default "outline". Only when emitter is object. */
+  within?: "outline" | "inside";
+  /** Falloff. Default 0. 0 to 2000. In px. Only when within is inside. */
+  falloff?: Num;
+  /** Densest towards. Default -90. Only when within is inside. */
+  toward?: Num;
   /** Area. Default [0.15,0.15]. 0 to …. In fractions of the size. Only when emitter is line or box or circle. */
   area?: [Num, Num];
   /** Hole. Default 0. 0 to 1. Only when emitter is circle. */
@@ -1765,7 +1773,7 @@ export interface ParticlesParams {
   referenceSize?: Num;
   /** Motion. Default "free". Only when emission is burst. */
   motion?: "free" | "impulse";
-  /** Aim. Default "fixed". Only when emitter is line or box or circle. */
+  /** Aim. Default "fixed". Only when emitter is line or box or circle or object. */
   aim?: "fixed" | "outward";
   /** Direction. Default -90. */
   direction?: Num;
@@ -1809,7 +1817,7 @@ export interface ParticlesParams {
   keepSource?: boolean;
 }
 
-/** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow. */
+/** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow; or a Flow before it, a fluid that goes around other objects. Emitter: Object makes them be born along another object's outline as it is now (a text, a shape; hidden or moving), and Aim › Outward measures Direction from the way out of it there. */
 export function particles(params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): Effect<ParticlesParams>;
 export function particles(name: string, params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): Effect<ParticlesParams>;
 export function particles(...args: unknown[]): Effect<ParticlesParams> { return effect<ParticlesParams>("particles", ...(args as [])); }
@@ -2697,6 +2705,64 @@ export function wind(params?: WindParams, ...rest: EffectRest<WindParams>): Effe
 export function wind(name: string, params?: WindParams, ...rest: EffectRest<WindParams>): Effect<WindParams>;
 export function wind(...args: unknown[]): Effect<WindParams> { return effect<WindParams>("wind", ...(args as [])); }
 
+export interface FlowParams {
+  /** Obstacles. Default []. */
+  obstacles?: Ref[];
+  /** Direction. Default 90. */
+  direction?: Num;
+  /** Speed. Default 120. 0 to 2000. In px/s. */
+  speed?: Num;
+  /** Turbulence. Default 0.3. 0 to 1. */
+  turbulence?: Num;
+  /** Vorticity. Default 0.5. 0 to 3. */
+  vorticity?: Num;
+  /** Catch. Default 4. 0 to 30. In 1/s. */
+  catch?: Num;
+  /** Reach. Default 600. 0 to 4000. In px. */
+  reach?: Num;
+  /** Resolution. Default 192. 32 to 512. */
+  resolution?: Num;
+  /** Seed. Default 1. */
+  seed?: Num;
+}
+
+/** Flow. Flow: a fluid that carries the Particles after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). A stream of Speed comes in along Direction and goes around the Obstacles (other objects, by their real outline as they are now, hidden or moving), shedding eddies behind them: Turbulence makes it waver as it comes in, Vorticity keeps the eddies turning. Catch: how fast the particles take its speed. With Particles › Emitter: Object on the same obstacle, ink coming out of a letter and curling round it. SVG, the command line and the CPU particles leave it out. */
+export function flow(params?: FlowParams, ...rest: EffectRest<FlowParams>): Effect<FlowParams>;
+export function flow(name: string, params?: FlowParams, ...rest: EffectRest<FlowParams>): Effect<FlowParams>;
+export function flow(...args: unknown[]): Effect<FlowParams> { return effect<FlowParams>("flow", ...(args as [])); }
+
+export interface MarbleParams {
+  /** Colors. */
+  colors?: string[];
+  /** Speed. Default 80. 0 to 1000. In px/s. */
+  speed?: Num;
+  /** Eddy size. Default 160. 4 to 2000. In px. */
+  eddy?: Num;
+  /** Change. Default 0.15. 0 to 3. In 1/s. */
+  change?: Num;
+  /** Vorticity. Default 1.5. 0 to 6. */
+  vorticity?: Num;
+  /** Drops. Default 0.6. 0 to 20. In /s. */
+  drops?: Num;
+  /** Drop size. Default 50. 1 to 1000. In px. */
+  dropSize?: Num;
+  /** Detail. Default 0.5. 0 to 1. */
+  detail?: Num;
+  /** Shine. Default 0.5. 0 to 1. */
+  shine?: Num;
+  /** Resolution. Default 384. 64 to 768. */
+  resolution?: Num;
+  /** Time (s). Default 0. 0 to …. */
+  time?: Num;
+  /** Seed. Default 1. */
+  seed?: Num;
+}
+
+/** Marble. Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Use it with Infinite time; SVG paints the first colour. */
+export function marble(params?: MarbleParams, ...rest: EffectRest<MarbleParams>): Effect<MarbleParams>;
+export function marble(name: string, params?: MarbleParams, ...rest: EffectRest<MarbleParams>): Effect<MarbleParams>;
+export function marble(...args: unknown[]): Effect<MarbleParams> { return effect<MarbleParams>("marble", ...(args as [])); }
+
 export interface PhysicsParams {
   /** Time (s). Default 0. 0 to 3600. */
   time?: Num;
@@ -3156,9 +3222,17 @@ export interface InkParams {
   angle?: Num;
   /** Default 1. */
   seed?: Num;
+  /** Marks. Default "lift". */
+  marks?: "lift" | "stain";
+  /** Color. Default "#1b1f3a". Only when marks is stain. */
+  color?: string;
+  /** Amount. Default 1. 0 to 1. Only when marks is stain. */
+  tint?: Num;
+  /** Blend. Default "normal". Only when marks is stain. */
+  blend?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
 }
 
-/** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
+/** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink). */
 export function ink(params?: InkParams, ...rest: EffectRest<InkParams>): Effect<InkParams>;
 export function ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): Effect<InkParams>;
 export function ink(...args: unknown[]): Effect<InkParams> { return effect<InkParams>("ink", ...(args as [])); }
@@ -3651,7 +3725,7 @@ declare module './core' {
     /** Clone. Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. Cell Fixed gives the cells a size of their own (Cell size, px) instead of the size of the drawing, and fits each copy into its cell by its own box (each drawing of a Random Instance as it is): Contain, whole and in proportion; Cover, filling the cell (what is left over is not cut); Stretch, to the shape of the cell; None, as it is, centred. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii, and Per ring adds that many copies in each ring outwards (Count 4 and Per ring 1: 4, 5, 6…); a Count formula may read this.ring (1 the innermost) for any other rule. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. In Object mode, on an outline or its vertices, the Pivot is also the point of each copy that sits on the target: a line pivoted at its root grows out of the outline (hair, spines, grass). */
     clone(params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
     clone(name: string, params?: CloneParams, ...rest: EffectRest<CloneParams>): this;
-    /** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow. */
+    /** Particles. Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow; or a Flow before it, a fluid that goes around other objects. Emitter: Object makes them be born along another object's outline as it is now (a text, a shape; hidden or moving), and Aim › Outward measures Direction from the way out of it there. */
     particles(params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): this;
     particles(name: string, params?: ParticlesParams, ...rest: EffectRest<ParticlesParams>): this;
     /** Mirror. Reflects the drawing on an axis at a fraction of its box. `keep` keeps the original and adds the reflection (symmetry); `transform` replaces it with its reflection. Reference optionally measures another node (even hidden), allowing a fixed axis for generated collections. */
@@ -3774,6 +3848,12 @@ declare module './core' {
     /** Wind. Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Steady is how much of that mean velocity pushes, and how much the eddies travel with it: at 0 the air only stirs, with its gusts and eddies, carries nothing away, and its eddies stay where they are, changing there (smoke that curls, dust that crumples in place). With Aim: Outward the air blows out of Center instead of one way, and Direction is measured from the line out of it at each place (0 away from it, 90 around it, 180 towards it): a blast, a whirl or a drain, with eddies that stay in place. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a cloth, a flag or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports. */
     wind(params?: WindParams, ...rest: EffectRest<WindParams>): this;
     wind(name: string, params?: WindParams, ...rest: EffectRest<WindParams>): this;
+    /** Flow. Flow: a fluid that carries the Particles after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). A stream of Speed comes in along Direction and goes around the Obstacles (other objects, by their real outline as they are now, hidden or moving), shedding eddies behind them: Turbulence makes it waver as it comes in, Vorticity keeps the eddies turning. Catch: how fast the particles take its speed. With Particles › Emitter: Object on the same obstacle, ink coming out of a letter and curling round it. SVG, the command line and the CPU particles leave it out. */
+    flow(params?: FlowParams, ...rest: EffectRest<FlowParams>): this;
+    flow(name: string, params?: FlowParams, ...rest: EffectRest<FlowParams>): this;
+    /** Marble. Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Use it with Infinite time; SVG paints the first colour. */
+    marble(params?: MarbleParams, ...rest: EffectRest<MarbleParams>): this;
+    marble(name: string, params?: MarbleParams, ...rest: EffectRest<MarbleParams>): this;
     /** Physics (effector: nested effects go after the parameters). A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. Rest after (seconds, 0 = off) holds the world still once nothing has pushed it for that long (a click, a drag, a sweep or a new body wakes it): a pile that never quite stops shaking slows down over its last second, comes to rest and costs nothing per frame. */
     physics(params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
     physics(name: string, params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
@@ -3825,7 +3905,7 @@ declare module './core' {
     /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
     grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
     grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
-    /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do. */
+    /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink). */
     ink(params?: InkParams, ...rest: EffectRest<InkParams>): this;
     ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): this;
     /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
@@ -3995,6 +4075,8 @@ export const EFFECT_METHODS = {
   cloth: "cloth",
   pin: "pin",
   wind: "wind",
+  flow: "flow",
+  marble: "marble",
   physics: "physics",
   rigidBody: "rigidbody",
   rigidPieces: "rigidpieces",

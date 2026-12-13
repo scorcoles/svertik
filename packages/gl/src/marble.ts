@@ -1,0 +1,334 @@
+// Marble on the GPU: the engine's Marble (modifiers/marble.ts, Shape.marble) as inks in a liquid held inside the
+// drawing's outline, stepped from frame to frame and painted as the drawing's fill. The liquid is a grid of
+// velocities kept to the rules of an incompressible fluid (advection, vorticity confinement, a pressure solved by
+// Jacobi passes); slow eddies of a drifting noise stir it and drops of ink push out as they fall in. The inks are
+// a colour per cell carried by the liquid with MacCormack's correction, so their threads stay sharp; the paint
+// reads them per pixel and lights them as a wet surface.
+import { OUTLINE_SAMPLES, areaSamples, bounds, builtins, noise2D, parseColor, rasterize, type Geometry, type MarbleFill, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
+import { Fn, abs, dot, exp, float, floor, instanceIndex, instancedArray, int, length, max, min, mix, normalize, pow, positionLocal, select, smoothstep, storage, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Vector2, Vector3, Vector4 } from 'three';
+import type { NoiseTables } from './deform';
+import { fillable, unpainted } from './each';
+import { tuning } from './tuning';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+const STEP = 1 / 60;
+/** Steps one liquid step may cover at most (catching up: more); seconds it catches up with at most when it starts
+ *  again (the document's Head start, up to 10 s, is run in full); the gap from which it does. */
+const STRIDE = 3;
+const QUICK_STRIDE = 6;
+const CATCH_UP = 10;
+const JUMP = 1;
+/** Jacobi passes a step (even), and while catching up. */
+const PASSES = 20;
+const QUICK = 8;
+/** Drops falling in at once, at most; and how long each pours (s). */
+export const MARBLE_DROPS = 4;
+const POUR = 0.4;
+/** Colours of the palette the first inks are laid from. */
+const MAX_COLORS = 8;
+
+export interface MarbleSpec {
+  key: string;
+  fill: MarbleFill;
+  /** The grid: x, y, width, height in the drawing's units, and its cells. */
+  box: [number, number, number, number];
+  cols: number;
+  rows: number;
+  /** 1 where the liquid isn't (outside the drawing). */
+  walls: Uint8Array;
+  /** Where drops may fall (x, y, …, as `areaSamples`). */
+  spots: Float32Array | null;
+}
+
+export interface MarbleBatch {
+  kind: 'marble';
+  spec: MarbleSpec;
+  drawing: Shape;
+  outline: SubPath[];
+}
+
+export const marbleBatchOf = (shape: Shape | undefined): MarbleBatch | null => {
+  const batch = shape?.batch as MarbleBatch | undefined;
+  return batch?.kind === 'marble' ? batch : null;
+};
+
+const realMarble = builtins.find((d) => d.type === 'marble')!;
+const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
+
+/** Marble left to the GPU when it is the last thing done to the drawing and compute shaders run. */
+export const deferredMarble: ModifierDef<any> = {
+  ...realMarble,
+  apply(geo, p, ctx) {
+    const whole = realMarble.apply(geo, p, ctx);
+    const fill = whole.shapes[0]?.marble;
+    if (!ctx.final || !tuning.compute || !fill || !geo.shapes.length) return whole;
+    // (Filters after it work on the painted result: it stays on the GPU.)
+    if (ctx.following?.some((type) => !FILTERS.has(type))) return whole;
+    const first = geo.shapes[0]!;
+    if (first.batch || first.image || first.imageFill || first.deform?.length) return whole;
+    // The drawing: every shape's outlines together, filled as the first one is.
+    const drawing: Shape = { ...first, subpaths: geo.shapes.flatMap((s) => s.subpaths), style: { ...first.style, fill: fill.colors[0]! } };
+    if (unpainted(drawing.style.fill) || !fillable(drawing.subpaths, drawing.style['fill-rule'])) return whole;
+    const b = bounds({ viewBox: geo.viewBox, shapes: [drawing] });
+    if (!(b.width > 0 && b.height > 0)) return whole;
+    const cell = Math.max(b.width, b.height) / fill.resolution;
+    const cols = Math.ceil(b.width / cell) + 4, rows = Math.ceil(b.height / cell) + 4;
+    const box: [number, number, number, number] = [b.x - 2 * cell, b.y - 2 * cell, cols * cell, rows * cell];
+    const inside = rasterize([{ viewBox: geo.viewBox, shapes: [drawing] }], box, cols, rows);
+    const walls = new Uint8Array(inside.length);
+    for (let k = 0; k < walls.length; k++) walls[k] = inside[k] ? 0 : 1;
+    const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
+    const outline: SubPath[] = [{ start: [b.x, b.y], closed: true, segs: [corner(b.x + b.width, b.y), corner(b.x + b.width, b.y + b.height), corner(b.x, b.y + b.height), corner(b.x, b.y)] } as SubPath];
+    const spec: MarbleSpec = { key: ctx.id ?? 'marble', fill, box, cols, rows, walls, spots: areaSamples({ viewBox: geo.viewBox, shapes: [drawing] } as Geometry) };
+    const batch: MarbleBatch = { kind: 'marble', spec, drawing, outline };
+    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
+  },
+};
+
+export interface Marble {
+  key: string;
+  cols: number;
+  rows: number;
+  uniforms: Record<string, N>;
+  velocity: [N, N];
+  pressure: [N, N];
+  walls: N;
+  /** The inks: now, carried forward, and carried back (for the correction). */
+  dye: [N, N, N];
+  steps: { velocity: N[]; jacobi: [N, N]; project: N; dye: N[] };
+  /** The clock and what it owes this frame. */
+  time: number;
+  started: string;
+  owed: number;
+  quick: boolean;
+  spec: MarbleSpec | null;
+  held: Uint8Array | null;
+  /** The paint's colour node: the inks at the pixel, lit. */
+  paint: N;
+}
+
+const rgb = (hex: string): [number, number, number] => { const c = parseColor(hex) ?? [0, 0, 0, 1]; return [c[0] / 255, c[1] / 255, c[2] / 255]; };
+
+export function createMarble(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N): Marble {
+  const cells = cols * rows;
+  const velocity: [N, N] = [instancedArray(new Float32Array(cells * 2), 'vec2'), instancedArray(new Float32Array(cells * 2), 'vec2')];
+  const pressure: [N, N] = [instancedArray(new Float32Array(cells), 'float'), instancedArray(new Float32Array(cells), 'float')];
+  const curl: N = instancedArray(new Float32Array(cells), 'float');
+  const divergence: N = instancedArray(new Float32Array(cells), 'float');
+  const walls: N = instancedArray(new Float32Array(cells), 'float');
+  const dye: [N, N, N] = [instancedArray(new Float32Array(cells * 4), 'vec4'), instancedArray(new Float32Array(cells * 4), 'vec4'), instancedArray(new Float32Array(cells * 4), 'vec4')];
+  const u: Record<string, N> = {
+    time: uniform(0), dt: uniform(STEP), cell: uniform(1), origin: uniform(new Vector2()), speed: uniform(0), eddy: uniform(100), change: uniform(0),
+    vorticity: uniform(0), row: uniform(0), detail: uniform(0.5), shine: uniform(0.5),
+    drops: Array.from({ length: MARBLE_DROPS }, () => uniform(new Vector4())), inks: Array.from({ length: MARBLE_DROPS }, () => uniform(new Vector3())),
+  };
+  const C = int(cols), R = int(rows);
+  const imax: N = max, imin: N = min;
+  const index = (i: N, j: N): N => imax(int(0), imin(j, R.sub(1))).mul(C).add(imax(int(0), imin(i, C.sub(1))));
+  const where = () => { const c: N = int(instanceIndex); return { c, i: c.mod(C), j: c.div(C) }; };
+  const sample = (field: N, g: N): N => {
+    const x: N = g.x.clamp(0, cols - 1), y: N = g.y.clamp(0, rows - 1);
+    const i0: N = int(floor(x)), j0: N = int(floor(y)), fx: N = x.sub(float(i0)), fy: N = y.sub(float(j0));
+    return mix(mix(field.element(index(i0, j0)), field.element(index(i0.add(1), j0)), fx), mix(field.element(index(i0, j0.add(1))), field.element(index(i0.add(1), j0.add(1))), fx), fy);
+  };
+  const place = (i: N, j: N): N => u.origin.add(vec2(float(i).add(0.5), float(j).add(0.5)).mul(u.cell));
+  const wall = (c: N): N => walls.element(c).greaterThan(0.5);
+  /** How much of drop `k` reaches a place (0–1), and its way out from the drop's centre. */
+  const drop = (k: number, p: N) => {
+    const d: N = u.drops[k], off: N = p.sub(d.xy).toVar();
+    const w: N = exp(dot(off, off).div(max(d.z.mul(d.z), float(1e-6))).negate()).mul(d.w);
+    return { w, out: off.div(max(length(off), float(1e-6))) };
+  };
+
+  const [A, B] = velocity;
+  // Carried by itself, steered towards the stirring's eddies and pushed out by the drops falling in.
+  const advect = Fn(() => {
+    const { c, i, j } = where();
+    const back: N = vec2(float(i), float(j)).sub(A.element(c).mul(u.dt).div(u.cell));
+    const v: N = sample(A, back).toVar();
+    const p: N = place(i, j), q: N = p.div(u.eddy).toVar(), t: N = u.time.mul(u.change), h = 0.05;
+    const psi = (x: N, y: N): N => noise(x.add(t.mul(0.37)), y.sub(t.mul(0.23)), u.row).add(noise(x.mul(2.1).sub(t.mul(0.51)), y.mul(2.1).add(t.mul(0.29)), u.row).mul(0.45));
+    const swirl: N = vec2(psi(q.x, q.y.add(h)).sub(psi(q.x, q.y.sub(h))), psi(q.x.sub(h), q.y).sub(psi(q.x.add(h), q.y))).div(2 * h).mul(u.speed).mul(0.6);
+    v.addAssign(swirl.sub(v).mul(float(1).sub(exp(u.dt.mul(-0.8)))));
+    for (let k = 0; k < MARBLE_DROPS; k++) { const d = drop(k, p); v.addAssign(d.out.mul(d.w).mul(u.speed).mul(u.dt).mul(14)); }
+    B.element(c).assign(select(wall(c), vec2(0, 0), v));
+  })().compute(cells);
+  const spin = Fn(() => {
+    const { c, i, j } = where();
+    const r: N = B.element(index(i.add(1), j)), l: N = B.element(index(i.sub(1), j)), t: N = B.element(index(i, j.add(1))), b: N = B.element(index(i, j.sub(1)));
+    curl.element(c).assign(r.y.sub(l.y).sub(t.x.sub(b.x)).div(u.cell.mul(2)));
+  })().compute(cells);
+  const confine = Fn(() => {
+    const { c, i, j } = where();
+    const w: N = curl.element(c);
+    const g: N = vec2(abs(curl.element(index(i.add(1), j))).sub(abs(curl.element(index(i.sub(1), j)))), abs(curl.element(index(i, j.add(1)))).sub(abs(curl.element(index(i, j.sub(1)))))).toVar();
+    const n: N = g.div(max(length(g), float(1e-6)));
+    const force: N = vec2(n.y.mul(w), n.x.mul(w).negate()).mul(u.vorticity).mul(u.cell);
+    A.element(c).assign(select(wall(c), vec2(0, 0), B.element(c).add(force.mul(u.dt))));
+  })().compute(cells);
+  const diverge = Fn(() => {
+    const { c, i, j } = where();
+    // (A wall's velocity is none: what flows into it counts.)
+    const at = (x: N, y: N): N => { const k: N = index(x, y); return select(wall(k), vec2(0, 0), A.element(k)); };
+    divergence.element(c).assign(at(i.add(1), j).x.sub(at(i.sub(1), j).x).add(at(i, j.add(1)).y.sub(at(i, j.sub(1)).y)).div(u.cell.mul(2)));
+  })().compute(cells);
+  const [P, Q] = pressure;
+  const jacobi = (from: N, to: N) => Fn(() => {
+    const { c, i, j } = where();
+    const own: N = from.element(c);
+    const side = (x: N, y: N): N => { const k: N = index(x, y); return select(wall(k), own, from.element(k)); };
+    to.element(c).assign(side(i.add(1), j).add(side(i.sub(1), j)).add(side(i, j.add(1))).add(side(i, j.sub(1))).sub(divergence.element(c).mul(u.cell).mul(u.cell)).mul(0.25));
+  })().compute(cells);
+  const project = Fn(() => {
+    const { c, i, j } = where();
+    const own: N = P.element(c);
+    const side = (x: N, y: N): N => { const k: N = index(x, y); return select(wall(k), own, P.element(k)); };
+    const gradient: N = vec2(side(i.add(1), j).sub(side(i.sub(1), j)), side(i, j.add(1)).sub(side(i, j.sub(1)))).div(u.cell.mul(2));
+    A.element(c).assign(select(wall(c), vec2(0, 0), A.element(c).sub(gradient)));
+  })().compute(cells);
+
+  // The inks: carried forward, carried back, and corrected by half the error, within what was around (MacCormack).
+  const [D0, D1, D2] = dye;
+  const forward = Fn(() => {
+    const { c, i, j } = where();
+    D1.element(c).assign(sample(D0, vec2(float(i), float(j)).sub(A.element(c).mul(u.dt).div(u.cell))));
+  })().compute(cells);
+  const backward = Fn(() => {
+    const { c, i, j } = where();
+    D2.element(c).assign(sample(D1, vec2(float(i), float(j)).add(A.element(c).mul(u.dt).div(u.cell))));
+  })().compute(cells);
+  const correct = Fn(() => {
+    const { c, i, j } = where();
+    const back: N = vec2(float(i), float(j)).sub(A.element(c).mul(u.dt).div(u.cell)).toVar();
+    const i0: N = int(floor(back.x)), j0: N = int(floor(back.y));
+    const a: N = D0.element(index(i0, j0)), b: N = D0.element(index(i0.add(1), j0)), e: N = D0.element(index(i0, j0.add(1))), f: N = D0.element(index(i0.add(1), j0.add(1)));
+    const low: N = min(min(a, b), min(e, f)), high: N = max(max(a, b), max(e, f));
+    const ink: N = D1.element(c).add(D0.element(c).sub(D2.element(c)).mul(0.5)).clamp(low, high).toVar();
+    // Drops pouring in: their ink, most at their centre.
+    const p: N = place(i, j);
+    for (let k = 0; k < MARBLE_DROPS; k++) { const d = drop(k, p); ink.assign(mix(ink, vec4(u.inks[k], 1), d.w.mul(u.dt).mul(1 / POUR * 3).clamp(0, 1))); }
+    D2.element(c).assign(select(wall(c), D0.element(c), ink));
+  })().compute(cells);
+  const keep = Fn(() => { const { c } = where(); D0.element(c).assign(D2.element(c)); })().compute(cells);
+
+  // The paint: the inks at the pixel (read only, from the fragment shader), their threads darkened, lit as wet.
+  const seen: N = storage(D0.value, 'vec4', cells).toReadOnly();
+  const look = (g: N): N => {
+    const x: N = g.x.clamp(0, cols - 1), y: N = g.y.clamp(0, rows - 1);
+    const i0: N = int(floor(x)), j0: N = int(floor(y)), fx: N = x.sub(float(i0)), fy: N = y.sub(float(j0));
+    return (mix(mix(seen.element(index(i0, j0)), seen.element(index(i0.add(1), j0)), fx), mix(seen.element(index(i0, j0.add(1))), seen.element(index(i0.add(1), j0.add(1))), fx), fy) as N).xyz;
+  };
+  const paint = Fn(() => {
+    const g: N = positionLocal.xy.sub(u.origin).div(u.cell).sub(0.5).toVar();
+    const ink: N = look(g).toVar();
+    const r: N = look(g.add(vec2(1, 0))), l: N = look(g.sub(vec2(1, 0))), d: N = look(g.add(vec2(0, 1))), t: N = look(g.sub(vec2(0, 1)));
+    const luma = (v: N): N => dot(v, vec3(0.3, 0.59, 0.11));
+    // Where inks meet: a thread, darker as Detail says.
+    const meet: N = length(r.sub(l)).add(length(d.sub(t))).toVar();
+    ink.mulAssign(float(1).sub(u.detail.mul(0.55).mul(smoothstep(0.15, 0.9, meet))));
+    // A liquid's surface: almost flat, with soft swells where the inks change (read wide, so no edge stands out
+    // as carved), that mirror a soft window light and show a faint sheen towards the edges of the swells.
+    const R: N = look(g.add(vec2(3, 0))), L: N = look(g.sub(vec2(3, 0))), Dn: N = look(g.add(vec2(0, 3))), T: N = look(g.sub(vec2(0, 3)));
+    const n: N = normalize(vec3(luma(L).sub(luma(R)).mul(0.6), luma(T).sub(luma(Dn)).mul(0.6), 1));
+    const light: N = normalize(vec3(-0.35, -0.55, 0.76)), half: N = normalize(light.add(vec3(0, 0, 1)));
+    const lit: N = ink.mul(float(0.94).add(dot(n, light).sub(light.z).mul(0.5)));
+    const gloss: N = pow(max(dot(n, half), float(0)), float(160)).mul(0.75).add(pow(max(dot(n, half), float(0)), float(12)).mul(0.08));
+    return lit.add(gloss.mul(u.shine));
+  })();
+  return {
+    key, cols, rows, uniforms: u, velocity, pressure, walls, dye,
+    steps: { velocity: [advect, spin, confine, diverge], jacobi: [jacobi(P, Q), jacobi(Q, P)], project, dye: [forward, backward, correct, keep] },
+    time: 0, started: '', owed: 0, quick: false, spec: null, held: null, paint,
+  };
+}
+
+/** The first inks: bands of the palette in a warped noise, so they already look poured. */
+function lay(marble: Marble, spec: MarbleSpec): void {
+  const { cols, rows, box } = spec, cell = box[2] / cols;
+  const colors = spec.fill.colors.slice(0, MAX_COLORS).map(rgb);
+  const n = noise2D(spec.fill.seed), warp = noise2D(spec.fill.seed + 101);
+  const scale = Math.max(1, spec.fill.eddy * 1.4);
+  const dye = marble.dye[0].value.array as Float32Array;
+  const values = new Float32Array(cols * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = (box[0] + (i + 0.5) * cell) / scale, y = (box[1] + (j + 0.5) * cell) / scale;
+    const wx = x + warp(x * 0.7, y * 0.7) * 1.2, wy = y + warp(x * 0.7 + 9.1, y * 0.7 - 3.7) * 1.2;
+    values[j * cols + i] = n(wx, wy) + 0.5 * n(wx * 2.3, wy * 2.3);
+  }
+  // Each ink as much as the others: by the rank of the noise, not its value (it gathers round the middle).
+  const sorted = values.slice().sort();
+  const rank = (v: number) => { let lo = 0, hi = sorted.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid]! < v) lo = mid + 1; else hi = mid; } return lo / sorted.length; };
+  for (let k = 0; k < values.length; k++) {
+    const f = Math.min(0.99999, rank(values[k]!)) * colors.length, c = Math.floor(f), next = Math.min(colors.length - 1, c + 1), s = f - c;
+    // Mostly one ink, blending only near the band's edge.
+    const m = Math.max(0, (s - 0.9) / 0.1);
+    const a = colors[c]!, b = colors[next]!;
+    dye.set([a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m, 1], k * 4);
+  }
+  marble.dye[0].value.needsUpdate = true;
+  for (const v of marble.velocity) { (v.value.array as Float32Array).fill(0); v.value.needsUpdate = true; }
+  for (const p of marble.pressure) { (p.value.array as Float32Array).fill(0); p.value.needsUpdate = true; }
+}
+
+const hash = (a: number, b: number) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 13; h = Math.imul(h, 0x27d4eb2f); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
+
+/** The drops pouring in at `time`: the newest ones still pouring. */
+function pour(marble: Marble, spec: MarbleSpec, time: number): void {
+  const u = marble.uniforms, fill = spec.fill;
+  const colors = fill.colors.map(rgb);
+  const last = fill.drops > 0 ? Math.floor(time * fill.drops) : -1;
+  for (let k = 0; k < MARBLE_DROPS; k++) {
+    const n = last - k, at = n / Math.max(fill.drops, 1e-9), age = time - at;
+    const spots = spec.spots;
+    if (n < 0 || !spots || age < 0 || age > POUR) { (u.drops[k].value as Vector4).set(0, 0, 1, 0); continue; }
+    const s = Math.min(OUTLINE_SAMPLES - 1, Math.floor(hash(n, fill.seed) * OUTLINE_SAMPLES)) * 4;
+    (u.drops[k].value as Vector4).set(spots[s]!, spots[s + 1]!, fill.dropSize / 2, 1 - age / POUR);
+    const c = colors[Math.floor(hash(n, fill.seed + 17) * colors.length)]!;
+    (u.inks[k].value as Vector3).set(c[0], c[1], c[2]);
+  }
+}
+
+/** This frame's values and what the liquid owes; started again when it is new, changed, or time went back or jumped. */
+export function updateMarble(marble: Marble, spec: MarbleSpec, tables: NoiseTables): void {
+  const u = marble.uniforms, fill = spec.fill, time = fill.time;
+  marble.spec = spec;
+  u.cell.value = spec.box[2] / spec.cols;
+  (u.origin.value as Vector2).set(spec.box[0], spec.box[1]);
+  u.speed.value = fill.speed; u.eddy.value = fill.eddy; u.change.value = fill.change; u.vorticity.value = fill.vorticity;
+  u.row.value = tables.row(Math.round(fill.seed)); u.detail.value = fill.detail; u.shine.value = fill.shine;
+  if (spec.walls !== marble.held) {
+    const cells = marble.walls.value.array as Float32Array;
+    for (let k = 0; k < cells.length; k++) cells[k] = spec.walls[k] ?? 1;
+    marble.walls.value.needsUpdate = true;
+    marble.held = spec.walls;
+  }
+  const started = `${fill.seed}|${fill.colors.join()}|${fill.eddy}`;
+  const owed = time - marble.time;
+  if (marble.started !== started || owed < -1e-9 || owed > JUMP) {
+    lay(marble, spec);
+    marble.started = started;
+    marble.time = Math.max(0, time - CATCH_UP);
+    marble.quick = true;
+  } else marble.quick = false;
+  marble.owed = Math.max(0, Math.floor((time - marble.time) / STEP + 1e-6));
+}
+
+/** Runs what the liquid owes: a step every STRIDE of the clock's at most, each its passes in one submission. */
+export function stepMarble(marble: Marble, compute: (nodes: unknown) => void): void {
+  const spec = marble.spec;
+  if (!spec || !marble.owed) return;
+  const u = marble.uniforms, s = marble.steps;
+  const stride = marble.quick ? QUICK_STRIDE : Math.min(STRIDE, marble.owed);
+  for (let done = 0; done < marble.owed; done += stride) {
+    const n = Math.min(stride, marble.owed - done);
+    marble.time += n * STEP;
+    u.time.value = marble.time; u.dt.value = n * STEP;
+    pour(marble, spec, marble.time);
+    const passes = marble.quick ? QUICK : PASSES;
+    compute([...s.velocity, ...Array.from({ length: passes }, (_, k) => s.jacobi[k % 2]), s.project, ...s.dye]);
+  }
+  marble.owed = 0;
+}

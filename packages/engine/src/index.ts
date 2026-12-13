@@ -1,5 +1,7 @@
 export * from './geometry';
 export * from './paths';
+export * from './outline-samples';
+export { rasterize } from './modifiers/flow';
 export { importSVG, parsePathData } from './import';
 export { toSVG, toPathData, renderInto, gradientDefs, type ToSVGOptions } from './render';
 export { fillCrosses, overlappingFills, mergeOverlaps } from './overlaps';

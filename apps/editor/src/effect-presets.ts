@@ -221,6 +221,15 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Foam'), params: { pattern: 'bubbles', mapping: 'local', colors: ['#0b3954', '#bfd7ea', '#ffffff'], size: 30, contrast: 1.3, jitter: 1, evolution: fx('scene.time * 0.4'), seed: 6, warp: 0 } },
     { name: t('Checker'), params: { pattern: 'checker', mapping: 'local', colors: ['#111114', '#f3ece0'], size: 12, rotation: 0, warp: 0 } },
   ],
+  marble: [
+    { name: t('Inks'), tip: t('Bright inks stirred slowly'), params: {} },
+    { name: t('Ebru'), tip: t('Traditional paper marbling: muted inks, many drops'), params: { colors: ['#1d2a5a', '#c8462c', '#e9d8b0', '#2f6f8f', '#d9a13b'], speed: 50, eddy: 220, change: 0.08, vorticity: 1, drops: 1.5, dropSize: 70, detail: 0.6, shine: 0.3 } },
+    { name: t('Oil slick'), params: { colors: ['#0b0b12', '#3d1f6e', '#1fb5a8', '#e0d25a', '#c23a8a'], speed: 60, eddy: 120, change: 0.2, vorticity: 2.5, drops: 0.4, dropSize: 40, detail: 0.3, shine: 0.9 } },
+    { name: t('Lava'), params: { colors: ['#1a0500', '#7a0f00', '#e0400a', '#ffb21f', '#fff0b0'], speed: 40, eddy: 260, change: 0.1, vorticity: 0.8, drops: 0.3, dropSize: 90, detail: 0.4, shine: 0.6 } },
+    { name: t('Paint pour'), tip: t('Acrylic pouring: tight swirls and frequent drops'), params: { colors: ['#f4efe6', '#0e7c86', '#f2b134', '#ed553b', '#20262e'], speed: 120, eddy: 140, change: 0.2, vorticity: 3, drops: 2, dropSize: 40, detail: 0.7, shine: 0.7 } },
+    { name: t('Storm'), params: { colors: ['#e8f1ff', '#7aa7ff', '#2b3a8c', '#0d0f2a'], speed: 300, eddy: 90, change: 0.5, vorticity: 4, drops: 4, dropSize: 25, detail: 0.5, shine: 0.5 } },
+    { name: t('Calm'), params: { colors: ['#ffd6e0', '#c1e7e3', '#fff1b6', '#cdb4ff'], speed: 25, eddy: 300, change: 0.05, vorticity: 0.5, drops: 0, detail: 0.2, shine: 0.4 } },
+  ],
   fold: [
     { name: t('Curtain'), params: { profile: 'soft', folds: 7, amount: 0.35, perspective: 0.2, phase: fx('scene.time * 40', 0), shine: 0.2, lighting: 1 } },
     { name: t('Accordion'), params: { profile: 'sharp', folds: 6, amount: fx('0.35 + 0.25 * sin(scene.time * 1.5)', 0.35), perspective: 0.4, shine: 0.35, lighting: 1 } },
@@ -481,7 +490,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints (or paints in full: Glass's rings, Fold's light): their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief', 'glass', 'fold']);
+export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,

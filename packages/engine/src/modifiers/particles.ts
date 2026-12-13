@@ -1,6 +1,7 @@
 import { bounds, mapPoints, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { defineModifier, deg, fromFraction } from '../modifier';
 import { rng } from '../random';
+import { areaSamples, outlineSamples } from '../outline-samples';
 
 /** Independent seeded births: evaluating frame N never needs to visit the earlier frames. */
 export const particles = defineModifier({
@@ -18,14 +19,21 @@ export const particles = defineModifier({
     rate: { type: 'number', default: 0, min: 0, max: 500000, step: 1, label: 'Birth rate (0 = auto)', unit: '/s', ramp: false, showIf: { emission: ['stream'] } },
     prewarm: { type: 'boolean', default: false, label: 'Prewarm', animatable: false, showIf: { emission: ['stream'] } },
     seed: { type: 'seed', default: 1 },
-    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Position', group: 'Emitter' },
-    emitter: { type: 'enum', default: 'circle', options: ['point', 'line', 'box', 'circle'], label: 'Shape', group: 'Emitter', animatable: false },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Position', group: 'Emitter', showIf: { emitter: ['point', 'line', 'box', 'circle'] } },
+    emitter: { type: 'enum', default: 'circle', options: ['point', 'line', 'box', 'circle', 'object'], label: 'Shape', group: 'Emitter', animatable: false },
+    // Object: born along another object's outline as it is now (a text, a shape; it may be hidden or move).
+    from: { type: 'node', default: '', label: 'Object', group: 'Emitter', showIf: { emitter: ['object'] } },
+    // Born on its outline, or anywhere inside what it fills (a part of a letter that comes apart into them).
+    within: { type: 'enum', default: 'outline', options: ['outline', 'inside'], label: 'From', group: 'Emitter', animatable: false, showIf: { emitter: ['object'] } },
+    // Inside, densest on one side (Toward) and thinning out away from it over Falloff px (0: evenly).
+    falloff: { type: 'number', default: 0, min: 0, max: 2000, step: 1, unit: 'px', label: 'Falloff', group: 'Emitter', ramp: false, showIf: { within: ['inside'] } },
+    toward: { type: 'angle', default: -90, label: 'Densest towards', group: 'Emitter', ramp: false, showIf: { within: ['inside'] } },
     area: { type: 'point', default: [0.15, 0.15], unit: 'fraction', label: 'Area', handle: false, min: 0, group: 'Emitter', showIf: { emitter: ['line', 'box', 'circle'] } },
     hole: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Hole', group: 'Emitter', ramp: false, showIf: { emitter: ['circle'] } },
     referenceSize: { type: 'number', default: 0, min: 0, step: 1, unit: 'px', label: 'Reference size (0 = source)', group: 'Emitter', ramp: false },
     motion: { type: 'enum', default: 'free', options: ['free', 'impulse'], label: 'Motion', group: 'Motion', animatable: false, showIf: { emission: ['burst'] } },
     // Outward: Direction is measured from the line out of the emitter's centre through where each one is born (0: straight out; 90: around it).
-    aim: { type: 'enum', default: 'fixed', options: ['fixed', 'outward'], label: 'Aim', group: 'Motion', animatable: false, showIf: { emitter: ['line', 'box', 'circle'] } },
+    aim: { type: 'enum', default: 'fixed', options: ['fixed', 'outward'], label: 'Aim', group: 'Motion', animatable: false, showIf: { emitter: ['line', 'box', 'circle', 'object'] } },
     direction: { type: 'angle', default: -90, label: 'Direction', group: 'Motion', ramp: false },
     spread: { type: 'number', default: 90, min: 0, max: 360, step: 1, label: 'Spread (°)', group: 'Motion', ramp: false },
     speed: { type: 'number', default: 0.8, min: 0, max: 5, step: 0.01, unit: 'fraction', label: 'Speed', group: 'Motion' },
@@ -64,6 +72,10 @@ export const particles = defineModifier({
     const last = stream ? Math.floor(time / interval + 1e-9) : count - 1;
     const first = stream ? Math.max(0, last - count + 1, Math.ceil((time - lifetime) / interval - 1e-9)) : 0;
     const out: Shape[] = [...source];
+    // Object: its outline's points, each with the way out of it (Aim › Outward measures from that).
+    const other = p.emitter === 'object' && p.from ? ctx.target?.(p.from) : null;
+    const rim = other ? (p.within === 'inside' ? areaSamples(other, undefined, p.toward, p.falloff) : outlineSamples(other)) : null;
+    if (p.emitter === 'object' && !rim) return { viewBox: geo.viewBox, shapes: source };
     const base = geo;
     const b = bounds(base);
     const ref = { cx: b.x + b.width / 2, cy: b.y + b.height / 2, extent: Math.max(b.width, b.height) || 1 };
@@ -82,7 +94,13 @@ export const particles = defineModifier({
       if (p.emitter === 'circle') { const radius = Math.sqrt(hole + u * (1 - hole)), angle = v * Math.PI * 2; x += Math.cos(angle) * radius * ax / 2; y += Math.sin(angle) * radius * ay / 2; }
       else if (p.emitter === 'line') x += (u - 0.5) * ax;
       else if (p.emitter === 'box') { x += (u - 0.5) * ax; y += (v - 0.5) * ay; }
-      const angle = deg(p.direction + (random() - 0.5) * Math.min(360, Math.max(0, p.spread))) + (p.aim === 'outward' && (x !== position[0] || y !== position[1]) ? Math.atan2(y - position[1], x - position[0]) : 0);
+      let outward = p.aim === 'outward' && (x !== position[0] || y !== position[1]) ? Math.atan2(y - position[1], x - position[0]) : 0;
+      if (rim) {
+        const k = Math.min(rim.length / 4 - 1, Math.floor(u * (rim.length / 4))) * 4;
+        x = rim[k]!; y = rim[k + 1]!;
+        outward = p.aim === 'outward' ? Math.atan2(rim[k + 3]!, rim[k + 2]!) : 0;
+      }
+      const angle = deg(p.direction + (random() - 0.5) * Math.min(360, Math.max(0, p.spread))) + outward;
       const speed = Math.max(0, p.speed) * size * (1 - Math.min(1, Math.max(0, p.speedRandom)) * random());
       const vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
       const spin = deg(p.spin) * (random() * 2 - 1);

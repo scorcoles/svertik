@@ -661,7 +661,30 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `scale` (**Eddy size**): number, default `200`, 1..4000, px
    - `catch`: number, default `3`, 0..30, 1/s
    - `seed`: seed, default `1`
-41. **`rigidbody`** (Rigid Body, menu Motion): How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). Attractor pulls the other rigid bodies towards the nearest point of its solid geometry with an inverse-square field (holes kept): Strength and Range are relative to the largest body, moving or fixed; the reaction moves the attractor unless it is Immovable. Absorption reduces bounce and damps motion on impact while keeping the approach speed, and Settle zeroes residual motion below a speed, so bodies rebound a few times and come to rest. Pin holds one point of the body (Point, fractions of its box; the left middle, where Bones' chain starts, by default) where it is: the body turns about it, as a hinge, and contacts turn it instead of shifting it.
+41. **`flow`** (Flow, menu GL): Flow: a fluid that carries the Particles after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). A stream of Speed comes in along Direction and goes around the Obstacles (other objects, by their real outline as they are now, hidden or moving), shedding eddies behind them: Turbulence makes it waver as it comes in, Vorticity keeps the eddies turning. Catch: how fast the particles take its speed. With Particles › Emitter: Object on the same obstacle, ink coming out of a letter and curling round it. SVG, the command line and the CPU particles leave it out.
+   - `obstacles`: nodes, default `[]`, not animatable
+   - `direction`: angle, default `90`
+   - `speed`: number, default `120`, 0..2000, px/s
+   - `turbulence`: number, default `0.3`, 0..1
+   - `vorticity`: number, default `0.5`, 0..3
+   - `catch`: number, default `4`, 0..30, 1/s
+   - `reach`: number, default `600`, 0..4000, px
+   - `resolution`: number, default `192`, 32..512, not animatable
+   - `seed`: seed, default `1`
+42. **`marble`** (Marble, menu GL): Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Use it with Infinite time; SVG paints the first colour.
+   - `colors`: palette, default `["#ffd21f","#ff6a1a","#e3170f","#22d65e","#1f6bff"]`, not animatable
+   - `speed`: number, default `80`, 0..1000, px/s
+   - `eddy` (**Eddy size**): number, default `160`, 4..2000, px
+   - `change`: number, default `0.15`, 0..3, 1/s
+   - `vorticity`: number, default `1.5`, 0..6
+   - `drops`: number, default `0.6`, 0..20, /s
+   - `dropSize` (**Drop size**): number, default `50`, 1..1000, px
+   - `detail`: number, default `0.5`, 0..1
+   - `shine`: number, default `0.5`, 0..1
+   - `resolution`: number, default `384`, 64..768, not animatable
+   - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..∞
+   - `seed`: seed, default `1`
+43. **`rigidbody`** (Rigid Body, menu Motion): How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). Attractor pulls the other rigid bodies towards the nearest point of its solid geometry with an inverse-square field (holes kept): Strength and Range are relative to the largest body, moving or fixed; the reaction moves the attractor unless it is Immovable. Absorption reduces bounce and damps motion on impact while keeping the approach speed, and Settle zeroes residual motion below a speed, so bodies rebound a few times and come to rest. Pin holds one point of the body (Point, fractions of its box; the left middle, where Bones' chain starts, by default) where it is: the body turns about it, as a hinge, and contacts turn it instead of shifting it.
    - `velocity`: point, default `[0,0]`, px
    - `spin`: number, default `0`, °/s
    - `immovable`: boolean, default `false`
@@ -852,7 +875,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotateJitter` (**Rotation jitter**): angle, default `0`
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `variationSeed` (**Variation seed**): seed, default `1`
-17. **`particles`** (Particles, menu Repeat): Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow.
+17. **`particles`** (Particles, menu Repeat): Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow; or a Flow before it, a fluid that goes around other objects. Emitter: Object makes them be born along another object's outline as it is now (a text, a shape; hidden or moving), and Aim › Outward measures Direction from the way out of it there.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `1` as fallback), 0..∞
    - `emission`: "burst" | "stream", default `"burst"`, not animatable
    - `count`: number, default `64`, 1..500000
@@ -861,13 +884,17 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rate` (**Birth rate (0 = auto)**): number, default `0`, 0..500000, /s, only when `emission` is `stream`
    - `prewarm`: boolean, default `false`, not animatable, only when `emission` is `stream`
    - `seed`: seed, default `1`
-   - `center` (**Position**): point, default `[0.5,0.5]`, fraction
-   - `emitter` (**Shape**): "point" | "line" | "box" | "circle", default `"circle"`, not animatable
+   - `center` (**Position**): point, default `[0.5,0.5]`, fraction, only when `emitter` is `point` or `line` or `box` or `circle`
+   - `emitter` (**Shape**): "point" | "line" | "box" | "circle" | "object", default `"circle"`, not animatable
+   - `from` (**Object**): node, default `""`, only when `emitter` is `object`
+   - `within` (**From**): "outline" | "inside", default `"outline"`, not animatable, only when `emitter` is `object`
+   - `falloff`: number, default `0`, 0..2000, px, only when `within` is `inside`
+   - `toward` (**Densest towards**): angle, default `-90`, only when `within` is `inside`
    - `area`: point, default `[0.15,0.15]`, fraction, only when `emitter` is `line` or `box` or `circle`
    - `hole`: number, default `0`, 0..1, only when `emitter` is `circle`
    - `referenceSize` (**Reference size (0 = source)**): number, default `0`, 0..∞, px
    - `motion`: "free" | "impulse", default `"free"`, not animatable, only when `emission` is `burst`
-   - `aim`: "fixed" | "outward", default `"fixed"`, not animatable, only when `emitter` is `line` or `box` or `circle`
+   - `aim`: "fixed" | "outward", default `"fixed"`, not animatable, only when `emitter` is `line` or `box` or `circle` or `object`
    - `direction`: angle, default `-90`
    - `spread` (**Spread (°)**): number, default `90`, 0..360
    - `speed`: number, default `0.8`, 0..5, fraction
@@ -1412,7 +1439,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,0.6]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-7. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. It only takes ink away: stack several translucent drawings in Multiply, each with its own seed, and they build up as layers of print do.
+7. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink).
    - `mottle`: number, default `0.4`, 0..1
    - `scale`: number, default `120`, 4..1000, px
    - `dry`: number, default `0.2`, 0..1
@@ -1422,6 +1449,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `streaks`: number, default `0`, 0..1
    - `angle`: angle, default `0`
    - `seed`: seed, default `1`
+   - `marks`: "lift" | "stain", default `"lift"`, not animatable
+   - `color`: color, default `"#1b1f3a"`, only when `marks` is `stain`
+   - `tint` (**Amount**): number, default `1`, 0..1, only when `marks` is `stain`
+   - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `marks` is `stain`
 8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed.
    - `amount`: number, default `12`, 0..200, px, only when `area` is `all` or `radial` or `band`
    - `scale`: number, default `40`, 2..500, px
@@ -1950,7 +1981,7 @@ For headless use, `sampleScene(scene, 180)` sets elapsed `at: 180`, holds timeli
 
 ## A head start for simulations (`headStart`)
 
-`headStart: 6` on SceneV1 (seconds, 0–10; 0 or absent = off; editor: **Document → Time → Head start**) makes the scene's simulations (Rope, Swarm, Physics, Gravity) begin as if they had already run that long: at scene time 0 they are in motion, not as drawn. It is their Time that goes ahead; timeline tracks, formulas and `scene.time` stay on scene time, and a given time still always gives the same picture. A Swarm catches up at most 5 s (10 s on the GPU). Use it instead of animating towards a first state.
+`headStart: 6` on SceneV1 (seconds, 0–10; 0 or absent = off; editor: **Document → Time → Head start**) makes the scene's simulations (Rope, Swarm, Physics, Gravity, Particles, Marble) begin as if they had already run that long: at scene time 0 they are in motion, not as drawn. It is their Time that goes ahead; timeline tracks, formulas and `scene.time` stay on scene time, and a given time still always gives the same picture. A Swarm catches up at most 5 s (10 s on the GPU). Use it instead of animating towards a first state.
 
 ## Re-seeding on a beat (`seedEvery`)
 

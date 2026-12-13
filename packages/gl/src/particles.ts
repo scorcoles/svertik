@@ -5,11 +5,12 @@
 // `interval`), and what is random about it from its birth's number, so nothing is kept but its motion. Same
 // values as the engine's, not the same numbers; and unlike the engine's, they are carried by the air of a Wind
 // before it, which needs the motion stepped instead of worked out from the age.
-import { bounds, builtins, fromFraction, parseColor, type Geometry, type ModifierDef, type Shape, type SubPath, type WindSpec } from '@svertik/engine';
+import { OUTLINE_SAMPLES, areaSamples, bounds, builtins, fromFraction, outlineSamples, parseColor, type FlowSpec, type Geometry, type ModifierDef, type Shape, type SubPath, type WindSpec } from '@svertik/engine';
 import { Fn, If, atan, attribute, cos, exp, float, instanceIndex, instancedArray, length, max, min, mix, select, sin, sqrt, uint, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { Vector2, Vector3 } from 'three';
 import { noiseNode, type NoiseTables } from './deform';
 import { airNode, airUniforms, setAir } from './air';
+import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
 import { fillable, unpainted } from './each';
 import { tuning } from './tuning';
 
@@ -24,7 +25,9 @@ const MAX_STEPS = 600;
 /** Particles at most, and the triangles' worth of outline they may add up to. */
 export const MAX_PARTICLES = 500000;
 const MAX_POINTS = 6000000;
-const EMITTERS = ['point', 'line', 'box', 'circle'];
+const EMITTERS = ['point', 'line', 'box', 'circle', 'object'];
+/** Particle steps one fluid step may cover at most (its own step grows with them). */
+const FLUID_STRIDE = 4;
 
 /** Particles left to the GPU: what the painter needs to run and draw them. Lengths in the drawing's units, angles in radians. */
 export interface ParticleSpec {
@@ -72,6 +75,10 @@ export interface ParticleSpec {
   /** The drawing's larger side. */
   extent: number;
   wind: WindSpec | null;
+  /** The fluid of a Flow before it (it takes the place of a Wind's air). */
+  flow: FlowSpec | null;
+  /** Emitter Object: points along that object's outline, with the way out of it (x, y, nx, ny each). */
+  rim: Float32Array | null;
 }
 
 /** What the shape that stands for the particles carries (`Shape.batch`). */
@@ -117,6 +124,9 @@ export const deferredParticles: ModifierDef<any> = {
     const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
     if (!fill && !stroke) return whole();
     if ((fill && !parseColor(style.fill ?? '#000000')) || (stroke && !parseColor(style.stroke)) || (fill && !fillable(first.subpaths, style['fill-rule']))) return whole();
+    const rim = p.emitter === 'object' ? (p.from ? (() => { const g = ctx.target?.(p.from); return g ? (p.within === 'inside' ? areaSamples(g, undefined, p.toward, p.falloff) : outlineSamples(g)) : null; })() : null) : null;
+    // (Emitter Object with nothing there yet: still on the GPU, those born now are left out of sight, so nothing
+    // is made again the moment it appears.)
     const lifetime = Math.max(0.05, p.lifetime);
     const time = Math.max(0, p.time) + (stream && p.prewarm ? lifetime : 0);
     if (!stream && time >= lifetime) return whole();
@@ -135,7 +145,7 @@ export const deferredParticles: ModifierDef<any> = {
       drift: [p.wind[0] * size, p.wind[1] * size], drag: Math.max(0, p.drag), turbulence: Math.max(0, p.turbulence) * size,
       frequency: Math.max(0.05, p.turbulenceFrequency) * Math.PI * 2, swirl: rad(p.swirl), align: !!p.alignToMotion, stretch: Math.max(0, p.stretch), reference: size,
       size: (Math.max(0.001, p.size) * size) / extent, sizeRandom: unit(p.sizeRandom), rotationRandom: rad(p.rotationRandom), fade: unit(p.fade), fadeIn: unit(p.fadeIn),
-      sizeEnd: Math.max(0, p.sizeEnd), centre: [b.x + b.width / 2, b.y + b.height / 2], extent, wind: first.wind?.[0] ?? null,
+      sizeEnd: Math.max(0, p.sizeEnd), centre: [b.x + b.width / 2, b.y + b.height / 2], extent, wind: first.wind?.[0] ?? null, flow: first.flow ?? null, rim,
     };
     const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
     const x0 = b.x, y0 = b.y, x1 = b.x + (b.width || 1), y1 = b.y + (b.height || 1);
@@ -160,6 +170,11 @@ export interface Particles {
   place: boolean;
   steps: number;
   spec: ParticleSpec | null;
+  /** The fluid of a Flow, when there was one as they were made. */
+  fluid: Fluid | null;
+  /** Emitter Object's points, and those last uploaded. */
+  rim: N;
+  held: Float32Array | null;
 }
 
 /** Who is in this slot now: its birth's number, its age, how long it lives, and whether it is alive. */
@@ -184,15 +199,17 @@ const draws = (u: Record<string, N>, birth: N) => (k: number): N => {
   return float(h.bitXor(h.shiftRight(uint(16))).shiftRight(uint(8))).div(16777216);
 };
 
-export function createParticles(key: string, count: number, tables: NoiseTables): Particles {
+export function createParticles(key: string, count: number, tables: NoiseTables, grid: [number, number] | null = null): Particles {
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const born: N = instancedArray(new Float32Array(count * 2).fill(-1), 'vec2');
+  const rim: N = instancedArray(new Float32Array(OUTLINE_SAMPLES * 4), 'vec4');
+  const fluid = grid ? createFluid(grid[0], grid[1], noiseNode(tables)) : null;
   const u: Record<string, N> = {
     ...airUniforms(), catch: uniform(0), time: uniform(0), dt: uniform(STEP), seed: uniform(0), lastHigh: uniform(0), lastLow: uniform(0), lag: uniform(0), interval: uniform(0),
     lifetime: uniform(1), lifetimeRandom: uniform(0), origin: uniform(new Vector2()), area: uniform(new Vector2()), emitter: uniform(0), hole: uniform(0), outward: uniform(0), direction: uniform(0), spread: uniform(0),
     speed: uniform(0), speedRandom: uniform(0), spin: uniform(0), gravity: uniform(0), drift: uniform(new Vector2()), drag: uniform(0), wander: uniform(0), frequency: uniform(1),
     swirl: uniform(0), align: uniform(0), stretch: uniform(0), reference: uniform(1), size: uniform(1), sizeRandom: uniform(0), rotationRandom: uniform(0), fade: uniform(0),
-    fadeIn: uniform(0), sizeEnd: uniform(1), centre: uniform(new Vector2()), extent: uniform(1),
+    fadeIn: uniform(0), sizeEnd: uniform(1), centre: uniform(new Vector2()), extent: uniform(1), flowCatch: uniform(0), rimmed: uniform(0),
   };
   const air = airNode(u, u.time, noiseNode(tables));
   const node = Fn(() => {
@@ -214,6 +231,12 @@ export function createParticles(key: string, count: number, tables: NoiseTables)
         const angle: N = u.direction.add(who.random(2).sub(0.5).mul(u.spread)).add(out).toVar();
         const speed: N = u.speed.mul(float(1).sub(u.speedRandom.mul(who.random(3))));
         p.assign(u.origin.add(off));
+        // Emitter Object: a point of its outline, and Aim › Outward from the way out of it there.
+        If(u.emitter.greaterThan(3.5), () => {
+          const at: N = rim.element((min as N)(uint(a.mul(OUTLINE_SAMPLES)), uint(OUTLINE_SAMPLES - 1))).toVar();
+          p.assign(select(u.rimmed.greaterThan(0.5), at.xy, vec2(1e7, 1e7)));
+          angle.assign(u.direction.add(who.random(2).sub(0.5).mul(u.spread)).add(select(u.outward.greaterThan(0.5), atan(at.w, at.z), float(0))));
+        });
         v.assign(vec2(cos(angle), sin(angle)).mul(speed));
         dt.assign(min(who.age, dt));
         born.element(instanceIndex).assign(mine);
@@ -223,11 +246,12 @@ export function createParticles(key: string, count: number, tables: NoiseTables)
       v.addAssign(vec2(0, u.gravity.mul(dt)));
       const turn: N = u.swirl.mul(dt), c: N = cos(turn), s: N = sin(turn);
       v.assign(vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c))));
-      If(u.catch.greaterThan(0), () => { v.assign(mix(v, air(p), float(1).sub(exp(u.catch.mul(dt).negate())))); });
+      if (fluid) If(u.flowCatch.greaterThan(0), () => { v.assign(mix(v, fluid.at(p), float(1).sub(exp(u.flowCatch.mul(dt).negate())))); });
+      else If(u.catch.greaterThan(0), () => { v.assign(mix(v, air(p), float(1).sub(exp(u.catch.mul(dt).negate())))); });
       state.element(instanceIndex).assign(vec4(p.add(v.add(u.drift).mul(dt)), v));
     });
   })().compute(count);
-  return { key, count, state, born, uniforms: u, node, time: 0, started: '', place: false, steps: 0, spec: null };
+  return { key, count, state, born, uniforms: u, node, time: 0, started: '', place: false, steps: 0, spec: null, fluid, rim, held: null };
 }
 
 /** The clock's values at `time`: the newest birth's number (in two halves: a float holds 24 bits) and how long ago it was. */
@@ -251,6 +275,12 @@ export function updateParticles(particles: Particles, spec: ParticleSpec, tables
   u.wander.value = spec.turbulence; u.frequency.value = spec.frequency; u.swirl.value = spec.swirl; u.align.value = spec.align ? 1 : 0; u.stretch.value = spec.stretch;
   u.reference.value = spec.reference; u.size.value = spec.size; u.sizeRandom.value = spec.sizeRandom; u.rotationRandom.value = spec.rotationRandom; u.fade.value = spec.fade;
   u.fadeIn.value = spec.fadeIn; u.sizeEnd.value = spec.sizeEnd; (u.centre.value as Vector2).set(spec.centre[0], spec.centre[1]); u.extent.value = spec.extent;
+  if (spec.rim && spec.rim !== particles.held) { (particles.rim.value.array as Float32Array).set(spec.rim.subarray(0, OUTLINE_SAMPLES * 4)); particles.rim.value.needsUpdate = true; }
+  particles.held = spec.rim;
+  u.rimmed.value = spec.rim ? 1 : 0;
+  const fluid = particles.fluid && spec.flow ? particles.fluid : null;
+  u.flowCatch.value = fluid ? spec.flow!.catch : 0;
+  if (fluid) updateFluid(fluid, spec.flow!, tables);
   particles.place = false;
   let steps = Math.floor((time - particles.time) / STEP + 1e-6);
   if (particles.started !== started || time < particles.time - 1e-9 || steps > JUMP) {
@@ -260,6 +290,7 @@ export function updateParticles(particles: Particles, spec: ParticleSpec, tables
     particles.started = started;
     particles.time = Math.max(0, time - Math.min(spec.lifetime, MAX_STEPS * STEP));
     particles.place = true;
+    if (fluid) resetFluid(fluid, spec.flow!);
     steps = Math.floor((time - particles.time) / STEP + 1e-6);
   } else if (steps > LAG) { particles.time = time - LAG * STEP; steps = LAG; }
   particles.steps = Math.max(0, steps);
@@ -277,8 +308,13 @@ export function stepParticles(particles: Particles, compute: (node: unknown) => 
     particles.place = false;
   }
   u.dt.value = STEP;
+  const fluid = particles.fluid && spec.flow ? particles.fluid : null;
+  // The fluid takes a step every `stride` of theirs, as long as all of them: once a frame while playing (a slow
+  // frame doesn't make the next one slower), a few times a frame while catching up.
+  const stride = Math.max(1, Math.min(FLUID_STRIDE, Math.ceil(particles.steps / (particles.steps > LAG ? 150 : 1))));
   for (let k = 0; k < particles.steps; k++) {
     particles.time += STEP;
+    if (fluid && k % stride === 0) stepFluid(fluid, particles.time, STEP * Math.min(stride, particles.steps - k), particles.steps > LAG, compute);
     clock(particles, spec, particles.time);
     compute(particles.node);
   }

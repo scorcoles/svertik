@@ -15,6 +15,9 @@
 
   // An engine of its own: thumbnails must not disturb the canvas's caches or live worlds.
   const engine = createEngine(builtins);
+  /** Effects simulated on the GPU (Marble): their thumbnails evaluated with svertikGL's effects, each preset its own liquid. */
+  const SIMULATED = new Set(['marble']);
+  let glEngine: ReturnType<typeof createEngine> | null = null;
   /** Still thumbnails show this moment, so presets that grow with time (a crack, a blast) are seen. */
   const STILL = 1.2;
   /** Hovered thumbnails loop over this many seconds. */
@@ -44,13 +47,16 @@
     const found = [...walkNodes(sampled.objects)].find(({ node }) => node.id === owner.id)?.node;
     if (!found) return null;
     const node = structuredClone(found) as SceneNode;
+    // (A liquid already stirred, coarser: a thumbnail of it costs little.)
+    const simulated = !!effect && SIMULATED.has(effect.type);
     if (primitive && node.kind === 'shape') node.params = presetValues(schema, node.params as Record<string, unknown>, preset, keep) as typeof node.params;
     const swap = (list: ModifierInstance[] | undefined): ModifierInstance[] | undefined => list?.map((inst) =>
-      inst.id === effect?.id ? { ...inst, enabled: true, params: presetValues(schema, (inst.params ?? {}) as Record<string, unknown>, preset), ...(preset.children ? { children: preset.children.map((c, k) => ({ id: `preset-${k}`, type: c.type, params: structuredClone(c.params) })) } : {}) } : { ...inst, ...(inst.children ? { children: swap(inst.children) } : {}) });
+      inst.id === effect?.id ? { ...inst, ...(simulated ? { id: `${inst.id}~${presets.indexOf(preset)}` } : {}), enabled: true, params: { ...presetValues(schema, (inst.params ?? {}) as Record<string, unknown>, preset), ...(simulated ? { resolution: 128 } : {}) }, ...(preset.children ? { children: preset.children.map((c, k) => ({ id: `preset-${k}`, type: c.type, params: structuredClone(c.params) })) } : {}) } : { ...inst, ...(inst.children ? { children: swap(inst.children) } : {}) });
     node.stack = trimmed(swap(node.stack) ?? [], effect?.id);
     node.transform = { ...node.transform, x: 0, y: 0 };
     node.visible = true;
-    return presetScene(sampled, node);
+    const made = presetScene(sampled, node);
+    return simulated ? { ...made, headStart: 8 } : made;
   }
 
   /**
@@ -74,9 +80,9 @@
   const onGpu = $derived(!!m && GPU_PRESETS.has(m.type) && editor.canvasRenderer === 'gl');
   $effect(() => {
     if (!onGpu || glStarting) return;
-    glStarting = createGLFrames(builtins).then((made) => { gl = made; presets.forEach((_, i) => draw(i, STILL)); return made; });
+    glStarting = createGLFrames(builtins).then((made) => { gl = made; glEngine = made ? createEngine(made.effects) : null; presets.forEach((_, i) => draw(i, STILL)); return made; });
   });
-  $effect(() => () => { gl?.dispose(); gl = null; });
+  $effect(() => () => { gl?.dispose(); gl = null; glEngine = null; });
   const THUMB = 160;
 
   function draw(i: number, at: number) {
@@ -85,7 +91,7 @@
     try {
       const scene = sceneFor(preset, at);
       if (!scene) return;
-      const geometry = engine.evaluateDocument(scene).geometry;
+      const geometry = (onGpu && glEngine && m && SIMULATED.has(m.type) ? glEngine : engine).evaluateDocument(scene).geometry;
       backdrops[i] = backdropFor(geometry);
       // Fine detail: a close-up of the middle of the drawing (a square, so it fills the tile).
       const zoom = m ? PRESET_ZOOM[m.type] : undefined;

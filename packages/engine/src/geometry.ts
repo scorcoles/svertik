@@ -79,6 +79,52 @@ export interface PinSpec {
 }
 
 /**
+ * Marble: the shape's fill as coloured inks in a liquid held inside its outline, stirred and dropped into, worked
+ * out on the GPU (svertikGL). Lengths in the shape's coordinates.
+ */
+export interface MarbleFill {
+  colors: string[];
+  /** Cells across the longer side of the drawing. */
+  resolution: number;
+  /** How fast the stirring moves the liquid (px/s), the size of its eddies (px) and how fast they change (1/s). */
+  speed: number;
+  eddy: number;
+  change: number;
+  vorticity: number;
+  /** Drops of ink a second, and how wide (px). */
+  drops: number;
+  dropSize: number;
+  /** 0–1: the dark threads where inks meet; and the wet shine. */
+  detail: number;
+  shine: number;
+  time: number;
+  seed: number;
+}
+
+/**
+ * Flow: a fluid the next simulation is carried by (svertikGL: a Particles at the end of the stack), worked out on
+ * a grid of `cols` × `rows` cells over `box`, in the shape's coordinates. A stream (`velocity`, px/s) comes in from
+ * every edge of the box; the cells of `solid` (1, row by row) are obstacles it goes around, shedding eddies that
+ * `vorticity` keeps alive. Outside the box the fluid is the stream.
+ */
+export interface FlowSpec {
+  velocity: Vec2;
+  /** 0–1: how much the stream wavers as it comes in (what starts the eddies). */
+  turbulence: number;
+  /** How strongly the eddies are kept turning (vorticity confinement). */
+  vorticity: number;
+  /** How fast what it carries takes the fluid's speed (1/s). */
+  catch: number;
+  seed: number;
+  /** x, y, width, height. */
+  box: [number, number, number, number];
+  cols: number;
+  rows: number;
+  /** The obstacles' cells, or null when there are none. */
+  solid: Uint8Array | null;
+}
+
+/**
  * Wind: air moving through the scene, in the shape's coordinates (carried with it as it is placed). The next
  * simulation drags what it moves towards the air's speed there, `catch` per second.
  */
@@ -212,6 +258,10 @@ export interface Shape {
   pins?: PinSpec[];
   /** Air that the next simulation moves this shape through (Wind effects; they add up). */
   wind?: WindSpec[];
+  /** Marble: its fill is inks in a liquid on the GPU. */
+  marble?: MarbleFill;
+  /** The fluid that the next simulation moves this shape through (Flow; the last one counts). */
+  flow?: FlowSpec;
   /** Clicks on this body in Play (scene time; direction in document coordinates). A Physics with Poke consumes them. */
   pokes?: { at: number; dir: Vec2; body?: string }[];
   /** Runtime: a body of a Physics with Poke (the player pushes it on a click instead of generating Mouse copies). */

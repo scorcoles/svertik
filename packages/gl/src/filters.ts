@@ -410,9 +410,11 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // made when first used. `reach`: the rim's width in the picture.
   const inked = (() => {
     const src = map(), reach = uniform(new Vector2()) as N, shape = uniform(new Vector4(0.4, 0.2, 0.3, 1)) as N, sizes = uniform(new Vector2(1 / 120, 1 / 1.5)) as N, marks = uniform(new Vector4(1, 0, 0, 0)) as N;
-    const made = new Map<number, NodeMaterial>();
-    const of = (streaks: boolean, rimmed: boolean): NodeMaterial => {
-      const key = (streaks ? 1 : 0) + (rimmed ? 2 : 0);
+    // `color`: the ink's own colour (rgb) and how much of it (Tint), laid by the blend mode the material is made for.
+    const color = uniform(new Vector4(0, 0, 0, 0)) as N;
+    const made = new Map<string, NodeMaterial>();
+    const of = (streaks: boolean, rimmed: boolean, mode: string | null): NodeMaterial => {
+      const key = `${streaks ? 1 : 0}${rimmed ? 1 : 0}${mode ?? ''}`;
       const had = made.get(key);
       if (had) return had;
       const own = read(src, at);
@@ -455,11 +457,18 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         const inside: N = float(1).sub(shape.z.mul(0.5));
         kept = kept.mul(inside.add(min(float(1).add(shape.z.mul(0.5)).sub(shape.z.mul(soft)), float(1)).sub(inside).mul(gather)));
       }
-      const m = material(own.mul(clamp(kept, 0, 1)));
+      let inkedNode: N = own.mul(clamp(kept, 0, 1));
+      if (mode) {
+        // Stain: nothing taken away; where it would be, the ink's colour, Amount of it.
+        const under: N = own.xyz.div(max(own.a, float(1e-5)));
+        const laid: N = blended(mode, vec4(color.xyz, 1), vec4(under, 1)).xyz;
+        inkedNode = vec4(mix(under, laid, float(1).sub(clamp(kept, 0, 1)).mul(color.w)).mul(own.a), own.a);
+      }
+      const m = material(inkedNode);
       made.set(key, m);
       return m;
     };
-    return { src, reach, shape, sizes, marks, of, made };
+    return { src, reach, shape, sizes, marks, color, of, made };
   })();
   // Halo: how far each point is from the drawing, by jump flooding. Every pixel keeps the way (in pixels) to the
   // nearest pixel of the drawing it knows of, and how opaque that one is; each pass looks at eight pixels `jump`
@@ -1107,7 +1116,12 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       inked.sizes.value.set(1 / Math.max(4, num(p.scale, 120)), 1 / Math.max(0.5, num(p.grain, 1.5), 1.25 / scale));
       const turn = (num(p.angle, 0) * Math.PI) / 180;
       inked.marks.value.set(Math.cos(turn), Math.sin(turn), streaks, 0);
-      run(inked.of(streaks > 0, rim > 0), out);
+      const tint = p.marks === 'stain' ? Math.max(0, Math.min(1, num(p.tint, 1))) : 0;
+      if (p.marks === 'stain') {
+        const { rgb } = rgbOf(p.color ?? '#1b1f3a');
+        inked.color.value.set(rgb[0], rgb[1], rgb[2], tint);
+      }
+      run(inked.of(streaks > 0, rim > 0, p.marks === 'stain' ? String(p.blend || 'normal') : null), out);
     } else if (s.type === 'glass') {
       const turn = ((num(p.angle) + s.rotation) * Math.PI) / 180;
       out = take('plain');

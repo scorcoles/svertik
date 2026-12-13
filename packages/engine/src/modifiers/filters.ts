@@ -1,3 +1,4 @@
+import { blendParam } from './laid';
 // SVG filters: they don't change the geometry; they apply to the whole object when it is painted (shadow,
 // blur, glow, grain, displacement…). The browser computes them: cheap to tweak, but a large or animated
 // blur costs when painting, especially on phones. Units: the document's (px).
@@ -355,11 +356,20 @@ export const ink = defineModifier({
     streaks: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Streaks' },
     angle: { type: 'angle', default: 0, label: 'Angle' },
     seed: { type: 'seed', default: 1 },
+    // Marks: Lift takes the ink away where the patches, gaps, streaks and rim say; Stain lays more of it there
+    // instead, in Color, mixed with the drawing's colours as Blend says, Amount of it.
+    marks: { type: 'enum', default: 'lift', options: ['lift', 'stain'] as const, label: 'Marks', animatable: false },
+    color: { type: 'color', default: '#1b1f3a', label: 'Color', showIf: { marks: ['stain'] } },
+    tint: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { marks: ['stain'] } },
+    blend: { ...blendParam, showIf: { marks: ['stain'] } },
   },
   apply: same,
   filter: (p, { input, out, id }) => {
     const mottle = Math.max(0, Math.min(1, p.mottle)), dry = Math.max(0, Math.min(1, p.dry)), edge = Math.max(0, Math.min(1, p.edge)), streaks = Math.max(0, Math.min(1, p.streaks));
     const seed = Math.round(p.seed);
+    const tint = p.marks === 'stain' ? Math.max(0, Math.min(1, Number(p.tint) || 0)) : 0;
+    // Stain: what is worked out below is how much ink stays, and where it would not, the stain goes on last.
+    const last = tint > 0 ? `${id}-k` : out;
     // How much the rim follows the patches: all of it from a Mottle of 50 %.
     const gather = Math.min(1, mottle * 2);
     // Each part is how much ink stays, as an opacity the drawing is kept "in".
@@ -382,13 +392,23 @@ export const ink = defineModifier({
       `<feComponentTransfer in="${id}-r" result="${id}-eg"><feFuncA type="linear" slope="${n(4 * gather)}" intercept="${n(1 - 2.5 * gather)}"/></feComponentTransfer>` +
       `<feComposite in="${id}-er" in2="${id}-eg" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="${id}-ez"/>` +
       `<feComponentTransfer in="${id}-ez" result="${id}-ed"><feFuncA type="linear" slope="1" intercept="${n(1 - edge / 2)}"/></feComponentTransfer>` +
-      `<feComposite in="${id}-b" in2="${id}-ed" operator="in" result="${streaks > 0 ? `${id}-c` : out}"/>` +
+      `<feComposite in="${id}-b" in2="${id}-ed" operator="in" result="${streaks > 0 ? `${id}-c` : last}"/>` +
       // Streaks: noise far longer than it is tall.
       (streaks > 0
         ? `<feTurbulence type="fractalNoise" baseFrequency="${n(0.2 / Math.max(4, p.scale))} ${n(5 / Math.max(4, p.scale))}" numOctaves="2" seed="${seed + 13}" result="${id}-s"/>` +
           `<feColorMatrix in="${id}-s" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0" result="${id}-sr"/>` +
           `<feComponentTransfer in="${id}-sr" result="${id}-st"><feFuncA type="linear" slope="${n(4 * streaks)}" intercept="${n(1 - 2.3 * streaks)}"/></feComponentTransfer>` +
-          `<feComposite in="${id}-c" in2="${id}-st" operator="in" result="${out}"/>`
+          `<feComposite in="${id}-c" in2="${id}-st" operator="in" result="${last}"/>`
+        : '') +
+      // Stain: the ink's colour where the marks took ink away (within the drawing), Amount of it, blended over the
+      // drawing as it was.
+      (tint > 0
+        ? `<feFlood flood-color="${p.color}" result="${id}-fl"/>` +
+          `<feComposite in="${id}-fl" in2="${last}" operator="out" result="${id}-fo"/>` +
+          `<feComposite in="${id}-fo" in2="${input}" operator="in" result="${id}-fi"/>` +
+          `<feComponentTransfer in="${id}-fi" result="${id}-ft"><feFuncA type="linear" slope="${n(tint)}"/></feComponentTransfer>` +
+          `<feBlend in="${id}-ft" in2="${input}" mode="${p.blend || 'normal'}" result="${id}-bl"/>` +
+          `<feComposite in="${id}-bl" in2="${input}" operator="in" result="${out}"/>`
         : '')
     );
   },

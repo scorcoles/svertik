@@ -172,6 +172,9 @@ export const icons = {
   cloth: 'M1.5 2.5h13 M3 2.5v9.5c2 1.5 3.5-1.5 5 0s3 1.5 5 0v-9.5 M6.5 2.5v8 M10 2.5v8.5',
   // Wind: gusts, two of them curling at the end.
   wind: 'M1.5 5.5h9a2 2 0 1 0-2-2 M1.5 8.5h11a2 2 0 1 1-2 2 M1.5 11.5h5',
+  flow: 'M1 4.5c2.5 0 3.5-1.5 5.5-1.5s2.5 1 3 2 M1 11.5c2.5 0 3.5 1.5 5.5 1.5s2.5-1 3-2 M6.5 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10 6c2 0 3.5 1 3.5 2.5s-1 2-2 2-1.5-.8-1.5-1.5 M1 8h1.5',
+  // Marble: inks swirled in a drop.
+  marble: 'M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M3 6c2-1.5 4 1.5 6 0s3-.5 4 .5 M2.5 10c2.5 1 3.5-1.5 5.5-.5s2 2 4.5 1 M8 4.5c-1 1-1 2 0 2.5',
   // Experimental: a lab flask (the menu of effects still being tried).
   experimental: 'M5.5 1.5h5 M6.5 1.5v4.5l-4.5 7.5v1h12v-1l-4.5-7.5v-4.5 M4 11h8',
   rigidpieces: 'M1.5 4.5l2-2 3 1v3l-2 2-3-1z M9.5 2.5l3-1 2 2-1 3-3 1-2-2z M5.5 9.5l3-1 2 2-1 3-3 1-2-2z',
