@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.59
 
 ### Added
 - Width Profile (Draw): the stroke becomes a filled band whose width changes along the path, constant, by pen pressure or by the hand's speed where it was drawn (a Pencil stroke's gesture: faster, thinner, down to Thinnest at Fast px/s), with Taper start and Taper end (px) and round or flat ends. It takes the stroke's colour; a fill stays behind it. By `angle`, a broad nib held at Nib angle: calligraphy.
