@@ -7,6 +7,8 @@ import { spotsOf } from './area-field';
 export interface FilterChain {
   /** How far they reach beyond the object's box in total, in document units. */
   pad: number;
+  /** The same for a box of that size (some reach farther on a larger drawing). */
+  padFor(box: { width: number; height: number }): number;
   markup(id: string, place: FilterPlace): string;
   /** The same filters as data, for a renderer that computes them itself. */
   steps(place: FilterPlace): FilterStep[];
@@ -39,7 +41,7 @@ export function chainFrom(list: ChainFilter[]): FilterChain | null {
   const usable = (all: ChainFilter[]): ChainFilter[] => all.filter(isFilter);
   const filters = usable(resolved(list));
   if (!filters.length) return null;
-  const padOf = (all: ChainFilter[]): number => usable(all).reduce((sum, f) => sum + (f.def.filterPad?.(f.params as never) ?? 0) + padOf(f.children ?? []), 0);
+  const padOf = (all: ChainFilter[], box?: { width: number; height: number }): number => usable(all).reduce((sum, f) => sum + (f.def.filterPad?.(f.params as never, box) ?? 0) + padOf(f.children ?? [], box), 0);
   // The primitives of a run of filters, each reading the one before: from `input`, the last one into `last`
   // (results in between are named after `id`, which no other run shares).
   const run = (all: ChainFilter[], input: string, id: string, place: FilterPlace, name: (n: number) => string): string => {
@@ -79,6 +81,7 @@ export function chainFrom(list: ChainFilter[]): FilterChain | null {
     });
   return {
     pad: padOf(filters),
+    padFor: (box) => padOf(filters, box),
     markup: (id, place) => run(filters, 'SourceGraphic', id, place, (n) => `f${n}`),
     steps: (place) => stepsOf(filters, place),
   };

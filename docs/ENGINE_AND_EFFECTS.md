@@ -589,7 +589,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `free` (**Free cells only**): boolean, default `false`, not animatable
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
    - `seed`: seed, default `1`
-33. **`shapevalues`** (Shape, menu Effect): Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style.
+33. **`shapevalues`** (Shape, menu Effect): Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). In a Field, Range or Stagger each copy goes only as far as its weight from its own values; a Shape after another starts from what that one gave. The new copy keeps its place and style.
 34. **`keep`** (Keep, menu Repeat): Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects).
    - `where`: number, default `1`
    - `seed` (**Random seed**): seed, default `1`
@@ -1350,15 +1350,20 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,24]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-9. **`glass`** (Glass, menu Filters): Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; SVG leaves it out.
-   - `width` (**Rib width**): number, default `40`, 2..400, px
-   - `angle`: angle, default `0`
+9. **`glass`** (Glass, menu Filters): Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. SVG leaves those out (Rings and Spokes draw straight ribs there).
+   - `layout`: "straight" | "rings" | "spokes", default `"straight"`, not animatable
+   - `width` (**Rib width**): number, default `40`, 2..400, px, only when `layout` is `straight` or `rings`
+   - `spokes`: number, default `24`, 2..360, only when `layout` is `spokes`
+   - `angle`: angle, default `0`, only when `layout` is `straight` or `spokes`
    - `profile`: "lens" | "wedge", default `"lens"`, not animatable
    - `refraction`: number, default `1`, -2..2
    - `shift`: number, default `0`, -400..400, px
-   - `offset`: number, default `0`, -10000..10000, px
+   - `offset`: number, default `0`, -10000..10000, px, only when `layout` is `straight` or `rings`
    - `dispersion`: number, default `0.15`, 0..1
    - `frost`: number, default `0`, 0..100, px
+   - `taper`: number, default `0`, 0..0.9, only when `layout` is `straight` or `rings`
+   - `center`: point, default `[0.5,0.5]`, fraction
+   - `bulge`: number, default `0`, -1..1
 10. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
    - `height`: number, default `3`, 0..20

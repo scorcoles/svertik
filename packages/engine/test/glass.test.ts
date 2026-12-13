@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, type SceneV1 } from '../src';
+import { glass } from '../src/modifiers/filters';
 
 const scene = (params: Record<string, unknown>): SceneV1 => ({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 200, height: 100, fill: true, fillColor: '#ffffff' }, stack: [{ id: 'g', type: 'glass', params }] }] });
 
@@ -9,6 +10,18 @@ describe('Glass', () => {
     expect(svg).toContain('<feDisplacementMap');
     // A pattern of ribs 20 px wide, as the map.
     expect(decodeURIComponent(svg)).toContain('patternUnits="userSpaceOnUse" width="20"');
+  });
+  it('reaches as far as Bulge magnifies the drawing about its Center', () => {
+    const region = (params: Record<string, unknown>) => Object.values(createEngine(builtins).evaluateDocument(scene(params)).geometry.filters ?? {})[0]!.region;
+    const flat = region({ width: 20, refraction: 0 }), bulged = region({ width: 20, refraction: 0, bulge: 0.5 });
+    // Half the longest side (200 px) times Bulge, on every side.
+    expect(bulged[3] - flat[3]).toBeCloseTo(2 * 0.5 * 200 * 0.5, 5);
+  });
+  it('draws straight ribs in SVG for Rings (GPU only) and hides Angle there', () => {
+    const svg = decodeURIComponent(createEngine(builtins).toSVG(scene({ layout: 'rings', width: 20 })));
+    expect(svg).toContain('<feDisplacementMap');
+    expect((glass.params.angle as { showIf?: unknown }).showIf).toEqual({ layout: ['straight', 'spokes'] });
+    expect((glass.params.spokes as { showIf?: unknown }).showIf).toEqual({ layout: ['spokes'] });
   });
   it('tilts the ribs with its angle', () => {
     const svg = decodeURIComponent(createEngine(builtins).toSVG(scene({ angle: 15 })));

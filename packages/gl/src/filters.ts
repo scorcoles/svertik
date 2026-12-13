@@ -25,7 +25,7 @@ import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector3, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { Fn, abs, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { Fn, abs, atan, cos, dot, exp, float, floor, fract, fwidth, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
 import { warped } from './batch';
@@ -619,23 +619,65 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   });
   // Glass: fluted glass. `rib`: across the ribs (cos, sin), their width and the glass's offset (document px); `bend`:
   // refraction, shift (px along the rib), dispersion, frost (px along the rib); `toUv`: document px to the picture.
+  // `shape`: the taper's rate (1/px, 0: even ribs), Center (document px) and Bulge. `form`: the layout (0 straight,
+  // 1 rings, 2 spokes) and how many spokes; for spokes `rib.w` is the glass's turn (radians) instead of its offset.
   const glassPass = (() => {
     const src = map(), rib = uniform(new Vector4(1, 0, 40, 0)) as N, bend = uniform(new Vector4(1, 0, 0, 0)) as N, toUv = uniform(new Vector2()) as N, lens = uniform(1) as N;
-    const across: N = rib.xy, along: N = vec2(rib.y.negate(), rib.x);
-    // Where in its rib the point is: −½ at the start, ½ at the end.
-    const f: N = fract(dot(point, across).sub(rib.w).div(rib.z)).sub(0.5);
-    // Across it, by its profile (the engine's glassBend): Lens, a half cylinder's slope; Wedge, f itself.
-    const x: N = clamp(f.mul(2), -0.96, 0.96);
-    const bent: N = mix(f, x.mul(0.5).div(sqrt(float(1).sub(x.mul(x)))), lens);
-    const moved: N = across.mul(bend.x.negate().mul(rib.z).mul(bent)).add(along.mul(bend.y.mul(f)));
+    const shape = uniform(new Vector4(0, 0, 0, 0)) as N, form = uniform(new Vector2(0, 24)) as N;
+    const centre: N = shape.yz;
+    const ringed: N = form.x.equal(1), spoked: N = form.x.equal(2);
+    const rel: N = point.sub(centre), radius: N = length(rel).toVar();
+    const out: N = rel.div(max(radius, float(1e-3))).toVar(), round: N = vec2(out.y.negate(), out.x);
+    // Rings: across is outwards from the Center and along goes round it. Spokes: across goes round it and along is
+    // outwards. Straight: across the tilted ribs.
+    const across: N = select(ringed, out, select(spoked, round, rib.xy)).toVar();
+    const along: N = select(spoked, out, vec2(across.y.negate(), across.x)).toVar();
+    // Spokes are as wide as their share of the circle where the point is (wider outwards), and are never tapered.
+    const W: N = select(spoked, max(radius.mul(Math.PI * 2).div(form.y), float(1e-3)), rib.z).toVar();
+    const rate: N = select(spoked, float(0), shape.x);
+    // How far across the point is from the Center, in px and in ribs: with a taper each rib is narrower than the
+    // one before it outwards, their widths falling as exp(−rate·distance), so a distance d is (e^(rate·|d|) − 1) /
+    // (rate·width) ribs out (far enough out, ribs thinner than a pixel all count alike). Offset slides them by ribs
+    // (out of the Center). Even ribs: d / width, from the document's origin as ever.
+    const tapered: N = rate.greaterThan(1e-7);
+    // (Spokes: the arc round the Center, in px where the point is: its turn times its radius.)
+    const d: N = select(ringed, radius, select(spoked, atan(rel.y, rel.x).mul(radius), dot(point.sub(select(tapered, centre, vec2(0, 0))), across))).toVar();
+    const ribs = (px: N): N => select(tapered, sign(px).mul(exp(min(rate.mul(abs(px)), float(80))).sub(1)).div(rate.mul(W)), px.div(W));
+    const px = (u: N): N => select(tapered, sign(u).mul(log(float(1).add(rate.mul(W).mul(abs(u))))).div(rate), u.mul(W));
+    // (Rings: half a rib more, so the middle one is a round lens centred on the Center. Spokes: turned by ribs.)
+    const slid: N = select(spoked, rib.w.mul(form.y).div(Math.PI * 2), rib.w.div(rib.z).sub(select(ringed, float(0.5), float(0)))).toVar();
+    const u: N = ribs(d).sub(slid).toVar();
+    const k: N = floor(u).toVar();
+    // How rib `kk` moves what is behind the point: its edges back in px, how wide it is and where in it the point is
+    // (−½ at the start, ½ at the end; past them for a neighbouring rib).
+    const ribAt = (kk: N): { moved: N; f: N; wide: N } => {
+      const start: N = px(kk.add(slid)), end: N = px(kk.add(1).add(slid));
+      const wide: N = max(end.sub(start), float(1e-3)).toVar();
+      const f: N = d.sub(start).div(wide).sub(0.5).toVar();
+      // Across it, by its profile (the engine's glassBend): Lens, a half cylinder's slope; Wedge, f itself.
+      const x: N = clamp(f.mul(2), -0.96, 0.96);
+      const bent: N = mix(f, x.mul(0.5).div(sqrt(float(1).sub(x.mul(x)))), lens);
+      // Bulge: along the rib, what is behind it magnified about the Center, most in the rib's middle.
+      const grow: N = max(float(1).add(shape.w.mul(float(1).sub(f.mul(f).mul(4)))), float(0.05));
+      const reach: N = dot(point.sub(centre), along).mul(float(1).div(grow).sub(1));
+      return { moved: across.mul(bend.x.negate().mul(wide).mul(bent)).add(along.mul(bend.y.mul(f).add(reach))), f, wide };
+    };
+    const own = ribAt(k);
+    // The rib's edge is a jump in what is seen behind: a pixel across it takes the neighbouring rib for the part of
+    // it beyond the edge (else a ring's or a tilted rib's edge shows as steps).
+    // (A pixel's size across the ribs from the point's own, not from d's: a spoke's d jumps where the turn wraps.)
+    const pixelAcross: N = fwidth(point.x).mul(abs(across.x).add(abs(across.y)));
+    const beyond: N = clamp(float(0.5).sub(float(0.5).sub(abs(own.f)).mul(own.wide).div(max(pixelAcross, float(1e-4)))), 0, 0.5);
+    const next = ribAt(k.add(select(own.f.greaterThan(0), float(1), float(-1))));
     // Each channel refracted a little more or less (dispersion), and a few samples along the rib (frost).
-    const sample = (k: N): N => {
+    const sample = (moved: N, k: N): N => {
       let sum: N = vec4(0);
       for (const t of [-1, -0.5, 0, 0.5, 1]) sum = sum.add(read(src, at.add(moved.mul(k).add(along.mul(bend.w.mul(t))).mul(toUv))));
       return sum.div(5);
     };
-    const r: N = sample(float(1).add(bend.z)), g: N = sample(float(1)), b: N = sample(float(1).sub(bend.z));
-    return { src, rib, bend, toUv, lens, material: material(vec4(r.x, g.y, b.z, max(max(r.w, g.w), b.w))) };
+    const both = (k: N): N => mix(sample(own.moved, k), sample(next.moved, k), beyond);
+    const r: N = both(float(1).add(bend.z)), g: N = both(float(1)), b: N = both(float(1).sub(bend.z));
+    return { src, rib, bend, toUv, lens, shape, form, material: material(vec4(r.x, g.y, b.z, max(max(r.w, g.w), b.w))) };
   })();
   // Bevel: light and shade from the slope of `height` (the drawing's opacity, blurred). `light`: its direction;
   // `shape`: how much it stands out, strength, shine, shininess; `flat`: what a flat area is lit by (kept as it is).
@@ -1045,10 +1087,17 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const turn = ((num(p.angle) + s.rotation) * Math.PI) / 180;
       out = take('plain');
       glassPass.src.value = input.texture;
-      glassPass.rib.value.set(Math.cos(turn), Math.sin(turn), Math.max(2, num(p.width, 40)), num(p.offset));
+      const spokes = p.layout === 'spokes';
+      glassPass.rib.value.set(Math.cos(turn), Math.sin(turn), Math.max(2, num(p.width, 40)), spokes ? turn : num(p.offset));
       glassPass.bend.value.set(num(p.refraction, 1), num(p.shift), Math.max(0, num(p.dispersion, 0.15)), Math.max(0, num(p.frost)) / 2);
       glassPass.toUv.value.set(scale / size.x, scale / size.y);
       glassPass.lens.value = p.profile === 'wedge' ? 0 : 1;
+      glassPass.form.value.set(p.layout === 'rings' ? 1 : spokes ? 2 : 0, Math.max(2, Math.round(num(p.spokes, 24))));
+      // Taper: each rib that much narrower than the one before it, over one rib's width; about the Center (the
+      // object's middle when the step has none).
+      const taper = Math.max(0, Math.min(0.9, num(p.taper)));
+      const at = s.center ?? [0, 0];
+      glassPass.shape.value.set(taper > 0 ? -Math.log(1 - taper) / Math.max(2, num(p.width, 40)) : 0, at[0], at[1], Math.max(-1, Math.min(1, num(p.bulge))));
       run(glassPass.material, out);
     } else if (s.type === 'displace') {
       const pass = displace[Math.max(1, Math.min(6, Math.round(num(p.detail, 2)))) - 1]!;

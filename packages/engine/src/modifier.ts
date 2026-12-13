@@ -186,11 +186,12 @@ export interface ModifierContext {
   following?: readonly string[];
   /**
    * Each › Shape: the shape this stack starts from, rebuilt with other values for its own parameters (Inner,
-   * Outer…), in the stack's source coordinates. Only on shape objects; null when the values build nothing.
+   * Outer…), in the stack's source coordinates; `weight` (a Field's, Range's or Stagger's) takes each value only
+   * that far from the shape's own (or from `from`, what an earlier Shape gave the copy). Only on shape objects; null when the values build nothing.
    */
   /** Alternative input for a generated copy (Random Instance). */
   copySource?: (index: number) => Geometry;
-  rebuild?: (params: Record<string, number>) => Geometry | null;
+  rebuild?: (params: Record<string, number>, weight?: number, from?: Record<string, number>) => Geometry | null;
 }
 
 /** A stack's place in the scene: `world` takes its coordinates to the scene's; `frame` is the document box. */
@@ -277,8 +278,11 @@ export interface ModifierDef<P extends ParamSchema = ParamSchema> {
    * `io.base`: the picture as it reached the first filter of this type in the stack, when this is a later one.
    */
   filter?(params: ParamValues<P>, io: { input: string; out: string; id: string; base?: string }, place: FilterPlace, inner?: (input: string, out: string) => string): string;
-  /** How far the filter reaches beyond the object's box, in document units (so it isn't clipped). */
-  filterPad?(params: ParamValues<P>): number;
+  /**
+   * How far the filter reaches beyond the object's box, in document units (so it isn't clipped); `box`, the box it
+   * is for, when the reach grows with it (Glass › Bulge magnifies about a point).
+   */
+  filterPad?(params: ParamValues<P>, box?: { width: number; height: number }): number;
   /** Guides for the editor canvas (lines and points, in object coordinates): the bones of Bones. */
   guides?(params: ParamValues<P>, bounds: Bounds): { lines: (readonly [number, number])[][]; points: (readonly [number, number])[] };
 }

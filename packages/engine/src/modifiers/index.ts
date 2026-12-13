@@ -224,5 +224,6 @@ export { alongMoves, arrangeMoves, type ArrangeMove } from './arrange';
 export { eventChanges, fireEvent, type Fired, type Look } from './event';
 export { flockAt, swarmGoals, swarmSpots, type SwarmSettings } from './swarm';
 export { foldAlong, foldNear, foldPoint, foldSheet, type FoldSheet } from './fold';
+export { echoesOf } from './echo';
 export { hopShifts, type HopSettings } from './hop';
 export { ropePoints, ROPE_KEEP } from './rope';

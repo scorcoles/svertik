@@ -100,7 +100,7 @@
 [data-sv-theme='light'] {
   --sv-surface-app: #dededb;
   --sv-surface-panel: #e6e6e2;
-  --sv-surface-field: #ebebe7;
+  --sv-surface-field: #f7f7f4;
   --sv-surface-button: #d8d8d2;
   --sv-surface-button-hover: #c4c4bc;
   --sv-surface-button-raised: #ebebe7;
@@ -108,7 +108,7 @@
   --sv-surface-hover: #d8d8d2;
   --sv-surface-raised: #d0d0c9;
   --sv-rule-default: #d0d0c9;
-  --sv-rule-field: #ebebe7;
+  --sv-rule-field: #c8c8c0;
   --sv-rule-strong: #aaaaa1;
   --sv-text-primary: #202522;
   --sv-text-secondary: #505950;

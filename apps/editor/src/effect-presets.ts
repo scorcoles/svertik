@@ -426,6 +426,15 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Thin'), params: { amount: -8 } },
     { name: t('Breathing'), params: { amount: fx('10 * sin(scene.time * 3)', 0) } },
   ],
+  ink: [
+    { name: t('Risograph'), tip: t('Uneven ink with fine gaps and faint roller bands'), params: { mottle: 0.35, scale: 140, dry: 0.35, grain: 1.2, edge: 0.1, width: 6, streaks: 0.15, angle: 0 } },
+    { name: t('Screen print'), tip: t('Almost flat, a few gaps'), params: { mottle: 0.15, scale: 220, dry: 0.15, grain: 1, edge: 0.05, width: 4, streaks: 0, angle: 0 } },
+    { name: t('Watercolour'), tip: t('Pale inside, the pigment gathered along the edge'), params: { mottle: 0.6, scale: 160, dry: 0.05, grain: 2, edge: 0.7, width: 14, streaks: 0, angle: 0 } },
+    { name: t('Dry brush'), tip: t('Streaks and scratches along the stroke'), params: { mottle: 0.3, scale: 80, dry: 0.7, grain: 2.5, edge: 0.1, width: 6, streaks: 0.6, angle: 0 } },
+    { name: t('Stamp'), tip: t('A rubber stamp pressed unevenly'), params: { mottle: 0.25, scale: 60, dry: 0.5, grain: 1.5, edge: 0.2, width: 4, streaks: 0, angle: 0 } },
+    { name: t('Roller'), tip: t('Bands where the roller ran out of ink'), params: { mottle: 0.3, scale: 300, dry: 0.25, grain: 1.5, edge: 0, width: 4, streaks: 0.8, angle: 90 } },
+    { name: t('Worn'), tip: t('Old print, much of the ink gone'), params: { mottle: 0.5, scale: 90, dry: 0.55, grain: 3, edge: 0.15, width: 6, streaks: 0.2, angle: 0 } },
+  ],
   glass: [
     { name: t('Reeded'), tip: t('Tilted ribs, blurred along, with colour fringes'), params: { profile: 'lens', width: 46, angle: 15, refraction: 1, frost: 12, dispersion: 0.25 } },
     { name: t('Fine'), params: { profile: 'lens', width: 14, angle: 0, refraction: 0.8, frost: 4, dispersion: 0.1 } },
@@ -434,6 +443,16 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Prism'), tip: t('Each rib bends the same all across, with strong colour'), params: { profile: 'wedge', width: 60, angle: 0, refraction: 0.5, frost: 0, dispersion: 0.4 } },
     { name: t('Drift'), tip: t('The glass slides across'), params: { profile: 'lens', width: 46, angle: 15, refraction: 1, frost: 8, offset: fx('scene.time * 20', 0) } },
     { name: t('Focus pull'), tip: t('Sharp and blurred in turns'), params: { profile: 'lens', width: 46, angle: 15, refraction: 1, dispersion: 0.25, frost: fx('12 + 12 * sin(scene.time * 1.5)', 12) } },
+    { name: t('Stacked'), tip: t('Slivers of the drawing side by side, each with rounded ends'), params: { profile: 'wedge', width: 75, angle: 0, refraction: -2, bulge: 0.35, dispersion: 0, frost: 0 } },
+    { name: t('Barrel'), tip: t('Each rib magnifies its middle along its length'), params: { profile: 'lens', width: 90, angle: 0, refraction: 0.8, bulge: 0.6, dispersion: 0.15, frost: 2 } },
+    { name: t('Tapered'), tip: t('Widest ribs at the centre, narrower outwards'), params: { profile: 'lens', width: 80, angle: 0, refraction: 1, taper: 0.15, dispersion: 0.2, frost: 4 } },
+    { name: t('Bloom'), tip: t('Ribs flowing out of the centre'), params: { profile: 'lens', width: 80, angle: 0, refraction: 1, taper: 0.15, bulge: 0.25, dispersion: 0.2, frost: 4, offset: fx('scene.time * 30', 0) } },
+    { name: t('Concentric'), tip: t('Rings around the centre, a lens in the middle'), params: { layout: 'rings', profile: 'lens', width: 40, refraction: 1, dispersion: 0.2, frost: 3 } },
+    { name: t('Ripple'), tip: t('Rings flowing out of the centre'), params: { layout: 'rings', profile: 'lens', width: 50, refraction: 0.8, taper: 0.08, dispersion: 0.2, frost: 2, offset: fx('scene.time * 30', 0) } },
+    { name: t('Sunburst'), tip: t('Ribs out of the centre, like rays'), params: { layout: 'spokes', profile: 'lens', spokes: 24, angle: 0, refraction: 1, dispersion: 0.2, frost: 3 } },
+    { name: t('Pinwheel'), tip: t('Rays that turn'), params: { layout: 'spokes', profile: 'wedge', spokes: 12, refraction: 0.6, dispersion: 0.3, frost: 0, angle: fx('scene.time * 20', 0) } },
+    { name: t('Petals'), tip: t('Few wide rays, each magnifying outwards'), params: { layout: 'spokes', profile: 'lens', spokes: 8, angle: 0, refraction: 0.8, bulge: 0.4, dispersion: 0.15, frost: 2 } },
+    { name: t('Spin'), tip: t('Rings, each turning what is behind it'), params: { layout: 'rings', profile: 'wedge', width: 36, refraction: -1, shift: 60, dispersion: 0.1, frost: 0 } },
   ],
   displace: [
     { name: t('Heat'), params: { amount: 6, scale: 20 } },
@@ -461,8 +480,8 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * Effects whose look lives in fine detail (dots, lines, grain): their thumbnails show a close-up of the middle
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
-/** Effects only svertikGL paints: their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief']);
+/** Effects only svertikGL paints (or paints in full: Glass's rings, Fold's light): their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
+export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief', 'glass', 'fold']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,

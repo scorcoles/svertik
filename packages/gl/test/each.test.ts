@@ -509,6 +509,52 @@ describe('svertikGL Each', () => {
     }
   });
 
+  it('Fold stays lit on the GPU after an Echo that fades or a Clone whose copies overlap, and its batches measure the folded drawing', () => {
+    const donut = (stack: unknown[]) => ({ ...scene([]), animation: { duration: 4, fps: 30, loop: false, tracks: [{ on: 'node', node: 'd', param: 'scale', keys: [{ t: 0, value: 0.2 }, { t: 2, value: 1 }] }] },
+      objects: [{ kind: 'shape', id: 'd', name: 'd', shape: 'donut', params: { fill: true, fillColor: '#ff5533' }, stack }] }) as unknown as SceneV1;
+    const fold = { id: 'f', type: 'fold', params: { folds: 3, amount: 0.3, perspective: 1 } };
+    // Each echo its own opacity: each its own batch, all folded and lit.
+    const e = gpu();
+    let g = at(e, donut([{ id: 'x', type: 'echo', params: { count: 4, delay: 0.2, fade: 0.7 } }, fold]), 1);
+    g = at(e, donut([{ id: 'x', type: 'echo', params: { count: 4, delay: 0.2, fade: 0.7 } }, fold]), 1.0333);
+    expect(g.shapes).toHaveLength(5);
+    for (const shape of g.shapes) expect(eachBatchOf(shape)!.warps!.map((w) => w.type)).toEqual(['fold', 'foldwave', 'foldlight']);
+    // Copies that overlap (a radial Clone of donuts) can't be one fill: each its own batch, folded and lit.
+    const ring = at(gpu(), donut([{ id: 'c', type: 'clone', params: { mode: 'radial', count: 6 } }, fold]), 0);
+    expect(ring.shapes).toHaveLength(6);
+    for (const shape of ring.shapes) expect(eachBatchOf(shape)!.warps!.map((w) => w.type)).toEqual(['fold', 'foldwave', 'foldlight']);
+    // The crests stand taller than the drawing was: a filter's region (Grain) must not cut them.
+    const lit = at(gpu(), donut([fold]), 3), engine = at(createEngine(builtins), donut([fold]), 3);
+    const got = bounds({ viewBox: lit.viewBox, shapes: lit.shapes }), want = bounds({ viewBox: engine.viewBox, shapes: engine.shapes });
+    close([got.x, got.y, got.width, got.height], [want.x, want.y, want.width, want.height], 0);
+  });
+
+  it('A Fold before a Clone or an Echo folds each copy on the GPU before placing it, where the engine puts its points', () => {
+    const donut = (stack: unknown[]) => ({ ...scene([]), animation: { duration: 4, fps: 30, loop: false, tracks: [{ on: 'node', node: 'd', param: 'scale', keys: [{ t: 0, value: 0.2 }, { t: 2, value: 1 }] }] },
+      objects: [{ kind: 'shape', id: 'd', name: 'd', shape: 'donut', params: { fill: true, fillColor: '#ff5533' }, stack }] }) as unknown as SceneV1;
+    const fold = { id: 'f', type: 'fold', params: { folds: 3, amount: 0.3, phase: { $expr: 'scene.time * 90', fallback: 0 } } };
+    for (const more of [{ id: 'c', type: 'clone', params: { mode: 'grid', columns: 3, rows: 2 } }, { id: 'x', type: 'echo', params: { count: 4, delay: 0.2, fade: 0.7 } }]) {
+      const s = donut([fold, more]);
+      const e = gpu(), c = createEngine(builtins);
+      at(e, s, 1); at(c, s, 1);
+      const g = at(e, s, 1.0333), want = at(c, s, 1.0333);
+      // (The batch's copies are in the object's own coordinates; the engine's shapes, in the document's.)
+      const om = e.evaluateDocument({ ...sampleScene(s, 1.0333), at: 1.0333 } as SceneV1).nodes.get('d')!.matrix;
+      // Every copy (a Clone's) or echo (each its own batch) of the engine's, in order.
+      const copies = g.shapes.flatMap((shape) => {
+        const batch = eachBatchOf(shape)!;
+        expect(batch.pre!.map((w) => w.type)).toEqual(['fold', 'foldwave', 'foldlight']);
+        const { placed, drawing, count } = batch.binding.layout;
+        return Array.from({ length: count }, (_, i) => {
+          const m = Array.from(placed!.subarray(i * 6, i * 6 + 6));
+          return drawing.subpaths.map((sp) => { const [x, y] = warpAll(batch.pre!, sp.start[0], sp.start[1]); const lx = m[0]! * x + m[2]! * y + m[4]!, ly = m[1]! * x + m[3]! * y + m[5]!; return [om[0] * lx + om[2] * ly + om[4], om[1] * lx + om[3] * ly + om[5]]; });
+        });
+      });
+      expect(copies).toHaveLength(want.shapes.length);
+      copies.forEach((starts, i) => starts.forEach((q, j) => close(q, want.shapes[i]!.subpaths[j]!.start, 1)));
+    }
+  });
+
   it('Arrange with Then after a Clone stays one draw, each copy where the engine puts it along the destinations', () => {
     const dots = (id: string, mode: Record<string, unknown>, visible = true, stack: unknown[] = []) => ({ kind: 'shape', id, name: id, shape: 'ellipse', visible, params: { width: 10, height: 10, fill: true, fillColor: '#ffffff' }, stack: [{ id: id + '-c', type: 'clone', params: mode }, ...stack], transform: { x: 0, y: 0 } });
     const make = (amount: number) => ({ ...scene([]), objects: [

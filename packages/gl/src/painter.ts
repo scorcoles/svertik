@@ -765,6 +765,7 @@ export function createPainter(tag = ''): Painter {
         const { binding } = batch;
         const { layout, program } = binding;
         const warps = batch.warps ?? [], warpKinds = warps.map((warp) => warp.type);
+        const pre = batch.pre ?? [], preKinds = pre.map((warp) => warp.type);
         const tints = batch.tints ?? [], tintTargets = tints.map((tint) => tint.target);
         const fields = batch.fields ?? [], fieldTargets = fields.map((field) => field.target + (field.settled ? '+' : ''));
         const paints = colours(shape);
@@ -895,6 +896,8 @@ export function createPainter(tag = ''): Painter {
         }
         // A warp bends straight pieces too: none longer than a small part of what it bends across.
         for (const warp of warps) if (Number.isFinite(warp.size)) maxLength = Math.min(maxLength, bucket(warp.size / 24 / (largest || 1)));
+        // (The drawing's own warps bend it in its own units.)
+        for (const warp of pre) if (Number.isFinite(warp.size)) maxLength = Math.min(maxLength, bucket(warp.size / 24));
         const detail = bucket(scale * baseScale * (largest || 1));
         // …but no shorter than a few pixels on the screen: finer than that is not seen, and every vertex is bent.
         if (Number.isFinite(maxLength)) maxLength = Math.max(maxLength, bucket(BENT_PIECE / detail));
@@ -911,7 +914,7 @@ export function createPainter(tag = ''): Painter {
         const tex = filled ? shape.texture ?? null : null;
         const pic = filled && !tex ? shape.imageFill ?? null : null;
         const rel = (tex || pic) ? shape.relief ?? null : null;
-        const look = [filled, stroked, flat, warpKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel].join('|');
+        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -935,14 +938,14 @@ export function createPainter(tag = ''): Painter {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
-          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, !!rel);
+          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, !!rel, preKinds);
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
           const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null, preKinds);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -993,6 +996,7 @@ export function createPainter(tag = ''): Painter {
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
+        uniforms.pre.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = pre[i]!.values[j] ?? 0; }));
         if (tex && uniforms.texture) updateTexture(uniforms.texture, tex);
         if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (pic && uniforms.picture) {

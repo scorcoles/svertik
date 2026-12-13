@@ -222,6 +222,8 @@ export interface Shape {
   patternTransform?: Mat;
   /** Clone placement retained until a later Image Fill consumes it as the material frame. */
   materialTransform?: Mat;
+  /** The values Each › Shape (or one in a Field, Range or Stagger) rebuilt this copy with: the next one starts from them. */
+  shapeValues?: Record<string, number>;
   /** Runtime rigid-body grouping, independent of the per-element clone indices used by effectors. */
   bodyGroup?: number;
   /** Elements marked by Rigid Pieces; compatible deformers move each group without bending it. */

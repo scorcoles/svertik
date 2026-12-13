@@ -4,10 +4,28 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+
+- Glass › Taper and Center: ribs widest at the Center, each one narrower outwards; Bulge: each rib magnifies what is behind it along its length, most in its middle (rounded ends). GPU only.
+- Glass › Layout › Rings: concentric rings around the Center, a round lens in the middle; Offset makes them flow out like ripples, Shift turns what is behind each ring, Taper narrows them outwards. GPU only (SVG draws straight ribs). Layout › Spokes: ribs out of the Center (Spokes, how many), wider outwards, turned by Angle; Shift and Bulge along each spoke. GPU only (SVG draws straight ribs). Presets Concentric, Ripple, Spin, Sunburst, Pinwheel and Petals.
+- Glass › Bulge no longer clips what it magnifies past the drawing's box (the filter's area grows with it).
+- Ink presets: Risograph, Screen print, Watercolour, Dry brush, Stamp, Roller and Worn.
+- Glass presets: Stacked (slivers of the drawing with rounded ends), Barrel, Tapered and Bloom (ribs flowing out of the centre).
+- Shape (Each › Shape) works inside a Field, Range or Stagger too: each copy goes only as far as its weight from the shape's own values (a circle Field that widens the copies towards its centre), and a Shape after another starts from what that one gave the copy.
+
 ### Changed
 
 - Licence: svertik's own code moves from MIT to the GNU General Public License, version 3 only (GPL-3.0-only), for every change after commit 689171e (0.0.51). Copies received under MIT keep its permissions; NOTICE keeps the MIT notice and lists third-party code, which keeps its own licence. Exported SVG, PNG, MP4, Lottie, Animated SVG and scene JSON carry no svertik code; Web (.zip) and the player do (see README, License).
 - Every build carries its licence and notices: LICENSE, NOTICE, SOURCE.txt (the exact commit it was built from and how to build it again) and THIRD-PARTY-NOTICES.txt (each bundled package with its licence), plus a comment with that commit at the top of each script. Export › Web (.zip) packs them with the Play page; npm packages get LICENSE and NOTICE when packed. The svertik menu shows the licence and links to the source of that build (Source code and licence). Deploy and publishing refuse builds from uncommitted or unpushed changes.
+
+### Fixed
+
+- Glass on the GPU: the edges between ribs are smooth, without steps on tilted ribs and rings (a pixel across an edge mixes both ribs).
+- Fold after an Echo stays lit on the GPU when the echoes fade (each echo with its own opacity), and after a Clone whose copies overlap (a radial Clone of donuts: each copy drawn on its own). Before a Clone or an Echo at the end of the stack it is lit too: each copy or echo is folded on the GPU before it is placed (each echo with the Fold it had then).
+- A filter after a GPU deformer (Grain after Fold, for instance) no longer cuts what reaches past the drawing's box, such as a Fold's crests; the selection box also follows the deformed drawing.
+- Editor canvas on the GPU: objects with a blend mode (Overlay, Multiply…) blend with the document's background, as the exports do (they blended with nothing, so a light Overlay rectangle showed on white).
+- Presets: four a row, in a box whose height is dragged from the bar under it (at least a row and a bit; remembered in the browser, double-click for the usual one), so the effect's values stay in sight. Glass and Fold thumbnails are painted by svertikGL when the canvas uses it (rings, spokes, Fold's light).
+- Light theme: fields stand out from the panel (lighter fill, visible border).
 
 ## 0.0.51
 

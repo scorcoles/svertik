@@ -70,7 +70,7 @@
     if (editor.hideOutside && (p[0] < docViewBox[0] || p[0] > docViewBox[0] + docViewBox[2] || p[1] < docViewBox[1] || p[1] > docViewBox[1] + docViewBox[3])) return [];
     return objectsAt(paintedGeometry, p[0], p[1], 3 / Math.max(view.zoom * fit, 0.001), flown);
   }
-  /** The frame svertikGL paints (the document's, less its background: the editor's own shows under the canvas). */
+  /** The frame svertikGL paints (the document's, with its background, which the GPU paints under everything). */
   let glFrame: Geometry | null = null;
   /** Where the GPU's simulations have their copies (a Swarm), read back once the canvas is still: to pick them. */
   let flown: Places | undefined;
@@ -219,7 +219,10 @@
       // Clone copies as <use>, except in Wire (its CSS styles paths); reading showWire repaints on toggle.
       if (onGl && glHost) {
         // The SVG result empty, and the frame on the GPU's canvas. What is being duplicated by dragging is dimmed.
-        const { background: _background, ...frame } = doc.geometry;
+        // With the document's background, so what blends (Overlay, Multiply…) blends with it as in the exports; the
+        // Wire view keeps its own dark one.
+        const { background: _background, ...bare } = doc.geometry;
+        const frame = editor.showWire ? bare : doc.geometry;
         if (editor.showWire) {
           const kinds = wireBodyKinds(scene);
           wireLook = new Map([...wireColors(scene)].map(([id, color]) => [id, kinds.get(id) === 'fixed' ? '#facc15' : kinds.get(id) === 'mobile' ? '#22d3ee' : color]));
@@ -1905,7 +1908,7 @@
 <section
   class="canvas"
   aria-label={t('Canvas')}
-  style:--canvas={stageBackground(editor.background)}
+  style:--canvas={glOn && !editor.showWire ? DEFAULT_CANVAS : stageBackground(editor.background)}
   data-wire={editor.showWire && editor.scene ? true : undefined}
   data-empty={!editor.scene || undefined}
   data-dragging={dropping || undefined}

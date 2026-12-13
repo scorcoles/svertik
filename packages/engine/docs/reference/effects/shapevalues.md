@@ -2,7 +2,7 @@
 
 `type: "shapevalues"` · Deformer: moves the points of the drawing. · Editor menu: **Effect**.
 
-Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style.
+Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). In a Field, Range or Stagger each copy goes only as far as its weight from its own values; a Shape after another starts from what that one gave. The new copy keeps its place and style.
 
 ## Parameters
 

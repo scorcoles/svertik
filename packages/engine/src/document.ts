@@ -242,7 +242,7 @@ export type TargetLookup = ((id: string) => Geometry | null) & {
  * and, if any asked, another one with what came out of the first. Those nodes are not cached.
  */
 export function createDocumentEvaluator(
-  runStack: (geo: Geometry, stack: ModifierInstance[], ref: Bounds, resolution: number, target?: TargetLookup, memo?: StepMemo, refs?: StackRefs, trail?: TrailLookup, history?: (inst: ModifierInstance) => HistoryLookup | undefined, rebuild?: (params: Record<string, number>) => Geometry | null, alternatives?: { sources: Geometry[]; seed: number }) => Geometry,
+  runStack: (geo: Geometry, stack: ModifierInstance[], ref: Bounds, resolution: number, target?: TargetLookup, memo?: StepMemo, refs?: StackRefs, trail?: TrailLookup, history?: (inst: ModifierInstance) => HistoryLookup | undefined, rebuild?: (params: Record<string, number>, weight?: number, from?: Record<string, number>) => Geometry | null, alternatives?: { sources: Geometry[]; seed: number }) => Geometry,
   filtersOf: (stack: ModifierInstance[]) => FilterChain | null = () => null,
   options: {
     trails?: boolean;
@@ -694,7 +694,18 @@ export function createDocumentEvaluator(
           const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.texture, s.relief, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
           // Each › Shape: the shape rebuilt with other values for its own parameters (one per element).
           const rebuild = node.kind === 'shape' && !childShapes.length
-            ? (over: Record<string, number>) => (Object.keys(over).length ? buildShape(node.shape, { ...node.params, ...over }, { document: scene.document }) : null)
+            ? (over: Record<string, number>, weight = 1, from: Record<string, number> = {}) => {
+                if (!Object.keys(over).length) return null;
+                // (Part of the way, by a weight: from what the copy had, the shape's own value or its default.)
+                const mixed = weight === 1 ? over : Object.fromEntries(Object.entries(over).map(([key, value]) => {
+                  const own = from[key] ?? node.params[key] ?? (shapeRegistry.get(node.shape)?.params as Record<string, { default?: unknown }> | undefined)?.[key]?.default;
+                  return [key, typeof own === 'number' ? own + (value - own) * weight : value];
+                }));
+                const built = buildShape(node.shape, { ...node.params, ...from, ...mixed }, { document: scene.document });
+                // (The values it was built with, for the next Shape to start from.)
+                const shapeValues = { ...from, ...mixed };
+                return { ...built, shapes: built.shapes.map((shape) => ({ ...shape, shapeValues })) };
+              }
             : undefined;
           // Transform and Transform 3D at the end of the stack only move what the rest made: that is kept while
           // only they change (an animated Transform doesn't redo a Clone), and they run on it each frame.
@@ -936,7 +947,7 @@ export function createDocumentEvaluator(
           ? { x: (scene.document.x ?? 0) - scene.document.width / 2, y: (scene.document.y ?? 0) - scene.document.height / 2, width: scene.document.width, height: scene.document.height }
           : null;
         const b = page ? union([page, bounds({ viewBox: [0, 0, 0, 0], shapes: filtered })]) : filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;
-        const pad = f.pad + strokeReach(filtered);
+        const pad = f.padFor(b) + strokeReach(filtered);
         const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
         (filters ??= {})[id] = { markup: f.markup(id, placeFor(region)), region, steps: f.steps(placeFor(region)) };
         continue;
@@ -957,7 +968,7 @@ export function createDocumentEvaluator(
             : shape);
         }
         const b = bounds({ viewBox: [0, 0, 0, 0], shapes: group });
-        const pad = f.pad + strokeReach(group);
+        const pad = f.padFor(b) + strokeReach(group);
         const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
         (filters ??= {})[filterId] = { markup: f.markup(filterId, placeFor(region)), region, steps: f.steps(placeFor(region)) };
       }
@@ -969,7 +980,7 @@ export function createDocumentEvaluator(
       const mine = shapes.filter((s) => s.wrap?.includes(id));
       if (!info || !mine.length) continue;
       const b = bounds({ viewBox: [0, 0, 0, 0], shapes: mine });
-      const pad = f.chain.pad + strokeReach(mine);
+      const pad = f.chain.padFor(b) + strokeReach(mine);
       const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
       const m = info.matrix, r = f.ref;
       const place = {

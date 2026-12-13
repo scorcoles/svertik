@@ -156,6 +156,36 @@
   }
   $effect(() => () => cancelAnimationFrame(frame));
 
+  // The strip's height: dragged from the bar under it (at least a row and a bit, at most all the rows) and
+  // remembered in the browser; double-click goes back to the usual one.
+  const USUAL_HEIGHT = 240;
+  const readHeight = () => { try { const h = Number(localStorage.getItem('svertik.presets.height')); return h > 0 ? h : USUAL_HEIGHT; } catch { return USUAL_HEIGHT; } };
+  let height = $state(readHeight());
+  let grid = $state<HTMLDivElement>();
+  function setHeight(h: number, keep = true) {
+    const first = grid?.querySelector<HTMLElement>('.preset');
+    const top = grid ? parseFloat(getComputedStyle(grid).paddingTop) || 0 : 0;
+    const least = first ? top + first.offsetHeight * 1.35 : 80;
+    height = Math.round(Math.max(least, Math.min(Math.max(least, grid?.scrollHeight ?? h), h)));
+    if (keep) try { localStorage.setItem('svertik.presets.height', String(height)); } catch { /* the browser keeps none */ }
+  }
+  function startResize(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, h0 = grid?.clientHeight ?? height;
+    const move = (ev: PointerEvent) => setHeight(h0 + ev.clientY - y0);
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+  function resetHeight() {
+    height = USUAL_HEIGHT;
+    try { localStorage.removeItem('svertik.presets.height'); } catch { /* the browser keeps none */ }
+  }
+
   function apply(preset: EffectPreset) {
     const next = presetValues(schema, $state.snapshot(values) as Record<string, unknown>, preset, keep);
     editor.flush();
@@ -169,7 +199,8 @@
 </script>
 
 {#if presets.length}
-  <div class="presets" role="group" aria-label={t('Presets')}>
+  <div class="strip">
+  <div class="presets" role="group" aria-label={t('Presets')} bind:this={grid} style:max-height="{height}px">
     {#each presets as preset, i ((m?.type ?? primitive?.shape) + ':' + i)}
       <button type="button" class="preset" data-active={i === active || undefined} title={preset.tip ?? preset.name}
         aria-pressed={i === active} onclick={() => apply(preset)} onpointerenter={() => enter(i)} onpointerleave={() => leave(i)}>
@@ -178,15 +209,36 @@
       </button>
     {/each}
   </div>
+  <button type="button" class="resize" aria-label={t('Resize the presets')} title={t('Drag to resize; double-click for the usual height')} onpointerdown={startResize} ondblclick={resetHeight}></button>
+  </div>
 {/if}
 
 <style>
+  /* Four a row, no taller than the height dragged from the bar under them (about two and a half rows at first):
+     the rest scroll, so the effect's values below stay in sight however many presets it has. */
+  .strip { margin-bottom: var(--sv-space-16); }
   .presets {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--sv-space-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--sv-space-6) var(--sv-space-8) var(--sv-space-8);
   }
+  .resize {
+    display: block;
+    width: 100%;
+    height: 6px;
+    padding: 0;
+    cursor: ns-resize;
+    touch-action: none;
+    background: none;
+    border: 0;
+    border-bottom: var(--sv-border-1) solid var(--sv-rule-default);
+    border-radius: 0;
+  }
+  .resize:hover, .resize:active { background: var(--sv-accent-selection); }
+  .resize:focus-visible { outline: 1px solid var(--sv-accent-text); outline-offset: -1px; }
   .preset {
     display: flex;
     flex-direction: column;

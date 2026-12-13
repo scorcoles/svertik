@@ -2230,7 +2230,7 @@ export interface ShapeValuesParams {
   [param: string]: unknown;
 }
 
-/** Shape. Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style. */
+/** Shape. Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). In a Field, Range or Stagger each copy goes only as far as its weight from its own values; a Shape after another starts from what that one gave. The new copy keeps its place and style. */
 export function shapeValues(params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): Effect<ShapeValuesParams>;
 export function shapeValues(name: string, params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): Effect<ShapeValuesParams>;
 export function shapeValues(...args: unknown[]): Effect<ShapeValuesParams> { return effect<ShapeValuesParams>("shapevalues", ...(args as [])); }
@@ -3130,9 +3130,13 @@ export function displace(name: string, params?: DisplaceParams, ...rest: EffectR
 export function displace(...args: unknown[]): Effect<DisplaceParams> { return effect<DisplaceParams>("displace", ...(args as [])); }
 
 export interface GlassParams {
-  /** Rib width. Default 40. 2 to 400. In px. */
+  /** Layout. Default "straight". */
+  layout?: "straight" | "rings" | "spokes";
+  /** Rib width. Default 40. 2 to 400. In px. Only when layout is straight or rings. */
   width?: Num;
-  /** Angle. Default 0. */
+  /** Spokes. Default 24. 2 to 360. Only when layout is spokes. */
+  spokes?: Num;
+  /** Angle. Default 0. Only when layout is straight or spokes. */
   angle?: Num;
   /** Profile. Default "lens". */
   profile?: "lens" | "wedge";
@@ -3140,15 +3144,21 @@ export interface GlassParams {
   refraction?: Num;
   /** Shift. Default 0. -400 to 400. In px. */
   shift?: Num;
-  /** Offset. Default 0. -10000 to 10000. In px. */
+  /** Offset. Default 0. -10000 to 10000. In px. Only when layout is straight or rings. */
   offset?: Num;
   /** Dispersion. Default 0.15. 0 to 1. */
   dispersion?: Num;
   /** Frost. Default 0. 0 to 100. In px. */
   frost?: Num;
+  /** Taper. Default 0. 0 to 0.9. Only when layout is straight or rings. */
+  taper?: Num;
+  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  center?: [Num, Num];
+  /** Bulge. Default 0. -1 to 1. */
+  bulge?: Num;
 }
 
-/** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; SVG leaves it out. */
+/** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. SVG leaves those out (Rings and Spokes draw straight ribs there). */
 export function glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
 export function glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
 export function glass(...args: unknown[]): Effect<GlassParams> { return effect<GlassParams>("glass", ...(args as [])); }
@@ -3469,7 +3479,7 @@ declare module './core' {
     /** Each (effector: nested effects go after the parameters). Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise), element.ring (its ring in a radial Clone: 1 the innermost, up to Rings) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). For example, Each › Transform with scale = 1 - element.distance. A Shape inside it rebuilds each copy with other values for the shape's own parameters. Where (a formula of the element, e.g. step(0.5, element.random)) leaves out the elements where it gives 0 or less. A copy made of several elements (a group's children, a copy of copies) has them as its elements inside Each, so a nested Boolean cuts within each copy: a hole in some of them. */
     each(params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): this;
     each(name: string, params?: EachParams & Record<string, unknown>, ...rest: EffectRest<EachParams>): this;
-    /** Shape. Only inside Each, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). The new copy keeps its place and style. */
+    /** Shape. Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). In a Field, Range or Stagger each copy goes only as far as its weight from its own values; a Shape after another starts from what that one gave. The new copy keeps its place and style. */
     shapeValues(params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): this;
     shapeValues(name: string, params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): this;
     /** Keep. Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). */
@@ -3577,7 +3587,7 @@ declare module './core' {
     /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
     displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
-    /** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; SVG leaves it out. */
+    /** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. SVG leaves those out (Rings and Spokes draw straight ribs there). */
     glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
     glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
     /** Bevel. Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight. */

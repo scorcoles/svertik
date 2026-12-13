@@ -35,6 +35,8 @@ export interface BatchUniforms {
   stretch: N[];
   /** The warps after the copies are placed (each.ts Warp), eight numbers each: see `warped`. */
   warps: N[][];
+  /** The warps of the drawing itself, before each copy is placed (each.ts EachBatch `pre`): the same. */
+  pre: N[][];
   /** The tints over the copies' colours (each.ts Tint), four numbers each: see `tinted`. */
   tints: N[][];
   /** The colour fields over them (each.ts ColorField): the radius, how many points, and each point's place and colour. */
@@ -52,7 +54,7 @@ export interface BatchUniforms {
   relief?: ReliefUniforms;
 }
 
-export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false, pre: readonly string[] = []): BatchUniforms {
   return {
     ...(relieved ? { relief: reliefUniforms() } : {}),
     ...(textured ? { texture: textureUniforms() } : {}),
@@ -67,6 +69,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     scale: uniform(1),
     stretch: (program.steps.find((step) => step.type === 'stretch')?.parts ?? []).map(() => uniform(1)),
     warps: warps.map(() => Array.from({ length: 8 }, () => uniform(0))),
+    pre: pre.map(() => Array.from({ length: 8 }, () => uniform(0))),
     tints: tints.map(() => Array.from({ length: 4 }, () => uniform(0))),
     fields: fields.map(() => ({ radius: uniform(1), count: uniform(0), at: Array.from({ length: MAX_FIELD_POINTS }, () => uniform(new Vector2())), rgb: Array.from({ length: MAX_FIELD_POINTS }, () => uniform(new Vector3())) })),
     rigid: uniform(new Vector3()),
@@ -310,7 +313,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world' }) | null = null, picture: 'local' | 'world' | null = null): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world' }) | null = null, picture: 'local' | 'world' | null = null, pre: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -333,6 +336,11 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   // A Fold's light: where each point is before the deformers, for each pixel to find its pleat (see the light below).
   const shading = !rigid && warps.includes('foldlight');
   const prePoint: N = shading ? varyingProperty('vec2', 'vFoldPre') : null;
+  // A Fold of the drawing itself (before each copy is placed): the point on the drawing, and each such Fold's
+  // across direction as the copy turns it (the light stays in the document).
+  const preFolds = pre.flatMap((kind, i) => (kind === 'fold' && pre[i + 1] === 'foldwave' && pre[i + 2] === 'foldlight' ? [i] : []));
+  const drawnPoint: N = preFolds.length ? varyingProperty('vec2', 'vFoldDrawn') : null;
+  const preDirs: N[] = preFolds.map((i) => varyingProperty('vec2', `vFoldDir${i}`));
   const position = Fn(() => {
     const m0 = slot(COPY.matrix), m1 = slot(COPY.matrix + 4);
     const box: N = slot(COPY.box);
@@ -388,7 +396,20 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     // The engine doesn't scale strokes with their shape: each copy's is made thinner by all that scales it.
     const scale = scaleOf(before).mul(after ? scaleOf(after) : 1).mul(uniforms.scale);
     const width = min(uniforms.width.mul(20), uniforms.width.div(max(float(1e-6), scale)));
-    const centre = attribute('position', 'vec3') as N, push = attribute('push', 'vec3') as N;
+    let centre = attribute('position', 'vec3') as N;
+    const push = attribute('push', 'vec3') as N;
+    if (pre.length) {
+      // The drawing's own warps (a Fold before a Clone or an Echo): the outline's point moved before anything
+      // else, the stroke pushed from it as before.
+      if (drawnPoint) drawnPoint.assign(centre.xy);
+      const [wx, wy] = warpedAll(pre, uniforms.pre, centre.x, centre.y);
+      centre = vec3(wx, wy, centre.z).toVar();
+      preFolds.forEach((i, k) => {
+        const u = uniforms.pre[i]!, c: N = cos(u[2]!), s: N = sin(u[2]!);
+        const dx: N = before[0].mul(c).add(before[2].mul(s)), dy: N = before[1].mul(c).add(before[3].mul(s));
+        preDirs[k]!.assign(vec2(dx, dy).div(max(length(vec2(dx, dy)), float(1e-9))));
+      });
+    }
     let src: N;
     // (The outline's own point, without the stroke's push: what a warp moves.)
     const mid: N = stretch ? vec2(centre.x.mul(stretch[0]), centre.y.mul(stretch[1])) : centre;
@@ -584,14 +605,15 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels), varying((attribute('position', 'vec3') as N).xy)) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
-  if (prePoint) {
-    // Each Fold's pleats lit from its Light: the pixel's place on the sheet (before the deformers after the Fold),
-    // how far the pleat turns there, and how much it then faces the light, with a shine where it faces the eye.
-    warps.forEach((kind, i) => {
-      if (kind !== 'fold' || warps[i + 1] !== 'foldwave' || warps[i + 2] !== 'foldlight') return;
-      const u = uniforms.warps[i]!, w = uniforms.warps[i + 1]!, l = uniforms.warps[i + 2]!;
-      const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y);
+  /**
+   * A Fold's pleats lit from its Light: the pixel's place on the sheet (`bx`, `by`, before the deformers after the
+   * Fold), how far the pleat turns there, and how much it then faces the light, with a shine where it faces the eye.
+   * `dir`: the pleats' across direction in the document (a Fold of the drawing, turned with its copy), or none: the
+   * Fold's own.
+   */
+  const foldLit = (u: N[], w: N[], l: N[], bx: N, by: N, dir: N | null) => {
       const c: N = cos(u[2]!).toVar(), s: N = sin(u[2]!).toVar(), k: N = max(u[3]!, float(1e-6));
+      const dc: N = dir ? dir.x : c, ds: N = dir ? dir.y : s;
       const along: N = bx.sub(u[0]!).mul(c).add(by.sub(u[1]!).mul(s)).toVar();
       // How far this bit of sheet turns away: turn·sin(ks + phase) for soft pleats, ±turn for sharp faces.
       const wave: N = sin(k.mul(along).add(u[4]!)).toVar();
@@ -603,7 +625,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const crest: N = abs(at.sub(Math.PI)).div(Math.PI).toVar();
       const crease: N = float(1).sub(min(w[0]!.div(Math.PI / 2).mul(1.6), float(0.85)).mul(float(1).sub(crest))).toVar();
       const st: N = sin(tilt).toVar(), ct: N = cos(tilt).toVar();
-      const normal: N = (vec3 as (...a: N[]) => N)(st.mul(c), st.mul(s), ct).toVar();
+      const normal: N = (vec3 as (...a: N[]) => N)(st.mul(dc), st.mul(ds), ct).toVar();
       const elevation = 0.9;
       const light: N = vec3(cos(u[6]!).mul(Math.cos(elevation)), sin(u[6]!).mul(Math.cos(elevation)), Math.sin(elevation));
       // (A third of the light reaches every face: the one turned away is in shade, not black.)
@@ -613,8 +635,16 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const dark = vec3(l[0]!, l[1]!, l[2]!), bright = vec3(l[3]!, l[4]!, l[5]!);
       const shaded: N = mix(mix(mix(dark, shown, lit.clamp(0, 1)), bright, lit.sub(1).clamp(0, 1)), bright, shine.clamp(0, 1));
       shown = mix(shown, mix(dark, shaded, crease), l[7]!);
-    });
-  }
+  };
+  if (drawnPoint) preFolds.forEach((i, k) => {
+    const [bx, by] = warpedAll(pre.slice(0, i), uniforms.pre.slice(0, i), drawnPoint.x, drawnPoint.y);
+    foldLit(uniforms.pre[i]!, uniforms.pre[i + 1]!, uniforms.pre[i + 2]!, bx, by, preDirs[k]!);
+  });
+  if (prePoint) warps.forEach((kind, i) => {
+    if (kind !== 'fold' || warps[i + 1] !== 'foldwave' || warps[i + 2] !== 'foldlight') return;
+    const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y);
+    foldLit(uniforms.warps[i]!, uniforms.warps[i + 1]!, uniforms.warps[i + 2]!, bx, by, null);
+  });
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };
 }
 

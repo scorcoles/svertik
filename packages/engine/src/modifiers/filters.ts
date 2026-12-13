@@ -514,23 +514,37 @@ export const displace = defineModifier({
  * rotation), each a lens: what is behind it is pulled across the rib by `refraction` (0 clear glass, 1 the whole
  * rib shows its middle line, above 1 mirrored) and pushed along it by `shift` px from one edge to the other (a
  * wedge). `offset` slides the glass across (animate it: the drawing stays, the glass moves). `frost` blurs along the
- * ribs. On the GPU also `dispersion` (red and blue refracted apart); SVG leaves it out.
+ * ribs. On the GPU also `dispersion` (red and blue refracted apart); `taper`: the ribs widest at `center` (a fraction
+ * of the box), each one that much narrower than the one before it outwards (Offset then makes them flow out of it);
+ * `bulge`: each rib also magnifies what is behind it along its length about `center`, most in its middle and less
+ * towards its edges (negative: the other way), so a rib's part of the drawing has rounded ends; `layout: "rings"`:
+ * the ribs are concentric rings around `center` (a round lens in the middle; Offset makes them flow out of it, Shift
+ * turns what is behind each ring along it; Bulge does nothing there); `layout: "spokes"`: `spokes` ribs out of
+ * `center` as wide as their share of the circle, turned by `angle` (Shift and Bulge along each spoke, outwards; no
+ * Taper or Offset). SVG leaves those out (Rings and Spokes: straight ribs).
  */
 export const glass = defineModifier({
   type: 'glass',
   label: 'Glass',
   kind: 'filter',
   params: {
-    width: { type: 'number', default: 40, min: 2, max: 400, step: 0.5, unit: 'px', label: 'Rib width' },
-    angle: { type: 'angle', default: 0, label: 'Angle' },
+    // Straight: parallel ribs; Rings: concentric rings around `center`, a round lens in the middle; Spokes: `spokes`
+    // ribs out of `center`, wider outwards, turned by `angle` (GPU only, both).
+    layout: { type: 'enum', default: 'straight', options: ['straight', 'rings', 'spokes'] as const, label: 'Layout', animatable: false },
+    width: { type: 'number', default: 40, min: 2, max: 400, step: 0.5, unit: 'px', label: 'Rib width', showIf: { layout: ['straight', 'rings'] } },
+    spokes: { type: 'number', default: 24, min: 2, max: 360, step: 1, label: 'Spokes', showIf: { layout: ['spokes'] } },
+    angle: { type: 'angle', default: 0, label: 'Angle', showIf: { layout: ['straight', 'spokes'] } },
     // Lens: each rib a half cylinder, bending little in its middle and more and more towards its edges (thin dark
     // seams, S-shaped edges); Wedge: the same bend all across (a prism).
     profile: { type: 'enum', default: 'lens', options: ['lens', 'wedge'] as const, label: 'Profile', animatable: false },
     refraction: { type: 'number', default: 1, min: -2, max: 2, step: 0.01, label: 'Refraction' },
     shift: { type: 'number', default: 0, min: -400, max: 400, step: 0.5, unit: 'px', label: 'Shift' },
-    offset: { type: 'number', default: 0, min: -10000, max: 10000, step: 0.5, unit: 'px', label: 'Offset' },
+    offset: { type: 'number', default: 0, min: -10000, max: 10000, step: 0.5, unit: 'px', label: 'Offset', showIf: { layout: ['straight', 'rings'] } },
     dispersion: { type: 'number', display: 'percent', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Dispersion' },
     frost: { type: 'number', default: 0, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Frost' },
+    taper: { type: 'number', display: 'percent', default: 0, min: 0, max: 0.9, step: 0.01, label: 'Taper', showIf: { layout: ['straight', 'rings'] } },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center' },
+    bulge: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Bulge' },
   },
   apply: same,
   filter: (p, { input, out, id }, place) => {
@@ -572,7 +586,10 @@ export const glass = defineModifier({
       (p.frost > 0 ? lineBlur(`${id}-d`, out, `${id}-f`, p.frost / 2, deg + 90) : '')
     );
   },
-  filterPad: (p) => Math.abs(p.refraction) * p.width * Math.abs(glassBend(0.5, p.profile)) + Math.abs(p.shift) / 2 + 2,
+  // (Bulge magnifies along the ribs about the Center: the drawing reaches that much farther, up to its far side.)
+  // (A spoke is as wide as its share of the circle: at most that of the box's far corner.)
+  filterPad: (p, box) => Math.abs(p.refraction) * (p.layout === 'spokes' ? (box ? (Math.PI * Math.hypot(box.width, box.height)) / Math.max(2, p.spokes) : 0) : p.width) * Math.abs(glassBend(0.5, p.profile)) + Math.abs(p.shift) / 2 + 2 +
+    (box && p.bulge > 0 ? p.bulge * Math.max(box.width, box.height) * Math.max(p.center[0], 1 - p.center[0], p.center[1], 1 - p.center[1]) : 0),
 });
 
 /**

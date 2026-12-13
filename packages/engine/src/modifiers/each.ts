@@ -227,7 +227,8 @@ export function applyFor(c: ResolvedModifier, part: Geometry, element: ElementVa
 /**
  * Each › Shape: rebuilds each copy of a shape object with other values for the shape's own parameters (names as in
  * the scene: `innerRadius`, `radius`…). The new copy goes where the Clone put the old one, with its style. Only for
- * shape objects, and for copies a Clone placed (their placement travels with them).
+ * shape objects, and for copies a Clone placed (their placement travels with them). In a Field, Range or Stagger
+ * each copy goes only as far as its weight from the shape's own values to these.
  */
 export const shapevalues = defineModifier({
   type: 'shapevalues',
@@ -240,14 +241,18 @@ export const shapevalues = defineModifier({
     for (const [key, value] of Object.entries(p as Record<string, unknown>)) if (typeof value === 'number' && Number.isFinite(value)) over[key] = value;
     const placed = geo.shapes[0]?.materialTransform;
     if (!ctx.rebuild || !placed || !Object.keys(over).length) return geo;
-    const rebuilt = ctx.rebuild(over);
+    // In a Field, Range or Stagger: only as far as its weight from the shape's own values. After another Shape:
+    // from the values that one gave the copy, which it keeps.
+    const from = geo.shapes[0]?.shapeValues ?? {};
+    const rebuilt = ctx.rebuild(over, ctx.weight ?? 1, from);
     if (!rebuilt) return geo;
     const [a, b, c, d, e, f] = placed;
     const moved = mapPoints(rebuilt, ([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
     // Same number of shapes: keep each one's style and tags, with the new outline. Otherwise, the rebuilt ones.
+    const values = rebuilt.shapes[0]?.shapeValues ?? { ...from, ...over };
     const shapes = moved.shapes.length === geo.shapes.length
-      ? geo.shapes.map((s, i) => ({ ...s, subpaths: moved.shapes[i]!.subpaths }))
-      : moved.shapes.map((s) => ({ ...geo.shapes[0]!, ...s, subpaths: s.subpaths }));
+      ? geo.shapes.map((s, i) => ({ ...s, subpaths: moved.shapes[i]!.subpaths, shapeValues: values }))
+      : moved.shapes.map((s) => ({ ...geo.shapes[0]!, ...s, subpaths: s.subpaths, shapeValues: values }));
     return { viewBox: geo.viewBox, shapes };
   },
 });

@@ -26,6 +26,18 @@ const copies = (scene: SceneV1) => {
 };
 
 describe('Each', () => {
+  it('Shape in a Field goes by its weight from the shape values, and a Shape after it starts from what that one gave', () => {
+    // A circle Field at the grid's centre: the middle copy all the way to Inner 5, the corners not at all.
+    const field = (children: unknown[], id = 'f', params: Record<string, unknown> = {}) => ({ id, type: 'field', params: { shape: 'circle', width: 0.4, height: 0.4, softness: 0, ...params }, children });
+    const r = copies(grid([], [clone, field([shape({ innerRadius: 5 })])]));
+    expect(r[4]!.hole).toBe(5);
+    expect(r[0]!.hole).toBe(15);
+    // A second Field's Shape, on another value, keeps what the first gave the copy (Inner 5 stays in the middle).
+    const both = copies(grid([], [clone, field([shape({ innerRadius: 5 })]), field([{ id: 's2', type: 'shapevalues', params: { radius: 30 } }], 'g', { width: 4, height: 4 })]));
+    expect(both[4]!.hole).toBe(5);
+    expect(both[0]!.hole).toBe(15);
+  });
+
   it('Each › Shape rebuilds every copy with values from element.*, in its place', () => {
     const r = copies(grid([shape({ innerRadius: { $expr: '15 * (1 - element.distance)', fallback: 15 } })]));
     expect(r).toHaveLength(9);

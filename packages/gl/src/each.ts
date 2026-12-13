@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -417,6 +417,11 @@ export interface EachBatch {
   plain?: boolean;
   /** Deformers after it left to the GPU too: the whole drawing warped once its copies are placed (see Warp). */
   warps?: Warp[];
+  /**
+   * Deformers of the drawing itself, before each copy is placed (a Fold before a Clone or an Echo: see `unwarped`):
+   * each copy is the drawing so warped.
+   */
+  pre?: Warp[];
   /** Tints after it left to the GPU: the copies' colours pushed towards another in the shader (see Tint). */
   tints?: Tint[];
   /**
@@ -1045,8 +1050,56 @@ export const deferredClone: ModifierDef<any> = {
     const shapes = () => realClone.apply(geo, p, ctx);
     const made = realClone.apply(geo, p, { ...ctx, packed: true });
     if (!made.shapes.some((shape) => shape.packed)) return made;
+    // A drawing folded before it (see `unwarped`): each copy folded on the GPU, where its light is painted.
+    const back = unwarpedPacks(made.shapes);
+    if (back) {
+      // (However few copies: the light is only the GPU's.)
+      const out = plainBatches(back.shapes, ctx.id ?? '', shapes, 1);
+      if (out && out.length === back.pre.length && out.every((shape) => eachBatchOf(shape))) {
+        return { viewBox: made.viewBox, shapes: out.map((shape, i) => ({ ...shape, batch: { ...eachBatchOf(shape)!, pre: back.pre[i]! } })) };
+      }
+    }
     const out = plainBatches(made.shapes, ctx.id ?? '', shapes);
     return out ? { viewBox: made.viewBox, shapes: out } : shapes();
+  },
+};
+
+/**
+ * Echo of a drawing folded before it (see `unwarped`), at the end of its stack: the drawing and each echo drawn as
+ * the unfolded drawing folded on the GPU, each with the Fold it had then, placed where Echo puts it, so the light
+ * is painted on all of them. Anything else: the engine's.
+ */
+export const deferredEcho: ModifierDef<any> = {
+  ...builtins.find((d) => d.type === 'echo')!,
+  apply(geo, p, ctx) {
+    const real = () => builtins.find((d) => d.type === 'echo')!.apply(geo, p, ctx);
+    if (!ctx.final || !geo.shapes.length) return real();
+    const { echoes, front } = echoesOf(p as Parameters<typeof echoesOf>[0], ctx.history);
+    const layers = [{ geo, matrix: IDENTITY as Mat, alpha: 1 }, ...echoes];
+    const ordered = front ? layers : [...layers.slice(1).reverse(), layers[0]!];
+    const packed: Shape[] = [], pre: Warp[][] = [];
+    for (const layer of ordered) for (const shape of layer.geo.shapes) {
+      const found = unwarped.get(shape.subpaths);
+      if (!found) return real();
+      const m = layer.matrix, b = bounds({ viewBox: geo.viewBox, shapes: [shape] });
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]] as const) {
+        const px = m[0] * x + m[2] * y + m[4], py = m[1] * x + m[3] * y + m[5];
+        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+      }
+      // As the engine's echoes: its opacity times the echo's, a stroke as wide as the move scales it.
+      const style = { ...shape.style };
+      if (layer.alpha < 1) style.opacity = String(Number(style.opacity ?? 1) * layer.alpha);
+      const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+      if (k !== 1 && style['stroke-width'] !== undefined) style['stroke-width'] = String(Number(style['stroke-width']) * k);
+      const { instance: _instance, ...rest } = shape;
+      packed.push({ ...rest, style, subpaths: [], packed: { source: found.from, matrices: Float64Array.from(m), box: [x0, y0, x1, y1] } });
+      pre.push(found.warps);
+    }
+    if (packed.length > MAX_DRAWINGS) return real();
+    const out = plainBatches(packed, ctx.id ?? 'echo', real, 1);
+    if (!out || out.length !== packed.length || !out.every((shape) => eachBatchOf(shape))) return real();
+    return { viewBox: geo.viewBox, shapes: out.map((shape, i) => ({ ...shape, batch: { ...eachBatchOf(shape)!, pre: pre[i]! } })) };
   },
 };
 
@@ -1091,19 +1144,35 @@ const ONE = new Float64Array([1, 0, 0, 1, 0, 0]);
 /** Ordinary shapes as batches of one copy each (what a deformer left to the GPU works on), or null. */
 function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | null {
   if (geo.shapes.some((shape) => shape.rigidGroup !== undefined || shape.packed || !shape.subpaths.length || shape.style['stroke-dasharray'])) return null;
-  // Several (a text's letters) in one paint, with nothing after it to number them (this is the stack's end):
-  // drawn as one, as the effects act on the whole drawing.
+  // (Each shape a batch, or none: what is left to the GPU must all be.)
+  const pack = (shapes: Shape[]) => {
+    const made = plainBatches(shapes.map((shape): Shape => {
+      const b = bounds({ viewBox: geo.viewBox, shapes: [shape] });
+      const { instance: _instance, ...rest } = shape;
+      return { ...rest, subpaths: [], packed: { source: shape.subpaths, matrices: ONE, box: [b.x, b.y, b.x + b.width, b.y + b.height] } };
+    }), id, expand, 1);
+    return made && made.every((shape) => eachBatchOf(shape)) ? made : null;
+  };
+  // Several (a text's letters, Echo's echoes) with nothing after it to number them (this is the stack's end): each
+  // run of them in one style drawn as one, in order, as the effects act on the whole drawing.
   if (geo.shapes.length > 1) {
-    const look = JSON.stringify(geo.shapes[0]!.style);
-    if (geo.shapes.some((shape) => JSON.stringify(shape.style) !== look || shape.texture || shape.relief || shape.imageFill)) return null;
-    geo = { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, subpaths: geo.shapes.flatMap((shape) => shape.subpaths) }] };
+    // (Only their opacity or stroke width may differ, as Echo's echoes do: other paints are the engine's.)
+    const kind = (shape: Shape) => { const { opacity: _o, 'stroke-width': _w, ...rest } = shape.style; return JSON.stringify(rest); };
+    const paint = kind(geo.shapes[0]!);
+    if (geo.shapes.some((shape) => shape.texture || shape.relief || shape.imageFill || kind(shape) !== paint)) return null;
+    const runs: Shape[] = [];
+    let look = '';
+    for (const shape of geo.shapes) {
+      const own = JSON.stringify(shape.style);
+      const last = runs[runs.length - 1];
+      if (last && own === look) runs[runs.length - 1] = { ...last, subpaths: [...last.subpaths, ...shape.subpaths] };
+      else { runs.push(shape); look = own; }
+    }
+    // (Overlapping fills can't be drawn as one: then each shape on its own, in order, as a Clone's copies that
+    // overlap.)
+    return pack(runs) ?? (runs.length < geo.shapes.length && geo.shapes.length <= MAX_DRAWINGS ? pack(geo.shapes) : null);
   }
-  const packed = geo.shapes.map((shape): Shape => {
-    const b = bounds({ viewBox: geo.viewBox, shapes: [shape] });
-    const { instance: _instance, ...rest } = shape;
-    return { ...rest, subpaths: [], packed: { source: shape.subpaths, matrices: ONE, box: [b.x, b.y, b.x + b.width, b.y + b.height] } };
-  });
-  return plainBatches(packed, id, expand, 1);
+  return pack(geo.shapes);
 }
 
 // ── Styles on a Clone's batch ────────────────────────────────────────────────────────────────────────────────────
@@ -1436,8 +1505,8 @@ function withWarps(geo: Geometry, found: Warp[] | null | undefined, none: boolea
   if (found && shapes.length && !shapes.some((shape) => eachBatchOf(shape))) {
     // Ordinary shapes: each a batch of one, if nothing else reads them and they can be drawn so.
     const made = ctx.final ? single(geo, ctx.id ?? type, () => (whole ??= run(geo))) : null;
-    if (!made) return run(geo);
-    return { viewBox: geo.viewBox, shapes: made.map((shape) => ({ ...shape, batch: { ...eachBatchOf(shape)!, warps: found } })) };
+    if (!made) return ctx.final ? run(geo) : remembered(geo, run(geo), found);
+    return { viewBox: geo.viewBox, shapes: made.map((shape) => ({ ...shape, subpaths: warpedBox(shape.subpaths, found), batch: { ...eachBatchOf(shape)!, warps: found } })) };
   }
   const batches = shapes.map((shape) => eachBatchOf(shape));
   const first = batches[0];
@@ -1447,7 +1516,59 @@ function withWarps(geo: Geometry, found: Warp[] | null | undefined, none: boolea
     return batches.every((batch) => batch) ? run(first.expand()) : run(geo);
   }
   const expand = () => (whole ??= run(first.expand()));
-  return { viewBox: geo.viewBox, shapes: shapes.map((shape, i) => ({ ...shape, batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), ...found], expand } })) };
+  return { viewBox: geo.viewBox, shapes: shapes.map((shape, i) => ({ ...shape, subpaths: warpedBox(shape.subpaths, found), batch: { ...batches[i]!, warps: [...(batches[i]!.warps ?? []), ...found], expand } })) };
+}
+
+/**
+ * What the GPU's deformers would do to a drawing that a later effect copies or echoes: by the deformed shapes'
+ * outlines (the very arrays, so anything that moves or redraws them in between leaves them unknown), the shapes
+ * they were made from and the warps. A Clone or an Echo that gets these outlines draws each copy as the drawing
+ * warped on the GPU (EachBatch `pre`), where a Fold's light can be painted.
+ */
+const unwarped = new WeakMap<SubPath[], { from: SubPath[]; warps: Warp[] }>();
+
+/** The engine's deformed `out` for `geo`, its outlines remembered with what they were made from (see `unwarped`). */
+function remembered(geo: Geometry, out: Geometry, warps: readonly Warp[]): Geometry {
+  // Only the GPU's own kinds of warp that a copy's matrix may follow: a Fold (its light is the reason).
+  if (out.shapes.length !== geo.shapes.length || !warps.some((warp) => warp.type === 'foldlight')) return out;
+  out.shapes.forEach((shape, i) => {
+    const from = geo.shapes[i]!;
+    if (shape.subpaths.length && !from.packed && !from.batch && from.rigidGroup === undefined) unwarped.set(shape.subpaths, { from: from.subpaths, warps: [...warps] });
+  });
+  return out;
+}
+
+/** The drawings of packed shapes, put back as they were before a deformer the GPU can do (see `unwarped`), or null. */
+function unwarpedPacks(shapes: Shape[]): { shapes: Shape[]; pre: Warp[][] } | null {
+  const pre: Warp[][] = [];
+  const out: Shape[] = [];
+  for (const shape of shapes) {
+    const found = shape.packed && unwarped.get(shape.packed.source);
+    if (!found) return null;
+    pre.push(found.warps);
+    out.push({ ...shape, packed: { ...shape.packed!, source: found.from } });
+  }
+  return { shapes: out, pre };
+}
+
+/**
+ * The box of a batch's shape (its outline) as the GPU's deformers leave it: what a filter's region, a selection or
+ * a group's box measure. A grid over the box, deformed (a Fold's crests, a Spherize's bulge reach
+ * past where the drawing was).
+ */
+function warpedBox(outline: SubPath[], warps: readonly Warp[]): SubPath[] {
+  const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: outline, style: {} }] });
+  if (!(b.width > 0 || b.height > 0)) return outline;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const N = 24;
+  const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    const [x, y] = warpAll(warps, b.x + (b.width * i) / N, b.y + (b.height * j) / N);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (!(x1 >= x0 && y1 >= y0)) return outline;
+  return [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
 }
 
 const realRigid = realOf('rigidpieces');
