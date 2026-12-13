@@ -1,6 +1,7 @@
 import { defineModifier } from '../modifier';
 import { IDENTITY, multiply } from '../matrix';
 import { bounds, type Shape } from '../geometry';
+import { blendParam, laid, paintOpacityParam } from './laid';
 
 /** Paints each filled path from another node's raster image in a shared, movable material frame. */
 export const imagefill = defineModifier({
@@ -16,6 +17,8 @@ export const imagefill = defineModifier({
     rotation: { type: 'angle', default: 0, group: 'Adjust', label: 'Rotation' },
     mapping: { type: 'enum', default: 'local', options: ['local', 'world'] as const, label: 'Mapping', animatable: false },
     repeat: { type: 'enum', default: 'none', options: ['none', 'repeat', 'mirror'] as const, label: 'Repeat', animatable: false },
+    blend: blendParam,
+    opacity: paintOpacityParam,
   },
   apply(geo, p, ctx) {
     if (!p.source) return geo;
@@ -31,15 +34,15 @@ export const imagefill = defineModifier({
     const box = world ? frame!
       : copies.length ? bounds({ viewBox: geo.viewBox, shapes: copies.map((shape) => ({ ...shape, subpaths: shape.instance!.source })) as Shape[] })
       : ctx.bounds;
-    const shapes = geo.shapes.map((shape) => {
-      if ((shape.style.fill ?? 'black') === 'none') return shape;
-      if (box.width <= 0 || box.height <= 0) return shape;
+    const shapes = geo.shapes.flatMap((shape): Shape[] => {
+      if ((shape.style.fill ?? 'black') === 'none') return [shape];
+      if (box.width <= 0 || box.height <= 0) return [shape];
       const { materialTransform, ...painted } = shape;
       // (A copy's own matrix takes its source to where it is, whatever moved it after the Clone: an Each, a Transform.)
       const frameOf = world ? { patternTransform: ctx.scene!.document! }
         : shape.instance ? { patternTransform: shape.instance.matrix }
         : materialTransform ? { patternTransform: multiply(materialTransform, shape.patternTransform ?? IDENTITY) } : {};
-      return {
+      return laid(shape, {
         ...painted,
         ...frameOf,
         imageFill: {
@@ -54,7 +57,7 @@ export const imagefill = defineModifier({
           position: [Math.max(0, Math.min(1, p.position[0])), Math.max(0, Math.min(1, p.position[1]))] as [number, number],
           background: shape.style.fill ?? '#000000',
         },
-      };
+      }, p.blend, 'imageFill', 'fill', p.opacity);
     });
     return { viewBox: geo.viewBox, shapes };
   },

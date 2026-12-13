@@ -2,6 +2,8 @@ import { parseExpression, PIXEL_FIELDS } from '../expression';
 import { TEXTURE_PATTERNS } from '../geometry';
 import { IDENTITY, multiply } from '../matrix';
 import { defineModifier } from '../modifier';
+import type { Shape } from '../geometry';
+import { blendParam, laid, paintOpacityParam } from './laid';
 
 const PATTERNS = TEXTURE_PATTERNS;
 /** The patterns made of a value that runs across the colours (Contrast steepens it). */
@@ -35,6 +37,8 @@ export const texture = defineModifier({
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, label: 'Seed' },
     warp: { type: 'number', default: 0, min: 0, max: 4, step: 0.01, label: 'Warp', group: 'Warp' },
     warpScale: { type: 'number', default: 0.5, min: 0.02, max: 8, step: 0.01, label: 'Warp size', group: 'Warp' },
+    blend: blendParam,
+    opacity: paintOpacityParam,
   },
   apply(geo, p) {
     const colors = p.colors.filter((c: string) => /^#[0-9a-f]{6}$/i.test(c));
@@ -48,15 +52,15 @@ export const texture = defineModifier({
       // A formula that doesn't read as one paints like Noise would at its middle (the shader gets none).
       ...(p.pattern === 'custom' && validFormula(p.formula) ? { formula: String(p.formula) } : {}),
     };
-    const shapes = geo.shapes.map((shape) => {
-      if ((shape.style.fill ?? 'black') === 'none') return shape;
+    const shapes = geo.shapes.flatMap((shape): Shape[] => {
+      if ((shape.style.fill ?? 'black') === 'none') return [shape];
       // A Clone copy's placement becomes the pattern's frame (as Image Fill does): local follows each copy.
       const { materialTransform, ...painted } = shape;
-      return {
+      return laid(shape, {
         ...painted,
         ...(materialTransform ? { patternTransform: multiply(materialTransform, shape.patternTransform ?? IDENTITY) } : {}),
         texture: fill,
-      };
+      }, p.blend, 'texture', 'fill', p.opacity);
     });
     return { viewBox: geo.viewBox, shapes };
   },

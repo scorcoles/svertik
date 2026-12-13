@@ -1,6 +1,10 @@
 <script lang="ts">
-  import { Checkbox } from 'bits-ui';
+  import { Switch } from 'bits-ui';
 
+  /**
+   * An on/off control, drawn as a switch: a square track (the accent when on, grey when off) and a white square
+   * that slides to the right when it is on. (Named Checkbox for the places that use it.)
+   */
   interface Props {
     checked: boolean;
     label?: string;
@@ -13,7 +17,7 @@
   let { checked = $bindable(), label, id, disabled = false, onchange, tabindex }: Props = $props();
 </script>
 
-<Checkbox.Root
+<Switch.Root
   bind:checked
   {id}
   {disabled}
@@ -22,28 +26,39 @@
   onCheckedChange={(v) => onchange?.(v)}
   class="sv-checkbox"
 >
-  {#snippet children({ checked: on })}
-    {#if on}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.25l2.25 2.25 4.75-5" /></svg>{/if}
-  {/snippet}
-</Checkbox.Root>
+  <Switch.Thumb class="sv-checkbox-thumb" />
+</Switch.Root>
 
 <style>
   :global(.sv-checkbox) {
+    position: relative;
     flex: none;
-    width: 12px;
+    width: 22px;
     height: 12px;
     padding: 0;
-    /* (An empty box must still read as a control on the panel: a step brighter than the rules.) */
-    border: var(--sv-border-1) solid var(--sv-text-disabled);
+    border: 0;
     border-radius: var(--sv-radius-none);
-    background: none;
+    /* (Off must still read as a control on the panel: a step brighter than the rules.) */
+    background: var(--sv-text-disabled);
     cursor: pointer;
+    transition: background 0.12s;
   }
-  :global(.sv-checkbox:hover) { border-color: var(--sv-text-muted); }
-  :global(.sv-checkbox) { display: inline-grid; place-items: center; }
-  :global(.sv-checkbox[data-state='checked']) { border-color: var(--sv-accent-fill); }
-  :global(.sv-checkbox svg) { width: 10px; height: 10px; fill: none; stroke: var(--sv-accent-text); stroke-width: 1.5; stroke-linecap: square; }
-  :global([data-sv-theme='light'] .sv-checkbox[data-state='checked']) { background: var(--sv-accent-fill); border-color: #256f60; }
-  :global([data-sv-theme='light'] .sv-checkbox[data-state='checked'] svg) { stroke: #000; }
+  :global(.sv-checkbox:hover) { background: var(--sv-text-muted); }
+  :global(.sv-checkbox[data-state='checked']) { background: var(--sv-accent-fill); }
+  :global(.sv-checkbox-thumb) {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 8px;
+    height: 8px;
+    background: #fff;
+    border-radius: var(--sv-radius-none);
+    transition: transform 0.12s;
+  }
+  :global(.sv-checkbox-thumb[data-state='checked']) { transform: translateX(10px); }
+  :global(.sv-checkbox:focus-visible) { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
   :global(.sv-checkbox:disabled) { opacity: 0.4; cursor: default; }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.sv-checkbox), :global(.sv-checkbox-thumb) { transition: none; }
+  }
 </style>

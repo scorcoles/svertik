@@ -1,6 +1,7 @@
 import { mixColor, parseColor, toHex } from '../color';
 import { bounds, type Gradient } from '../geometry';
 import { defineModifier } from '../modifier';
+import { blendParam, laid, paintOpacityParam } from './laid';
 
 /**
  * A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus),
@@ -36,6 +37,8 @@ export const gradient = defineModifier({
     spread: { type: 'enum', default: 'pad', options: ['pad', 'reflect', 'repeat'] as const, label: 'Spread', animatable: false, showIf: { kind: ['linear', 'radial'] } },
     transform: { type: 'text', default: '', label: 'Transform', showIf: { kind: ['linear', 'radial'] } },
     apply: { type: 'enum', default: 'fill', options: ['fill', 'stroke'] as const, label: 'Apply to', animatable: false },
+    blend: blendParam,
+    opacity: paintOpacityParam,
   },
   apply(geo, p) {
     // From angle to end points in the unit box: the line goes through the centre and reaches the edges.
@@ -64,7 +67,7 @@ export const gradient = defineModifier({
     const whole = geo.shapes.length > 1 ? bounds(geo) : null;
     return {
       viewBox: geo.viewBox,
-      shapes: geo.shapes.map((s) => {
+      shapes: geo.shapes.flatMap((s) => {
         let own: Omit<Gradient, 'id'> = g;
         if (whole && whole.width > 0 && whole.height > 0) {
           const b = bounds({ viewBox: geo.viewBox, shapes: [s] });
@@ -75,11 +78,11 @@ export const gradient = defineModifier({
         }
         // Same gradient, same id: so the SVG doesn't repeat definitions.
         const id = `svk-${hash(JSON.stringify(own))}`;
-        return {
+        return laid(s, {
           ...s,
           style: { ...s.style, [p.apply]: `url(#${id})` },
           gradients: [...(s.gradients ?? []).filter((x) => x.id !== id), { id, ...own }],
-        };
+        }, p.blend, 'gradient', p.apply === 'stroke' ? 'stroke' : 'fill', p.opacity);
       }),
     };
   },

@@ -2,7 +2,7 @@
 
 `type: "texture"` · Style: changes colours or paint, not the geometry. · Editor menu: **GL**.
 
-A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead.
+A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through.
 
 ## Parameters
 
@@ -24,6 +24,8 @@ A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL
 | `seed` | number | `1` | min 0, max 9999, step 1 |  |
 | `warp` | number | `0` | min 0, max 4, step 0.01 | group: Warp |
 | `warpScale` | number | `0.5` | min 0.02, max 8, step 0.01 | group: Warp; label: Warp size |
+| `blend` | enum | `"normal"` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | not animatable |
+| `opacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -56,7 +58,9 @@ Inside a node's `stack` (effects run top to bottom):
     "evolution": 0,
     "seed": 1,
     "warp": 0,
-    "warpScale": 0.5
+    "warpScale": 0.5,
+    "blend": "normal",
+    "opacity": 1
   }
 }
 ```

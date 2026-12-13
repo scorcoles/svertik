@@ -2,6 +2,12 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+
+- Blend on Gradient, Image Fill and Texture: normal puts the paint in place of what the fill had (a Gradient after an Image Fill now shows the gradient); another mode lays it over that, blending with it (a gradient multiplied over a photo, a picture screened over a gradient), in SVG and on the GPU. Opacity, under Blend, lays only part of it (what was there shows through).
+
 ## 0.0.56
 
 ### Changed

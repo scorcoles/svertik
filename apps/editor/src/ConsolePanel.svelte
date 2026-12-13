@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
-  import { IconButton, formulaField } from '@svertik/ui';
+  import { Checkbox, IconButton, formulaField } from '@svertik/ui';
   import { formatBytes } from './debug-report';
   import { consoleState, evaluateInScene, formatValue, sceneScope, type ConsoleEval } from './console.svelte';
   import Autocomplete from './Autocomplete.svelte';
@@ -278,7 +278,7 @@
       <IconButton icon="export" label={t('Download report')} onclick={() => onbundle(includeProject)} />
     {:else}
       <label title={t('Adds the current project, including artwork, SVG source, notes and script.')}>
-        <input type="checkbox" bind:checked={includeProject} /> {t('Include project')}
+        <Checkbox bind:checked={includeProject} /> {t('Include project')}
       </label>
       <button type="button" class="download" onclick={() => oncopy(report(), t('Debug report'))}>{t('Copy report')}</button>
       <button type="button" class="download" onclick={() => onbundle(includeProject)}>{t('Download report')}</button>
@@ -343,7 +343,6 @@
   footer { display: flex; align-items: center; gap: var(--sv-space-8); min-width: 0; }
   .activity { flex: 1; min-width: 0; overflow: hidden; color: var(--sv-text-muted); text-overflow: ellipsis; white-space: nowrap; }
   footer label { display: flex; align-items: center; gap: var(--sv-space-4); white-space: nowrap; cursor: pointer; }
-  footer input { accent-color: var(--sv-accent-fill); }
   .download { flex: none; height: 22px; padding: 0 var(--sv-space-8); color: var(--sv-text-primary); background: var(--sv-surface-panel); border: var(--sv-border-1) solid var(--sv-rule-strong); font: inherit; cursor: pointer; }
   .download:hover { border-color: var(--sv-accent-fill); }
   .console[data-dock='right'] { min-width: 0; height: 100%; border-top: 0; border-left: var(--sv-border-1) solid var(--sv-rule-default); }
