@@ -1,7 +1,11 @@
 /**
  * Relief › Inflate: a drawing's outline made a rounded surface. A field of how high each point of the drawing stands,
  * from how far it is from the outline (a circular profile: a circle becomes a sphere, a letter a puffed-up letter),
- * worked out once per drawing on the CPU and read by the shader as a texture over the drawing's box.
+ * worked out once per drawing on the CPU and read by the shader as a texture over the drawing's box. The texture
+ * holds the distance itself, signed (negative outside) and as a fraction of the deepest: across the outline it
+ * changes evenly, so read between texels it still puts the outline where it is, and the shader makes the profile
+ * from it (`inflateHeight`). (Heights, which rise straight up at the outline, would put it on the texels' grid,
+ * and the light would draw that grid as steps along it.)
  */
 import type { SubPath, Vec2 } from '@svertik/engine';
 import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from 'three';
@@ -41,7 +45,7 @@ function edgesOf(subpaths: readonly SubPath[]): [number, number, number, number]
   return out;
 }
 
-/** The field of a drawing: the height of each texel (0 at the outline and outside, 1 at the deepest point). */
+/** The field of a drawing: each texel's distance from the outline, signed (negative outside) and as a fraction of the deepest point's. */
 export function fieldValues(subpaths: readonly SubPath[], size?: number): { values: Float32Array; width: number; height: number; box: [number, number, number, number]; depth: number } | null {
   const edges = edgesOf(subpaths);
   if (!edges.length) return null;
@@ -51,8 +55,8 @@ export function fieldValues(subpaths: readonly SubPath[], size?: number): { valu
   if (!(w > 0 && h > 0)) return null;
   size ??= Math.round(Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.max(w, h) / 2)));
   const inner = { w: w >= h ? size : Math.max(4, Math.round(size * w / h)), h: h >= w ? size : Math.max(4, Math.round(size * h / w)) };
-  // How far the field is softened (texels), and a margin of that much and one more all round: outside the drawing
-  // the distance is 0, so the softening reaches as far near the box's edges as anywhere (no step where it would stop).
+  // How far the field is softened (texels), and a margin of that much and one more all round, so the softening
+  // reaches as far near the box's edges as anywhere (no step where it would stop).
   const radius = Math.max(1, Math.round(Math.min(inner.w, inner.h) / 14)), margin = radius + 1;
   const width = inner.w + 2 * margin, height = inner.h + 2 * margin;
   const cw = w / inner.w, ch = h / inner.h;
@@ -75,20 +79,20 @@ export function fieldValues(subpaths: readonly SubPath[], size?: number): { valu
         const ex = ax + t * dx - x, ey = ay + t * dy - y;
         best = Math.min(best, ex * ex + ey * ey);
       }
-      const d = winding !== 0 ? Math.sqrt(best) : 0;
+      const d = Math.sqrt(best) * (winding !== 0 ? 1 : -1);
       dist[j * width + i] = d;
       deepest = Math.max(deepest, d);
     }
   }
   if (!(deepest > 0)) return null;
-  // Softened, so the ridges a distance has along the middle of a stroke and from each corner of the outline round off.
-  const soft = blurred(dist, width, height, radius);
-  // A circular profile: at distance d of the outline, as high as a sphere of radius `deepest` there.
+  // Softened, so the ridges a distance has along the middle of a stroke and from each corner of the outline round off:
+  // the inside's distance only (outside counted as 0), so a narrow point keeps rising into the drawing. Held at
+  // most at the exact distance, which near the outline is less: there the outline is where it really is (and
+  // outside, the exact negative distance).
+  const inside = dist.map((d) => Math.max(0, d));
+  const soft = blurred(inside, width, height, radius);
   const values = new Float32Array(width * height);
-  for (let k = 0; k < values.length; k++) {
-    const r = 1 - Math.min(1, soft[k]! / deepest);
-    values[k] = dist[k]! > 0 ? Math.sqrt(Math.max(0, 1 - r * r)) : 0;
-  }
+  for (let k = 0; k < values.length; k++) values[k] = Math.max(-1, Math.min(1, Math.min(dist[k]!, soft[k]!) / deepest));
   return { values, width, height, box, depth: deepest };
 }
 
@@ -160,4 +164,13 @@ export function inflateField(subpaths: readonly SubPath[]): InflateField | null 
   const placed = field ? { ...field, depth: field.depth / k, box: [field.box[0] / k + o[0], field.box[1] / k + o[1], field.box[2] / k, field.box[3] / k] as [number, number, number, number] } : null;
   byDrawing.set(subpaths, placed);
   return placed;
+}
+
+/**
+ * The height (0–1) at a signed distance `s` from the outline (as a fraction of the deepest point's): a circular
+ * profile, as high as a sphere of that radius there; 0 outside.
+ */
+export function inflateHeight(s: number): number {
+  const t = Math.min(1, s);
+  return t > 0 ? Math.sqrt(t * (2 - t)) : 0;
 }

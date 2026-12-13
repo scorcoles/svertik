@@ -1304,16 +1304,22 @@
     const start = clientToDoc(sx, sy);
     const move = (ev: PointerEvent) => {
       const now = clientToDoc(ev.clientX, ev.clientY);
-      if (!start || !now || Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return (draft = null);
+      if (!start || !now || Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return (draft = null, gesture = null);
       const { params, center } = sized(type, start, now, ev.shiftKey);
-      const shape = buildShape(type, params).shapes[0]!;
+      const built = buildShape(type, params);
+      const shape = built.shapes[0]!;
       const st = shape.style;
       draft = { d: toPathData(shape), fill: st.fill ?? 'none', stroke: st.stroke, width: st['stroke-width'], x: center.x, y: center.y };
+      // Its size beside the pointer, as when resizing (a line: its length and angle).
+      const box = bounds(built), r = stage!.getBoundingClientRect();
+      const text = type === 'line' ? `${params.length} px · ${params.angle}°` : `${Math.round(box.width)} × ${Math.round(box.height)} px`;
+      gesture = { text, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
     };
     const up = (ev: PointerEvent) => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       draft = null;
+      gesture = null;
       const end = clientToDoc(ev.clientX, ev.clientY);
       if (!start || !end) return;
       // A click: at its default size, centred where clicked.

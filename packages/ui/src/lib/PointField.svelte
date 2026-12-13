@@ -41,6 +41,9 @@
 </div>
 
 <style>
-  .sv-point { display: flex; align-items: center; gap: var(--sv-space-4); }
-  .sv-point :global(.sv-icon-button) { width: 20px; height: 20px; }
+  /* X and Y one field: they share the border between them, which is the line that parts them. */
+  .sv-point { display: flex; align-items: center; }
+  .sv-point :global(.sv-field + .sv-field) { margin-left: -1px; }
+  .sv-point :global(.sv-field:hover), .sv-point :global(.sv-field[data-state]) { position: relative; z-index: 1; }
+  .sv-point :global(.sv-icon-button) { width: 20px; height: 20px; margin-left: var(--sv-space-4); }
 </style>

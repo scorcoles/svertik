@@ -2,6 +2,26 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.55
+
+### Added
+
+- Lists of points and palettes animate: between two keys each point moves and each colour blends into the one at its place (a palette reordered between keys glides). Gradient › Points keys its places and colours with one diamond. Point and palette rows reorder by dragging their handle, or with Alt+↑/↓.
+- Angle dial: beside every angle field and the object's Rotation, a small dial points where the angle points (0° up, clockwise) and shows the whole turns (2×); drag it round to turn (it goes on counting turns past 0°; Shift snaps to 15°), arrows step 1°.
+- Gradient › Points (a mesh gradient): colours placed anywhere on the drawing, each point with its colour, blended smoothly between them (Sharpness: from soft to almost cells), up to 16; drag the points on the canvas. Painted by svertikGL; SVG, the command line and Lottie draw a radial gradient through them, an approximation.
+- Relief lights a gradient fill too (Gradient › Linear, Radial or Points), rounded by Inflate or Dome: a gradient sphere with its shine, reflection and iridescence. GPU only.
+- Number fields work sums out: 360*2 is 720 (+, −, *, /, brackets).
+- Drawing a shape shows its size beside the pointer (a line: its length and angle).
+
+### Changed
+
+- X and Y of every point field are one field, a line between them. In lists (points, palette colours, recent files, pinned console lines) the remove button is small and shows while the row is pointed at. Option buttons (Kind and the like) are in small capitals.
+
+### Fixed
+
+- Halo on the GPU: an even edge on slanted and round outlines, without steps (the distance is measured from the outline itself, to a fraction of a pixel), and no light seam between the drawing and the halo.
+- Relief › Inflate: no steps along the outline (the rounded surface now meets the outline where it is, not on the field's grid), and narrow points (a star's) rise into the drawing instead of staying flat.
+
 ## 0.0.54
 
 ### Added

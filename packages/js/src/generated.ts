@@ -2817,42 +2817,48 @@ export function paint(...args: unknown[]): Effect<PaintParams> { return effect<P
 
 export interface GradientParams {
   /** Default "linear". */
-  kind?: "linear" | "radial";
-  /** From. Default "#09fdd1". */
+  kind?: "linear" | "radial" | "points";
+  /** From. Default "#09fdd1". Only when kind is linear or radial. */
   from?: string;
-  /** To. Default "#5c3cff". */
+  /** To. Default "#5c3cff". Only when kind is linear or radial. */
   to?: string;
-  /** From opacity. Default 1. 0 to 1. */
+  /** From opacity. Default 1. 0 to 1. Only when kind is linear or radial. */
   fromOpacity?: Num;
-  /** To opacity. Default 1. 0 to 1. */
+  /** To opacity. Default 1. 0 to 1. Only when kind is linear or radial. */
   toOpacity?: Num;
-  /** Via. Default false. */
+  /** Via. Default false. Only when kind is linear or radial. */
   via?: boolean;
-  /** Via color. Default "#ffffff". Only when via is true. */
+  /** Via color. Default "#ffffff". Only when via is true, kind is linear or radial. */
   viaColor?: string;
-  /** Via opacity. Default 1. 0 to 1. Only when via is true. */
+  /** Via opacity. Default 1. 0 to 1. Only when via is true, kind is linear or radial. */
   viaOpacity?: Num;
-  /** Midpoint. Default 0.5. 0.05 to 0.95. */
+  /** Midpoint. Default 0.5. 0.05 to 0.95. Only when kind is linear or radial. */
   midpoint?: Num;
-  /** Default 90. */
+  /** Points. Default [[0.15,0.2],[0.85,0.3],[0.3,0.85],[0.8,0.8]]. In fractions of the size. Only when kind is points. */
+  points?: [number, number][];
+  /** Colors. Default ["#09fdd1","#5c3cff","#ff4fa3","#ffd23f"]. Only when kind is points. */
+  colors?: string[];
+  /** Sharpness. Default 0.2. 0 to 1. Only when kind is points. */
+  sharpness?: Num;
+  /** Default 90. Only when kind is linear. */
   angle?: Num;
-  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  /** Center. Default [0.5,0.5]. In fractions of the size. Only when kind is radial. */
   center?: [Num, Num];
-  /** Radius. Default 0.5. 0.05 to 2. In fractions of the size. */
+  /** Radius. Default 0.5. 0.05 to 2. In fractions of the size. Only when kind is radial. */
   radius?: Num;
-  /** Focus. Default [0.5,0.5]. In fractions of the size. */
+  /** Focus. Default [0.5,0.5]. In fractions of the size. Only when kind is radial. */
   focus?: [Num, Num];
-  /** Focal radius. Default 0. 0 to 2. In fractions of the size. */
+  /** Focal radius. Default 0. 0 to 2. In fractions of the size. Only when kind is radial. */
   focalRadius?: Num;
-  /** Spread. Default "pad". */
+  /** Spread. Default "pad". Only when kind is linear or radial. */
   spread?: "pad" | "reflect" | "repeat";
-  /** Transform. Default "". */
+  /** Transform. Default "". Only when kind is linear or radial. */
   transform?: string;
   /** Apply to. Default "fill". */
   apply?: "fill" | "stroke";
 }
 
-/** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
+/** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. Points: colours placed anywhere on the drawing (Points, each with its colour beside it; drag them on the canvas), blended smoothly between them, each its own colour at its place; Sharpness from soft blends (0) to almost cells (100 %). Up to 16. svertikGL paints them; SVG draws a radial gradient through them, an approximation. */
 export function gradient(params?: GradientParams, ...rest: EffectRest<GradientParams>): Effect<GradientParams>;
 export function gradient(name: string, params?: GradientParams, ...rest: EffectRest<GradientParams>): Effect<GradientParams>;
 export function gradient(...args: unknown[]): Effect<GradientParams> { return effect<GradientParams>("gradient", ...(args as [])); }
@@ -3722,7 +3728,7 @@ declare module './core' {
     /** Paint. Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order. */
     paint(params?: PaintParams, ...rest: EffectRest<PaintParams>): this;
     paint(name: string, params?: PaintParams, ...rest: EffectRest<PaintParams>): this;
-    /** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. */
+    /** Gradient. A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. Points: colours placed anywhere on the drawing (Points, each with its colour beside it; drag them on the canvas), blended smoothly between them, each its own colour at its place; Sharpness from soft blends (0) to almost cells (100 %). Up to 16. svertikGL paints them; SVG draws a radial gradient through them, an approximation. */
     gradient(params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
     gradient(name: string, params?: GradientParams, ...rest: EffectRest<GradientParams>): this;
     /** Image Fill. Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture. */

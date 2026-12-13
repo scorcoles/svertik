@@ -57,3 +57,12 @@ body { margin: 0; background: var(--sv-surface-app); }
   --sv-code-gutter: #a3afb9;
   color: var(--sv-text-primary);
 }
+
+/* A list row with a remove button (`sv-remove-row` on the row, `sv-row-remove` around the button): the button as big as a field is tall,
+   and only while the row is pointed at or holds the focus (always on screens without hover). */
+.sv-row-remove { display: inline-flex; flex: none; opacity: 0; transition: opacity 0.1s; }
+.sv-remove-row:hover .sv-row-remove, .sv-remove-row:focus-within .sv-row-remove { opacity: 1; }
+@media (hover: none) { .sv-row-remove { opacity: 1; } }
+/* (With the row too: IconButton's own size, scoped, would win over a selector of the same weight.) */
+.sv-remove-row .sv-row-remove .sv-icon-button { width: 20px; height: 20px; }
+.sv-remove-row .sv-row-remove svg { width: 10px; height: 10px; }

@@ -4,7 +4,9 @@ import { defineModifier } from '../modifier';
 
 /**
  * A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus),
- * with an optional middle colour (`via`).
+ * with an optional middle colour (`via`); or Points: colours placed anywhere (Points, each with its colour in
+ * Colors), blended smoothly between them (Sharpness: from soft to almost cells), painted by svertikGL (SVG gets a
+ * radial gradient through them, an approximation).
  * It spans the whole drawing it is given (a text's whole word, a Clone's whole set); inside an Each, every element
  * is a drawing of its own, so there each letter or copy gets it whole. It goes along with the shapes when they move.
  */
@@ -13,22 +15,26 @@ export const gradient = defineModifier({
   label: 'Gradient',
   kind: 'style',
   params: {
-    kind: { type: 'enum', default: 'linear', options: ['linear', 'radial'] as const, animatable: false },
-    from: { type: 'color', default: '#09fdd1', label: 'From' },
-    to: { type: 'color', default: '#5c3cff', label: 'To' },
-    fromOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'From opacity', ramp: false },
-    toOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'To opacity', ramp: false },
-    via: { type: 'boolean', default: false, label: 'Via', animatable: false },
-    viaColor: { type: 'color', default: '#ffffff', label: 'Via color', showIf: { via: ['true'] } },
-    viaOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Via opacity', ramp: false, showIf: { via: ['true'] } },
-    midpoint: { type: 'number', default: 0.5, min: 0.05, max: 0.95, step: 0.01, label: 'Midpoint', ramp: false },
-    angle: { type: 'angle', default: 90, group: 'Linear' },
-    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Radial', label: 'Center' },
-    radius: { type: 'number', default: 0.5, min: 0.05, max: 2, step: 0.01, unit: 'fraction', group: 'Radial', label: 'Radius', ramp: false },
-    focus: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Radial', label: 'Focus' },
-    focalRadius: { type: 'number', default: 0, min: 0, max: 2, step: 0.01, unit: 'fraction', group: 'Radial', label: 'Focal radius', ramp: false },
-    spread: { type: 'enum', default: 'pad', options: ['pad', 'reflect', 'repeat'] as const, label: 'Spread', animatable: false },
-    transform: { type: 'text', default: '', label: 'Transform' },
+    kind: { type: 'enum', default: 'linear', options: ['linear', 'radial', 'points'] as const, animatable: false },
+    from: { type: 'color', default: '#09fdd1', label: 'From', showIf: { kind: ['linear', 'radial'] } },
+    to: { type: 'color', default: '#5c3cff', label: 'To', showIf: { kind: ['linear', 'radial'] } },
+    fromOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'From opacity', ramp: false, showIf: { kind: ['linear', 'radial'] } },
+    toOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'To opacity', ramp: false, showIf: { kind: ['linear', 'radial'] } },
+    via: { type: 'boolean', default: false, label: 'Via', animatable: false, showIf: { kind: ['linear', 'radial'] } },
+    viaColor: { type: 'color', default: '#ffffff', label: 'Via color', showIf: { via: ['true'], kind: ['linear', 'radial'] } },
+    viaOpacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Via opacity', ramp: false, showIf: { via: ['true'], kind: ['linear', 'radial'] } },
+    midpoint: { type: 'number', default: 0.5, min: 0.05, max: 0.95, step: 0.01, label: 'Midpoint', ramp: false, showIf: { kind: ['linear', 'radial'] } },
+    // Points: where each colour sits (fractions of the box), each one's colour in Colors (in the same order).
+    points: { type: 'points', default: [[0.15, 0.2], [0.85, 0.3], [0.3, 0.85], [0.8, 0.8]], unit: 'fraction', label: 'Points', colors: 'colors', showIf: { kind: ['points'] } },
+    colors: { type: 'palette', default: ['#09fdd1', '#5c3cff', '#ff4fa3', '#ffd23f'], label: 'Colors', showIf: { kind: ['points'] } },
+    sharpness: { type: 'number', display: 'percent', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Sharpness', showIf: { kind: ['points'] } },
+    angle: { type: 'angle', default: 90, group: 'Linear', showIf: { kind: ['linear'] } },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Radial', label: 'Center', showIf: { kind: ['radial'] } },
+    radius: { type: 'number', default: 0.5, min: 0.05, max: 2, step: 0.01, unit: 'fraction', group: 'Radial', label: 'Radius', ramp: false, showIf: { kind: ['radial'] } },
+    focus: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Radial', label: 'Focus', showIf: { kind: ['radial'] } },
+    focalRadius: { type: 'number', default: 0, min: 0, max: 2, step: 0.01, unit: 'fraction', group: 'Radial', label: 'Focal radius', ramp: false, showIf: { kind: ['radial'] } },
+    spread: { type: 'enum', default: 'pad', options: ['pad', 'reflect', 'repeat'] as const, label: 'Spread', animatable: false, showIf: { kind: ['linear', 'radial'] } },
+    transform: { type: 'text', default: '', label: 'Transform', showIf: { kind: ['linear', 'radial'] } },
     apply: { type: 'enum', default: 'fill', options: ['fill', 'stroke'] as const, label: 'Apply to', animatable: false },
   },
   apply(geo, p) {
@@ -38,7 +44,7 @@ export const gradient = defineModifier({
     const k = 0.5 / Math.max(Math.abs(dx), Math.abs(dy), 1e-9);
     const r = (n: number) => Math.round(n * 10000) / 10000;
     const spread = p.spread === 'reflect' || p.spread === 'repeat' ? p.spread : undefined;
-    const g: Omit<Gradient, 'id'> = {
+    const g: Omit<Gradient, 'id'> = p.kind === 'points' ? pointsGradient(p.points as number[][], p.colors as string[], p.sharpness) : {
       kind: p.kind === 'radial' ? 'radial' : 'linear',
       stops: [
         { offset: 0, color: p.from, opacity: p.fromOpacity },
@@ -78,6 +84,28 @@ export const gradient = defineModifier({
     };
   },
 });
+
+/** At most this many points (svertikGL's shader holds them all). */
+export const GRADIENT_POINTS = 16;
+
+/**
+ * Points: each colour where it sits; for SVG (which has no such gradient) a radial one from their middle, each
+ * colour as far out as its point is. svertikGL reads `points` and `power` instead.
+ */
+function pointsGradient(raw: number[][], colors: string[], sharpness: number): Omit<Gradient, 'id'> {
+  const r = (n: number) => Math.round(n * 10000) / 10000;
+  const list = (Array.isArray(raw) ? raw : []).filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, GRADIENT_POINTS);
+  const palette = Array.isArray(colors) && colors.length ? colors : ['#ffffff'];
+  const points = list.map((q, i) => ({ x: r(q[0]!), y: r(q[1]!), color: palette[i % palette.length]!, opacity: 1 }));
+  if (!points.length) points.push({ x: 0.5, y: 0.5, color: palette[0]!, opacity: 1 });
+  const cx = points.reduce((s, q) => s + q.x, 0) / points.length, cy = points.reduce((s, q) => s + q.y, 0) / points.length;
+  const far = Math.max(1e-3, ...points.map((q) => Math.hypot(q.x - cx, q.y - cy)));
+  const stops = points.map((q) => ({ offset: r(Math.hypot(q.x - cx, q.y - cy) / far), color: q.color, opacity: 1 })).sort((a, b) => a.offset - b.offset);
+  return {
+    kind: 'radial', cx: r(cx), cy: r(cy), r: r(Math.min(2, far)), fx: r(cx), fy: r(cy), stops,
+    points, power: r(1.5 + 8.5 * Math.max(0, Math.min(1, Number(sharpness) || 0))),
+  };
+}
 
 function mid(a: string, b: string): string {
   const pa = parseColor(a), pb = parseColor(b);

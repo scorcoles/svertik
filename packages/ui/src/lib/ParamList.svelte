@@ -70,6 +70,8 @@
     const owner = new Map<string, string>();
     for (const [name, spec] of params) if (spec.type === 'boolean' && spec.links) for (const m of [name, spec.links.one, ...spec.links.each]) owner.set(m, name);
     const drawn = new Set<string>();
+    // Points with a colour each: the colours are edited in the points' rows, not on their own.
+    for (const [, spec] of params) if (spec.type === 'points' && spec.colors) paired.add(spec.colors);
     for (const [name, spec] of params) {
       const group = owner.get(name);
       if (group) {
@@ -171,7 +173,11 @@
       </span>
     </div>
   {:else}
-    <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} {...unitFor(it.name, it.spec)} {nodes} {onselectnode} {swatches} {fonts} {...k(it.name, it.spec)} onchange={(v) => onchange(it.name, v)} />
+    <!-- Points with their colours (Gradient › Points): one row, and one diamond that keys both, so a key holds
+         where each point is and what colour it is. -->
+    {@const colorsOf = it.spec.type === 'points' && it.spec.colors ? it.spec.colors : null}
+    <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} {...unitFor(it.name, it.spec)} {nodes} {onselectnode} {swatches} {fonts} {...(colorsOf && it.spec.animatable !== false ? rowKey([it.name, colorsOf]) : k(it.name, it.spec))} onchange={(v) => onchange(it.name, v)}
+      {...(colorsOf ? { colors: (values?.[colorsOf] ?? (specOf(colorsOf) as { default?: string[] } | undefined)?.default ?? []) as string[], oncolors: (v: string[]) => onchange(colorsOf, v) } : {})} />
   {/if}
 {/each}
 

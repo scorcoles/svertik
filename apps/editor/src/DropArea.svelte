@@ -52,12 +52,12 @@
         <h2 id="recents-title">{t('Recent')}</h2>
         <ul>
           {#each all ? recents : recents.slice(0, SHOWN) as recent (recent.id)}
-            <li>
+            <li class="sv-remove-row">
               <button type="button" class="recent" onclick={() => open(recent)}>
                 <span class="recent-name">{recent.name}</span>
                 <span class="recent-meta">{ago(recent.updated)}{#if !recent.saved}<span class="unsaved"> · {t('unsaved')}</span>{/if}</span>
               </button>
-              <IconButton icon="close" label={t('Forget {name}', { name: recent.name })} onclick={() => forget(recent)} />
+              <span class="sv-row-remove"><IconButton icon="close" label={t('Forget {name}', { name: recent.name })} onclick={() => forget(recent)} /></span>
             </li>
           {/each}
         </ul>

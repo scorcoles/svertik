@@ -371,6 +371,13 @@ export interface FilterDef {
 export interface Gradient {
   id: string;
   kind: 'linear' | 'radial';
+  /**
+   * Points (a Gradient's Points kind): colours placed anywhere in the box (fractions of it, as x1…), blended
+   * smoothly between them, each one's own colour at its place; `power` how sharply (2 soft, higher in cells).
+   * svertikGL paints them; SVG and Lottie draw the radial gradient this one also is, an approximation.
+   */
+  points?: { x: number; y: number; color: string; opacity: number }[];
+  power?: number;
   stops: { offset: number; color: string; opacity?: number }[];
   /** Coordinate system: relative to the shape's box (default) or in user space. */
   gradientUnits?: 'objectBoundingBox' | 'userSpaceOnUse';

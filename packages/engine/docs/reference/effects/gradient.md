@@ -2,28 +2,31 @@
 
 `type: "gradient"` · Style: changes colours or paint, not the geometry. · Editor menu: **Style**.
 
-A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
+A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. Points: colours placed anywhere on the drawing (Points, each with its colour beside it; drag them on the canvas), blended smoothly between them, each its own colour at its place; Sharpness from soft blends (0) to almost cells (100 %). Up to 16. svertikGL paints them; SVG draws a radial gradient through them, an approximation.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `kind` | enum | `"linear"` | `linear`, `radial` | not animatable |
-| `from` | color | `"#09fdd1"` | #rrggbb |  |
-| `to` | color | `"#5c3cff"` | #rrggbb |  |
-| `fromOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: From opacity |
-| `toOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: To opacity |
-| `via` | boolean | `false` |  | not animatable |
-| `viaColor` | color | `"#ffffff"` | #rrggbb | only when `via` is `true`; label: Via color |
-| `viaOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `via` is `true`; label: Via opacity |
-| `midpoint` | number | `0.5` | min 0.05, max 0.95, step 0.01 |  |
-| `angle` | angle | `90` | degrees | group: Linear |
-| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Radial |
-| `radius` | number | `0.5` | min 0.05, max 2, step 0.01 | fraction of the drawing size; group: Radial |
-| `focus` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Radial |
-| `focalRadius` | number | `0` | min 0, max 2, step 0.01 | fraction of the drawing size; group: Radial; label: Focal radius |
-| `spread` | enum | `"pad"` | `pad`, `reflect`, `repeat` | not animatable |
-| `transform` | text | `""` |  |  |
+| `kind` | enum | `"linear"` | `linear`, `radial`, `points` | not animatable |
+| `from` | color | `"#09fdd1"` | #rrggbb | only when `kind` is `linear` or `radial` |
+| `to` | color | `"#5c3cff"` | #rrggbb | only when `kind` is `linear` or `radial` |
+| `fromOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `kind` is `linear` or `radial`; label: From opacity |
+| `toOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `kind` is `linear` or `radial`; label: To opacity |
+| `via` | boolean | `false` |  | not animatable; only when `kind` is `linear` or `radial` |
+| `viaColor` | color | `"#ffffff"` | #rrggbb | only when `via` is `true` and `kind` is `linear` or `radial`; label: Via color |
+| `viaOpacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `via` is `true` and `kind` is `linear` or `radial`; label: Via opacity |
+| `midpoint` | number | `0.5` | min 0.05, max 0.95, step 0.01 | only when `kind` is `linear` or `radial` |
+| `points` | points | `[[0.15,0.2],[0.85,0.3],[0.3,0.85],[0.8,0.8]]` | array of [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `kind` is `points` |
+| `colors` | palette | `["#09fdd1","#5c3cff","#ff4fa3","#ffd23f"]` | non-empty array of #rrggbb colors | only when `kind` is `points` |
+| `sharpness` | number | `0.2` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `kind` is `points` |
+| `angle` | angle | `90` | degrees | only when `kind` is `linear`; group: Linear |
+| `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `kind` is `radial`; group: Radial |
+| `radius` | number | `0.5` | min 0.05, max 2, step 0.01 | fraction of the drawing size; only when `kind` is `radial`; group: Radial |
+| `focus` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `kind` is `radial`; group: Radial |
+| `focalRadius` | number | `0` | min 0, max 2, step 0.01 | fraction of the drawing size; only when `kind` is `radial`; group: Radial; label: Focal radius |
+| `spread` | enum | `"pad"` | `pad`, `reflect`, `repeat` | not animatable; only when `kind` is `linear` or `radial` |
+| `transform` | text | `""` |  | only when `kind` is `linear` or `radial` |
 | `apply` | enum | `"fill"` | `fill`, `stroke` | not animatable; label: Apply to |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
@@ -46,6 +49,31 @@ Inside a node's `stack` (effects run top to bottom):
     "viaColor": "#ffffff",
     "viaOpacity": 1,
     "midpoint": 0.5,
+    "points": [
+      [
+        0.15,
+        0.2
+      ],
+      [
+        0.85,
+        0.3
+      ],
+      [
+        0.3,
+        0.85
+      ],
+      [
+        0.8,
+        0.8
+      ]
+    ],
+    "colors": [
+      "#09fdd1",
+      "#5c3cff",
+      "#ff4fa3",
+      "#ffd23f"
+    ],
+    "sharpness": 0.2,
     "angle": 90,
     "center": [
       0.5,

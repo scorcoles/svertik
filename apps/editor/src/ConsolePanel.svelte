@@ -229,10 +229,10 @@
       {#if live.length}
         <ul class="live" aria-label={t('Live expressions')}>
           {#each live as item (item.source)}
-            <li>
+            <li class="sv-remove-row">
               <button type="button" class="source fx-code" title={t('Copy it to the input line')} onclick={() => reuse(item.source)}>{@html highlightFormula(item.source)}</button>
               {#if item.result.error}<span class="error">{item.result.error}</span>{:else}<output>{item.result.value === undefined ? '' : formatValue(item.result.value)}</output>{/if}
-              <IconButton icon="close" label={t('Unpin {expression}', { expression: item.source })} onclick={() => consoleState.unpin(item.source)} />
+              <span class="sv-row-remove"><IconButton icon="close" label={t('Unpin {expression}', { expression: item.source })} onclick={() => consoleState.unpin(item.source)} /></span>
             </li>
           {/each}
         </ul>

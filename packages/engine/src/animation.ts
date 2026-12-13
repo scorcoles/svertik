@@ -173,11 +173,19 @@ function bezierCurve(name: string): ((x: number) => number) | null {
   return fn;
 }
 
-/** Blends two values: numbers, points and colours interpolate; the rest (modes, texts…) holds until the next key. */
+/**
+ * Blends two values: numbers, points and colours interpolate, and so do lists of them of the same length (a list of
+ * points, a palette: each with the one at its place in the other, so reordering a palette between keys moves its
+ * colours, not jumps); the rest (modes, texts, lists of other lengths…) holds until the next key.
+ */
 export function lerpValue(a: unknown, b: unknown, k: number): unknown {
   if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * k;
   if (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v) => typeof v === 'number')) {
     return a.map((v, i) => (v as number) + ((b[i] as number) - (v as number)) * k);
+  }
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.length > 0
+    && a.every((v, i) => (Array.isArray(v) && Array.isArray(b[i])) || (isHex(v) && isHex(b[i])))) {
+    return a.map((v, i) => lerpValue(v, b[i], k));
   }
   // Two percentages ("20%" → "80%") interpolate as percentages; a px key next to a % key jumps (no common unit).
   const pa = parsePercent(a), pb = parsePercent(b);
@@ -189,6 +197,8 @@ export function lerpValue(a: unknown, b: unknown, k: number): unknown {
   }
   return k < 1 ? a : b;
 }
+
+const isHex = (v: unknown): v is string => typeof v === 'string' && v.startsWith('#');
 
 /** A track's value at time `t`. Before the first key, the first; after the last, the last. */
 export function valueAt(keys: Keyframe[], t: number): unknown {

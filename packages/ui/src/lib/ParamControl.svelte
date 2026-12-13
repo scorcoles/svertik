@@ -19,6 +19,7 @@
   import { groupOptions } from './types';
   import { formulaField } from './formula-target.svelte';
   import Slider from './Slider.svelte';
+  import AngleDial from './AngleDial.svelte';
 
   interface Props {
     name: string;
@@ -40,8 +41,11 @@
     onkey?: (step?: -1 | 1) => void;
     /** Numbers that accept percentages: switch to the other unit, keeping the drawing as it is. */
     onunit?: (to: 'px' | '%') => void;
+    /** Points with a colour each (`spec.colors`): those colours, and a change to them. */
+    colors?: string[];
+    oncolors?: (colors: string[]) => void;
   }
-  let { name, spec, value: given, onchange, nodes = [], onselectnode, swatches, fonts = [], fieldWidth, keyState, onkey, onunit }: Props = $props();
+  let { name, spec, value: given, onchange, nodes = [], onselectnode, swatches, fonts = [], fieldWidth, keyState, onkey, onunit, colors: pointColors, oncolors }: Props = $props();
 
   // Text with live values: buttons insert a ready-made token at the caret, so nobody has to learn the
   // {{…}} syntax to get a timer or a countdown.
@@ -106,6 +110,48 @@
   // Buttons instead of a dropdown: with few options, or if all of them have an icon.
   const segmented = $derived(spec.type === 'enum' && (spec.options.length <= 3 || spec.options.every((o) => icons[o])));
   const pivotSelector = $derived(spec.type === 'enum' && name === 'pivot' && spec.options.length === 9 && spec.options.includes('center') && spec.options.includes('nw') && spec.options.includes('se'));
+  // Rows of a list (points, palette colours) moved by their handle, or with Alt+↑/↓ from inside the row: the row
+  // dragged and where it would go (before the row of that index; the list's length: at the end).
+  let dragging = $state<number | null>(null), dropAt = $state<number | null>(null);
+  const moved = <T,>(list: readonly T[], from: number, to: number): T[] => {
+    const out = list.slice();
+    const [item] = out.splice(from, 1);
+    out.splice(to > from ? to - 1 : to, 0, item!);
+    return out;
+  };
+  const grab = (e: DragEvent, i: number) => {
+    dragging = i;
+    e.dataTransfer?.setData('text/plain', String(i));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    const row = (e.currentTarget as HTMLElement).closest('.palette-entry');
+    if (row && e.dataTransfer) e.dataTransfer.setDragImage(row, 8, 10);
+  };
+  const over = (e: DragEvent, i: number) => {
+    if (dragging === null) return;
+    e.preventDefault();
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    dropAt = e.clientY < box.top + box.height / 2 ? i : i + 1;
+  };
+  const drop = (e: DragEvent, move: (from: number, to: number) => void) => {
+    e.preventDefault();
+    if (dragging !== null && dropAt !== null && dropAt !== dragging && dropAt !== dragging + 1) move(dragging, dropAt);
+    dragging = dropAt = null;
+  };
+  const nudge = (e: KeyboardEvent, i: number, count: number, move: (from: number, to: number) => void) => {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const to = e.key === 'ArrowUp' ? i - 1 : i + 2;
+    if (to < 0 || to > count) return;
+    const row = (e.currentTarget as HTMLElement);
+    move(i, to);
+    // Keep the focus on the same field, now in the row it moved to.
+    const field = document.activeElement as HTMLElement | null;
+    const at = field ? [...row.querySelectorAll<HTMLElement>('input, button')].indexOf(field) : -1;
+    if (at >= 0) requestAnimationFrame(() => {
+      const rows = row.parentElement?.querySelectorAll<HTMLElement>(':scope > .palette-entry');
+      rows?.[e.key === 'ArrowUp' ? i - 1 : i + 1]?.querySelectorAll<HTMLElement>('input, button')[at]?.focus();
+    });
+  };
   // A Sound patch in one line: its instrument and the effects after it ("MembraneSynth · Filter").
   const patchSummary = (text: string) => {
     const instrument = /instrument\s*:\s*['"]([A-Za-z]+)/.exec(text)?.[1];
@@ -158,6 +204,9 @@
         } : undefined}
         onchange={spec.type === 'number' ? emit : onchange}
       />
+      {#if spec.type === 'angle'}
+        <AngleDial value={value as number} {label} {onchange} />
+      {/if}
       {#if spec.type === 'number' && spec.min !== undefined && spec.max !== undefined && percent === null}
         <Slider value={value as number} min={spec.min} max={spec.max} step={spec.step ?? 0.01} curve={spec.sliderCurve} label={label} width={advanced ? '72px' : '100px'} {onchange} />
       {/if}
@@ -184,33 +233,49 @@
     <Select value={value as string} options={spec.options} {label} {onchange} />
   {:else if spec.type === 'points'}
     {@const points = Array.isArray(value) ? value as number[][] : spec.default as number[][]}
+    {@const movePoint = (from: number, to: number) => {
+        const hues = oncolors && pointColors ? points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff') : null;
+        onchange(moved(points, from, to));
+        if (hues) oncolors!(moved(hues, from, to));
+      }}
     <!-- A list of places: each one its own row (and its own handle on the canvas); a new one goes in the middle.
          With a weight, each also has its own amount (its third number, 0–1). -->
     <div class="palette-editor">
       {#each points as point, i (i)}
-        <div class="palette-entry">
-          <PointField value={[point[0] ?? 0, point[1] ?? 0]} label={t('Point {number}', { number: i + 1 })} width={spec.weight ? '54px' : undefined} step={spec.step ?? 0.01} percent={spec.unit === 'fraction'} onchange={(v) => onchange(points.map((q, j) => j === i ? (spec.weight ? [v[0], v[1], q[2] ?? 1] : v) : q))} />
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="palette-entry point-entry sv-remove-row" data-drop={dragging !== null && dropAt === i ? 'before' : dragging !== null && dropAt === i + 1 && i === points.length - 1 ? 'after' : undefined}
+          ondragover={(e) => over(e, i)} ondrop={(e) => drop(e, movePoint)} onkeydown={(e) => nudge(e, i, points.length, movePoint)}>
+          {#if points.length > 1}<span class="row-handle" draggable="true" role="presentation" title={t('Drag to move (Alt+↑/↓)')} ondragstart={(e) => grab(e, i)} ondragend={() => (dragging = dropAt = null)}>⠿</span>{/if}
+          {#if oncolors && pointColors}
+            {@const hue = pointColors[i % Math.max(1, pointColors.length)] ?? '#ffffff'}
+            <ColorField compact value={hue} alpha={false} label={t('Color of point {number}', { number: i + 1 })} {swatches} onchange={(v) => oncolors(points.map((_, j) => j === i ? normalizeHex(v) ?? hue : pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff'))} />
+          {/if}
+          <PointField value={[point[0] ?? 0, point[1] ?? 0]} label={t('Point {number}', { number: i + 1 })} width={spec.weight ? '54px' : '58px'} step={spec.step ?? 0.01} percent={spec.unit === 'fraction'} onchange={(v) => onchange(points.map((q, j) => j === i ? (spec.weight ? [v[0], v[1], q[2] ?? 1] : v) : q))} />
           {#if spec.weight}
             {@const px = spec.weightUnit === 'px'}
             {@const most = spec.weightMax ?? 1}
             <NumberField value={point[2] ?? spec.weightDefault ?? 1} min={0} max={most} step={spec.weightStep ?? 0.01} percent={!px} unit={px ? 'px' : '%'} width="54px" label={t('{name} of point {number}', { name: t(spec.weight), number: i + 1 })} onchange={(v) => onchange(points.map((q, j) => j === i ? [q[0] ?? 0, q[1] ?? 0, Math.min(most, Math.max(0, v))] : q))} />
           {/if}
-          <IconButton icon="close" label={t('Remove point {number}', { number: i + 1 })} onclick={() => onchange(points.filter((_, j) => j !== i))} />
+          <span class="sv-row-remove"><IconButton icon="close" label={t('Remove point {number}', { number: i + 1 })} disabled={!!oncolors && points.length <= 1} onclick={() => { onchange(points.filter((_, j) => j !== i)); if (oncolors && pointColors) oncolors(points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff').filter((_, j) => j !== i)); }} /></span>
         </div>
       {/each}
-      <IconButton icon="plus" label={t('Add point')} onclick={() => onchange([...points, spec.unit === 'fraction' ? (spec.weight ? [0.5, 0.5, spec.weightDefault ?? 0.5] : [0.5, 0.5]) : (spec.weight ? [0, 0, spec.weightDefault ?? 0.5] : [0, 0])])} />
+      <IconButton icon="plus" label={t('Add point')} disabled={!!oncolors && points.length >= 16} onclick={() => { onchange([...points, spec.unit === 'fraction' ? (spec.weight ? [0.5, 0.5, spec.weightDefault ?? 0.5] : [0.5, 0.5]) : (spec.weight ? [0, 0, spec.weightDefault ?? 0.5] : [0, 0])]); if (oncolors && pointColors) oncolors([...points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff'), '#ffffff']); }} />
     </div>
   {:else if spec.type === 'palette'}
     {@const colors = Array.isArray(value) ? value as string[] : spec.default}
+    {@const moveColor = (from: number, to: number) => onchange(moved(colors, from, to))}
     <div class="palette-editor">
       {#if palettes?.list.length}
         {#key loads}<Select value="" options={[{ value: '', label: t('Load a palette…') }, ...palettes.list.map((p) => p.name)]} label={t('Load a palette into {name}', { name: label })} width="100%"
           onchange={(name) => { const p = palettes.list.find((x) => x.name === name); if (p?.colors.length) { onchange(p.colors.map((c) => normalizeHex(c) ?? c)); palettes.select(p.name); } loads++; }} />{/key}
       {/if}
       {#each colors as color, i (i)}
-        <div class="palette-entry">
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="palette-entry sv-remove-row" data-drop={dragging !== null && dropAt === i ? 'before' : dragging !== null && dropAt === i + 1 && i === colors.length - 1 ? 'after' : undefined}
+          ondragover={(e) => over(e, i)} ondrop={(e) => drop(e, moveColor)} onkeydown={(e) => nudge(e, i, colors.length, moveColor)}>
+          {#if colors.length > 1}<span class="row-handle" draggable="true" role="presentation" title={t('Drag to move (Alt+↑/↓)')} ondragstart={(e) => grab(e, i)} ondragend={() => (dragging = dropAt = null)}>⠿</span>{/if}
           <ColorField value={color} alpha={false} label={t('Palette color {number}', { number: i + 1 })} {swatches} onchange={(v) => onchange(colors.map((c, j) => j === i ? normalizeHex(v) ?? c : c))} />
-          <IconButton icon="close" label={t('Remove palette color {number}', { number: i + 1 })} disabled={colors.length <= 1} onclick={() => onchange(colors.filter((_, j) => j !== i))} />
+          <span class="sv-row-remove"><IconButton icon="close" label={t('Remove palette color {number}', { number: i + 1 })} disabled={colors.length <= 1} onclick={() => onchange(colors.filter((_, j) => j !== i))} /></span>
         </div>
       {/each}
       <IconButton icon="plus" label={t('Add palette color')} onclick={() => onchange([...colors, '#ffffff'])} />
@@ -282,7 +347,18 @@
   .palette-editor { display: grid; gap: var(--sv-space-4); padding-block: var(--sv-space-2); }
   /* (Wraps rather than clipping: a row with its own amount is wide, and its remove button must stay in sight.) */
   .palette-entry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sv-space-4); }
-  .palette-editor :global(.sv-icon-button) { width: 18px; height: 18px; flex-shrink: 0; }
+  /* A point: its colour, its place and its amount on one line; the remove button small, and only while the row is
+     pointed at or has the focus. */
+  .point-entry { flex-wrap: nowrap; }
+  /* A row's handle, to drag it to another place in the list; the line where it would go. */
+  .palette-entry { position: relative; }
+  .row-handle { flex: none; width: 10px; margin-right: calc(-1 * var(--sv-space-2)); color: var(--sv-text-muted); line-height: 20px; text-align: center; cursor: grab; opacity: 0.5; user-select: none; }
+  .palette-entry:hover .row-handle { opacity: 1; }
+  .row-handle:active { cursor: grabbing; }
+  .palette-entry[data-drop]::before { content: ''; position: absolute; left: 0; right: 0; height: 1px; background: var(--sv-accent-text); pointer-events: none; }
+  .palette-entry[data-drop='before']::before { top: calc(var(--sv-space-4) / -2 - 0.5px); }
+  .palette-entry[data-drop='after']::before { bottom: calc(var(--sv-space-4) / -2 - 0.5px); }
+  .palette-editor > :global(.sv-icon-button) { width: 18px; height: 18px; flex-shrink: 0; }
 
   .reset { display: flex; }
   .reset :global(.sv-icon-button) { width: 18px; height: 18px; }

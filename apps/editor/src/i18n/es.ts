@@ -557,6 +557,7 @@ export const ES: Record<string, string> = {
   'Replace SVG…': 'Reemplazar SVG…',
   'Replace': 'Reemplazar',
   'Adjust': 'Ajustes',
+  'Turns: {count}': 'Vueltas: {count}',
   'Writes the image adjustments of the stack (Brightness, Saturation…) into the picture and takes them away.': 'Escribe en la imagen los ajustes de imagen de la pila (Brillo, Saturación…) y los quita.',
   'Image adjustments': 'Ajustes de imagen',
   'Only for images': 'Solo para imágenes',
@@ -1448,6 +1449,7 @@ export const ES: Record<string, string> = {
   'Link {name} X and Y (keep proportion)': 'Vincular X e Y de {name} (mantener la proporción)',
   'Drag {name}': 'Arrastrar {name}',
   'Drag to move': 'Arrastra para mover',
+  'Drag to move (Alt+↑/↓)': 'Arrastra para mover (Alt+↑/↓)',
   'Collapse {name}': 'Plegar {name}',
   'Expand {name}': 'Desplegar {name}',
   'Open {name}': 'Abrir {name}',
@@ -1638,4 +1640,6 @@ export const ES: Record<string, string> = {
   'Description of {name}': 'Descripción de {name}',
   'Uses of {name}': 'Usos de {name}',
   'Nothing reads it yet.': 'Nada la lee todavía.',
+  'Color of point {number}': 'Color del punto {number}',
+  'Sharpness': 'Nitidez',
 };

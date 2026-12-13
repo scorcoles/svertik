@@ -428,7 +428,8 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
   // its slope added to the pattern's; Occlusion darkens it towards the outline.
   const own: N = (local ?? vec2(u.toLocalX.dot(vec3(at, 1)), u.toLocalY.dot(vec3(at, 1)))).toVar();
   const uv: N = own.sub(u.box.xy).div(u.box.zw).toVar();
-  const height = (q: N): N => (u.field as N).sample(q).r;
+  // (The field holds the signed distance; the height is its circular profile: see inflate.ts.)
+  const height = (q: N): N => { const s: N = min((u.field as N).sample(q).r, float(1)); return sqrt(max(s.mul(float(2).sub(s)), float(0))); };
   const tx: N = float(1).div(u.texels.x), ty: N = float(1).div(u.texels.y);
   const lx: N = height(uv.add(vec2(tx, 0))).sub(height(uv.sub(vec2(tx, 0)))).mul(u.rise).div(tx.mul(2).mul(u.box.z));
   const ly: N = height(uv.add(vec2(0, ty))).sub(height(uv.sub(vec2(0, ty)))).mul(u.rise).div(ty.mul(2).mul(u.box.w));

@@ -1251,23 +1251,26 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gap`: number, default `0`, 0..400, px, only when `stroke` is `true`
    - `dashOffset` (**Dash offset**): number, default `0`, -10000..10000, px, only when `stroke` is `true`
    - `behind` (**Behind fill**): boolean, default `false`, not animatable, only when `stroke` is `true`
-7. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole.
-   - `kind`: "linear" | "radial", default `"linear"`, not animatable
-   - `from`: color, default `"#09fdd1"`
-   - `to`: color, default `"#5c3cff"`
-   - `fromOpacity` (**From opacity**): number, default `1`, 0..1
-   - `toOpacity` (**To opacity**): number, default `1`, 0..1
-   - `via`: boolean, default `false`, not animatable
-   - `viaColor` (**Via color**): color, default `"#ffffff"`, only when `via` is `true`
-   - `viaOpacity` (**Via opacity**): number, default `1`, 0..1, only when `via` is `true`
-   - `midpoint`: number, default `0.5`, 0.05..0.95
-   - `angle`: angle, default `90`
-   - `center`: point, default `[0.5,0.5]`, fraction
-   - `radius`: number, default `0.5`, 0.05..2, fraction
-   - `focus`: point, default `[0.5,0.5]`, fraction
-   - `focalRadius` (**Focal radius**): number, default `0`, 0..2, fraction
-   - `spread`: "pad" | "reflect" | "repeat", default `"pad"`, not animatable
-   - `transform`: text, default `""`
+7. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. Points: colours placed anywhere on the drawing (Points, each with its colour beside it; drag them on the canvas), blended smoothly between them, each its own colour at its place; Sharpness from soft blends (0) to almost cells (100 %). Up to 16. svertikGL paints them; SVG draws a radial gradient through them, an approximation.
+   - `kind`: "linear" | "radial" | "points", default `"linear"`, not animatable
+   - `from`: color, default `"#09fdd1"`, only when `kind` is `linear` or `radial`
+   - `to`: color, default `"#5c3cff"`, only when `kind` is `linear` or `radial`
+   - `fromOpacity` (**From opacity**): number, default `1`, 0..1, only when `kind` is `linear` or `radial`
+   - `toOpacity` (**To opacity**): number, default `1`, 0..1, only when `kind` is `linear` or `radial`
+   - `via`: boolean, default `false`, not animatable, only when `kind` is `linear` or `radial`
+   - `viaColor` (**Via color**): color, default `"#ffffff"`, only when `via` is `true` and `kind` is `linear` or `radial`
+   - `viaOpacity` (**Via opacity**): number, default `1`, 0..1, only when `via` is `true` and `kind` is `linear` or `radial`
+   - `midpoint`: number, default `0.5`, 0.05..0.95, only when `kind` is `linear` or `radial`
+   - `points`: points, default `[[0.15,0.2],[0.85,0.3],[0.3,0.85],[0.8,0.8]]`, fraction, only when `kind` is `points`
+   - `colors`: palette, default `["#09fdd1","#5c3cff","#ff4fa3","#ffd23f"]`, only when `kind` is `points`
+   - `sharpness`: number, default `0.2`, 0..1, only when `kind` is `points`
+   - `angle`: angle, default `90`, only when `kind` is `linear`
+   - `center`: point, default `[0.5,0.5]`, fraction, only when `kind` is `radial`
+   - `radius`: number, default `0.5`, 0.05..2, fraction, only when `kind` is `radial`
+   - `focus`: point, default `[0.5,0.5]`, fraction, only when `kind` is `radial`
+   - `focalRadius` (**Focal radius**): number, default `0`, 0..2, fraction, only when `kind` is `radial`
+   - `spread`: "pad" | "reflect" | "repeat", default `"pad"`, not animatable, only when `kind` is `linear` or `radial`
+   - `transform`: text, default `""`, only when `kind` is `linear` or `radial`
    - `apply` (**Apply to**): "fill" | "stroke", default `"fill"`, not animatable
 8. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture.
    - `source`: node, default `""`, not animatable

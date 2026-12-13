@@ -3,12 +3,14 @@
 // (objectBoundingBox, the default; userSpaceOnUse: document coordinates as they are); the stops become a small
 // texture (colours and opacity interpolated as the browser does, without premultiplying). Radial gradients with a
 // focus follow SVG's two-circle cone. A gradient measured on another box (`matrix`: the whole drawing's) is read in
-// it; not yet: the rest of gradientTransform (a Gradient's own Transform text).
+// it; not yet: the rest of gradientTransform (a Gradient's own Transform text). A Relief over a gradient fill lights
+// it (rounded by Inflate or Dome).
 import type { Gradient, Shape } from '@svertik/engine';
 import { invert, parseColor } from '@svertik/engine';
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, RGBAFormat, UnsignedByteType } from 'three';
-import { float, Fn, If, max, modelWorldMatrix, mod, positionLocal, sqrt, texture, uniform, varying, vec2, vec4, select, abs } from 'three/tsl';
+import { float, Fn, If, max, min, modelWorldMatrix, mod, positionLocal, pow, sqrt, texture, uniform, varying, vec2, vec4, select, abs } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { lit, reliefUniforms, updateRelief } from './texture';
 
 const URL = /^url\(#?([^)]+)\)$/;
 
@@ -30,6 +32,8 @@ export function gradientOf(shape: Shape, value: string | undefined): Gradient | 
 }
 
 const RAMP = 256;
+/** A Gradient's Points the shader holds (the engine's GRADIENT_POINTS). */
+const POINTS = 16;
 const ramps = new Map<string, DataTexture>();
 
 /** The stops as a 256-texel strip (cached by their values). */
@@ -80,7 +84,8 @@ export interface GradientPass {
 }
 
 /** A colour pass painted with a gradient (the pass's other settings in `params`). */
-export function gradientPass(params: Record<string, unknown>): GradientPass {
+export function gradientPass(params: Record<string, unknown>, relieved = false): GradientPass {
+  const r = reliefUniforms();
   const box = uniform(vec4(0, 0, 1, 1)) as N;
   // Linear: x1 y1 x2 y2. Radial: cx cy fx fy.
   const a = uniform(vec4(0, 0, 1, 0)) as N;
@@ -91,6 +96,10 @@ export function gradientPass(params: Record<string, unknown>): GradientPass {
   const across = uniform(vec4(1, 0, 0, 0)) as N, down = uniform(vec4(0, 1, 0, 0)) as N;
   const opacity = uniform(float(1)) as N;
   const ramp = texture(new DataTexture(new Uint8Array(4), 1, 1)) as N;
+  // Points: each one's place (x, y in the box) and opacity, and its colour; `spots.x` how many, `.y` the power.
+  const places = Array.from({ length: POINTS }, () => uniform(vec4(0, 0, 0, 0)) as N);
+  const colours = Array.from({ length: POINTS }, () => uniform(vec4(0, 0, 0, 0)) as N);
+  const spots = uniform(vec4(0, 2, 0, 0)) as N;
   // The point in the document: the object's matrix applied, perspective divided.
   const world = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
   const paint = Fn(() => {
@@ -99,7 +108,25 @@ export function gradientPass(params: Record<string, unknown>): GradientPass {
     const own: N = select(units.equal(0), doc.sub(box.xy).div(max(box.zw, vec2(1e-9, 1e-9))), doc);
     const p: N = vec2(across.x.mul(own.x).add(across.y.mul(own.y)).add(across.z), down.x.mul(own.x).add(down.y.mul(own.y)).add(down.z));
     const t: N = float(0).toVar();
-    If(b.z.equal(0), () => {
+    const blended: N = vec4(0, 0, 0, 0).toVar();
+    If(b.z.equal(2), () => {
+      // Points: every colour weighed by how near its point is (inverse distance to the power, measured in the
+      // box's own proportions so it is round on a wide box), each one its own colour at its place.
+      const scale: N = box.zw.div(max(box.z, box.w));
+      // (Each value kept in a variable of the shader: an expression that used the one before twice would double
+      // the shader's code at every point.)
+      const d2 = places.map((q: N) => { const d: N = p.sub(q.xy).mul(scale); return d.dot(d).add(1e-6).toVar(); });
+      const least: N = float(1e9).toVar();
+      d2.forEach((d: N, i: number) => { least.assign(min(least, select(float(i).lessThan(spots.x), d, float(1e9)))); });
+      const sum: N = vec4(0, 0, 0, 0).toVar(), weight: N = float(0).toVar();
+      d2.forEach((d: N, i: number) => {
+        // (Against the nearest one: 1 there, less further away; no huge numbers whatever the power.)
+        const w: N = pow(least.div(d), spots.y.mul(0.5)).mul(select(float(i).lessThan(spots.x), float(1), float(0))).toVar();
+        sum.addAssign(vec4(colours[i]!.xyz.mul(w), places[i]!.z.mul(w)));
+        weight.addAssign(w);
+      });
+      blended.assign(sum.div(max(weight, float(1e-9))));
+    }).ElseIf(b.z.equal(0), () => {
       const d = a.zw.sub(a.xy);
       t.assign(p.sub(a.xy).dot(d).div(max(d.dot(d), 1e-12)));
     }).Else(() => {
@@ -119,18 +146,28 @@ export function gradientPass(params: Record<string, unknown>): GradientPass {
     const reflected = mod(t, 2);
     const spread = select(b.w.equal(1), select(reflected.greaterThan(1), float(2).sub(reflected), reflected), select(b.w.equal(2), mod(t, 1), t));
     const u = spread.clamp(0, 1).mul((RAMP - 1) / RAMP).add(0.5 / RAMP);
-    return ramp.sample(vec2(u, 0.5));
+    return select(b.z.equal(2), blended, ramp.sample(vec2(u, 0.5)));
   });
   const colour = paint();
   const material = new MeshBasicNodeMaterial(params as never);
-  material.colorNode = (colour as N).rgb;
+  // Relief: the gradient lit as a flat surface, rounded by Inflate or Dome (it has no height of its own).
+  material.colorNode = relieved ? lit((colour as N).rgb, () => float(0), world.xy.div(world.w), world.xy.div(world.w), r) : (colour as N).rgb;
   material.opacityNode = (colour as N).a.mul(opacity);
   return {
     material,
     update(shape, g, o) {
       const [x, y, w, h] = boxOf(shape);
       box.value.set(x, y, w, h);
-      if (g.kind === 'radial') {
+      if (g.points?.length) {
+        const list = g.points.slice(0, POINTS);
+        list.forEach((q, i) => {
+          const c = parseColor(q.color) ?? [0, 0, 0, 1];
+          places[i]!.value.set(q.x, q.y, c[3] * (q.opacity ?? 1), 0);
+          colours[i]!.value.set(c[0] / 255, c[1] / 255, c[2] / 255, 0);
+        });
+        spots.value.set(list.length, g.power ?? 2, 0, 0);
+        b.value.set(0, 0, 2, 0);
+      } else if (g.kind === 'radial') {
         const cx = g.cx ?? 0.5, cy = g.cy ?? 0.5;
         a.value.set(cx, cy, g.fx ?? cx, g.fy ?? cy);
         b.value.set(g.r ?? 0.5, g.fr ?? 0, 1, g.spreadMethod === 'reflect' ? 1 : g.spreadMethod === 'repeat' ? 2 : 0);
@@ -144,6 +181,7 @@ export function gradientPass(params: Record<string, unknown>): GradientPass {
       down.value.set(back ? back[1] : 0, back ? back[3] : 1, back ? back[5] : 0, 0);
       opacity.value = o;
       ramp.value = rampOf(g);
+      if (relieved && shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]) });
     },
   };
 }

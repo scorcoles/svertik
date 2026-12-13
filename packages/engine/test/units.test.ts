@@ -57,3 +57,13 @@ describe('percent units', () => {
     expect(validateScene(star).warnings.join()).toContain('does not accept percentages');
   });
 });
+
+describe('lists between keys', () => {
+  it('blend a list of points and a palette item by item, and hold lists of other lengths', () => {
+    expect(lerpValue([[0, 0], [1, 1]], [[1, 0], [0, 1]], 0.5)).toEqual([[0.5, 0], [0.5, 1]]);
+    const mid = lerpValue('#000000', '#ffffff', 0.5);
+    expect(lerpValue(['#000000', '#ffffff'], ['#ffffff', '#000000'], 0.5)).toEqual([mid, lerpValue('#ffffff', '#000000', 0.5)]);
+    expect(mid).not.toBe('#000000');
+    expect(lerpValue([[0, 0]], [[1, 1], [2, 2]], 0.5)).toEqual([[0, 0]]);
+  });
+});

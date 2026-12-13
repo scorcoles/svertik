@@ -34,8 +34,45 @@ export function scrub(start: number, dx: number, o: ScrubOptions): number {
 
 /** Text typed by the user → a valid number, or null. Accepts a decimal comma. */
 export function parseNumber(text: string): number | null {
-  const v = Number(text.trim().replace(',', '.'));
-  return text.trim() !== '' && Number.isFinite(v) ? v : null;
+  const src = text.trim().replace(/,/g, '.');
+  if (!src) return null;
+  const v = Number(src);
+  if (Number.isFinite(v)) return v;
+  // Or a sum to work out, as in a calculator: 360*2, 100/3, (20+5)*4, -90+15.
+  const worked = arithmetic(src);
+  return worked !== null && Number.isFinite(worked) ? worked : null;
+}
+
+/** + − × ÷ and brackets over plain numbers (no names, nothing else), or null if it isn't one. */
+function arithmetic(src: string): number | null {
+  const tokens = src.match(/\d*\.?\d+(?:e[+-]?\d+)?|[-+*/()×÷x]|\S/gi) ?? [];
+  let i = 0;
+  const peek = () => tokens[i];
+  const sum = (): number | null => {
+    let a = product();
+    while (a !== null && (peek() === '+' || peek() === '-')) {
+      const op = tokens[i++], b = product();
+      a = b === null ? null : op === '+' ? a + b : a - b;
+    }
+    return a;
+  };
+  const product = (): number | null => {
+    let a = unary();
+    while (a !== null && peek() !== undefined && /^[*/×÷x]$/i.test(peek()!)) {
+      const op = tokens[i++]!, b = unary();
+      a = b === null ? null : op === '/' || op === '÷' ? a / b : a * b;
+    }
+    return a;
+  };
+  const unary = (): number | null => {
+    if (peek() === '-') { i++; const v = unary(); return v === null ? null : -v; }
+    if (peek() === '+') { i++; return unary(); }
+    if (peek() === '(') { i++; const v = sum(); if (tokens[i++] !== ')') return null; return v; }
+    const v = Number(tokens[i++]);
+    return tokens[i - 1] !== undefined && /^[\d.]/.test(tokens[i - 1]!) && Number.isFinite(v) ? v : null;
+  };
+  const v = sum();
+  return i === tokens.length ? v : null;
 }
 
 // A value that is not a number (not arrived yet) shows empty instead of breaking the panel.

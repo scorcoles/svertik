@@ -29,8 +29,13 @@
   :global(.sv-segment) {
     min-width: 32px;
     height: 18px;
-    padding: 0 var(--sv-space-8);
+    /* Capitals have nothing below the baseline, so centred by the font's line they sit high: a pixel down. */
+    padding: 1px var(--sv-space-8) 0;
     font: inherit;
+    font-size: var(--sv-font-size-9);
+    line-height: 1;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--sv-text-muted);
     background: var(--sv-surface-field);
     border: 0;

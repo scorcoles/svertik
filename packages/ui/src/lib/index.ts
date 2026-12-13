@@ -19,6 +19,7 @@ export type { SegmentOption, SelectGroup, SelectOption } from './types';
 export { groupOptions } from './types';
 export { default as Select } from './Select.svelte';
 export { default as Slider } from './Slider.svelte';
+export { default as AngleDial } from './AngleDial.svelte';
 export { default as StackItem } from './StackItem.svelte';
 export { default as Tabs } from './Tabs.svelte';
 export * from './scrub';

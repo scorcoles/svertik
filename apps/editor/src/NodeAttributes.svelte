@@ -9,7 +9,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   import ThisValues from './ThisValues.svelte';
   import NodeFormula from './NodeFormula.svelte';
   import ImageAdjust from './ImageAdjust.svelte';
-  import { Button, Checkbox, ColorField, IconButton, NodeTargets, NumberField, ParamList, ParamRow, PointField, Section, Segmented, Select, Slider, groupOptions } from '@svertik/ui';
+  import { AngleDial, Button, Checkbox, ColorField, IconButton, NodeTargets, NumberField, ParamList, ParamRow, PointField, Section, Segmented, Select, Slider, groupOptions } from '@svertik/ui';
   import { layerOf } from './layer-of';
   import { PRESETS, locateNode, registry, type Editor } from './editor.svelte';
 
@@ -377,7 +377,8 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     </ParamRow>
     <ParamRow label={t('Rotation')} for="node-rot" keyState={nodeKey('rotation')} onkey={(step) => toggleNode(step, 'rotation')} scrub={formulaOf('rotation') ? undefined : { value: p.rotation, step: 1, onchange: (v) => editor.setNode(node.id, 'rotation', v) }}>
       {#if formulaOf('rotation')}<NodeFormula label={t('Rotation')} value={formulaOf('rotation')!} onchange={setFormula('rotation')} />{:else}
-      <NumberField id="node-rot" value={p.rotation} step={1} unit="°" trailingAction={toFormula('rotation', t('Rotation'), p.rotation)} onchange={(v) => editor.setNode(node.id, 'rotation', v)} />{/if}
+      <NumberField id="node-rot" value={p.rotation} step={1} unit="°" trailingAction={toFormula('rotation', t('Rotation'), p.rotation)} onchange={(v) => editor.setNode(node.id, 'rotation', v)} />
+      <AngleDial value={p.rotation} label={t('Rotation')} onchange={(v) => editor.setNode(node.id, 'rotation', v)} />{/if}
     </ParamRow>
     <ParamRow label={t('Pivot')} for="node-pivot">
       <PointField id="node-pivot" label={t('Pivot')} step={0.01} value={p.pivot ?? [0.5, 0.5]} onchange={(v) => editor.setPivot(node.id, v)} />

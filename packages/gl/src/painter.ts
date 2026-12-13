@@ -203,7 +203,8 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     } else {
       const paint = pass.color && pictured && colourOf === 'fill' ? 'picture' : pass.color && gradients[colourOf] ? 'gradient' : 'plain';
       // (A Texture's pattern and mapping are its shader's shape: meshes are only reused with the same.)
-      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${lookKey(drawing.texture)}:${drawing.texture.mapping}:${!!drawing.relief}` : paint === 'picture' ? `picture:${!!drawing.relief}` : paint, pass);
+      const relieved = !!drawing.relief && colourOf === 'fill';
+      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${lookKey(drawing.texture)}:${drawing.texture.mapping}:${!!drawing.relief}` : paint === 'picture' ? `picture:${!!drawing.relief}` : paint === 'gradient' ? `gradient:${relieved}` : paint, pass);
       const old = spare.get(kind)?.pop();
       if (old) {
         mesh = old;
@@ -219,7 +220,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
         mesh.userData.pass = p;
       } else if (paint === 'gradient') {
         // A gradient: painted per pixel (gradient.ts).
-        const g = gradientPass(materialParams(pass));
+        const g = gradientPass(materialParams(pass), relieved);
         mesh = new Mesh(geometry, g.material as unknown as MeshBasicMaterial);
         mesh.userData.pass = g;
       } else mesh = new Mesh(geometry, material(pass));

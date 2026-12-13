@@ -466,12 +466,27 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // away and keeps the nearest of theirs, with jumps halved from the reach down to one. `FAR`: none known yet.
   const FAR = 30000;
   const haloSeeds = (() => {
-    // `flip` 1: inside the drawing, so what is looked for is the nearest pixel out of it.
-    const src = map(), flip = uniform(0) as N;
-    const own: N = read(src, at).a;
-    const a: N = mix(own, float(1).sub(own), flip);
-    const none: N = float(1).sub(edge(0.5, a)).mul(FAR);
-    return { src, flip, material: material(vec4(none, none, a, 1)) };
+    // `flip` 1: inside the drawing, so what is looked for is the nearest pixel out of it. `step`: a cell of the
+    // field, in the picture's coordinates; `pixels`: its size in pixels.
+    const src = map(), flip = uniform(0) as N, step = uniform(new Vector2()) as N, pixels = uniform(new Vector2(1, 1)) as N;
+    const cover = (q: N): N => { const o: N = read(src, q).a; return mix(o, float(1).sub(o), flip); };
+    const a: N = cover(at);
+    // Where the outline really is: along the way the opacity falls, as far as it takes to fall to ½ (its edge
+    // pixels are partly covered). Each seed keeps the way to that point and not to its own middle, so the distance
+    // is known to a fraction of a pixel and a slanted or round outline gives an even halo, not one in steps.
+    const g: N = vec2(
+      cover(at.add(vec2(step.x, 0))).sub(cover(at.sub(vec2(step.x, 0)))).div(pixels.x.mul(2)),
+      cover(at.add(vec2(0, step.y))).sub(cover(at.sub(vec2(0, step.y)))).div(pixels.y.mul(2)),
+    );
+    const slope: N = length(g), lim: N = max(pixels.x, pixels.y);
+    const sharp: N = select(slope.greaterThan(1e-4), float(1), float(0));
+    const raw: N = a.sub(0.5).div(max(slope, float(1e-6)));
+    const t: N = clamp(raw, lim.negate(), lim).mul(sharp);
+    const way: N = g.div(max(slope, float(1e-6))).negate().mul(t);
+    // Seeds: what is mostly covered, and what is partly covered with its outline within a cell.
+    const seed: N = max(edge(0.5, a), edge(0.02, a).mul(sharp).mul(edge(lim.negate(), raw)));
+    const none: N = float(1).sub(seed).mul(FAR);
+    return { src, flip, step, pixels, material: material(vec4(way.add(vec2(none, none)), a, 1)) };
   })();
   const haloFlood = (() => {
     const field = map(), jump = uniform(new Vector2()) as N, pixels = uniform(new Vector2(1, 1)) as N;
@@ -506,8 +521,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const middle: N = floor(whereIn.mul(cell.xy)).add(0.5).div(cell.xy);
     const kept: N = read(field, at.sub(offset));
     const own = read(src, at), near: N = vec3(kept.xy.add(middle.sub(whereIn).mul(cell.zw)), kept.z);
-    // The outline runs through the middle of a half-covered cell, and half a cell past the middle of a full one.
-    const far: N = max(length(near.xy).sub(near.z.sub(0.5).mul(cell.z.div(cell.x))), 0);
+    // (The way kept is to the outline itself: see haloSeeds.)
+    const far: N = length(near.xy);
     const seed: N = grain.z.mul(13.37);
     // Matter: `matter` is turbulence, detail, roughness, evolution. Two sizes of it. Masses: the slow noise read at
     // the nearest point of the outline (`from`), which Turbulence reads at a place pushed about by another noise,
@@ -544,9 +559,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const worn: N = float(1).sub(clamp(sum.div(max(weight, float(1e-4))).sub(0.5).mul(2.4).add(0.5), 0, 1));
     const out: N = far.mul(float(1).add(worn.mul(matter.x).mul(2.5)));
     const even: N = clamp(pow(float(1).sub(clamp(out.div(max(reach, float(1e-4))), 0, 1)), shape.y).mul(density), 0, 1);
-    const a: N = even.mul(mix(float(1).sub(own.a), own.a, grain.w));
+    // Outside, kept off the drawing only when the drawing won't be laid over it (`bare` 1: hidden): over it, its
+    // edge pixels already let the halo through as much as they don't cover, and taking it away here too would leave
+    // a light seam along the outline. Inside, kept within the drawing.
+    const bare = uniform(1) as N;
+    const a: N = even.mul(mix(mix(float(1), float(1).sub(own.a), bare), own.a, grain.w));
     // (The halo alone: the effects nested in it apply to it, and the drawing is laid over it afterwards.)
-    return { src, field, color, shape, grain, offset, matter, streak, cell, material: material(vec4(color.xyz.mul(a), a)) };
+    return { src, field, color, shape, grain, offset, matter, streak, cell, bare, material: material(vec4(color.xyz.mul(a), a)) };
   })();
   // …and the drawing over it.
   const haloUnder = (() => {
@@ -766,6 +785,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   /** One filter over a picture: the picture it leaves (the same one when it does nothing). */
   // The drawing as it reached the first Halo of the object: all its Halos measure from it, as layers.
   let shapeAt: RenderTarget | null = null;
+  /** The first Halo hid the drawing: nothing of it goes over the Halos. */
+  let shapeHidden = false;
   // …and the distances to it, worked out once for the Halos outside it and once for those inside (as far as the
   // one that reaches furthest needs). `chain`: the object's filters, to know that.
   // ── Reaction: a Gray–Scott reaction-diffusion that goes on from frame to frame ──────────────────────────────────
@@ -858,6 +879,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const px = { x: space[2] / field.width, y: space[3] / field.height };
     haloSeeds.src.value = shape.texture;
     haloSeeds.flip.value = inside ? 1 : 0;
+    haloSeeds.step.value.set(px.x / size.x, px.y / size.y);
+    haloSeeds.pixels.value.set(px.x, px.y);
     run(haloSeeds.material, field);
     for (let jump = 2 ** Math.ceil(Math.log2(Math.max(1, range / Math.min(px.x, px.y)))); jump >= 1; jump /= 2) {
       const next = take(kind);
@@ -937,6 +960,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const shape = (shapeAt ??= input);
       // (Hidden: the first Halo starts from nothing instead of the drawing.)
       const blank = first && hide;
+      if (first) shapeHidden = hide;
       if (reach > 0 && density > 0) {
         const { rgb, alpha } = rgbOf(p.color);
         const field = fieldOf(shape, inside, scale);
@@ -950,6 +974,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         haloed.color.value.set(rgb[0], rgb[1], rgb[2], density * alpha);
         haloed.shape.value.set(reach, Math.max(0.2, num(p.falloff, 2)), variation, densityVariation);
         haloed.grain.value.set(1 / scale, 1 / Math.max(4, num(p.scale, 120)), Math.round(num(p.seed, 1)) % 1000, inside ? 1 : 0);
+        haloed.bare.value = shapeHidden ? 1 : 0;
         run(haloed.material, alone);
         // The effects nested in it, over the halo alone.
         let nested = false;
@@ -1405,6 +1430,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         space = rect;
         let current: RenderTarget = painted;
         shapeAt = null;
+        shapeHidden = false;
         chain = filters[piece.filter]?.steps ?? [];
         for (const [i, s] of chain.entries()) {
           if (raw || !DONE.has(s.type)) continue;

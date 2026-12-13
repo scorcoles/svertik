@@ -49,7 +49,8 @@ export const relief = defineModifier({
     // Over what is painted per pixel (a Texture's or an Image Fill's) and, rounded by Inflate, over a plain fill:
     // that colour as a flat Texture (one cell far larger than anything drawn, so with no pattern of its own).
     const shapes = geo.shapes.map((shape) => {
-      if (shape.texture || shape.imageFill) return { ...shape, relief: fill };
+      // (A gradient's fill, svertikGL's per pixel too: lit as it is.)
+      if (shape.texture || shape.imageFill || /^url\(/.test(shape.style.fill ?? '')) return { ...shape, relief: fill };
       const colour = shape.style.fill;
       if (!(fill.inflate > 0 || fill.occlusion > 0 || (fill.dome ?? 0) > 0) || !colour || !/^#[0-9a-f]{6}$/i.test(colour)) return shape;
       const { materialTransform, ...painted } = shape;
