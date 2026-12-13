@@ -9,7 +9,6 @@ import { createFilters, type Blend, type MaskMeshes } from './filters';
 import { onImage } from './image';
 import { readFlockPlaces, stepFlock } from './flock';
 import { stepParticles } from './particles';
-import { stepMarble } from './marble';
 import { stepRopes } from './ropes';
 import { tuning } from './tuning';
 import { createPainter, type Painter, type PainterStats } from './painter';
@@ -103,7 +102,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       // (Where the copies are now, for the Swarms that others avoid: read back without waiting.)
       readFlockPlaces(painter.flocks, (buffer) => renderer.getArrayBufferAsync(buffer as never));
       for (const particles of painter.particles) stepParticles(particles, (node) => { void renderer.compute(node as never); });
-      for (const marble of painter.marbles) stepMarble(marble, (node) => { void renderer.compute(node as never); });
+      for (const sim of painter.marbles) sim.run((node) => { void renderer.compute(node as never); });
       for (const ropes of painter.ropes) stepRopes(ropes, (node) => { void renderer.compute(node as never); });
       // With filters or masks, the frame is painted in pieces (see filters.ts); without, at once.
       const meshes = painter.group.children;

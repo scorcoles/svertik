@@ -585,7 +585,18 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const picture = read(src, at), halo: N = read(below, at);
     const within: N = halo.mul(mix(float(1), read(base, at).a, side.y));
     const over: N = within.add(picture.mul(float(1).sub(within.a)));
-    return { src, below, base, side, material: material(mix(picture.add(halo.mul(float(1).sub(picture.a))), over, side.x)) };
+    // Blend: the halo laid over the picture so far by that mode, where they meet (one material per mode, made
+    // when first used).
+    const modes = new Map<string, NodeMaterial>();
+    const blending = (mode: string): NodeMaterial => {
+      let m = modes.get(mode);
+      if (!m) {
+        const laid: N = blended(mode, within, picture);
+        modes.set(mode, (m = material(vec4(laid.xyz.add(picture.xyz.mul(float(1).sub(within.a))), within.a.add(picture.a.mul(float(1).sub(within.a)))))));
+      }
+      return m;
+    };
+    return { src, below, base, side, blending, modes, material: material(mix(picture.add(halo.mul(float(1).sub(picture.a))), over, side.x)) };
   })();
   const cleared = material(vec4(0, 0, 0, 0));
   // A deformer nested in a Halo: the halo's picture on a fine net of triangles, whose corners the deformer moves
@@ -706,6 +717,46 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const both = (k: N): N => mix(sample(own.moved, k), sample(next.moved, k), beyond);
     const r: N = both(float(1).add(bend.z)), g: N = both(float(1)), b: N = both(float(1).sub(bend.z));
     return { src, rib, bend, toUv, lens, shape, form, material: material(vec4(r.x, g.y, b.z, max(max(r.w, g.w), b.w))) };
+  })();
+  // Glass › Blocks: a grid of square lenses (glass blocks), each one bending what is behind it both ways by the
+  // profile, and with Bulge magnifying it about its own middle. Glass's own uniforms: `rib` (the grid's turn, the
+  // blocks' size and the offset across), `bend`, `toUv`, `lens`, `shape.w` (Bulge).
+  const blockPass = (() => {
+    const across: N = glassPass.rib.xy, along: N = vec2(across.y.negate(), across.x), W: N = glassPass.rib.z;
+    const bendOf = (f: N): N => {
+      const x: N = clamp(f.mul(2), -0.96, 0.96);
+      return mix(f, x.mul(0.5).div(sqrt(float(1).sub(x.mul(x)))), glassPass.lens);
+    };
+    // Where a point is taken from, by the block it is in.
+    const movedAt = (q: N): N => {
+      const u: N = dot(q, across).sub(glassPass.rib.w).div(W), v: N = dot(q, along).div(W);
+      const fu: N = fract(u).sub(0.5), fv: N = fract(v).sub(0.5);
+      const bent: N = across.mul(bendOf(fu)).add(along.mul(bendOf(fv))).mul(glassPass.bend.x.negate().mul(W));
+      const middle: N = across.mul(floor(u).add(0.5).mul(W).add(glassPass.rib.w)).add(along.mul(floor(v).add(0.5).mul(W)));
+      const grow: N = max(float(1).add(glassPass.shape.w.mul(float(1).sub(fu.mul(fu).mul(4))).mul(float(1).sub(fv.mul(fv).mul(4)))), float(0.05));
+      return bent.add(along.mul(glassPass.bend.y.mul(fu))).add(middle.sub(q).mul(float(1).sub(float(1).div(grow))));
+    };
+    // Four points of the pixel, so the blocks' edges have no steps; each channel refracted a little more or less
+    // (dispersion), and frosted along the blocks' rows.
+    const step: N = vec2(fwidth(point.x), fwidth(point.y)).mul(0.25);
+    const sample = (k: N): N => {
+      let sum: N = vec4(0);
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        const q: N = point.add(step.mul(vec2(dx, dy)));
+        const moved: N = movedAt(q);
+        for (const t of [-1, 0, 1]) sum = sum.add(read(glassPass.src, at.add(q.sub(point).add(moved.mul(k)).add(along.mul(glassPass.bend.w.mul(t))).mul(glassPass.toUv))));
+      }
+      return sum.div(12);
+    };
+    const r: N = sample(float(1).add(glassPass.bend.z)), g: N = sample(float(1)), b: N = sample(float(1).sub(glassPass.bend.z));
+    // Within the drawing only, as opaque as it is there; where a lens looks past the drawing (nothing there), the
+    // point's own colour instead of a hole.
+    const own: N = read(glassPass.src, at);
+    // (Each channel by its own opacity: with dispersion they are read at different places.)
+    const mine: N = own.xyz.div(max(own.a, float(1e-5)));
+    const channel = (c: N, w: N, m: N): N => mix(m, c.div(max(w, float(1e-5))), clamp(w.mul(4).sub(2), 0, 1));
+    const colour: N = vec3(channel(r.x, r.w, mine.x), channel(g.y, g.w, mine.y), channel(b.z, b.w, mine.z));
+    return { material: material(vec4(colour.mul(own.a), own.a)) };
   })();
   // Bevel: light and shade from the slope of `height` (the drawing's opacity, blurred). `light`: its direction;
   // `shape`: how much it stands out, strength, shine, shininess; `flat`: what a flat area is lit by (kept as it is).
@@ -1024,7 +1075,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
           haloUnder.below.value = alone.texture;
           haloUnder.base.value = shape.texture;
           haloUnder.side.value.set(inside ? 1 : 0, inside && nested ? 1 : 0);
-          run(haloUnder.material, out);
+          const mode = typeof p.blend === 'string' && p.blend !== 'normal' ? p.blend : null;
+          run(mode ? haloUnder.blending(mode) : haloUnder.material, out);
           give(alone);
         }
       } else if (blank) {
@@ -1137,7 +1189,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const taper = Math.max(0, Math.min(0.9, num(p.taper)));
       const at = s.center ?? [0, 0];
       glassPass.shape.value.set(taper > 0 ? -Math.log(1 - taper) / Math.max(2, num(p.width, 40)) : 0, at[0], at[1], Math.max(-1, Math.min(1, num(p.bulge))));
-      run(glassPass.material, out);
+      run(p.layout === 'blocks' ? blockPass.material : glassPass.material, out);
     } else if (s.type === 'displace') {
       const pass = displace[Math.max(1, Math.min(6, Math.round(num(p.detail, 2)))) - 1]!;
       const amount = num(p.amount, 12) * scale;
@@ -1483,8 +1535,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
+      for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();
     },
   };

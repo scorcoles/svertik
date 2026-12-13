@@ -22,7 +22,8 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, instancedDynamicBufferAttribute, int, ivec2, mix, texture, varying, vec3 } from 'three/tsl';
 import { createNoiseTables, noiseNode, type NoiseTables } from './deform';
-import { createMarble, marbleBatchOf, updateMarble, type Marble, type MarbleBatch } from './marble';
+import { marbleBatchOf, marbleSim, type GridSim, type MarbleBatch } from './marble';
+import { createSand, sandBatchOf, type SandBatch } from './sand';
 import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, strokePoints, type Paint, type Pass } from './meshes';
 import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
@@ -383,8 +384,8 @@ export interface Painter {
   readonly ropes: readonly Ropes[];
   /** The particles this frame draws, with the steps each owes (particles.ts). */
   readonly particles: readonly Particles[];
-  /** The Marble fills this frame paints, with the steps each owes (marble.ts). */
-  readonly marbles: readonly Marble[];
+  /** The simulations on a grid this frame paints (Marble, Sand), with the steps each owes. */
+  readonly marbles: readonly GridSim[];
   /** Lays out a frame (`scale`: screen px per document unit). */
   update(geo: Geometry, scale: number): PainterStats;
   dispose(): void;
@@ -415,9 +416,9 @@ export function createPainter(tag = ''): Painter {
   const particles: Particles[] = [];
   const particlePool = new Map<string, { particles: Particles; mesh: PassMesh; uniforms: ParticleUniforms; look: string; signature: string; frame: number }>();
   const dropParticles = (b: { mesh: PassMesh }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); };
-  const marbles: Marble[] = [];
-  /** Marble fills on the GPU, by their effect's id: the liquid, its mesh and when it was last drawn. */
-  const marblePool = new Map<string, { marble: Marble; mesh: PassMesh; look: string; signature: string; frame: number }>();
+  const marbles: GridSim[] = [];
+  /** Simulations on a grid (Marble, Sand), by their effect's id: the simulation, its mesh and when it was last drawn. */
+  const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number }>();
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
   /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
   const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
@@ -1058,7 +1059,7 @@ export function createPainter(tag = ''): Painter {
       };
 
       /** Paints a Marble left to the GPU (marble.ts): `shape` stands for its drawing, filled with the liquid's inks. */
-      const drawMarble = (shape: Shape, batch: MarbleBatch) => {
+      const drawMarble = (shape: Shape, batch: MarbleBatch | SandBatch) => {
         const { spec, drawing } = batch;
         if (!(number(shape.style.opacity, 1) > 0)) return;
         const m = moved(batch.outline, shape.subpaths);
@@ -1066,7 +1067,7 @@ export function createPainter(tag = ''): Painter {
         const base = affine4(m);
         const { scale: baseScale } = scaleOf(base);
         const detail = bucket(scale * baseScale);
-        const look = `${spec.cols}x${spec.rows}`;
+        const look = `${batch.kind}|${spec.cols}x${spec.rows}`;
         const signature = [sourceId(drawing.subpaths), drawing.style['fill-rule'], detail].join('|');
         let built = marblePool.get(spec.key);
         if (built && built.look !== look) { dropParticles(built); marblePool.delete(spec.key); built = undefined; }
@@ -1078,7 +1079,7 @@ export function createPainter(tag = ''): Painter {
             built.mesh.geometry = geometry;
             built.signature = signature;
           } else {
-            const marble = createMarble(spec.key, spec.cols, spec.rows, noiseNode(tables));
+            const marble = batch.kind === 'sand' ? createSand(spec.key, spec.cols, spec.rows) : marbleSim(spec.key, spec.cols, spec.rows, noiseNode(tables));
             const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: false }) as never);
             node.colorNode = marble.paint;
             const mesh: PassMesh = new Mesh(geometry, node as unknown as MeshBasicMaterial);
@@ -1090,7 +1091,7 @@ export function createPainter(tag = ''): Painter {
         }
         if (built.frame === frame) return;
         built.frame = frame;
-        updateMarble(built.marble, spec, tables);
+        built.marble.update(spec as never, tables);
         marbles.push(built.marble);
         const { mesh } = built;
         closeSheet();
@@ -1318,7 +1319,7 @@ export function createPainter(tag = ''): Painter {
           drawParticles(shape, swarm);
           continue;
         }
-        const marbled = marbleBatchOf(shape);
+        const marbled = marbleBatchOf(shape) ?? sandBatchOf(shape);
         if (marbled) {
           flush();
           drawMarble(shape, marbled);

@@ -88,6 +88,21 @@ export const deferredMarble: ModifierDef<any> = {
   },
 };
 
+/** A simulation on a grid painted as a drawing's fill (Marble, Sand): this frame's values, then its steps. */
+export interface GridSim {
+  key: string;
+  /** The paint's colour node. */
+  paint: N;
+  update(spec: never, tables: NoiseTables): void;
+  run(compute: (nodes: unknown) => void): void;
+}
+
+/** A Marble as a GridSim. */
+export function marbleSim(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N): GridSim {
+  const marble = createMarble(key, cols, rows, noise);
+  return { key, paint: marble.paint, update: (spec: MarbleSpec, tables: NoiseTables) => updateMarble(marble, spec, tables), run: (compute) => stepMarble(marble, compute) } as GridSim;
+}
+
 export interface Marble {
   key: string;
   cols: number;

@@ -456,6 +456,8 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Barrel'), tip: t('Each rib magnifies its middle along its length'), params: { profile: 'lens', width: 90, angle: 0, refraction: 0.8, bulge: 0.6, dispersion: 0.15, frost: 2 } },
     { name: t('Tapered'), tip: t('Widest ribs at the centre, narrower outwards'), params: { profile: 'lens', width: 80, angle: 0, refraction: 1, taper: 0.15, dispersion: 0.2, frost: 4 } },
     { name: t('Bloom'), tip: t('Ribs flowing out of the centre'), params: { profile: 'lens', width: 80, angle: 0, refraction: 1, taper: 0.15, bulge: 0.25, dispersion: 0.2, frost: 4, offset: fx('scene.time * 30', 0) } },
+    { name: t('Glass blocks'), tip: t('Square lenses, each magnifying its middle'), params: { layout: 'blocks', profile: 'lens', width: 90, angle: 0, refraction: 0.6, bulge: 0.35, dispersion: 0.2, frost: 1 } },
+    { name: t('Tiles'), tip: t('Small flat blocks with colour fringes'), params: { layout: 'blocks', profile: 'wedge', width: 36, angle: 0, refraction: 0.4, dispersion: 0.35 } },
     { name: t('Concentric'), tip: t('Rings around the centre, a lens in the middle'), params: { layout: 'rings', profile: 'lens', width: 40, refraction: 1, dispersion: 0.2, frost: 3 } },
     { name: t('Ripple'), tip: t('Rings flowing out of the centre'), params: { layout: 'rings', profile: 'lens', width: 50, refraction: 0.8, taper: 0.08, dispersion: 0.2, frost: 2, offset: fx('scene.time * 30', 0) } },
     { name: t('Sunburst'), tip: t('Ribs out of the centre, like rays'), params: { layout: 'spokes', profile: 'lens', spokes: 24, angle: 0, refraction: 1, dispersion: 0.2, frost: 3 } },

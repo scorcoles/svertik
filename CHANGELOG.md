@@ -2,6 +2,13 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+- Glass › Layout › Blocks (Pavés in Spanish): a grid of square lenses, as glass blocks, Rib width px across, turned by Angle; Bulge magnifies each about its own middle. It stays within the drawing. GPU only; presets Glass blocks and Tiles.
+- Sand (GL): sand poured from above fills the drawing up, simulated on the GPU: the grains fall through everything and settle inside the drawing, in all its parts at once, sliding off each other until it is full; then they fall past it. Pour (animate it to stop), Stream width and Stream at, Drop height, Fall speed, Grain, Shade; Coloring: one colour, each grain one of Colors at random, or Colors in layers every Layer time seconds; Grain shape: each grain drawn as another object, turned at random (Turn); Heap: grains stray and overlap, a heap rather than a grid. Only the sand settled in the drawing is painted (Falling grains: the rain too), in its fill colour.
+- Halo › Blend: how the halo is laid on the drawing (Inside) or on the Halos before it; what is behind the object is still the object's Blend.
+
 ## 0.0.59
 
 ### Added

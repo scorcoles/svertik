@@ -459,6 +459,9 @@ export const halo = defineModifier({
     streakWidth: { type: 'number', default: 12, min: 2, max: 200, step: 0.5, unit: 'px', label: 'Width', group: 'Streaks' },
     lean: { type: 'number', default: 0, min: -80, max: 80, step: 1, unit: '°', label: 'Lean', group: 'Streaks' },
     hide: { type: 'boolean', default: false, label: 'Hide object', animatable: false },
+    // How the halo is laid on the object's drawing (and the Halos before it) where they meet: Inside, over the
+    // drawing; Outside, over the Halos before it. What is behind the object is the object's own Blend.
+    blend: blendParam,
   },
   apply: same,
   filter: (p, { input, out, id, base }, _place, inner) => {
@@ -500,7 +503,9 @@ export const halo = defineModifier({
       `<feComposite in="${uneven > 0 ? `${id}-cv` : `${id}-c`}" in2="${shape}" operator="${inside ? 'in' : 'out'}" result="${id}-o"/>` +
       // The effects nested in it apply to the halo alone (inside, what they leave stays within the drawing).
       (inner ? inner(`${id}-o`, inside ? `${id}-y` : `${id}-x`) + (inside ? `<feComposite in="${id}-y" in2="${shape}" operator="in" result="${id}-x"/>` : '') : '') +
-      (inside
+      (p.blend && p.blend !== 'normal' && picture
+        ? `<feBlend in="${inner ? `${id}-x` : `${id}-o`}" in2="${input}" mode="${p.blend}" result="${out}"/>`
+        : inside
         ? `<feMerge result="${out}">${picture}<feMergeNode in="${inner ? `${id}-x` : `${id}-o`}"/></feMerge>`
         : `<feMerge result="${out}"><feMergeNode in="${inner ? `${id}-x` : `${id}-o`}"/>${picture}</feMerge>`)
     );
@@ -549,21 +554,22 @@ export const glass = defineModifier({
   kind: 'filter',
   params: {
     // Straight: parallel ribs; Rings: concentric rings around `center`, a round lens in the middle; Spokes: `spokes`
-    // ribs out of `center`, wider outwards, turned by `angle` (GPU only, both).
-    layout: { type: 'enum', default: 'straight', options: ['straight', 'rings', 'spokes'] as const, label: 'Layout', animatable: false },
-    width: { type: 'number', default: 40, min: 2, max: 400, step: 0.5, unit: 'px', label: 'Rib width', showIf: { layout: ['straight', 'rings'] } },
+    // ribs out of `center`, wider outwards, turned by `angle`; Blocks: a grid of square lenses `width` px across, as
+    // glass blocks, turned by `angle`, Bulge magnifying each about its own middle (GPU only, the three).
+    layout: { type: 'enum', default: 'straight', options: ['straight', 'rings', 'spokes', 'blocks'] as const, label: 'Layout', animatable: false },
+    width: { type: 'number', default: 40, min: 2, max: 400, step: 0.5, unit: 'px', label: 'Rib width', showIf: { layout: ['straight', 'rings', 'blocks'] } },
     spokes: { type: 'number', default: 24, min: 2, max: 360, step: 1, label: 'Spokes', showIf: { layout: ['spokes'] } },
-    angle: { type: 'angle', default: 0, label: 'Angle', showIf: { layout: ['straight', 'spokes'] } },
+    angle: { type: 'angle', default: 0, label: 'Angle', showIf: { layout: ['straight', 'spokes', 'blocks'] } },
     // Lens: each rib a half cylinder, bending little in its middle and more and more towards its edges (thin dark
     // seams, S-shaped edges); Wedge: the same bend all across (a prism).
     profile: { type: 'enum', default: 'lens', options: ['lens', 'wedge'] as const, label: 'Profile', animatable: false },
     refraction: { type: 'number', default: 1, min: -2, max: 2, step: 0.01, label: 'Refraction' },
     shift: { type: 'number', default: 0, min: -400, max: 400, step: 0.5, unit: 'px', label: 'Shift' },
-    offset: { type: 'number', default: 0, min: -10000, max: 10000, step: 0.5, unit: 'px', label: 'Offset', showIf: { layout: ['straight', 'rings'] } },
+    offset: { type: 'number', default: 0, min: -10000, max: 10000, step: 0.5, unit: 'px', label: 'Offset', showIf: { layout: ['straight', 'rings', 'blocks'] } },
     dispersion: { type: 'number', display: 'percent', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Dispersion' },
     frost: { type: 'number', default: 0, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Frost' },
     taper: { type: 'number', display: 'percent', default: 0, min: 0, max: 0.9, step: 0.01, label: 'Taper', showIf: { layout: ['straight', 'rings'] } },
-    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center' },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { layout: ['straight', 'rings', 'spokes'] } },
     bulge: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Bulge' },
   },
   apply: same,

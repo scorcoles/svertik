@@ -79,6 +79,40 @@ export interface PinSpec {
 }
 
 /**
+ * Sand: grains poured from above into the shape as into a vessel open at the top, piling up inside it, worked out
+ * on the GPU (svertikGL). Lengths in the shape's coordinates.
+ */
+export interface SandFill {
+  color: string;
+  /** 0–1: how much of the stream rains at each step. */
+  pour: number;
+  /** The stream: across the drawing from `from` to `to` (its coordinates). */
+  from: number;
+  to: number;
+  /** How far above the drawing the grains start (px), how fast they fall (px/s), how big they are (px). */
+  drop: number;
+  speed: number;
+  grain: number;
+  /** 0–1: how much the grains' shades vary. */
+  shade: number;
+  /** The grains' colours: all `color` (one), each one of `colors` at random, or the colours in turn every
+   *  `period` seconds of pouring (layers). */
+  coloring: 'one' | 'random' | 'layers';
+  colors: string[];
+  period: number;
+  /** Each grain's shape: another object's drawing as a mask, MASK_SIZE cells a side (null: square grains), and
+   *  how much each one is turned at random (0–1). */
+  mask: Uint8Array | null;
+  spin: number;
+  /** 0–1: how much each grain strays from its cell and grows, over its neighbours (a heap, not a grid). */
+  heap: number;
+  /** Whether the grains still falling are painted too (else only the sand settled in the drawing). */
+  falling: boolean;
+  time: number;
+  seed: number;
+}
+
+/**
  * Marble: the shape's fill as coloured inks in a liquid held inside its outline, stirred and dropped into, worked
  * out on the GPU (svertikGL). Lengths in the shape's coordinates.
  */
@@ -260,6 +294,8 @@ export interface Shape {
   wind?: WindSpec[];
   /** Marble: its fill is inks in a liquid on the GPU. */
   marble?: MarbleFill;
+  /** Sand: grains poured into it, on the GPU. */
+  sand?: SandFill;
   /** The fluid that the next simulation moves this shape through (Flow; the last one counts). */
   flow?: FlowSpec;
   /** Clicks on this body in Play (scene time; direction in document coordinates). A Physics with Poke consumes them. */

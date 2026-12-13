@@ -20,7 +20,7 @@ describe('Glass', () => {
   it('draws straight ribs in SVG for Rings (GPU only) and hides Angle there', () => {
     const svg = decodeURIComponent(createEngine(builtins).toSVG(scene({ layout: 'rings', width: 20 })));
     expect(svg).toContain('<feDisplacementMap');
-    expect((glass.params.angle as { showIf?: unknown }).showIf).toEqual({ layout: ['straight', 'spokes'] });
+    expect((glass.params.angle as { showIf?: unknown }).showIf).toEqual({ layout: ['straight', 'spokes', 'blocks'] });
     expect((glass.params.spokes as { showIf?: unknown }).showIf).toEqual({ layout: ['spokes'] });
   });
   it('tilts the ribs with its angle', () => {

@@ -2763,6 +2763,46 @@ export function marble(params?: MarbleParams, ...rest: EffectRest<MarbleParams>)
 export function marble(name: string, params?: MarbleParams, ...rest: EffectRest<MarbleParams>): Effect<MarbleParams>;
 export function marble(...args: unknown[]): Effect<MarbleParams> { return effect<MarbleParams>("marble", ...(args as [])); }
 
+export interface SandParams {
+  /** Pour. Default 0.3. 0 to 1. */
+  pour?: Num;
+  /** Stream width. Default 0. 0 to 5000. In px. */
+  width?: Num;
+  /** Stream at. Default 0.5. 0 to 1. */
+  at?: Num;
+  /** Drop height. Default 300. 0 to 5000. In px. */
+  drop?: Num;
+  /** Fall speed. Default 500. 10 to 5000. In px/s. */
+  speed?: Num;
+  /** Grain. Default 3. 1 to 40. In px. */
+  grain?: Num;
+  /** Shade. Default 0.35. 0 to 1. */
+  shade?: Num;
+  /** Coloring. Default "one". */
+  coloring?: "one" | "random" | "layers";
+  /** Colors. Default ["#e9cf9b","#c9773c","#8f3d2c","#f4ead2"]. Only when coloring is random or layers. */
+  colors?: string[];
+  /** Layer time. Default 2. 0.1 to 60. In s. Only when coloring is layers. */
+  period?: Num;
+  /** Grain shape. Default "". */
+  grainShape?: Ref;
+  /** Turn. Default 1. 0 to 1. */
+  spin?: Num;
+  /** Heap. Default 0.6. 0 to 1. */
+  heap?: Num;
+  /** Falling grains. Default false. */
+  falling?: boolean;
+  /** Time (s). Default 0. 0 to …. */
+  time?: Num;
+  /** Seed. Default 1. */
+  seed?: Num;
+}
+
+/** Sand. Sand: sand poured from Drop height px above the drawing fills it up, worked out on the GPU (svertikGL) from frame to frame: the grains fall at Fall speed through everything and settle inside the drawing, on its bottom edges or on the sand already there, in all its parts at once, sliding off each other until it is full; then they fall past it and are lost. Pour: how much of the stream rains (animate it to 0 to stop); Stream width (px, 0: the drawing's whole width) at Stream at across it. Grain: their size; Shade: how much their shades vary. Coloring: One, all the drawing's fill colour; Random, each grain one of Colors; Layers, Colors in turn, a new one every Layer time seconds of pouring (bands, as sand art in a bottle). Grain shape: another object (it may be hidden) whose drawing each grain takes, turned at random as Turn says. Heap: each grain strays from its place and grows at random, over its neighbours, so they lie in a heap rather than a grid. Only the sand settled in the drawing is painted (Falling grains: the rain too), in its fill colour. Use it with Infinite time; SVG draws the drawing as it is. */
+export function sand(params?: SandParams, ...rest: EffectRest<SandParams>): Effect<SandParams>;
+export function sand(name: string, params?: SandParams, ...rest: EffectRest<SandParams>): Effect<SandParams>;
+export function sand(...args: unknown[]): Effect<SandParams> { return effect<SandParams>("sand", ...(args as [])); }
+
 export interface PhysicsParams {
   /** Time (s). Default 0. 0 to 3600. */
   time?: Num;
@@ -3162,9 +3202,11 @@ export interface HaloParams {
   lean?: Num;
   /** Hide object. Default false. */
   hide?: boolean;
+  /** Blend. Default "normal". */
+  blend?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
 }
 
-/** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
+/** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. Blend: how the halo is laid on the drawing (Inside) or on the Halos before it where they meet; what is behind the object is the object's own Blend. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
 export function halo(params?: HaloParams, ...rest: EffectRest<HaloParams>): Effect<HaloParams>;
 export function halo(name: string, params?: HaloParams, ...rest: EffectRest<HaloParams>): Effect<HaloParams>;
 export function halo(...args: unknown[]): Effect<HaloParams> { return effect<HaloParams>("halo", ...(args as [])); }
@@ -3269,12 +3311,12 @@ export function displace(...args: unknown[]): Effect<DisplaceParams> { return ef
 
 export interface GlassParams {
   /** Layout. Default "straight". */
-  layout?: "straight" | "rings" | "spokes";
-  /** Rib width. Default 40. 2 to 400. In px. Only when layout is straight or rings. */
+  layout?: "straight" | "rings" | "spokes" | "blocks";
+  /** Rib width. Default 40. 2 to 400. In px. Only when layout is straight or rings or blocks. */
   width?: Num;
   /** Spokes. Default 24. 2 to 360. Only when layout is spokes. */
   spokes?: Num;
-  /** Angle. Default 0. Only when layout is straight or spokes. */
+  /** Angle. Default 0. Only when layout is straight or spokes or blocks. */
   angle?: Num;
   /** Profile. Default "lens". */
   profile?: "lens" | "wedge";
@@ -3282,7 +3324,7 @@ export interface GlassParams {
   refraction?: Num;
   /** Shift. Default 0. -400 to 400. In px. */
   shift?: Num;
-  /** Offset. Default 0. -10000 to 10000. In px. Only when layout is straight or rings. */
+  /** Offset. Default 0. -10000 to 10000. In px. Only when layout is straight or rings or blocks. */
   offset?: Num;
   /** Dispersion. Default 0.15. 0 to 1. */
   dispersion?: Num;
@@ -3290,13 +3332,13 @@ export interface GlassParams {
   frost?: Num;
   /** Taper. Default 0. 0 to 0.9. Only when layout is straight or rings. */
   taper?: Num;
-  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  /** Center. Default [0.5,0.5]. In fractions of the size. Only when layout is straight or rings or spokes. */
   center?: [Num, Num];
   /** Bulge. Default 0. -1 to 1. */
   bulge?: Num;
 }
 
-/** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. SVG leaves those out (Rings and Spokes draw straight ribs there). */
+/** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. Layout Blocks makes a grid of square lenses Rib width px across, as glass blocks, turned by Angle; Bulge magnifies each about its own middle. SVG leaves those out (Rings, Spokes and Blocks draw straight ribs there). */
 export function glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
 export function glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
 export function glass(...args: unknown[]): Effect<GlassParams> { return effect<GlassParams>("glass", ...(args as [])); }
@@ -3854,6 +3896,9 @@ declare module './core' {
     /** Marble. Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Use it with Infinite time; SVG paints the first colour. */
     marble(params?: MarbleParams, ...rest: EffectRest<MarbleParams>): this;
     marble(name: string, params?: MarbleParams, ...rest: EffectRest<MarbleParams>): this;
+    /** Sand. Sand: sand poured from Drop height px above the drawing fills it up, worked out on the GPU (svertikGL) from frame to frame: the grains fall at Fall speed through everything and settle inside the drawing, on its bottom edges or on the sand already there, in all its parts at once, sliding off each other until it is full; then they fall past it and are lost. Pour: how much of the stream rains (animate it to 0 to stop); Stream width (px, 0: the drawing's whole width) at Stream at across it. Grain: their size; Shade: how much their shades vary. Coloring: One, all the drawing's fill colour; Random, each grain one of Colors; Layers, Colors in turn, a new one every Layer time seconds of pouring (bands, as sand art in a bottle). Grain shape: another object (it may be hidden) whose drawing each grain takes, turned at random as Turn says. Heap: each grain strays from its place and grows at random, over its neighbours, so they lie in a heap rather than a grid. Only the sand settled in the drawing is painted (Falling grains: the rain too), in its fill colour. Use it with Infinite time; SVG draws the drawing as it is. */
+    sand(params?: SandParams, ...rest: EffectRest<SandParams>): this;
+    sand(name: string, params?: SandParams, ...rest: EffectRest<SandParams>): this;
     /** Physics (effector: nested effects go after the parameters). A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. Rest after (seconds, 0 = off) holds the world still once nothing has pushed it for that long (a click, a drag, a sweep or a new body wakes it): a pile that never quite stops shaking slows down over its last second, comes to rest and costs nothing per frame. */
     physics(params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
     physics(name: string, params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
@@ -3899,7 +3944,7 @@ declare module './core' {
     /** Glow. A coloured halo around the drawing, behind it. */
     glow(params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
     glow(name: string, params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
-    /** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
+    /** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. Blend: how the halo is laid on the drawing (Inside) or on the Halos before it where they meet; what is behind the object is the object's own Blend. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
     halo(params?: HaloParams, ...rest: EffectRest<HaloParams>): this;
     halo(name: string, params?: HaloParams, ...rest: EffectRest<HaloParams>): this;
     /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
@@ -3911,7 +3956,7 @@ declare module './core' {
     /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
     displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
-    /** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. SVG leaves those out (Rings and Spokes draw straight ribs there). */
+    /** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. Layout Blocks makes a grid of square lenses Rib width px across, as glass blocks, turned by Angle; Bulge magnifies each about its own middle. SVG leaves those out (Rings, Spokes and Blocks draw straight ribs there). */
     glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
     glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
     /** Bevel. Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight. */
@@ -4077,6 +4122,7 @@ export const EFFECT_METHODS = {
   wind: "wind",
   flow: "flow",
   marble: "marble",
+  sand: "sand",
   physics: "physics",
   rigidBody: "rigidbody",
   rigidPieces: "rigidpieces",
