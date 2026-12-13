@@ -1642,4 +1642,12 @@ export const ES: Record<string, string> = {
   'Nothing reads it yet.': 'Nada la lee todavía.',
   'Color of point {number}': 'Color del punto {number}',
   'Sharpness': 'Nitidez',
+  'Copy effects': 'Copiar efectos',
+  'Paste effects': 'Pegar efectos',
+  'Paste effects of {name}': 'Pegar efectos de {name}',
+  'Replace effects': 'Sustituir efectos',
+  'Copied the effects of {name}': 'Copiados los efectos de {name}',
+  'Delete {count} objects': 'Borrar {count} objetos',
+  'Delete': 'Borrar',
+  'Object': 'Objeto',
 };

@@ -26,6 +26,7 @@
   import PngScaleDialog from './PngScaleDialog.svelte';
   import MissingSvgsDialog from './MissingSvgsDialog.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
+  import ObjectMenu from './ObjectMenu.svelte';
   import ExportReport from './ExportReport.svelte';
   import TextFxPanel from './TextFxPanel.svelte';
   import FormulaPanel from './FormulaPanel.svelte';
@@ -1073,6 +1074,7 @@
   {#if report}<ExportReport {...report} onclose={() => (report = null)} />{/if}
   {#if touring && editor.scene}<Tour onclose={() => (touring = false)} />{/if}
   {#if editor.showShortcuts}<ShortcutsDialog onclose={() => (editor.showShortcuts = false)} />{/if}
+  <ObjectMenu {editor} />
   {#if editor.missingSvgs.length && !missingDismissed && !pending}<MissingSvgsDialog files={editor.missingSvgs} onfiles={(files) => void attachSvgs(files)} onclose={() => (missingDismissed = true)} />{/if}
   {#if webAsk}<WebExportDialog address={localStorage.getItem(WEB_ADDRESS_KEY) ?? ''} onexport={(address) => exportWeb(address)} oncancel={() => (webAsk = false)} />{/if}
   {#if pngAsk}<PngScaleDialog width={pngAsk.width} height={pngAsk.height} scale={pngScale} background={pngAsk.background} transparent={pngTransparent} onexport={choosePNG} oncancel={() => (pngAsk = null)} />{/if}

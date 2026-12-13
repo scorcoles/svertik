@@ -43,11 +43,12 @@
   }
   // svertikGL paints the scene, with its own engine and a canvas the size of the stage under the overlays: a heavy
   // scene moves here as it does in Play. Nothing of it is in the DOM, so what is under the pointer is found in the
-  // evaluated geometry (hit-test.ts). The SVG result is kept for what works on its paths: Wire, and a text being
-  // typed. It follows the renderer chosen in Play's debug panel, where the browser has WebGPU.
+  // evaluated geometry (hit-test.ts). The SVG result is kept for what works on its paths: Wire. (A text being typed
+  // stays on it too, dimmed under its field.) It follows the renderer chosen in Play's debug panel, where the
+  // browser has WebGPU.
   let glHost = $state<HTMLDivElement>();
   let gl = $state.raw<{ painter: GLPainter; engine: ReturnType<typeof createEngine> } | null>(null);
-  const glOn = $derived(!!gl && !editor.editingText);
+  const glOn = $derived(!!gl);
   /** svertikGL is starting: nothing is painted meanwhile (a heavy scene would be drawn in SVG, slowly, for nothing). */
   let glStarting = $state(false);
   if (typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl') {
@@ -229,9 +230,14 @@
         }
         renderInto(result, { ...frame, shapes: [], filters: undefined }, { instances: false });
         result.setAttribute('viewBox', viewBox.join(' '));
-        const faint = new Set(dimmedNodes);
-        const fainter = <S extends { style: Record<string, string | undefined> }>(shape: S): S => ({ ...shape, style: { ...shape.style, opacity: String(Number(shape.style.opacity ?? 1) * 0.35) } });
-        glFrame = faint.size ? { ...frame, shapes: frame.shapes.map((shape) => shape.node && faint.has(shape.node) ? { ...fainter(shape), ...(shape.local ? { local: { ...shape.local, shape: fainter(shape.local.shape) } } : {}) } : shape) } : frame;
+        // (And a text being typed: its result dimmed under the field, as in SVG.)
+        const faint = new Map<string, number>(dimmedNodes.map((id) => [id, 0.35]));
+        if (editor.editingText) faint.set(editor.editingText, 0.25);
+        const fainter = <S extends { style: Record<string, string | undefined> }>(shape: S, k: number): S => ({ ...shape, style: { ...shape.style, opacity: String(Number(shape.style.opacity ?? 1) * k) } });
+        glFrame = faint.size ? { ...frame, shapes: frame.shapes.map((shape) => {
+          const k = shape.node ? faint.get(shape.node) : undefined;
+          return k === undefined ? shape : { ...fainter(shape, k), ...(shape.local ? { local: { ...shape.local, shape: fainter(shape.local.shape, k) } } : {}) };
+        }) } : frame;
         untrack(presentGL);
       } else renderInto(result, doc.geometry, { instances: !editor.showWire });
       paintedGeometry = doc.geometry;
@@ -1424,6 +1430,17 @@
     el.addEventListener('pointercancel', finish);
   }
 
+  /** A right click on an object: the objects' menu (on the selected group it belongs to, as a click would pick). */
+  function objectMenu(e: MouseEvent) {
+    if (!editor.scene || editor.tool || (e.target as Element).closest?.('input, textarea, [contenteditable]')) return;
+    let id: string | null | undefined = glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node');
+    if (!id) return;
+    for (let at = locateNode(editor.scene.objects, id)?.parent; at; at = locateNode(editor.scene.objects, at.id)?.parent) {
+      if (editor.isSelected(at.id)) { id = at.id; break; }
+    }
+    editor.openObjectMenu(e, id);
+  }
+
   function pick(e: PointerEvent) {
     if (space || e.button !== 0 || !editor.scene) return;
     if (editor.tool === 'pen') return drawPen(e);
@@ -1921,6 +1938,7 @@
   ondragover={(e) => { e.preventDefault(); dropping = true; }}
   ondragleave={() => (dropping = false)}
   ondrop={drop}
+  oncontextmenu={objectMenu}
 >
   {#if editor.compositionPath.length > 0}
     <button class="composition-back" style:top="{editor.showRulers ? 28 : 12}px" type="button" onclick={() => editor.leaveComposition()} aria-label={t('Back to parent composition')} title={t('Back to parent composition')}>{t('← Back')}</button>

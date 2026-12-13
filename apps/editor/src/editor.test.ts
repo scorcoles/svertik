@@ -16,6 +16,32 @@ const fresh = () => {
 };
 
 describe('Editor', () => {
+  it('copies an object\'s effects, with their keys, and pastes them on others (added, or in place of theirs)', () => {
+    const e = new Editor();
+    e.scene = { version: 1, objects: [
+      { kind: 'shape', id: 'a', name: 'A', shape: 'rectangle', params: {}, stack: [{ id: 'tw', type: 'twist', params: { angle: 30 } }, { id: 'st', type: 'step', params: {}, children: [{ id: 'op', type: 'opacity', params: {} }] }] },
+      { kind: 'shape', id: 'b', name: 'B', shape: 'circle', params: {}, stack: [{ id: 'bl', type: 'blur', params: {} }] },
+      { kind: 'shape', id: 'c', name: 'C', shape: 'circle', params: {}, stack: [{ id: 'gl', type: 'glow', params: {} }] },
+    ], animation: { duration: 2, loop: false, fps: 30, tracks: [
+      { id: 'k1', node: 'a', on: 'modifier', modifier: 'tw', param: 'angle', keys: [{ t: 0, value: 0 }, { t: 1, value: 90 }] },
+      { id: 'k2', node: 'c', on: 'modifier', modifier: 'gl', param: 'size', keys: [{ t: 0, value: 4 }] },
+    ] } } as unknown as SceneV1;
+    e.selected = 'a';
+    e.copyEffects();
+    expect(e.copiedEffects?.stack.map((m) => m.type)).toEqual(['twist', 'step']);
+    e.selected = 'b';
+    e.pasteEffects();
+    const b = e.scene!.objects[1]!;
+    expect(b.stack.map((m) => m.type)).toEqual(['blur', 'twist', 'step']);
+    expect(b.stack[1]!.id).not.toBe('tw');
+    expect(b.stack[2]!.children![0]!.id).not.toBe('op');
+    expect(e.scene!.animation!.tracks.filter((tr) => tr.node === 'b').map((tr) => tr.modifier)).toEqual([b.stack[1]!.id]);
+    e.selected = 'c';
+    e.pasteEffects(true);
+    const c = e.scene!.objects[2]!;
+    expect(c.stack.map((m) => m.type)).toEqual(['twist', 'step']);
+    expect(e.scene!.animation!.tracks.some((tr) => tr.modifier === 'gl')).toBe(false);
+  });
   it('adds Voronoi already moving: Time follows scene.time and Drift is visible', () => {
     const e = new Editor();
     e.scene = { version: 1, objects: [{ kind: 'shape', id: 'box', name: 'Box', stack: [], shape: 'rectangle', params: { width: 200, height: 120 } }] };

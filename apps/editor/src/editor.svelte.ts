@@ -3329,6 +3329,71 @@ export class Editor {
     return true;
   }
 
+  /**
+   * An object's whole stack, kept to paste on others (the objects' menu): its effects and the keys that animate
+   * them. Kept in the editor, apart from the clipboard (which holds what ⌘C copied).
+   */
+  copiedEffects = $state<{ stack: ModifierInstance[]; tracks: Track[]; from: string } | null>(null);
+  /** The objects' menu (right click on an object, in the stack or on the canvas): where it opens, on screen. */
+  objectMenu = $state<{ x: number; y: number } | null>(null);
+
+  /** Opens the objects' menu for `id`: selected first, unless it already is (then for the whole selection). */
+  openObjectMenu(e: MouseEvent, id: string) {
+    if (!this.scene || this.isLocked(id)) return;
+    e.preventDefault();
+    if (!this.isSelected(id)) this.selected = id;
+    this.objectMenu = { x: e.clientX, y: e.clientY };
+  }
+
+  /** Copies the stack of an object (by default the active one) for `pasteEffects`. */
+  copyEffects(id = this.activeNode?.id) {
+    const at = this.scene && id ? locateNode(this.scene.objects, id) : null;
+    if (!at || !at.node.stack.length) return;
+    const ids = new Set<string>();
+    const collect = (list: ModifierInstance[]) => { for (const m of list) { ids.add(m.id); collect(m.children ?? []); } };
+    collect(at.node.stack);
+    const tracks = (this.scene!.animation?.tracks ?? []).filter((tr) => tr.node === id && tr.on === 'modifier' && !!tr.modifier && ids.has(tr.modifier));
+    this.copiedEffects = { stack: $state.snapshot(at.node.stack) as ModifierInstance[], tracks: $state.snapshot(tracks) as Track[], from: at.node.name };
+    this.notice = t('Copied the effects of {name}', { name: at.node.name });
+  }
+
+  /**
+   * Puts the copied effects on every selected object: after its own (`replace`: instead of them, their keys
+   * gone too). Each gets its own copy, with fresh ids and the keys that animated them; effects an object can't
+   * take (a picture's) are left out.
+   */
+  pasteEffects(replace = false) {
+    const copied = this.copiedEffects;
+    if (!this.scene || !copied) return;
+    const targets = this.selectedNodes.filter((n) => !this.isLocked(n.id) && n.kind !== 'camera');
+    if (!targets.length) return;
+    const anim = copied.tracks.length || replace ? this.#ensureAnimation() : this.scene.animation;
+    for (const node of targets) {
+      if (replace) {
+        const gone = new Set<string>();
+        const collect = (list: ModifierInstance[]) => { for (const m of list) { gone.add(m.id); collect(m.children ?? []); } };
+        collect(node.stack);
+        if (anim) anim.tracks = anim.tracks.filter((tr) => !(tr.node === node.id && tr.on === 'modifier' && tr.modifier && gone.has(tr.modifier)));
+        node.stack = [];
+      }
+      const ids = new Map<string, string>();
+      const fresh = (m: ModifierInstance): ModifierInstance => {
+        const copy = { ...($state.snapshot(m) as ModifierInstance), id: `${m.type}-${uid()}` };
+        ids.set(m.id, copy.id);
+        if (m.children) copy.children = m.children.map(fresh);
+        return copy;
+      };
+      const added = copied.stack.filter((m) => this.canAdd(m.type, node)).map(fresh);
+      node.stack.push(...added);
+      if (anim) for (const tr of copied.tracks) {
+        const modifier = tr.modifier ? ids.get(tr.modifier) : undefined;
+        if (modifier) anim.tracks.push({ ...($state.snapshot(tr) as Track), id: `track-${uid()}`, node: node.id, modifier });
+      }
+    }
+    this.#applyTime();
+    this.record(true);
+  }
+
   /** Duplicates the selection (⌘D), without the clipboard. */
   duplicate() {
     const text = this.copySelection();
@@ -3341,8 +3406,7 @@ export class Editor {
 
   /** Raster objects support affine transforms, opacity, masks and SVG pixel filters. */
   /** Whether `type` can go on the active node (on an image, only IMAGE_EFFECTS and filters). */
-  canAdd(type: string) {
-    const node = this.activeNode;
+  canAdd(type: string, node = this.activeNode) {
     // Physics simulates the children of a group: on anything else, `add` groups it first.
     if (type === 'physics') return true;
     // Image adjustments only on a picture; on a picture, only what keeps it whole (IMAGE_EFFECTS).

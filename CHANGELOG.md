@@ -2,6 +2,16 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.56
+
+### Changed
+
+- Typing in a text keeps the canvas on the GPU (it used to switch to SVG and lose the GPU's look): the text shows dimmed under its field.
+
+### Added
+
+- A right click on an object (in the stack or on the canvas) opens its menu: Copy effects (its whole stack, with the keys that animate it), Paste effects on every selected object (after theirs) or Replace effects (instead of theirs), Duplicate, Group and Delete. A picture leaves out the effects it can't take.
+
 ## 0.0.55
 
 ### Added

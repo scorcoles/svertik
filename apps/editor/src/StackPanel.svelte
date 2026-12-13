@@ -467,6 +467,7 @@
       ondragover={(e) => overNode(e, n)}
       ondrop={(e) => { e.stopPropagation(); dropHere(e); }}
       ondragend={end}
+      oncontextmenu={(e) => editor.openObjectMenu(e, n.id)}
       role="none"
     >
       <StackItem
