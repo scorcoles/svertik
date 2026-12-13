@@ -5,7 +5,8 @@ import { pointAt, polylines, type Polyline } from '../paths';
 
 /**
  * Width Profile: the stroke becomes a filled band whose width changes along the path: by the pen's pressure
- * or the hand's speed where it was drawn (a Pencil stroke's gesture; faster, thinner), narrowing over Taper
+ * or the hand's speed where it was drawn (a Pencil stroke's gesture; faster, thinner), or by its direction (a
+ * broad nib held at Nib angle: widest across it, thinnest along it), narrowing over Taper
  * start and Taper end px at its ends, with round or flat ends. In the stroke's colour; a fill stays behind it.
  */
 export const widthprofile = defineModifier({
@@ -14,8 +15,9 @@ export const widthprofile = defineModifier({
   kind: 'generator',
   params: {
     width: { type: 'number', default: 12, min: 0, max: 400, step: 0.5, unit: 'px', label: 'Width', sliderCurve: 'quadratic', random: [4, 40] },
-    by: { type: 'enum', default: 'speed', options: ['constant', 'pressure', 'speed'] as const, label: 'By', animatable: false },
-    thinnest: { type: 'number', display: 'percent', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Thinnest', showIf: { by: ['pressure', 'speed'] } },
+    by: { type: 'enum', default: 'speed', options: ['constant', 'pressure', 'speed', 'angle'] as const, label: 'By', animatable: false },
+    nib: { type: 'number', default: 45, min: -180, max: 180, step: 1, unit: '°', label: 'Nib angle', ramp: false, showIf: { by: ['angle'] } },
+    thinnest: { type: 'number', display: 'percent', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Thinnest', showIf: { by: ['pressure', 'speed', 'angle'] } },
     fast: { type: 'number', default: 2000, min: 10, max: 20000, step: 10, unit: 'px/s', label: 'Fast', ramp: false, showIf: { by: ['speed'] } },
     taperStart: { type: 'number', default: 0, min: 0, max: 2000, step: 1, unit: 'px', label: 'Taper start', ramp: false },
     taperEnd: { type: 'number', default: 0, min: 0, max: 2000, step: 1, unit: 'px', label: 'Taper end', ramp: false },
@@ -45,7 +47,7 @@ export const widthprofile = defineModifier({
   },
 });
 
-interface Profile { by: string; thinnest: number; fast: number; taperStart: number; taperEnd: number; cap: string }
+interface Profile { by: string; thinnest: number; fast: number; nib: number; taperStart: number; taperEnd: number; cap: string }
 
 /** The band around one path: its outline (two for a closed one, outer and inner, wound opposite ways). */
 function band(sp: SubPath, half: number, p: Profile): SubPath[] {
@@ -60,7 +62,7 @@ function band(sp: SubPath, half: number, p: Profile): SubPath[] {
     const s = line.closed ? (i / n) * line.length : (i / (n - 1)) * line.length;
     const { p: q, t, g } = pointAt(line, s);
     if (Number.isFinite(t[0]) && (t[0] || t[1])) lastT = t;
-    const w = half * widthAt(p, s, line, g);
+    const w = half * widthAt(p, s, line, g, lastT);
     left.push([q[0] - lastT[1] * w, q[1] + lastT[0] * w]);
     right.push([q[0] + lastT[1] * w, q[1] - lastT[0] * w]);
   }
@@ -90,8 +92,10 @@ function band(sp: SubPath, half: number, p: Profile): SubPath[] {
 }
 
 /** How wide (0–1 of Width) the band is at distance `s` along the path. */
-function widthAt(p: Profile, s: number, line: Polyline, g?: { speed: number; pressure: number }): number {
+function widthAt(p: Profile, s: number, line: Polyline, g: { speed: number; pressure: number } | undefined, tangent: Vec2): number {
   let k = 1;
+  // A broad nib: as wide as it is across the stroke's direction.
+  if (p.by === 'angle') { const a = (p.nib * Math.PI) / 180; k = p.thinnest + (1 - p.thinnest) * Math.abs(tangent[0] * Math.sin(a) - tangent[1] * Math.cos(a)); }
   if (g && p.by === 'pressure') k = p.thinnest + (1 - p.thinnest) * Math.min(1, Math.max(0, g.pressure));
   else if (g && p.by === 'speed') k = 1 - (1 - p.thinnest) * Math.min(1, Math.max(0, g.speed / Math.max(1, p.fast)));
   if (!line.closed) {

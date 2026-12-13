@@ -277,6 +277,8 @@ export interface SceneV1 {
    * pickers offer. Saved with the scene; ignored by rendering.
    */
   palettes?: { name: string; colors: string[] }[];
+  /** The objects used as brushes by the editor's Brush tool (their ids), in the order added; ignored by rendering. */
+  brushes?: string[];
   /** Editor ruler guides in document coordinates; ignored by rendering and SVG export. */
   guides?: { x: number[]; y: number[] };
   /** As in the layers of design tools: the first one in the list is in front. */

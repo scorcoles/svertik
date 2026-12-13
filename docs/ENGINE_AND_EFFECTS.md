@@ -677,10 +677,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 
 ### 7.2 Generators (`kind: "generator"`): make new geometry (copies, pieces, marks…)
 
-1. **`widthprofile`** (Width Profile, menu Draw): Turns the stroke into a filled band whose width changes along the path: constant, by the pen's pressure, or by the hand's speed where it was drawn (a Pencil stroke's gesture; faster is thinner, down to Thinnest at Fast px/s). Taper start and Taper end narrow it to a point over that many px at its ends; Ends are round or flat. The band takes the stroke's colour; a fill stays behind it. For brush and calligraphic strokes.
+1. **`widthprofile`** (Width Profile, menu Draw): Turns the stroke into a filled band whose width changes along the path: constant, by the pen's pressure, by the hand's speed where it was drawn (a Pencil stroke's gesture; faster is thinner, down to Thinnest at Fast px/s), or by its direction, as a broad nib held at Nib angle (widest across it, Thinnest along it: calligraphy). Taper start and Taper end narrow it to a point over that many px at its ends; Ends are round or flat. The band takes the stroke's colour; a fill stays behind it. For brush and calligraphic strokes.
    - `width`: number, default `12`, 0..400, px
-   - `by`: "constant" | "pressure" | "speed", default `"speed"`, not animatable
-   - `thinnest`: number, default `0.2`, 0..1, only when `by` is `pressure` or `speed`
+   - `by`: "constant" | "pressure" | "speed" | "angle", default `"speed"`, not animatable
+   - `nib` (**Nib angle**): number, default `45`, -180..180, °, only when `by` is `angle`
+   - `thinnest`: number, default `0.2`, 0..1, only when `by` is `pressure` or `speed` or `angle`
    - `fast`: number, default `2000`, 10..20000, px/s, only when `by` is `speed`
    - `taperStart` (**Taper start**): number, default `0`, 0..2000, px
    - `taperEnd` (**Taper end**): number, default `0`, 0..2000, px

@@ -46,6 +46,8 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   if (scene.adaptContent !== undefined && typeof scene.adaptContent !== 'boolean') errors.push('adaptContent must be true or false');
   if (scene.palettes !== undefined && (!Array.isArray(scene.palettes) || scene.palettes.some((p) => !p || typeof p.name !== 'string' || !Array.isArray(p.colors) || p.colors.some((c) => typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c)))))
     errors.push('palettes must be a list of { name, colors: ["#rrggbb", …] }');
+  if (scene.brushes !== undefined && (!Array.isArray(scene.brushes) || scene.brushes.some((b) => typeof b !== 'string')))
+    errors.push('brushes must be a list of object ids');
   if (scene.physicsBounds !== undefined && typeof scene.physicsBounds !== 'boolean') errors.push('physicsBounds must be true or false');
   if (scene.fullViewport === 'adapt' && !scene.document) warnings.push('fullViewport "adapt" needs a document size: without one it behaves as "contain"');
   if (scene.physicsBounds && !scene.document) warnings.push('physicsBounds needs a document size: without one there are no walls');

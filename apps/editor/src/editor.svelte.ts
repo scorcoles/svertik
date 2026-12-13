@@ -2,6 +2,7 @@
 import { t } from '@svertik/ui/i18n';
 import {
   hasSound,
+  resizeShapeParams,
   simplifyContours,
   DEFAULT_DURATION,
   bounds,
@@ -77,6 +78,7 @@ import {
   menuOf,
 } from '@svertik/engine';
 import { builtins } from './effects';
+import { BASIC_BRUSHES, BASIC_SAMPLE, DEFAULT_BRUSH, basicBrush } from './basic-brushes';
 import { DEFAULT_SCRIPT } from './code';
 import { bakeSource } from './bake-adjust';
 import { compactJSON } from './exporters';
@@ -343,6 +345,78 @@ function retarget(node: SceneNode, from: string, to: string) {
   });
   visit(node.stack);
   node.children?.forEach((c) => retarget(c, from, to));
+}
+
+/**
+ * Makes a stroke (a Path just drawn) like the brush. A brush whose effects point at a Path (a Clone placing copies
+ * along a sample stroke): returns a copy of the brush pointing at the stroke instead, to go in front of it, and the
+ * stroke takes that sample's look (hidden if it is). Any other brush: the stroke takes its effects and its stroke
+ * and fill. No brush: a Width Profile by speed. `objects`: the scene the brush is in.
+ */
+/**
+ * About how wide a brush paints at size 1, in px: its Width Profile's width or its stroke's, or, for a drawing
+ * placed along the stroke, the smaller side of that drawing (before its effects). For the Brush's cursor.
+ */
+export function brushWidth(brush: SceneNode): number {
+  const refs = [...referencedNodes(brush)];
+  if (refs.length && brush.kind === 'shape') {
+    const geo = createEngine(builtins).evaluateDocument({ version: 1, objects: [{ ...$state.snapshot(brush) as ShapeNode, stack: [], transform: undefined, visible: true }] }).geometry;
+    const b = bounds(geo);
+    if (b.width > 0 || b.height > 0) return Math.min(b.width || b.height, b.height || b.width);
+  }
+  const profile = brush.stack.find((m) => m.type === 'widthprofile' && m.enabled !== false)?.params?.width;
+  if (typeof profile === 'number') return profile;
+  const w = brush.kind === 'shape' ? brush.params.strokeWidth : undefined;
+  return typeof w === 'number' ? w : 2;
+}
+
+export function brushStroke(objects: SceneNode[], stroke: ShapeNode, brush: SceneNode | null, size = 1): SceneNode | null {
+  const find = (id: string) => locateNode(objects, id)?.node ?? (id === BASIC_SAMPLE.id ? BASIC_SAMPLE : undefined);
+  const k = size > 0 && Number.isFinite(size) ? size : 1;
+  // Size: the widths it gives (stroke, dashes, Width Profile's) or, for a drawing placed along it, its size.
+  const sized = (params: Record<string, unknown>, keys: string[]) => { for (const key of keys) if (typeof params[key] === 'number') params[key] = (params[key] as number) * k; };
+  const styleOf = (from: SceneNode) => {
+    if (from.kind !== 'shape') return;
+    const own = shapeRegistry.get(stroke.shape)?.params ?? {};
+    for (const [name, spec] of Object.entries(shapeRegistry.get(from.shape)?.params ?? {})) {
+      if (spec.group === 'Style' && name in own && name in from.params) stroke.params[name] = $state.snapshot(from.params[name]);
+    }
+  };
+  const sample = brush ? [...referencedNodes(brush)].map(find).find((n) => n?.kind === 'shape' && n.shape === 'path') : undefined;
+  if (brush && sample) {
+    styleOf(sample);
+    // A basic brush's stroke is its guide only: kept visible (its points can be edited) but unpainted.
+    if (brush.id.startsWith('basic-')) stroke.params = { ...stroke.params, fill: false, stroke: false };
+    else if (sample.visible === false) stroke.visible = false;
+    const copy = freshNode($state.snapshot(brush) as SceneNode);
+    retarget(copy, sample.id, stroke.id);
+    const taken = new Set([...walkNodes(objects)].map((x) => x.node.name));
+    let name = brush.name;
+    for (let i = 2; taken.has(name); i++) name = `${brush.name} ${i}`;
+    copy.name = name;
+    if (copy.kind === 'shape') {
+      // A basic brush's drawing takes the editor's colour (the stroke's), as its strokes do.
+      if (brush.id.startsWith('basic-')) {
+        const color = stroke.params.strokeColor ?? '#ededed';
+        copy.params = copy.params.stroke ? { ...copy.params, strokeColor: color } : { ...copy.params, fill: true, stroke: false, fillColor: color };
+      }
+      if (k !== 1) copy.params = resizeShapeParams(copy.shape, copy.params, k, k) ?? copy.params;
+      if (k !== 1 && copy.params.stroke && typeof copy.params.strokeWidth === 'number') copy.params = { ...copy.params, strokeWidth: copy.params.strokeWidth * k };
+    }
+    return copy;
+  }
+  if (brush) {
+    styleOf(brush);
+    stroke.stack = ($state.snapshot(brush.stack) as ModifierInstance[]).map(freshModifier);
+    if (k !== 1) {
+      sized(stroke.params, ['strokeWidth', 'dash', 'gap']);
+      for (const m of stroke.stack) if (m.type === 'widthprofile' && m.params) sized(m.params, ['width', 'taperStart', 'taperEnd']);
+    }
+  } else {
+    const def = registry.get('widthprofile');
+    if (def) stroke.stack = [{ id: `widthprofile-${uid()}`, type: 'widthprofile', params: resolveParams(def.params) }];
+  }
+  return null;
 }
 
 /** A text's name from its first word: letters and digits at its ends only, 32 at most, a capital first ('' if none). */
@@ -2720,56 +2794,56 @@ export class Editor {
 
   /** Bake a Boolean group's current result into an SVG path object, discarding its editable sources. */
   /**
-   * The brush: an object of the scene that the Brush tool paints like (see `paintWithBrush`). Right click on an
-   * object › Use as brush. Null (or gone): a Width Profile by speed.
+   * The brush the Brush tool paints like (see `brushStroke`): one of the basic brushes, or an object of the scene
+   * used as one (the scene keeps those in `brushes`). Both show under the canvas while the Brush is on. An object
+   * that is gone: the first basic brush.
    */
-  brush = $state<string | null>(null);
-  get brushNode(): SceneNode | null {
-    return this.scene && this.brush ? locateNode(this.scene.objects, this.brush)?.node ?? null : null;
+  brush = $state<string>(DEFAULT_BRUSH);
+  /** How big the Brush paints, × the brush's own widths (or its drawing's size): 1 as the brush is. Kept between sessions. */
+  #brushSize = $state(Number(readPref('svertik.brushSize')) || 1);
+  get brushSize() { return this.#brushSize; }
+  set brushSize(v: number) { this.#brushSize = Math.max(0.1, Math.min(10, v)); writePref('svertik.brushSize', String(this.#brushSize)); }
+  get brushNode(): SceneNode {
+    const own = this.scene ? locateNode(this.scene.objects, this.brush)?.node : undefined;
+    return own ?? basicBrush(this.brush) ?? BASIC_BRUSHES[0]!;
+  }
+  /** The scene's brushes that still exist, in the order they were added. */
+  get brushes(): SceneNode[] {
+    const scene = this.scene;
+    return scene ? (scene.brushes ?? []).flatMap((id) => { const n = locateNode(scene.objects, id)?.node; return n ? [n] : []; }) : [];
   }
   useAsBrush(id = this.selected) {
-    const node = this.scene && id ? locateNode(this.scene.objects, id)?.node : null;
-    if (!node) return;
+    const scene = this.scene;
+    const node = scene && id ? locateNode(scene.objects, id)?.node : null;
+    if (!scene || !node) return;
     this.brush = node.id;
+    const kept = (scene.brushes ?? []).filter((b) => locateNode(scene.objects, b));
+    if (!kept.includes(node.id)) { scene.brushes = [...kept, node.id]; this.record(true); }
     this.notice = t('{name} is the brush: the Brush tool (B) paints like it.', { name: node.name });
   }
+  /** Takes an object out of the scene's brushes (the object stays). */
+  removeBrush(id: string) {
+    const scene = this.scene;
+    if (!scene?.brushes) return;
+    const kept = scene.brushes.filter((b) => b !== id && locateNode(scene.objects, b));
+    if (kept.length) scene.brushes = kept; else delete scene.brushes;
+    if (this.brush === id) this.brush = DEFAULT_BRUSH;
+    this.record(true);
+  }
 
-  /**
-   * A stroke the Brush just drew (a Path), made like the brush. A brush whose effects point at a Path (a Clone
-   * placing copies along a sample stroke): a copy of the brush, pointing at the new stroke instead, which
-   * takes that sample's look (hidden if it is). Any other brush: the stroke takes its effects and its stroke
-   * and fill. No brush: a Width Profile by speed. One step in the history with the stroke itself.
-   */
+  /** A stroke the Brush just drew (a Path), made like the brush (see `brushStroke`), as one step with the stroke itself. */
   paintWithBrush(strokeId: string) {
     const scene = this.scene;
     const at = scene ? locateNode(scene.objects, strokeId) : null;
     if (!scene || !at || at.node.kind !== 'shape') return this.record(true);
-    const stroke = at.node;
-    const brush = this.brushNode;
-    const styleOf = (from: SceneNode) => {
-      if (from.kind !== 'shape') return;
-      const own = shapeRegistry.get(stroke.shape)?.params ?? {};
-      for (const [name, spec] of Object.entries(shapeRegistry.get(from.shape)?.params ?? {})) {
-        if (spec.group === 'Style' && name in own && name in from.params) stroke.params[name] = $state.snapshot(from.params[name]);
-      }
-    };
-    const sample = brush ? [...referencedNodes(brush)].map((id) => locateNode(scene.objects, id)?.node).find((n) => n?.kind === 'shape' && n.shape === 'path') : undefined;
-    if (brush && sample) {
-      styleOf(sample);
-      if (sample.visible === false) stroke.visible = false;
-      const copy = freshNode($state.snapshot(brush) as SceneNode);
-      retarget(copy, sample.id, stroke.id);
-      const taken = new Set([...walkNodes(scene.objects)].map((x) => x.node.name));
-      let name = brush.name;
-      for (let i = 2; taken.has(name); i++) name = `${brush.name} ${i}`;
-      copy.name = name;
-      at.list.splice(at.index, 0, copy);
-    } else if (brush) {
-      styleOf(brush);
-      stroke.stack = ($state.snapshot(brush.stack) as ModifierInstance[]).map(freshModifier);
-    } else {
-      const def = registry.get('widthprofile');
-      if (def) stroke.stack = [{ id: `widthprofile-${uid()}`, type: 'widthprofile', params: resolveParams(def.params) }];
+    const stamp = brushStroke(scene.objects, at.node, this.brushNode, this.brushSize);
+    // One object per stroke: what it paints and the stroke it follows, together in a group named after it.
+    if (stamp) {
+      const stroke = at.list[at.index]!;
+      const group: GroupNode = { kind: 'group', id: `group-${uid()}`, name: stamp.name, stack: [], children: [stamp, stroke] };
+      stamp.name = this.brushNode.id.startsWith('basic-') ? t(this.brushNode.name) : this.brushNode.name;
+      at.list.splice(at.index, 1, group);
+      this.selected = group.id;
     }
     this.record(true);
   }

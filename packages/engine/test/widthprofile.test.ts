@@ -41,3 +41,10 @@ it('keeps a fill behind the band, and a closed path makes a ring', () => {
   expect(out[0]!.style.stroke).toBeUndefined();
   expect(out[1]!.subpaths.length).toBe(2);
 });
+
+it('by angle: a broad nib, widest across its angle and thinnest along it', () => {
+  const across = shapes(scene(line(), { width: 20, by: 'angle', nib: 90, thinnest: 0.1, cap: 'butt' }))[0]!;
+  const along = shapes(scene(line(), { width: 20, by: 'angle', nib: 0, thinnest: 0.1, cap: 'butt' }))[0]!;
+  expect(halfAt(across, 100)).toBeCloseTo(10, 0);
+  expect(halfAt(along, 100)).toBeCloseTo(1, 0);
+});

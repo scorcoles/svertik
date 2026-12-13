@@ -61,7 +61,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
-| [Width Profile](effects/widthprofile.md) | `widthprofile` | Turns the stroke into a filled band whose width changes along the path: constant, by the pen's pressure, or by the hand's speed where it was drawn (a Pencil stroke's gesture; faster is thinner, down to Thinnest at Fast px/s). |
+| [Width Profile](effects/widthprofile.md) | `widthprofile` | Turns the stroke into a filled band whose width changes along the path: constant, by the pen's pressure, by the hand's speed where it was drawn (a Pencil stroke's gesture; faster is thinner, down to Thinnest at Fast px/s), or by its direction, as a broad nib held at Nib angle (widest across it, Thinnest along it: calligraphy). |
 | [Ends](effects/ends.md) | `ends` | A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. |
 | [Wave Lines](effects/wavelines.md) | `wavelines` | Turns sampled tone into horizontal vector lines. |
 | [Connect](effects/connect.md) | `connect` | Joins two objects with a line that follows them: the drawing becomes the stretch from `from` to `to` (their anchors, fractions of their box), keeping its style. |

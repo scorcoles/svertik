@@ -1,14 +1,15 @@
 <script lang="ts">
+  import BrushStrip from './BrushStrip.svelte';
   import { boxSelection } from './box-selection';
   import { t } from '@svertik/ui';
   import type { DemoName } from './demo-catalog';
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
-  import { objectsAt, shapes, freehandContour, type Places } from '@svertik/engine';
+  import { objectsAt, shapes, freehandContour, walkNodes, type Places } from '@svertik/engine';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
-  import { DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
+  import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
   import { CORNER_BOX, CORNER_SIZE, cornerTypes, gizmoFor, gizmoReadout, type Drag, type Gizmo } from './gizmos';
@@ -427,9 +428,10 @@
     const tool = editor.tool;
     if (editor.editingPath || tool === 'nodes') return { name: t('Edit points'), how: t('Drag points and handles (⇧ along one axis, ⌥ a handle on its own); ⇧-click or drag on empty space to pick several; double-click a segment to insert a point; Delete removes; double-click outside to finish.') };
     if (tool === 'pen') return { name: t('Path'), how: t('Click for corners, drag for curves; click the first point to close; Delete takes back the last point; Enter or a double-click finishes; Esc cancels.') };
-    if (tool === 'brush') return { name: t('Brush'), how: editor.brushNode
-      ? t('Drag to paint like {name}: its effects, or its stamps along the stroke. Right click another object › Use as brush to change it.', { name: editor.brushNode.name })
-      : t('Drag to paint: a stroke with Width Profile (thinner where faster). Right click an object › Use as brush to paint like it.') };
+    if (tool === 'brush') {
+      const brush = editor.brushNode, name = brush.id.startsWith('basic-') ? t(brush.name) : brush.name;
+      return { name: t('Brush'), how: t('Drag to paint with {name}: its look and effects, or its stamps along the stroke. Pick another brush below; right click an object › Use as brush to add it.', { name }) };
+    }
     if (tool === 'pencil') return { name: t('Pencil'), how: t('Drag to draw freehand: it becomes a Path of smooth points you can edit; ending where it began closes it. Stays active, Esc goes back to Select.') };
     if (tool === 'text') return { name: t('Text'), how: t('Drag to add a text, or click one to type into it; stays active, Esc goes back to Select.') };
     if (tool) {
@@ -523,6 +525,8 @@
     else if (e.key === 'Escape' && donutPicking) { donutPicking(); e.preventDefault(); }
     else if (e.key === 'Escape' && editor.tool) { penPoints = []; editor.tool = null; e.preventDefault(); }
     else if (e.key === 'Enter' && editor.tool === 'pen' && penPoints.length >= 2) { e.preventDefault(); finishPen(); }
+    // [ and ]: the Brush paints smaller or bigger.
+    else if ((e.key === '[' || e.key === ']') && editor.tool === 'brush' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); editor.brushSize = editor.brushSize * (e.key === ']' ? 1.25 : 0.8); }
     // Delete, while drawing a path: takes back the last point (never an object).
     else if ((e.key === 'Delete' || e.key === 'Backspace') && editor.tool === 'pen' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); penPoints = penPoints.slice(0, -1); }
     else if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !shortcutBlocked(e)) { e.preventDefault(); editor.startPointEditing(); }
@@ -612,6 +616,8 @@
   /** The canvas takes keyboard focus (arrows, shortcuts), leaving any inspector field it was in. */
   const takeFocus = () => stage?.focus({ preventScroll: true });
   function pointerdown(e: PointerEvent) {
+    // The Brush's bar lies over the stage: its presses are its own (its slider listens on the document, so they bubble).
+    if ((e.target as Element | null)?.closest?.('.brushes')) return;
     // Resize document ends with a click anywhere on the canvas but its handles (which stop the event).
     if (editor.resizingDocument && e.button === 0 && !space) editor.resizingDocument = false;
     if (e.button === 0 && !shortcutBlocked(e)) { e.preventDefault(); takeFocus(); }
@@ -1329,6 +1335,34 @@
   // Each sample: x, y (document px), when (s) and the pen's pressure (0–1; a mouse gives 0.5).
   let pencilStroke = $state<[number, number, number, number][]>([]);
   const pencilPreview = $derived(pencilStroke.length > 1 ? `M${pencilStroke.map((p) => `${p[0]} ${p[1]}`).join(' L')}` : '');
+  /**
+   * The Brush while it paints: the stroke so far, made with the brush (its look, or its stamps along it), once a
+   * frame. Released, the stroke is placed as ever and this goes.
+   */
+  let liveBrush = $state<SVGSVGElement | null>(null);
+  let liveFrame = 0;
+  const liveEngine = createEngine(builtins);
+  function paintLive() {
+    liveFrame = 0;
+    const el = liveBrush, scene = editor.scene;
+    if (!el || !scene || pencilStroke.length < 2) { el?.replaceChildren(); return; }
+    const px = 1 / Math.abs(result?.getScreenCTM()?.a || 1);
+    const stroke = { kind: 'shape', id: 'live-brush-stroke', name: 'Stroke', shape: 'path', stack: [],
+      params: { contours: [freehandContour(pencilStroke, 2 * px, false)], fill: false, stroke: true, strokeColor: editor.strokeOn ? editor.strokeColor : editor.fillColor, strokeWidth: 2 } } as const;
+    try {
+      const node = structuredClone(stroke) as unknown as Parameters<typeof brushStroke>[1];
+      const stamp = brushStroke(scene.objects, node, editor.brushNode, editor.brushSize);
+      renderInto(el, liveEngine.evaluateDocument({ version: 1, objects: stamp ? [stamp, { ...node, visible: false }] : [node] }).geometry);
+      // (renderInto frames it to the drawing: it stays in the canvas's view.)
+      el.setAttribute('viewBox', viewBox.join(' '));
+    } catch { el.replaceChildren(); }
+  }
+  /** The Brush's cursor: where the pointer is over the canvas (document px), to draw a circle as wide as it paints. */
+  let brushAt = $state<Vec2 | null>(null);
+  const brushRadius = $derived(editor.tool === 'brush' ? (brushWidth(editor.brushNode) * editor.brushSize) / 2 : 0);
+  function trackBrush(e: PointerEvent) {
+    brushAt = editor.tool === 'brush' && !(e.target as Element | null)?.closest?.('.brushes') ? clientToDoc(e.clientX, e.clientY) : null;
+  }
   function drawPencil(e: PointerEvent) {
     const q = clientToDoc(e.clientX, e.clientY); if (!q || !editor.scene) return;
     e.preventDefault();
@@ -1338,10 +1372,13 @@
     pencilStroke = [[q[0], q[1], e.timeStamp / 1000, pressure(e)]];
     const move = (ev: PointerEvent) => {
       for (const c of ev.getCoalescedEvents?.() ?? [ev]) { const h = clientToDoc(c.clientX, c.clientY); if (h) pencilStroke.push([h[0], h[1], c.timeStamp / 1000, pressure(c)]); }
+      if (editor.tool === 'brush' && !liveFrame) liveFrame = requestAnimationFrame(paintLive);
     };
     const up = () => {
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       const stroke = pencilStroke; pencilStroke = [];
+      if (liveFrame) cancelAnimationFrame(liveFrame);
+      liveFrame = 0; liveBrush?.replaceChildren();
       if (stroke.length < 2) return;
       const first = stroke[0]!, last = stroke.at(-1)!;
       let length = 0;
@@ -1500,11 +1537,28 @@
   function objectMenu(e: MouseEvent) {
     if (!editor.scene || editor.tool || (e.target as Element).closest?.('input, textarea, [contenteditable]')) return;
     let id: string | null | undefined = glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node');
+    // Nothing drawn under the pointer, but inside an object's box (a gap between copies, a ring's hole): that
+    // object's menu. A selected one first; otherwise the frontmost whose box holds the point.
+    if (!id) id = boxedAt(e.clientX, e.clientY);
     if (!id) return;
     for (let at = locateNode(editor.scene.objects, id)?.parent; at; at = locateNode(editor.scene.objects, at.id)?.parent) {
       if (editor.isSelected(at.id)) { id = at.id; break; }
     }
     editor.openObjectMenu(e, id);
+  }
+
+  /** The object whose box holds a point of the screen (a selected one first, then the frontmost), or null. */
+  function boxedAt(clientX: number, clientY: number): string | null {
+    const p = clientToDoc(clientX, clientY);
+    if (!p || !editor.scene) return null;
+    const inside = (id: string) => { const b = nodes.get(id)?.box; return !!b && p[0] >= b.x && p[0] <= b.x + b.width && p[1] >= b.y && p[1] <= b.y + b.height; };
+    const selected = editor.selectedNodes.find((n) => n.kind !== 'camera' && inside(n.id));
+    if (selected) return selected.id;
+    for (const { node } of walkNodes(editor.scene.objects)) {
+      if (node.kind === 'camera' || (node.kind === 'group' && node.layer) || node.visible === false || editor.isLocked(node.id)) continue;
+      if (inside(node.id)) return node.id;
+    }
+    return null;
   }
 
   function pick(e: PointerEvent) {
@@ -2013,7 +2067,7 @@
   {#if editor.scene}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the canvas takes focus for its keyboard shortcuts. -->
-    <div class="stage" bind:this={stage} tabindex="0" aria-label={t('Canvas workspace. Press W to toggle Wire view.')} data-space={space || undefined} data-panning={panning || undefined} data-tool={editor.tool || undefined} data-over-text={overText || undefined} onpointerdown={pointerdown} onpointermove={hoverText} onpointerleave={() => (overText = false)} onkeydown={canvasKeydown} ondblclick={dblclick}>
+    <div class="stage" bind:this={stage} tabindex="0" aria-label={t('Canvas workspace. Press W to toggle Wire view.')} data-space={space || undefined} data-panning={panning || undefined} data-tool={editor.tool || undefined} data-over-text={overText || undefined} onpointerdown={pointerdown} onpointermove={(e) => { hoverText(e); trackBrush(e); }} onpointerleave={() => { overText = false; brushAt = null; }} onkeydown={canvasKeydown} ondblclick={dblclick}>
       {#snippet under()}
         {#if editor.showOriginal}<svg class="ghost" bind:this={ghost} aria-hidden="true"></svg>{/if}
         {#if editor.onionSkin && editor.animation && !editor.playing}
@@ -2047,7 +2101,12 @@
             {#if draft.inner !== undefined}<circle class="inner" cx={draft.x} cy={draft.y} r={draft.inner} />{/if}
           </svg>
         {/if}
-        {#if pencilPreview}
+        {#if editor.tool === 'brush'}
+          <svg class="draft" bind:this={liveBrush} viewBox={viewBox.join(' ')} aria-hidden="true"></svg>
+          <svg class="draft" viewBox={viewBox.join(' ')} aria-hidden="true">
+            {#if brushAt && brushRadius > 0}<circle class="brush-cursor" cx={brushAt[0]} cy={brushAt[1]} r={brushRadius} vector-effect="non-scaling-stroke"/>{/if}
+          </svg>
+        {:else if pencilPreview}
           <svg class="draft" viewBox={viewBox.join(' ')} aria-hidden="true"><path d={pencilPreview} fill="none" stroke={editor.strokeOn ? editor.strokeColor : editor.fillColor} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
         {/if}
         {#if penPoints.length}
@@ -2122,6 +2181,7 @@
       {#if toolHelp && editor.showInfo}
         <p class="tool-help" style:top="{editor.showRulers ? 25 : 12}px" style:left="{editor.showRulers ? 25 : 12}px"><strong>{toolHelp.name}</strong> <span>{toolHelp.how}</span></p>
       {/if}
+      {#if editor.tool === 'brush'}<BrushStrip {editor} />{/if}
       {#if editor.tool === 'pen' && penPoints.length >= 2}
         <button class="finish-pen" type="button" onclick={() => finishPen()}>{t('Finish path')} <kbd>{t('Enter')}</kbd></button>
       {/if}
@@ -2431,6 +2491,8 @@
   .stage[data-tool='text'][data-over-text], .stage[data-tool='text'][data-over-text] :global(path[data-node]) { cursor: text; }
   .stage[data-tool='nodes'], .stage[data-tool='nodes'] :global(path[data-node]), .stage[data-tool='nodes'] :global(image[data-node]) { cursor: var(--sv-point-cursor); }
   .draft { pointer-events: none; }
+  /* The Brush's size: a thin ring that reads on light and dark. */
+  .brush-cursor { fill: none; stroke: #fff; stroke-width: 1; mix-blend-mode: difference; }
   /* The tool in use and how it is used: one line, cut short where the canvas ends (all of it in its title). */
   .tool-help { position: absolute; z-index: 11; right: var(--sv-space-12); margin: 0; overflow: hidden; color: var(--sv-text-muted); font-size: var(--sv-font-size-11, 11px); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
   .tool-help strong { margin-right: var(--sv-space-6); color: var(--sv-text-secondary); font-weight: var(--sv-font-weight-bold); }
