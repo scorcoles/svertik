@@ -2,7 +2,7 @@
 // once. Each copy's place and heading live in a storage buffer that the batch's vertex shader reads (batch.ts), so
 // nothing comes back to the CPU. Same forces and the same values as the engine's, not the same numbers: each one
 // looks at every other (or an even sample of them in a very large flock) instead of a grid's cells.
-import { rng } from '@svertik/engine';
+import { rng, SWARM_OBSTACLES } from '@svertik/engine';
 import { Fn, If, Loop, abs, atan, cos, dot, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sin, sqrt, uint, uniform, vec2, vec4 } from 'three/tsl';
 import { Vector2 } from 'three';
 
@@ -31,6 +31,12 @@ export interface FlockSpec {
   goals: number[] | null;
   /** Aim Outline: each copy's own spot (x, y each), in place of the nearest goal. */
   spots?: Float64Array | null;
+  /** Avoid: the obstacles' centres (x, y each), and how far each copy keeps from them. */
+  /** (Null while the objects to avoid are not there yet: it waits.) */
+  obstacles?: Float64Array | null;
+  clearance?: number;
+  /** Three corners of the batch's box (x, y each) in the simulation's own coordinates: see `flockPlaces`. */
+  anchors?: [number, number, number, number, number, number];
   time: number;
   seed: number;
   speed: number;
@@ -54,6 +60,8 @@ export interface Flock {
   home: N;
   /** Each copy's own spot (Aim Outline), and whether it is used. */
   spots: N;
+  /** The obstacles (Avoid): their centres, as many as `avoidCount` says. */
+  obstacles: N;
   orient: N;
   /** What a step reads. */
   uniforms: Record<string, N> & { goals: N[] };
@@ -65,6 +73,27 @@ export interface Flock {
   jumped: boolean;
   /** Steps to run before this frame is drawn (the view runs them). */
   steps: number;
+}
+
+/**
+ * Where the copies of a GPU Swarm are, for what reads them on the CPU (another Swarm's Avoid): read back from the
+ * GPU after each frame's steps, for the Swarms asked for (one frame late), x, y and heading per copy.
+ */
+const placesRead = new Map<string, Float32Array>();
+const placesWanted = new Set<string>();
+/** The last places read of the Swarm `key` (null: none yet), and from now on read after each frame. */
+export function flockPlaces(key: string): Float32Array | null {
+  placesWanted.add(key);
+  return placesRead.get(key) ?? null;
+}
+const reading = new Set<string>();
+/** After a frame's steps (`read`: the renderer's read back of a buffer): the places of the Swarms asked for. */
+export function readFlockPlaces(flocks: readonly Flock[], read: (buffer: unknown) => Promise<ArrayBuffer>): void {
+  for (const flock of flocks) {
+    if (!placesWanted.has(flock.key) || reading.has(flock.key)) continue;
+    reading.add(flock.key);
+    read(flock.state.value).then((buffer) => { placesRead.set(flock.key, new Float32Array(buffer)); }, () => { /* not this time */ }).finally(() => reading.delete(flock.key));
+  }
 }
 
 /** Smooth noise in −1…1 from a lattice of hashes (x along the lattice, `row` apart for each one). */
@@ -87,8 +116,9 @@ export function createFlock(key: string, count: number): Flock {
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const home: N = instancedArray(new Float32Array(count * 2), 'vec2');
   const spots: N = instancedArray(new Float32Array(count * 2), 'vec2');
+  const obstacles: N = instancedArray(new Float32Array(SWARM_OBSTACLES * 2), 'vec2');
   const u = {
-    spotted: uniform(0),
+    spotted: uniform(0), avoidCount: uniform(0, 'int'), clearance: uniform(0),
     goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector2())) as N[],
     goalCount: uniform(0), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
@@ -106,6 +136,15 @@ export function createFlock(key: string, count: number): Flock {
     If(u.spotted.greaterThan(0.5), () => { to.assign(spots.element(instanceIndex).sub(p)); });
     const far: N = max(length(to), float(1e-6)).toVar();
     const dir: N = to.div(far).toVar();
+    // Avoid: away from every obstacle closer than the Clearance, the harder the nearer (the engine's).
+    const clear: N = max(u.clearance, float(1e-6)).toVar();
+    Loop({ start: int(0), end: u.avoidCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+      const o: N = p.sub(obstacles.element(i)).toVar(), d2: N = dot(o, o).toVar();
+      If(d2.lessThan(clear.mul(clear)).and(d2.greaterThan(1e-12)), () => {
+        const d: N = sqrt(d2).toVar();
+        dir.addAssign(o.mul(float(8).mul(float(1).sub(d.div(clear))).div(d)));
+      });
+    });
     // How close it lets the others come: less inside a clump (patches some twenty Separations wide, drifting).
     const patch: N = float(1).div(max(float(120), u.reach.mul(20)));
     const own: N = u.reach.mul(float(1).sub(u.clumps.mul(0.8).mul(patches(vec2(p.x.mul(patch).add(u.time.mul(0.07)), p.y.mul(patch)), u.seed)))).toVar();
@@ -139,7 +178,7 @@ export function createFlock(key: string, count: number): Flock {
     const pace: N = u.speed.mul(STEP).mul(select(u.arrive.greaterThan(0), max(float(0.12), min(float(1), far.div(max(u.arrive, float(1e-6))))), float(1)));
     state.element(instanceIndex).assign(vec4(p.add(unit.mul(pace)), unit));
   })().compute(count);
-  return { key, count, state, home, spots, orient: uniform(1), uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
+  return { key, count, state, home, spots, obstacles, orient: uniform(1), uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
 }
 
 /** This frame's values, and how many steps to take; started again when it is new, reseeded or time went back. */
@@ -171,6 +210,12 @@ export function updateFlock(flock: Flock, spec: FlockSpec): void {
   const spotted = !!spec.spots && spec.spots.length === spec.count * 2;
   u.spotted.value = spotted ? 1 : 0;
   if (spotted) { (flock.spots.value.array as Float32Array).set(spec.spots!); flock.spots.value.needsUpdate = true; }
+  if (spec.obstacles === null) return;
+  // Avoid: the obstacles where they are now.
+  const walls = spec.obstacles && (spec.clearance ?? 0) > 0 ? Math.min(SWARM_OBSTACLES, spec.obstacles.length / 2) : 0;
+  u.avoidCount.value = walls;
+  u.clearance.value = Math.max(0, spec.clearance ?? 0);
+  if (walls) { (flock.obstacles.value.array as Float32Array).set(spec.obstacles!.subarray(0, walls * 2)); flock.obstacles.value.needsUpdate = true; }
   u.speed.value = spec.speed; u.turn.value = Math.min(1, Math.max(0, spec.turn)); u.twitch.value = spec.twitch;
   u.reach.value = Math.max(0, spec.separation);
   u.align.value = Math.min(1, Math.max(0, spec.alignment)); u.cohere.value = Math.min(1, Math.max(0, spec.cohesion));

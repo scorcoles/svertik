@@ -97,7 +97,11 @@ export type ParamSpec =
   /** `accepts`: only objects of that kind can do anything here (the editor offers just those): `image`, an object holding a raster image. */
   | (ParamBase & { type: 'node'; default: string; accepts?: 'image' })
   /** Several scene objects, selected as a set of node ids. */
-  | (ParamBase & { type: 'nodes'; default: string[] })
+  /**
+   * Other objects. `asDrawn`: the effect reads them as a renderer may have left them (svertikGL's batches, which
+   * it knows how to read), so naming them doesn't make them shapes for it (see `final`).
+   */
+  | (ParamBase & { type: 'nodes'; default: string[]; asDrawn?: boolean })
   /** Free text (several lines). */
   | (ParamBase & { type: 'text'; default: string; /** Edited as code in the formula editor: a Sound patch (data, never run) or a formula (a Texture's Custom). */ code?: 'patch' | 'formula' })
   /** Name of a registered font (see fonts.ts). */

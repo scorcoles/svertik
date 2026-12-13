@@ -7,6 +7,19 @@ svertik is alpha software. Save project files regularly.
 ### Added
 
 - Blend on Gradient, Image Fill and Texture: normal puts the paint in place of what the fill had (a Gradient after an Image Fill now shows the gradient); another mode lays it over that, blending with it (a gradient multiplied over a photo, a picture screened over a gradient), in SVG and on the GPU. Opacity, under Blend, lays only part of it (what was there shows through).
+- Swarm › Avoid: the elements keep Clearance px away from every element of other objects (each copy of a Clone, each letter), the harder the nearer: clear round holes that follow them as they move. On the GPU too, avoiding another Swarm simulated there (its copies read back from the GPU each frame) without taking it off the GPU.
+- Network › Mode: Mesh triangulates the shapes (a distributed net, without links longer than Max distance); Hubs makes some of them hubs spread over the set, links every other to its nearest hub and the hubs by the shortest tree (one hub: a star; several: a decentralized net). Nearest is the one there was.
+
+### Changed
+
+- Preset thumbnails keep their drawing in sight: one that would hardly show on the canvas's colour (a pale drawing on a pale canvas) gets a backdrop that contrasts with it.
+- Resizing the document keeps the editor's zoom and framing (it grows or shrinks around what is in view); it is fitted only when it gets a size or loses it.
+- Switches (on/off controls) have the fields' border; in a selected row of the light theme, one that is on goes dark so it shows on the accent.
+
+### Fixed
+
+- The project name's field closes when another scene opens (a demo, a file, a new one), without renaming it.
+- Relief › Inflate (and Occlusion) on a drawing with many pieces of outline (a Twist after a Gradient, a long text) took seconds each time the drawing changed, freezing the editor while editing its shape: its field is now worked out 50 to 140 times faster, the same as before, and while the shape keeps changing (a value dragged) at half the detail, made in full once it stops.
 
 ## 0.0.56
 

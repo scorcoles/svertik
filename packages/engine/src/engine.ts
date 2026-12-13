@@ -270,11 +270,12 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
 
   /** Filters and masks: they apply after the geometry, and leave it as it is. */
   const passive = (inst: ModifierInstance) => { const def = registry.get(inst.type); return def?.kind === 'filter' || !!def?.mask; };
-  // What an effect's parameters say of other objects: its `node` and `nodes` values (all of them for an unknown effect).
+  // What an effect's parameters say of other objects: its `node` and `nodes` values (all of them for an unknown effect),
+  // but those it reads as drawn (`asDrawn`).
   const references = (inst: ModifierInstance): unknown[] => {
     const def = registry.get(inst.type);
     if (!def) return [inst.params];
-    return Object.entries(def.params as Record<string, { type: string }>).filter(([, spec]) => spec.type === 'node' || spec.type === 'nodes').map(([name]) => inst.params?.[name]);
+    return Object.entries(def.params as Record<string, { type: string; asDrawn?: boolean }>).filter(([, spec]) => (spec.type === 'node' || spec.type === 'nodes') && !spec.asDrawn).map(([name]) => inst.params?.[name]);
   };
   const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, references, locals: !!engineOptions.locals });
   // The past, for effects that read it (`history`): the scene at other times, with every stack cut right

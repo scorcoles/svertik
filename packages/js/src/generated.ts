@@ -1215,9 +1215,15 @@ export function connect(name: string, params?: ConnectParams, ...rest: EffectRes
 export function connect(...args: unknown[]): Effect<ConnectParams> { return effect<ConnectParams>("connect", ...(args as [])); }
 
 export interface NetworkParams {
-  /** Neighbors. Default 2. 1 to 8. */
+  /** Mode. Default "nearest". */
+  mode?: "nearest" | "mesh" | "hubs";
+  /** Neighbors. Default 2. 1 to 8. Only when mode is nearest. */
   neighbors?: Num;
-  /** Max distance. Default 180. 0 to 1200. In px. */
+  /** Hubs. Default 5. 1 to 64. Only when mode is hubs. */
+  hubs?: Num;
+  /** Seed. Default 1. Only when mode is hubs. */
+  seed?: Num;
+  /** Max distance. Default 180. 0 to 1200. In px. Only when mode is nearest or mesh. */
   maxDistance?: Num;
   /** Edge gap. Default 2. 0 to 100. In px. */
   gap?: Num;
@@ -1229,7 +1235,7 @@ export interface NetworkParams {
   width?: Num;
 }
 
-/** Network. Draws elastic links between each shape and its nearest neighbours while leaving the source shapes in place. Links stay attached under Explosion, Gravity and Physics, sag with slack, and break when stretched past their resistance. Neighbour count, distance and link width are adjustable; links inherit the source colour, which Color or Tint can change after Network. */
+/** Network. Draws elastic links between the shapes while leaving them in place. Nearest links each to its nearest neighbours; Mesh triangulates them all (a distributed net, every shape with a few neighbours), without the links longer than Max distance; Hubs makes some of them hubs spread over the set (Hubs, Seed), links every other to its nearest hub and the hubs to each other by the shortest tree (one hub: a star, a centralized net; several: a decentralized one). Links stay attached under Explosion, Gravity and Physics, sag with slack, and break when stretched past their resistance. Neighbour count, distance and link width are adjustable; links inherit the source colour, which Color or Tint can change after Network. */
 export function network(params?: NetworkParams, ...rest: EffectRest<NetworkParams>): Effect<NetworkParams>;
 export function network(name: string, params?: NetworkParams, ...rest: EffectRest<NetworkParams>): Effect<NetworkParams>;
 export function network(...args: unknown[]): Effect<NetworkParams> { return effect<NetworkParams>("network", ...(args as [])); }
@@ -1353,6 +1359,10 @@ export interface SwarmParams {
   arrive?: Num;
   /** Clumps. Default 0. 0 to 1. */
   clumps?: Num;
+  /** Avoid. Default []. */
+  avoid?: Ref[];
+  /** Clearance. Default 40. 0 to 1000. In px. */
+  clearance?: Num;
   /** Aim. Default "centre". */
   aim?: "centre" | "outline";
   /** Flow. Default 0. -2000 to 2000. In px/s. */
@@ -1365,7 +1375,7 @@ export interface SwarmParams {
   seed?: Num;
 }
 
-/** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
+/** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `avoid` keeps them `clearance` px away from every element of other objects (each copy of a Clone, each letter), the harder the nearer: clear round holes that follow those objects as they move. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
 export function swarm(params?: SwarmParams, ...rest: EffectRest<SwarmParams>): Effect<SwarmParams>;
 export function swarm(name: string, params?: SwarmParams, ...rest: EffectRest<SwarmParams>): Effect<SwarmParams>;
 export function swarm(...args: unknown[]): Effect<SwarmParams> { return effect<SwarmParams>("swarm", ...(args as [])); }
@@ -3545,7 +3555,7 @@ declare module './core' {
     /** Connect. Joins two objects with a line that follows them: the drawing becomes the stretch from `from` to `to` (their anchors, fractions of their box), keeping its style. Straight, arc, horizontal or vertical; from edge to edge with a `gap`; optional arrowheads. Utils → Connector creates it. */
     connect(params?: ConnectParams, ...rest: EffectRest<ConnectParams>): this;
     connect(name: string, params?: ConnectParams, ...rest: EffectRest<ConnectParams>): this;
-    /** Network. Draws elastic links between each shape and its nearest neighbours while leaving the source shapes in place. Links stay attached under Explosion, Gravity and Physics, sag with slack, and break when stretched past their resistance. Neighbour count, distance and link width are adjustable; links inherit the source colour, which Color or Tint can change after Network. */
+    /** Network. Draws elastic links between the shapes while leaving them in place. Nearest links each to its nearest neighbours; Mesh triangulates them all (a distributed net, every shape with a few neighbours), without the links longer than Max distance; Hubs makes some of them hubs spread over the set (Hubs, Seed), links every other to its nearest hub and the hubs to each other by the shortest tree (one hub: a star, a centralized net; several: a decentralized one). Links stay attached under Explosion, Gravity and Physics, sag with slack, and break when stretched past their resistance. Neighbour count, distance and link width are adjustable; links inherit the source colour, which Color or Tint can change after Network. */
     network(params?: NetworkParams, ...rest: EffectRest<NetworkParams>): this;
     network(name: string, params?: NetworkParams, ...rest: EffectRest<NetworkParams>): this;
     /** Weave. At every crossing between open stroked paths, alternates which path passes over and cuts a small gap into the path underneath. Use it on linework such as two cloned grids; it keeps the source elements editable. */
@@ -3566,7 +3576,7 @@ declare module './core' {
     /** Look At. Turns the object so that it faces another one (its center), around `pivot`. `facing` says which side is the front (0 right, -90 up, 90 down, 180 left); `amount`, how much it turns. If the other moves, it keeps looking. */
     lookAt(params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
     lookAt(name: string, params?: LookAtParams, ...rest: EffectRest<LookAtParams>): this;
-    /** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
+    /** Swarm. Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `avoid` keeps them `clearance` px away from every element of other objects (each copy of a Clone, each letter), the harder the nearer: clear round holes that follow those objects as they move. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before. */
     swarm(params?: SwarmParams, ...rest: EffectRest<SwarmParams>): this;
     swarm(name: string, params?: SwarmParams, ...rest: EffectRest<SwarmParams>): this;
     /** Morph. Morphs this drawing into another object's shape. Paths are paired (largest with largest), resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements. */

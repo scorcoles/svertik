@@ -17,10 +17,15 @@ const pictures = new Map<string, Picture>();
 const waiting = new Set<() => void>();
 let tick = 0;
 
-/** Calls `fn` whenever a picture has loaded (to paint again); returns how to stop. */
+/** Calls `fn` whenever a picture has loaded, or something else drawn is ready finer (to paint again); returns how to stop. */
 export function onImage(fn: () => void): () => void {
   waiting.add(fn);
   return () => { waiting.delete(fn); };
+}
+
+/** Something drawn is ready finer than it was painted (Inflate's field, see inflate.ts): paint again. */
+export function paintAgain(): void {
+  for (const fn of waiting) fn();
 }
 
 /** A frame has passed: pictures nobody has asked for in a long while are let go. */

@@ -424,14 +424,15 @@
     view = FIT;
   }
 
-  // When the document size is set or changed, it is fitted.
+  // When the document gets a size or loses it, it is fitted; resized, the zoom and the framing stay as they were
+  // (it grows or shrinks around what is in view).
   let lastDoc = '';
   $effect(() => {
     const d = JSON.stringify(editor.scene?.document ?? null);
     if (d === lastDoc) return;
-    const first = lastDoc === '';
+    const first = lastDoc === '', had = lastDoc !== 'null';
     lastDoc = d;
-    if (!first) untrack(() => queueMicrotask(refit));
+    if (!first && had !== (d !== 'null')) untrack(() => queueMicrotask(refit));
   });
 
   // When a scene starts (or the document changes), it is fitted again.

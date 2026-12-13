@@ -568,7 +568,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `facing`: angle, default `0`
    - `amount`: number, default `1`, 0..1
    - `pivot`: point, default `[0.5,0.5]`, fraction
-28. **`swarm`** (Swarm, menu Motion): Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
+28. **`swarm`** (Swarm, menu Motion): Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `avoid` keeps them `clearance` px away from every element of other objects (each copy of a Clone, each letter), the harder the nearer: clear round holes that follow those objects as they move. `orient` turns each element the way it travels. It is a simulation: it steps on from the frame before.
    - `goals`: nodes, default `[]`, not animatable
    - `speed`: number, default `120`, 0..2000, px/s
    - `turn`: number, default `0.06`, 0..1
@@ -579,6 +579,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `range`: number, default `60`, 0..1000, px
    - `arrive`: number, default `0`, 0..2000, px
    - `clumps`: number, default `0`, 0..1
+   - `avoid`: nodes, default `[]`, not animatable
+   - `clearance`: number, default `40`, 0..1000, px
    - `aim`: "centre" | "outline", default `"centre"`, not animatable
    - `flow`: number, default `0`, -2000..2000, px/s
    - `orient`: boolean, default `true`, not animatable
@@ -707,9 +709,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `arrowSize` (**Arrow size**): number, default `10`, 1..100, px, only when `arrow` is `end` or `start` or `both`
    - `fromAnchor` (**From anchor**): point, default `[0.5,0.5]`, fraction
    - `toAnchor` (**To anchor**): point, default `[0.5,0.5]`, fraction
-5. **`network`** (Network, menu Draw): Draws elastic links between each shape and its nearest neighbours while leaving the source shapes in place. Links stay attached under Explosion, Gravity and Physics, sag with slack, and break when stretched past their resistance. Neighbour count, distance and link width are adjustable; links inherit the source colour, which Color or Tint can change after Network.
-   - `neighbors`: number, default `2`, 1..8
-   - `maxDistance` (**Max distance**): number, default `180`, 0..1200, px
+5. **`network`** (Network, menu Draw): Draws elastic links between the shapes while leaving them in place. Nearest links each to its nearest neighbours; Mesh triangulates them all (a distributed net, every shape with a few neighbours), without the links longer than Max distance; Hubs makes some of them hubs spread over the set (Hubs, Seed), links every other to its nearest hub and the hubs to each other by the shortest tree (one hub: a star, a centralized net; several: a decentralized one). Links stay attached under Explosion, Gravity and Physics, sag with slack, and break when stretched past their resistance. Neighbour count, distance and link width are adjustable; links inherit the source colour, which Color or Tint can change after Network.
+   - `mode`: "nearest" | "mesh" | "hubs", default `"nearest"`, not animatable
+   - `neighbors`: number, default `2`, 1..8, only when `mode` is `nearest`
+   - `hubs`: number, default `5`, 1..64, only when `mode` is `hubs`
+   - `seed`: seed, default `1`, only when `mode` is `hubs`
+   - `maxDistance` (**Max distance**): number, default `180`, 0..1200, px, only when `mode` is `nearest` or `mesh`
    - `gap` (**Edge gap**): number, default `2`, 0..100, px
    - `elasticity`: number, default `0.35`, 0..1
    - `resistance`: number, default `3`, 1..8

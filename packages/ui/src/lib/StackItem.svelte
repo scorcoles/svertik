@@ -299,6 +299,9 @@
   [data-disabled] .icon { color: var(--sv-text-muted); }
   /* The switch only shows on hover, in the selected row, with focus or if it is off. */
   .toggle { display: flex; visibility: hidden; }
+  /* In the light theme a selected row is the accent itself: its switch, when on, goes dark to show on it. */
+  :global([data-sv-theme='light']) [data-selected] .toggle :global(.sv-checkbox) { border-color: var(--sv-accent-on); }
+  :global([data-sv-theme='light']) [data-selected] .toggle :global(.sv-checkbox[data-state='checked']) { background: var(--sv-accent-on); }
   /* The bin, only on hover or focus: the rest of the time it stays quiet. */
   .remove { display: flex; margin-right: calc(var(--sv-space-2) * -1); visibility: hidden; }
   /* The resting buttons' width (each 20 px with a -2 px margin), as one empty slot. */

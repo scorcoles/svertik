@@ -2,7 +2,7 @@
   import { Switch } from 'bits-ui';
 
   /**
-   * An on/off control, drawn as a switch: a square track (the accent when on, grey when off) and a white square
+   * An on/off control, drawn as a switch: a square track with the fields' border (the accent when on, grey when off) and a white square
    * that slides to the right when it is on. (Named Checkbox for the places that use it.)
    */
   interface Props {
@@ -33,17 +33,19 @@
   :global(.sv-checkbox) {
     position: relative;
     flex: none;
-    width: 22px;
-    height: 12px;
+    /* (Its border the fields' own, inside its size: the track within is 22 × 12.) */
+    box-sizing: border-box;
+    width: 24px;
+    height: 14px;
     padding: 0;
-    border: 0;
+    border: var(--sv-border-1) solid var(--sv-rule-field);
     border-radius: var(--sv-radius-none);
     /* (Off must still read as a control on the panel: a step brighter than the rules.) */
     background: var(--sv-text-disabled);
     cursor: pointer;
     transition: background 0.12s;
   }
-  :global(.sv-checkbox:hover) { background: var(--sv-text-muted); }
+  :global(.sv-checkbox:hover) { background: var(--sv-text-muted); border-color: var(--sv-rule-strong); }
   :global(.sv-checkbox[data-state='checked']) { background: var(--sv-accent-fill); }
   :global(.sv-checkbox-thumb) {
     position: absolute;

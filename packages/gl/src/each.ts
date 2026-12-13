@@ -11,12 +11,12 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, swarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
 import { spherized } from '@svertik/engine';
-import type { FlockSpec } from './flock';
+import { flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
 import { createFormulas, evaluateFormula, weightedBy, type Columns, type Formula, type Formulas, type Op } from './formula';
@@ -1707,6 +1707,62 @@ export const deferredKeepBounds: ModifierDef<any> = {
 
 const realSwarm = realOf('swarm');
 /** Each Swarm's own copy of the batch's floats and matrices (the Clone's are its own: see `painted`). */
+/**
+ * Swarm › Avoid's obstacles: the engine's (every element of those objects), but a Swarm simulated on the GPU gives
+ * its copies where they are now, read back from it (flock.ts `flockPlaces`; where they started until the first
+ * read), taken from the simulation's coordinates to these: the batch's box, as it was made and as it is seen now
+ * (three corners: the whole affine move).
+ */
+function obstaclesOf(ids: unknown, target: ((id: string) => Geometry | null) | undefined): Float64Array | null {
+  const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [];
+  const out: number[] = [];
+  let found = false;
+  for (const id of named) {
+    const other = target?.(id);
+    if (!other?.shapes.length) continue;
+    found = true;
+    for (const shape of other.shapes) {
+      if (out.length >= SWARM_OBSTACLES * 2) break;
+      const batch = eachBatchOf(shape), seen = shape.subpaths[0], own = batch?.flock?.anchors ?? anchorsOf(batch?.binding.layout.outline?.[0]);
+      if (!batch || !own || !seen || seen.segs.length < 2) {
+        // Shapes as the engine made them: each element's centre.
+        out.push(...(swarmObstacles([id], () => ({ viewBox: other.viewBox, shapes: [shape] })) ?? []));
+        continue;
+      }
+      // The move taking the batch's box as it was made (a, b, c) to the box seen now (p, q, r): from its own
+      // coordinates to these.
+      const [ax, ay, bx, by, cx, cy] = own;
+      const [px, py] = seen.start, [qx, qy] = seen.segs[0]!.p, [rx, ry] = seen.segs[1]!.p;
+      const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      if (Math.abs(det) < 1e-9) continue;
+      const m0 = ((qx - px) * (cy - ay) - (rx - px) * (by - ay)) / det, m2 = ((rx - px) * (bx - ax) - (qx - px) * (cx - ax)) / det;
+      const m1 = ((qy - py) * (cy - ay) - (ry - py) * (by - ay)) / det, m3 = ((ry - py) * (bx - ax) - (qy - py) * (cx - ax)) / det;
+      const m4 = px - m0 * ax - m2 * ay, m5 = py - m1 * ax - m3 * ay;
+      const put = (x: number, y: number) => { if (out.length < SWARM_OBSTACLES * 2) out.push(m0 * x + m2 * y + m4, m1 * x + m3 * y + m5); };
+      const flock = batch.flock;
+      if (flock) {
+        // A Swarm on the GPU: where its copies are now (where they started until the first read).
+        const places = flockPlaces(flock.key);
+        for (let i = 0; i < flock.count; i++) put(places ? places[i * 4]! : flock.home[i * 2]!, places ? places[i * 4 + 1]! : flock.home[i * 2 + 1]!);
+      } else {
+        // Copies the GPU places (an Each's formulas): where the engine would.
+        const made = batch.expand();
+        for (const element of elementsOf(made, 1)) {
+          const b = bounds({ viewBox: made.viewBox, shapes: element.shapes });
+          put(b.x + b.width / 2, b.y + b.height / 2);
+        }
+      }
+    }
+  }
+  return found || !named.length ? Float64Array.from(out) : null;
+}
+
+/** Three corners of a batch's box (its outline: top left, top right, bottom right), x and y each. */
+function anchorsOf(box: SubPath | undefined): [number, number, number, number, number, number] | undefined {
+  if (!box || box.segs.length < 2) return undefined;
+  return [box.start[0], box.start[1], box.segs[0]!.p[0], box.segs[0]!.p[1], box.segs[1]!.p[0], box.segs[1]!.p[1]];
+}
+
 const swarmed = new WeakMap<SubPath[], Map<string, { data: Float32Array; placed: Float64Array }>>();
 
 /**
@@ -1736,17 +1792,19 @@ export const deferredSwarm: ModifierDef<any> = {
     }
     const goals = swarmGoals(p.goals, ctx.target);
     const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time)) : undefined;
+    const obstacles = obstaclesOf(p.avoid, ctx.target);
     if (tuning.compute) {
       // On the GPU: the batch as it is, and what the simulation needs (the painter runs it).
       const flock: FlockSpec = {
         key: ctx.id ?? 'swarm', count, home: Float32Array.from(centres), goals: goals ? goals.flat() : null, spots, time: p.time, seed: p.seed,
         speed: p.speed, turn: p.turn, twitch: (p.twitch * Math.PI) / 180, separation: p.separation, alignment: p.alignment, cohesion: p.cohesion,
-        range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient,
+        range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient, obstacles, clearance: p.clearance,
       };
+      flock.anchors = anchorsOf(geo.shapes[0]!.subpaths[0]);
       return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...from, flock, expand: whole } }] };
     }
     if (!was) return whole();
-    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, goals, spots);
+    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, goals, spots, obstacles);
     let mine = swarmed.get(source);
     if (!mine) swarmed.set(source, (mine = new Map()));
     const key = ctx.id ?? 'swarm';

@@ -41,3 +41,27 @@ describe('Relief › Inflate field', () => {
     expect(inflateHeight(0.5)).toBeCloseTo(Math.sqrt(0.75), 6);
   });
 });
+
+describe('Relief › Inflate while its drawing changes', () => {
+  it('makes coarser fields while the outline changes frame after frame, then the last one in full, and paints again', async () => {
+    const { inflateField } = await import('../src/inflate');
+    const { onImage } = await import('../src/image');
+    let painted = 0;
+    const stop = onImage(() => painted++);
+    // An oval that gets a little rounder each frame (another shape, not only another size: those share a field).
+    const ring = (h: number) => [{ start: [120, 0] as [number, number], closed: true, segs: [
+      { c1: [120, h * 0.55], c2: [66, h], p: [0, h] }, { c1: [-66, h], c2: [-120, h * 0.55], p: [-120, 0] },
+      { c1: [-120, -h * 0.55], c2: [-66, -h], p: [0, -h] }, { c1: [66, -h], c2: [120, -h * 0.55], p: [120, 0] },
+    ] as { c1: [number, number]; c2: [number, number]; p: [number, number] }[] }];
+    const width = (f: ReturnType<typeof inflateField>) => f!.texture.image.width;
+    const first = inflateField(ring(80));
+    const frames = [84, 88, 92].map((r) => { const s = ring(r); return { s, f: inflateField(s) }; });
+    // (Half the detail: about half as many texels across.)
+    expect(width(frames[2]!.f)).toBeLessThan(width(first) * 0.6);
+    await new Promise((done) => setTimeout(done, 1000));
+    expect(painted).toBe(1);
+    // The last outline now has its full field; the ones passed by were never made in full.
+    expect(width(inflateField(frames[2]!.s))).toBeGreaterThan(width(first) * 0.9);
+    stop();
+  });
+});

@@ -7,7 +7,7 @@ import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { BasicNodeLibrary, Renderer, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
 import { createFilters, type Blend, type MaskMeshes } from './filters';
 import { onImage } from './image';
-import { stepFlock } from './flock';
+import { readFlockPlaces, stepFlock } from './flock';
 import { stepParticles } from './particles';
 import { stepRopes } from './ropes';
 import { tuning } from './tuning';
@@ -99,6 +99,8 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       const stats = painter.update(geo, scale);
       // The simulations the frame reads take their steps first (flock.ts).
       for (const flock of painter.flocks) stepFlock(flock, (node) => { void renderer.compute(node as never); });
+      // (Where the copies are now, for the Swarms that others avoid: read back without waiting.)
+      readFlockPlaces(painter.flocks, (buffer) => renderer.getArrayBufferAsync(buffer as never));
       for (const particles of painter.particles) stepParticles(particles, (node) => { void renderer.compute(node as never); });
       for (const ropes of painter.ropes) stepRopes(ropes, (node) => { void renderer.compute(node as never); });
       // With filters or masks, the frame is painted in pieces (see filters.ts); without, at once.

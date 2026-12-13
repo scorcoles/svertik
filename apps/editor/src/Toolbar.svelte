@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { Icon, IconButton } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
   import type { DemoName } from './demo-catalog';
@@ -36,8 +36,11 @@
   let draftName = $state('');
   let nameInput = $state<HTMLInputElement>();
   let nameButton = $state<HTMLButtonElement>();
+  /** The scene the name was being changed for: another one opened (a demo, a file, a new one) closes the field. */
+  let renamingScene: unknown = null;
   async function openRename() {
     draftName = editor.name;
+    renamingScene = editor.scene;
     renaming = true;
     await tick();
     nameInput?.focus();
@@ -48,6 +51,10 @@
     renaming = false;
     nameButton?.focus();
   }
+  $effect(() => {
+    const scene = editor.scene;
+    untrack(() => { if (renaming && scene !== renamingScene) { renaming = false; } });
+  });
   // Play keeps only its icon when the bar runs out of room, before it would drop to a second row; its word
   // comes back once there is room for it again (its width with the word, measured when it was dropped).
   let header = $state<HTMLElement>();
