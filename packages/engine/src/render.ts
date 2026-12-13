@@ -2,7 +2,7 @@
 
 import type { Mat } from './matrix';
 import { adjustMarkup } from './adjust';
-import { imageFillMatrix, instanceOf, type Geometry, type Gradient, type InstanceRef, type Shape, type Style, type SubPath } from './geometry';
+import { imageCorners, imageFillMatrix, instanceOf, type Geometry, type Gradient, type InstanceRef, type Shape, type Style, type SubPath } from './geometry';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -336,11 +336,9 @@ export function backgroundRect([x, y, w, h]: readonly number[], background: stri
 
 /** Affine map from the source image rectangle onto its transformed path footprint. */
 function imagePlacement(shape: Shape): string {
-  const sp = shape.subpaths[0];
-  if (!sp || sp.segs.length < 3 || !shape.image) return 'matrix(1 0 0 1 0 0)';
-  const [x, y] = sp.start;
-  const [rx, ry] = sp.segs[0]!.p;
-  const [bx, by] = sp.segs[2]!.p;
+  const corners = shape.image ? imageCorners(shape) : null;
+  if (!corners || !shape.image) return 'matrix(1 0 0 1 0 0)';
+  const [[x, y], [rx, ry], [bx, by]] = corners;
   return `matrix(${(rx - x) / shape.image.width} ${(ry - y) / shape.image.width} ${(bx - x) / shape.image.height} ${(by - y) / shape.image.height} ${x} ${y})`;
 }
 

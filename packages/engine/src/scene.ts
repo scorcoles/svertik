@@ -5,7 +5,6 @@
 import type { Geometry } from './geometry';
 import type { Animation, Track } from './animation';
 import type { Interaction } from './interactions';
-import type { NumericExpression } from './expression';
 import type { ModifierInstance } from './engine';
 
 /** Blend modes from CSS Compositing and Blending (they work in SVG). */
@@ -60,12 +59,6 @@ export interface ObjectNode extends NodeBase {
    * (or a URL). Hosts load it into `source` before drawing (`resolveSources`); until then the object draws nothing.
    */
   href?: string;
-  /**
-   * An image's own colour adjustments (Brightness, Contrast, Saturation, Hue, Temperature, Gamma, Sepia, Invert,
-   * Colorize with its `colorizeColor`: see ADJUSTMENTS), numbers or formulas, applied in the order they were added to the pictures it holds (its
-   * `<image>`s), before its effects. Neutral ones change nothing.
-   */
-  adjust?: Record<string, number | NumericExpression | string>;
 }
 
 /** Primitive: a shape generated from parameters (rectangle, star…), with its own stack. */

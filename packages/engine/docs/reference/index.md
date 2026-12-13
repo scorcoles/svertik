@@ -155,6 +155,23 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Bevel](effects/bevel.md) | `bevel` | Relief: light and shade on the edges, as if the drawing had volume. |
 | [Thicken](effects/thicken.md) | `thicken` | Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). |
 | [Tone](effects/tone.md) | `tone` | Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. |
+| [Brightness](effects/brightness.md) | `brightness` | Lighter or darker picture: every channel multiplied (negative darkens). |
+| [Contrast](effects/contrast.md) | `contrast` | More or less difference between light and dark, about mid grey. |
+| [Levels](effects/levels.md) | `levels` | Stretches the tones: Black point becomes black and White point white, the rest spread between them. |
+| [Shadows](effects/shadows.md) | `shadows` | Lifts the dark tones (negative sinks them), leaving black, white and the mid tones almost as they are. |
+| [Highlights](effects/highlights.md) | `highlights` | Brings the light tones down (positive brightens them), leaving the shadows. |
+| [Gamma](effects/gamma.md) | `gamma` | Bends the tones: above 1 lighter mid tones, below 1 darker; black and white stay. |
+| [Fade](effects/fade.md) | `fade` | Lifts the blacks towards grey: a matte, faded print. |
+| [Saturation](effects/saturation.md) | `saturation` | More or less colour: −100 % is grey, positive makes colours more vivid. |
+| [Vibrance](effects/vibrance.md) | `vibrance` | Saturates the dull colours more than the vivid ones, so skin doesn't overdo it. |
+| [Hue](effects/hue.md) | `hue` | Turns every colour around the colour wheel by Angle. |
+| [Temperature](effects/temperature.md) | `temperature` | Warmer (more red, less blue) or cooler. |
+| [Tint balance](effects/tintbalance.md) | `tintbalance` | Magenta (positive) or green: Temperature's partner in a white balance. |
+| [Sepia](effects/sepia.md) | `sepia` | Brownish old-photo tones, by Amount. |
+| [Colorize](effects/colorize.md) | `colorize` | The picture in one Color, each pixel as light as it was; Amount is how much of the way. |
+| [Invert](effects/invert.md) | `invert` | A negative of the picture, by Amount (50 % is flat grey). |
+| [Posterize](effects/posterize.md) | `posterize` | Few tones: each channel cut into Levels steps. |
+| [Threshold](effects/threshold.md) | `threshold` | Black and white only: white where the pixel is lighter than Level. |
 
 ### Experimental
 

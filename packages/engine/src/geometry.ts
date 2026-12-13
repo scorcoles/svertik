@@ -254,6 +254,9 @@ export interface Shape {
     repeat?: 'none' | 'repeat' | 'mirror';
     /** Degrees, about the box's centre. */
     rotation?: number;
+    /** An image object's picture drawn as this fill (svertikGL, to deform it), and its adjustments. */
+    fromImage?: boolean;
+    adjust?: ImageAdjust;
   };
   /**
    * A procedural pattern painted inside this path by svertikGL (the Texture effect); SVG and other exports draw the
@@ -951,4 +954,18 @@ export function imageFillMatrix(shape: Shape, width = shape.imageFill?.sourceWid
     m = multiply([c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy], m);
   }
   return shape.patternTransform ? multiply(shape.patternTransform, m) : m;
+}
+
+/**
+ * Where an image's picture goes: its rectangle's top left, top right and bottom left corners (the footprint as drawn:
+ * start, then right, …, bottom). An outline a deformer has bent (more pieces than four) has no such corners: the
+ * points furthest out that way stand for them, so the picture follows it roughly (SVG can't bend a picture).
+ */
+export function imageCorners(shape: Shape): [Vec2, Vec2, Vec2] | null {
+  const sp = shape.subpaths[0];
+  if (!sp || sp.segs.length < 3) return null;
+  if (sp.segs.length === 4) return [sp.start, sp.segs[0]!.p, sp.segs[2]!.p];
+  const points = [sp.start, ...sp.segs.map((s) => s.p)];
+  const most = (score: (p: Vec2) => number) => points.reduce((a, b) => (score(b) > score(a) ? b : a));
+  return [most(([x, y]) => -x - y), most(([x, y]) => x - y), most(([x, y]) => y - x)];
 }

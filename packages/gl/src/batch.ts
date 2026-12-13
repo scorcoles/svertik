@@ -8,7 +8,7 @@ import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, ins
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms } from './texture';
-import { brightness, reliefStep, sampled } from './image';
+import { adjusted, adjustUniforms, brightness, reliefStep, sampled, type AdjustUniforms } from './image';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
 
@@ -49,7 +49,7 @@ export interface BatchUniforms {
   /** A Texture on the copies' fill (texture.ts), when there is one. */
   texture?: TextureUniforms;
   /** An Image Fill on the copies' fill: picture → place (two rows), what lies under it, Repeat, 1 once loaded. */
-  picture?: { map: N; across: N; down: N; under: N; tiling: N; shown: N; texels: N };
+  picture?: { map: N; across: N; down: N; under: N; tiling: N; shown: N; texels: N; adjust: AdjustUniforms };
   /** A Relief over that Texture or Image Fill. */
   relief?: ReliefUniforms;
 }
@@ -58,7 +58,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
   return {
     ...(relieved ? { relief: reliefUniforms() } : {}),
     ...(textured ? { texture: textureUniforms() } : {}),
-    ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0), texels: uniform(new Vector2(1, 1)) } } : {}),
+    ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0), texels: uniform(new Vector2(1, 1)), adjust: adjustUniforms() } } : {}),
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
     layers: uniform(1),
@@ -601,7 +601,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const { inside, texel } = sampled(u.map, uv, u.tiling);
     const a: N = texel.a.mul(inside).mul(u.shown), b: N = u.under.w.mul(float(1).sub(a)), alpha: N = a.add(b);
     const fillLayer: N = float(1).sub(varying(layer) as N);
-    const colour: N = texel.rgb.mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
+    const colour: N = adjusted(u.adjust, texel.rgb).mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
     shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels), varying((attribute('position', 'vec3') as N).xy)) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }

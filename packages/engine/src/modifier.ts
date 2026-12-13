@@ -462,5 +462,6 @@ const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator
 export function menuOf(d: { type?: string; kind?: string; family?: string }): EffectMenu | 'Other' {
   if (d.type && MENU_OF_TYPE[d.type]) return MENU_OF_TYPE[d.type]!;
   if (d.family === 'glitch') return 'Glitch';
+  if (d.family === 'adjust') return 'Filters';
   return MENU_OF_KIND[d.kind ?? ''] ?? 'Other';
 }

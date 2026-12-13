@@ -264,23 +264,23 @@ export const icons = {
   // (Highlights), the letter's curve (Gamma), an old dog-eared photo (Fade), a drop (Saturation), a beating heart
   // (Vibrance), a rainbow (Hue), a thermometer (Temperature), a berry and its leaf (Tint: magenta ↔ green), a coffee
   // (Sepia), a paint bucket (Colorize), an upside-down smiley (Invert), stairs (Posterize), a door (Threshold).
-  'adjust-brightness': 'M8 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7 M8 1v1.5 M8 13.5V15 M1 8h1.5 M13.5 8H15 M3 3l1 1 M12 12l1 1 M13 3l-1 1 M4 12l-1 1 M6.5 7h.5 M9 7h.5 M6.5 9.5c1 .7 2 .7 3 0',
-  'adjust-contrast': 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11 M8 2.5v11 M5 7h1 M5.5 10h1',
-  'adjust-levels': 'M1.5 11.5l3-5 2 3 2.5-6 3 6 1.5-1.5 1 1.5 M1.5 11.5h13 M2 14.5l1.5-2 1.5 2z M11 14.5l1.5-2 1.5 2z',
-  'adjust-shadows': 'M4.5 13.5v-6a3.5 3.5 0 0 1 7 0v6l-1.2-1.2-1.1 1.2-1.2-1.2-1.2 1.2-1.1-1.2z M6.5 7.5h.5 M9 7.5h.5',
-  'adjust-highlights': 'M7 2.5l1.4 4.1 4.1 1.4-4.1 1.4-1.4 4.1-1.4-4.1-4.1-1.4 4.1-1.4z M13 1.5v3 M11.5 3h3 M12.5 11.5v2 M11.5 12.5h2',
-  'adjust-gamma': 'M2 4.5c2.5 0 3.5 1.5 6 6.5 M14 4.5c-2.5 0-4.5 3-6 6.5v3.5',
-  'adjust-fade': 'M2.5 2.5h9l2 2v9h-11z M11.5 2.5v2h2 M4.5 11.5l2.5-3 2 2 1.5-1.5 1.5 2.5 M9.5 5.5h.5',
-  'adjust-saturation': 'M8 1.5c2.5 3.5 4.5 5.7 4.5 8a4.5 4.5 0 0 1-9 0c0-2.3 2-4.5 4.5-8z M6 10c0 1 .8 1.8 1.8 1.8',
-  'adjust-vibrance': 'M8 13.5L3.5 9A2.6 2.6 0 0 1 8 5.5 2.6 2.6 0 0 1 12.5 9z M1 3.5l1 1 M15 3.5l-1 1 M1 12l1-1 M15 12l-1-1',
-  'adjust-hue': 'M1.5 12.5a6.5 6.5 0 0 1 13 0 M3.5 12.5a4.5 4.5 0 0 1 9 0 M5.5 12.5a2.5 2.5 0 0 1 5 0',
-  'adjust-temperature': 'M6.5 9.5V3a1.5 1.5 0 0 1 3 0v6.5a3 3 0 1 1-3 0z M8 11.5v-6 M11.5 3.5h2 M11.5 6h1.5 M11.5 8.5h2',
-  'adjust-tint': 'M3.5 10.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M7 7c0-2 1-4 3-5 M10 2c2 0 3.5 1 3.5 2.5-2 0-3.5-1-3.5-2.5z',
-  'adjust-sepia': 'M3.5 6.5h7v4a3 3 0 0 1-3 3h-1a3 3 0 0 1-3-3z M10.5 7.5h1a1.5 1.5 0 0 1 0 3h-1 M5.5 1.5c-.5 1 .5 1.5 0 3 M8.5 1.5c-.5 1 .5 1.5 0 3',
-  'adjust-colorize': 'M2.5 6.5l4.5-4.5 5 5-4.5 4.5z M2.5 6.5h9 M13 9.5c1 1.5 1.5 2.5 1.5 3a1.5 1.5 0 0 1-3 0c0-.5.5-1.5 1.5-3z',
-  'adjust-invert': 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11 M6 9.5h.5 M9.5 9.5h.5 M5.5 6.5c1.5-1.3 3.5-1.3 5 0',
-  'adjust-posterize': 'M1.5 14.5h3v-3h3v-3h3v-3h3v-3h1.5 M9 8.5a1 1 0 1 0 0-2a1 1 0 1 0 0 2',
-  'adjust-threshold': 'M3.5 14.5v-13h9v13 M1.5 14.5h13 M3.5 1.5l5 2v11 M7 9h.5',
+  brightness: 'M8 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7 M8 1v1.5 M8 13.5V15 M1 8h1.5 M13.5 8H15 M3 3l1 1 M12 12l1 1 M13 3l-1 1 M4 12l-1 1 M6.5 7h.5 M9 7h.5 M6.5 9.5c1 .7 2 .7 3 0',
+  contrast: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11 M8 2.5v11 M5 7h1 M5.5 10h1',
+  levels: 'M1.5 11.5l3-5 2 3 2.5-6 3 6 1.5-1.5 1 1.5 M1.5 11.5h13 M2 14.5l1.5-2 1.5 2z M11 14.5l1.5-2 1.5 2z',
+  shadows: 'M4.5 13.5v-6a3.5 3.5 0 0 1 7 0v6l-1.2-1.2-1.1 1.2-1.2-1.2-1.2 1.2-1.1-1.2z M6.5 7.5h.5 M9 7.5h.5',
+  highlights: 'M7 2.5l1.4 4.1 4.1 1.4-4.1 1.4-1.4 4.1-1.4-4.1-4.1-1.4 4.1-1.4z M13 1.5v3 M11.5 3h3 M12.5 11.5v2 M11.5 12.5h2',
+  gamma: 'M2 4.5c2.5 0 3.5 1.5 6 6.5 M14 4.5c-2.5 0-4.5 3-6 6.5v3.5',
+  fade: 'M2.5 2.5h9l2 2v9h-11z M11.5 2.5v2h2 M4.5 11.5l2.5-3 2 2 1.5-1.5 1.5 2.5 M9.5 5.5h.5',
+  saturation: 'M8 1.5c2.5 3.5 4.5 5.7 4.5 8a4.5 4.5 0 0 1-9 0c0-2.3 2-4.5 4.5-8z M6 10c0 1 .8 1.8 1.8 1.8',
+  vibrance: 'M8 13.5L3.5 9A2.6 2.6 0 0 1 8 5.5 2.6 2.6 0 0 1 12.5 9z M1 3.5l1 1 M15 3.5l-1 1 M1 12l1-1 M15 12l-1-1',
+  hue: 'M1.5 12.5a6.5 6.5 0 0 1 13 0 M3.5 12.5a4.5 4.5 0 0 1 9 0 M5.5 12.5a2.5 2.5 0 0 1 5 0',
+  temperature: 'M6.5 9.5V3a1.5 1.5 0 0 1 3 0v6.5a3 3 0 1 1-3 0z M8 11.5v-6 M11.5 3.5h2 M11.5 6h1.5 M11.5 8.5h2',
+  'tintbalance': 'M3.5 10.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M7 7c0-2 1-4 3-5 M10 2c2 0 3.5 1 3.5 2.5-2 0-3.5-1-3.5-2.5z',
+  sepia: 'M3.5 6.5h7v4a3 3 0 0 1-3 3h-1a3 3 0 0 1-3-3z M10.5 7.5h1a1.5 1.5 0 0 1 0 3h-1 M5.5 1.5c-.5 1 .5 1.5 0 3 M8.5 1.5c-.5 1 .5 1.5 0 3',
+  colorize: 'M2.5 6.5l4.5-4.5 5 5-4.5 4.5z M2.5 6.5h9 M13 9.5c1 1.5 1.5 2.5 1.5 3a1.5 1.5 0 0 1-3 0c0-.5.5-1.5 1.5-3z',
+  invert: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11 M6 9.5h.5 M9.5 9.5h.5 M5.5 6.5c1.5-1.3 3.5-1.3 5 0',
+  posterize: 'M1.5 14.5h3v-3h3v-3h3v-3h3v-3h1.5 M9 8.5a1 1 0 1 0 0-2a1 1 0 1 0 0 2',
+  threshold: 'M3.5 14.5v-13h9v13 M1.5 14.5h13 M3.5 1.5l5 2v11 M7 9h.5',
 } as const;
 
 export type IconName = keyof typeof icons;
@@ -294,11 +294,11 @@ export const iconFills: Partial<Record<IconName, string>> = {
   'bool-subtract': 'M1.5 1.5h9v4h-5v5h-4z',
   'bool-intersect': 'M5.5 5.5h5v5h-5z',
   'bool-exclude': 'M1.5 1.5h9v4h-5v5h-4z M10.5 5.5h4v9h-9v-4h5z',
-  'adjust-contrast': 'M8 2.5a5.5 5.5 0 0 1 0 11z',
-  'adjust-saturation': 'M3.5 9.5a4.5 4.5 0 0 0 9 0z',
-  'adjust-temperature': 'M6.5 9.5a3 3 0 1 0 3 0z',
-  'adjust-colorize': 'M13 9.5c1 1.5 1.5 2.5 1.5 3a1.5 1.5 0 0 1-3 0c0-.5.5-1.5 1.5-3z',
-  'adjust-tint': 'M3.5 10.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0',
+  contrast: 'M8 2.5a5.5 5.5 0 0 1 0 11z',
+  saturation: 'M3.5 9.5a4.5 4.5 0 0 0 9 0z',
+  temperature: 'M6.5 9.5a3 3 0 1 0 3 0z',
+  colorize: 'M13 9.5c1 1.5 1.5 2.5 1.5 3a1.5 1.5 0 0 1-3 0c0-.5.5-1.5 1.5-3z',
+  'tintbalance': 'M3.5 10.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0',
 };
 
 /** The icon as a complete SVG (to export or upload to Penpot). */

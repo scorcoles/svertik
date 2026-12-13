@@ -1,48 +1,8 @@
-// Image adjustments: an image object's own colour corrections (brightness, contrast, saturation…), mostly the ones CSS
-// and SVG filters document (W3C Filter Effects, "Shorthands"). They come down to a curve per channel, one colour
-// matrix and a few steps after it (adjustPixel), worked out here once: SVG draws them as filter primitives on the
+// Image adjustments: colour corrections of a picture (brightness, contrast, saturation…), mostly the ones CSS and
+// SVG filters document (W3C Filter Effects, "Shorthands"). Each is an effect of the stack (modifiers/adjust.ts)
+// that adds its step to what the picture already has (composeAdjust); together they come down to a curve per
+// channel, one colour matrix and a few steps after it (adjustPixel): SVG draws them as filter primitives on the
 // <image>, svertikGL in the image's own shader (a few operations a pixel), Apply writes them into the pixels.
-import type { ParamSpec } from './modifier';
-
-/** The adjustments an image object may have (`ObjectNode.adjust`), each neutral at its default (but see ALWAYS). */
-export const ADJUSTMENTS = {
-  brightness: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Brightness' },
-  contrast: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Contrast' },
-  // Levels: what becomes black (this) and white (`levelsWhite`), the rest stretched between them.
-  levels: { type: 'number', display: 'percent', default: 0, min: 0, max: 0.95, step: 0.01, label: 'Black point' },
-  shadows: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Shadows' },
-  highlights: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Highlights' },
-  gamma: { type: 'number', default: 1, min: 0.2, max: 5, step: 0.01, label: 'Gamma' },
-  fade: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Fade' },
-  saturation: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Saturation' },
-  vibrance: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Vibrance' },
-  hue: { type: 'angle', default: 0, label: 'Hue' },
-  temperature: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Temperature' },
-  tint: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Tint' },
-  sepia: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Sepia' },
-  // Colorize: the picture as one colour (`colorizeColor`), each pixel as light as it was; how much of the way.
-  colorize: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Colorize' },
-  invert: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Invert' },
-  posterize: { type: 'number', default: 4, min: 2, max: 16, step: 1, label: 'Posterize' },
-  threshold: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Threshold' },
-} satisfies Record<string, ParamSpec>;
-
-/** Values that go with an adjustment (not adjustments themselves): added and removed with it, shown beside it. */
-export const ADJUSTMENT_EXTRAS: Record<string, Record<string, ParamSpec>> = {
-  levels: { levelsWhite: { type: 'number', display: 'percent', default: 1, min: 0.05, max: 1, step: 0.01, label: 'White point' } },
-  colorize: { colorizeColor: { type: 'color', default: '#e0a060', label: 'Color' } },
-};
-
-/** What an adjustment starts at when it is added (its default, unless that would change nothing to see). */
-export const ADJUSTMENT_ADDED: Record<string, number> = { colorize: 1 };
-
-/** An adjustment's name where its first value's label isn't it (Levels: its first value is the Black point). */
-export const ADJUSTMENT_NAMES: Record<string, string> = { levels: 'Levels' };
-
-/** Adjustments that act whenever they are there, whatever their value (Posterize at 4 levels still posterizes). */
-const ALWAYS = new Set(['levels', 'posterize', 'threshold']);
-
-export type AdjustmentName = keyof typeof ADJUSTMENTS;
 
 /**
  * What an image draws its colours through, in this order: a curve per channel (`gamma`, then `shadows` and
@@ -75,7 +35,7 @@ function matrixOf(name: string, v: number, extra: Record<string, unknown> = {}):
   switch (name) {
     case 'colorize': {
       // The pixel's luminance, as twice the colour at mid grey (white goes past it towards white, as far as it can).
-      const a = Math.max(0, Math.min(1, v)), c = rgb(extra.colorizeColor);
+      const a = Math.max(0, Math.min(1, v)), c = rgb(extra.color);
       const lum = [0.2126, 0.7152, 0.0722];
       return [0, 1, 2].map((r) => [0, 1, 2].map((k) => (1 - a) * (r === k ? 1 : 0) + a * 2 * c[r]! * lum[k]!).concat(0)) as M;
     }
@@ -96,11 +56,11 @@ function matrixOf(name: string, v: number, extra: Record<string, unknown> = {}):
     // Warmer: more red and less blue; cooler, the other way.
     case 'temperature': return diag(1 + 0.25 * v, 1, 1 - 0.25 * v);
     // Magenta (more red and blue, less green) or green.
-    case 'tint': return diag(1 + 0.1 * v, 1 - 0.2 * v, 1 + 0.1 * v);
+    case 'tintbalance': return diag(1 + 0.1 * v, 1 - 0.2 * v, 1 + 0.1 * v);
     // Blacks lifted towards grey, whites kept: a matte, faded print.
     case 'fade': { const k = 0.3 * Math.max(0, Math.min(1, v)); return diag(1 - k, 1 - k, 1 - k, k); }
     case 'levels': {
-      const black = Math.max(0, Math.min(0.95, v)), white = Math.max(black + 0.01, Math.min(1, Number(extra.levelsWhite ?? 1)));
+      const black = Math.max(0, Math.min(0.95, v)), white = Math.max(black + 0.01, Math.min(1, Number(extra.white ?? 1)));
       const k = 1 / (white - black);
       return diag(k, k, k, -black * k);
     }
@@ -113,30 +73,33 @@ function matrixOf(name: string, v: number, extra: Record<string, unknown> = {}):
   }
 }
 
+/** An adjustment that changes nothing. */
+export const NO_ADJUST: ImageAdjust = { matrix: IDENTITY.flat(), gamma: 1, shadows: 0, highlights: 0, vibrance: 0, posterize: 0, threshold: -1 };
+
+const clampTo = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
 /**
- * An image object's adjustments (numbers, formulas already worked out): the matrix ones in the order they were
- * added, the curves and the rest in a fixed order (see ImageAdjust). Null when they change nothing.
+ * `a` with one more step (an adjustment effect's `type` and its values) after it: the matrix ones in the stack's
+ * order, the curves before the matrix and the rest after it whatever their place (see ImageAdjust); a second
+ * Posterize or Threshold takes the place of the first.
  */
-export function imageAdjust(adjust: Record<string, unknown> | undefined): ImageAdjust | null {
-  if (!adjust) return null;
-  const a: ImageAdjust = { matrix: [], gamma: 1, shadows: 0, highlights: 0, vibrance: 0, posterize: 0, threshold: -1 };
-  let m = IDENTITY, changed = false;
-  for (const [name, raw] of Object.entries(adjust)) {
-    const v = Number(raw);
-    const spec = (ADJUSTMENTS as Record<string, ParamSpec>)[name];
-    if (!spec || !Number.isFinite(v) || (v === (spec as { default: number }).default && !ALWAYS.has(name))) continue;
-    changed = true;
-    if (name === 'gamma') a.gamma = Math.max(0.2, Math.min(5, v));
-    else if (name === 'shadows' || name === 'highlights' || name === 'vibrance') a[name] = Math.max(-1, Math.min(1, v));
-    else if (name === 'posterize') a.posterize = Math.max(2, Math.min(16, Math.round(v)));
-    else if (name === 'threshold') a.threshold = Math.max(0, Math.min(1, v));
-    else {
-      const step = matrixOf(name, v, adjust);
-      if (step) m = then(step, m);
+export function composeAdjust(a: ImageAdjust | undefined, type: string, p: Record<string, unknown>): ImageAdjust {
+  const out: ImageAdjust = { ...(a ?? NO_ADJUST) };
+  const v = Number(p.amount ?? 0);
+  switch (type) {
+    case 'gamma': out.gamma = clampTo(out.gamma * clampTo(Number(p.gamma ?? 1), 0.2, 5), 0.04, 25); break;
+    case 'shadows': case 'highlights': case 'vibrance': out[type] = clampTo(out[type] + v, -1, 1); break;
+    case 'posterize': out.posterize = clampTo(Math.round(Number(p.levels ?? 4)), 2, 16); break;
+    case 'threshold': out.threshold = clampTo(Number(p.level ?? 0.5), 0, 1); break;
+    default: {
+      const step = matrixOf(type, type === 'hue' ? Number(p.angle ?? 0) : type === 'levels' ? Number(p.black ?? 0) : v, p);
+      if (step) out.matrix = then(step, unflat(out.matrix)).flat();
     }
   }
-  return changed ? { ...a, matrix: m.flat() } : null;
+  return out;
 }
+
+const unflat = (m: number[]): M => [m.slice(0, 4), m.slice(4, 8), m.slice(8, 12)] as M;
 
 const LUM = [0.2126, 0.7152, 0.0722] as const;
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);

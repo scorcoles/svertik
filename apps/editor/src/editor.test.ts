@@ -31,12 +31,18 @@ describe('Editor', () => {
     const source = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="data:image/png;base64,AAAA" width="10" height="10"/></svg>';
     e.scene = { version: 1, objects: [{ kind: 'object', id: 'photo', name: 'Photo', stack: [], source }] };
     e.selected = 'photo';
-    for (const type of ['clone', 'mirror', 'step', 'gravity', 'blur']) expect(e.canAdd(type)).toBe(true);
-    for (const type of ['twist', 'crack', 'halftone', 'color']) expect(e.canAdd(type)).toBe(false);
-    e.addAdjust('levels');
-    e.addAdjust('saturation');
+    for (const type of ['clone', 'mirror', 'step', 'gravity', 'blur', 'shear', 'twist', 'perspective']) expect(e.canAdd(type)).toBe(true);
+    for (const type of ['roundcorners', 'crack', 'noise', 'halftone', 'color']) expect(e.canAdd(type)).toBe(false);
+    expect(e.canAdd('saturation') && e.canAdd('levels')).toBe(true);
+    e.add('saturation');
+    e.add('levels');
     const photo = e.scene!.objects[0]!;
-    expect(photo.kind === 'object' && photo.adjust).toEqual({ levels: 0, levelsWhite: 1, saturation: 0 });
+    expect(photo.stack.map((m) => m.type)).toEqual(['saturation', 'levels']);
+    expect(e.adjustmentsOf(photo)).toHaveLength(2);
+    // On a drawing without a picture they aren't offered.
+    e.scene = { version: 1, objects: [{ kind: 'shape', id: 'box', name: 'Box', stack: [], shape: 'rectangle', params: {} }] };
+    e.selected = 'box';
+    expect(e.canAdd('saturation')).toBe(false);
   });
   it('groups a loose vector before adding Physics (it simulates the objects of a group)', () => {
     const e = new Editor();

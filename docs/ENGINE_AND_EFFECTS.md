@@ -255,17 +255,25 @@ The editor saves a project as JSON: `{ "svertik": "project", "version": 1, "name
 
 ### Image adjustments
 
-An object whose SVG holds a picture (an imported PNG or JPEG is one) may carry its own colour corrections in `adjust`, numbers or `{ "$expr", "fallback" }` formulas:
+Colour corrections of a picture are effects of the stack, in **Filters › Image adjustments**, one each, and only for images (on anything without a picture they do nothing; the editor offers them only with an image selected). Each adds its step to what the picture already has, so they add up in the stack's order, with their values as numbers, formulas or keys like any other effect's:
 
-- In the colour matrix, in the order they were added: `brightness` (−1…1, multiplies: 0.5 is 1.5×), `contrast` (−1…1, about mid grey), `levels` (the black point, 0–0.95) with `levelsWhite` (the white point, 0.05–1; the rest stretched between them), `fade` (0–1, blacks lifted towards grey, whites kept), `saturation` (−1 grey … 1 twice as vivid), `hue` (degrees), `temperature` (−1 cool … 1 warm), `tint` (−1 green … 1 magenta), `sepia`, `invert` and `colorize` (0–1) with `colorizeColor` (`#rrggbb`: the picture in that one colour, each pixel as light as it was, mid grey giving the colour itself). Hue, saturation, sepia, brightness, contrast and invert are the CSS / SVG filter shorthands (W3C Filter Effects matrices).
-- In a fixed order around it: first a curve per channel, `gamma` (0.2–5, 1 as it is; above 1 lightens the mid tones), then `shadows` and `highlights` (−1…1: the dark or the light tones raised or lowered, black and white kept); after the matrix, `vibrance` (−1…1: duller colours saturated more than vivid ones; SVG draws it as a plain saturation), `posterize` (2–16 levels a channel) and `threshold` (0–1: white where the luminance reaches it, black elsewhere). Levels, Posterize and Threshold act whatever their value; the rest change nothing at their default.
+- In the colour matrix, in the stack's order: `brightness` (`amount` −1…1, multiplies: 0.5 is 1.5×), `contrast` (`amount` −1…1, about mid grey), `levels` (`black` 0–0.95 and `white` 0.05–1: the rest stretched between them), `fade` (`amount` 0–1, blacks lifted towards grey, whites kept), `saturation` (`amount` −1 grey … 1 twice as vivid), `hue` (`angle`, degrees), `temperature` (`amount` −1 cool … 1 warm), `tintbalance` (Tint balance, `amount` −1 green … 1 magenta), `sepia`, `invert` and `colorize` (`amount` 0–1; Colorize with its `color`, `#rrggbb`: the picture in that one colour, each pixel as light as it was, mid grey giving the colour itself). Hue, saturation, sepia, brightness, contrast and invert are the CSS / SVG filter shorthands (W3C Filter Effects matrices).
+- Wherever they are in the stack: before the matrix a curve per channel, `gamma` (`gamma` 0.2–5, 1 as it is; above 1 lightens the mid tones; two multiply), then `shadows` and `highlights` (`amount` −1…1: the dark or the light tones raised or lowered, black and white kept; two add up); after the matrix `vibrance` (`amount` −1…1: duller colours saturated more than vivid ones; SVG draws it as a plain saturation), `posterize` (`levels` 2–16 a channel) and `threshold` (`level` 0–1: white where the luminance reaches it, black elsewhere); a second Posterize or Threshold replaces the first.
 
-They apply to the picture itself, before the object's effects. SVG draws them as filter primitives on the `<image>` (a table, a colour matrix, discrete tables), svertikGL in the picture's own shader: next to free. `imageAdjust(adjust)` works them out, `adjustPixel(a, r, g, b)` gives one pixel. Editor: **Filters › Image adjustments** (usable when an image is selected) adds one; the image's **Adjust** section (after Display) shows those it has, each removable; **Apply**, after a warning, writes them into the picture's pixels (PNG, or JPEG if it was one; formulas with their value at the current time) and removes them, which only Undo reverts.
+They change the picture's colours, not the drawing, so the rest of the stack works as ever, and on the GPU a deformed picture keeps them (they may go before or after the deformers). SVG draws them as filter primitives on the `<image>` (a table, a colour matrix, discrete tables), svertikGL in the picture's own shader: next to free. `composeAdjust(a, type, params)` adds one step, `adjustPixel(a, r, g, b)` gives one pixel. Editor: the image's **Adjust** section (after Display, while its stack has adjustments on) has **Apply**, which after a warning writes them into the picture's pixels (PNG, or JPEG if it was one; formulas with their value at the current time) and removes them and their keys; only Undo reverts it.
 
 ```json
-{ "kind": "object", "id": "photo", "name": "Photo", "source": "<svg …><image href=\"data:image/jpeg;base64,…\" …/></svg>", "stack": [],
-  "adjust": { "saturation": -1, "contrast": 0.3, "brightness": { "$expr": "0.2 * sin(scene.time)", "fallback": 0 } } }
+{ "kind": "object", "id": "photo", "name": "Photo", "source": "<svg …><image href=\"data:image/jpeg;base64,…\" …/></svg>",
+  "stack": [
+    { "id": "grey", "type": "saturation", "params": { "amount": -1 } },
+    { "id": "punch", "type": "contrast", "params": { "amount": 0.3 } },
+    { "id": "breathe", "type": "brightness", "params": { "amount": { "$expr": "0.2 * sin(scene.time)", "fallback": 0 } } }
+  ] }
 ```
+
+### Effects on an image
+
+An image object takes what moves, turns, copies or hides it whole (Transform, Shear, Opacity, Mask, Clone, Mirror, Echo, the effectors with those inside, Follow Path, Look At, Arrange, Hop, Swarm, Gravity, Rigid Body), the filters, and the deformers svertikGL bends a picture with: Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Compress, Perspective and Fold (also inside Keep Bounds). On the GPU its picture becomes the fill of a mesh (as an Image Fill, Local) that they move, finely cut so the picture bends with it; its adjustments go along. SVG, the command line and Lottie can't bend a picture: they lay it on the bent outline's corners. Cuts (Crack, Voronoi, Round Corners…) and the effects that read or set a fill colour (Halftone, Color…) are not offered for images in the editor.
 
 ### Web export (editor)
 
@@ -1281,6 +1289,42 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `invert`: boolean, default `false`, not animatable, only when `mode` is `shape`
 11. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
    - `opacity`: number, default `0.5`, 0..1
+12. **`brightness`** (Brightness, menu Filters): Lighter or darker picture: every channel multiplied (negative darkens). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `0.2`, -1..1
+13. **`contrast`** (Contrast, menu Filters): More or less difference between light and dark, about mid grey. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `0.2`, -1..1
+14. **`levels`** (Levels, menu Filters): Stretches the tones: Black point becomes black and White point white, the rest spread between them. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `black` (**Black point**): number, default `0.1`, 0..0.95
+   - `white` (**White point**): number, default `0.9`, 0.05..1
+15. **`shadows`** (Shadows, menu Filters): Lifts the dark tones (negative sinks them), leaving black, white and the mid tones almost as they are. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `0.4`, -1..1
+16. **`highlights`** (Highlights, menu Filters): Brings the light tones down (positive brightens them), leaving the shadows. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `-0.4`, -1..1
+17. **`gamma`** (Gamma, menu Filters): Bends the tones: above 1 lighter mid tones, below 1 darker; black and white stay. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `gamma`: number, default `1.4`, 0.2..5
+18. **`fade`** (Fade, menu Filters): Lifts the blacks towards grey: a matte, faded print. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `0.5`, 0..1
+19. **`saturation`** (Saturation, menu Filters): More or less colour: −100 % is grey, positive makes colours more vivid. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `-1`, -1..1
+20. **`vibrance`** (Vibrance, menu Filters): Saturates the dull colours more than the vivid ones, so skin doesn't overdo it. Applied after the colour adjustments; SVG draws it as a plain saturation. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `0.5`, -1..1
+21. **`hue`** (Hue, menu Filters): Turns every colour around the colour wheel by Angle. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `angle`: angle, default `90`
+22. **`temperature`** (Temperature, menu Filters): Warmer (more red, less blue) or cooler. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `0.4`, -1..1
+23. **`tintbalance`** (Tint balance, menu Filters): Magenta (positive) or green: Temperature's partner in a white balance. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `0.4`, -1..1
+24. **`sepia`** (Sepia, menu Filters): Brownish old-photo tones, by Amount. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `1`, 0..1
+25. **`colorize`** (Colorize, menu Filters): The picture in one Color, each pixel as light as it was; Amount is how much of the way. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `1`, 0..1
+   - `color`: color, default `"#e0a060"`
+26. **`invert`** (Invert, menu Filters): A negative of the picture, by Amount (50 % is flat grey). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `amount`: number, default `1`, 0..1
+27. **`posterize`** (Posterize, menu Filters): Few tones: each channel cut into Levels steps. Applied after the colour adjustments; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `levels`: number, default `4`, 2..16
+28. **`threshold`** (Threshold, menu Filters): Black and white only: white where the pixel is lighter than Level. Applied last; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+   - `level`: number, default `0.5`, 0..1
 
 ### 7.5 SVG filters (`kind: "filter"`): applied by the browser after the whole stack
 

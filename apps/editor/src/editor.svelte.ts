@@ -14,10 +14,8 @@ import {
   overlappingFills,
   isScene,
   isNumericExpression,
-  imageAdjust,
-  ADJUSTMENTS,
-  ADJUSTMENT_ADDED,
-  ADJUSTMENT_EXTRAS,
+  NO_ADJUST,
+  composeAdjust,
   evaluateSceneExpressions,
   sceneDuration,
   compositionTime,
@@ -325,14 +323,16 @@ function firstWordName(text: string): string {
 }
 
 /**
- * What an image (an object holding a picture) can take besides filters: what moves, turns, copies or hides it whole.
- * Its picture sits on its rectangle by three corners, so anything that bends or cuts the outline would leave it
- * misplaced (Twist, Round Corners, Crack…), and what reads or sets a fill colour (Halftone, Color…) doesn't see it.
+ * What an image (an object holding a picture) can take besides filters: what moves, turns, copies or hides it whole,
+ * and the deformers svertikGL bends a picture with (its picture becomes the fill of a mesh they move; SVG lays it on
+ * the bent outline's corners). Cuts and other deformers would leave it misplaced (Round Corners, Crack…), and what
+ * reads or sets a fill colour (Halftone, Color…) doesn't see it.
  */
 export const IMAGE_EFFECTS = new Set([
-  'transform', 'opacity', 'mask', 'clone', 'mirror', 'echo',
+  'transform', 'shear', 'opacity', 'mask', 'clone', 'mirror', 'echo',
   'step', 'stagger', 'range', 'field', 'each', 'oscillate', 'wiggle', 'pulse', 'shake',
   'followpath', 'lookat', 'arrange', 'hop', 'swarm', 'gravity', 'rigidbody',
+  'spherize', 'twist', 'cylinder', 'wave', 'bend', 'ripple', 'taper', 'compress', 'perspective', 'fold', 'keepbounds',
 ]);
 
 export class Editor {
@@ -1987,24 +1987,41 @@ export class Editor {
     }
   }
 
+  /** The image adjustments (Filters › Image adjustments) at the top of an object's stack that are on. */
+  adjustmentsOf(node: SceneNode): ModifierInstance[] {
+    return node.stack.filter((m) => m.enabled !== false && registry.get(m.type)?.family === 'adjust');
+  }
+
   /**
-   * Image › Adjust › Apply: the adjustments written into the picture's pixels (the SVG's <image>s) and taken away.
-   * Formulas count with their value now. Undo brings them back; nothing else does. Gives the reason when it can't.
+   * Image › Adjust › Apply: the image adjustments of its stack written into the picture's pixels (the SVG's
+   * <image>s) and taken away, with their keys. Formulas count with their value now. Undo brings them back; nothing
+   * else does. Gives the reason when it can't.
    */
   async applyAdjust(id: string): Promise<string | null> {
     const at = this.scene ? locateNode(this.scene.objects, id) : null;
-    if (!at || at.node.kind !== 'object' || !at.node.adjust || this.isLocked(id)) return null;
+    if (!at || at.node.kind !== 'object' || this.isLocked(id)) return null;
+    const steps = this.adjustmentsOf(at.node);
+    if (!steps.length) return null;
     // (Formulas as they are now: the scene worked out at this moment.)
     const resolved = evaluateSceneExpressions(sampleScene($state.snapshot(this.scene) as SceneV1, this.time));
     const now = locateNode(resolved.objects, id)?.node;
-    const adjust = imageAdjust(now?.kind === 'object' ? now.adjust as Record<string, unknown> | undefined : undefined);
+    let adjust = NO_ADJUST;
+    for (const step of steps) {
+      const def = registry.get(step.type)!;
+      const params = now?.stack.find((m) => m.id === step.id)?.params ?? step.params;
+      adjust = composeAdjust(adjust, step.type, { ...Object.fromEntries(Object.entries(def.params).map(([key, spec]) => [key, (spec as { default?: unknown }).default])), ...params });
+    }
     const node = at.node;
     try {
-      if (adjust) node.source = await bakeSource(node.source, adjust);
+      node.source = await bakeSource(node.source, adjust);
     } catch (error) {
       return error instanceof Error && error.name === 'SecurityError' ? t('The picture comes from another site that does not allow reading it.') : t('The picture could not be read.');
     }
-    delete node.adjust;
+    const gone = new Set(steps.map((m) => m.id));
+    node.stack = node.stack.filter((m) => !gone.has(m.id));
+    const anim = this.scene!.animation;
+    if (anim) anim.tracks = anim.tracks.filter((track) => !(track.on === 'modifier' && gone.has(track.modifier ?? '')));
+    if (this.selected && gone.has(this.selected)) this.selected = node.id;
     this.record(true);
     return null;
   }
@@ -3328,8 +3345,10 @@ export class Editor {
     const node = this.activeNode;
     // Physics simulates the children of a group: on anything else, `add` groups it first.
     if (type === 'physics') return true;
-    if (node?.kind !== 'object' || !/<image\b/i.test(node.source)) return true;
-    const def = registry.get(type);
+    // Image adjustments only on a picture; on a picture, only what keeps it whole (IMAGE_EFFECTS).
+    const def = registry.get(type), image = node?.kind === 'object' && /<image\b/i.test(node.source);
+    if (def?.family === 'adjust') return image;
+    if (!image) return true;
     return IMAGE_EFFECTS.has(type) || def?.kind === 'filter';
   }
 
@@ -3553,33 +3572,6 @@ export class Editor {
     const modifier = this.scene ? locateModifier(this.scene, id)?.inst : undefined;
     if (!modifier) return;
     modifier.params = params;
-    this.record();
-  }
-
-  /** The active object if it holds a picture (Filters › Image adjustments act on it), else null. */
-  get activeImage(): ObjectNode | null {
-    const n = this.activeNode;
-    return n?.kind === 'object' && /<image\b/i.test(n.source) ? n : null;
-  }
-
-  /** Adds an adjustment to the active image (with its companions, at the value it starts at), unless it has it. */
-  addAdjust(name: string) {
-    const n = this.activeImage;
-    if (!n || name in (n.adjust ?? {})) return;
-    const spec = (ADJUSTMENTS as Record<string, { default: unknown }>)[name];
-    if (!spec) return;
-    const own: Record<string, unknown> = { [name]: ADJUSTMENT_ADDED[name] ?? spec.default };
-    for (const [key, extra] of Object.entries(ADJUSTMENT_EXTRAS[name] ?? {})) own[key] = (extra as { default: unknown }).default;
-    this.setAdjust(n.id, { ...(n.adjust ?? {}), ...own });
-  }
-
-  /** An image object's adjustments (see the engine's ADJUSTMENTS), in the order they were added; empty removes them. */
-  setAdjust(id: string, adjust: Record<string, unknown>) {
-    if (this.isLocked(id)) return;
-    const n = this.scene ? locateNode(this.scene.objects, id)?.node : undefined;
-    if (!n || n.kind !== 'object') return;
-    if (Object.keys(adjust).length) n.adjust = adjust as typeof n.adjust;
-    else delete n.adjust;
     this.record();
   }
 

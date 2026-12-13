@@ -4,6 +4,14 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+
+- Deformers on images: Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Compress, Perspective and Fold bend an image's picture on the GPU (a finely cut mesh, its adjustments included); SVG lays it on the bent outline's corners. Shear too, everywhere.
+
+### Changed
+
+- Image adjustments are effects of the stack now, one each in Filters › Image adjustments (only for images): they can be keyed, switched off, reordered and repeated like any effect, and add up in the stack's order. Tint is Tint balance (`tintbalance`). The object's `adjust` field is gone; its Adjust section keeps only Apply, which bakes the stack's adjustments into the picture and removes them.
+
 ## 0.0.53
 
 ### Added

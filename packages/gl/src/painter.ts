@@ -26,7 +26,7 @@ import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialP
 import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { gradientOf, gradientPass, type GradientPass } from './gradient';
-import { imagePass, pictureOf, sweepImages, tilingOf, type ImagePass } from './image';
+import { imagePass, pictureOf, setAdjust, sweepImages, tilingOf, type ImagePass } from './image';
 import { lookKey, texturePass, updateRelief, updateTexture, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
@@ -1009,6 +1009,7 @@ export function createPainter(tag = ''): Painter {
           u.tiling.value = tilingOf(shape);
           const bg = parseColor(pic.background);
           u.under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);
+          setAdjust(u.adjust, pic.adjust);
         }
         if (rigid) {
           // Each copy's pivot: its drawing's centre; its turn measured a short step away (the engine's mapDeformer).

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
-  import { ADJUSTMENTS, ADJUSTMENT_NAMES, autonomousGenerators } from '@svertik/engine';
+  import { autonomousGenerators } from '@svertik/engine';
   import { DropdownMenu } from 'bits-ui';
   import { Icon, type IconName } from '@svertik/ui';
   import { registry, type Editor } from './editor.svelte';
@@ -12,11 +12,12 @@
     types: string[];
     /** Icon only, for the vertical rail: the name goes in the tooltip and the menu opens to the right. */
     compact?: boolean;
-    /** Filters: the image adjustments after the effects, usable only when an image is selected (it has none of its own). */
-    adjustments?: boolean;
   }
-  let { editor, label, icon, types, compact = false, adjustments = false }: Props = $props();
-  const adjustmentNames = Object.entries(ADJUSTMENTS as Record<string, { label?: string }>).map(([name, spec]) => [name, ADJUSTMENT_NAMES[name] ?? spec.label ?? name] as const);
+  let { editor, label, icon, types, compact = false }: Props = $props();
+  // Image adjustments (Filters) go after the other effects, under their own heading: only for pictures.
+  const adjusting = (type: string) => registry.get(type)?.family === 'adjust';
+  const plain = $derived(types.filter((type) => !adjusting(type)));
+  const adjustments = $derived(types.filter(adjusting));
 </script>
 
 <DropdownMenu.Root>
@@ -38,22 +39,20 @@
       avoidCollisions={true}
       collisionPadding={8}
     >
-      {#each types as type (type)}
+      {#each plain as type (type)}
         {@const source = autonomousGenerators.find((item) => item.type === type)}
         <DropdownMenu.Item class="sv-menu-item" disabled={!source && !editor.canAdd(type)} title={!source && !editor.canAdd(type) ? t('Not available for raster images') : undefined} onSelect={() => source ? editor.addShape(type) : editor.add(type)}>
           <Icon name={type as IconName} />
           <span class="effect-name">{source?.label ?? registry.get(type)?.label}</span>
         </DropdownMenu.Item>
       {/each}
-      {#if adjustments}
-        {@const image = editor.activeImage}
+      {#if adjustments.length}
         <div class="sv-menu-rule" role="separator"></div>
         <div class="sv-menu-heading">{t('Image adjustments')}</div>
-        {#each adjustmentNames as [name, title] (name)}
-          {@const has = !!image && name in (image.adjust ?? {})}
-          <DropdownMenu.Item class="sv-menu-item" disabled={!image || has} title={!image ? t('Only for images') : has ? t('The image has it already') : undefined} onSelect={() => editor.addAdjust(name)}>
-            <Icon name={`adjust-${name}` as IconName} />
-            <span class="effect-name">{t(title)}</span>
+        {#each adjustments as type (type)}
+          <DropdownMenu.Item class="sv-menu-item" disabled={!editor.canAdd(type)} title={!editor.canAdd(type) ? t('Only for images') : undefined} onSelect={() => editor.add(type)}>
+            <Icon name={type as IconName} />
+            <span class="effect-name">{registry.get(type)?.label}</span>
           </DropdownMenu.Item>
         {/each}
       {/if}

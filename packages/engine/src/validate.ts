@@ -1,4 +1,3 @@
-import { ADJUSTMENTS } from './adjust';
 import { parsePatch } from './tone-patch';
 import { isPathContours, parsePathPointParam, readPathPointTarget } from './manual-path';
 import { mouseParams } from './mouse';
@@ -145,14 +144,6 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       }
       if (n.kind === 'object' && typeof n.source !== 'string') errors.push(`${name(n)}: needs a source SVG`);
       if (n.kind === 'object' && !n.source && n.href) warnings.push(`${name(n)}: its SVG "${n.href}" is not loaded (it draws nothing)`);
-      if (n.kind === 'object' && n.adjust) {
-        for (const [key, value] of Object.entries(n.adjust)) {
-          if (key === 'levelsWhite') { if (typeof value !== 'number' && !isNumericExpression(value)) errors.push(`${name(n)}: levelsWhite must be a number or a formula`); continue; }
-          if (key === 'colorizeColor') { if (typeof value !== 'string') errors.push(`${name(n)}: colorizeColor must be a colour`); continue; }
-          if (!(key in ADJUSTMENTS)) warnings.push(`${name(n)}: unknown adjustment "${key}" (${Object.keys(ADJUSTMENTS).join(', ')})`);
-          else if (typeof value !== 'number' && !isNumericExpression(value)) errors.push(`${name(n)}: adjustment "${key}" must be a number or a formula`);
-        }
-      }
       if (n.kind === 'instance') {
         if (n.mouse) {
           checkParams(mouseParams, n.mouse, name(n) + ' Mouse Instance');

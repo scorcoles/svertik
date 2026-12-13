@@ -1143,6 +1143,12 @@ function copiesOf(shape: Shape): Shape[] {
 const ONE = new Float64Array([1, 0, 0, 1, 0, 0]);
 /** Ordinary shapes as batches of one copy each (what a deformer left to the GPU works on), or null. */
 function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | null {
+  // A picture (an image object) on its upright rectangle goes as a fill of it, so the GPU's deformers bend it.
+  if (geo.shapes.some((shape) => shape.image)) {
+    const shapes = geo.shapes.map(pictureAsFill);
+    if (shapes.some((shape) => !shape)) return null;
+    geo = { ...geo, shapes: shapes as Shape[] };
+  }
   if (geo.shapes.some((shape) => shape.rigidGroup !== undefined || shape.packed || !shape.subpaths.length || shape.style['stroke-dasharray'])) return null;
   // (Each shape a batch, or none: what is left to the GPU must all be.)
   const pack = (shapes: Shape[]) => {
@@ -1173,6 +1179,31 @@ function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | nu
     return pack(runs) ?? (runs.length < geo.shapes.length && geo.shapes.length <= MAX_DRAWINGS ? pack(geo.shapes) : null);
   }
   return pack(geo.shapes);
+}
+
+/**
+ * An image as a shape filled with its picture (Image Fill, Local, fitted as its preserveAspectRatio says): the same
+ * drawing, which a batch can take. Null when its rectangle isn't upright (as imported it is) or it has no size.
+ */
+function pictureAsFill(shape: Shape): Shape | null {
+  const image = shape.image;
+  if (!image) return shape;
+  const sp = shape.subpaths[0];
+  if (shape.subpaths.length !== 1 || !sp || sp.segs.length < 4) return null;
+  // (Subdivided before a deformer or not: every point on the edges of its box.)
+  const points = [sp.start, ...sp.segs.map((s) => s.p)];
+  const x = Math.min(...points.map((p) => p[0])), y = Math.min(...points.map((p) => p[1]));
+  const rx = Math.max(...points.map((p) => p[0])), by = Math.max(...points.map((p) => p[1]));
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (!(rx > x) || !(by > y) || points.some(([px, py]) => !near(px, x) && !near(px, rx) && !near(py, y) && !near(py, by))) return null;
+  const ry = y;
+  const { image: _image, ...rest } = shape;
+  const fit = image.preserveAspectRatio === 'none' ? 'stretch' : image.preserveAspectRatio.includes('slice') ? 'cover' : 'contain';
+  return {
+    ...rest,
+    style: { ...shape.style, fill: '#ffffff', stroke: 'none' },
+    imageFill: { href: image.href, x, y, width: rx - x, height: by - ry, sourceWidth: image.width, sourceHeight: image.height, fit, scale: 1, position: [0.5, 0.5], background: 'none', mapping: 'local', fromImage: true, ...(image.adjust ? { adjust: image.adjust } : {}) },
+  };
 }
 
 // ── Styles on a Clone's batch ────────────────────────────────────────────────────────────────────────────────────

@@ -3255,6 +3255,180 @@ export function tone(params?: ToneParams, ...rest: EffectRest<ToneParams>): Effe
 export function tone(name: string, params?: ToneParams, ...rest: EffectRest<ToneParams>): Effect<ToneParams>;
 export function tone(...args: unknown[]): Effect<ToneParams> { return effect<ToneParams>("tone", ...(args as [])); }
 
+export interface BrightnessParams {
+  /** Default 0.2. -1 to 1. */
+  amount?: Num;
+}
+
+/** Brightness. Lighter or darker picture: every channel multiplied (negative darkens). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function brightness(params?: BrightnessParams, ...rest: EffectRest<BrightnessParams>): Effect<BrightnessParams>;
+export function brightness(name: string, params?: BrightnessParams, ...rest: EffectRest<BrightnessParams>): Effect<BrightnessParams>;
+export function brightness(...args: unknown[]): Effect<BrightnessParams> { return effect<BrightnessParams>("brightness", ...(args as [])); }
+
+export interface ContrastParams {
+  /** Default 0.2. -1 to 1. */
+  amount?: Num;
+}
+
+/** Contrast. More or less difference between light and dark, about mid grey. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function contrast(params?: ContrastParams, ...rest: EffectRest<ContrastParams>): Effect<ContrastParams>;
+export function contrast(name: string, params?: ContrastParams, ...rest: EffectRest<ContrastParams>): Effect<ContrastParams>;
+export function contrast(...args: unknown[]): Effect<ContrastParams> { return effect<ContrastParams>("contrast", ...(args as [])); }
+
+export interface LevelsParams {
+  /** Black point. Default 0.1. 0 to 0.95. */
+  black?: Num;
+  /** White point. Default 0.9. 0.05 to 1. */
+  white?: Num;
+}
+
+/** Levels. Stretches the tones: Black point becomes black and White point white, the rest spread between them. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function levels(params?: LevelsParams, ...rest: EffectRest<LevelsParams>): Effect<LevelsParams>;
+export function levels(name: string, params?: LevelsParams, ...rest: EffectRest<LevelsParams>): Effect<LevelsParams>;
+export function levels(...args: unknown[]): Effect<LevelsParams> { return effect<LevelsParams>("levels", ...(args as [])); }
+
+export interface ShadowsParams {
+  /** Default 0.4. -1 to 1. */
+  amount?: Num;
+}
+
+/** Shadows. Lifts the dark tones (negative sinks them), leaving black, white and the mid tones almost as they are. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function shadows(params?: ShadowsParams, ...rest: EffectRest<ShadowsParams>): Effect<ShadowsParams>;
+export function shadows(name: string, params?: ShadowsParams, ...rest: EffectRest<ShadowsParams>): Effect<ShadowsParams>;
+export function shadows(...args: unknown[]): Effect<ShadowsParams> { return effect<ShadowsParams>("shadows", ...(args as [])); }
+
+export interface HighlightsParams {
+  /** Default -0.4. -1 to 1. */
+  amount?: Num;
+}
+
+/** Highlights. Brings the light tones down (positive brightens them), leaving the shadows. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function highlights(params?: HighlightsParams, ...rest: EffectRest<HighlightsParams>): Effect<HighlightsParams>;
+export function highlights(name: string, params?: HighlightsParams, ...rest: EffectRest<HighlightsParams>): Effect<HighlightsParams>;
+export function highlights(...args: unknown[]): Effect<HighlightsParams> { return effect<HighlightsParams>("highlights", ...(args as [])); }
+
+export interface GammaParams {
+  /** Default 1.4. 0.2 to 5. */
+  gamma?: Num;
+}
+
+/** Gamma. Bends the tones: above 1 lighter mid tones, below 1 darker; black and white stay. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function gamma(params?: GammaParams, ...rest: EffectRest<GammaParams>): Effect<GammaParams>;
+export function gamma(name: string, params?: GammaParams, ...rest: EffectRest<GammaParams>): Effect<GammaParams>;
+export function gamma(...args: unknown[]): Effect<GammaParams> { return effect<GammaParams>("gamma", ...(args as [])); }
+
+export interface FadeParams {
+  /** Default 0.5. 0 to 1. */
+  amount?: Num;
+}
+
+/** Fade. Lifts the blacks towards grey: a matte, faded print. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function fade(params?: FadeParams, ...rest: EffectRest<FadeParams>): Effect<FadeParams>;
+export function fade(name: string, params?: FadeParams, ...rest: EffectRest<FadeParams>): Effect<FadeParams>;
+export function fade(...args: unknown[]): Effect<FadeParams> { return effect<FadeParams>("fade", ...(args as [])); }
+
+export interface SaturationParams {
+  /** Default -1. -1 to 1. */
+  amount?: Num;
+}
+
+/** Saturation. More or less colour: −100 % is grey, positive makes colours more vivid. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function saturation(params?: SaturationParams, ...rest: EffectRest<SaturationParams>): Effect<SaturationParams>;
+export function saturation(name: string, params?: SaturationParams, ...rest: EffectRest<SaturationParams>): Effect<SaturationParams>;
+export function saturation(...args: unknown[]): Effect<SaturationParams> { return effect<SaturationParams>("saturation", ...(args as [])); }
+
+export interface VibranceParams {
+  /** Default 0.5. -1 to 1. */
+  amount?: Num;
+}
+
+/** Vibrance. Saturates the dull colours more than the vivid ones, so skin doesn't overdo it. Applied after the colour adjustments; SVG draws it as a plain saturation. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function vibrance(params?: VibranceParams, ...rest: EffectRest<VibranceParams>): Effect<VibranceParams>;
+export function vibrance(name: string, params?: VibranceParams, ...rest: EffectRest<VibranceParams>): Effect<VibranceParams>;
+export function vibrance(...args: unknown[]): Effect<VibranceParams> { return effect<VibranceParams>("vibrance", ...(args as [])); }
+
+export interface HueParams {
+  /** Default 90. */
+  angle?: Num;
+}
+
+/** Hue. Turns every colour around the colour wheel by Angle. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function hue(params?: HueParams, ...rest: EffectRest<HueParams>): Effect<HueParams>;
+export function hue(name: string, params?: HueParams, ...rest: EffectRest<HueParams>): Effect<HueParams>;
+export function hue(...args: unknown[]): Effect<HueParams> { return effect<HueParams>("hue", ...(args as [])); }
+
+export interface TemperatureParams {
+  /** Default 0.4. -1 to 1. */
+  amount?: Num;
+}
+
+/** Temperature. Warmer (more red, less blue) or cooler. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function temperature(params?: TemperatureParams, ...rest: EffectRest<TemperatureParams>): Effect<TemperatureParams>;
+export function temperature(name: string, params?: TemperatureParams, ...rest: EffectRest<TemperatureParams>): Effect<TemperatureParams>;
+export function temperature(...args: unknown[]): Effect<TemperatureParams> { return effect<TemperatureParams>("temperature", ...(args as [])); }
+
+export interface TintBalanceParams {
+  /** Default 0.4. -1 to 1. */
+  amount?: Num;
+}
+
+/** Tint balance. Magenta (positive) or green: Temperature's partner in a white balance. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function tintBalance(params?: TintBalanceParams, ...rest: EffectRest<TintBalanceParams>): Effect<TintBalanceParams>;
+export function tintBalance(name: string, params?: TintBalanceParams, ...rest: EffectRest<TintBalanceParams>): Effect<TintBalanceParams>;
+export function tintBalance(...args: unknown[]): Effect<TintBalanceParams> { return effect<TintBalanceParams>("tintbalance", ...(args as [])); }
+
+export interface SepiaParams {
+  /** Default 1. 0 to 1. */
+  amount?: Num;
+}
+
+/** Sepia. Brownish old-photo tones, by Amount. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function sepia(params?: SepiaParams, ...rest: EffectRest<SepiaParams>): Effect<SepiaParams>;
+export function sepia(name: string, params?: SepiaParams, ...rest: EffectRest<SepiaParams>): Effect<SepiaParams>;
+export function sepia(...args: unknown[]): Effect<SepiaParams> { return effect<SepiaParams>("sepia", ...(args as [])); }
+
+export interface ColorizeParams {
+  /** Default 1. 0 to 1. */
+  amount?: Num;
+  /** Default "#e0a060". */
+  color?: string;
+}
+
+/** Colorize. The picture in one Color, each pixel as light as it was; Amount is how much of the way. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function colorize(params?: ColorizeParams, ...rest: EffectRest<ColorizeParams>): Effect<ColorizeParams>;
+export function colorize(name: string, params?: ColorizeParams, ...rest: EffectRest<ColorizeParams>): Effect<ColorizeParams>;
+export function colorize(...args: unknown[]): Effect<ColorizeParams> { return effect<ColorizeParams>("colorize", ...(args as [])); }
+
+export interface InvertParams {
+  /** Default 1. 0 to 1. */
+  amount?: Num;
+}
+
+/** Invert. A negative of the picture, by Amount (50 % is flat grey). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function invert(params?: InvertParams, ...rest: EffectRest<InvertParams>): Effect<InvertParams>;
+export function invert(name: string, params?: InvertParams, ...rest: EffectRest<InvertParams>): Effect<InvertParams>;
+export function invert(...args: unknown[]): Effect<InvertParams> { return effect<InvertParams>("invert", ...(args as [])); }
+
+export interface PosterizeParams {
+  /** Default 4. 2 to 16. */
+  levels?: Num;
+}
+
+/** Posterize. Few tones: each channel cut into Levels steps. Applied after the colour adjustments; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function posterize(params?: PosterizeParams, ...rest: EffectRest<PosterizeParams>): Effect<PosterizeParams>;
+export function posterize(name: string, params?: PosterizeParams, ...rest: EffectRest<PosterizeParams>): Effect<PosterizeParams>;
+export function posterize(...args: unknown[]): Effect<PosterizeParams> { return effect<PosterizeParams>("posterize", ...(args as [])); }
+
+export interface ThresholdParams {
+  /** Default 0.5. 0 to 1. */
+  level?: Num;
+}
+
+/** Threshold. Black and white only: white where the pixel is lighter than Level. Applied last; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+export function threshold(params?: ThresholdParams, ...rest: EffectRest<ThresholdParams>): Effect<ThresholdParams>;
+export function threshold(name: string, params?: ThresholdParams, ...rest: EffectRest<ThresholdParams>): Effect<ThresholdParams>;
+export function threshold(...args: unknown[]): Effect<ThresholdParams> { return effect<ThresholdParams>("threshold", ...(args as [])); }
+
 declare module './core' {
   interface Node {
     /** Transform. Moves, rotates and scales the whole drawing, around a pivot. Offsets are in drawing units (px). */
@@ -3602,6 +3776,57 @@ declare module './core' {
     /** Tone. Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area. */
     tone(params?: ToneParams, ...rest: EffectRest<ToneParams>): this;
     tone(name: string, params?: ToneParams, ...rest: EffectRest<ToneParams>): this;
+    /** Brightness. Lighter or darker picture: every channel multiplied (negative darkens). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    brightness(params?: BrightnessParams, ...rest: EffectRest<BrightnessParams>): this;
+    brightness(name: string, params?: BrightnessParams, ...rest: EffectRest<BrightnessParams>): this;
+    /** Contrast. More or less difference between light and dark, about mid grey. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    contrast(params?: ContrastParams, ...rest: EffectRest<ContrastParams>): this;
+    contrast(name: string, params?: ContrastParams, ...rest: EffectRest<ContrastParams>): this;
+    /** Levels. Stretches the tones: Black point becomes black and White point white, the rest spread between them. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    levels(params?: LevelsParams, ...rest: EffectRest<LevelsParams>): this;
+    levels(name: string, params?: LevelsParams, ...rest: EffectRest<LevelsParams>): this;
+    /** Shadows. Lifts the dark tones (negative sinks them), leaving black, white and the mid tones almost as they are. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    shadows(params?: ShadowsParams, ...rest: EffectRest<ShadowsParams>): this;
+    shadows(name: string, params?: ShadowsParams, ...rest: EffectRest<ShadowsParams>): this;
+    /** Highlights. Brings the light tones down (positive brightens them), leaving the shadows. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    highlights(params?: HighlightsParams, ...rest: EffectRest<HighlightsParams>): this;
+    highlights(name: string, params?: HighlightsParams, ...rest: EffectRest<HighlightsParams>): this;
+    /** Gamma. Bends the tones: above 1 lighter mid tones, below 1 darker; black and white stay. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    gamma(params?: GammaParams, ...rest: EffectRest<GammaParams>): this;
+    gamma(name: string, params?: GammaParams, ...rest: EffectRest<GammaParams>): this;
+    /** Fade. Lifts the blacks towards grey: a matte, faded print. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    fade(params?: FadeParams, ...rest: EffectRest<FadeParams>): this;
+    fade(name: string, params?: FadeParams, ...rest: EffectRest<FadeParams>): this;
+    /** Saturation. More or less colour: −100 % is grey, positive makes colours more vivid. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    saturation(params?: SaturationParams, ...rest: EffectRest<SaturationParams>): this;
+    saturation(name: string, params?: SaturationParams, ...rest: EffectRest<SaturationParams>): this;
+    /** Vibrance. Saturates the dull colours more than the vivid ones, so skin doesn't overdo it. Applied after the colour adjustments; SVG draws it as a plain saturation. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    vibrance(params?: VibranceParams, ...rest: EffectRest<VibranceParams>): this;
+    vibrance(name: string, params?: VibranceParams, ...rest: EffectRest<VibranceParams>): this;
+    /** Hue. Turns every colour around the colour wheel by Angle. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    hue(params?: HueParams, ...rest: EffectRest<HueParams>): this;
+    hue(name: string, params?: HueParams, ...rest: EffectRest<HueParams>): this;
+    /** Temperature. Warmer (more red, less blue) or cooler. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    temperature(params?: TemperatureParams, ...rest: EffectRest<TemperatureParams>): this;
+    temperature(name: string, params?: TemperatureParams, ...rest: EffectRest<TemperatureParams>): this;
+    /** Tint balance. Magenta (positive) or green: Temperature's partner in a white balance. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    tintBalance(params?: TintBalanceParams, ...rest: EffectRest<TintBalanceParams>): this;
+    tintBalance(name: string, params?: TintBalanceParams, ...rest: EffectRest<TintBalanceParams>): this;
+    /** Sepia. Brownish old-photo tones, by Amount. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    sepia(params?: SepiaParams, ...rest: EffectRest<SepiaParams>): this;
+    sepia(name: string, params?: SepiaParams, ...rest: EffectRest<SepiaParams>): this;
+    /** Colorize. The picture in one Color, each pixel as light as it was; Amount is how much of the way. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    colorize(params?: ColorizeParams, ...rest: EffectRest<ColorizeParams>): this;
+    colorize(name: string, params?: ColorizeParams, ...rest: EffectRest<ColorizeParams>): this;
+    /** Invert. A negative of the picture, by Amount (50 % is flat grey). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    invert(params?: InvertParams, ...rest: EffectRest<InvertParams>): this;
+    invert(name: string, params?: InvertParams, ...rest: EffectRest<InvertParams>): this;
+    /** Posterize. Few tones: each channel cut into Levels steps. Applied after the colour adjustments; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    posterize(params?: PosterizeParams, ...rest: EffectRest<PosterizeParams>): this;
+    posterize(name: string, params?: PosterizeParams, ...rest: EffectRest<PosterizeParams>): this;
+    /** Threshold. Black and white only: white where the pixel is lighter than Level. Applied last; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order. */
+    threshold(params?: ThresholdParams, ...rest: EffectRest<ThresholdParams>): this;
+    threshold(name: string, params?: ThresholdParams, ...rest: EffectRest<ThresholdParams>): this;
   }
 }
 
@@ -3722,6 +3947,23 @@ export const EFFECT_METHODS = {
   reaction: "reaction",
   thicken: "thicken",
   tone: "tone",
+  brightness: "brightness",
+  contrast: "contrast",
+  levels: "levels",
+  shadows: "shadows",
+  highlights: "highlights",
+  gamma: "gamma",
+  fade: "fade",
+  saturation: "saturation",
+  vibrance: "vibrance",
+  hue: "hue",
+  temperature: "temperature",
+  tintBalance: "tintbalance",
+  sepia: "sepia",
+  colorize: "colorize",
+  invert: "invert",
+  posterize: "posterize",
+  threshold: "threshold",
 } as const;
 
 for (const [method, type] of Object.entries(EFFECT_METHODS)) {

@@ -525,7 +525,8 @@ const MAX_CHECKED = 3000;
  * With `maxLength` (a fill the GPU will bend), no piece of the outline is longer than it and the triangles inside
  * are cut to eight times that, so they follow the bend.
  */
-export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = false, checked = MAX_CHECKED): FillMesh | null {
+/** `inner`: how much longer than the outline's pieces the edges inside may be (INNER; a picture, which shows every edge it is bent along, less). */
+export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = false, checked = MAX_CHECKED, inner = INNER): FillMesh | null {
   const contours: { pts: number[]; sign: number }[] = [];
   for (const sub of shape.subpaths) {
     if (!sub.segs.length) continue;
@@ -625,12 +626,14 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
     for (let k = 0; k < faces.length; k++) index.push(base + faces[k]!);
   });
   if (!index.length) return null;
-  if (Number.isFinite(maxLength)) refine(points, index, maxLength * INNER, maxLength);
+  if (Number.isFinite(maxLength)) refine(points, index, maxLength * inner, maxLength);
   return { points, index };
 }
 
 /** How much longer than the outline's pieces the edges inside a bent fill may be. */
 const INNER = 8;
+/** The same for a fill that is a picture. */
+const PICTURE_INNER = 1.5;
 
 /** Triangles a fill is cut into at most, however short its pieces are asked to be. */
 const MAX_TRIANGLES = 60000;
@@ -693,7 +696,8 @@ function refine(points: number[], index: number[], limit: number, edge: number):
  * and `push` (a fill's vertices aren't pushed); `push.z` says which it is, 0 fill and 1 stroke.
  */
 export function copyGeometry(shape: Shape, scale: number, maxLength: number, parts: { fill: boolean; stroke: boolean }): BufferGeometry | null {
-  const fill = parts.fill ? fillMesh(shape, scale, maxLength) : null;
+  // (A picture bent by the warps shows the triangles it is cut into: inside, as fine as its outline.)
+  const fill = parts.fill ? fillMesh(shape, scale, maxLength, false, MAX_CHECKED, shape.imageFill && Number.isFinite(maxLength) ? PICTURE_INNER : INNER) : null;
   const stroke = parts.stroke ? strokeFrame(shape, scale, maxLength) : null;
   if (!fill && !stroke) return null;
   const filled = fill ? fill.points.length / 2 : 0, stroked = stroke ? stroke.getAttribute('center').count : 0;
