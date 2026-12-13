@@ -656,7 +656,7 @@ export function sceneHasExpressions(scene: SceneV1): boolean {
   const has = (params?: Record<string, unknown>, points = false) => Object.values(params ?? {}).some(v => isNumericExpression(v) || (points && Array.isArray(v) && v.some(isNumericExpression)));
   const stackHas = (stack?: SceneNode['stack']): boolean => (stack ?? []).some((m) => has(m.params, true) || has(m.props, true) || stackHas(m.children));
   const nodeHas = (node: SceneNode): boolean =>
-    has(node.props, true) || has(node.transform as Record<string, unknown> | undefined) || isNumericExpression(node.opacity) || (node.kind === 'instance' && (has(node.mouse, true) || has(node.random, true))) || (node.kind === 'group' && !!node.composition) || (node.kind === 'shape' && (has(node.params, true) || (node.shape === 'text' && hasTextExpressions(node.params.text)))) || stackHas(node.stack) || !!node.children?.some(nodeHas);
+    has(node.props, true) || has(node.transform as Record<string, unknown> | undefined) || isNumericExpression(node.opacity) || (node.kind === 'instance' && (has(node.mouse, true) || has(node.random, true))) || (node.kind === 'group' && !!node.composition) || (node.kind === 'object' && has(node.adjust)) || (node.kind === 'shape' && (has(node.params, true) || (node.shape === 'text' && hasTextExpressions(node.params.text)))) || stackHas(node.stack) || !!node.children?.some(nodeHas);
   // A re-seeding generator changes the drawing over time too.
   return (Number(scene.seedEvery) > 0) || Object.values(scene.custom ?? {}).some(isNumericExpression) || scene.objects.some(nodeHas);
 }
@@ -1021,7 +1021,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
       // Shape values, placement and opacity resolve together, so `this.name` reads any of them.
       const opacity = node.opacity === undefined ? undefined : { opacity: node.opacity as unknown };
       resolveTogether(
-        [node.kind === 'shape' ? node.params as Record<string, unknown> : undefined, node.transform as Record<string, unknown> | undefined, opacity],
+        [node.kind === 'shape' ? node.params as Record<string, unknown> : undefined, node.transform as Record<string, unknown> | undefined, opacity, node.kind === 'object' ? node.adjust as Record<string, unknown> | undefined : undefined],
         nodeContext,
         { x: 0, y: 0, scale: 1, rotation: 0, ...(node.kind === 'shape' ? options.defaults?.('shape', node.shape) : undefined) },
       );

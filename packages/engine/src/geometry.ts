@@ -1,3 +1,4 @@
+import type { ImageAdjust } from './adjust';
 import type { FilterChain } from './chain';
 import { multiply, type Mat } from './matrix';
 // Internal geometry: everything is a cubic curve. A shape has subpaths and a style.
@@ -240,7 +241,7 @@ export interface Shape {
   rigidPivot?: 'center' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
   impulse?: Impulse;
   /** Embedded or linked raster image carried by a rectangular path footprint. */
-  image?: { href: string; width: number; height: number; preserveAspectRatio: string };
+  image?: { href: string; width: number; height: number; preserveAspectRatio: string; adjust?: ImageAdjust };
   /** Image painted inside this path, in its original material coordinates. */
   imageFill?: {
     href: string; x: number; y: number; width: number; height: number;

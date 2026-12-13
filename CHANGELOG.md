@@ -4,6 +4,17 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.53
+
+### Added
+
+- Image adjustments: an image object's own Brightness, Contrast, Levels, Shadows, Highlights, Gamma, Fade, Saturation, Vibrance, Hue, Temperature, Tint, Sepia, Colorize (with its colour), Invert, Posterize and Threshold (numbers or formulas), added from Filters › Image adjustments (only with an image selected) and shown in its Adjust section and applied to the picture before its effects (the matrix ones in the order added). A curve, one colour matrix and a few steps after it, in SVG and on the GPU alike (`adjust` on the object). Apply (after a warning) writes them into the picture's pixels and removes them; Undo brings them back.
+
+### Changed
+
+- The object's Replace SVG… button is now just Replace.
+- An image takes more effects: Clone, Mirror, Echo, the effectors (Step, Stagger, Range, Field, Each, Oscillate, Wiggle, Pulse, Shake), Follow Path, Look At, Arrange, Hop, Swarm, Gravity and Rigid Body, besides Transform, Opacity, Mask and the filters (what moves, turns or copies it whole).
+
 ## 0.0.52
 
 ### Added

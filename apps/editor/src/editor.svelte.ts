@@ -14,6 +14,10 @@ import {
   overlappingFills,
   isScene,
   isNumericExpression,
+  imageAdjust,
+  ADJUSTMENTS,
+  ADJUSTMENT_ADDED,
+  ADJUSTMENT_EXTRAS,
   evaluateSceneExpressions,
   sceneDuration,
   compositionTime,
@@ -75,6 +79,7 @@ import {
 } from '@svertik/engine';
 import { builtins } from './effects';
 import { DEFAULT_SCRIPT } from './code';
+import { bakeSource } from './bake-adjust';
 import { compactJSON } from './exporters';
 import { positionKeyTimes, positionTracks } from './motion-path';
 import { browserStore, remember, type Recent, type RecentStore } from './recents';
@@ -318,6 +323,17 @@ function firstWordName(text: string): string {
   const word = text.trim().split(/\s+/)[0]?.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').slice(0, 32) ?? '';
   return word ? word[0]!.toLocaleUpperCase() + word.slice(1) : '';
 }
+
+/**
+ * What an image (an object holding a picture) can take besides filters: what moves, turns, copies or hides it whole.
+ * Its picture sits on its rectangle by three corners, so anything that bends or cuts the outline would leave it
+ * misplaced (Twist, Round Corners, Crack…), and what reads or sets a fill colour (Halftone, Color…) doesn't see it.
+ */
+export const IMAGE_EFFECTS = new Set([
+  'transform', 'opacity', 'mask', 'clone', 'mirror', 'echo',
+  'step', 'stagger', 'range', 'field', 'each', 'oscillate', 'wiggle', 'pulse', 'shake',
+  'followpath', 'lookat', 'arrange', 'hop', 'swarm', 'gravity', 'rigidbody',
+]);
 
 export class Editor {
   #rootScene = $state<SceneV1 | null>(null);
@@ -1971,6 +1987,28 @@ export class Editor {
     }
   }
 
+  /**
+   * Image › Adjust › Apply: the adjustments written into the picture's pixels (the SVG's <image>s) and taken away.
+   * Formulas count with their value now. Undo brings them back; nothing else does. Gives the reason when it can't.
+   */
+  async applyAdjust(id: string): Promise<string | null> {
+    const at = this.scene ? locateNode(this.scene.objects, id) : null;
+    if (!at || at.node.kind !== 'object' || !at.node.adjust || this.isLocked(id)) return null;
+    // (Formulas as they are now: the scene worked out at this moment.)
+    const resolved = evaluateSceneExpressions(sampleScene($state.snapshot(this.scene) as SceneV1, this.time));
+    const now = locateNode(resolved.objects, id)?.node;
+    const adjust = imageAdjust(now?.kind === 'object' ? now.adjust as Record<string, unknown> | undefined : undefined);
+    const node = at.node;
+    try {
+      if (adjust) node.source = await bakeSource(node.source, adjust);
+    } catch (error) {
+      return error instanceof Error && error.name === 'SecurityError' ? t('The picture comes from another site that does not allow reading it.') : t('The picture could not be read.');
+    }
+    delete node.adjust;
+    this.record(true);
+    return null;
+  }
+
   /** Changes an object's SVG, keeping its stack and position. */
   replaceSource(id: string, source: string, name: string) {
     const at = this.scene ? locateNode(this.scene.objects, id) : null;
@@ -3285,13 +3323,14 @@ export class Editor {
   // ── Pila del nodo activo
 
   /** Raster objects support affine transforms, opacity, masks and SVG pixel filters. */
+  /** Whether `type` can go on the active node (on an image, only IMAGE_EFFECTS and filters). */
   canAdd(type: string) {
     const node = this.activeNode;
     // Physics simulates the children of a group: on anything else, `add` groups it first.
     if (type === 'physics') return true;
     if (node?.kind !== 'object' || !/<image\b/i.test(node.source)) return true;
     const def = registry.get(type);
-    return type === 'transform' || type === 'opacity' || type === 'mask' || def?.kind === 'filter';
+    return IMAGE_EFFECTS.has(type) || def?.kind === 'filter';
   }
 
   /**
@@ -3514,6 +3553,33 @@ export class Editor {
     const modifier = this.scene ? locateModifier(this.scene, id)?.inst : undefined;
     if (!modifier) return;
     modifier.params = params;
+    this.record();
+  }
+
+  /** The active object if it holds a picture (Filters › Image adjustments act on it), else null. */
+  get activeImage(): ObjectNode | null {
+    const n = this.activeNode;
+    return n?.kind === 'object' && /<image\b/i.test(n.source) ? n : null;
+  }
+
+  /** Adds an adjustment to the active image (with its companions, at the value it starts at), unless it has it. */
+  addAdjust(name: string) {
+    const n = this.activeImage;
+    if (!n || name in (n.adjust ?? {})) return;
+    const spec = (ADJUSTMENTS as Record<string, { default: unknown }>)[name];
+    if (!spec) return;
+    const own: Record<string, unknown> = { [name]: ADJUSTMENT_ADDED[name] ?? spec.default };
+    for (const [key, extra] of Object.entries(ADJUSTMENT_EXTRAS[name] ?? {})) own[key] = (extra as { default: unknown }).default;
+    this.setAdjust(n.id, { ...(n.adjust ?? {}), ...own });
+  }
+
+  /** An image object's adjustments (see the engine's ADJUSTMENTS), in the order they were added; empty removes them. */
+  setAdjust(id: string, adjust: Record<string, unknown>) {
+    if (this.isLocked(id)) return;
+    const n = this.scene ? locateNode(this.scene.objects, id)?.node : undefined;
+    if (!n || n.kind !== 'object') return;
+    if (Object.keys(adjust).length) n.adjust = adjust as typeof n.adjust;
+    else delete n.adjust;
     this.record();
   }
 

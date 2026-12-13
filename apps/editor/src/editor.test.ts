@@ -26,6 +26,18 @@ describe('Editor', () => {
     expect(voronoi.params!.time).toEqual({ $expr: 'scene.time', fallback: 1 });
     expect(voronoi.params!.drift).toBeGreaterThan(0);
   });
+  it('lets an image take what moves or copies it whole, filters, and its own adjustments', () => {
+    const e = new Editor();
+    const source = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="data:image/png;base64,AAAA" width="10" height="10"/></svg>';
+    e.scene = { version: 1, objects: [{ kind: 'object', id: 'photo', name: 'Photo', stack: [], source }] };
+    e.selected = 'photo';
+    for (const type of ['clone', 'mirror', 'step', 'gravity', 'blur']) expect(e.canAdd(type)).toBe(true);
+    for (const type of ['twist', 'crack', 'halftone', 'color']) expect(e.canAdd(type)).toBe(false);
+    e.addAdjust('levels');
+    e.addAdjust('saturation');
+    const photo = e.scene!.objects[0]!;
+    expect(photo.kind === 'object' && photo.adjust).toEqual({ levels: 0, levelsWhite: 1, saturation: 0 });
+  });
   it('groups a loose vector before adding Physics (it simulates the objects of a group)', () => {
     const e = new Editor();
     e.scene = { version: 1, objects: [{ kind: 'shape', id: 'ball', name: 'Ball', stack: [], shape: 'ellipse', params: { width: 40, height: 40 } }] };

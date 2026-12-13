@@ -3,7 +3,7 @@
 // where it falls on the picture from its place in the document.
 import { imageFillMatrix, invert, parseColor, type Mat, type Shape } from '@svertik/engine';
 import { LinearFilter, Texture, Vector2, Vector3, Vector4 } from 'three';
-import { abs, dFdx, dFdy, dot, float, fract, length, log2, max, min, modelWorldMatrix, positionLocal, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, clamp, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, modelWorldMatrix, positionLocal, pow, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { lit, parallaxed, reliefUniforms, updateRelief } from './texture';
 
@@ -115,13 +115,30 @@ export function imagePass(params: Record<string, unknown>, relieved = false): Im
   const shown = uniform(0) as N, opacity = uniform(1) as N, tiling = uniform(0) as N, texels = uniform(new Vector2(1, 1)) as N;
   // What lies under the picture (the Image effect's background), not premultiplied.
   const under = uniform(new Vector4(0, 0, 0, 0)) as N;
+  // An image's adjustments (see the engine's imageAdjust): three rows of the colour matrix (r, g, b, offset) after a
+  // gamma (1 / gamma as the exponent). As they are, nothing changes.
+  const rows = [new Vector4(1, 0, 0, 0), new Vector4(0, 1, 0, 0), new Vector4(0, 0, 1, 0)].map((v) => uniform(v) as N);
+  const exponent = uniform(1) as N, curve = uniform(new Vector4(1, 0, 0, 0)) as N, post = uniform(new Vector4(0, 0, -1, 0)) as N;
   const map = texture(new Texture()) as N;
   const world = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
   const doc: N = vec3(world.xy.div(world.w), 1);
   const at: N = vec2(across.dot(doc), down.dot(doc));
   const heightAt = (q: N): N => brightness(map, q, tiling, texels).mul(shown);
   const seen: N = relieved ? parallaxed(heightAt, at, doc.xy, r) : at;
-  const { inside: within, texel } = sampled(map, seen, tiling);
+  const { inside: within, texel: raw } = sampled(map, seen, tiling);
+  // (The engine's adjustCurve: the gamma, then shadows and highlights.)
+  const powered: N = pow(clamp(raw.rgb, 0, 1), vec3(exponent));
+  const curved: N = powered.add(powered.mul(powered.oneMinus()).mul(1.5).mul(powered.oneMinus().mul(curve.y).add(powered.mul(curve.z)))).clamp(0, 1);
+  const [r0, r1, r2] = rows.map((row: N): N => dot(row.xyz, curved).add(row.w)) as [N, N, N];
+  const mixed: N = vec3(r0, r1, r2).clamp(0, 1);
+  // Vibrance: duller colours saturated more than vivid ones; then Posterize (levels, 0 none) and Threshold (−1 none).
+  const lum = (c: N): N => dot(c, vec3(0.2126, 0.7152, 0.0722));
+  const spread: N = max(max(mixed.x, mixed.y), mixed.z).sub(min(min(mixed.x, mixed.y), mixed.z));
+  const vivid: N = mix(vec3(lum(mixed)), mixed, float(1).add(post.x.mul(spread.oneMinus()))).clamp(0, 1);
+  const levels: N = max(post.y, float(2));
+  const stepped: N = select(post.y.greaterThan(0.5), floor(min(vivid.mul(levels), levels.sub(1))).div(levels.sub(1)), vivid);
+  const adjusted: N = select(post.z.greaterThan(-0.5), vec3(step(post.z, lum(stepped))), stepped);
+  const texel: N = vec4(adjusted, raw.a);
   const inside: N = within.mul(shown);
   const a: N = texel.a.mul(inside), b: N = under.a.mul(float(1).sub(a));
   const alpha: N = a.add(b);
@@ -146,6 +163,12 @@ export function imagePass(params: Record<string, unknown>, relieved = false): Im
       shown.value = p && back ? 1 : 0;
       tiling.value = tilingOf(shape);
       opacity.value = o;
+      const m = shape.image?.adjust?.matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+      rows.forEach((row: N, i: number) => row.value.set(m[i * 4], m[i * 4 + 1], m[i * 4 + 2], m[i * 4 + 3]));
+      const adj = shape.image?.adjust;
+      exponent.value = 1 / (adj?.gamma ?? 1);
+      curve.value.set(1, adj?.shadows ?? 0, adj?.highlights ?? 0, 0);
+      post.value.set(adj?.vibrance ?? 0, adj?.posterize ?? 0, adj?.threshold ?? -1, 0);
       if (shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]) });
       const bg = shape.imageFill ? parseColor(shape.imageFill.background) : null;
       under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);

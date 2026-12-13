@@ -131,6 +131,10 @@ Play, the editor canvas and the embeddable player (`apps/player`, `play()` / `da
 
 Projects are JSON (`{ svertik: "project", version: 1, name, script, embedSources?, scene }`, or a bare SceneV1). An object may keep its SVG outside: `source: ""` plus `href: "logo.svg"` (relative to the project file). The CLI reads it next to the file, the player fetches it relative to the JSON, and the editor asks for it on open (and, with Document → Included SVGs off, writes it next to the project on save). When generating scenes, embed `source` unless asked otherwise. See Project files in `docs/ENGINE_AND_EFFECTS.md`.
 
+## Image adjustments
+
+An object holding a picture may carry `adjust: { brightness, contrast, levels, shadows, highlights, gamma, fade, saturation, vibrance, hue, temperature, tint, sepia, colorize, invert, posterize, threshold }` (any of them, numbers or formulas; −1…1 except `hue` in degrees, `gamma` 0.2–5 with 1 neutral, `levels` the black point with `levelsWhite` the white one, `colorize` with `colorizeColor` (`#rrggbb`), `posterize` 2–16 levels, the rest 0–1): colour corrections of the picture itself, before its effects; the matrix ones in the order written, the curves (gamma, shadows, highlights) before them and vibrance, posterize and threshold after (SVG and GPU alike, next to free). Use them instead of a filter effect for plain photo corrections. See Image adjustments in `docs/ENGINE_AND_EFFECTS.md`.
+
 ## Layers
 
 A layer is a top-level `kind: "group"` with `layer: true` and its objects in `children`. When a scene has layers, every top-level object must be a layer (never nested, never a composition). Layers carry no effects, transform, opacity or blend. `visible: false` keeps the layer in the file but leaves it out of rendering and all exports. A scene without layers is one implicit layer. IDs stay unique across layers, so references work between them. See Layers in `docs/ENGINE_AND_EFFECTS.md`.

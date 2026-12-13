@@ -6,6 +6,7 @@ export { fillCrosses, overlappingFills, mergeOverlaps } from './overlaps';
 export { objectsAt, type Places } from './hit-test';
 export { mountCanvas, type Renderer, type ExternalPainter, type Mounted } from './canvas';
 export * from './modifier';
+export { ADJUSTMENTS, ADJUSTMENT_EXTRAS, ADJUSTMENT_ADDED, ADJUSTMENT_NAMES, imageAdjust, adjustMarkup, adjustCurve, adjustPixel, type AdjustmentName, type ImageAdjust } from './adjust';
 export * from './units';
 export { createEngine, type Engine, type EngineOptions, type StackInput, type ModifierInstance } from './engine';
 export * from './document';

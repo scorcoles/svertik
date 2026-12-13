@@ -4,6 +4,7 @@ import { rng } from './random';
 import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, placeInstance, type Bounds, type FilterDef, type Geometry, type Shape, type Vec2 } from './geometry';
 import { hasPercent } from './units';
 import { importSVG } from './importer';
+import { imageAdjust } from './adjust';
 import { fontsOf, fontsVersion, hasFont, loadFont } from './fonts';
 import { buildShape, shapeRegistry } from './shapes';
 import { apply, IDENTITY, invert, multiply, rotateScale, translate, type Mat } from './matrix';
@@ -765,9 +766,11 @@ export function createDocumentEvaluator(
           if (node.visible === false || (imageFillSources.has(node.id) && output.shapes.some((shape) => shape.image))) return [];
           // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
           const sameCount = options.locals && entry.result.shapes.length === placed.shapes.length;
+          // An image's adjustments go on its pictures as they are drawn (not cached with the stack: changing them redoes nothing).
+          const adjust = node.kind === 'object' ? imageAdjust(node.adjust) : null;
           const tagged = placed.shapes.map((s, i) => {
             const { local: _stale, ...shape } = s;
-            return { ...shape, node: s.node ?? node.id, ...(sameCount ? { local: { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } } : {}) };
+            return { ...shape, node: s.node ?? node.id, ...(adjust && shape.image ? { image: { ...shape.image, adjust } } : {}), ...(sameCount ? { local: { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } } : {}) };
           });
           return withMask(node, withFilters(node, withBlend(withOpacity(adoptInner(node, output, tagged), node.opacity), node.blend)));
         }

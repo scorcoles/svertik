@@ -8,6 +8,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   import InfoTip from './InfoTip.svelte';
   import ThisValues from './ThisValues.svelte';
   import NodeFormula from './NodeFormula.svelte';
+  import ImageAdjust from './ImageAdjust.svelte';
   import { Button, Checkbox, ColorField, IconButton, NodeTargets, NumberField, ParamList, ParamRow, PointField, Section, Segmented, Select, Slider, groupOptions } from '@svertik/ui';
   import { layerOf } from './layer-of';
   import { PRESETS, locateNode, registry, type Editor } from './editor.svelte';
@@ -408,6 +409,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
       <Checkbox id="node-vis" checked={node.visible !== false} onchange={(v) => editor.setNode(node.id, 'visible', v, true)} />
     </ParamRow>
   </Section>
+  {#if node.kind === 'object' && /<image\b/i.test(node.source)}<ImageAdjust {editor} {node} />{/if}
   {#if declaredNames.length}
     <VariableList title={t('Props of {name}', { name: original?.name ?? '' })} values={declaredValues} namespace="props" allowRanges fixed changed={given} showInfo={editor.showInfo}
       info={t('The values its original declares in Props. Change one here and this instance draws the original made with it; the others stay as the original has them.')}
@@ -550,7 +552,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     {:else if node.kind === 'group' && node.composition}
       <Button label={t('Release composition')} title={t('Move contents into a regular group; bake its clock into the parent timeline and transfer interactions')} onclick={() => editor.releaseComposition(node.id)} />
     {:else}
-      {#if node.kind === 'object'}<Button label={t('Replace SVG…')} onclick={onreplace} />{/if}
+      {#if node.kind === 'object'}<Button label={t('Replace')} title={t('Replace SVG…')} onclick={onreplace} />{/if}
       {#if node.kind === 'object' && shapes > 1}
         <Button
           label={`Expand (${shapes} shapes)`}

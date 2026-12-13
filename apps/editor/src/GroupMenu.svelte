@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
-  import { autonomousGenerators } from '@svertik/engine';
+  import { ADJUSTMENTS, ADJUSTMENT_NAMES, autonomousGenerators } from '@svertik/engine';
   import { DropdownMenu } from 'bits-ui';
   import { Icon, type IconName } from '@svertik/ui';
   import { registry, type Editor } from './editor.svelte';
@@ -12,8 +12,11 @@
     types: string[];
     /** Icon only, for the vertical rail: the name goes in the tooltip and the menu opens to the right. */
     compact?: boolean;
+    /** Filters: the image adjustments after the effects, usable only when an image is selected (it has none of its own). */
+    adjustments?: boolean;
   }
-  let { editor, label, icon, types, compact = false }: Props = $props();
+  let { editor, label, icon, types, compact = false, adjustments = false }: Props = $props();
+  const adjustmentNames = Object.entries(ADJUSTMENTS as Record<string, { label?: string }>).map(([name, spec]) => [name, ADJUSTMENT_NAMES[name] ?? spec.label ?? name] as const);
 </script>
 
 <DropdownMenu.Root>
@@ -42,6 +45,18 @@
           <span class="effect-name">{source?.label ?? registry.get(type)?.label}</span>
         </DropdownMenu.Item>
       {/each}
+      {#if adjustments}
+        {@const image = editor.activeImage}
+        <div class="sv-menu-rule" role="separator"></div>
+        <div class="sv-menu-heading">{t('Image adjustments')}</div>
+        {#each adjustmentNames as [name, title] (name)}
+          {@const has = !!image && name in (image.adjust ?? {})}
+          <DropdownMenu.Item class="sv-menu-item" disabled={!image || has} title={!image ? t('Only for images') : has ? t('The image has it already') : undefined} onSelect={() => editor.addAdjust(name)}>
+            <Icon name={`adjust-${name}` as IconName} />
+            <span class="effect-name">{t(title)}</span>
+          </DropdownMenu.Item>
+        {/each}
+      {/if}
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>

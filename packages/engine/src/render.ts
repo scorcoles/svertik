@@ -1,6 +1,7 @@
 // Geometry → SVG: as text (a plain SVG) or by updating a live <svg>.
 
 import type { Mat } from './matrix';
+import { adjustMarkup } from './adjust';
 import { imageFillMatrix, instanceOf, type Geometry, type Gradient, type InstanceRef, type Shape, type Style, type SubPath } from './geometry';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -206,12 +207,18 @@ export function filterDefs(geo: Geometry, prefix = ''): string {
     .join('');
 }
 
-/** Clip each directly placed raster to its evaluated path; SVG patterns use confusing nested coordinate spaces. */
+/**
+ * Clip each directly placed raster to its evaluated path; SVG patterns use confusing nested coordinate spaces. An
+ * image with adjustments gets its filter here too.
+ */
 function imageFillDefs(geo: Geometry, prefix = ''): string {
   return geo.shapes.map((shape, i) => shape.imageFill
     ? `<clipPath id="${prefix}sv-if-clip-${i}" clipPathUnits="userSpaceOnUse"><path d="${toPathData(shape, 3, true)}" clip-rule="${escapeAttr(shape.style['fill-rule'] ?? 'nonzero')}"/></clipPath>`
-    : '').join('');
+    : shape.image?.adjust ? `<filter id="${prefix}sv-adj-${i}" color-interpolation-filters="sRGB">${adjustMarkup(shape.image.adjust)}</filter>` : '').join('');
 }
+
+/** The filter attribute of an image with adjustments (empty without). */
+const adjustAttr = (shape: Shape, i: number, prefix = ''): string => (shape.image?.adjust ? ` filter="url(#${prefix}sv-adj-${i})"` : '');
 
 function imageFillPlacement(shape: Shape): { x: number; y: number; width: number; height: number; transform?: string } {
   // The picture as a unit square through its matrix (rotation and the shape's frame included; one picture: the
@@ -305,7 +312,7 @@ export function toSVG(geo: Geometry, { precision = 2, instances = false }: ToSVG
     open = wrap;
     if (shape.image) {
       const image = imagePlacement(shape);
-      lines.push(`${'  '.repeat(wrap.length + 1)}<image href="${escapeAttr(shape.image.href)}" x="0" y="0" width="${shape.image.width}" height="${shape.image.height}" transform="${image}" preserveAspectRatio="${escapeAttr(shape.image.preserveAspectRatio)}"${styleAttrs(drawnStyle(geo, shape, blends))}/>`);
+      lines.push(`${'  '.repeat(wrap.length + 1)}<image href="${escapeAttr(shape.image.href)}" x="0" y="0" width="${shape.image.width}" height="${shape.image.height}" transform="${image}" preserveAspectRatio="${escapeAttr(shape.image.preserveAspectRatio)}"${adjustAttr(shape, i)}${styleAttrs(drawnStyle(geo, shape, blends))}/>`);
     } else if (shape.imageFill) {
       lines.push(`${'  '.repeat(wrap.length + 1)}${imageFillMarkup(shape, i, '', precision)}`);
     } else if (used?.uses[i]) {
@@ -442,6 +449,9 @@ export function renderInto(svg: SVGSVGElement, geo: Geometry, { precision = 2, i
       const placement = imagePlacement(shape);
       const attrs: Record<string, string> = { href: shape.image.href, x: '0', y: '0', width: String(shape.image.width), height: String(shape.image.height), transform: placement, preserveAspectRatio: shape.image.preserveAspectRatio };
       for (const [k, v] of Object.entries(attrs)) if (path.getAttribute(k) !== v) path.setAttribute(k, v);
+      const filter = shape.image.adjust ? `url(#${prefix}sv-adj-${i})` : null;
+      if (filter) { if (path.getAttribute('filter') !== filter) path.setAttribute('filter', filter); }
+      else path.removeAttribute('filter');
     } else if (use) {
       const href = `#${use.id}`, transform = matrixAttr(use.ref.matrix, precision);
       if (path.getAttribute('href') !== href) path.setAttribute('href', href);
