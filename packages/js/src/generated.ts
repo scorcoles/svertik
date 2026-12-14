@@ -1048,24 +1048,26 @@ export function fold(...args: unknown[]): Effect<FoldParams> { return effect<Fol
 
 export interface TextureParams {
   /** Pattern. Default "voronoi". */
-  pattern?: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "glitter" | "bubbles" | "custom";
+  pattern?: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "contours" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "glitter" | "bubbles" | "custom";
   /** Mapping. Default "local". */
   mapping?: "local" | "world";
   /** Colors. Default ["#111114","#ff5a36","#f3ece0","#09fdd1"]. */
   colors?: string[];
-  /** Size. Default 40. 1 to 2000. In px. */
+  /** Size. Default 40. 1 to 600. In px. */
   size?: Num;
   /** Rotation. Default 0. */
   rotation?: Num;
-  /** Offset X. Default 0. In px. */
-  offsetX?: Num;
-  /** Offset Y. Default 0. In px. */
-  offsetY?: Num;
+  /** Offset. Default [0,0]. In px. */
+  offset?: [Num, Num];
   /** Formula. Default "0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)". Only when pattern is custom. */
   formula?: string;
+  /** Source. Default "distance". Only when pattern is contours. */
+  source?: "distance" | "inflate";
+  /** Levels. Default 0. 0 to 64. Only when pattern is contours. */
+  levels?: Num;
   /** Contrast. Default 1. 0 to 4. Only when pattern is noise or smoke or marble or wood or bubbles or custom. */
   contrast?: Num;
-  /** Amount. Default 0.5. 0 to 1. Only when pattern is stripes or rings or dots or caustics or glitter. */
+  /** Amount. Default 0.5. 0 to 1. Only when pattern is stripes or rings or contours or dots or caustics or glitter. */
   amount?: Num;
   /** Jitter. Default 1. 0 to 1. Only when pattern is voronoi or caustics or bubbles. */
   jitter?: Num;
@@ -1085,7 +1087,7 @@ export interface TextureParams {
   opacity?: Num;
 }
 
-/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
+/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
 export function texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(...args: unknown[]): Effect<TextureParams> { return effect<TextureParams>("texture", ...(args as [])); }
@@ -1093,7 +1095,7 @@ export function texture(...args: unknown[]): Effect<TextureParams> { return effe
 export interface ReliefParams {
   /** Depth. Default 12. 0 to 200. In px. */
   depth?: Num;
-  /** Inflate. Default 0. 0 to 1. */
+  /** Inflate. Default 0. 0 to 3. */
   inflate?: Num;
   /** Occlusion. Default 0. 0 to 1. */
   occlusion?: Num;
@@ -1131,7 +1133,7 @@ export interface ReliefParams {
   view?: Num;
 }
 
-/** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate rounds the drawing itself from its outline, over those or over a plain fill: a circle becomes a sphere, a letter puffs up; Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
+/** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate blows the drawing itself up from its outline like a soap film, smooth with no ridges, over those or over a plain fill: a circle becomes a sphere, a letter puffs up (up to 300 %, taller); Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
 export function relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
 export function relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
 export function relief(...args: unknown[]): Effect<ReliefParams> { return effect<ReliefParams>("relief", ...(args as [])); }
@@ -2497,9 +2499,11 @@ export function range(...args: unknown[]): Effect<RangeParams> { return effect<R
 
 export interface FieldParams {
   /** Default "circle". */
-  shape?: "circle" | "linear" | "box" | "object" | "noise";
-  /** Object. Default "". Only when shape is object. */
+  shape?: "circle" | "linear" | "box" | "object" | "image" | "noise";
+  /** Object. Default "". Only when shape is object or image. */
   target?: Ref;
+  /** Outline only. Default false. Only when shape is object. */
+  edge?: boolean;
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when shape is circle or linear or box. */
   center?: [Num, Num];
   /** Width. Default 0.7. 0.01 to 4. In fractions of the size. Only when shape is circle or box. */
@@ -2518,7 +2522,7 @@ export interface FieldParams {
   seed?: Num;
   /** Contain. Default "center". */
   contain?: "center" | "full" | "partial";
-  /** Softness. Default 0.5. 0 to 1. */
+  /** Softness. Default 0.5. 0 to 1. Only when shape is circle or linear or box or object or noise. */
   softness?: Num;
   /** Curve. Default "smooth". */
   curve?: "smooth" | "linear" | "ease-in" | "ease-out" | "ease-in-out" | "expo-in" | "expo-out" | "bounce-out";
@@ -2538,7 +2542,7 @@ export interface FieldParams {
   unit?: "elements" | "words" | "lines";
 }
 
-/** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
+/** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it (with Outline only, full on the outline and fading over Distance to both sides: a band that follows the edge); Image weighs each element as bright as another object is under it (white full, black or nothing none: its fills, gradients and pictures as drawn now, hidden or moving, a photo too), Curve shaping the brightness and Invert taking the dark parts; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
 export function field(params?: FieldParams, ...rest: EffectRest<FieldParams>): Effect<FieldParams>;
 export function field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): Effect<FieldParams>;
 export function field(...args: unknown[]): Effect<FieldParams> { return effect<FieldParams>("field", ...(args as [])); }
@@ -2856,6 +2860,40 @@ export interface ObjectFillParams {
 export function objectFill(params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): Effect<ObjectFillParams>;
 export function objectFill(name: string, params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): Effect<ObjectFillParams>;
 export function objectFill(...args: unknown[]): Effect<ObjectFillParams> { return effect<ObjectFillParams>("objectfill", ...(args as [])); }
+
+export interface LayersParams {
+  /** Source. Default "distance". */
+  source?: "distance" | "inflate" | "image";
+  /** Map. Default "". Only when source is image. */
+  map?: Ref;
+  /** Step. Default 12. 1 to 200. In px. Only when source is distance or inflate. */
+  step?: Num;
+  /** Count. Default 8. 0 to 64. */
+  count?: Num;
+  /** Smoothing. Default 0. 0 to 200. In px. Only when source is image. */
+  smoothing?: Num;
+}
+
+/** Layers. Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. Source Distance: outlines parallel to it (a word becomes terraces of itself); Inflate: the drawing blown up as Relief's Inflate membrane and cut at heights Step px apart (smooth hills, one on each lobe: join shapes with Metaball first). Count stops them after so many (0: as many as fit). Source Image: the parts of the drawing where another object (Map) is at least so bright, Count levels from black to white, its brightness first softened by Smoothing px (isolines of a picture): a linear gradient gives straight bands, and a grey shape over it, half transparent, widens them where it is, as the brightness changes slowly there; a Noise after it bends them all alike. Each layer is an element, the bottom one first: an Each with a Transform by element.index stacks them as seen from aside, a Color › Palette by index alternates their colours, and Cast Shadow lays each one's shadow on the ones below: paper cut in layers. Every filled shape is taken together as one outline. */
+export function layers(params?: LayersParams, ...rest: EffectRest<LayersParams>): Effect<LayersParams>;
+export function layers(name: string, params?: LayersParams, ...rest: EffectRest<LayersParams>): Effect<LayersParams>;
+export function layers(...args: unknown[]): Effect<LayersParams> { return effect<LayersParams>("layers", ...(args as [])); }
+
+export interface CastShadowParams {
+  /** Offset. Default [0,8]. In px. */
+  offset?: [Num, Num];
+  /** Softness. Default 10. 0 to 100. In px. */
+  softness?: Num;
+  /** Color. Default "#000000". */
+  color?: string;
+  /** Opacity. Default 0.5. 0 to 1. */
+  opacity?: Num;
+}
+
+/** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. */
+export function castShadow(params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): Effect<CastShadowParams>;
+export function castShadow(name: string, params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): Effect<CastShadowParams>;
+export function castShadow(...args: unknown[]): Effect<CastShadowParams> { return effect<CastShadowParams>("castshadow", ...(args as [])); }
 
 export interface PhysicsParams {
   /** Time (s). Default 0. 0 to 3600. */
@@ -3513,6 +3551,26 @@ export interface LevelsParams {
   /** Black point. Default 0.1. 0 to 0.95. */
   black?: Num;
   /** White point. Default 0.9. 0.05 to 1. */
+export interface FeedbackParams {
+  /** Persistence. Default 0.6. 0.02 to 20. In s. */
+  persistence?: Num;
+  /** Turn. Default 30. -720 to 720. In °/s. */
+  turn?: Num;
+  /** Zoom. Default 0.2. -0.9 to 4. */
+  zoom?: Num;
+  /** Drift. Default [0,0]. In px. */
+  drift?: [Num, Num];
+  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  center?: [Num, Num];
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+}
+
+/** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
+export function feedback(params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): Effect<FeedbackParams>;
+export function feedback(name: string, params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): Effect<FeedbackParams>;
+export function feedback(...args: unknown[]): Effect<FeedbackParams> { return effect<FeedbackParams>("feedback", ...(args as [])); }
+
   white?: Num;
 }
 
@@ -3746,10 +3804,10 @@ declare module './core' {
     /** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
     fold(params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
     fold(name: string, params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
-    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
+    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
     texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
-    /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate rounds the drawing itself from its outline, over those or over a plain fill: a circle becomes a sphere, a letter puffs up; Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
+    /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate blows the drawing itself up from its outline like a soap film, smooth with no ridges, over those or over a plain fill: a circle becomes a sphere, a letter puffs up (up to 300 %, taller); Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
     relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
     relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
     /** Path Wrap. Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`. */
@@ -3923,7 +3981,7 @@ declare module './core' {
     /** Range (effector: nested effects go after the parameters). Selects elements, text words/lines or Clone grid rows/columns for nested effects. Select: All, Even, Odd or CSS-style An+B (one-based). Start/End/Offset limit the selection; Falloff (stored as shape) controls strength, with Square applying a uniform amount. Odd grid rows are 1, 3, 5… and keep their original indices through partial grids. In Wire, only the Range selected in the stack highlights its affected elements, using a stable five-colour palette. */
     range(params?: RangeParams, ...rest: EffectRest<RangeParams>): this;
     range(name: string, params?: RangeParams, ...rest: EffectRest<RangeParams>): this;
-    /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
+    /** Field (effector: nested effects go after the parameters). Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it (with Outline only, full on the outline and fading over Distance to both sides: a band that follows the edge); Image weighs each element as bright as another object is under it (white full, black or nothing none: its fills, gradients and pictures as drawn now, hidden or moving, a photo too), Curve shaping the brightness and Invert taking the dark parts; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets. */
     field(params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     field(name: string, params?: FieldParams, ...rest: EffectRest<FieldParams>): this;
     /** Life (effector: nested effects go after the parameters). Life: a cellular automaton on the elements of a grid (Clone copies, Mosaic tiles…). Each element is a cell, alive or dead; every Interval seconds a generation goes by under the Rule (Life is Conway's B3/S23: born with 3 live neighbours, survives with 2 or 3; HighLife, Seeds, Day & Night, Maze, Coral, Life without death, 2×2; Brian's Brain and Star Wars, where a cell that dies goes through dying states first and nothing is born there meanwhile; Rule 30, 90 and 110, in one dimension: each row is the next generation of the one above, rolling up once the grid is full; or Custom: B/S, B/S/C with C states, or W and a number from 0 to 255). The effects nested in it apply to the cells alive; Fade keeps a dead one fading for that many generations. Start Center brings one cell to life in the middle (the classic start of Rule 30); Start Random fills it at Density (Species: how many kinds, Seed reshuffles); Start Targets makes the cells inside each target object start alive (at Density: 100 % fills it solid, less fills it with scattered life that keeps the shape a while), each target a species of its own, and a cell that is born takes the species most of its neighbours have, so two or more shapes compete. Wrap edges joins the borders. It leaves element.alive, element.age (generations alive), element.species and element.state (0 dead, 1 alive, 2… dying) on each element, for an Each after it (a palette by species). Time follows scene.time; the same time always gives the same generation. */
@@ -4027,6 +4085,12 @@ declare module './core' {
     reaction(name: string, params?: ReactionParams, ...rest: EffectRest<ReactionParams>): this;
     /** Thicken. Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything. */
     thicken(params?: ThickenParams, ...rest: EffectRest<ThickenParams>): this;
+    /** Layers. Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. Source Distance: outlines parallel to it (a word becomes terraces of itself); Inflate: the drawing blown up as Relief's Inflate membrane and cut at heights Step px apart (smooth hills, one on each lobe: join shapes with Metaball first). Count stops them after so many (0: as many as fit). Source Image: the parts of the drawing where another object (Map) is at least so bright, Count levels from black to white, its brightness first softened by Smoothing px (isolines of a picture): a linear gradient gives straight bands, and a grey shape over it, half transparent, widens them where it is, as the brightness changes slowly there; a Noise after it bends them all alike. Each layer is an element, the bottom one first: an Each with a Transform by element.index stacks them as seen from aside, a Color › Palette by index alternates their colours, and Cast Shadow lays each one's shadow on the ones below: paper cut in layers. Every filled shape is taken together as one outline. */
+    layers(params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
+    layers(name: string, params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
+    /** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. */
+    castShadow(params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
+    castShadow(name: string, params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
     thicken(name: string, params?: ThickenParams, ...rest: EffectRest<ThickenParams>): this;
     /** Tone. Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area. */
     tone(params?: ToneParams, ...rest: EffectRest<ToneParams>): this;
@@ -4099,6 +4163,9 @@ export const EFFECT_METHODS = {
   gather: "gather",
   compress: "compress",
   rope: "rope",
+    /** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
+    feedback(params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
+    feedback(name: string, params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
   ends: "ends",
   shear: "shear",
   wave: "wave",
@@ -4231,3 +4298,6 @@ export const EFFECT_METHODS = {
 for (const [method, type] of Object.entries(EFFECT_METHODS)) {
   (Node.prototype as unknown as Record<string, unknown>)[method] = function (this: Node, ...args: unknown[]) { return this.effect(type, ...args); };
 }
+  layers: "layers",
+  castShadow: "castshadow",
+  feedback: "feedback",

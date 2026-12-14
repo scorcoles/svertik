@@ -57,6 +57,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Keep](effects/keep.md) | `keep` | Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. |
 | [Sort](effects/sort.md) | `sort` | Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. |
 | [Object Fill](effects/objectfill.md) | `objectfill` | Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. |
+| [Layers](effects/layers.md) | `layers` | Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. |
 
 ### Draw
 
@@ -116,6 +117,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
+| [Cast Shadow](effects/castshadow.md) | `castshadow` | Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. |
 | [Color](effects/color.md) | `color` | Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. |
 | [Tint](effects/tint.md) | `tint` | Pushes the colour towards a target colour. |
 | [Paint](effects/paint.md) | `paint` | Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order. |
@@ -129,7 +131,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
-| [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. |
+| [Texture](effects/texture.md) | `texture` | A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; Offset moves the higher bands more, the outline still: seen from aside; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. |
 | [Relief](effects/relief.md) | `relief` | Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. |
 | [Flow](effects/flow.md) | `flow` | Flow: a fluid that carries the Particles after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). |
 | [Marble](effects/marble.md) | `marble` | Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. |

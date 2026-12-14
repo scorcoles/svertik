@@ -34,6 +34,39 @@ describe('Relief › Inflate field', () => {
     expect(at(80, 6)).toBeGreaterThan(0);
     expect(at(40, 6)).toBeGreaterThan(at(80, 6));
   });
+  it('inflates a circle into a sphere: the membrane height squared runs as R² − r²', () => {
+    const f = fieldValues(circle, 128)!;
+    const at = (x: number, y: number) => {
+      const i = Math.floor(((x - f.box[0]) / f.box[2]) * f.width), j = Math.floor(((y - f.box[1]) / f.box[3]) * f.height);
+      return f.swell[j * f.width + i]!;
+    };
+    expect(f.top).toBeGreaterThan(46);
+    expect(f.top).toBeLessThan(52);
+    expect(at(50, 50)).toBeGreaterThan(0.95);
+    // Half way out: 1 − (r / R)² = 0.75, the same whichever way.
+    expect(at(75, 50)).toBeCloseTo(0.75, 1);
+    expect(at(50, 25)).toBeCloseTo(0.75, 1);
+    expect(at(f.box[0] + 0.1, f.box[1] + 0.1)).toBeLessThan(0);
+  });
+  it('inflates a thin point smoothly down to its tip, with no seam where the drawing gets narrow', () => {
+    const spike = [{ start: [0, 0] as [number, number], closed: true, segs: [
+      { c1: [0, 0], c2: [100, 6], p: [100, 6] }, { c1: [100, 6], c2: [0, 12], p: [0, 12] }, { c1: [0, 12], c2: [0, 0], p: [0, 0] },
+    ] as { c1: [number, number]; c2: [number, number]; p: [number, number] }[] }];
+    const f = fieldValues(spike, 128)!;
+    const at = (x: number, y: number) => {
+      const i = Math.floor(((x - f.box[0]) / f.box[2]) * f.width), j = Math.floor(((y - f.box[1]) / f.box[3]) * f.height);
+      return Math.sqrt(Math.max(0, f.swell[j * f.width + i]!));
+    };
+    let last = at(10, 6);
+    expect(last).toBeGreaterThan(0.5);
+    for (let x = 12; x <= 96; x += 2) {
+      const h = at(x, 6);
+      expect(h).toBeGreaterThan(0);
+      expect(h).toBeLessThanOrEqual(last + 0.02);
+      expect(last - h).toBeLessThan(0.08);
+      last = h;
+    }
+  });
   it('makes a circular profile of it: 0 at the outline and outside, 1 at the deepest point', () => {
     expect(inflateHeight(-0.3)).toBe(0);
     expect(inflateHeight(0)).toBe(0);

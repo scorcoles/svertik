@@ -213,9 +213,9 @@
     {/if}
   {:else if spec.type === 'point'}
     <PointField {id} {label} value={value as [number, number]} step={spec.step ?? 0.01} min={spec.min} percent={spec.unit === 'fraction'} linkable={spec.linkable} startLinked={spec.linked} {onchange} />
-    {#if spec.unit === 'fraction' && spec.handle !== false}
+    {#if (spec.unit === 'fraction' && spec.handle !== false) || spec.reset}
       {@const at = value as [number, number]}
-      <!-- A place in the drawing (centre, pivot…): goes back to where it was at the start. -->
+      <!-- A place in the drawing (centre, pivot…), or a point that asks for it: goes back to where it was at the start. -->
       <span class="reset">
         <IconButton
           icon="center"

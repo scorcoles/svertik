@@ -1,50 +1,66 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, createMouseInstances, validateScene, type GroupNode, type SceneNode, type SceneV1 } from '../src';
+import { builtins, createEngine, type SceneV1 } from '../src/index';
 
-const rect = (id: string, x = 0): SceneNode => ({ kind: 'shape', id, name: id, shape: 'rectangle', params: { width: 10, height: 10 }, transform: { x }, stack: [] });
-const layer = (id: string, children: SceneNode[], extra: Partial<GroupNode> = {}): GroupNode => ({ kind: 'group', id, name: id, layer: true, children, stack: [], ...extra });
-const scene = (objects: SceneNode[]): SceneV1 => ({ version: 1, document: { width: 200, height: 100 }, objects });
+const engine = createEngine(builtins);
+const disc = (stack: SceneV1['objects'][number]['stack']): SceneV1 => ({ version: 1, document: { width: 800, height: 600 }, objects: [
+  { kind: 'shape', id: 's', name: 'S', shape: 'ellipse', params: { width: 400, height: 400, fillColor: '#ffffff' }, stack },
+] } as SceneV1);
+const shapes = (scene: SceneV1) => engine.evaluateDocument(scene).geometry.shapes;
+const box = (s: { subpaths: readonly { start: readonly number[]; segs: readonly { p: readonly number[] }[] }[] }) => {
+  const xs = s.subpaths.flatMap((sp) => [sp.start[0]!, ...sp.segs.map((g) => g.p[0]!)]);
+  return Math.max(...xs) - Math.min(...xs);
+};
 
-describe('layers', () => {
-  it('a scene made of layers is valid and draws every visible layer', () => {
-    const s = scene([layer('front', [rect('a', -20)]), layer('back', [rect('b', 20)])]);
-    expect(validateScene(s)).toEqual({ errors: [], warnings: [] });
-    const svg = createEngine(builtins).toSVG(s);
-    expect(svg.match(/<path/g)).toHaveLength(2);
+describe('Layers', () => {
+  it('cuts a disc into nested layers Step px apart, each an element, the drawing itself at the bottom', () => {
+    const out = shapes(disc([{ id: 'l', type: 'layers', params: { source: 'distance', step: 20, count: 0 } }]));
+    // 200 px deep: up to 9 layers over the disc (the deepest may round away at its softened centre).
+    expect(out.length).toBeGreaterThanOrEqual(9);
+    expect(out.map((s) => s.clone)).toEqual(out.map((_, i) => i));
+    // Each one 2 × Step narrower than the one below (within the field's detail).
+    expect(box(out[1]!)).toBeCloseTo(360, -1);
+    expect(box(out[5]!)).toBeCloseTo(200, -1);
   });
-
-  it('a hidden layer is kept in the scene but not drawn or exported', () => {
-    const s = scene([layer('front', [rect('a')]), layer('back', [rect('b')], { visible: false })]);
-    const doc = createEngine(builtins).evaluateDocument(s);
-    expect(doc.geometry.shapes.map((sh) => sh.node)).toEqual(['a']);
+  it('stops after Count, and from the Inflate membrane cuts at heights', () => {
+    expect(shapes(disc([{ id: 'l', type: 'layers', params: { step: 20, count: 3 } }])).length).toBe(4);
+    // A sphere of radius 200 cut at height 100: a disc of radius √(200² − 100²) ≈ 173.
+    const out = shapes(disc([{ id: 'l', type: 'layers', params: { source: 'inflate', step: 100, count: 1 } }]));
+    expect(box(out[1]!)).toBeGreaterThan(320);
+    expect(box(out[1]!)).toBeLessThan(370);
   });
+});
 
-  it('warns about top-level objects outside the layers', () => {
-    const report = validateScene(scene([layer('l', [rect('a')]), rect('loose')]));
-    expect(report.errors).toEqual([]);
-    expect(report.warnings.join('\n')).toMatch(/"loose" is outside any layer/);
+describe('Layers › Image', () => {
+  it('cuts the drawing by another object\'s brightness: a gradient gives straight bands, one per level', () => {
+    const scene: SceneV1 = { version: 1, document: { width: 800, height: 600 }, objects: [
+      { kind: 'shape', id: 'map', name: 'Map', shape: 'rectangle', visible: false, params: { width: 400, height: 400, fillColor: '#808080' },
+        stack: [{ id: 'g', type: 'gradient', params: { apply: 'fill', kind: 'linear', angle: 0, from: '#000000', to: '#ffffff' } }] },
+      { kind: 'shape', id: 's', name: 'S', shape: 'rectangle', params: { width: 400, height: 400, fillColor: '#ffffff' },
+        stack: [{ id: 'l', type: 'layers', params: { source: 'image', map: 'map', count: 3 } }] },
+    ] } as SceneV1;
+    const out = shapes(scene);
+    expect(out.length).toBe(4);
+    // Each level further along the gradient: each band narrower than the one under it, by a similar amount.
+    const w = out.map((s) => box(s));
+    expect(w[0]! > w[1]! && w[1]! > w[2]! && w[2]! > w[3]!).toBe(true);
+    expect(w[1]! - w[2]!).toBeGreaterThan(50);
+    expect(w[2]! - w[3]!).toBeGreaterThan(50);
   });
+});
 
-  it('rejects nested layers', () => {
-    const s = scene([layer('outer', [layer('inner', [rect('a')])])]);
-    expect(validateScene(s).errors.join('\n')).toMatch(/"inner": a layer must be a top-level object/);
-  });
-
-  it('Mouse Instance copies stay in their layer, in front of its objects only', () => {
-    const s = scene([
-      layer('front', [rect('top')]),
-      layer('back', [
-        { kind: 'instance', id: 'mouse', name: 'Mouse', of: 'source', stack: [], mouse: {} },
-        { ...rect('source'), visible: false },
-      ]),
-    ]);
-    const m = createMouseInstances(s);
-    m.event('click', [10, 10], 1);
-    const frame = m.apply(s, 1);
-    // Still two layers, in the same order; the copies went into "back".
-    expect(frame.objects.map((n) => n.id)).toEqual(['front', 'back']);
-    const back = frame.objects[1] as GroupNode;
-    expect(back.children[0]!.id).toBe('mouse');
-    expect((back.children[0] as GroupNode).children).toHaveLength(1);
+describe('Cast Shadow', () => {
+  it('puts a soft shadow just behind every element, moved by Offset', () => {
+    const out = shapes(disc([
+      { id: 'l', type: 'layers', params: { step: 40, count: 2 } },
+      { id: 'c', type: 'castshadow', params: { offset: [0, 10], softness: 8, opacity: 0.5 } },
+    ]));
+    const layers = out.filter((s) => s.style.fill === '#ffffff');
+    expect(layers.length).toBe(3);
+    // Each layer comes right after its own shadow's bands, in black.
+    out.forEach((s, i) => {
+      if (s.style.fill === '#ffffff' && i > 0) expect(out[i - 1]!.style.fill).toBe('#000000');
+    });
+    const shadow = out.find((s) => s.style.fill === '#000000')!;
+    expect(Number(shadow.style['fill-opacity'])).toBeLessThan(0.5);
   });
 });

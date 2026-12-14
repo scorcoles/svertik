@@ -17,7 +17,7 @@ export const relief = defineModifier({
   kind: 'style',
   params: {
     depth: { type: 'number', default: 12, min: 0, max: 200, step: 0.1, unit: 'px', label: 'Depth' },
-    inflate: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Inflate' },
+    inflate: { type: 'number', display: 'percent', default: 0, min: 0, max: 3, step: 0.01, label: 'Inflate' },
     occlusion: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Occlusion' },
     dome: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Dome' },
     angle: { type: 'angle', default: 225, label: 'Light angle', group: 'Light' },
@@ -40,7 +40,7 @@ export const relief = defineModifier({
     const hex = (c: string, or: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : or);
     const light = hex(p.light, '#ffffff');
     const fill = {
-      depth: Math.max(0, p.depth), inflate: Math.min(1, Math.max(0, p.inflate)), occlusion: Math.min(1, Math.max(0, p.occlusion)),
+      depth: Math.max(0, p.depth), inflate: Math.min(3, Math.max(0, p.inflate)), occlusion: Math.min(1, Math.max(0, p.occlusion)),
       ...domeOf(geo, p.dome), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
       ambient: p.ambient, specular: p.specular, roughness: p.roughness, light,
       reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,

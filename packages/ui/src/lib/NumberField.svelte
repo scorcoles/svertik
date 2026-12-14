@@ -95,12 +95,14 @@
     if (!moved) startEditing();
   }
 
-  function startEditing() {
+  /** `typed`: editing starts with that key, which replaces the value (the caret after it, so the next keys follow it). */
+  function startEditing(typed?: string) {
     editing = true;
-    draft = formatNumber(view, viewStep);
+    draft = typed ?? formatNumber(view, viewStep);
     queueMicrotask(() => {
       input.focus();
-      input.select();
+      if (typed === undefined) input.select();
+      else input.setSelectionRange(draft.length, draft.length);
     });
   }
   function commit() {
@@ -124,7 +126,8 @@
     const o = { step: viewStep, min: viewMin, max: viewMax, coarse: e.shiftKey, fine: e.altKey };
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); set(nudge(view, 1, o)); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); set(nudge(view, -1, o)); }
-    else if (e.key === 'Enter' || /^[\d.,-]$/.test(e.key)) { startEditing(); if (e.key !== 'Enter') { draft = e.key; e.preventDefault(); } }
+    else if (e.key === 'Enter') startEditing();
+    else if (/^[\d.,-]$/.test(e.key)) { e.preventDefault(); startEditing(e.key); }
   }
 </script>
 

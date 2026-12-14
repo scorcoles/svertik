@@ -47,6 +47,39 @@ export function offsetOutlines(subpaths: SubPath[], levels: number[], quality = 
   });
 }
 
+/**
+ * The outlines where a field over a grid of texels (`values`, `width` × `height`, row by row, over `box`: x, y,
+ * width, height) reaches each of `levels`: the parts at least that high, as smooth closed paths (curves through the
+ * crossings, holes the other way round). For fields that rise inwards from a drawing's outline (its distance, an
+ * Inflate membrane): the drawing cut at those heights. A level nothing reaches gives [].
+ */
+export function levelOutlines(values: ArrayLike<number>, width: number, height: number, box: [number, number, number, number], levels: number[]): SubPath[][] {
+  const cw = box[2] / width, ch = box[3] / height;
+  // (A border of texels all round, below every level, so every outline closes.)
+  const nx = width + 2, ny = height + 2;
+  return levels.map((level) => {
+    const f = new Float64Array(nx * ny).fill(1);
+    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) f[(j + 1) * nx + i + 1] = level - values[j * width + i]!;
+    const loops = contour(f, nx, ny, 0, 0, 1).map((loop) => loop.map(([x, y]) => [box[0] + (x - 0.5) * cw, box[1] + (y - 0.5) * ch] as Pair));
+    const simple = simplify([loops.map((l) => [...l, l[0]!] as Ring)], Math.min(cw, ch) * 0.2)[0] ?? [];
+    return orient(simple.map((r) => r.slice(0, -1) as Pair[]).filter((r) => r.length >= 3)).map(smoothLoop);
+  });
+}
+
+/** A closed polygon as a smooth path: a curve through its points (Catmull-Rom as cubic Béziers). */
+function smoothLoop(pts: Pair[]): SubPath {
+  const n = pts.length, at = (i: number) => pts[((i % n) + n) % n]!;
+  const segs = pts.map((_, i) => {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    return {
+      c1: [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6] as [number, number],
+      c2: [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6] as [number, number],
+      p: [p2[0], p2[1]] as [number, number],
+    };
+  });
+  return { start: [pts[0]![0], pts[0]![1]], segs, closed: true };
+}
+
 /** A closed polygon as a path of straight segments. */
 function polyline(pts: Pair[]): SubPath {
   const segs = [...pts.slice(1), pts[0]!].map(([x, y]) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] }));

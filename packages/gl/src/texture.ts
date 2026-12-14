@@ -4,7 +4,7 @@
 // other paint here (see meshes.ts).
 import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type Mat, type ReliefFill, type Shape, type SubPath, type TextureFill } from '@svertik/engine';
 import { inflateField } from './inflate';
-import { DataTexture, HalfFloatType, RedFormat, Vector2, Vector3, Vector4 } from 'three';
+import { DataTexture, HalfFloatType, RGFormat, Vector2, Vector3, Vector4 } from 'three';
 import { abs, atan, attribute, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
@@ -20,7 +20,14 @@ export interface TextureUniforms {
   across: N; down: N;
   /** A Custom formula's pixel.d: the drawing's distance field (as Relief › Inflate's) over its box, in its own frame. */
   field: N; fieldBox: N;
+  /** How far the field's deepest point is from the outline, and how high Inflate's membrane stands, px in the drawing (Contours' bands are px apart). */
+  fieldDepth: N; fieldHeight: N;
+  /** Contours: Levels (its Source is the shader's shape). */
+  levels: N;
 }
+
+/** Whether a look reads how far inside the outline each point is (Contours, or a Custom formula with pixel.d). */
+const readsDepth = (look: TextureLook): boolean => look.pattern === 'contours' || (look.pattern === 'custom' && !!look.formula?.includes('pixel.d'));
 
 export function textureUniforms(): TextureUniforms {
   return {
@@ -28,7 +35,8 @@ export function textureUniforms(): TextureUniforms {
     contrast: uniform(1), jitter: uniform(1), edge: uniform(0), amount: uniform(0.5), warp: uniform(0), warpScale: uniform(0.5), count: uniform(1),
     colors: Array.from({ length: MAX_TEXTURE_COLORS }, () => uniform(new Vector3())),
     across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)),
-    field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)),
+    field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)), fieldDepth: uniform(0), fieldHeight: uniform(0),
+    levels: uniform(0),
   };
 }
 
@@ -58,12 +66,15 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
   const back = invert(shape?.patternTransform ?? IDENTITY);
   u.across.value.set(back[0], back[2], back[4]);
   u.down.value.set(back[1], back[3], back[5]);
-  // pixel.d: how far inside the outline, only made when the formula reads it.
-  const outline = fill.pattern === 'custom' && fill.formula?.includes('pixel.d') ? drawing ?? (shape ? { subpaths: shape.subpaths, toLocal: back } : null) : null;
+  // How far inside the outline (pixel.d, Contours), only made when the look reads it.
+  const outline = readsDepth(fill) ? drawing ?? (shape ? { subpaths: shape.subpaths, toLocal: back } : null) : null;
   const field = outline ? inflateField(ownOutline(outline.subpaths, outline.toLocal, !!outline.local)) : null;
   u.field.value = field?.texture ?? FLAT_FIELD;
   if (field) u.fieldBox.value.set(...field.box);
   else u.fieldBox.value.set(0, 0, 1, 1);
+  u.fieldDepth.value = field?.depth ?? 0;
+  u.fieldHeight.value = field?.height ?? 0;
+  u.levels.value = fill.levels ?? 0;
 }
 
 const hash = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
@@ -85,10 +96,10 @@ function entry(u: TextureUniforms, i: N): N {
 }
 
 /** What decides a Texture's shader: its pattern, and a Custom one's formula. */
-export type TextureLook = Pick<TextureFill, 'pattern' | 'formula'>;
+export type TextureLook = Pick<TextureFill, 'pattern' | 'formula' | 'source'>;
 
 /** The key of a look, for reusing meshes and batches: the same pattern and formula paint with the same shader. */
-export const lookKey = (look: TextureLook): string => (look.pattern === 'custom' ? `custom:${look.formula ?? ''}` : look.pattern);
+export const lookKey = (look: TextureLook): string => (look.pattern === 'custom' ? `custom:${look.formula ?? ''}` : look.pattern === 'contours' ? `contours:${look.source ?? 'distance'}` : look.pattern);
 
 /** The colour of the pattern at the point `p` (px, in the frame the mapping says). */
 export function patternColour(look: TextureLook, u: TextureUniforms, p: N): N {
@@ -137,6 +148,9 @@ function voronoi(q: N, u: TextureUniforms, t: N): { d1: N; d2: N; id: N } {
  * The colour of the pattern at `p` and its height there (0–1, for Relief). Every pattern is worked out in its own
  * units (a cell across), moved, turned and bent by Warp first.
  */
+/** Contours › Offset: steps towards the height each pixel shows once the layers are moved by theirs. */
+const CONTOUR_STEPS = 6;
+
 export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { colour: N; height: N } {
   const pattern = look.pattern;
   // Into the pattern's own units: moved, turned, a cell across.
@@ -146,13 +160,15 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
   const t: N = u.evolution.toVar();
   // Warp: noise pushes each point some cells aside (none at 0), so straight lines and squares turn liquid.
   const w: N = flat.mul(u.warpScale).add(vec2(u.seed.mul(5.3), u.seed.mul(2.9))).toVar();
-  const push: N = vec2(noise3(vec3(w, t.mul(0.3))), noise3(vec3(w.add(vec2(31.7, 11.3)), t.mul(0.3).add(7.7)))).sub(0.5).mul(u.warp.mul(2));
+  const push: N = vec2(noise3(vec3(w, t.mul(0.3))), noise3(vec3(w.add(vec2(31.7, 11.3)), t.mul(0.3).add(7.7)))).sub(0.5).mul(u.warp.mul(2)).toVar();
   const q: N = flat.add(push).toVar();
   // How much of a cell a pixel covers, for edges that stay soft without blurring.
   const aa: N = max(length(dFdx(flat)), float(1e-4)).toVar();
   const seeded: N = q.add(vec2(u.seed.mul(13.17), u.seed.mul(7.31))).toVar();
   const first: N = entry(u, float(0));
   // The colour of band or cell `i` among the colours after the first (all of them when there is only one).
+  // How far inside the drawing's outline this point is: 0 on it, 1 at the deepest (Contours, Custom's pixel.d).
+  const depthAt = (at: N = p): N => min(max((u.field as N).sample(at.sub(u.fieldBox.xy).div(u.fieldBox.zw)).r, float(0)), float(1));
   const others = (i: N): N => { const n: N = max(u.count.sub(1), float(1)); return select(u.count.greaterThan(1.5), entry(u, float(1).add(i.sub(n.mul(floor(i.div(n)))))), first); };
   switch (pattern) {
     case 'checker': {
@@ -199,6 +215,34 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
       const inside: N = float(1).sub(smoothstep(u.amount.sub(aa), u.amount.add(aa), f)).toVar();
       return { colour: mix(first, others(floor(along).add(u.seed)), inside), height: float(1).sub(smoothstep(0, max(u.amount, float(1e-3)), f)) };
     }
+    case 'contours': {
+      // Bands that follow the drawing inwards, a Size apart in px (as contour lines), Amount as wide, the first
+      // starting on the outline; each band takes the next colour after the first, the gaps the first. Source: the
+      // distance from the outline (parallel bands) or the Inflate membrane's height (hills), in px. Levels: so many
+      // bands, then a flat top in a band's colour. Warp bends them, Evolution moves them inwards. Offset moves each
+      // height by that height's share of it, the outline still and the top the whole Offset: the drawing seen a
+      // little from aside (animate it for a perspective that turns).
+      // (The source is the shader's shape: each reads only its own channel.)
+      const swollen = look.source === 'inflate';
+      const hmax: N = max(swollen ? u.fieldHeight : u.fieldDepth, float(1e-3)).toVar();
+      const band: N = max(u.size, float(1e-3));
+      const cap: N = select(u.levels.greaterThan(0.5), u.levels.mul(band), hmax.mul(2)).toVar();
+      const top: N = min(cap, hmax).toVar();
+      const heightAt = (at: N): N => {
+        const texel: N = (u.field as N).sample(at.sub(u.fieldBox.xy).div(u.fieldBox.zw)).level(0);
+        return (swollen ? sqrt(min(max(texel.g, float(0)), float(1))) : min(max(texel.r, float(0)), float(1))).mul(hmax);
+      };
+      // The height h whose layer, moved Offset × h / top, lies under this pixel: from the top down (so the highest
+      // such layer wins, as it hides the ones below), a few steps of h ← height(p − Offset × h / top).
+      let level: N = top;
+      for (let i = 0; i < CONTOUR_STEPS; i++) level = min(heightAt(p.sub(u.offset.mul(level.div(top)))), cap).toVar();
+      const along: N = level.div(band).add(push.x).sub(t).toVar();
+      const soft: N = max(abs(dFdx(along)).add(abs(dFdy(along))), float(1e-4));
+      // (Distance to the nearest band's middle, as a fraction of half a band: Amount on the band's edges.)
+      const f: N = abs(fract(along.sub(u.amount.mul(0.5)).add(0.5)).sub(0.5)).mul(2);
+      const inside: N = max(float(1).sub(smoothstep(u.amount.sub(soft), u.amount.add(soft), f)), select(level.greaterThanEqual(cap), float(1), float(0))).toVar();
+      return { colour: mix(first, others(floor(along.sub(u.amount.mul(0.5)).add(0.5)).add(u.seed)), inside), height: level.div(top) };
+    }
     case 'dots': {
       // A dot in every cell, Amount as big (1: touching), each from the colours after the first.
       const cell: N = floor(q).toVar(), f: N = fract(q).sub(0.5);
@@ -228,7 +272,7 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
     case 'custom': {
       // Your formula of pixel.x, y (in cells, after Warp), r, a (polar) and t (Evolution): a value through the colours.
       // (pixel.d: the distance field where this point of the drawing is, 0 on the outline, 1 at the deepest.)
-      const inside: N = look.formula?.includes('pixel.d') ? min(max((u.field as N).sample(p.sub(u.fieldBox.xy).div(u.fieldBox.zw)).r, float(0)), float(1)) : float(0);
+      const inside: N = readsDepth(look) ? depthAt() : float(0);
       const v: N = look.formula ? customValue(look.formula, q, t, inside) : float(0.5);
       const level: N = contrasted(u, v).toVar();
       return { colour: ramp(u, level), height: level };
@@ -326,7 +370,7 @@ export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels:
 
 /** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
 const FLAT_FIELD = (() => {
-  const t = new DataTexture(new Uint16Array([0x3c00]), 1, 1, RedFormat, HalfFloatType);
+  const t = new DataTexture(new Uint16Array([0x3c00, 0x3c00]), 1, 1, RGFormat, HalfFloatType);
   t.needsUpdate = true;
   return t;
 })();
@@ -362,14 +406,14 @@ function ownOutline(subpaths: readonly SubPath[], back: Mat, local: boolean): re
 
 export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpaths: readonly SubPath[]; toLocal: Mat; local?: boolean }): void {
   u.depth.value = r.depth;
-  const inflate = Math.min(1, Math.max(0, r.inflate ?? 0)), occlusion = Math.min(1, Math.max(0, r.occlusion ?? 0));
+  const inflate = Math.min(3, Math.max(0, r.inflate ?? 0)), occlusion = Math.min(1, Math.max(0, r.occlusion ?? 0));
   const back = drawing?.toLocal ?? IDENTITY;
   u.toLocalX.value.set(back[0], back[2], back[4]);
   u.toLocalY.value.set(back[1], back[3], back[5]);
   const field = drawing && (inflate > 0 || occlusion > 0) ? inflateField(ownOutline(drawing.subpaths, back, !!drawing.local)) : null;
   u.field.value = field?.texture ?? FLAT_FIELD;
   if (field) { u.box.value.set(...field.box); u.texels.value.set(field.texture.image.width, field.texture.image.height); }
-  u.rise.value = field ? field.depth * inflate : 0;
+  u.rise.value = field ? field.height * inflate : 0;
   u.occlusion.value = field ? occlusion : 0;
   // Dome: a sphere over the whole drawing's box (in the document), its height its smaller half side times Dome.
   const box = r.domeBox, dome = Math.min(1, Math.max(0, r.dome ?? 0));
@@ -444,8 +488,8 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
   // its slope added to the pattern's; Occlusion darkens it towards the outline.
   const own: N = (local ?? vec2(u.toLocalX.dot(vec3(at, 1)), u.toLocalY.dot(vec3(at, 1)))).toVar();
   const uv: N = own.sub(u.box.xy).div(u.box.zw).toVar();
-  // (The field holds the signed distance; the height is its circular profile: see inflate.ts.)
-  const height = (q: N): N => { const s: N = min((u.field as N).sample(q).r, float(1)); return sqrt(max(s.mul(float(2).sub(s)), float(0))); };
+  // (The field's green is the inflated membrane's height squared, as a fraction of its top's: see inflate.ts.)
+  const height = (q: N): N => sqrt(min(max((u.field as N).sample(q).g, float(0)), float(1)));
   const tx: N = float(1).div(u.texels.x), ty: N = float(1).div(u.texels.y);
   const lx: N = height(uv.add(vec2(tx, 0))).sub(height(uv.sub(vec2(tx, 0)))).mul(u.rise).div(tx.mul(2).mul(u.box.z));
   const ly: N = height(uv.add(vec2(0, ty))).sub(height(uv.sub(vec2(0, ty)))).mul(u.rise).div(ty.mul(2).mul(u.box.w));

@@ -251,7 +251,7 @@ export interface ReliefFill {
 }
 
 /** See Shape.texture (modifiers/texture.ts). */
-export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'dots', 'smoke', 'marble', 'wood', 'caustics', 'glitter', 'bubbles', 'custom'] as const;
+export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'contours', 'dots', 'smoke', 'marble', 'wood', 'caustics', 'glitter', 'bubbles', 'custom'] as const;
 
 export interface TextureFill {
   pattern: (typeof TEXTURE_PATTERNS)[number];
@@ -267,6 +267,11 @@ export interface TextureFill {
   warp: number; warpScale: number;
   /** Custom: the value of each pixel (0–1 across the colours), a formula of pixel.x, y, r, a (in cells), t (Evolution) and d (inside the outline, 0–1). */
   formula?: string;
+  /**
+   * Contours: what the bands follow (`distance` from the outline, parallel to it; `inflate`, the heights of Relief's
+   * Inflate membrane: hills) and how many before a flat top (0: all the way).
+   */
+  source?: 'distance' | 'inflate'; levels?: number;
 }
 
 export interface Shape {

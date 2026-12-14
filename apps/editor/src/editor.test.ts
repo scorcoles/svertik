@@ -707,6 +707,15 @@ describe('animation in the editor', () => {
     e.toggleKey({ node: id, on: 'node', param: 'rotation' });
     expect(e.animation!.tracks).toHaveLength(0);
   });
+
+  it('a key on an effect parameter the scene does not write starts from its default', () => {
+    const e = fresh();
+    const node = e.scene!.objects[0]!;
+    node.stack.push({ id: 'tx', type: 'texture', params: { pattern: 'contours' } });
+    const t = { node: node.id, on: 'modifier' as const, modifier: 'tx', param: 'offset' };
+    e.toggleKey(t);
+    expect(e.animation!.tracks[0]!.keys[0]!.value).toEqual([0, 0]);
+  });
 });
 
 describe('animating enabled, and repeats', () => {

@@ -1266,6 +1266,7 @@ export const ES: Record<string, string> = {
   'Ripples': 'Ondas',
   'Scatter': 'Dispersión',
   'Scribble': 'Garabato',
+  'Contours': 'Curvas de nivel',
   'Shards': 'Esquirlas',
   'Shattered': 'Hecho añicos',
   'Single': 'Una capa',

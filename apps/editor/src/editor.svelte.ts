@@ -31,6 +31,7 @@ import {
   missingSources,
   linearOf,
   readTarget,
+  findModifier,
   pathPointParam,
   parsePathPointParam,
   readPathPointTarget,
@@ -3065,14 +3066,29 @@ export class Editor {
     const tr = this.track(t);
     const fps = anim.fps ?? 30;
     if (!tr) {
-      anim.tracks.push({ id: `track-${uid()}`, ...t, keys: [{ t: this.time, value: $state.snapshot(readTarget(this.scene, t) as object) ?? readTarget(this.scene, t) }] });
+      anim.tracks.push({ id: `track-${uid()}`, ...t, keys: [{ t: this.time, value: this.#keyValue(t) }] });
     } else if (this.keyState(t) === 'key') {
       tr.keys = tr.keys.filter((k) => Math.abs(k.t - this.time) > 0.5 / fps);
       if (!tr.keys.length) anim.tracks = anim.tracks.filter((x) => x !== tr);
     } else {
-      tr.keys = setKey(tr.keys, this.time, $state.snapshot(readTarget(this.scene, t) as object) ?? readTarget(this.scene, t), fps);
+      tr.keys = setKey(tr.keys, this.time, this.#keyValue(t), fps);
     }
     this.record(true);
+  }
+  /**
+   * What a new key of `t` holds: the value as it is now, or, for a parameter the scene doesn't write (left at its
+   * default), its default, so the key isn't empty and the track has something to move from.
+   */
+  #keyValue(t: TrackTarget): unknown {
+    const scene = this.scene!;
+    const now = readTarget(scene, t);
+    if (now !== undefined) return $state.snapshot(now as object) ?? now;
+    const n = locateNode(scene.objects, t.node)?.node;
+    const spec = t.on === 'modifier' && t.modifier ? registry.get(n ? findModifier(n.stack, t.modifier)?.type ?? '' : '')?.params[t.param]
+      : t.on === 'shape' && n?.kind === 'shape' ? shapeRegistry.get(n.shape)?.params[t.param]
+      : undefined;
+    const fallback = spec && 'default' in spec ? spec.default : undefined;
+    return fallback !== undefined ? structuredClone(fallback) : undefined;
   }
   /** When an animated value changes from the panel or the canvas: a key at the current time. */
   #autoKey(t: TrackTarget, value: unknown) {

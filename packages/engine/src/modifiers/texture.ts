@@ -11,7 +11,7 @@ const RAMPS = ['noise', 'smoke', 'marble', 'wood', 'bubbles', 'custom'] as const
 
 /**
  * Texture: a procedural pattern painted inside every filled path, worked out per pixel by svertikGL (Checker, Noise,
- * Voronoi, Stripes, Rings, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom: a formula of your own), in the
+ * Voronoi, Stripes, Rings, Contours, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom: a formula of your own), in the
  * colours of its list. Warp bends any of them with noise; Evolution makes them move. Local: in the drawing's own frame, so it goes along with each shape
  * (each Clone copy its own); World: in document coordinates, one pattern the shapes are windows on. SVG and other
  * exports draw the fill colour instead.
@@ -24,13 +24,14 @@ export const texture = defineModifier({
     pattern: { type: 'enum', default: 'voronoi', options: PATTERNS, label: 'Pattern', animatable: false },
     mapping: { type: 'enum', default: 'local', options: ['local', 'world'] as const, label: 'Mapping', animatable: false },
     colors: { type: 'palette', default: ['#111114', '#ff5a36', '#f3ece0', '#09fdd1'], label: 'Colors', animatable: false },
-    size: { type: 'number', default: 40, min: 1, max: 2000, step: 1, unit: 'px', label: 'Size', group: 'Transform' },
+    size: { type: 'number', default: 40, min: 1, max: 600, step: 1, unit: 'px', label: 'Size', group: 'Transform', sliderCurve: 'quadratic' },
     rotation: { type: 'angle', default: 0, label: 'Rotation', group: 'Transform' },
-    offsetX: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Offset X', group: 'Transform' },
-    offsetY: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Offset Y', group: 'Transform' },
+    offset: { type: 'point', default: [0, 0], unit: 'px', step: 1, label: 'Offset', group: 'Transform', handle: false, reset: true },
     formula: { type: 'text', default: '0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)', label: 'Formula', code: 'formula', showIf: { pattern: ['custom'] } },
+    source: { type: 'enum', default: 'distance', options: ['distance', 'inflate'] as const, label: 'Source', animatable: false, showIf: { pattern: ['contours'] } },
+    levels: { type: 'number', default: 0, min: 0, max: 64, step: 1, label: 'Levels', showIf: { pattern: ['contours'] } },
     contrast: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Contrast', showIf: { pattern: [...RAMPS] } },
-    amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { pattern: ['stripes', 'rings', 'dots', 'caustics', 'glitter'] } },
+    amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { pattern: ['stripes', 'rings', 'contours', 'dots', 'caustics', 'glitter'] } },
     jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi', 'caustics', 'bubbles'] } },
     edge: { type: 'number', default: 2, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Edge', showIf: { pattern: ['voronoi'] } },
     evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution' },
@@ -46,8 +47,11 @@ export const texture = defineModifier({
     const fill = {
       pattern: p.pattern as (typeof PATTERNS)[number],
       mapping: p.mapping as 'local' | 'world',
-      size: Math.max(1e-3, p.size), rotation: p.rotation, offset: [p.offsetX, p.offsetY] as [number, number],
+      size: Math.max(1e-3, p.size), rotation: p.rotation, offset: [Number(p.offset[0]) || 0, Number(p.offset[1]) || 0] as [number, number],
       colors, seed: p.seed, evolution: p.evolution, contrast: p.contrast, jitter: p.jitter, edge: Math.max(0, p.edge),
+      ...(p.pattern === 'contours' ? {
+        source: p.source as 'distance' | 'inflate', levels: Math.max(0, Math.round(p.levels)),
+      } : {}),
       amount: Math.min(1, Math.max(0, p.amount)), warp: Math.max(0, p.warp), warpScale: Math.max(0.02, p.warpScale),
       // A formula that doesn't read as one paints like Noise would at its middle (the shader gets none).
       ...(p.pattern === 'custom' && validFormula(p.formula) ? { formula: String(p.formula) } : {}),

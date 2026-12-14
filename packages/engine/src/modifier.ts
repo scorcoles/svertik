@@ -73,7 +73,8 @@ export type ParamSpec =
       percentOf?: import('./units').PercentOf;
     })
   | (ParamBase & { type: 'angle'; default: number })
-  | (ParamBase & { type: 'point'; default: [number, number]; unit?: 'fraction' | 'px'; step?: number; min?: number })
+  /** `reset`: editors offer a button that puts it back to its default (places in the drawing always have one). */
+  | (ParamBase & { type: 'point'; default: [number, number]; unit?: 'fraction' | 'px'; step?: number; min?: number; reset?: boolean })
   /** A list of places (fractions of the box by default), each with its own handle; added and removed in the inspector. */
   /**
    * `weight`: each place also carries a value (its third number, with this label), as Area › Points' amount of each
@@ -453,7 +454,9 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // What a Clone made (or any elements): which stay, and in which order they are drawn.
   keep: 'Repeat', sort: 'Repeat', release: 'Motion',
   // The drawing as it was earlier in the animation.
-  echo: 'Repeat',
+  echo: 'Repeat', layers: 'Repeat',
+  // A shadow per element, as geometry.
+  castshadow: 'Style',
   // New marks and lines drawn from the drawing (tone, links, curves).
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',

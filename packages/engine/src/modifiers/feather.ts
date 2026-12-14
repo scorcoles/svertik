@@ -97,11 +97,20 @@ const falloff = (t: number) => (t >= 1 ? 0 : Math.exp(-4 * t * t));
  * shows 1 − Π(1 − aₖ) over the outlines k ≥ j that cover it.
  */
 function contourFade(shape: Shape, softness: number, bands: number): Shape[] {
+  const box = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] });
+  return softEdge(shape, (Math.min(box.width, box.height) / 2) * (softness / (1 - softness)), bands);
+}
+
+/**
+ * A filled shape faded outwards over `width` px past its outline (the shape itself solid, then `bands` outlines
+ * further out, translucent so that where they overlap the opacity follows a Gaussian-like falloff), as Feather ›
+ * Contour does: the shapes to draw, the faintest first. Cast Shadow softens its shadows with it.
+ */
+export function softEdge(shape: Shape, width: number, bands: number): Shape[] {
   const color = parseColor(shape.style.fill);
   if (!color || color[3] <= 0 || !shape.subpaths.some((sp) => sp.closed)) return [shape];
-  const box = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] });
-  const width = (Math.min(box.width, box.height) / 2) * (softness / (1 - softness));
   if (!(width > 0.5)) return [shape];
+  const box = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] });
   const n = Math.max(3, Math.min(32, bands));
   const levels = Array.from({ length: n }, (_, k) => (width * (k + 1)) / n);
   // A soft edge needs no fine grid: the distance field is smooth, so cells of a fifth of the fade still place

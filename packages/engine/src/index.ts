@@ -50,3 +50,4 @@ export { parsePatch, withCharacter, SOUND_MATERIALS, SOUND_PRESETS, PATCH_INSTRU
 export { createImpactAudio, renderImpactAudio, type ImpactAudio } from './impact-audio';
 export { spotAmount, spotsOf, MAX_SPOTS } from './area-field';
 export { blurLevels } from './modifiers/filters';
+export { fieldValues } from './inflate-field';
