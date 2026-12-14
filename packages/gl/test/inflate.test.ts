@@ -88,13 +88,36 @@ describe('Relief › Inflate while its drawing changes', () => {
     ] as { c1: [number, number]; c2: [number, number]; p: [number, number] }[] }];
     const width = (f: ReturnType<typeof inflateField>) => f!.texture.image.width;
     const first = inflateField(ring(80));
-    const frames = [84, 88, 92].map((r) => { const s = ring(r); return { s, f: inflateField(s) }; });
+    const frames: { s: ReturnType<typeof ring>; f: ReturnType<typeof inflateField> }[] = [];
+    // (A frame apart each, as when playing: each frame has its own time to make fields.)
+    for (const r of [84, 88, 92]) {
+      await new Promise((done) => setTimeout(done, 16));
+      const s = ring(r);
+      frames.push({ s, f: inflateField(s) });
+    }
     // (Half the detail: about half as many texels across.)
     expect(width(frames[2]!.f)).toBeLessThan(width(first) * 0.6);
     await new Promise((done) => setTimeout(done, 1000));
-    expect(painted).toBe(1);
+    // (Painted again once the full fields are made: a few at a time, so maybe more than once.)
+    expect(painted).toBeGreaterThanOrEqual(1);
     // The last outline now has its full field; the ones passed by were never made in full.
     expect(width(inflateField(frames[2]!.s))).toBeGreaterThan(width(first) * 0.9);
     stop();
   });
 });
+
+describe('Relief › Inflate on many changing drawings', () => {
+  it('makes no more fields in a frame than its time allows (a stack of layers that change does not freeze the page)', async () => {
+    const { inflateField } = await import('../src/inflate');
+    const blob = (r: number, k: number) => [{ start: [r, 0] as [number, number], closed: true, segs: [
+      { c1: [r, r * 0.55 + k], c2: [r * 0.55, r], p: [0, r] }, { c1: [-r * 0.55, r], c2: [-r, r * 0.55], p: [-r, 0] },
+      { c1: [-r, -r * 0.55], c2: [-r * 0.55, -r - k], p: [0, -r] }, { c1: [r * 0.55, -r], c2: [r, -r * 0.55], p: [r, 0] },
+    ] as { c1: [number, number]; c2: [number, number]; p: [number, number] }[] }];
+    await new Promise((done) => setTimeout(done, 400));
+    const t0 = performance.now();
+    // Twenty different outlines in one frame, each costly.
+    for (let i = 0; i < 20; i++) inflateField(blob(300, i * 9 + 3));
+    expect(performance.now() - t0).toBeLessThan(400);
+  });
+});
+

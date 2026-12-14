@@ -41,7 +41,46 @@ function keyOf(subpaths: readonly SubPath[]): string {
   return out;
 }
 
+/**
+ * Time (ms) a frame may spend making fields: past it, a drawing takes the last field of an outline like its own (the
+ * same drawing a frame ago, when it changes from frame to frame) and its own is made later. So a stack of changing
+ * drawings (Layers under a Contours, a Noise after it) stays fluid instead of freezing the page.
+ */
+const BUDGET = 12;
+// (A frame is painted in one go: the time spent is counted until the page gets its turn again.)
+let spent = 0, counting = false;
+const spare = (_t: number): boolean => {
+  if (!counting) {
+    counting = true;
+    setTimeout(() => { counting = false; spent = 0; }, 0);
+  }
+  return spent < BUDGET;
+};
+/** The last field made for an outline of each rough look (its size, pieces and a few points, coarsely). */
+const bySketch = new Map<string, InflateField | null>();
+function sketchOf(moved: readonly SubPath[], size: number): string {
+  let out = `${size}:${moved.length}`;
+  for (const sp of moved) {
+    const n = sp.segs.length;
+    out += `|${n > 40 ? Math.round(n / 10) : n}`;
+    for (let i = 0; i < 6; i++) {
+      const g = sp.segs[Math.floor((i * n) / 6)];
+      if (g) out += `;${Math.round(g.p[0] / 12)},${Math.round(g.p[1] / 12)}`;
+    }
+  }
+  return out;
+}
+
 function made(moved: readonly SubPath[], size: number): InflateField | null {
+  const t0 = now();
+  const field = making(moved, size);
+  spent += now() - t0;
+  if (bySketch.size > 512) bySketch.clear();
+  bySketch.set(sketchOf(moved, size), field);
+  return field;
+}
+
+function making(moved: readonly SubPath[], size: number): InflateField | null {
   const values = fieldValues(moved, size);
   if (!values) return null;
   // Red: the signed distance (Texture's pixel.d, Contours, Occlusion's outline); green: Inflate's surface.
@@ -75,11 +114,18 @@ function settle() {
   settling = null;
   // (Still changing: later.)
   if (now() - lastMade < SETTLE - 10) { settling = setTimeout(settle, SETTLE); return; }
-  const list = [...owed];
-  owed.clear();
-  let any = false;
   // Only those of the last frame (made within a moment of the last one): the outlines passed by are drawn no more.
-  for (const [key, { moved, size, at }] of list) if (at >= lastMade - 50 && !byKey.has(key)) { keep(key, made(moved, size)); any = true; }
+  // A few at a time (a frame's budget), painting after each few, so many owed fields don't freeze the page at once.
+  let any = false;
+  const t0 = now();
+  for (const [key, { moved, size, at }] of [...owed]) {
+    owed.delete(key);
+    if (at < lastMade - 50 || byKey.has(key)) continue;
+    keep(key, making(moved, size));
+    any = true;
+    if (now() - t0 > BUDGET) break;
+  }
+  if (owed.size) settling = setTimeout(settle, 0);
   if (any) paintAgain();
 }
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -115,7 +161,14 @@ export function inflateField(subpaths: readonly SubPath[]): InflateField | null 
   if (field === undefined) {
     const t = now(), busy = t - lastMade < SETTLE && size > MIN_SIZE;
     lastMade = t;
-    if (busy) {
+    if (!spare(t)) {
+      // (Out of time this frame: an outline like it, or none, until its own is made.)
+      field = bySketch.get(sketchOf(moved, size)) ?? bySketch.get(sketchOf(moved, Math.max(MIN_SIZE, size / 2))) ?? null;
+      coarse = true;
+      if (owed.size > 256) owed.clear();
+      owed.set(key, { moved, size, at: t });
+      settling ??= setTimeout(settle, SETTLE);
+    } else if (busy) {
       // Changing: half the detail now, the full field once it stops.
       const small = Math.max(MIN_SIZE, size / 2), smallKey = `${small}:${keyOf(moved)}`;
       field = byKey.get(smallKey);
