@@ -4,7 +4,12 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.61
+
 ### Added
+- Layers (Repeat): the drawing cut into nested layers, each an element (the drawing itself at the bottom): Source Distance (terraces Step px apart), Inflate (Relief's membrane cut every Step px of height: smooth hills) or Image (isolines of another object's brightness, Count levels, its brightness softened by Smoothing px: a gradient with a grey letter over it gives stripes that widen into the letter). With an Each (Transform and Color › Palette by index) and Cast Shadow: paper cut in layers.
+- Cast Shadow (Style): every element casts its own soft shadow, drawn just behind it, as vectors (cached per outline, so a moving stack stays cheap); Offset, Softness, Color, Opacity.
+- Texture › Contours: bands that follow the drawing inwards, from its distance to the outline or from the Inflate membrane's hills, a flat top after Levels; Offset moves each height by its share of it, the outline still: the drawing seen from aside.
 - Convert to paths (an imported SVG): one svertik Path per shape, with its outline, fill, stroke (width, join, cap, dashes), gradients and opacity as values edited in the inspector; several in a group that keeps the object's place, effects and animation. SVGs with a picture, a pattern or even-odd holes stay as they are.
 - Displace › Map › Object: another object (hidden, moving, a photo, or with filters of its own such as Ink) is the map that moves the drawing: by its brightness towards Direction, or by its red and green for x and y; mid grey and where it draws nothing leave it still. On the GPU too.
 - Field › Object › Outline only: full on the other object's outline and fading over Distance to both sides, a band that follows the edge.
@@ -21,6 +26,10 @@ svertik is alpha software. Save project files regularly.
 - Object Fill makes each copy again with seeds of its own: a Color › Random (or any effect with a Seed) in the copied object gives each copy its own result; and it follows a change of the copied object's colour.
 
 ### Fixed
+- Relief › Inflate is a smooth membrane (a soap film: a circle becomes a sphere, thin points taper with no seam) and goes up to 300 %.
+- A key on a parameter the scene doesn't write yet starts from its default (it was empty, so it didn't animate).
+- Typing into a number field reached with Tab keeps the first digit.
+- Texture › Size has a finer slider at the useful small sizes; Texture › Offset is one X/Y field with a reset.
 - svertikGL: a Color › Palette inside a Field, Range or Stagger after a Clone no longer takes the copies off the GPU: they stay one draw, each mixing in its palette colour by its weight (a radial Clone of ~1800 donuts went from 1800 separate shapes to one draw).
 - The rail's fill and stroke pickers show the selected object's colours as drawn (its shape's defaults when it keeps none, and an imported SVG's own), and the rail's again when nothing is selected; swapping fill and stroke with a selection swaps the object's (an SVG's too).
 - The presets of an effect after a simulation or Object Fill no longer stall the editor: their thumbnails leave out the simulations before the effect (Gravity, Physics…, which each thumbnail ran again from the start), and those of the looks the GPU paints (Texture, Image Fill, Relief, Glass, Fold, Marble) show them on the drawing alone, without the copies made before them, as filters' do.
