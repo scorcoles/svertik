@@ -445,6 +445,16 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Roller'), tip: t('Bands where the roller ran out of ink'), params: { mottle: 0.3, scale: 300, dry: 0.25, grain: 1.5, edge: 0, width: 4, streaks: 0.8, angle: 90 } },
     { name: t('Worn'), tip: t('Old print, much of the ink gone'), params: { mottle: 0.5, scale: 90, dry: 0.55, grain: 3, edge: 0.15, width: 6, streaks: 0.2, angle: 0 } },
   ],
+  scrape: [
+    { name: t('Pull right'), params: { amount: 90 } },
+    { name: t('Open out'), params: { angle: 90, amount: 60, both: true } },
+    { name: t('Moving seam'), params: { angle: -45, amount: 70, offset: fx('45 * sin(scene.time * 2)') } },
+  ],
+  pixelsorting: [
+    { name: t('Light bands'), params: { low: 0.45, length: 24 } },
+    { name: t('Vertical streaks'), params: { direction: 90, length: 32, stride: 3 } },
+    { name: t('Colour sweep'), params: { channel: 'red', direction: -45, length: 24, stride: 2, offset: fx('scene.time * 30') } },
+  ],
   glass: [
     { name: t('Reeded'), tip: t('Tilted ribs, blurred along, with colour fringes'), params: { profile: 'lens', width: 46, angle: 15, refraction: 1, frost: 12, dispersion: 0.25 } },
     { name: t('Fine'), params: { profile: 'lens', width: 14, angle: 0, refraction: 0.8, frost: 4, dispersion: 0.1 } },
@@ -493,7 +503,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints (or paints in full: Glass's rings, Fold's light): their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
+export const GPU_PRESETS = new Set(['pixelsorting', 'texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,

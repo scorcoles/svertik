@@ -1509,13 +1509,15 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#1b1f3a"`, only when `marks` is `stain`
    - `tint` (**Amount**): number, default `1`, 0..1, only when `marks` is `stain`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `marks` is `stain`
-8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
-   - `from` (**Map**): "noise" | "object", default `"noise"`, not animatable
+8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
+   - `from` (**Map**): "noise" | "object" | "stripes" | "waves" | "grid", default `"noise"`, not animatable
    - `source` (**Object**): node, default `""`, not animatable, only when `from` is `object`
    - `read`: "brightness" | "red-green", default `"brightness"`, not animatable, only when `from` is `object`
-   - `direction`: angle, default `0`, only when `from` is `object` and `read` is `brightness`
+   - `direction`: angle, default `0`, only when `from` is `object` or `stripes` or `waves` or `grid`
+   - `patternAngle` (**Pattern angle**): angle, default `0`, only when `from` is `stripes` or `waves` or `grid`
+   - `phase`: angle, default `0`, only when `from` is `stripes` or `waves` or `grid`
    - `amount`: number, default `12`, 0..200, px, only when `area` is `all` or `radial` or `band`
-   - `scale`: number, default `40`, 2..500, px, only when `from` is `noise`
+   - `scale`: number, default `40`, 2..500, px, only when `from` is `noise` or `stripes` or `waves` or `grid`
    - `detail`: number, default `2`, 1..6, only when `from` is `noise`
    - `seed`: seed, default `1`, only when `from` is `noise`
    - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
@@ -1539,7 +1541,29 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `taper`: number, default `0`, 0..0.9, only when `layout` is `straight` or `rings`
    - `center`: point, default `[0.5,0.5]`, fraction, only when `layout` is `straight` or `rings` or `spokes`
    - `bulge`: number, default `0`, -1..1
-10. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
+10. **`scrape`** (Scrape, menu Filters): Stretches a line of pixels through Center in the direction of Angle. Offset moves the sampling line. Amount extends it in px and pushes the rest of the picture along. Both sides extends it equally in both directions.
+   - `center`: point, default `[0.5,0.5]`, fraction
+   - `angle`: angle, default `0`
+   - `offset`: number, default `0`, -2000..2000, px
+   - `amount`: number, default `80`, 0..2000, px
+   - `both` (**Both sides**): boolean, default `false`
+11. **`pixelsorting`** (Pixel Sorting, menu GL): Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original.
+   - `direction`: angle, default `0`
+   - `channel`: "brightness" | "red" | "green" | "blue" | "alpha", default `"brightness"`, not animatable
+   - `low`: number, default `0`, 0..1
+   - `high`: number, default `1`, 0..1
+   - `length` (**Samples**): number, default `16`, 2..32
+   - `stride` (**Pixel step**): number, default `1`, 1..16
+   - `offset`: number, default `0`, -2000..2000
+   - `reverse`: boolean, default `false`
+   - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
+   - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
+   - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
+   - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
+   - `angle`: angle, default `0`, only when `area` is `band`
+   - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,1]]`, fraction, not animatable, only when `area` is `points`
+   - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
+12. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
    - `height`: number, default `3`, 0..20
    - `angle` (**Light**): angle, default `-135`

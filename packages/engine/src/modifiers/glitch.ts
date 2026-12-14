@@ -9,7 +9,7 @@ import { difference, intersection, type MultiPolygon, type Pair, type Polygon } 
 import { regionOf, toSubPath } from '../clip';
 import { bounds, flatten, keepInner, line, type Geometry, type Shape, type Style, type Vec2 } from '../geometry';
 import { chainFrom } from '../chain';
-import { BLEND_MODES } from '../document';
+import { BLEND_MODES } from '../scene';
 import { defineModifier, deg, type ModifierContext } from '../modifier';
 import { rng } from '../random';
 import { parseColor, toHex } from '../color';

@@ -2,18 +2,20 @@
 
 `type: "displace"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **Filters**.
 
-The edges tremble or ripple with organic noise. Animate Amount or the seed. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
+The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `from` | enum | `"noise"` | `noise`, `object` | not animatable; label: Map |
+| `from` | enum | `"noise"` | `noise`, `object`, `stripes`, `waves`, `grid` | not animatable; label: Map |
 | `source` | node | `""` | id of another node | not animatable; only when `from` is `object`; label: Object |
 | `read` | enum | `"brightness"` | `brightness`, `red-green` | not animatable; only when `from` is `object` |
-| `direction` | angle | `0` | degrees | only when `from` is `object` and `read` is `brightness` |
+| `direction` | angle | `0` | degrees | only when `from` is `object` or `stripes` or `waves` or `grid` |
+| `patternAngle` | angle | `0` | degrees | only when `from` is `stripes` or `waves` or `grid`; label: Pattern angle |
+| `phase` | angle | `0` | degrees | only when `from` is `stripes` or `waves` or `grid` |
 | `amount` | number | `12` | min 0, max 200, step 0.5 | unit: px; only when `area` is `all` or `radial` or `band` |
-| `scale` | number | `40` | min 2, max 500, step 1 | unit: px; only when `from` is `noise` |
+| `scale` | number | `40` | min 2, max 500, step 1 | unit: px; only when `from` is `noise` or `stripes` or `waves` or `grid` |
 | `detail` | number | `2` | min 1, max 6, step 1 | only when `from` is `noise` |
 | `seed` | seed | `1` | integer | only when `from` is `noise` |
 | `area` | enum | `"all"` | `all`, `radial`, `band`, `points` | not animatable; group: Area |
@@ -39,6 +41,8 @@ Inside a node's `stack` (effects run top to bottom):
     "source": "",
     "read": "brightness",
     "direction": 0,
+    "patternAngle": 0,
+    "phase": 0,
     "amount": 12,
     "scale": 40,
     "detail": 2,

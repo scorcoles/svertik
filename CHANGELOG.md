@@ -4,6 +4,17 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.62
+
+### Added
+- Displace now offers Stripes, Waves and Grid maps with independent pattern angle, phase and movement direction in SVG and WebGPU.
+- Scrape stretches a line of pixels in one or both directions in SVG and WebGPU.
+- Pixel Sorting orders runs by brightness or channel in WebGPU. Transparent pixels and values outside the selected range separate runs.
+
+### Fixed
+- Avoid serializing shape parameters twice per frame when building the document cache key.
+- Load blend modes directly from the scene module so effect options are available during svertikJS generation.
+
 ## 0.0.61
 
 ### Added

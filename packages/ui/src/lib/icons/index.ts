@@ -26,6 +26,8 @@ export const icons = {
   ink: 'M8 2.5c3.2 0 5.5 2.3 5.5 5.3 0 3.1-2.4 5.7-5.6 5.7-3 0-5.4-2.3-5.4-5.4 0-3 2.4-5.6 5.5-5.6z M6 6h1v1h-1z M9.5 5h1v1h-1z M8 9h1v1h-1z M5 9.5h1v1h-1z M10.5 8.5h1v1h-1z',
   grain: 'M3 3h1v1h-1z M7 2h1v1h-1z M12 3h1v1h-1z M5 6h1v1h-1z M10 6h1v1h-1z M2 9h1v1h-1z M7 9h1v1h-1z M13 9h1v1h-1z M4 12h1v1h-1z M9 12h1v1h-1z M12 13h1v1h-1z',
   // Glass: a pane of ribs, a line bent where it crosses them.
+  scrape: 'M2 3h4v10H2z M6 4h8 M6 7h6 M6 9h8 M6 12h5',
+  pixelsorting: 'M2 3h3 M7 3h7 M2 6h7 M11 6h3 M2 9h2 M6 9h8 M2 12h9 M13 12h1',
   glass: 'M1.5 1.5h13v13h-13z M5.5 1.5v13 M10 1.5v13 M1.5 9l2-2 2 2 2-2 2.5 2 2-2 2.5 2',
   displace: 'M1.5 5c2-2 3 2 5 0s3 2 5 0 2 0 3 0 M1.5 11c2-2 3 2 5 0s3 2 5 0 2 0 3 0',
   // Expand and collapse all: two arrows opening or closing.
@@ -176,10 +178,10 @@ export const icons = {
   flow: 'M1 4.5c2.5 0 3.5-1.5 5.5-1.5s2.5 1 3 2 M1 11.5c2.5 0 3.5 1.5 5.5 1.5s2.5-1 3-2 M6.5 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10 6c2 0 3.5 1 3.5 2.5s-1 2-2 2-1.5-.8-1.5-1.5 M1 8h1.5',
   // Object Fill: a frame packed with shapes of several sizes.
   release: 'M8 1v5 M5.5 3.5L8 6l2.5-2.5 M8 9m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M2 15h12',
-  objectfill: 'M2 2h12v12H2z M6.5 6.5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M11 5l1.6 2.8h-3.2z M10.8 11.2m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0 M5 10.5h2.4v2.4H5z',
-  // Sand: grains falling onto a heap.
   layers: 'M1.5 9.5c0-2 2-3.5 6.5-3.5s6.5 1.5 6.5 3.5-2 4-6.5 4-6.5-2-6.5-4z M3.5 7c0-1.6 1.6-2.8 4.5-2.8s4.5 1.2 4.5 2.8 M5.5 4.6c0-1 1-1.9 2.5-1.9s2.5.9 2.5 1.9',
   castshadow: 'M2 2h8.5v8.5H2z M4.5 13.5h9v-9 M13.5 13.5l-1.8-1.8 M10.5 13.5l-1.5-1.5 M13.5 10.5l-1.5-1.5',
+  objectfill: 'M2 2h12v12H2z M6.5 6.5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M11 5l1.6 2.8h-3.2z M10.8 11.2m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0 M5 10.5h2.4v2.4H5z',
+  // Sand: grains falling onto a heap.
   sand: 'M2 14.5h12 M3 14.5c1.5-3 3.5-4.5 5-4.5s3.5 1.5 5 4.5 M8 1.5v.5 M8 4v.5 M8 6.5v.5 M6 3v.5 M10 3.5v.5 M6.5 5.5v.5 M9.5 6v.5',
   // Marble: inks swirled in a drop.
   marble: 'M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M3 6c2-1.5 4 1.5 6 0s3-.5 4 .5 M2.5 10c2.5 1 3.5-1.5 5.5-.5s2 2 4.5 1 M8 4.5c-1 1-1 2 0 2.5',

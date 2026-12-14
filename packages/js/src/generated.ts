@@ -1087,7 +1087,7 @@ export interface TextureParams {
   opacity?: Num;
 }
 
-/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
+/** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; Offset moves the higher bands more, the outline still: seen from aside; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
 export function texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): Effect<TextureParams>;
 export function texture(...args: unknown[]): Effect<TextureParams> { return effect<TextureParams>("texture", ...(args as [])); }
@@ -3372,13 +3372,25 @@ export function ink(name: string, params?: InkParams, ...rest: EffectRest<InkPar
 export function ink(...args: unknown[]): Effect<InkParams> { return effect<InkParams>("ink", ...(args as [])); }
 
 export interface DisplaceParams {
+  /** Map. Default "noise". */
+  from?: "noise" | "object" | "stripes" | "waves" | "grid";
+  /** Object. Default "". Only when from is object. */
+  source?: Ref;
+  /** Read. Default "brightness". Only when from is object. */
+  read?: "brightness" | "red-green";
+  /** Direction. Default 0. Only when from is object or stripes or waves or grid. */
+  direction?: Num;
+  /** Pattern angle. Default 0. Only when from is stripes or waves or grid. */
+  patternAngle?: Num;
+  /** Phase. Default 0. Only when from is stripes or waves or grid. */
+  phase?: Num;
   /** Amount. Default 12. 0 to 200. In px. Only when area is all or radial or band. */
   amount?: Num;
-  /** Scale. Default 40. 2 to 500. In px. */
+  /** Scale. Default 40. 2 to 500. In px. Only when from is noise or stripes or waves or grid. */
   scale?: Num;
-  /** Detail. Default 2. 1 to 6. */
+  /** Detail. Default 2. 1 to 6. Only when from is noise. */
   detail?: Num;
-  /** Default 1. */
+  /** Default 1. Only when from is noise. */
   seed?: Num;
   /** Area. Default "all". */
   area?: "all" | "radial" | "band" | "points";
@@ -3396,7 +3408,7 @@ export interface DisplaceParams {
   invert?: boolean;
 }
 
-/** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
+/** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves. */
 export function displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): Effect<DisplaceParams>;
 export function displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): Effect<DisplaceParams>;
 export function displace(...args: unknown[]): Effect<DisplaceParams> { return effect<DisplaceParams>("displace", ...(args as [])); }
@@ -3434,6 +3446,62 @@ export interface GlassParams {
 export function glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
 export function glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): Effect<GlassParams>;
 export function glass(...args: unknown[]): Effect<GlassParams> { return effect<GlassParams>("glass", ...(args as [])); }
+
+export interface ScrapeParams {
+  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  center?: [Num, Num];
+  /** Angle. Default 0. */
+  angle?: Num;
+  /** Offset. Default 0. -2000 to 2000. In px. */
+  offset?: Num;
+  /** Amount. Default 80. 0 to 2000. In px. */
+  amount?: Num;
+  /** Both sides. Default false. */
+  both?: boolean;
+}
+
+/** Scrape. Stretches a line of pixels through Center in the direction of Angle. Offset moves the sampling line. Amount extends it in px and pushes the rest of the picture along. Both sides extends it equally in both directions. */
+export function scrape(params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): Effect<ScrapeParams>;
+export function scrape(name: string, params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): Effect<ScrapeParams>;
+export function scrape(...args: unknown[]): Effect<ScrapeParams> { return effect<ScrapeParams>("scrape", ...(args as [])); }
+
+export interface PixelSortingParams {
+  /** Direction. Default 0. */
+  direction?: Num;
+  /** Channel. Default "brightness". */
+  channel?: "brightness" | "red" | "green" | "blue" | "alpha";
+  /** Low. Default 0. 0 to 1. */
+  low?: Num;
+  /** High. Default 1. 0 to 1. */
+  high?: Num;
+  /** Samples. Default 16. 2 to 32. */
+  length?: Num;
+  /** Pixel step. Default 1. 1 to 16. */
+  stride?: Num;
+  /** Offset. Default 0. -2000 to 2000. */
+  offset?: Num;
+  /** Reverse. Default false. */
+  reverse?: boolean;
+  /** Area. Default "all". */
+  area?: "all" | "radial" | "band" | "points";
+  /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
+  center?: [Num, Num];
+  /** Radius. Default 0.3. 0 to 2. In fractions of the size. Only when area is radial or band. */
+  radius?: Num;
+  /** Falloff. Default 0.5. 0 to 1. Only when area is radial or band. */
+  falloff?: Num;
+  /** Angle. Default 0. Only when area is band. */
+  angle?: Num;
+  /** Points. Default [[0.5,0.2,0],[0.5,0.8,1]]. In fractions of the size. Only when area is points. */
+  points?: [number, number][];
+  /** Invert. Default false. Only when area is radial or band. */
+  invert?: boolean;
+}
+
+/** Pixel Sorting. Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original. */
+export function pixelSorting(params?: PixelSortingParams, ...rest: EffectRest<PixelSortingParams>): Effect<PixelSortingParams>;
+export function pixelSorting(name: string, params?: PixelSortingParams, ...rest: EffectRest<PixelSortingParams>): Effect<PixelSortingParams>;
+export function pixelSorting(...args: unknown[]): Effect<PixelSortingParams> { return effect<PixelSortingParams>("pixelsorting", ...(args as [])); }
 
 export interface BevelParams {
   /** Depth. Default 4. 0.5 to 60. In px. */
@@ -3482,6 +3550,26 @@ export interface ReactionParams {
 export function reaction(params?: ReactionParams, ...rest: EffectRest<ReactionParams>): Effect<ReactionParams>;
 export function reaction(name: string, params?: ReactionParams, ...rest: EffectRest<ReactionParams>): Effect<ReactionParams>;
 export function reaction(...args: unknown[]): Effect<ReactionParams> { return effect<ReactionParams>("reaction", ...(args as [])); }
+
+export interface FeedbackParams {
+  /** Persistence. Default 0.6. 0.02 to 20. In s. */
+  persistence?: Num;
+  /** Turn. Default 30. -720 to 720. In °/s. */
+  turn?: Num;
+  /** Zoom. Default 0.2. -0.9 to 4. */
+  zoom?: Num;
+  /** Drift. Default [0,0]. In px. */
+  drift?: [Num, Num];
+  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  center?: [Num, Num];
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+}
+
+/** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
+export function feedback(params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): Effect<FeedbackParams>;
+export function feedback(name: string, params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): Effect<FeedbackParams>;
+export function feedback(...args: unknown[]): Effect<FeedbackParams> { return effect<FeedbackParams>("feedback", ...(args as [])); }
 
 export interface ThickenParams {
   /** Mode. Default "grow". */
@@ -3551,26 +3639,6 @@ export interface LevelsParams {
   /** Black point. Default 0.1. 0 to 0.95. */
   black?: Num;
   /** White point. Default 0.9. 0.05 to 1. */
-export interface FeedbackParams {
-  /** Persistence. Default 0.6. 0.02 to 20. In s. */
-  persistence?: Num;
-  /** Turn. Default 30. -720 to 720. In °/s. */
-  turn?: Num;
-  /** Zoom. Default 0.2. -0.9 to 4. */
-  zoom?: Num;
-  /** Drift. Default [0,0]. In px. */
-  drift?: [Num, Num];
-  /** Center. Default [0.5,0.5]. In fractions of the size. */
-  center?: [Num, Num];
-  /** Time. Default 0. 0 to …. In s. */
-  time?: Num;
-}
-
-/** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
-export function feedback(params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): Effect<FeedbackParams>;
-export function feedback(name: string, params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): Effect<FeedbackParams>;
-export function feedback(...args: unknown[]): Effect<FeedbackParams> { return effect<FeedbackParams>("feedback", ...(args as [])); }
-
   white?: Num;
 }
 
@@ -3804,7 +3872,7 @@ declare module './core' {
     /** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
     fold(params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
     fold(name: string, params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
-    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
+    /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; Offset moves the higher bands more, the outline still: seen from aside; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
     texture(params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     texture(name: string, params?: TextureParams, ...rest: EffectRest<TextureParams>): this;
     /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate blows the drawing itself up from its outline like a soap film, smooth with no ridges, over those or over a plain fill: a circle becomes a sphere, a letter puffs up (up to 300 %, taller); Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation), Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
@@ -4017,6 +4085,12 @@ declare module './core' {
     /** Object Fill. Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. The largest copy goes in the largest free space first, then the next, so they spread evenly. Size variation: how much smaller the copies may get to fill the gaps between the big ones (0: all the same size). Turn: how far each may turn to fit (0: upright). Size: the largest copy across, of the container's shorter side (smaller ones if that can't reach Fill). Pressure: once placed, each copy moves, turns (within Turn) and grows until it touches its neighbours, up to twice Size, so the gaps are as small as the shapes allow (Fill is then the least it covers). Gap: px between copies and from the edge (negative: they overlap by that much). Seed: another arrangement. Each copy is an element with its object's own paint and effects, made again with seeds of its own (a Color › Random in the object gives each copy its colour), in Order: largest first, nearest to Origin, lowest first (filling up) or highest first; a Stagger after it brings them in in that order. Hide container leaves only the copies. */
     objectFill(params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): this;
     objectFill(name: string, params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): this;
+    /** Layers. Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. Source Distance: outlines parallel to it (a word becomes terraces of itself); Inflate: the drawing blown up as Relief's Inflate membrane and cut at heights Step px apart (smooth hills, one on each lobe: join shapes with Metaball first). Count stops them after so many (0: as many as fit). Source Image: the parts of the drawing where another object (Map) is at least so bright, Count levels from black to white, its brightness first softened by Smoothing px (isolines of a picture): a linear gradient gives straight bands, and a grey shape over it, half transparent, widens them where it is, as the brightness changes slowly there; a Noise after it bends them all alike. Each layer is an element, the bottom one first: an Each with a Transform by element.index stacks them as seen from aside, a Color › Palette by index alternates their colours, and Cast Shadow lays each one's shadow on the ones below: paper cut in layers. Every filled shape is taken together as one outline. */
+    layers(params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
+    layers(name: string, params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
+    /** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. */
+    castShadow(params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
+    castShadow(name: string, params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
     /** Physics (effector: nested effects go after the parameters). A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. Rest after (seconds, 0 = off) holds the world still once nothing has pushed it for that long (a click, a drag, a sweep or a new body wakes it): a pile that never quite stops shaking slows down over its last second, comes to rest and costs nothing per frame. */
     physics(params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
     physics(name: string, params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
@@ -4071,26 +4145,29 @@ declare module './core' {
     /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink). */
     ink(params?: InkParams, ...rest: EffectRest<InkParams>): this;
     ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): this;
-    /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. */
+    /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves. */
     displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     /** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. Layout Blocks makes a grid of square lenses Rib width px across, as glass blocks, turned by Angle; Bulge magnifies each about its own middle. SVG leaves those out (Rings, Spokes and Blocks draw straight ribs there). */
     glass(params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
     glass(name: string, params?: GlassParams, ...rest: EffectRest<GlassParams>): this;
+    /** Scrape. Stretches a line of pixels through Center in the direction of Angle. Offset moves the sampling line. Amount extends it in px and pushes the rest of the picture along. Both sides extends it equally in both directions. */
+    scrape(params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): this;
+    scrape(name: string, params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): this;
+    /** Pixel Sorting. Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original. */
+    pixelSorting(params?: PixelSortingParams, ...rest: EffectRest<PixelSortingParams>): this;
+    pixelSorting(name: string, params?: PixelSortingParams, ...rest: EffectRest<PixelSortingParams>): this;
     /** Bevel. Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight. */
     bevel(params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
     bevel(name: string, params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
     /** Reaction. A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is. */
     reaction(params?: ReactionParams, ...rest: EffectRest<ReactionParams>): this;
     reaction(name: string, params?: ReactionParams, ...rest: EffectRest<ReactionParams>): this;
+    /** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
+    feedback(params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
+    feedback(name: string, params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
     /** Thicken. Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything. */
     thicken(params?: ThickenParams, ...rest: EffectRest<ThickenParams>): this;
-    /** Layers. Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. Source Distance: outlines parallel to it (a word becomes terraces of itself); Inflate: the drawing blown up as Relief's Inflate membrane and cut at heights Step px apart (smooth hills, one on each lobe: join shapes with Metaball first). Count stops them after so many (0: as many as fit). Source Image: the parts of the drawing where another object (Map) is at least so bright, Count levels from black to white, its brightness first softened by Smoothing px (isolines of a picture): a linear gradient gives straight bands, and a grey shape over it, half transparent, widens them where it is, as the brightness changes slowly there; a Noise after it bends them all alike. Each layer is an element, the bottom one first: an Each with a Transform by element.index stacks them as seen from aside, a Color › Palette by index alternates their colours, and Cast Shadow lays each one's shadow on the ones below: paper cut in layers. Every filled shape is taken together as one outline. */
-    layers(params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
-    layers(name: string, params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
-    /** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. */
-    castShadow(params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
-    castShadow(name: string, params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
     thicken(name: string, params?: ThickenParams, ...rest: EffectRest<ThickenParams>): this;
     /** Tone. Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area. */
     tone(params?: ToneParams, ...rest: EffectRest<ToneParams>): this;
@@ -4163,9 +4240,6 @@ export const EFFECT_METHODS = {
   gather: "gather",
   compress: "compress",
   rope: "rope",
-    /** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
-    feedback(params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
-    feedback(name: string, params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
   ends: "ends",
   shear: "shear",
   wave: "wave",
@@ -4252,6 +4326,8 @@ export const EFFECT_METHODS = {
   marble: "marble",
   sand: "sand",
   objectFill: "objectfill",
+  layers: "layers",
+  castShadow: "castshadow",
   physics: "physics",
   rigidBody: "rigidbody",
   rigidPieces: "rigidpieces",
@@ -4272,8 +4348,11 @@ export const EFFECT_METHODS = {
   ink: "ink",
   displace: "displace",
   glass: "glass",
+  scrape: "scrape",
+  pixelSorting: "pixelsorting",
   bevel: "bevel",
   reaction: "reaction",
+  feedback: "feedback",
   thicken: "thicken",
   tone: "tone",
   brightness: "brightness",
@@ -4298,6 +4377,3 @@ export const EFFECT_METHODS = {
 for (const [method, type] of Object.entries(EFFECT_METHODS)) {
   (Node.prototype as unknown as Record<string, unknown>)[method] = function (this: Node, ...args: unknown[]) { return this.effect(type, ...args); };
 }
-  layers: "layers",
-  castShadow: "castshadow",
-  feedback: "feedback",

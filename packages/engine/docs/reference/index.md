@@ -136,6 +136,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Flow](effects/flow.md) | `flow` | Flow: a fluid that carries the Particles after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). |
 | [Marble](effects/marble.md) | `marble` | Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. |
 | [Sand](effects/sand.md) | `sand` | Sand: sand poured from Drop height px above the drawing fills it up, worked out on the GPU (svertikGL) from frame to frame: the grains fall at Fall speed through everything and settle inside the drawing, on its bottom edges or on the sand already there, in all its parts at once, sliding off each other until it is full; then they fall past it and are lost. |
+| [Pixel Sorting](effects/pixelsorting.md) | `pixelsorting` | Sorts runs of pixels along Direction by brightness or a channel. |
 | [Reaction](effects/reaction.md) | `reaction` | A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). |
 | [Feedback](effects/feedback.md) | `feedback` | The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. |
 
@@ -162,6 +163,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Ink](effects/ink.md) | `ink` | Ink: the drawing as printed or painted by hand, uneven. |
 | [Displace](effects/displace.md) | `displace` | The edges tremble or ripple with organic noise. |
 | [Glass](effects/glass.md) | `glass` | Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. |
+| [Scrape](effects/scrape.md) | `scrape` | Stretches a line of pixels through Center in the direction of Angle. |
 | [Bevel](effects/bevel.md) | `bevel` | Relief: light and shade on the edges, as if the drawing had volume. |
 | [Thicken](effects/thicken.md) | `thicken` | Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). |
 | [Tone](effects/tone.md) | `tone` | Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. |

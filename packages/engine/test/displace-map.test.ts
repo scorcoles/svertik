@@ -37,3 +37,31 @@ describe('Displace › Map › Object', () => {
     expect(noise.steps!.find((x) => x.type === 'displace')!.map).toBeUndefined();
   });
 });
+
+describe('Displace › periodic maps', () => {
+  const render = (params: Record<string, unknown>) => {
+    const s = scene(params);
+    expect(validateScene(s).errors).toEqual([]);
+    return createEngine(builtins).evaluateDocument(s).geometry.filters!.logo!;
+  };
+
+  it.each(['stripes', 'waves', 'grid'])('builds %s without another object, even after switching from a channel map', (from) => {
+    const def = render({ from, scale: 56, patternAngle: 30, direction: 90, amount: 80, read: 'red-green' });
+    const markup = decodeURIComponent(def.markup);
+    expect(markup).toContain('width="56" height="56" patternTransform="rotate(30)"');
+    expect(markup).toContain('feColorMatrix');
+    expect(markup).toContain('scale="-80"');
+    expect(markup).not.toContain('feTurbulence');
+    expect(markup).toContain(from === 'waves' ? '<linearGradient' : from === 'grid' ? '<path fill="white"' : '<rect width="28" height="56"');
+    expect(def.steps![0]!.map).toBeUndefined();
+  });
+
+  it('slides by a quarter repeat along the pattern axis, reusing the map across phases and directions', () => {
+    const draw = (phase: number, direction: number) => render({ from: 'waves', scale: 80, patternAngle: 90, direction, phase }).markup;
+    const href = (markup: string) => /feImage href="([^"]+)"/.exec(markup)![1];
+    expect(href(draw(0, 0))).toEqual(href(draw(90, 45)));
+    expect(draw(90, 0)).toContain('dx="0" dy="20"');
+    expect(draw(-90, 0)).toContain('dx="0" dy="-20"');
+    expect(draw(360, 0)).toEqual(draw(0, 0));
+  });
+});

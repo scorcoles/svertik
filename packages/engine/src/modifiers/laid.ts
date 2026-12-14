@@ -1,4 +1,4 @@
-import { BLEND_MODES } from '../document';
+import { BLEND_MODES } from '../scene';
 import type { Shape } from '../geometry';
 
 /** Blend (Gradient, Image Fill, Texture): how a paint is laid on what the fill already has. */

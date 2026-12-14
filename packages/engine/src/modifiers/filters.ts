@@ -513,6 +513,90 @@ export const halo = defineModifier({
   filterPad: (p) => (p.side === 'inside' ? 2 : Math.max(0, p.reach) * (1 + Math.max(0, Math.min(1, p.variation))) * (1 + Math.max(0, Math.min(1, p.streaks))) + Math.max(Math.abs(p.offset[0]), Math.abs(p.offset[1])) + 2),
 });
 
+/** Stretch a line through Center along Angle. Beyond the stretch the rest of the picture slides intact. */
+export const scrape = defineModifier({
+  type: 'scrape',
+  label: 'Scrape',
+  kind: 'filter',
+  params: {
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center' },
+    angle: { type: 'angle', default: 0, label: 'Angle' },
+    offset: { type: 'number', default: 0, min: -2000, max: 2000, step: 0.5, unit: 'px', label: 'Offset' },
+    amount: { type: 'number', default: 80, min: 0, max: 2000, step: 0.5, unit: 'px', label: 'Amount' },
+    both: { type: 'boolean', default: false, label: 'Both sides' },
+  },
+  apply: same,
+  filterPad: (p) => Math.max(0, p.amount) + 2,
+  filter: (p, { input, out, id }, place) => {
+    if (p.amount <= 0) return `<feOffset in="${input}" dx="0" dy="0" result="${out}"/>`;
+    const [x, y, w, h] = place.region, [cx, cy] = place.point(...p.center);
+    const turn = (p.angle + place.rotation) * Math.PI / 180;
+    const dx = Math.cos(turn), dy = Math.sin(turn);
+    // The gradient's padded ends translate the two halves. Inside it, every point reads the same line.
+    const start = p.offset - (p.both ? p.amount : 0), end = p.offset + p.amount;
+    const paint = (k: number) => `rgb(${n(50 - 50 * dx * k)}%,${n(50 - 50 * dy * k)}%,50%)`;
+    const fit = Math.min(1, 2048 / Math.max(w, h, 1));
+    const map = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w * fit)}" height="${Math.ceil(h * fit)}" viewBox="0 0 ${n(w)} ${n(h)}" preserveAspectRatio="none">` +
+      `<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="${n(cx - x + dx * start)}" y1="${n(cy - y + dy * start)}" x2="${n(cx - x + dx * end)}" y2="${n(cy - y + dy * end)}">` +
+      `<stop offset="0" stop-color="${paint(p.both ? -1 : 0)}"/><stop offset="1" stop-color="${paint(1)}"/></linearGradient></defs>` +
+      `<rect width="100%" height="100%" fill="url(#g)"/></svg>`;
+    return `<feImage href="data:image/svg+xml;utf8,${encodeURIComponent(map)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" result="${id}-map"/>` +
+      `<feDisplacementMap in="${input}" in2="${id}-map" scale="${n(2 * p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
+  },
+});
+
+/** Stable local ordering of pixels in the painted result. SVG retains the input. */
+export const pixelSorting = defineModifier({
+  type: 'pixelsorting',
+  label: 'Pixel Sorting',
+  kind: 'filter',
+  params: {
+    direction: { type: 'angle', default: 0, label: 'Direction' },
+    channel: { type: 'enum', options: ['brightness', 'red', 'green', 'blue', 'alpha'] as const, default: 'brightness', label: 'Channel', animatable: false },
+    low: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, display: 'percent', label: 'Low' },
+    high: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, display: 'percent', label: 'High' },
+    length: { type: 'number', default: 16, min: 2, max: 32, step: 1, label: 'Samples', ramp: false },
+    stride: { type: 'number', default: 1, min: 1, max: 16, step: 1, label: 'Pixel step', ramp: false },
+    offset: { type: 'number', default: 0, min: -2000, max: 2000, step: 1, label: 'Offset' },
+    reverse: { type: 'boolean', default: false, label: 'Reverse' },
+    ...AREA,
+  },
+  apply: same,
+  filter: (_p, { input, out }) => `<feOffset in="${input}" dx="0" dy="0" result="${out}"/>`,
+});
+
+const periodicMaps = ['stripes', 'waves', 'grid'] as const;
+
+// One repeat in drawing units. Translate the map with feOffset so animating Phase
+// doesn't allocate another embedded SVG image on every frame.
+function periodicImage(kind: string, period: number, degrees: number, phase: number, place: FilterPlace, id: string): string {
+  const size = Math.max(2, period);
+  const half = n(size / 2);
+  const angle = degrees + place.rotation;
+  const [x, y, w, h] = place.region;
+  const margin = Math.ceil(size) + 1;
+  const left = Math.floor(x) - margin, top = Math.floor(y) - margin;
+  const width = Math.ceil(w) + 2 * margin, height = Math.ceil(h) + 2 * margin;
+  const fit = Math.min(1, 2048 / Math.max(width, height));
+  const wave = kind === 'waves';
+  const stops = wave ? Array.from({ length: 33 }, (_, i) => {
+    const v = Math.round(127.5 * (1 + Math.sin(i * Math.PI / 16)));
+    return `<stop offset="${n(i / 32)}" stop-color="rgb(${v},${v},${v})"/>`;
+  }).join('') : '';
+  const tile = wave ? `<rect width="${n(size)}" height="${n(size)}" fill="url(#wave)"/>`
+    : `<rect width="${n(size)}" height="${n(size)}" fill="black"/>` +
+      (kind === 'grid'
+        ? `<path fill="white" d="M0 0h${half}v${half}H0Z M${half} ${half}h${half}v${half}h-${half}Z"/>`
+        : `<rect width="${half}" height="${n(size)}" fill="white"/>`);
+  const map = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${width} ${height}" width="${Math.ceil(width * fit)}" height="${Math.ceil(height * fit)}" preserveAspectRatio="none"><defs>` +
+    (wave ? `<linearGradient id="wave">${stops}</linearGradient>` : '') +
+    `<pattern id="p" patternUnits="userSpaceOnUse" width="${n(size)}" height="${n(size)}" patternTransform="rotate(${n(angle)})">${tile}</pattern></defs>` +
+    `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="url(#p)"/></svg>`;
+  const slide = ((phase % 360) / 360) * size, turn = angle * Math.PI / 180;
+  return `<feImage href="data:image/svg+xml;utf8,${encodeURIComponent(map)}" x="${left}" y="${top}" width="${width}" height="${height}" preserveAspectRatio="none" result="${id}-tile"/>` +
+    `<feOffset in="${id}-tile" dx="${n(slide * Math.cos(turn))}" dy="${n(slide * Math.sin(turn))}" result="${id}-m"/>`;
+}
+
 /**
  * Displacement: the edges tremble or ripple with organic noise. Animate Amount or the seed.
  * Map › Object: another object (it may be hidden, move, be a photo or carry filters of its own) is the map instead:
@@ -526,12 +610,14 @@ export const displace = defineModifier({
   label: 'Displace',
   kind: 'filter',
   params: {
-    from: { type: 'enum', default: 'noise', options: ['noise', 'object'] as const, label: 'Map', animatable: false },
+    from: { type: 'enum', default: 'noise', options: ['noise', 'object', ...periodicMaps] as const, label: 'Map', animatable: false },
     source: { type: 'node', default: '', label: 'Object', animatable: false, showIf: { from: ['object'] } },
     read: { type: 'enum', default: 'brightness', options: ['brightness', 'red-green'] as const, label: 'Read', animatable: false, showIf: { from: ['object'] } },
-    direction: { type: 'angle', default: 0, label: 'Direction', showIf: { from: ['object'], read: ['brightness'] } },
+    direction: { type: 'angle', default: 0, label: 'Direction', showIf: { from: ['object', ...periodicMaps] } },
+    patternAngle: { type: 'angle', default: 0, label: 'Pattern angle', showIf: { from: periodicMaps } },
+    phase: { type: 'angle', default: 0, label: 'Phase', showIf: { from: periodicMaps } },
     amount: { type: 'number', default: 12, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Amount', showIf: notPoints },
-    scale: { type: 'number', default: 40, min: 2, max: 500, step: 1, unit: 'px', label: 'Scale', showIf: { from: ['noise'] } },
+    scale: { type: 'number', default: 40, min: 2, max: 500, step: 1, unit: 'px', label: 'Scale', showIf: { from: ['noise', ...periodicMaps] } },
     detail: { type: 'number', default: 2, min: 1, max: 6, step: 1, label: 'Detail', ramp: false, showIf: { from: ['noise'] } },
     seed: { type: 'seed', default: 1, showIf: { from: ['noise'] } },
     ...areaOf({ param: 'amount', unit: 'px', max: 200, step: 0.5, defaults: [0, 24] }),
@@ -539,15 +625,17 @@ export const displace = defineModifier({
   apply: same,
   filter: (p, io, place) =>
     withArea(p, place, io, (out) => {
-      if (p.from !== 'object') {
+      if (p.from !== 'object' && !periodicMaps.some((kind) => kind === p.from)) {
         return `<feTurbulence type="fractalNoise" baseFrequency="${n(1 / Math.max(2, p.scale))}" numOctaves="${Math.round(p.detail)}" seed="${Math.round(p.seed)}" result="${io.id}-n"/>` +
           `<feDisplacementMap in="${io.input}" in2="${io.id}-n" scale="${n(p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
       }
       // The other object as a picture of the filter's area (the document puts it in: see mapHref).
       const [x, y, w, h] = place.region;
-      const image = `<feImage href="${mapHref(p.source)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" result="${io.id}-m"/>`;
+      const image = p.from !== 'object'
+        ? periodicImage(p.from, p.scale, p.patternAngle, p.phase, place, io.id)
+        : `<feImage href="${mapHref(p.source)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" result="${io.id}-m"/>`;
       // (A negative scale: each pixel is taken from behind, so the drawing goes the map's way.)
-      if (p.read === 'red-green') return image + `<feDisplacementMap in="${io.input}" in2="${io.id}-m" scale="${n(-p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
+      if (p.from === 'object' && p.read === 'red-green') return image + `<feDisplacementMap in="${io.input}" in2="${io.id}-m" scale="${n(-p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
       // Brightness towards Direction: red ½ + cos·(lum − ½), green ½ + sin·(lum − ½).
       const turn = ((p.direction + place.rotation) * Math.PI) / 180, c = Math.cos(turn), si = Math.sin(turn);
       const row = (k: number) => `${n(0.2126 * k)} ${n(0.7152 * k)} ${n(0.0722 * k)} 0 ${n(0.5 * (1 - k))}`;

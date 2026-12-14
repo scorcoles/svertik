@@ -27,6 +27,7 @@ import {
 } from 'three';
 import { Fn, abs, atan, cos, dot, exp, float, floor, fract, fwidth, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
+import { sortPixel } from './pixel-sorting';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
 import { warped } from './batch';
 import { warpFor } from './each';
@@ -36,7 +37,7 @@ import { warpFor } from './each';
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'glass', 'bevel', 'reaction', 'feedback']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'pixelsorting', 'glass', 'bevel', 'reaction', 'feedback']);
 
 /** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
 export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
@@ -654,11 +655,32 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     return { src, dots, cut, material: material(vec4(own.xyz.div(max(own.a, float(1e-5))).mul(on), on)) };
   })();
   // Displace: every pixel taken from somewhere near, as two channels of noise say. `reach`: in the picture.
+  const scrape = (() => {
+    const src = map(), line = uniform(new Vector4()) as N, range = uniform(new Vector2()) as N;
+    const distance = dot(point.sub(line.xy), line.zw);
+    const where = at.sub(line.zw.mul(clamp(distance, range.x, range.y)).div(frame.zw));
+    return { src, line, range, material: material(read(src, where)) };
+  })();
+  const sorting = (() => {
+    const src = map(), axis = uniform(new Vector4()) as N, limits = uniform(new Vector4()) as N, weights = uniform(new Vector4()) as N;
+    return { src, axis, limits, weights, material: material(sortPixel(src, at.sub(srcAt.xy).div(srcAt.zw), axis, limits, weights)) };
+  })();
   const displace = [1, 2, 3, 4, 5, 6].map((octaves) => {
     const src = map(), table = map(), reach = uniform(new Vector2()) as N, frequency = uniform(0.025) as N;
     const n = turbulenceNode(table, point, frequency, octaves);
     return { src, table, reach, frequency, material: material(read(src, at.add(n.xy.sub(0.5).mul(reach)))) };
   });
+  // The same square, sine and checker signals as periodicImage, sampled in document px.
+  const periodic = (() => {
+    const src = map(), axis = uniform(new Vector2()) as N, reach = uniform(new Vector2()) as N;
+    const phase = uniform(0) as N, kind = uniform(0) as N;
+    const u: N = dot(point, axis).sub(phase);
+    const v: N = dot(point, vec2(axis.y.negate(), axis.x));
+    const square = (x: N): N => float(1).sub(edge(float(0.5), fract(x)).mul(2));
+    const signal: N = select(kind.greaterThan(1.5), square(u).mul(square(v)),
+      select(kind.greaterThan(0.5), sin(u.mul(2 * Math.PI)), square(u)));
+    return { src, axis, reach, phase, kind, material: material(read(src, at.sub(reach.mul(signal)))) };
+  })();
   // Displace › Map › Object: the drawing moved as another object's picture (`picture`, over mid grey where it draws
   // nothing) says: Amount × (its brightness − ½) towards `dir`, or its red and green − ½ for x and y (`channels` 1),
   // each pixel taken from that far behind. `reach`: Amount in the picture (x, y).
@@ -1216,6 +1238,29 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         inked.color.value.set(rgb[0], rgb[1], rgb[2], tint);
       }
       run(inked.of(streaks > 0, rim > 0, p.marks === 'stain' ? String(p.blend || 'normal') : null), out);
+    } else if (s.type === 'scrape') {
+      const turn = (num(p.angle) + s.rotation) * Math.PI / 180;
+      const dx = Math.cos(turn), dy = Math.sin(turn), [x, y] = s.center ?? [0, 0];
+      const length = Math.max(0, num(p.amount, 80)), offset = num(p.offset);
+      scrape.src.value = input.texture;
+      scrape.line.value.set(x + dx * offset, y + dy * offset, dx, dy);
+      scrape.range.value.set(p.both ? -length : 0, length);
+      out = take('plain');
+      run(scrape.material, out);
+    } else if (s.type === 'pixelsorting') {
+      const turn = (num(p.direction) + s.rotation) * Math.PI / 180;
+      const dx = Math.cos(turn), dy = Math.sin(turn), vertical = Math.abs(dy) > Math.abs(dx);
+      const major = vertical ? dy : dx, slope = (vertical ? dx : dy) / major;
+      const count = Math.max(2, Math.min(32, Math.round(num(p.length, 16))));
+      const stride = Math.max(1, Math.min(16, Math.round(num(p.stride, 1))));
+      sorting.src.value = input.texture;
+      sorting.axis.value.set(vertical ? 1 : 0, slope, count, stride);
+      sorting.limits.value.set(num(p.low), num(p.high, 1), !!p.reverse !== (major < 0) ? 1 : 0, Math.round(num(p.offset)));
+      const channel = ['red', 'green', 'blue', 'alpha'].indexOf(String(p.channel));
+      if (channel < 0) sorting.weights.value.set(0.2126, 0.7152, 0.0722, 0);
+      else sorting.weights.value.set(0, 0, 0, 0).setComponent(channel, 1);
+      out = take('plain');
+      run(sorting.material, out);
     } else if (s.type === 'glass') {
       const turn = ((num(p.angle) + s.rotation) * Math.PI) / 180;
       out = take('plain');
@@ -1232,6 +1277,17 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const at = s.center ?? [0, 0];
       glassPass.shape.value.set(taper > 0 ? -Math.log(1 - taper) / Math.max(2, num(p.width, 40)) : 0, at[0], at[1], Math.max(-1, Math.min(1, num(p.bulge))));
       run(p.layout === 'blocks' ? blockPass.material : glassPass.material, out);
+    } else if (s.type === 'displace' && (p.from === 'stripes' || p.from === 'waves' || p.from === 'grid')) {
+      const turn = (num(p.patternAngle) + s.rotation) * Math.PI / 180;
+      const dir = (num(p.direction) + s.rotation) * Math.PI / 180;
+      const period = Math.max(2, num(p.scale, 40)), reach = num(p.amount, 12) * scale / 2;
+      out = take('plain');
+      periodic.src.value = input.texture;
+      periodic.axis.value.set(Math.cos(turn) / period, Math.sin(turn) / period);
+      periodic.reach.value.set(Math.cos(dir) * reach / size.x, Math.sin(dir) * reach / size.y);
+      periodic.phase.value = (num(p.phase) % 360) / 360;
+      periodic.kind.value = p.from === 'grid' ? 2 : p.from === 'waves' ? 1 : 0;
+      run(periodic.material, out);
     } else if (s.type === 'displace' && s.params.from === 'object') {
       const amount = num(s.params.amount, 12) * scale;
       out = take('plain');
@@ -1661,7 +1717,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, sorting, periodic, displaceMapped, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();

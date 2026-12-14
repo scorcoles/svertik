@@ -759,11 +759,9 @@ export function createDocumentEvaluator(
           // them is the last to make shapes, runStack knows).
           if (options.locals && direct && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true }));
           const tail = split.tail;
-          // Text depends on the registered fonts: when a new one arrives, it is drawn again.
-          let key =
-            node.kind === 'instance'
-              ? JSON.stringify([resolution, head]) + '\n' + instSrc!.key + childKey
-              : node.kind === 'object' ? JSON.stringify([resolution, head]) + '\n' + node.source + childKey : JSON.stringify([resolution, head, node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, hasPercent(node.params) ? [scene.document?.width, scene.document?.height] : 0]) + childKey;
+          // Reuse the source key, including text font revisions and percentage dimensions.
+          // Serializing the parameters again here would walk every point in a Path twice per frame.
+          let key = JSON.stringify([resolution, head, node.kind]) + '\n' + sk + childKey;
           // A Field › Image reads pictures, which a browser decodes in the background: worked out again when one arrives.
           if (head.some((inst) => inst.type === 'field' && (inst.params as { shape?: unknown } | undefined)?.shape === 'image')) key += '\n' + picturesVersion();
           let entry = cache.get(node.id);
