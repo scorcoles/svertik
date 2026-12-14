@@ -15,7 +15,7 @@ export { NO_ADJUST, composeAdjust, adjustMarkup, adjustCurve, adjustPixel, type 
 export * from './units';
 export { createEngine, type Engine, type EngineOptions, type StackInput, type ModifierInstance } from './engine';
 export * from './document';
-export { bakeNode, outlineNode } from './pack';
+export { bakeNode, objectToPaths, outlineNode } from './pack';
 export { attachSources, detachSources, missingSources, resolveSources } from './sources';
 export { toLottie, type LottieExport } from './lottie';
 export { toAnimatedSVG, type AnimatedSVGExport } from './animsvg';

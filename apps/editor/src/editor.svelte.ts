@@ -25,6 +25,7 @@ import {
   hasTextExpressions,
   bakeNode,
   outlineNode,
+  objectToPaths,
   attachSources,
   detachSources,
   missingSources,
@@ -2995,6 +2996,21 @@ export class Editor {
     this.record(true);
   }
 
+  /** An imported SVG as svertik Paths (see the engine's objectToPaths): its fill and stroke then edited here. */
+  toPaths(id = this.activeNode?.id ?? null) {
+    if (!this.scene || !id) return;
+    const r = objectToPaths(this.scene, id, () => `path-${uid()}`);
+    if (!r) return;
+    if ('reason' in r) {
+      this.notice = r.reason === 'picture' ? t('This SVG holds a picture: it stays as it is.') : r.reason === 'pattern' ? t('This SVG is filled with a pattern: it stays as it is.') : t('This SVG has holes by the even-odd rule: it stays as it is.');
+      return;
+    }
+    this.selected = id;
+    this.also = [];
+    this.#applyTime();
+    this.notice = r.converted === 1 ? t('Converted to a path: its fill and stroke are now edited here.') : t('Converted to {count} paths in a group: their fill and stroke are now edited here.', { count: r.converted });
+    this.record(true);
+  }
   booleanToPath() {
     const scene = this.scene;
     const group = this.activeNode;

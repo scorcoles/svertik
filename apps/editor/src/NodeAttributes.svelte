@@ -565,6 +565,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
       <Button label={t('Release composition')} title={t('Move contents into a regular group; bake its clock into the parent timeline and transfer interactions')} onclick={() => editor.releaseComposition(node.id)} />
     {:else}
       {#if node.kind === 'object'}<Button label={t('Replace')} title={t('Replace SVG…')} onclick={onreplace} />{/if}
+      {#if node.kind === 'object' && !/<image\b/i.test(node.source)}<Button label={t('Convert to paths')} title={t('Turn this SVG into svertik paths, one per shape: their fill, stroke, gradients and opacity become values you edit here. Position, effects and animation stay.')} onclick={() => editor.toPaths(node.id)} />{/if}
       {#if node.kind === 'object' && shapes > 1}
         <Button
           label={`Expand (${shapes} shapes)`}
