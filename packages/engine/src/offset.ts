@@ -38,8 +38,7 @@ export function offsetOutlines(subpaths: SubPath[], levels: number[], quality = 
   const nx = Math.ceil((width + 2 * pad) / cell) + 3, ny = Math.ceil((height + 2 * pad) / cell) + 3;
   const field = distanceField(rings, gx0, gy0, nx, ny, cell, Math.max(top, -Math.min(0, ...levels)) + 3 * cell);
   return levels.map((level) => {
-    const shifted = field.map((v) => v - level);
-    const loops = contour(shifted, nx, ny, gx0, gy0, cell);
+    const loops = contour(field, nx, ny, gx0, gy0, cell, level);
     const simple = simplify([loops.map((l) => [...l, l[0]!] as Ring)], cell * 0.25)[0] ?? [];
     // Straight segments through the simplified points: a curve through so few points would bulge where the
     // outline has corners (an inner offset keeps them sharp); a quarter of a cell is below what shows.
@@ -91,7 +90,7 @@ function polyline(pts: Pair[]): SubPath {
  * instead of text keys, since Feather runs it once per band. Edge ids: horizontal (i,j)–(i+1,j) is j·nx + i;
  * vertical (i,j)–(i,j+1) is nx·ny + j·nx + i.
  */
-function contour(f: Float64Array, nx: number, ny: number, ox: number, oy: number, cell: number): Pair[][] {
+function contour(f: Float64Array, nx: number, ny: number, ox: number, oy: number, cell: number, level = 0): Pair[][] {
   const V = nx * ny;
   const a = new Int32Array(2 * V).fill(-1), b = new Int32Array(2 * V).fill(-1);
   const link = (x: number, y: number) => {
@@ -100,14 +99,14 @@ function contour(f: Float64Array, nx: number, ny: number, ox: number, oy: number
   };
   const point = (e: number): Pair => {
     const vertical = e >= V, k = vertical ? e - V : e, i = k % nx, j = (k - i) / nx;
-    const p = f[k]!, q = vertical ? f[k + nx]! : f[k + 1]!;
+    const p = f[k]! - level, q = (vertical ? f[k + nx]! : f[k + 1]!) - level;
     const t = p === q ? 0.5 : p / (p - q);
     return vertical ? [ox + i * cell, oy + (j + t) * cell] : [ox + (i + t) * cell, oy + j * cell];
   };
   for (let j = 0; j < ny - 1; j++) {
     for (let i = 0; i < nx - 1; i++) {
       const k = j * nx + i;
-      const v0 = f[k]!, v1 = f[k + 1]!, v2 = f[k + nx + 1]!, v3 = f[k + nx]!;
+      const v0 = f[k]! - level, v1 = f[k + 1]! - level, v2 = f[k + nx + 1]! - level, v3 = f[k + nx]! - level;
       const c = (v0 < 0 ? 1 : 0) | (v1 < 0 ? 2 : 0) | (v2 < 0 ? 4 : 0) | (v3 < 0 ? 8 : 0);
       if (c === 0 || c === 15) continue;
       const top = k, bottom = k + nx, left = V + k, right = V + k + 1;

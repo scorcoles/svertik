@@ -454,7 +454,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // What a Clone made (or any elements): which stay, and in which order they are drawn.
   keep: 'Repeat', sort: 'Repeat', release: 'Motion',
   // The drawing as it was earlier in the animation.
-  echo: 'Repeat', layers: 'Repeat',
+  echo: 'Repeat', layers: 'Repeat', ribs: 'Repeat',
   // A shadow per element, as geometry.
   castshadow: 'Style',
   // New marks and lines drawn from the drawing (tone, links, curves).

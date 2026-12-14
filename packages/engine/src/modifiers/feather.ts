@@ -89,7 +89,7 @@ function pieces(shape: Shape): Shape[] {
 }
 
 /** Opacity of the fade at t (0 at the edge, 1 at its outer end): a Gaussian-like falloff, as in Radial. */
-const falloff = (t: number) => (t >= 1 ? 0 : Math.exp(-4 * t * t));
+export const falloff = (t: number) => (t >= 1 ? 0 : Math.exp(-4 * t * t));
 
 /**
  * Contour: the piece, solid, over `bands` outlines further out (up to the width Radial would fade over), each one

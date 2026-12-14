@@ -48,6 +48,25 @@ describe('Layers › Image', () => {
   });
 });
 
+describe('Layers › Image while its map changes', () => {
+  it('cuts again when only the map\'s paint changes (its opacity, its colour), not just its shape', () => {
+    const scene = (opacity: number): SceneV1 => ({ version: 1, document: { width: 800, height: 600 }, objects: [
+      { kind: 'group', id: 'map', name: 'Map', visible: false, stack: [], children: [
+        { kind: 'shape', id: 'dot', name: 'Dot', shape: 'ellipse', opacity, params: { width: 200, height: 200, fillColor: '#808080' }, stack: [] },
+        { kind: 'shape', id: 'ramp', name: 'Ramp', shape: 'rectangle', params: { width: 400, height: 400, fillColor: '#808080' },
+          stack: [{ id: 'g', type: 'gradient', params: { apply: 'fill', kind: 'linear', angle: 0, from: '#000000', to: '#ffffff' } }] },
+      ] },
+      { kind: 'shape', id: 's', name: 'S', shape: 'rectangle', params: { width: 400, height: 400, fillColor: '#ffffff' },
+        stack: [{ id: 'l', type: 'layers', params: { source: 'image', map: 'map', count: 6, smoothing: 20 } }] },
+    ] } as unknown as SceneV1);
+    const sig = (geo: ReturnType<typeof shapes>) => geo.map((s) => s.subpaths.reduce((n, sp) => n + sp.segs.length, 0)).join('.');
+    const fresh = sig(createEngine(builtins).evaluateDocument(scene(0.9)).geometry.shapes);
+    const same = createEngine(builtins);
+    same.evaluateDocument(scene(0));
+    expect(sig(same.evaluateDocument(scene(0.9)).geometry.shapes)).toBe(fresh);
+  });
+});
+
 describe('Cast Shadow', () => {
   it('puts a soft shadow just behind every element, moved by Offset', () => {
     const out = shapes(disc([
@@ -62,5 +81,34 @@ describe('Cast Shadow', () => {
     });
     const shadow = out.find((s) => s.style.fill === '#000000')!;
     expect(Number(shadow.style['fill-opacity'])).toBeLessThan(0.5);
+    // The faintest band reaches about Softness past the outline all round (the disc is 400 across).
+    const wide = (s: (typeof out)[number]) => { const xs = s.subpaths.flatMap((sp) => sp.segs.map((g) => g.p[0])); return Math.max(...xs) - Math.min(...xs); };
+    expect(wide(shadow)).toBeGreaterThan(400 + 2 * 8 * 0.8);
+  });
+});
+
+describe('Ribs', () => {
+  const rect = (stack: SceneV1['objects'][number]['stack']): SceneV1 => ({ version: 1, document: { width: 800, height: 600 }, objects: [
+    { kind: 'shape', id: 's', name: 'S', shape: 'rectangle', params: { width: 400, height: 200, fillColor: '#ffffff' }, stack },
+  ] } as SceneV1);
+  const tall = (s: ReturnType<typeof shapes>[number]) => {
+    const ys = s.subpaths.flatMap((sp) => [sp.start[1]!, ...sp.segs.map((g) => g.p[1]!)]);
+    return Math.max(...ys) - Math.min(...ys);
+  };
+  it('cuts the drawing into ribs Spacing px apart, each an element, the furthest (top) first', () => {
+    const out = shapes(rect([{ id: 'r', type: 'ribs', params: { source: 'distance', spacing: 20, lift: 0, thickness: 4 } }]));
+    expect(out.length).toBeGreaterThanOrEqual(10);
+    expect(out.map((s) => s.clone)).toEqual(out.map((_, i) => i));
+    // Back to front: the first rib is the highest on the page.
+    const top = (s: ReturnType<typeof shapes>[number]) => Math.min(...s.subpaths.flatMap((sp) => sp.segs.map((g) => g.p[1]!)));
+    expect(top(out[0]!)).toBeLessThan(top(out.at(-1)!));
+    // No Lift: every rib as tall as its Thickness.
+    expect(tall(out[3]!)).toBeCloseTo(4, 0);
+  });
+  it('raises the ribs by Lift where the body is high: the middle ones more than the edges', () => {
+    const out = shapes(rect([{ id: 'r', type: 'ribs', params: { source: 'inflate', spacing: 20, lift: 100, thickness: 2 } }]));
+    const middle = tall(out[Math.floor(out.length / 2)]!), edge = tall(out[0]!);
+    expect(middle).toBeGreaterThan(60);
+    expect(middle).toBeGreaterThan(edge + 20);
   });
 });

@@ -58,6 +58,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Sort](effects/sort.md) | `sort` | Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. |
 | [Object Fill](effects/objectfill.md) | `objectfill` | Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. |
 | [Layers](effects/layers.md) | `layers` | Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. |
+| [Ribs](effects/ribs.md) | `ribs` | Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. |
 
 ### Draw
 

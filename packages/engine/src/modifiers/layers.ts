@@ -1,5 +1,5 @@
-import { brightnessAt } from '../brightness';
-import { flatten, insidePolygons, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
+import { brightnessGrid, scanSpans } from '../brightness';
+import { flatten, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
 import { fieldValues } from '../inflate-field';
 import { defineModifier } from '../modifier';
 import { levelOutlines } from '../offset';
@@ -45,7 +45,8 @@ export const layers = defineModifier({
       return { viewBox: geo.viewBox, shapes: stack };
     };
     if (p.source === 'image') {
-      const map = p.map ? ctx.target?.(p.map) : null;
+      // (Its paint counts: what it reads is how bright it is, so a change of colour or opacity cuts it again.)
+      const map = p.map ? ctx.target?.(p.map, true) : null;
       if (!map) return geo;
       const field = brightnessField(subpaths, map, p.smoothing);
       if (!field) return geo;
@@ -72,7 +73,7 @@ export const layers = defineModifier({
  * How bright `map` is over the drawing (`subpaths`), on a grid: softened by `smoothing` px (three box blurs, about
  * a Gaussian of that radius), and below every level (−1) outside the drawing, so the layers end on its outline.
  */
-function brightnessField(subpaths: SubPath[], map: Geometry, smoothing: number) {
+export function brightnessField(subpaths: SubPath[], map: Geometry, smoothing: number) {
   const polys: Vec2[][] = subpaths.map((sp) => flatten(sp));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const poly of polys) for (const [x, y] of poly) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -81,13 +82,13 @@ function brightnessField(subpaths: SubPath[], map: Geometry, smoothing: number) 
   const cell = Math.max(b.width, b.height) / MAP_DETAIL;
   const width = Math.max(2, Math.ceil(b.width / cell)), height = Math.max(2, Math.ceil(b.height / cell));
   const cw = b.width / width, ch = b.height / height;
-  let values: Float32Array = new Float32Array(width * height);
-  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) values[j * width + i] = brightnessAt(map, [b.x + (i + 0.5) * cw, b.y + (j + 0.5) * ch]);
+  let values: Float32Array = brightnessGrid(map, b.x, b.y, cw, ch, width, height);
   const r = Math.round(smoothing / cell / Math.sqrt(3));
   if (r > 0) for (let pass = 0; pass < 3; pass++) values = boxBlur(boxBlur(values, width, height, r, 1), width, height, r, width, true);
-  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-    if (!insidePolygons(polys, [b.x + (i + 0.5) * cw, b.y + (j + 0.5) * ch])) values[j * width + i] = -1;
-  }
+  // (Outside the drawing: below every level. Its inside found by rows, then the rest marked.)
+  const inside = new Uint8Array(width * height);
+  scanSpans(polys, b.x, b.y, cw, ch, width, height, (j, from, to) => inside.fill(1, j * width + from, j * width + to));
+  for (let k = 0; k < values.length; k++) if (!inside[k]) values[k] = -1;
   return { values, width, height, box: [b.x, b.y, b.width, b.height] as [number, number, number, number] };
 }
 

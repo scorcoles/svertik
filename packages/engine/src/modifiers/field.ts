@@ -105,7 +105,8 @@ export const field = defineModifier({
     // Image: the other object as it is drawn now, a map of brightness.
     let map: Geometry | null = null;
     if (p.shape === 'image') {
-      map = p.target ? ctx.target?.(p.target) ?? null : null;
+      // (Its paint counts: brightness is what it reads.)
+      map = p.target ? ctx.target?.(p.target, true) ?? null : null;
       if (!map) return geo;
     }
     const outside = (q: Vec2) => {

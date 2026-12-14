@@ -2879,6 +2879,28 @@ export function layers(params?: LayersParams, ...rest: EffectRest<LayersParams>)
 export function layers(name: string, params?: LayersParams, ...rest: EffectRest<LayersParams>): Effect<LayersParams>;
 export function layers(...args: unknown[]): Effect<LayersParams> { return effect<LayersParams>("layers", ...(args as [])); }
 
+export interface RibsParams {
+  /** Source. Default "inflate". */
+  source?: "inflate" | "distance" | "image";
+  /** Map. Default "". Only when source is image. */
+  map?: Ref;
+  /** Smoothing. Default 0. 0 to 200. In px. Only when source is image. */
+  smoothing?: Num;
+  /** Spacing. Default 14. 2 to 200. In px. */
+  spacing?: Num;
+  /** Angle. Default 0. */
+  angle?: Num;
+  /** Lift. Default 120. 0 to 1000. In px. */
+  lift?: Num;
+  /** Thickness. Default 2. 0 to 100. In px. */
+  thickness?: Num;
+}
+
+/** Ribs. Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib. */
+export function ribs(params?: RibsParams, ...rest: EffectRest<RibsParams>): Effect<RibsParams>;
+export function ribs(name: string, params?: RibsParams, ...rest: EffectRest<RibsParams>): Effect<RibsParams>;
+export function ribs(...args: unknown[]): Effect<RibsParams> { return effect<RibsParams>("ribs", ...(args as [])); }
+
 export interface CastShadowParams {
   /** Offset. Default [0,8]. In px. */
   offset?: [Num, Num];
@@ -4088,6 +4110,9 @@ declare module './core' {
     /** Layers. Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. Source Distance: outlines parallel to it (a word becomes terraces of itself); Inflate: the drawing blown up as Relief's Inflate membrane and cut at heights Step px apart (smooth hills, one on each lobe: join shapes with Metaball first). Count stops them after so many (0: as many as fit). Source Image: the parts of the drawing where another object (Map) is at least so bright, Count levels from black to white, its brightness first softened by Smoothing px (isolines of a picture): a linear gradient gives straight bands, and a grey shape over it, half transparent, widens them where it is, as the brightness changes slowly there; a Noise after it bends them all alike. Each layer is an element, the bottom one first: an Each with a Transform by element.index stacks them as seen from aside, a Color › Palette by index alternates their colours, and Cast Shadow lays each one's shadow on the ones below: paper cut in layers. Every filled shape is taken together as one outline. */
     layers(params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
     layers(name: string, params?: LayersParams, ...rest: EffectRest<LayersParams>): this;
+    /** Ribs. Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib. */
+    ribs(params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
+    ribs(name: string, params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
     /** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. */
     castShadow(params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
     castShadow(name: string, params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
@@ -4327,6 +4352,7 @@ export const EFFECT_METHODS = {
   sand: "sand",
   objectFill: "objectfill",
   layers: "layers",
+  ribs: "ribs",
   castShadow: "castshadow",
   physics: "physics",
   rigidBody: "rigidbody",

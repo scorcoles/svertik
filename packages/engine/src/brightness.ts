@@ -181,6 +181,12 @@ function paintOf(shape: Shape, q: Vec2): RGBA | null {
   if (!shape.image && !shape.imageFill && (!fill || fill === 'none')) return null;
   const { polys, box } = outlineOf(shape);
   if (!polys.length || q[0] < box[0] || q[1] < box[1] || q[0] > box[2] || q[1] > box[3] || !insidePolygons(polys, q)) return null;
+  return colourOf(shape, q);
+}
+
+/** The colour (with its opacity) a shape paints at `q`, taken to be inside it. */
+function colourOf(shape: Shape, q: Vec2): RGBA | null {
+  const fill = shape.style.fill;
   let colour: RGBA | null;
   if (shape.image) colour = imageAt(shape, q);
   else if (shape.imageFill) colour = imageFillAt(shape, q);
@@ -192,6 +198,61 @@ function paintOf(shape: Shape, q: Vec2): RGBA | null {
   const alpha = Number(shape.style['fill-opacity'] ?? 1) * Number(shape.style.opacity ?? 1);
   colour[3] *= Number.isFinite(alpha) ? clamp01(alpha) : 1;
   return colour;
+}
+
+/**
+ * Which texels of a grid (`width` × `height` cells of `cw` × `ch` from `x0`, `y0`; their centres) are inside
+ * `polys` (even-odd, as insidePolygons): row by row, the crossings of each row found once and the spans between
+ * them filled. Calls `span(row, from, to)` for each run of texels inside (`to` excluded).
+ */
+export function scanSpans(polys: readonly (readonly Vec2[])[], x0: number, y0: number, cw: number, ch: number, width: number, height: number, span: (row: number, from: number, to: number) => void): void {
+  const xs: number[] = [];
+  let top = Infinity, bottom = -Infinity;
+  for (const poly of polys) for (const [, y] of poly) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  const j0 = Math.max(0, Math.floor((top - y0) / ch - 0.5)), j1 = Math.min(height - 1, Math.ceil((bottom - y0) / ch - 0.5));
+  for (let j = j0; j <= j1; j++) {
+    const y = y0 + (j + 0.5) * ch;
+    xs.length = 0;
+    for (const poly of polys) for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+      const [xi, yi] = poly[i]!, [xk, yk] = poly[k]!;
+      if (yi > y !== yk > y) xs.push(((xk - xi) * (y - yi)) / (yk - yi) + xi);
+    }
+    if (xs.length < 2) continue;
+    xs.sort((a, b) => a - b);
+    for (let n = 0; n + 1 < xs.length; n += 2) {
+      // (Centres x with x0 + (i + 0.5)·cw in [xs[n], xs[n + 1]).)
+      const from = Math.max(0, Math.ceil((xs[n]! - x0) / cw - 0.5)), to = Math.min(width, Math.ceil((xs[n + 1]! - x0) / cw - 0.5));
+      if (to > from) span(j, from, to);
+    }
+  }
+}
+
+/**
+ * How bright `geo` is over a grid (as brightnessAt at each texel's centre, `width` × `height` cells of `cw` × `ch`
+ * from `x0`, `y0`), all at once: each shape's inside found by rows, its colour worked out once where it is plain.
+ */
+export function brightnessGrid(geo: Geometry, x0: number, y0: number, cw: number, ch: number, width: number, height: number): Float32Array {
+  const r = new Float32Array(width * height), g = new Float32Array(width * height), b = new Float32Array(width * height);
+  for (const shape of geo.shapes) {
+    const fill = shape.style.fill;
+    if (!shape.image && !shape.imageFill && (!fill || fill === 'none')) continue;
+    const { polys } = outlineOf(shape);
+    if (!polys.length) continue;
+    // (A plain colour is the same everywhere: worked out once.)
+    const plain = !shape.image && !shape.imageFill && !/^url\(/.test(fill!.trim()) ? colourOf(shape, [0, 0]) : undefined;
+    if (plain === null) continue;
+    scanSpans(polys, x0, y0, cw, ch, width, height, (j, from, to) => {
+      for (let i = from; i < to; i++) {
+        const c = plain ?? colourOf(shape, [x0 + (i + 0.5) * cw, y0 + (j + 0.5) * ch]);
+        if (!c) continue;
+        const a = clamp01(c[3]), k = j * width + i;
+        r[k] = c[0] * a + r[k]! * (1 - a); g[k] = c[1] * a + g[k]! * (1 - a); b[k] = c[2] * a + b[k]! * (1 - a);
+      }
+    });
+  }
+  const out = new Float32Array(width * height);
+  for (let k = 0; k < out.length; k++) out[k] = clamp01((0.2126 * r[k]! + 0.7152 * g[k]! + 0.0722 * b[k]!) / 255);
+  return out;
 }
 
 /**
