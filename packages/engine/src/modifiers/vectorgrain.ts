@@ -15,8 +15,11 @@ import { circlePath, insideFill, rnd } from './halftone';
  * band's width scales by how far that edge point is from the centre, relative to its distance from the
  * shape's own middle (1 everywhere when they coincide); `focus` sets how much (0: even band, whatever the
  * centre) and `focusCurve` sharpens it. Seeded: the same seed always gives the same grain. Marks of the same
- * opacity share one path, so thousands of marks stay light in the SVG. The source fill sets their base colour;
- * use Color or Tint after Vector Grain to style the output.
+ * opacity share one path, so thousands of marks stay light in the SVG. The source fill sets their base colour, or
+ * Paint Color their own (with Source Keep, only the marks: a Color after it would tint the drawing too). Offset (px) lights it from the other side: inside the
+ * shape, the distance that sets the density is to the outline moved back by Offset, and what that moved outline
+ * leaves uncovered counts as edge, so the grain gathers in a crescent on the side Offset points to (a ball shaded
+ * in dots) and thins out towards the lit side.
  */
 /** CSS blend modes for the grain over what is under it (the kept source and the rest of the scene). */
 const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'] as const;
@@ -32,6 +35,7 @@ export const vectorGrain = defineModifier({
     curve: { type: 'number', default: 1.5, min: 0.1, max: 6, step: 0.05, label: 'Curve', random: [0.6, 3] },
     interior: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Interior', random: [0, 0.2] },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', step: 0.01, label: 'Center', random: false },
+    offset: { type: 'point', default: [0, 0], unit: 'px', step: 0.5, label: 'Offset', handle: false, random: false },
     focus: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Focus', random: [0.5, 1] },
     focusCurve: { type: 'number', default: 1, min: 0.1, max: 6, step: 0.05, label: 'Focus curve', random: [0.6, 2.5] },
     distribution: { type: 'enum', default: 'random', options: ['random', 'even'] as const, label: 'Distribution', animatable: false },
@@ -39,6 +43,8 @@ export const vectorGrain = defineModifier({
     size: { type: 'number', default: 1.2, min: 0.05, max: 50, step: 0.05, unit: 'px', label: 'Size', random: [0.6, 3] },
     sizeJitter: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Size jitter', random: [0, 0.8] },
     edgeSize: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.05, label: 'Edge size', random: [0.6, 2] },
+    paint: { type: 'enum', default: 'source', options: ['source', 'color'] as const, label: 'Paint', animatable: false },
+    color: { type: 'color', default: '#000000', solid: true, label: 'Color', showIf: { paint: ['color'] } },
     blend: { type: 'enum', default: 'normal', options: BLENDS, label: 'Blend', animatable: false },
     opacity: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Opacity', random: [0.6, 1] },
     opacityJitter: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Opacity jitter', random: [0, 0.6] },
@@ -79,6 +85,7 @@ type Params = {
   curve: number;
   interior: number;
   center: [number, number];
+  offset: [number, number];
   focus: number;
   focusCurve: number;
   distribution: string;
@@ -86,6 +93,8 @@ type Params = {
   size: number;
   sizeJitter: number;
   edgeSize: number;
+  paint: string;
+  color: string;
   blend: string;
   opacity: number;
   opacityJitter: number;
@@ -99,20 +108,20 @@ type Params = {
  * redoes the cheap last step.
  */
 interface Prep {
-  /** Per candidate: x, y, inside (0/1), distance to the edge, nearest edge x, y (NaN if none in reach), index. */
+  /** Per candidate: x, y, inside (0/1), distance for the density (to the edge, or with Offset to the moved edge), nearest edge x, y (NaN if none in reach), index, distance to the real edge. */
   data: Float64Array;
   n: number;
   mid: Vec2;
   limit: number;
   seed: number;
 }
-const STRIDE = 7;
+const STRIDE = 8;
 const prepared = new WeakMap<Shape, { key: string; prep: Prep | null }>();
 
 function prepare(s: Shape, p: Params, index: number): Prep | null {
   // Toggling Focus on or off changes how far the band can reach, so it is part of the key.
   const limit = p.falloff * (p.focus > 0 ? WIDEST : 1);
-  const key = JSON.stringify([p.edge, p.density, p.falloff, p.distribution, p.seed, index, limit]);
+  const key = JSON.stringify([p.edge, p.density, p.falloff, p.distribution, p.seed, index, limit, p.offset]);
   const hit = prepared.get(s);
   if (hit && hit.key === key) return hit.prep;
   const prep = build(s, p, index, limit);
@@ -134,6 +143,8 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
   if (!edges.some((e) => e.length > 1)) return null;
   if (p.edge === 'inside' && !polys.length) return null;
   const evenodd = s.style['fill-rule'] === 'evenodd';
+  const [ox, oy] = [Number(p.offset?.[0]) || 0, Number(p.offset?.[1]) || 0];
+  const shifted = (ox !== 0 || oy !== 0) && polys.length > 0;
 
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const e of edges) for (const q of e) (x0 = Math.min(x0, q[0])), (y0 = Math.min(y0, q[1])), (x1 = Math.max(x1, q[0])), (y1 = Math.max(y1, q[1]));
@@ -195,14 +206,26 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
       far = v;
     }
     const near = far ? null : nearest(ix, q, limit);
+    // Offset: inside, the density's distance is to the outline moved back by it (a point outside that moved
+    // shape is on the shaded crescent: edge); the real edge's distance still keeps marks from crossing it.
+    let shade = near;
+    if (shifted && inside) {
+      const at: Vec2 = [q[0] + ox, q[1] + oy];
+      if (!insideFill(polys, at, evenodd)) shade = [0, q[0], q[1]];
+      else {
+        const m = nearest(ix, at, limit);
+        shade = m ? [m[0], m[1] - ox, m[2] - oy] : null;
+      }
+    }
     const o = n * STRIDE;
     data[o] = q[0];
     data[o + 1] = q[1];
     data[o + 2] = inside ? 1 : 0;
-    data[o + 3] = near ? near[0] : limit;
-    data[o + 4] = near ? near[1] : NaN;
-    data[o + 5] = near ? near[2] : NaN;
+    data[o + 3] = shade ? shade[0] : limit;
+    data[o + 4] = shade ? shade[1] : NaN;
+    data[o + 5] = shade ? shade[2] : NaN;
     data[o + 6] = k;
+    data[o + 7] = near ? near[0] : limit;
     n++;
   }
   return { data, n, mid, limit, seed };
@@ -221,7 +244,9 @@ function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: V
   };
 
   const groups = new Map<string, { style: Style; subpaths: SubPath[] }>();
-  const baseStyle: Style = { stroke: 'none', fill: s.style.fill && s.style.fill !== 'none' ? s.style.fill : (s.style.stroke ?? '#000000') };
+  // Paint Color: the marks in their own colour (with Source Keep, only they change, not the drawing).
+  const own = p.paint === 'color';
+  const baseStyle: Style = { stroke: 'none', fill: own ? p.color : s.style.fill && s.style.fill !== 'none' ? s.style.fill : (s.style.stroke ?? '#000000') };
   const blend = p.blend !== 'normal' ? p.blend : s.style['mix-blend-mode'];
   if (blend) baseStyle['mix-blend-mode'] = blend;
   const baseOpacity = p.opacity * Number(s.style.opacity ?? 1);
@@ -243,7 +268,7 @@ function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: V
     const scale = p.edgeSize + (1 - p.edgeSize) * t;
     const r = Math.max(0.01, 0.5 * p.size * scale * (1 + (rnd(seed, k, 1, 4) - 0.5) * 2 * p.sizeJitter));
     // Inside or outside only: the whole mark stays on its side (it may touch the edge, never cross it).
-    if (p.edge !== 'both' && d < r) continue;
+    if (p.edge !== 'both' && data[o + 7]! < r) continue;
     const op = baseOpacity * (1 - p.opacityJitter * rnd(seed, k, 1, 5));
     const level = Math.max(1, Math.round(op * OPACITY_STEPS));
     const groupKey = String(level);
@@ -261,7 +286,7 @@ function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: V
 
   // Carry what selection and per-element effects read from the source (node, word, line, clone).
   const { subpaths: _sp, style: _st, gradients, image: _im, ...meta } = s;
-  const shapes = [...groups.values()].map((g) => ({ ...meta, style: g.style, subpaths: g.subpaths, ...(gradients ? { gradients } : {}) }));
+  const shapes = [...groups.values()].map((g) => ({ ...meta, style: g.style, subpaths: g.subpaths, ...(gradients && !own ? { gradients } : {}) }));
   return { shapes, count };
 }
 

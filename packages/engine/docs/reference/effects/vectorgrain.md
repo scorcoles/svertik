@@ -2,7 +2,7 @@
 
 `type: "vectorgrain"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Experimental**.
 
-Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their base colour comes from the source fill; use Color or Tint after Vector Grain to style the output. Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded.
+Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their colour comes from the source fill, or with Paint Color from their own Color (with Source Keep, only the marks change; a Color or Tint after Vector Grain would tint the drawing too). Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. Offset (px) lights it from the other side: the grain gathers in a crescent on the side Offset points to and thins out towards the lit side, as a ball shaded in dots.
 
 ## Parameters
 
@@ -14,6 +14,7 @@ Vector stipple that gathers at the edges, as real marks (not the SVG Grain filte
 | `curve` | number | `1.5` | min 0.1, max 6, step 0.05 |  |
 | `interior` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor |  |
+| `offset` | point | `[0,0]` | [x, y], px | unit: px |
 | `focus` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `focusCurve` | number | `1` | min 0.1, max 6, step 0.05 | label: Focus curve |
 | `distribution` | enum | `"random"` | `random`, `even` | not animatable |
@@ -21,6 +22,8 @@ Vector stipple that gathers at the edges, as real marks (not the SVG Grain filte
 | `size` | number | `1.2` | min 0.05, max 50, step 0.05 | unit: px |
 | `sizeJitter` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Size jitter |
 | `edgeSize` | number | `1` | min 0.1, max 4, step 0.05 | label: Edge size |
+| `paint` | enum | `"source"` | `source`, `color` | not animatable |
+| `color` | color | `"#000000"` | #rrggbb | only when `paint` is `color` |
 | `blend` | enum | `"normal"` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | not animatable |
 | `opacity` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `opacityJitter` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); label: Opacity jitter |
@@ -47,6 +50,10 @@ Inside a node's `stack` (effects run top to bottom):
       0.5,
       0.5
     ],
+    "offset": [
+      0,
+      0
+    ],
     "focus": 1,
     "focusCurve": 1,
     "distribution": "random",
@@ -54,6 +61,8 @@ Inside a node's `stack` (effects run top to bottom):
     "size": 1.2,
     "sizeJitter": 0.5,
     "edgeSize": 1,
+    "paint": "source",
+    "color": "#000000",
     "blend": "normal",
     "opacity": 1,
     "opacityJitter": 0,

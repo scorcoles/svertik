@@ -114,3 +114,25 @@ describe('vectorgrain', () => {
     expect(shapes.length).toBeLessThanOrEqual(8);
   });
 });
+
+describe('Vector Grain › Offset', () => {
+  it('gathers the grain in a crescent on the side Offset points to', () => {
+    const pts = centres({ offset: [60, 0], falloff: 60, focus: 0, density: 3000 });
+    const right = pts.filter(([x]) => x > 100).length, left = pts.filter(([x]) => x < 100).length;
+    expect(right).toBeGreaterThan(left * 2);
+    // Without it, even.
+    const even = centres({ falloff: 60, focus: 0, density: 3000 });
+    const r0 = even.filter(([x]) => x > 100).length, l0 = even.filter(([x]) => x < 100).length;
+    expect(r0 / l0).toBeGreaterThan(0.8);
+    expect(r0 / l0).toBeLessThan(1.25);
+  });
+});
+
+describe('Vector Grain › Paint', () => {
+  it('paints the marks in their own colour, leaving the kept drawing as it was', () => {
+    const shapes = run({ paint: 'color', color: '#ff0000', source: 'keep' }).shapes;
+    expect(shapes[0]!.style.fill).toBe('#222');
+    expect(shapes.slice(1).every((s) => s.style.fill === '#ff0000')).toBe(true);
+    expect(shapes.length).toBeGreaterThan(1);
+  });
+});

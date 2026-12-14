@@ -1947,6 +1947,8 @@ export interface VectorGrainParams {
   interior?: Num;
   /** Center. Default [0.5,0.5]. In fractions of the size. */
   center?: [Num, Num];
+  /** Offset. Default [0,0]. In px. */
+  offset?: [Num, Num];
   /** Focus. Default 1. 0 to 1. */
   focus?: Num;
   /** Focus curve. Default 1. 0.1 to 6. */
@@ -1961,6 +1963,10 @@ export interface VectorGrainParams {
   sizeJitter?: Num;
   /** Edge size. Default 1. 0.1 to 4. */
   edgeSize?: Num;
+  /** Paint. Default "source". */
+  paint?: "source" | "color";
+  /** Color. Default "#000000". Only when paint is color. */
+  color?: string;
   /** Blend. Default "normal". */
   blend?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
   /** Opacity. Default 1. 0 to 1. */
@@ -1973,7 +1979,7 @@ export interface VectorGrainParams {
   seed?: Num;
 }
 
-/** Vector Grain. Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their base colour comes from the source fill; use Color or Tint after Vector Grain to style the output. Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. */
+/** Vector Grain. Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their colour comes from the source fill, or with Paint Color from their own Color (with Source Keep, only the marks change; a Color or Tint after Vector Grain would tint the drawing too). Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. Offset (px) lights it from the other side: the grain gathers in a crescent on the side Offset points to and thins out towards the lit side, as a ball shaded in dots. */
 export function vectorGrain(params?: VectorGrainParams, ...rest: EffectRest<VectorGrainParams>): Effect<VectorGrainParams>;
 export function vectorGrain(name: string, params?: VectorGrainParams, ...rest: EffectRest<VectorGrainParams>): Effect<VectorGrainParams>;
 export function vectorGrain(...args: unknown[]): Effect<VectorGrainParams> { return effect<VectorGrainParams>("vectorgrain", ...(args as [])); }
@@ -3351,12 +3357,12 @@ export function halo(...args: unknown[]): Effect<HaloParams> { return effect<Hal
 
 export interface GrainParams {
   /** Default "tone". */
-  mode?: "tone" | "stipple";
+  mode?: "tone" | "stipple" | "dither";
   /** Amount. Default 0.35. 0 to 1. Only when area is all or radial or band. */
   amount?: Num;
   /** Size. Default 1. 0.25 to 10. In px. */
   size?: Num;
-  /** Monochrome. Default false. Only when mode is tone. */
+  /** Monochrome. Default false. Only when mode is tone or dither. */
   mono?: boolean;
   /** Default 2. 0.5 to 6. Only when mode is stipple. */
   curve?: Num;
@@ -3378,7 +3384,7 @@ export interface GrainParams {
   invert?: boolean;
 }
 
-/** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
+/** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. Dither: by brightness instead of transparency, each pixel's channels fully on or off, as likely as their value: white and black stay solid and greys become dots, denser the darker (Monochrome: black and white; without, dots of pure colours, as print); after Cast Shadow a soft shadow turns into dust, and Amount mixes the dots with the drawing. */
 export function grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): Effect<GrainParams>;
 export function grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): Effect<GrainParams>;
 export function grain(...args: unknown[]): Effect<GrainParams> { return effect<GrainParams>("grain", ...(args as [])); }
@@ -4011,7 +4017,7 @@ declare module './core' {
     /** Halftone. A halftone screen: the drawing sampled on a rotated grid where each cell becomes a mark (circle, square, diamond, line or ring) sized by the tone. Spacing, angle, min/max size, gamma, invert and jitter control the geometry. Marks retain sampled source colour; use Color or Tint after Halftone to style them. */
     halftone(params?: HalftoneParams, ...rest: EffectRest<HalftoneParams>): this;
     halftone(name: string, params?: HalftoneParams, ...rest: EffectRest<HalftoneParams>): this;
-    /** Vector Grain. Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their base colour comes from the source fill; use Color or Tint after Vector Grain to style the output. Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. */
+    /** Vector Grain. Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their colour comes from the source fill, or with Paint Color from their own Color (with Source Keep, only the marks change; a Color or Tint after Vector Grain would tint the drawing too). Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. Offset (px) lights it from the other side: the grain gathers in a crescent on the side Offset points to and thins out towards the lit side, as a ball shaded in dots. */
     vectorGrain(params?: VectorGrainParams, ...rest: EffectRest<VectorGrainParams>): this;
     vectorGrain(name: string, params?: VectorGrainParams, ...rest: EffectRest<VectorGrainParams>): this;
     /** Crosshatch. Pen-drawing shading with parallel lines: up to four layers of hatching (at Angle, then +90°, +45° and −45°), each drawn only where the tone is darker than its threshold, so dark areas get denser cross-hatching. Spacing, line width, gamma, invert and offset control the look; Fix lines anchors the screen to the scene as the object moves, rotates or scales; off, the lines follow the object. Lines retain sampled source colour; use Color or Tint after Crosshatch to style them. Merge joins lines into one path per sampled source style and keeps the whole drawing as one physics body (Gravity or Physics), on both Solids and the Floor; off, each line is a separate body. Canvas handles adjust Offset, Angle and Spacing. Add Roughen after it for a hand-drawn line. */
@@ -4191,7 +4197,7 @@ declare module './core' {
     /** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. Blend: how the halo is laid on the drawing (Inside) or on the Halos before it where they meet; what is behind the object is the object's own Blend. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
     halo(params?: HaloParams, ...rest: EffectRest<HaloParams>): this;
     halo(name: string, params?: HaloParams, ...rest: EffectRest<HaloParams>): this;
-    /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. */
+    /** Grain. Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. Dither: by brightness instead of transparency, each pixel's channels fully on or off, as likely as their value: white and black stay solid and greys become dots, denser the darker (Monochrome: black and white; without, dots of pure colours, as print); after Cast Shadow a soft shadow turns into dust, and Amount mixes the dots with the drawing. */
     grain(params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
     grain(name: string, params?: GrainParams, ...rest: EffectRest<GrainParams>): this;
     /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink). */

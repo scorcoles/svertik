@@ -2,16 +2,16 @@
 
 `type: "grain"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **Filters**.
 
-Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.
+Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. Dither: by brightness instead of transparency, each pixel's channels fully on or off, as likely as their value: white and black stay solid and greys become dots, denser the darker (Monochrome: black and white; without, dots of pure colours, as print); after Cast Shadow a soft shadow turns into dust, and Amount mixes the dots with the drawing.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `mode` | enum | `"tone"` | `tone`, `stipple` | not animatable |
+| `mode` | enum | `"tone"` | `tone`, `stipple`, `dither` | not animatable |
 | `amount` | number | `0.35` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `area` is `all` or `radial` or `band` |
 | `size` | number | `1` | min 0.25, max 10, step 0.05 | unit: px |
-| `mono` | boolean | `false` |  | only when `mode` is `tone`; label: Monochrome |
+| `mono` | boolean | `false` |  | only when `mode` is `tone` or `dither`; label: Monochrome |
 | `curve` | number | `2` | min 0.5, max 6, step 0.05 | only when `mode` is `stipple` |
 | `seed` | seed | `1` | integer |  |
 | `area` | enum | `"all"` | `all`, `radial`, `band`, `points` | not animatable; group: Area |

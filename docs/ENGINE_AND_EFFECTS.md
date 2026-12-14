@@ -1001,13 +1001,14 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `seed`: seed, default `1`
    - `offset`: point, default `[0,0]`, fraction
    - `merge` (**Merge marks**): boolean, default `false`, not animatable
-23. **`vectorgrain`** (Vector Grain, menu Experimental): Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their base colour comes from the source fill; use Color or Tint after Vector Grain to style the output. Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded.
+23. **`vectorgrain`** (Vector Grain, menu Experimental): Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their colour comes from the source fill, or with Paint Color from their own Color (with Source Keep, only the marks change; a Color or Tint after Vector Grain would tint the drawing too). Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. Offset (px) lights it from the other side: the grain gathers in a crescent on the side Offset points to and thins out towards the lit side, as a ball shaded in dots.
    - `edge`: "inside" | "outside" | "both", default `"inside"`, not animatable
    - `density`: number, default `2000`, 0..5000
    - `falloff`: number, default `40`, 0.5..2000, px
    - `curve`: number, default `1.5`, 0.1..6
    - `interior`: number, default `0`, 0..1
    - `center`: point, default `[0.5,0.5]`, fraction
+   - `offset`: point, default `[0,0]`, px
    - `focus`: number, default `1`, 0..1
    - `focusCurve` (**Focus curve**): number, default `1`, 0.1..6
    - `distribution`: "random" | "even", default `"random"`, not animatable
@@ -1015,6 +1016,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `size`: number, default `1.2`, 0.05..50, px
    - `sizeJitter` (**Size jitter**): number, default `0.5`, 0..1
    - `edgeSize` (**Edge size**): number, default `1`, 0.1..4
+   - `paint`: "source" | "color", default `"source"`, not animatable
+   - `color`: color, default `"#000000"`, only when `paint` is `color`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable
    - `opacity`: number, default `1`, 0..1
    - `opacityJitter` (**Opacity jitter**): number, default `0`, 0..1
@@ -1506,11 +1509,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `lean`: number, default `0`, -80..80, °
    - `hide` (**Hide object**): boolean, default `false`, not animatable
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable
-6. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils.
-   - `mode`: "tone" | "stipple", default `"tone"`, not animatable
+6. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. Dither: by brightness instead of transparency, each pixel's channels fully on or off, as likely as their value: white and black stay solid and greys become dots, denser the darker (Monochrome: black and white; without, dots of pure colours, as print); after Cast Shadow a soft shadow turns into dust, and Amount mixes the dots with the drawing.
+   - `mode`: "tone" | "stipple" | "dither", default `"tone"`, not animatable
    - `amount`: number, default `0.35`, 0..1, only when `area` is `all` or `radial` or `band`
    - `size`: number, default `1`, 0.25..10, px
-   - `mono` (**Monochrome**): boolean, default `false`, only when `mode` is `tone`
+   - `mono` (**Monochrome**): boolean, default `false`, only when `mode` is `tone` or `dither`
    - `curve`: number, default `2`, 0.5..6, only when `mode` is `stipple`
    - `seed`: seed, default `1`
    - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable

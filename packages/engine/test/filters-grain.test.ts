@@ -8,6 +8,15 @@ const svgOf = (params: Record<string, unknown>) => createEngine(builtins).toSVG(
 } as SceneV1);
 
 describe('grain', () => {
+  it('turns each channel on or off against uniform noise in Dither, by its value, and mixes by Amount', () => {
+    const svg = svgOf({ mode: 'dither', amount: 0.8, mono: true, seed: 5 });
+    expect(svg).toContain('seed="5"');
+    expect(svg).toContain('<feFuncR type="discrete" tableValues="0 1"/>');
+    expect(svg).toMatch(/operator="arithmetic" k1="0" k2="1" k3="-1" k4="0.5"/);
+    expect(svg).toMatch(/k2="0.2" k3="0.8"/);
+    // Monochrome: the red noise in the three channels.
+    expect(svg).toContain('values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1"');
+  });
   it('stretches its noise in Tone, so Amount shows', () => {
     const svg = svgOf({ amount: 0.5 });
     expect(svg).toContain('feTurbulence');

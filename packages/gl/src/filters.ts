@@ -647,6 +647,18 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const on: N = edge(chance, pow(read(src, at).a, shape.y).mul(shape.x).sub(0.0005));
     return { src, shape, material: material(vec4(on, on, on, on)) };
   })();
+  // Grain › Dither: each channel on or off, as likely as its value, a draw per cell of `size` (and per channel, or
+  // one for the three with `mono`), mixed in by `amount`.
+  const grainDither = (() => {
+    const src = map(), shape = uniform(new Vector4(1, 1, 1, 0)) as N;
+    const own = read(src, at);
+    const c: N = own.xyz.div(max(own.a, float(1e-5)));
+    const cell: N = floor(point.div(max(shape.y, float(1e-3))));
+    const seed: N = shape.z.mul(17.13);
+    const r: N = hash(cell, seed), g: N = mix(hash(cell, seed.add(5.1)), r, shape.w), b: N = mix(hash(cell, seed.add(9.7)), r, shape.w);
+    const on: N = vec3(edge(r, c.x), edge(g, c.y), edge(b, c.z));
+    return { src, shape, material: material(vec4(mix(c, on, shape.x).mul(own.a), own.a)) };
+  })();
   // …then the drawing's own colour at full strength on the dots (`cut`: from which opacity of `dots` it is one).
   const stippleDots = (() => {
     const src = map(), dots = map(), cut = uniform(0.5) as N;
@@ -1195,7 +1207,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       run(pass.material, out);
     } else if (s.type === 'grain') {
       const grain = Math.max(0.25, num(p.size, 1));
-      if (p.mode === 'stipple') {
+      if (p.mode === 'dither') {
+        out = take('plain');
+        grainDither.src.value = input.texture;
+        // (Cells no finer than the picture's pixels.)
+        grainDither.shape.value.set(Math.max(0, Math.min(1, num(p.amount, 0.35))), Math.max(grain, 1 / scale), Math.round(num(p.seed, 1)), p.mono ? 1 : 0);
+        run(grainDither.material, out);
+      } else if (p.mode === 'stipple') {
         // Dots of `size`: single-pixel seeds, grown and rounded off; as many as cover the same share whatever the size.
         const r = Math.max(0, Math.round((grain - 1) / 2));
         const first = take('plain');

@@ -265,17 +265,21 @@ const UNIFORM = '0 0 0.0001 0.0005 0.0023 0.0092 0.0296 0.0785 0.1727 0.3186 0.5
  * Stipple: every pixel is on or off, more often where the drawing is more opaque, in its colour at full strength:
  * the dotted dust of risograph and print. Where the drawing is solid there are no gaps; the dots appear where it
  * fades (after Blur, a Gradient's opacity, Opacity…), so a blurred edge becomes dust that thins out.
+ * Dither: every pixel's channels go fully on or off, each as likely as its value, by brightness instead of
+ * transparency: white and black stay solid and greys become black and white dots, denser the darker (with
+ * Monochrome one draw for the three channels; without, colours break into dots of pure red, green and blue, as
+ * print). After Cast Shadow, a soft shadow turns into dust. Amount mixes the dots with the drawing as it was.
  */
 export const grain = defineModifier({
   type: 'grain',
   label: 'Grain',
   kind: 'filter',
   params: {
-    mode: { type: 'enum', options: ['tone', 'stipple'], default: 'tone', animatable: false },
+    mode: { type: 'enum', options: ['tone', 'stipple', 'dither'], default: 'tone', animatable: false },
     amount: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: notPoints },
     size: { type: 'number', default: 1, min: 0.25, max: 10, step: 0.05, unit: 'px', label: 'Size' },
     // One noise for the three channels: grey grain. Off, each channel has its own and the grain is coloured.
-    mono: { type: 'boolean', default: false, label: 'Monochrome', showIf: { mode: ['tone'] } },
+    mono: { type: 'boolean', default: false, label: 'Monochrome', showIf: { mode: ['tone', 'dither'] } },
     // How quickly the dots thin out as the drawing fades: 1 follows its opacity, higher leaves more black between them.
     curve: { type: 'number', default: 2, min: 0.5, max: 6, step: 0.05, showIf: { mode: ['stipple'] } },
     seed: { type: 'seed', default: 1 },
@@ -285,6 +289,19 @@ export const grain = defineModifier({
   filter: (p, io, place) => {
     const { input, id } = io;
     const stipple = p.mode === 'stipple';
+    if (p.mode === 'dither') {
+      // Near-white noise (as Stipple's), uniform over 0–1 in each channel (or the red one in all three).
+      return withArea(p, place, io, (out) =>
+        `<feTurbulence type="fractalNoise" baseFrequency="${n(1.37 / Math.max(1, p.size))}" numOctaves="1" seed="${Math.round(p.seed)}" result="${id}-n"/>` +
+        `<feColorMatrix in="${id}-n" type="matrix" values="${p.mono ? '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0' : '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0'} 0 0 0 0 1" result="${id}-r"/>` +
+        `<feComponentTransfer in="${id}-r" result="${id}-u"><feFuncR type="table" tableValues="${UNIFORM}"/><feFuncG type="table" tableValues="${UNIFORM}"/><feFuncB type="table" tableValues="${UNIFORM}"/></feComponentTransfer>` +
+        // A channel is on where its value beats the noise: value − noise + ½, then everything from ½ up is on.
+        `<feComposite in="${input}" in2="${id}-u" operator="arithmetic" k1="0" k2="1" k3="-1" k4="0.5" result="${id}-d"/>` +
+        `<feComponentTransfer in="${id}-d" result="${id}-q"><feFuncR type="discrete" tableValues="0 1"/><feFuncG type="discrete" tableValues="0 1"/><feFuncB type="discrete" tableValues="0 1"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer>` +
+        `<feComposite in="${id}-q" in2="${input}" operator="in" result="${id}-o"/>` +
+        `<feComposite in="${input}" in2="${id}-o" operator="arithmetic" k1="0" k2="${n(1 - p.amount)}" k3="${n(p.amount)}" k4="0" result="${out}"/>`,
+      );
+    }
     // Noise, grey and opaque, stretched to the whole 0–1 range: turbulence crowds around the middle grey, so
     // unstretched it barely changes anything.
     const noise =
