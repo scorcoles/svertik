@@ -2,7 +2,7 @@
 
 `type: "field"` · Effector: acts per element (letters, copies, pieces…), usually through nested effects. · Editor menu: **Effect**.
 
-Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it; Image weighs each element as bright as another object is under it (white full, black or nothing none: its fills, gradients and pictures as drawn now, hidden or moving, a photo too), Curve shaping the brightness and Invert taking the dark parts; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets.
+Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). Circle and Box take Width and Height; Linear fades over Distance; Object is full inside the outline of another object of the scene, as it is now (moving, hidden, a text), and fades over Distance outside it (with Outline only, full on the outline and fading over Distance to both sides: a band that follows the edge); Image weighs each element as bright as another object is under it (white full, black or nothing none: its fills, gradients and pictures as drawn now, hidden or moving, a photo too), Curve shaping the brightness and Invert taking the dark parts; Noise is a soft random pattern over the whole drawing (Frequency: how fine; Coverage: how much of it it reaches; Speed: how fast it changes, patches that come and go). Contain decides when an element counts as inside: its centre, all of it (full) or any part of it (partial). Move the field to sweep the drawing; Softness is how much of the edge is a transition and Curve how the weight crosses it. Blend joins its weight with that of the Field before it in the stack (Multiply: only where both reach; Add or Max: where either does; Subtract: a hole in the one before; Min: the weaker of the two), so several Fields make one area; a Field with nothing nested only passes its weight on. Decay (seconds) leaves a wake: an element the field has left loses its weight over that time instead of at once (while the scene plays on; a jump in time starts it again). In an Effector node the field is one place in the scene (fractions of the document) for all its targets.
 
 Takes nested effects (`children`), weighted per element by its position. Nested effectors are not allowed.
 
@@ -12,6 +12,7 @@ Takes nested effects (`children`), weighted per element by its position. Nested 
 | --- | --- | --- | --- | --- |
 | `shape` | enum | `"circle"` | `circle`, `linear`, `box`, `object`, `image`, `noise` | not animatable |
 | `target` | node | `""` | id of another node | only when `shape` is `object` or `image`; label: Object |
+| `edge` | boolean | `false` |  | not animatable; only when `shape` is `object`; label: Outline only |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `shape` is `circle` or `linear` or `box` |
 | `width` | number | `0.7` | min 0.01, max 4, step 0.01 | fraction of the drawing size; only when `shape` is `circle` or `box` |
 | `height` | number | `0.7` | min 0.01, max 4, step 0.01 | fraction of the drawing size; only when `shape` is `circle` or `box` |
@@ -44,6 +45,7 @@ Inside a node's `stack` (effects run top to bottom):
   "params": {
     "shape": "circle",
     "target": "",
+    "edge": false,
     "center": [
       0.5,
       0.5

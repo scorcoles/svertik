@@ -691,8 +691,11 @@ export const deferredEach: ModifierDef<any> = {
 // them) keeps each copy's way to its counterpart per copy, and the shader takes it Amount of the way.
 
 /** Nested effects with their weighted values as the frame's (so the program is the same from frame to frame). */
-/** A Color › Solid under a weight: its colour comes into each copy's own by the copy's weight (see weighGL). */
-interface WeightedSolid { color: [number, number, number, number]; target: 'fill' | 'stroke' | 'both' }
+/**
+ * A Color that gives a whole colour (Solid, or Palette, a colour per copy) under a weight: that colour
+ * comes into each copy's own by the copy's weight (see weighGL). Solid keeps its colour; the others, the Color itself.
+ */
+interface WeightedSolid { color?: [number, number, number, number]; child?: ResolvedModifier; target: 'fill' | 'stroke' | 'both' }
 function weightedChildren(children: readonly ResolvedModifier[]): { children: ResolvedModifier[]; custom: Record<string, number>; solids: WeightedSolid[] } | null {
   const custom: Record<string, number> = {};
   const out: ResolvedModifier[] = [];
@@ -701,12 +704,15 @@ function weightedChildren(children: readonly ResolvedModifier[]): { children: Re
   for (const child of children) {
     if (!child.enabled) continue;
     const type = child.def.type;
-    // A plain colour (no formulas), first: mixed into each copy's own colour on the CPU when the weights change,
+    // A whole colour (no formulas), first: mixed into each copy's own colour on the CPU when the weights change,
     // the copies drawn in one go all the same.
-    if (type === 'color' && child.params.mode === 'solid' && !child.children.length && !out.length && !Object.values(child.params).some(hasFormula)) {
+    const whole = child.params.mode === 'solid' || child.params.mode === 'palette';
+    if (type === 'color' && whole && !child.children.length && !out.length && !Object.values(child.params).some(hasFormula)) {
+      const target = child.params.target === 'stroke' || child.params.target === 'both' ? child.params.target : 'fill';
+      if (child.params.mode !== 'solid') { solids.push({ child, target }); continue; }
       const c = parseColor(String(child.params.color ?? ''));
       if (!c) return null;
-      solids.push({ color: c, target: child.params.target === 'stroke' || child.params.target === 'both' ? child.params.target : 'fill' });
+      solids.push({ color: c, target });
       continue;
     }
     // A Color that gives a whole colour mixes it in by the weight (the engine's); a Shape is all or nothing.
@@ -730,17 +736,43 @@ function weightedChildren(children: readonly ResolvedModifier[]): { children: Re
  * in OKLCH), written over the colours its floats hold; the painter sends them again only if one changed.
  */
 const solidBases = new WeakMap<EachBinding, { fill: (number[] | null)[]; stroke: (number[] | null)[] }>();
-function mixSolids(binding: EachBinding, solids: WeightedSolid[], weightOf: (i: number) => number): void {
+/** Each copy's colours as a Palette Color gives them whole, by the binding and the Color's values. */
+const wholeColours = new WeakMap<EachBinding, Map<string, { fill: (number[] | null)[]; stroke: (number[] | null)[] }>>();
+function coloursOf(binding: EachBinding, child: ResolvedModifier, geo: Geometry, ctx: ModifierContext): { fill: (number[] | null)[]; stroke: (number[] | null)[] } {
+  let mine = wholeColours.get(binding);
+  if (!mine) wholeColours.set(binding, (mine = new Map()));
+  const key = JSON.stringify(child.params);
+  let held = mine.get(key);
+  if (!held) {
+    if (mine.size > 8) mine.clear();
+    const painted = child.def.apply(geo, child.params, { ...ctx, children: [], weight: undefined });
+    const at = new Map<Shape, number>();
+    geo.shapes.forEach((shape, i) => at.set(shape, i));
+    const style = (i: number) => painted.shapes[at.get(binding.layout.shapes[i]!) ?? -1]?.style;
+    held = {
+      fill: binding.layout.shapes.map((_, i) => parseColor(style(i)?.fill ?? '')),
+      stroke: binding.layout.shapes.map((_, i) => parseColor(style(i)?.stroke ?? '')),
+    };
+    mine.set(key, held);
+  }
+  return held;
+}
+function mixSolids(binding: EachBinding, solids: WeightedSolid[], weightOf: (i: number) => number, geo: Geometry, ctx: ModifierContext): void {
   const { layout, data, program } = binding;
   let base = solidBases.get(binding);
   if (!base) solidBases.set(binding, (base = { fill: binding.fills.map((c) => parseColor(c)), stroke: binding.strokes.map((c) => parseColor(c)) }));
+  const given = solids.map((s) => (s.child ? coloursOf(binding, s.child, geo, ctx) : null));
   let changed = false;
   for (let i = 0; i < layout.count; i++) {
     const w = Math.max(0, Math.min(1, weightOf(i)));
     for (const [at, target, own] of [[COPY.fill, 'fill', base.fill[i]], [COPY.color, 'stroke', base.stroke[i]]] as const) {
       if (!own || (target === 'fill' ? !layout.fill : !layout.stroke)) continue;
       let c = own as [number, number, number, number];
-      for (const s of solids) if (s.target === target || s.target === 'both') c = w <= 0 ? c : w >= 1 ? s.color : mixColor(c, s.color, w);
+      solids.forEach((s, k) => {
+        if (s.target !== target && s.target !== 'both') return;
+        const to = (s.color ?? given[k]![target][i]) as [number, number, number, number] | null | undefined;
+        if (to) c = w <= 0 ? c : w >= 1 ? to : mixColor(c, to, w);
+      });
       const o = i * program.stride + at;
       for (let k = 0; k < 3; k++) { const v = Math.round(c[k]!) / 255; if (data[o + k] !== v) { data[o + k] = v; changed = true; } }
     }
@@ -822,7 +854,7 @@ export const weighGL: NonNullable<ModifierContext['weigh']> = (geo, ctx, keyOf, 
   keys.forEach((key, index) => weights.set(key, Math.max(limits[0], Math.min(limits[1], weightOf(key, index, keys.length, { viewBox: geo.viewBox, shapes: parts.get(key)! }))) * amount));
   for (const { binding } of batches) {
     const { shapes } = binding.layout;
-    if (prepared.solids.length) mixSolids(binding, prepared.solids, (i) => weights.get(keyOfShape.get(shapes[i]!) ?? -1) ?? 0);
+    if (prepared.solids.length) mixSolids(binding, prepared.solids, (i) => weights.get(keyOfShape.get(shapes[i]!) ?? -1) ?? 0, geo, ctx);
     if (binding.program.weight < 0) continue;
     writeColumn(binding, binding.program.weight, (i) => weights.get(keyOfShape.get(shapes[i]!) ?? -1) ?? 0);
   }

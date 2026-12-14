@@ -1469,6 +1469,7 @@ export const ES: Record<string, string> = {
   'Radius': 'Radio',
   'Goals': 'Metas',
   'Speed': 'Velocidad',
+  'Outline only': 'Solo el contorno',
   'Persistence': 'Persistencia',
   'Turn': 'Giro',
   'Separation': 'Separación',

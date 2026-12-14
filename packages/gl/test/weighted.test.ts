@@ -78,8 +78,11 @@ describe('svertikGL Range, Field, Stagger and Arrange', () => {
     expect(g.shapes).toHaveLength(N);
   });
 
-  it('a Color › Solid comes into each copy by its weight, one draw, as the engine mixes it', () => {
-    const solid = { id: 'k', type: 'color', params: { mode: 'solid', color: '#ffffff' } };
+  it.each([
+    ['Solid', { mode: 'solid', color: '#ffffff' }],
+    ['Palette', { mode: 'palette', palette: ['#ff6b5e', '#ffc857', '#09fdd1', '#4d8dff'], paletteMode: 'random' }],
+  ])('a Color › %s comes into each copy by its weight, one draw, as the engine mixes it', (_, params) => {
+    const solid = { id: 'k', type: 'color', params };
     const s = scene([field({ shape: 'circle' }, [solid])]);
     const g = at(gpu(), s, 0), c = at(cpu(), s, 0);
     expect(g.shapes).toHaveLength(1);

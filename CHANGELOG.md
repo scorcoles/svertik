@@ -5,6 +5,7 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Added
+- Field › Object › Outline only: full on the other object's outline and fading over Distance to both sides, a band that follows the edge.
 - Transform › Scale X and Scale Y side by side with a lock (on to start with) to change them in proportion, as width and height.
 - Timeline: a double click on a key takes the playhead to it, selects its object or effect and focuses its value's field.
 - Field › Image: another object as a map, each element weighted by how bright it is under it (fills, gradients and pictures, hidden or moving): a hidden photo makes a Clone of dots a portrait. Pictures are read in the browser and by the command line.
@@ -18,6 +19,7 @@ svertik is alpha software. Save project files regularly.
 - Object Fill makes each copy again with seeds of its own: a Color › Random (or any effect with a Seed) in the copied object gives each copy its own result; and it follows a change of the copied object's colour.
 
 ### Fixed
+- svertikGL: a Color › Palette inside a Field, Range or Stagger after a Clone no longer takes the copies off the GPU: they stay one draw, each mixing in its palette colour by its weight (a radial Clone of ~1800 donuts went from 1800 separate shapes to one draw).
 - The rail's fill and stroke pickers show the selected object's colours as drawn (its shape's defaults when it keeps none, and an imported SVG's own), and the rail's again when nothing is selected; swapping fill and stroke with a selection swaps the object's (an SVG's too).
 - The presets of an effect after a simulation or Object Fill no longer stall the editor: their thumbnails leave out the simulations before the effect (Gravity, Physics…, which each thumbnail ran again from the start), and those of the looks the GPU paints (Texture, Image Fill, Relief, Glass, Fold, Marble) show them on the drawing alone, without the copies made before them, as filters' do.
 - Object Fill and Physics/Gravity are much lighter with many copies: Object Fill's copies are placed copies of their object (as Clone's), Physics moves them by their matrix without making their points, and on the GPU copies with a picture or texture are built once and drawn as instances, one draw per drawing even where copies of several drawings overlap (each copy at its own depth, as in SVG): a scene of 326 picture copies falling takes about 19 ms of CPU and 19 ms of painting a frame, from 36 and 87, in 2 draws instead of 326.

@@ -11,7 +11,8 @@ import { applyWeighted, keyFor, smooth, weightsBefore } from './weighted';
  * depending on where it is relative to a shape (ellipse, plane, box, or another object of the scene). Moving the field sweeps the drawing.
  * Circle and Box take Width and Height (and turn with Angle); Linear fades over Distance in the direction of Angle.
  * Object: full inside the outline of that object (as it is drawn now: it may move, be hidden, be a text or a
- * drawing) and fading over Distance outside it.
+ * drawing) and fading over Distance outside it; with Outline only, full on its outline and fading over Distance to
+ * both sides (a band that follows the edge: elements light up as the outline passes them).
  * Image: another object as a map: each element weighs as bright as that object is under it (white 1, black or
  * nothing 0), its fills, gradients and pictures as they are drawn now (it may be hidden, move, be a photo); Curve
  * shapes the brightness and Invert takes the dark parts.
@@ -58,6 +59,7 @@ export const field = defineModifier({
   params: {
     shape: { type: 'enum', default: 'circle', options: ['circle', 'linear', 'box', 'object', 'image', 'noise'] as const, animatable: false },
     target: { type: 'node', default: '', label: 'Object', showIf: { shape: ['object', 'image'] } },
+    edge: { type: 'boolean', default: false, label: 'Outline only', animatable: false, showIf: { shape: ['object'] } },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { shape: ['circle', 'linear', 'box'] } },
     width: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Width', ramp: false, showIf: { shape: ['circle', 'box'] } },
     height: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Height', ramp: false, showIf: { shape: ['circle', 'box'] } },
@@ -107,7 +109,7 @@ export const field = defineModifier({
       if (!map) return geo;
     }
     const outside = (q: Vec2) => {
-      if (insidePolygons(solid, q)) return 0;
+      if (!p.edge && insidePolygons(solid, q)) return 0;
       let best = Infinity;
       for (const { points, closed } of outlines) {
         for (let i = closed ? 0 : 1, j = closed ? points.length - 1 : 0; i < points.length; j = i++) {
