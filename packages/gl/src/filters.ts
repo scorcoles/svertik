@@ -38,6 +38,9 @@ type N = any;
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
 const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'glass', 'bevel', 'reaction', 'feedback']);
 
+/** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
+export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
+
 /** The groups a mesh is painted in (ids of filters done here, and of masks), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
   if (!wrap?.length || !filters) return NONE;
@@ -656,6 +659,17 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const n = turbulenceNode(table, point, frequency, octaves);
     return { src, table, reach, frequency, material: material(read(src, at.add(n.xy.sub(0.5).mul(reach)))) };
   });
+  // Displace › Map › Object: the drawing moved as another object's picture (`picture`, over mid grey where it draws
+  // nothing) says: Amount × (its brightness − ½) towards `dir`, or its red and green − ½ for x and y (`channels` 1),
+  // each pixel taken from that far behind. `reach`: Amount in the picture (x, y).
+  const displaceMapped = (() => {
+    const src = map(), picture = map(), reach = uniform(new Vector2()) as N, dir = uniform(new Vector2(1, 0)) as N, channels = uniform(0) as N;
+    const m: N = read(picture, at);
+    const rgb: N = m.rgb.add(vec3(0.5, 0.5, 0.5).mul(float(1).sub(m.a)));
+    const lum: N = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    const off: N = select(channels.greaterThan(0.5), rgb.xy.sub(0.5), dir.mul(lum.sub(0.5)));
+    return { src, picture, reach, dir, channels, material: material(read(src, at.sub(off.mul(reach)))) };
+  })();
   // Glass: fluted glass. `rib`: across the ribs (cos, sin), their width and the glass's offset (document px); `bend`:
   // refraction, shift (px along the rib), dispersion, frost (px along the rib); `toUv`: document px to the picture.
   // `shape`: the taper's rate (1/px, 0: even ribs), Center (document px) and Bulge. `form`: the layout (0 straight,
@@ -992,6 +1006,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     area.points.value = p.area === 'points' ? 1 : 0;
     area.spots.forEach((u: N, i: number) => { const q = s.spots?.[i]; (u.value as Vector4).set(q?.[0] ?? 0, q?.[1] ?? 0, q?.[2] ?? 0, q ? 1 : 0); });
   };
+  /** The picture of the map the step being worked out reads (Displace › Map › Object), while it is. */
+  let mapPicture: RenderTarget | null = null;
   const step = (s: FilterStep, input: RenderTarget, source: RenderTarget, scale: number, view: [number, number, number, number]): RenderTarget => {
     const p = s.params;
     const moved = (value: unknown) => { const [dx, dy] = pair(value); return [(dx * scale) / size.x, (dy * scale) / size.y] as const; };
@@ -1216,6 +1232,19 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const at = s.center ?? [0, 0];
       glassPass.shape.value.set(taper > 0 ? -Math.log(1 - taper) / Math.max(2, num(p.width, 40)) : 0, at[0], at[1], Math.max(-1, Math.min(1, num(p.bulge))));
       run(p.layout === 'blocks' ? blockPass.material : glassPass.material, out);
+    } else if (s.type === 'displace' && s.params.from === 'object') {
+      const amount = num(s.params.amount, 12) * scale;
+      out = take('plain');
+      if (!mapPicture) {
+        // (No map to read: nothing moves.)
+        displaceMapped.reach.value.set(0, 0);
+      } else displaceMapped.reach.value.set(amount / size.x, amount / size.y);
+      displaceMapped.src.value = input.texture;
+      displaceMapped.picture.value = mapPicture?.texture ?? input.texture;
+      const turn = ((num(s.params.direction) + s.rotation) * Math.PI) / 180;
+      displaceMapped.dir.value.set(Math.cos(turn), Math.sin(turn));
+      displaceMapped.channels.value = s.params.read === 'red-green' ? 1 : 0;
+      run(displaceMapped.material, out);
     } else if (s.type === 'displace') {
       const pass = displace[Math.max(1, Math.min(6, Math.round(num(p.detail, 2)))) - 1]!;
       const amount = num(p.amount, 12) * scale;
@@ -1586,7 +1615,19 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         for (const [i, s] of chain.entries()) {
           if (raw || !DONE.has(s.type)) continue;
           growing = `${piece.filter}:${i}`;
+          // Another object read as a map (Displace › Map › Object): painted alone on a picture of the same rect.
+          const drawsMap = s.map ? masks?.get(mapKey(piece.filter, i)) : undefined;
+          if (drawsMap) {
+            space = rect;
+            mapPicture = fresh();
+            open.add(piece.filter);
+            compose(piecesOf(drawsMap.meshes, drawsMap.wraps), { target: mapPicture, rect });
+            open.delete(piece.filter);
+            settled(mapPicture);
+            space = rect;
+          }
           const next = step(s, current, painted, scale, view);
+          if (mapPicture) { give(mapPicture); mapPicture = null; }
           if (next !== current && current !== painted && current !== shapeAt) give(current);
           current = next;
         }

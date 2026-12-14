@@ -451,6 +451,11 @@ export interface FilterStep {
   children?: FilterStep[];
   /** On a nested deformer: the object's box in the document, [x, y, width, height] (what it deforms within). */
   box?: [number, number, number, number];
+  /**
+   * Another object the filter reads as a map (Displace › Map › Object): its shapes placed in the document, inside
+   * the filters they carry (`wrap`), for a renderer that paints them itself.
+   */
+  map?: Shape[];
 }
 
 /** An SVG filter for a group of shapes: its primitives and the area it covers (in the document). */

@@ -2,10 +2,10 @@
 // WebGPU only: where the browser has none it doesn't start (three would fall back to WebGL2, which svertikGL is not
 // written or tested for), and whoever asked paints as SVG. An orthographic camera on the frame's viewBox, with y
 // pointing down as in SVG.
-import { parseColor, type Geometry } from '@svertik/engine';
+import { parseColor, type Geometry, type Shape } from '@svertik/engine';
 import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { BasicNodeLibrary, Renderer, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
-import { createFilters, type Blend, type MaskMeshes } from './filters';
+import { createFilters, mapKey, type Blend, type MaskMeshes } from './filters';
 import { onImage } from './image';
 import { readFlockPlaces, stepFlock } from './flock';
 import { stepParticles } from './particles';
@@ -114,20 +114,26 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       const masks = new Map<string, MaskMeshes>();
       const need = (list: readonly string[][]) => {
         for (const wrap of list) for (const id of wrap) {
+          // What a mask draws, and the other objects its filters read as maps (Displace › Map › Object).
+          const drawings: [string, Shape[]][] = [];
           const def = geo.filters?.[id]?.mask;
-          if (!def || masks.has(id)) continue;
-          let own = maskPainters.get(id);
-          if (!own) {
-            maskPainters.set(id, (own = createPainter(`${id}/`)));
-            scene.add(own.group);
+          if (def) drawings.push([id, def.shapes]);
+          geo.filters?.[id]?.steps?.forEach((s, i) => { if (s.map) drawings.push([mapKey(id, i), s.map]); });
+          for (const [key, shapes] of drawings) {
+            if (masks.has(key)) continue;
+            let own = maskPainters.get(key);
+            if (!own) {
+              maskPainters.set(key, (own = createPainter(`${key}/`)));
+              scene.add(own.group);
+            }
+            const made = own.update({ viewBox: geo.viewBox, shapes, filters: geo.filters }, scale);
+            stats.built += made.built;
+            stats.kept += made.kept;
+            for (const [k, blend] of own.blends) blends.set(k, blend);
+            const drawn = [...own.group.children], inner = wrapsOf(drawn);
+            masks.set(key, { meshes: drawn, wraps: inner });
+            need(inner);
           }
-          const made = own.update({ viewBox: geo.viewBox, shapes: def.shapes, filters: geo.filters }, scale);
-          stats.built += made.built;
-          stats.kept += made.kept;
-          for (const [key, blend] of own.blends) blends.set(key, blend);
-          const drawn = [...own.group.children], inner = wrapsOf(drawn);
-          masks.set(id, { meshes: drawn, wraps: inner });
-          need(inner);
         }
       };
       if (grouped) need(wraps);

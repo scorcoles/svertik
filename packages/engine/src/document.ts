@@ -2,7 +2,7 @@
 
 import { rng } from './random';
 import { interaction } from './interaction';
-import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type Geometry, type Shape, type Vec2 } from './geometry';
+import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type FilterStep, type Geometry, type Shape, type Vec2 } from './geometry';
 import { hasPercent } from './units';
 import { importSVG } from './importer';
 import { fontsOf, fontsVersion, hasFont, loadFont } from './fonts';
@@ -12,7 +12,8 @@ import { apply, IDENTITY, invert, multiply, rotateScale, translate, type Mat } f
 import { findModifier, orientAngles, sampleScene, trackValue } from './animation';
 import type { FilterChain, ModifierInstance, StackRefs, StepMemo } from './engine';
 import type { HistoryLookup, SceneSpace, TrailLookup } from './modifier';
-import { filterRef, gradientDefs, styleAttrs, toPathData } from './render';
+import { filterRef, gradientDefs, styleAttrs, toPathData, toSVG } from './render';
+import { mapHref } from './modifiers/filters';
 import {
   type BlendMode,
   type GroupNode,
@@ -963,8 +964,17 @@ export function createDocumentEvaluator(
     for (const id of [...groupInputs.keys()]) if (!seen.has(id)) groupInputs.delete(id);
     for (const map of [sources, memos, remakes]) for (const id of [...map.keys()]) if (!seen.has(id)) map.delete(id);
 
-    // A hidden object used as a mask isn't drawn, so its own filters weren't kept: the mask still needs them.
-    for (const m of masked.values()) {
+    // Objects other filters read as a map (Displace › Map › Object), by id.
+    const mapIds = new Set<string>();
+    for (const { node } of walkNodes(scene.objects)) {
+      for (const inst of stackOf(node)) {
+        if (inst.enabled === false || inst.type !== 'displace') continue;
+        const q = inst.params as Record<string, unknown> | undefined;
+        if (q?.from === 'object' && typeof q.source === 'string' && q.source) mapIds.add(q.source);
+      }
+    }
+    // A hidden object used as a mask or a map isn't drawn, so its own filters weren't kept: they still need them.
+    for (const m of [...masked.values(), ...[...mapIds].map((source) => ({ source }))]) {
       const source = byId.get(m.source);
       if (!source || source.visible !== false || fx.has(source.id)) continue;
       const f = filtersOf(stackOf(source));
@@ -1129,6 +1139,46 @@ export function createDocumentEvaluator(
         within = [all.x, all.y, all.width, all.height];
       }
       (filters ??= {})[id] = { markup, region, kind: 'mask', mask: { shapes: drawn, invert, ...(box ? { box } : {}), ...(within ? { within } : {}) } };
+    }
+    // Maps (Displace › Map › Object): the other object placed in the document, under its own filters (for a
+    // renderer that paints it itself), and as a picture of each filter's area in the markup, over mid grey.
+    if (filters && mapIds.size) {
+      const mapShapes = new Map<string, Shape[] | null>();
+      const shapesOf = (source: string): Shape[] | null => {
+        if (!mapShapes.has(source)) {
+          const content = geometryOf(source);
+          const made = heads.get(source), where = nodes.get(source);
+          const keep = (w: string) => !!filters?.[w];
+          const own = filters?.[source] && filters[source]!.kind !== 'mask' ? [source] : [];
+          mapShapes.set(source, content?.shapes.length ? content.shapes.map((s, i) => ({
+            ...s,
+            wrap: [...own, ...(s.wrap ?? [])].filter(keep),
+            // (Which drawing of its object each shape is, for a renderer that keeps drawings between frames.)
+            ...(made && where && made.shapes.length === content.shapes.length ? { local: { shape: made.shapes[i]!, tail: made.tail, bounds: made.bounds, matrix: where.matrix } } : {}),
+          })) : null);
+        }
+        return mapShapes.get(source)!;
+      };
+      const withMaps = (steps: FilterStep[]): FilterStep[] => steps.map((step) => {
+        const q = step.params;
+        const source = step.type === 'displace' && q.from === 'object' && typeof q.source === 'string' ? q.source : '';
+        const map = source ? shapesOf(source) : null;
+        return { ...step, ...(map ? { map } : {}), ...(step.children ? { children: withMaps(step.children) } : {}) };
+      });
+      for (const [id, def] of Object.entries(filters)) {
+        if (def.kind === 'mask' || !def.steps) continue;
+        let markup = def.markup;
+        for (const source of mapIds) {
+          const href = mapHref(source);
+          if (!markup.includes(href)) continue;
+          const map = shapesOf(source);
+          const [, , w, h] = def.region;
+          const picture = toSVG({ viewBox: def.region, background: '#808080', shapes: (map ?? []).map(({ wrap: _wrap, ...s }) => s) })
+            .replace('<svg ', `<svg width="${Math.max(1, Math.round(w))}" height="${Math.max(1, Math.round(h))}" preserveAspectRatio="none" `);
+          markup = markup.split(href).join(`data:image/svg+xml;utf8,${encodeURIComponent(picture)}`);
+        }
+        filters[id] = { ...def, markup, steps: withMaps(def.steps) };
+      }
     }
     const resultOf = (id: string) => finalResults.get(id) ?? null;
     const diagnosticMap = new Map<string, { code: string; effectId?: string; message: string }>();

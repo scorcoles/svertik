@@ -2,16 +2,20 @@
 
 `type: "displace"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **Filters**.
 
-The edges tremble or ripple with organic noise. Animate Amount or the seed.
+The edges tremble or ripple with organic noise. Animate Amount or the seed. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
+| `from` | enum | `"noise"` | `noise`, `object` | not animatable; label: Map |
+| `source` | node | `""` | id of another node | not animatable; only when `from` is `object`; label: Object |
+| `read` | enum | `"brightness"` | `brightness`, `red-green` | not animatable; only when `from` is `object` |
+| `direction` | angle | `0` | degrees | only when `from` is `object` and `read` is `brightness` |
 | `amount` | number | `12` | min 0, max 200, step 0.5 | unit: px; only when `area` is `all` or `radial` or `band` |
-| `scale` | number | `40` | min 2, max 500, step 1 | unit: px |
-| `detail` | number | `2` | min 1, max 6, step 1 |  |
-| `seed` | seed | `1` | integer |  |
+| `scale` | number | `40` | min 2, max 500, step 1 | unit: px; only when `from` is `noise` |
+| `detail` | number | `2` | min 1, max 6, step 1 | only when `from` is `noise` |
+| `seed` | seed | `1` | integer | only when `from` is `noise` |
 | `area` | enum | `"all"` | `all`, `radial`, `band`, `points` | not animatable; group: Area |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `area` is `radial` or `band`; group: Area |
 | `radius` | number | `0.3` | min 0, max 2, step 0.01 | fraction of the drawing size; only when `area` is `radial` or `band`; group: Area |
@@ -31,6 +35,10 @@ Inside a node's `stack` (effects run top to bottom):
   "id": "displace-1",
   "type": "displace",
   "params": {
+    "from": "noise",
+    "source": "",
+    "read": "brightness",
+    "direction": 0,
     "amount": 12,
     "scale": 40,
     "detail": 2,

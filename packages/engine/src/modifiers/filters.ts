@@ -513,26 +513,53 @@ export const halo = defineModifier({
   filterPad: (p) => (p.side === 'inside' ? 2 : Math.max(0, p.reach) * (1 + Math.max(0, Math.min(1, p.variation))) * (1 + Math.max(0, Math.min(1, p.streaks))) + Math.max(Math.abs(p.offset[0]), Math.abs(p.offset[1])) + 2),
 });
 
-/** Displacement: the edges tremble or ripple with organic noise. Animate Amount or the seed. */
+/**
+ * Displacement: the edges tremble or ripple with organic noise. Animate Amount or the seed.
+ * Map › Object: another object (it may be hidden, move, be a photo or carry filters of its own) is the map instead:
+ * the drawing moves Amount × (value − ½) where the map is, the value its brightness there, towards Direction
+ * (Read › Brightness: white pushes it that way, black the other, mid grey leaves it), or its red and green apart for
+ * x and y (Read › Red-green: red over ½ to the right, green over ½ down). Where the map draws nothing is mid grey:
+ * nothing moves there.
+ */
 export const displace = defineModifier({
   type: 'displace',
   label: 'Displace',
   kind: 'filter',
   params: {
+    from: { type: 'enum', default: 'noise', options: ['noise', 'object'] as const, label: 'Map', animatable: false },
+    source: { type: 'node', default: '', label: 'Object', animatable: false, showIf: { from: ['object'] } },
+    read: { type: 'enum', default: 'brightness', options: ['brightness', 'red-green'] as const, label: 'Read', animatable: false, showIf: { from: ['object'] } },
+    direction: { type: 'angle', default: 0, label: 'Direction', showIf: { from: ['object'], read: ['brightness'] } },
     amount: { type: 'number', default: 12, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Amount', showIf: notPoints },
-    scale: { type: 'number', default: 40, min: 2, max: 500, step: 1, unit: 'px', label: 'Scale' },
-    detail: { type: 'number', default: 2, min: 1, max: 6, step: 1, label: 'Detail', ramp: false },
-    seed: { type: 'seed', default: 1 },
+    scale: { type: 'number', default: 40, min: 2, max: 500, step: 1, unit: 'px', label: 'Scale', showIf: { from: ['noise'] } },
+    detail: { type: 'number', default: 2, min: 1, max: 6, step: 1, label: 'Detail', ramp: false, showIf: { from: ['noise'] } },
+    seed: { type: 'seed', default: 1, showIf: { from: ['noise'] } },
     ...areaOf({ param: 'amount', unit: 'px', max: 200, step: 0.5, defaults: [0, 24] }),
   },
   apply: same,
   filter: (p, io, place) =>
-    withArea(p, place, io, (out) =>
-      `<feTurbulence type="fractalNoise" baseFrequency="${n(1 / Math.max(2, p.scale))}" numOctaves="${Math.round(p.detail)}" seed="${Math.round(p.seed)}" result="${io.id}-n"/>` +
-      `<feDisplacementMap in="${io.input}" in2="${io.id}-n" scale="${n(p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`,
-    ),
+    withArea(p, place, io, (out) => {
+      if (p.from !== 'object') {
+        return `<feTurbulence type="fractalNoise" baseFrequency="${n(1 / Math.max(2, p.scale))}" numOctaves="${Math.round(p.detail)}" seed="${Math.round(p.seed)}" result="${io.id}-n"/>` +
+          `<feDisplacementMap in="${io.input}" in2="${io.id}-n" scale="${n(p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
+      }
+      // The other object as a picture of the filter's area (the document puts it in: see mapHref).
+      const [x, y, w, h] = place.region;
+      const image = `<feImage href="${mapHref(p.source)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" result="${io.id}-m"/>`;
+      // (A negative scale: each pixel is taken from behind, so the drawing goes the map's way.)
+      if (p.read === 'red-green') return image + `<feDisplacementMap in="${io.input}" in2="${io.id}-m" scale="${n(-p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
+      // Brightness towards Direction: red ½ + cos·(lum − ½), green ½ + sin·(lum − ½).
+      const turn = ((p.direction + place.rotation) * Math.PI) / 180, c = Math.cos(turn), si = Math.sin(turn);
+      const row = (k: number) => `${n(0.2126 * k)} ${n(0.7152 * k)} ${n(0.0722 * k)} 0 ${n(0.5 * (1 - k))}`;
+      return image +
+        `<feColorMatrix in="${io.id}-m" type="matrix" values="${row(c)} ${row(si)} 0 0 0 0 0.5 0 0 0 0 1" result="${io.id}-n"/>` +
+        `<feDisplacementMap in="${io.input}" in2="${io.id}-n" scale="${n(-p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
+    }),
   filterPad: (p) => p.amount / 2 + 2,
 });
+
+/** Where a filter's markup asks for another object as a picture: the document replaces it with that picture. */
+export const mapHref = (id: string) => `svertik-map:${encodeURIComponent(id)}`;
 
 /**
  * Glass: fluted (reeded) glass in front of the drawing. Ribs `width` px wide, tilted by `angle` (plus the object's

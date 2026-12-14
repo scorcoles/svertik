@@ -5,6 +5,7 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Added
+- Displace › Map › Object: another object (hidden, moving, a photo, or with filters of its own such as Ink) is the map that moves the drawing: by its brightness towards Direction, or by its red and green for x and y; mid grey and where it draws nothing leave it still. On the GPU too.
 - Field › Object › Outline only: full on the other object's outline and fading over Distance to both sides, a band that follows the edge.
 - Transform › Scale X and Scale Y side by side with a lock (on to start with) to change them in proportion, as width and height.
 - Timeline: a double click on a key takes the playhead to it, selects its object or effect and focuses its value's field.

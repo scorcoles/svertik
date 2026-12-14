@@ -1493,11 +1493,15 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#1b1f3a"`, only when `marks` is `stain`
    - `tint` (**Amount**): number, default `1`, 0..1, only when `marks` is `stain`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `marks` is `stain`
-8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed.
+8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
+   - `from` (**Map**): "noise" | "object", default `"noise"`, not animatable
+   - `source` (**Object**): node, default `""`, not animatable, only when `from` is `object`
+   - `read`: "brightness" | "red-green", default `"brightness"`, not animatable, only when `from` is `object`
+   - `direction`: angle, default `0`, only when `from` is `object` and `read` is `brightness`
    - `amount`: number, default `12`, 0..200, px, only when `area` is `all` or `radial` or `band`
-   - `scale`: number, default `40`, 2..500, px
-   - `detail`: number, default `2`, 1..6
-   - `seed`: seed, default `1`
+   - `scale`: number, default `40`, 2..500, px, only when `from` is `noise`
+   - `detail`: number, default `2`, 1..6, only when `from` is `noise`
+   - `seed`: seed, default `1`, only when `from` is `noise`
    - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
    - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
