@@ -3,7 +3,7 @@
 // sorted into a grid (atomics), each one is pushed away by those near it, kept its Spacing from its neighbours and
 // smoothed between them, and every piece grown too long gets a point in its middle, taken from the free end of the
 // buffer with an atomic counter. Drawn as a capsule per piece, as wide as the stroke.
-import { bounds, builtins, parseColor, rasterize, rng, flatten, type Geometry, type ModifierDef, type Shape, type SubPath, type Vec2 } from '@svertik/engine';
+import { bounds, brightnessAt, builtins, parseColor, rasterize, rng, flatten, type Geometry, type ModifierDef, type Shape, type SubPath, type Vec2 } from '@svertik/engine';
 import * as tsl from 'three/tsl';
 import { BufferGeometry, Float32BufferAttribute, InstancedBufferGeometry, Vector3 } from 'three';
 import { tuning } from './tuning';
@@ -22,6 +22,7 @@ const PER_CELL = 16;
 /** Cells a side of the grid at most; of the Inside mask. */
 const MAX_SIDE = 384;
 const WALL_SIDE = 512;
+const MAP_SIDE = 256;
 /** Repulsion reaches this many Spacings; a piece longer than this many is split. */
 const REACH = 2;
 const SPLIT = 1.5;
@@ -43,6 +44,11 @@ export interface GrowthSpec {
   grid: { box: [number, number, number, number]; cols: number; rows: number };
   /** Inside: where points may go (1) over its box, cols × rows; null: anywhere. */
   wall: { box: [number, number, number, number]; cols: number; rows: number; inside: Uint8Array } | null;
+  /**
+   * Map: how bright another object is (0–1) over the grid's box, cols × rows (`version` changes with it, without
+   * starting again); Spacing on map where it is white; Only on map: still where it is black.
+   */
+  map: { cols: number; rows: number; values: Float32Array; version: string; spacing: number; only: boolean } | null;
 }
 
 export interface GrowthBatch {
@@ -61,6 +67,20 @@ const realGrowth = builtins.find((d) => d.type === 'growth')!;
 const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
 const corner = (x: number, y: number) => ({ c1: [x, y] as Vec2, c2: [x, y] as Vec2, p: [x, y] as Vec2 });
 const rectangle = (x: number, y: number, w: number, h: number): SubPath[] => [{ start: [x, y], closed: true, segs: [corner(x + w, y), corner(x + w, y + h), corner(x, y + h), corner(x, y)] } as SubPath];
+
+/** A circle of radius r about (x, y), as a closed path (four quarter arcs). */
+function ring(x: number, y: number, r: number): SubPath {
+  const k = 0.5523 * r, pt = (a: number, b: number): Vec2 => [x + a, y + b];
+  return {
+    start: pt(r, 0), closed: true,
+    segs: [
+      { c1: pt(r, k), c2: pt(k, r), p: pt(0, r) },
+      { c1: pt(-k, r), c2: pt(-r, k), p: pt(-r, 0) },
+      { c1: pt(-r, -k), c2: pt(-k, -r), p: pt(0, -r) },
+      { c1: pt(k, -r), c2: pt(r, -k), p: pt(r, 0) },
+    ],
+  } as SubPath;
+}
 
 /** A path as points about `spacing` apart (its ends kept), each moved a little at random. */
 function resample(sp: SubPath, spacing: number, random: () => number): Vec2[] {
@@ -83,6 +103,10 @@ function resample(sp: SubPath, spacing: number, random: () => number): Vec2[] {
   return out;
 }
 
+/** The brightness of the maps (by their drawing), and a count that names each new one. */
+const brightness = new WeakMap<Geometry, { key: string; values: Float32Array; version: string }>();
+let mapVersions = 0;
+
 /** Growth left to the GPU when it is the last thing done to the drawing (filters aside) and compute shaders run. */
 export const deferredGrowth: ModifierDef<any> = {
   ...realGrowth,
@@ -93,7 +117,10 @@ export const deferredGrowth: ModifierDef<any> = {
     const spacing = Math.max(1, Number(p.spacing) || 6), capacity = Math.max(100, Math.min(200000, Math.round(p.points)));
     // The first points, path after path, each linked to its neighbours (a closed path round).
     const random = rng(Math.round(p.seed) * 7919 + 17);
-    const paths = geo.shapes.flatMap((s) => s.subpaths).map((sp) => ({ closed: sp.closed, points: resample(sp, spacing, random) })).filter((l) => l.points.length > 1);
+    const b = bounds(geo);
+    // Start: a small ring at At, or the drawing's own lines.
+    const seeds: SubPath[] = p.start === 'outline' ? geo.shapes.flatMap((s) => s.subpaths) : [ring(b.x + p.at[0] * b.width, b.y + p.at[1] * b.height, Math.max(1, Number(p.size) || 20))];
+    const paths = seeds.map((sp) => ({ closed: sp.closed, points: resample(sp, spacing, random) })).filter((l) => l.points.length > 1);
     const count = Math.min(capacity, paths.reduce((n, l) => n + l.points.length, 0));
     if (!count) return geo;
     const points = new Float32Array(capacity * 2), next = new Int32Array(capacity).fill(-1), prev = new Int32Array(capacity).fill(-1);
@@ -108,26 +135,38 @@ export const deferredGrowth: ModifierDef<any> = {
       }
       if (closed && n === list.length) { next[at - 1] = first; prev[first] = at - 1; }
     }
-    const b = bounds(geo);
-    // Inside: the other object, as a mask over its box.
-    const other = p.within ? ctx.target?.(p.within) ?? null : null;
+    // Inside itself: the drawing's closed shapes, as a mask over its box.
     let wall: GrowthSpec['wall'] = null;
-    if (other?.shapes.length) {
-      const ob = bounds(other);
-      if (ob.width > 0 && ob.height > 0) {
-        const fit = WALL_SIDE / Math.max(ob.width, ob.height), cols = Math.max(1, Math.round(ob.width * fit)), rows = Math.max(1, Math.round(ob.height * fit));
-        const box: [number, number, number, number] = [ob.x, ob.y, ob.width, ob.height];
-        wall = { box, cols, rows, inside: rasterize([other as Geometry], box, cols, rows) };
-      }
+    const closed = geo.shapes.map((s) => ({ ...s, subpaths: s.subpaths.filter((sp) => sp.closed) })).filter((s) => s.subpaths.length);
+    if (p.contain && closed.length && b.width > 0 && b.height > 0) {
+      const fit = WALL_SIDE / Math.max(b.width, b.height), cols = Math.max(1, Math.round(b.width * fit)), rows = Math.max(1, Math.round(b.height * fit));
+      const box: [number, number, number, number] = [b.x, b.y, b.width, b.height];
+      const inside = rasterize([{ viewBox: geo.viewBox, shapes: closed }], box, cols, rows);
+      if (inside.some((v) => v)) wall = { box, cols, rows, inside };
     }
     // The grid: the Inside's box, or the drawing's and as much again on every side; cells at least the reach.
     const area = wall ? { x: wall.box[0], y: wall.box[1], width: wall.box[2], height: wall.box[3] } : { x: b.x - Math.max(b.width, b.height), y: b.y - Math.max(b.width, b.height), width: b.width + 2 * Math.max(b.width, b.height), height: b.height + 2 * Math.max(b.width, b.height) };
-    const cell = Math.max(spacing * REACH, Math.max(area.width, area.height) / MAX_SIDE);
+    const widest = p.map ? Math.max(spacing, Number(p.mapSpacing) || 0) : spacing;
+    const cell = Math.max(widest * REACH, Math.max(area.width, area.height) / MAX_SIDE);
     const grid = { box: [area.x, area.y, area.width, area.height] as [number, number, number, number], cols: Math.max(1, Math.ceil(area.width / cell)), rows: Math.max(1, Math.ceil(area.height / cell)) };
-    const version = [capacity, count, spacing, Math.round(p.seed), p.within, ...geo.shapes.map((s) => s.subpaths.length), points[0], points[1], points[count * 2 - 2], wall ? wall.box.join(',') : ''].join('|');
+    // Map: the other object's brightness over the grid's box (worked out again only when its drawing changes).
+    const mapped = p.map ? ctx.target?.(p.map) ?? null : null;
+    let map: GrowthSpec['map'] = null;
+    if (mapped?.shapes.length) {
+      const fit = MAP_SIDE / Math.max(grid.box[2], grid.box[3]), cols = Math.max(1, Math.round(grid.box[2] * fit)), rows = Math.max(1, Math.round(grid.box[3] * fit));
+      const key = `${grid.box.join(',')}|${cols}x${rows}`;
+      let held = brightness.get(mapped);
+      if (!held || held.key !== key) {
+        const values = new Float32Array(cols * rows), [x0, y0, w, h] = grid.box;
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) values[r * cols + c] = brightnessAt(mapped, [x0 + ((c + 0.5) / cols) * w, y0 + ((r + 0.5) / rows) * h]);
+        brightness.set(mapped, (held = { key, values, version: `${key}|${++mapVersions}` }));
+      }
+      map = { cols, rows, values: held.values, version: held.version, spacing: Math.max(0.5, Number(p.mapSpacing) || 2), only: !!p.only };
+    }
+    const version = [capacity, count, spacing, Math.round(p.seed), p.start, String(p.at), p.size, p.contain, ...geo.shapes.map((s) => s.subpaths.length), points[0], points[1], points[count * 2 - 2], wall ? wall.box.join(',') : ''].join('|');
     const spec: GrowthSpec = {
       key: ctx.id ?? 'growth', capacity, start: { points, next, prev, count }, version, spacing,
-      speed: Math.max(0, Number(p.speed) || 0), smooth: Math.max(0, Math.min(1, Number(p.smooth) || 0)), time: Math.max(0, Number(p.time) || 0), grid, wall,
+      speed: Math.max(0, Number(p.speed) || 0), smooth: Math.max(0, Math.min(1, Number(p.smooth) || 0)), time: Math.max(0, Number(p.time) || 0), grid, wall, map,
     };
     // The lines' paint: the stroke, or the fill colour as a line.
     const first = geo.shapes[0]!, stroked = first.style.stroke && first.style.stroke !== 'none';
@@ -144,17 +183,19 @@ export interface Growth {
   pos: N; to: N; next: N; prev: N;
   /** The points made so far (atomic) and how many are in use (its copy, at most the capacity). */
   count: N; alive: N;
-  cellCount: N; cellItems: N; wall: N;
+  cellCount: N; cellItems: N; wall: N; map: N;
   uniforms: Record<string, N>;
   passes: { clear: N; bin: N; force: N; move: N; split: N; tally: N };
   cells: number;
   wallCells: number;
+  mapCells: number;
   time: number;
   version: string;
+  mapVersion: string;
   plan: number;
 }
 
-export function createGrowth(key: string, capacity: number, cells: number, wallCells: number): Growth {
+export function createGrowth(key: string, capacity: number, cells: number, wallCells: number, mapCells: number): Growth {
   const pos: N = instancedArray(new Float32Array(capacity * 2), 'vec2');
   const to: N = instancedArray(new Float32Array(capacity * 2), 'vec2');
   const next: N = instancedArray(new Int32Array(capacity).fill(-1), 'int');
@@ -164,10 +205,13 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
   const cellCount: N = instancedArray(new Uint32Array(cells), 'uint').toAtomic();
   const cellItems: N = instancedArray(new Int32Array(cells * PER_CELL), 'int');
   const wall: N = instancedArray(new Uint32Array(Math.max(1, wallCells)), 'uint');
+  const map: N = instancedArray(new Float32Array(Math.max(1, mapCells)), 'float');
   // The grid's corner, cell size, cols and rows; the Inside's corner, cell width and height, cols, rows and whether there is one.
   const u = { spacing: uniform(6), smooth: uniform(0.5) } as Record<string, N>;
   u.gx = uniform(0); u.gy = uniform(0); u.cell = uniform(1); u.cols = uniform(1, 'int'); u.rows = uniform(1, 'int');
   u.wx = uniform(0); u.wy = uniform(0); u.ww = uniform(1); u.wh = uniform(1); u.wcols = uniform(1, 'int'); u.wrows = uniform(1, 'int'); u.walled = uniform(0);
+  // The map: its cols and rows over the grid's box, whether there is one, Spacing on it, Only on map.
+  u.mcols = uniform(1, 'int'); u.mrows = uniform(1, 'int'); u.mapped = uniform(0); u.mapSpacing = uniform(2); u.only = uniform(0);
   const used: N = min(alive.element(0), uint(capacity));
   const cellOf = (q: N): N => {
     const cx: N = int(q.x.sub(u.gx).div(u.cell)).clamp(int(0), u.cols.sub(1));
@@ -189,11 +233,21 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
     const c: N = cy.clamp(int(0), u.wrows.sub(1)).mul(u.wcols).add(cx.clamp(int(0), u.wcols.sub(1)));
     return select(u.walled.lessThan(0.5), float(1), select(out, float(0), float(wall.element(c))));
   };
+  /** How bright the map is at q (0 off it, or without one). */
+  const valueAt = (q: N): N => {
+    const fx: N = q.x.sub(u.gx).div(u.cell.mul(float(u.cols))), fy: N = q.y.sub(u.gy).div(u.cell.mul(float(u.rows)));
+    const cx: N = int(fx.mul(float(u.mcols))), cy: N = int(fy.mul(float(u.mrows)));
+    const out: N = cx.lessThan(0).or(cy.lessThan(0)).or(cx.greaterThanEqual(u.mcols)).or(cy.greaterThanEqual(u.mrows));
+    const c: N = cy.clamp(int(0), u.mrows.sub(1)).mul(u.mcols).add(cx.clamp(int(0), u.mcols.sub(1)));
+    return select(u.mapped.lessThan(0.5).or(out), float(0), map.element(c));
+  };
+  /** The Spacing at q: the map's brightness from Spacing to Spacing on map. */
+  const spacingAt = (q: N): N => u.spacing.add(u.mapSpacing.sub(u.spacing).mul(valueAt(q)));
   const force = Fn(() => {
     If(instanceIndex.lessThan(used), () => {
       const i: N = int(instanceIndex);
       const p: N = pos.element(i).toVar();
-      const s: N = u.spacing, R: N = u.spacing.mul(REACH);
+      const s: N = spacingAt(p).toVar(), R: N = s.mul(REACH).toVar();
       const m: N = vec2(0, 0).toVar();
       const a: N = prev.element(i).toVar(), b: N = next.element(i).toVar();
       // Smooth: towards the middle of its neighbours.
@@ -227,7 +281,9 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
       });
       // At most half a Spacing a step; never out of Inside.
       const ml: N = length(m);
-      const moved: N = select(ml.greaterThan(s.mul(0.5)), m.mul(s.mul(0.5).div(max(ml, float(1e-6)))), m);
+      const limited: N = select(ml.greaterThan(s.mul(0.5)), m.mul(s.mul(0.5).div(max(ml, float(1e-6)))), m);
+      // Only on map: as much as the map is bright there.
+      const moved: N = select(u.only.greaterThan(0.5).and(u.mapped.greaterThan(0.5)), limited.mul(valueAt(p)), limited);
       const q: N = p.add(moved).toVar();
       to.element(i).assign(select(inside(q).greaterThan(0.5), q, p));
     });
@@ -241,7 +297,9 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
       const j: N = next.element(i).toVar();
       If(j.greaterThanEqual(0), () => {
         const a: N = pos.element(i).toVar(), b: N = pos.element(j).toVar();
-        If(length(b.sub(a)).greaterThan(u.spacing.mul(SPLIT)), () => {
+        const mid: N = a.add(b).mul(0.5);
+        const grows: N = u.only.lessThan(0.5).or(u.mapped.lessThan(0.5)).or(valueAt(mid).greaterThan(0.02));
+        If(grows.and(length(b.sub(a)).greaterThan(spacingAt(mid).mul(SPLIT))), () => {
           const k: N = atomicAdd(count.element(0), uint(1)).toVar();
           If(k.lessThan(uint(capacity)), () => {
             const kk: N = int(k);
@@ -262,7 +320,7 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
     atomicStore(count.element(0), n);
     alive.element(0).assign(n);
   })().compute(1);
-  return { key, capacity, pos, to, next, prev, count, alive, cellCount, cellItems, wall, uniforms: u, passes: { clear, bin, force, move, split, tally }, cells, wallCells, time: 0, version: '', plan: 0 };
+  return { key, capacity, pos, to, next, prev, count, alive, cellCount, cellItems, wall, map, uniforms: u, passes: { clear, bin, force, move, split, tally }, cells, wallCells, mapCells, time: 0, version: '', mapVersion: '', plan: 0 };
 }
 
 /** This frame's values and the steps owed; started again when new, changed, or time went back. */
@@ -275,6 +333,14 @@ export function updateGrowth(g: Growth, spec: GrowthSpec): void {
     const [wx, wy, ww, wh] = spec.wall.box;
     u.wx.value = wx; u.wy.value = wy; u.ww.value = ww / spec.wall.cols; u.wh.value = wh / spec.wall.rows; u.wcols.value = spec.wall.cols; u.wrows.value = spec.wall.rows; u.walled.value = 1;
   } else u.walled.value = 0;
+  if (spec.map) {
+    u.mcols.value = spec.map.cols; u.mrows.value = spec.map.rows; u.mapped.value = 1; u.mapSpacing.value = spec.map.spacing; u.only.value = spec.map.only ? 1 : 0;
+    if (g.mapVersion !== spec.map.version) {
+      const m = g.map.value.array as Float32Array;
+      m.set(spec.map.values.subarray(0, m.length)); g.map.value.needsUpdate = true;
+      g.mapVersion = spec.map.version;
+    }
+  } else { u.mapped.value = 0; g.mapVersion = ''; }
   const rate = RATE * spec.speed;
   g.plan = 0;
   if (g.version !== spec.version || spec.time < g.time - 1e-6) {

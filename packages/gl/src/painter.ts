@@ -1147,12 +1147,12 @@ export function createPainter(tag = ''): Painter {
         const base = affine4(m);
         const { scale: baseScale, perspective } = scaleOf(base);
         const flat = !perspective;
-        const cells = spec.grid.cols * spec.grid.rows, wallCells = spec.wall ? spec.wall.cols * spec.wall.rows : 0;
-        const look = `${spec.capacity}|${cells}|${wallCells}|${flat}`;
+        const cells = spec.grid.cols * spec.grid.rows, wallCells = spec.wall ? spec.wall.cols * spec.wall.rows : 0, mapCells = spec.map ? spec.map.cols * spec.map.rows : 0;
+        const look = `${spec.capacity}|${cells}|${wallCells}|${mapCells}|${flat}`;
         let built = growthPool.get(spec.key);
         if (built && built.look !== look) { dropParticles(built); growthPool.delete(spec.key); built = undefined; }
         if (!built) {
-          const growth = createGrowth(spec.key, spec.capacity, cells, wallCells), uniforms = growthUniforms(), nodes = growthNodes(growth, uniforms);
+          const growth = createGrowth(spec.key, spec.capacity, cells, wallCells, mapCells), uniforms = growthUniforms(), nodes = growthNodes(growth, uniforms);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color;

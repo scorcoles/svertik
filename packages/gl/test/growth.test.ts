@@ -18,8 +18,8 @@ describe('svertikGL Growth', () => {
   beforeEach(() => { tuning.compute = true; });
   afterEach(() => { tuning.compute = false; });
 
-  it('hands a closed path over as points Spacing apart, linked round', () => {
-    const g = at(scene({ spacing: 6, points: 5000 }));
+  it('starts from the outline as points Spacing apart, linked round', () => {
+    const g = at(scene({ spacing: 6, points: 5000, start: 'outline' }));
     expect(g.shapes).toHaveLength(1);
     const batch = growthBatchOf(g.shapes[0])!;
     expect(batch).toBeTruthy();
@@ -35,13 +35,40 @@ describe('svertikGL Growth', () => {
     expect(start.next[start.count]).toBe(-1);
   });
 
-  it('keeps the lines inside another object, as a mask over its box', () => {
-    const box = { kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', visible: false, params: { width: 400, height: 300, fill: true }, stack: [] };
-    const batch = growthBatchOf(at(scene({ within: 'box' }, [box])).shapes[0])!;
+  it('grows from a small ring at At, inside the drawing itself', () => {
+    const s = scene({ size: 10, at: [0.25, 0.5] });
+    (s.objects[0] as { shape: string; params: Record<string, unknown> }).shape = 'rectangle';
+    Object.assign((s.objects[0] as { params: Record<string, unknown> }).params, { width: 400, height: 300 });
+    const batch = growthBatchOf(at(s).shapes[0])!;
     const wall = batch.spec.wall!;
     expect(wall.box[2]).toBeCloseTo(400, 3);
     expect(wall.inside.every((v) => v === 1)).toBe(true);
     expect(batch.spec.grid.box).toEqual(wall.box);
+    // A ring of 10 px about a quarter across: about 63 px round, a point every 6.
+    const { points, count } = batch.spec.start;
+    expect(count).toBeGreaterThan(8);
+    expect(count).toBeLessThan(14);
+    let x = 0;
+    for (let i = 0; i < count; i++) x += points[i * 2]!;
+    expect(x / count).toBeCloseTo(-100, 0);
+    // Inside itself off: no mask.
+    (s.objects[0] as { stack: { params: Record<string, unknown> }[] }).stack[0]!.params.contain = false;
+    expect(growthBatchOf(at(s).shapes[0])!.spec.wall).toBeNull();
+  });
+
+  it('reads a Map as brightness over the grid, Spacing on map and Only on map with it', () => {
+    // White on the right half of the drawing (a 400 × 300 rectangle), nothing (black) on the left.
+    const map = { kind: 'shape', id: 'map', name: 'Map', shape: 'rectangle', visible: false, params: { width: 200, height: 300, fill: true, fillColor: '#ffffff' }, stack: [], transform: { x: 100, y: 0 } };
+    const s = scene({ map: 'map', mapSpacing: 3, only: true }, [map]);
+    (s.objects[0] as { shape: string }).shape = 'rectangle';
+    Object.assign((s.objects[0] as { params: Record<string, unknown> }).params, { width: 400, height: 300 });
+    const spec = growthBatchOf(at(s).shapes[0])!.spec;
+    const m = spec.map!;
+    expect(m.spacing).toBe(3);
+    expect(m.only).toBe(true);
+    const row = Math.floor(m.rows / 2) * m.cols;
+    expect(m.values[row + 2]).toBe(0);
+    expect(m.values[row + m.cols - 3]).toBeCloseTo(1, 3);
   });
 
   it('without compute shaders, or with an effect after it, the drawing as it is', () => {

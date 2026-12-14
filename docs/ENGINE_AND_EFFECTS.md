@@ -710,11 +710,17 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `falling` (**Falling grains**): boolean, default `false`, not animatable
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..∞
    - `seed`: seed, default `1`
-45. **`growth`** (Growth, menu GL): Growth (differential growth): the drawing's lines grow, worked out on the GPU (svertikGL) from frame to frame. Points Spacing px apart along every path push away the points near them (closer than twice Spacing, of the same line or another), keep their neighbours Spacing away and, with Smooth, the line straight between them; where a piece grows longer than Spacing and a half, a point is put in its middle. The line gets longer and, with little room, folds into meanders, as coral, brains or lettuce leaves. Speed: how fast; Inside (another object, it may be hidden): the lines stay within it; Max points: where it stops growing. Seed: the small irregularity it starts from. Drawn as the stroke (or, without one, the fill colour as a line). Use it with Infinite time. Without the GPU, the drawing as it is.
+45. **`growth`** (Growth, menu GL): Growth (differential growth): a line grows inside the drawing, worked out on the GPU (svertikGL) from frame to frame. It starts as a small ring of Size px at At (a point of the drawing's box), or with Start › Outline as the drawing's own lines; with Inside itself it never leaves the drawing (its closed shapes). Points Spacing px apart along it push away the points near them (closer than twice Spacing, of the same line or another), keep their neighbours Spacing away and, with Smooth, the line straight between them; where a piece grows longer than Spacing and a half, a point is put in its middle. The line gets longer and, with little room, folds into meanders, as coral, brains or lettuce leaves. Speed: how fast; Max points: where it stops growing; Seed: the small irregularity it starts from. Map (another object, it may be hidden or move): its brightness sets the size where it is, Spacing on black and Spacing on map on white (finer or coarser folds there); with Only on map the line grows only where the map isn't black, slower the darker it is, so it goes where the map leads it. Drawn in the stroke (or, without one, the fill colour as a line); the drawing itself isn't drawn. Use it with Infinite time. Without the GPU, the drawing as it is.
    - `spacing`: number, default `6`, 1..100, px, not animatable
    - `speed`: number, default `1`, 0..10
    - `smooth`: number, default `0.5`, 0..1
-   - `within` (**Inside**): node, default `""`, not animatable
+   - `start`: "point" | "outline", default `"point"`, not animatable
+   - `at`: point, default `[0.5,0.5]`, fraction, not animatable, only when `start` is `point`
+   - `size`: number, default `20`, 1..2000, px, not animatable, only when `start` is `point`
+   - `contain` (**Inside itself**): boolean, default `true`, not animatable
+   - `map`: node, default `""`, not animatable
+   - `mapSpacing` (**Spacing on map**): number, default `2`, 0.5..100, px, not animatable
+   - `only` (**Only on map**): boolean, default `false`, not animatable
    - `points` (**Max points**): number, default `20000`, 100..200000, not animatable
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..∞
    - `seed`: seed, default `1`
