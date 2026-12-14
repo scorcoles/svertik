@@ -6,7 +6,6 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 - Convert to paths (an imported SVG): one svertik Path per shape, with its outline, fill, stroke (width, join, cap, dashes), gradients and opacity as values edited in the inspector; several in a group that keeps the object's place, effects and animation. SVGs with a picture, a pattern or even-odd holes stay as they are.
-- Growth (GL): differential growth on the GPU inside the drawing it is on. A line starts as a small ring (Size, At) or as the drawing's outline, lengthens and folds into meanders, as coral or brains, without leaving the drawing (Inside itself); Spacing, Speed, Smooth, Max points, and Map: another object's brightness sets the size where it is (Spacing on map on white) and, with Only on map, where the line grows.
 - Displace › Map › Object: another object (hidden, moving, a photo, or with filters of its own such as Ink) is the map that moves the drawing: by its brightness towards Direction, or by its red and green for x and y; mid grey and where it draws nothing leave it still. On the GPU too.
 - Field › Object › Outline only: full on the other object's outline and fading over Distance to both sides, a band that follows the edge.
 - Transform › Scale X and Scale Y side by side with a lock (on to start with) to change them in proportion, as width and height.
