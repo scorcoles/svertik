@@ -24,6 +24,7 @@ import { attribute, instancedDynamicBufferAttribute, int, ivec2, mix, texture, v
 import { createNoiseTables, noiseNode, type NoiseTables } from './deform';
 import { marbleBatchOf, marbleSim, type GridSim, type MarbleBatch } from './marble';
 import { createSand, sandBatchOf, type SandBatch } from './sand';
+import { createGrowth, growthBatchOf, growthGeometry, growthNodes, growthUniforms, updateGrowth, type Growth, type GrowthBatch, type GrowthUniforms } from './growth';
 import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, strokePoints, type Paint, type Pass } from './meshes';
 import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
@@ -400,6 +401,8 @@ export interface Painter {
   readonly particles: readonly Particles[];
   /** The simulations on a grid this frame paints (Marble, Sand), with the steps each owes. */
   readonly marbles: readonly GridSim[];
+  /** The Growths this frame draws, with the steps each owes (growth.ts). */
+  readonly growths: readonly Growth[];
   /** Lays out a frame (`scale`: screen px per document unit). */
   update(geo: Geometry, scale: number): PainterStats;
   dispose(): void;
@@ -431,6 +434,9 @@ export function createPainter(tag = ''): Painter {
   const particlePool = new Map<string, { particles: Particles; mesh: PassMesh; uniforms: ParticleUniforms; look: string; signature: string; frame: number }>();
   const dropParticles = (b: { mesh: PassMesh }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); };
   const marbles: GridSim[] = [];
+  const growths: Growth[] = [];
+  /** Growths on the GPU, by their effect's id: the simulation, its mesh and when it was last drawn. */
+  const growthPool = new Map<string, { growth: Growth; mesh: PassMesh; uniforms: GrowthUniforms; look: string; frame: number }>();
   /** Simulations on a grid (Marble, Sand), by their effect's id: the simulation, its mesh and when it was last drawn. */
   const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number }>();
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
@@ -654,6 +660,7 @@ export function createPainter(tag = ''): Painter {
     ropes,
     particles,
     marbles,
+    growths,
     update(geo, scale) {
       frame++;
       sweepImages();
@@ -671,6 +678,7 @@ export function createPainter(tag = ''): Painter {
       ropes.length = 0;
       particles.length = 0;
       marbles.length = 0;
+      growths.length = 0;
       // The filter groups of the shapes being drawn (see filters.ts): every mesh says which it is in.
       let wrap: string[] = wrapOf(undefined, undefined);
       // Depths for strokes drawn together, growing nearer through the frame (the camera sees -1000…1000).
@@ -1129,6 +1137,55 @@ export function createPainter(tag = ''): Painter {
         batches++;
       };
 
+      /** Draws a Growth left to the GPU (growth.ts): its lines, simulated there, a capsule per piece in the stroke. */
+      const drawGrowth = (shape: Shape, batch: GrowthBatch) => {
+        const { spec } = batch;
+        const paints = colours(shape);
+        if (!paints.stroke || !(number(shape.style.opacity, 1) > 0)) return;
+        const m = moved(batch.outline, shape.subpaths);
+        if (!m) return;
+        const base = affine4(m);
+        const { scale: baseScale, perspective } = scaleOf(base);
+        const flat = !perspective;
+        const cells = spec.grid.cols * spec.grid.rows, wallCells = spec.wall ? spec.wall.cols * spec.wall.rows : 0;
+        const look = `${spec.capacity}|${cells}|${wallCells}|${flat}`;
+        let built = growthPool.get(spec.key);
+        if (built && built.look !== look) { dropParticles(built); growthPool.delete(spec.key); built = undefined; }
+        if (!built) {
+          const growth = createGrowth(spec.key, spec.capacity, cells, wallCells), uniforms = growthUniforms(), nodes = growthNodes(growth, uniforms);
+          const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
+          node.positionNode = nodes.position;
+          node.colorNode = nodes.color;
+          node.opacityNode = nodes.opacity;
+          const mesh: PassMesh = new Mesh(growthGeometry(), node as unknown as MeshBasicMaterial);
+          mesh.frustumCulled = false;
+          mesh.matrixAutoUpdate = false;
+          growthPool.set(spec.key, (built = { growth, mesh, uniforms, look, frame: 0 }));
+          made++;
+        }
+        if (built.frame === frame) return;
+        built.frame = frame;
+        updateGrowth(built.growth, spec);
+        growths.push(built.growth);
+        const u = built.uniforms;
+        u.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;
+        depth += 1;
+        u.width.value = number(shape.style['stroke-width'], 1);
+        u.scale.value = scale * baseScale;
+        u.opacity.value = paints.stroke.opacity;
+        const c = paints.stroke.color;
+        (u.color.value as { set(x: number, y: number, z: number): void }).set(c.r, c.g, c.b);
+        (built.mesh.geometry as InstancedBufferGeometry).instanceCount = spec.capacity;
+        closeSheet();
+        built.mesh.renderOrder = order++;
+        built.mesh.matrix.copy(base);
+        built.mesh.matrixWorldNeedsUpdate = true;
+        built.mesh.userData.wrap = wrap;
+        built.mesh.geometry.boundingSphere ??= NOWHERE;
+        group.add(built.mesh);
+        batches++;
+      };
+
       /** Paints a Marble left to the GPU (marble.ts): `shape` stands for its drawing, filled with the liquid's inks. */
       const drawMarble = (shape: Shape, batch: MarbleBatch | SandBatch) => {
         const { spec, drawing } = batch;
@@ -1399,6 +1456,12 @@ export function createPainter(tag = ''): Painter {
           drawParticles(shape, swarm);
           continue;
         }
+        const grown = growthBatchOf(shape);
+        if (grown) {
+          flush();
+          drawGrowth(shape, grown);
+          continue;
+        }
         const marbled = marbleBatchOf(shape) ?? sandBatchOf(shape);
         if (marbled) {
           flush();
@@ -1432,6 +1495,7 @@ export function createPainter(tag = ''): Painter {
       for (const [key, b] of ropePool) if (frame - b.frame > 120) { dropRopes(b); ropePool.delete(key); }
       for (const [key, b] of particlePool) if (frame - b.frame > 120) { dropParticles(b); particlePool.delete(key); }
       for (const [key, b] of marblePool) if (frame - b.frame > 120) { dropParticles(b); marblePool.delete(key); }
+      for (const [key, b] of growthPool) if (frame - b.frame > 120) { dropParticles(b); growthPool.delete(key); }
       for (const [key, pool] of batchPools) {
         const live = pool.filter((b) => b.frame === frame);
         for (const b of pool) if (b.frame !== frame) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
@@ -1453,6 +1517,8 @@ export function createPainter(tag = ''): Painter {
       particlePool.clear();
       for (const b of marblePool.values()) dropParticles(b);
       marblePool.clear();
+      for (const b of growthPool.values()) dropParticles(b);
+      growthPool.clear();
       transient = [];
       tables.dispose();
       for (const sheet of sheets) { sheet.mesh.geometry.dispose(); sheet.mesh.material.dispose(); sheet.table.value.dispose(); }

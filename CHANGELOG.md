@@ -5,6 +5,7 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Added
+- Growth (GL): differential growth on the GPU. A drawing's lines lengthen and fold into meanders, as coral or brains, with Spacing, Speed, Smooth, Inside (another object they stay within) and Max points.
 - Displace › Map › Object: another object (hidden, moving, a photo, or with filters of its own such as Ink) is the map that moves the drawing: by its brightness towards Direction, or by its red and green for x and y; mid grey and where it draws nothing leave it still. On the GPU too.
 - Field › Object › Outline only: full on the other object's outline and fading over Distance to both sides, a band that follows the edge.
 - Transform › Scale X and Scale Y side by side with a lock (on to start with) to change them in proportion, as width and height.

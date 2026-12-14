@@ -100,6 +100,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   flow: one(() => import('./flow'), 'flow'),
   marble: one(() => import('./marble'), 'marble'),
   sand: one(() => import('./sand'), 'sand'),
+  growth: one(() => import('./growth'), 'growth'),
   objectfill: one(() => import('./objectfill'), 'objectfill'),
   physics: one(() => import('./physics'), 'physics'),
   rigidbody: one(() => import('./rigidbody'), 'rigidbody'),

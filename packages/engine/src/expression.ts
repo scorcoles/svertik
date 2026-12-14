@@ -861,7 +861,7 @@ export function evaluateSceneExpressions(scene: SceneV1, options: FormulaOptions
 }
 
 /** The effects that simulate step by step from time 0: the document's Head start puts their clock ahead. */
-const SIMULATIONS = new Set(['rope', 'swarm', 'physics', 'gravity', 'particles', 'marble', 'sand']);
+const SIMULATIONS = new Set(['rope', 'swarm', 'physics', 'gravity', 'particles', 'marble', 'sand', 'growth']);
 
 /**
  * The scene's `headStart`: the Time of every simulation, that many seconds ahead of what it says (the values
