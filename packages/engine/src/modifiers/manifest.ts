@@ -103,6 +103,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   objectfill: one(() => import('./objectfill'), 'objectfill'),
   layers: one(() => import('./layers'), 'layers'),
   ribs: one(() => import('./ribs'), 'ribs'),
+  tunnel: one(() => import('./tunnel'), 'tunnel'),
   castshadow: one(() => import('./castshadow'), 'castshadow'),
   physics: one(() => import('./physics'), 'physics'),
   rigidbody: one(() => import('./rigidbody'), 'rigidbody'),

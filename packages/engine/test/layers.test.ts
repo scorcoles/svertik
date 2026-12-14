@@ -112,3 +112,20 @@ describe('Ribs', () => {
     expect(middle).toBeGreaterThan(edge + 20);
   });
 });
+
+describe('Cast Shadow › Stretch', () => {
+  it('stretches the shadow from the base towards Offset by Stretch × the height: a tall shape casts further', () => {
+    const engine = createEngine(builtins);
+    const reach = (h: number) => {
+      const scene = { version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 40, height: h, fillColor: '#ffffff' }, stack: [
+        { id: 'c', type: 'castshadow', params: { offset: [0, -1], stretch: 0.5, opacity: 0.8 } },
+      ] }] } as unknown as SceneV1;
+      const shapes = engine.evaluateDocument(scene).geometry.shapes;
+      const top = (s: (typeof shapes)[number]) => Math.min(...s.subpaths.flatMap((sp) => [sp.start[1], ...sp.segs.map((g) => g.p[1])]));
+      return top(shapes.at(-1)!) - Math.min(...shapes.slice(0, -1).map(top));
+    };
+    // The longest copy: 0.5 × the height above the shape, plus the offset.
+    expect(reach(100)).toBeCloseTo(51, 0);
+    expect(reach(20)).toBeCloseTo(11, 0);
+  });
+});

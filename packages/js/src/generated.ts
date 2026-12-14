@@ -2901,6 +2901,28 @@ export function ribs(params?: RibsParams, ...rest: EffectRest<RibsParams>): Effe
 export function ribs(name: string, params?: RibsParams, ...rest: EffectRest<RibsParams>): Effect<RibsParams>;
 export function ribs(...args: unknown[]): Effect<RibsParams> { return effect<RibsParams>("ribs", ...(args as [])); }
 
+export interface TunnelParams {
+  /** Profile. Default "tunnel". */
+  profile?: "tunnel" | "disc";
+  /** Radius. Default 800. 1 to 4000. In px. */
+  radius?: Num;
+  /** Sweep. Default 360. */
+  sweep?: Num;
+  /** Width. Default 0. 0 to 20000. In px. */
+  width?: Num;
+  /** Shift. Default 0. In px. */
+  shift?: Num;
+  /** Turn. Default 0. */
+  turn?: Num;
+  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  center?: [Num, Num];
+}
+
+/** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */
+export function tunnel(params?: TunnelParams, ...rest: EffectRest<TunnelParams>): Effect<TunnelParams>;
+export function tunnel(name: string, params?: TunnelParams, ...rest: EffectRest<TunnelParams>): Effect<TunnelParams>;
+export function tunnel(...args: unknown[]): Effect<TunnelParams> { return effect<TunnelParams>("tunnel", ...(args as [])); }
+
 export interface CastShadowParams {
   /** Offset. Default [0,8]. In px. */
   offset?: [Num, Num];
@@ -2910,9 +2932,11 @@ export interface CastShadowParams {
   color?: string;
   /** Opacity. Default 0.5. 0 to 1. */
   opacity?: Num;
+  /** Stretch. Default 0. 0 to 5. */
+  stretch?: Num;
 }
 
-/** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. */
+/** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. Stretch (0: off) is light grazing past things that stand up: the shadow is the element stretched away from its base towards Offset, up to Stretch × its height at each point, fading as it goes, so tall parts cast long shadows and low parts short ones (raised Ribs darken the ones behind, flat ones hardly); then Softness is not used. */
 export function castShadow(params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): Effect<CastShadowParams>;
 export function castShadow(name: string, params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): Effect<CastShadowParams>;
 export function castShadow(...args: unknown[]): Effect<CastShadowParams> { return effect<CastShadowParams>("castshadow", ...(args as [])); }
@@ -4113,7 +4137,10 @@ declare module './core' {
     /** Ribs. Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib. */
     ribs(params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
     ribs(name: string, params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
-    /** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. */
+    /** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */
+    tunnel(params?: TunnelParams, ...rest: EffectRest<TunnelParams>): this;
+    tunnel(name: string, params?: TunnelParams, ...rest: EffectRest<TunnelParams>): this;
+    /** Cast Shadow. Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. Stretch (0: off) is light grazing past things that stand up: the shadow is the element stretched away from its base towards Offset, up to Stretch × its height at each point, fading as it goes, so tall parts cast long shadows and low parts short ones (raised Ribs darken the ones behind, flat ones hardly); then Softness is not used. */
     castShadow(params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
     castShadow(name: string, params?: CastShadowParams, ...rest: EffectRest<CastShadowParams>): this;
     /** Physics (effector: nested effects go after the parameters). A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. Rest after (seconds, 0 = off) holds the world still once nothing has pushed it for that long (a click, a drag, a sweep or a new body wakes it): a pile that never quite stops shaking slows down over its last second, comes to rest and costs nothing per frame. */
@@ -4353,6 +4380,7 @@ export const EFFECT_METHODS = {
   objectFill: "objectfill",
   layers: "layers",
   ribs: "ribs",
+  tunnel: "tunnel",
   castShadow: "castshadow",
   physics: "physics",
   rigidBody: "rigidbody",

@@ -18,6 +18,7 @@ import { sand } from './sand';
 import { objectfill } from './objectfill';
 import { layers } from './layers';
 import { ribs } from './ribs';
+import { tunnel } from './tunnel';
 import { castshadow } from './castshadow';
 import { cloth } from './cloth';
 import { physics } from './physics';
@@ -99,6 +100,7 @@ import { opacity } from './opacity';
 import { rotate3d } from './rotate3d';
 import { spherize } from './spherize';
 export { spherized } from './spherize';
+export { tunnelPoint, tunnelValues } from './tunnel';
 import { stagger } from './stagger';
 import { step } from './step';
 import { each, shapevalues } from './each';
@@ -110,7 +112,7 @@ import { wave } from './wave';
 export { corrupt };
 export { adjustments, brightness, contrast, levels, shadows, highlights, gamma, fade, saturation, vibrance, hue, temperature, tintbalance, sepia, colorize, invertColors, posterize, threshold };
 export { bevel, blocks, blur, displace, scrape, pixelSorting, glass, glow, grain, halo, ink, innershadow, reaction, feedback, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
-export { layers, ribs, castshadow, pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, keepbounds, texture, relief, explosion, expand, inline, hop, feather, gravity, softbody, cloth, pin, wind, flow, marble, sand, objectfill, ends, physics, rigidbody, rigidpieces, field, life, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, keep, sort, release, taper, simplify, widthprofile, tint, trace, echo, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
+export { layers, ribs, tunnel, castshadow, pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, keepbounds, texture, relief, explosion, expand, inline, hop, feather, gravity, softbody, cloth, pin, wind, flow, marble, sand, objectfill, ends, physics, rigidbody, rigidpieces, field, life, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, keep, sort, release, taper, simplify, widthprofile, tint, trace, echo, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
 
 /** Every built-in modifier. For a lighter bundle, import only the ones you need. */
 export const builtins = [
@@ -214,6 +216,7 @@ export const builtins = [
   objectfill,
   layers,
   ribs,
+  tunnel,
   castshadow,
   physics,
   rigidbody,

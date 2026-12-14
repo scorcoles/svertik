@@ -97,6 +97,8 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
  * - spherize (modifiers/spherize.ts): centre x and y, radius, strength (signed). Inside the circle a point goes
  *   out (or in) along its radius by the engine's profile; the edge stays.
  * - twist (twist.ts): centre x and y, radius, angle (radians). Turned about the centre, most at it, nothing at the edge.
+ * - tunnel (tunnel.ts): centre x and y, radius, radians per px across, middle x and y (moved by shift), turn
+ *   (radians), the drawing's height for disc or 0 (tunnelValues).
  * - cylinder (cylinder.ts): centre x and y, the cylinder's radius, its turn (radians), perspective.
  * - wave (wave.ts): amplitude, 2π / wavelength, direction and phase (radians). Moved across the direction.
  * - bend (bend.ts): centre x and y, the bend's radius, 1 along x or 0 along y.
@@ -178,6 +180,13 @@ export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
     const th = u[3].mul(t).mul(t).mul(float(3).sub(t.mul(2))).toVar();
     const c = cos(th).toVar(), s = sin(th).toVar();
     return [u[0].add(dx.mul(c)).sub(dy.mul(s)).toVar(), u[1].add(dx.mul(s)).add(dy.mul(c)).toVar()];
+  }
+  if (kind === 'tunnel') {
+    // (modifiers/tunnel.ts tunnelPoint: around across, in down; Disc evenly, Tunnel ever faster.)
+    const theta = u[6]!.add(u[3]!.mul(x.sub(u[4]!))).sub(Math.PI / 2).toVar();
+    const down = y.sub(u[5]!).toVar();
+    const r = select(u[7]!.greaterThan(0), u[2]!.mul(max(float(0.5).sub(down.div(max(u[7]!, float(1e-6)))), float(0))), u[2]!.mul(exp(u[3]!.mul(down).negate()))).toVar();
+    return [u[0]!.add(r.mul(cos(theta))).toVar(), u[1]!.add(r.mul(sin(theta))).toVar()];
   }
   if (kind === 'cylinder') {
     const theta = x.sub(u[0]).div(u[2]).add(u[3]).toVar();

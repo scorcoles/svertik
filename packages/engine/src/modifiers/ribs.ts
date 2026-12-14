@@ -52,12 +52,16 @@ export const ribs = defineModifier({
     }
     if (!field) return geo;
     const f = field;
+    // Bicubic (Catmull-Rom) between the texels: smooth across them, so the ribs' tops have no corners where a
+    // bilinear read would bend at every texel.
+    const at = (a: number, b: number) => f.values[Math.max(0, Math.min(f.height - 1, b)) * f.width + Math.max(0, Math.min(f.width - 1, a))]!;
+    const cubic = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+      p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
     const heightAt = (x: number, y: number): number => {
       const fx = ((x - f.box[0]) / f.box[2]) * f.width - 0.5, fy = ((y - f.box[1]) / f.box[3]) * f.height - 0.5;
-      const i = Math.max(0, Math.min(f.width - 2, Math.floor(fx))), j = Math.max(0, Math.min(f.height - 2, Math.floor(fy)));
-      const u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fy - j));
-      const at = (a: number, b: number) => f.values[b * f.width + a]!;
-      const raw = (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+      const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+      const row = (b: number) => cubic(at(i - 1, b), at(i, b), at(i + 1, b), at(i + 2, b), u);
+      const raw = cubic(row(j - 1), row(j), row(j + 1), row(j + 2), v);
       const h = Math.max(0, raw * f.scale);
       return Math.min(1, f.root ? Math.sqrt(h) : h);
     };
@@ -76,7 +80,7 @@ export const ribs = defineModifier({
     const count = Math.floor((hi - lo) / p.spacing);
     if (count < 1) return geo;
     const offset = lo + ((hi - lo) - count * p.spacing) / 2;
-    const step = Math.max(1, Math.min(4, p.spacing / 3), ((thi - tlo) * (count + 1)) / MAX_POINTS);
+    const step = Math.max(2, Math.min(8, p.spacing / 2), ((thi - tlo) * (count + 1)) / MAX_POINTS);
     const base = filled[0]!;
     const out: Shape[] = [];
     // From the furthest (up) to the nearest.
@@ -105,8 +109,14 @@ export const ribs = defineModifier({
           foot.push([x, y]);
           top.push([x + across[0] * rise, y + across[1] * rise]);
         }
-        const ring = [...foot, ...top.reverse()];
-        pieces.push({ start: ring[0]!, closed: true, segs: ring.slice(1).concat([ring[0]!]).map((q) => ({ c1: q, c2: q, p: q })) });
+        // The foot a straight line; the top a smooth curve through its points (Catmull-Rom as Béziers), back to the start.
+        const segs: SubPath['segs'] = [{ c1: foot[0]!, c2: foot[n]!, p: foot[n]! }, { c1: foot[n]!, c2: top[n]!, p: top[n]! }];
+        for (let m = n; m > 0; m--) {
+          const p0 = top[Math.min(n, m + 1)]!, p1 = top[m]!, p2 = top[m - 1]!, p3 = top[Math.max(0, m - 2)]!;
+          segs.push({ c1: [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2: [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6], p: p2 });
+        }
+        segs.push({ c1: top[0]!, c2: foot[0]!, p: foot[0]! });
+        pieces.push({ start: foot[0]!, closed: true, segs });
       }
       if (pieces.length) out.push({ ...base, subpaths: pieces, clone: out.length });
     }

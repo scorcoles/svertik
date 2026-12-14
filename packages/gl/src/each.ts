@@ -15,7 +15,7 @@ import {
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
-import { spherized } from '@svertik/engine';
+import { spherized, tunnelPoint, tunnelValues } from '@svertik/engine';
 import { flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
@@ -1438,7 +1438,7 @@ export interface Warp {
    * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
    * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
    */
-  type: 'spherize' | 'twist' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight';
+  type: 'spherize' | 'twist' | 'tunnel' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight';
   values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
 
 /** Keep Bounds' weight of a point in its box (`keep`'s values): 0 on the outline, 1 from `softness` in (keepbounds.ts). */
@@ -1494,6 +1494,7 @@ export function warpPoint({ type, values: u }: Warp, x: number, y: number): [num
     const th = n(3) * t * t * (3 - 2 * t), c = Math.cos(th), s = Math.sin(th);
     return [n(0) + dx * c - dy * s, n(1) + dx * s + dy * c];
   }
+  if (type === 'tunnel') return tunnelPoint(u, x, y);
   if (type === 'cylinder') {
     const theta = (x - n(0)) / n(2) + n(3), k = 1 + n(4) * (Math.cos(theta) - 1) * 0.5;
     return [n(0) + n(2) * Math.sin(theta) * k, n(1) + (y - n(1)) * k];
@@ -2036,6 +2037,11 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
     const radius = p.radius * Math.max(b.width, b.height);
     if (!(radius > 0) || !p.angle) return null;
     return { type: 'twist', values: [b.x + p.center[0] * b.width, b.y + p.center[1] * b.height, radius, (p.angle * Math.PI) / 180], size: radius / Math.max(1, Math.abs(p.angle) / 90) };
+  }),
+  tunnel: deferredWarp(realOf('tunnel'), (p, b) => {
+    const values = tunnelValues(p, b);
+    // (Fine pieces: the length that turns a radian, as the engine's.)
+    return values ? { type: 'tunnel', values, size: Math.abs(1 / values[3]!) } : null;
   }),
   cylinder: deferredWarp(realOf('cylinder'), (p, b) => {
     const width = b.width || 1;

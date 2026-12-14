@@ -3,7 +3,9 @@ import { defineModifier } from '../modifier';
 import { falloff } from './feather';
 
 /** Soft outlines per shadow, a band every ~2 px of Softness: enough for the falloff to show no steps. */
-const bandsFor = (softness: number) => Math.max(4, Math.min(10, Math.round(softness / 2)));
+const bandsFor = (softness: number) => Math.max(4, Math.min(20, Math.round(softness / 2.5)));
+/** Stretched shadows: so many copies, each a little longer, for a fade without steps however long it gets. */
+const STRETCH_BANDS = 28;
 
 /** Shadows already softened, by outline (moved to its first point) and softness: each band's outline and its share of the opacity. A moving stack reuses them. */
 const kept = new Map<number, { paths: SubPath[]; share: number }[]>();
@@ -13,7 +15,10 @@ const kept = new Map<number, { paths: SubPath[]; share: number }[]>();
  * behind it: over the elements before it and under itself. So in a stack each layer shades the ones below, and
  * where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how
  * far it fades past the outline (px), in Color at Opacity. Vectors: the shadow is the outline, then outlines
- * further out more and more transparent (as Feather › Contour).
+ * further out more and more transparent (as Feather › Contour). Stretch (0: off) is light grazing past things that
+ * stand up: the shadow is the element stretched away from its base (its side opposite Offset) towards Offset, up to
+ * Stretch × its height at each point, fading as it goes; so its tall parts cast long shadows and its low parts short
+ * ones (Ribs: the raised ribs darken the ones behind, the flat ones hardly). Then Softness is not used.
  */
 export const castshadow = defineModifier({
   type: 'castshadow',
@@ -24,6 +29,7 @@ export const castshadow = defineModifier({
     softness: { type: 'number', default: 10, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Softness', sliderCurve: 'quadratic' },
     color: { type: 'color', default: '#000000', solid: true, label: 'Color' },
     opacity: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Opacity' },
+    stretch: { type: 'number', default: 0, min: 0, max: 5, step: 0.01, label: 'Stretch', sliderCurve: 'quadratic' },
   },
   apply(geo, p): Geometry {
     const opacity = Math.min(1, Math.max(0, p.opacity));
@@ -39,6 +45,7 @@ export const castshadow = defineModifier({
         style: { ...shape.style, fill: p.color, stroke: 'none', 'fill-opacity': String(opacity * own), opacity: '1' },
         texture: undefined, relief: undefined, imageFill: undefined, image: undefined,
       };
+      if (p.stretch > 0 && (dx || dy)) return [...stretched(shadow, dx, dy, p.stretch), shape];
       return [...soft(shadow, softness).map((s) => moved(s, dx, dy)), shape];
     });
     return { viewBox: geo.viewBox, shapes };
@@ -127,6 +134,32 @@ function spread(shape: Shape, softness: number, n: number): Shape[] {
     out.push({ ...shape, subpaths, style: { ...shape.style, 'fill-rule': 'nonzero', 'fill-opacity': String(alpha * own) } });
   }
   return [...out, shape];
+}
+
+/**
+ * The shadow stretched away from its base towards (dx, dy): copies scaled along that direction about the base (its
+ * furthest point the other way), each longer by `stretch` / bands of its height, faintest (longest) first, with the
+ * falloff of the soft shadows, then moved by the offset. Curves stay curves (their control points scale too).
+ */
+function stretched(shadow: Shape, dx: number, dy: number, stretch: number): Shape[] {
+  const [ux, uy] = norm(dx, dy);
+  let base = Infinity;
+  const each = (sp: SubPath, f: (q: Vec2) => void) => { f(sp.start); for (const g of sp.segs) { f(g.c1); f(g.c2); f(g.p); } };
+  for (const sp of shadow.subpaths) each(sp, (q) => { base = Math.min(base, q[0] * ux + q[1] * uy); });
+  if (!Number.isFinite(base)) return [shadow];
+  const n = STRETCH_BANDS;
+  const own = Number(shadow.style['fill-opacity'] ?? 1);
+  const shown = Array.from({ length: n + 1 }, (_, j) => (j === n ? 0 : falloff((j + 0.5) / n)));
+  const out: Shape[] = [];
+  for (let k = n - 1; k >= 0; k--) {
+    const alpha = 1 - (1 - shown[k]!) / (1 - shown[k + 1]!);
+    if (alpha <= 0.001) continue;
+    const grow = (stretch * (k + 1)) / n;
+    const m = (q: Vec2): Vec2 => { const t = (q[0] * ux + q[1] * uy - base) * grow; return [q[0] + ux * t + dx, q[1] + uy * t + dy]; };
+    const subpaths = shadow.subpaths.map((sp) => ({ start: m(sp.start), closed: sp.closed, segs: sp.segs.map((g) => ({ c1: m(g.c1), c2: m(g.c2), p: m(g.p) })) }));
+    out.push({ ...shadow, subpaths, style: { ...shadow.style, 'fill-opacity': String(alpha * own) } });
+  }
+  return [...out, moved(shadow, dx, dy)];
 }
 
 function norm(x: number, y: number): Vec2 {

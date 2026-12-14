@@ -44,6 +44,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Metaball](effects/metaball.md) | `metaball` | The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. |
 | [Expand](effects/expand.md) | `expand` | Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. |
 | [Inline](effects/inline.md) | `inline` | Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). |
+| [Tunnel](effects/tunnel.md) | `tunnel` | Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. |
 
 ### Repeat
 
