@@ -4,6 +4,20 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.63
+
+### Added
+- Tunnel (Deform): wraps the drawing around a centre, across around and down in. Profile Tunnel goes ever faster towards the centre and keeps proportions (a grid of squares becomes rings of squares); Disc goes evenly. Radius, Sweep, Width (grids of several tile sizes stay nested), Shift (animate it to fly in), Turn, Center. On the GPU in svertikGL, after a Clone too.
+- Ribs (Repeat): the drawing cut like a body by parallel planes, each cut a rib standing up and raised by the height there: from Relief's Inflate membrane, the distance to the outline, or another object's brightness (a hidden white letter on black rises in a sheet of stripes). Heights read smoothly, tops as smooth curves; each rib is an element.
+- Cast Shadow › Stretch: the shadow stretched away from the element's base by its height, as grazing light: raised ribs shade the ones behind, flat ones stay clean. Softness has finer bands.
+- Grain › Dither: each pixel's channels on or off as likely as their value, by brightness, so greys become dots and white and black stay solid (Monochrome: black and white); after Cast Shadow a soft shadow turns into dust. On the GPU too.
+- Vector Grain › Offset: the grain gathers in a crescent on the side Offset points to, a ball shaded in dots. Paint › Color: the marks in their own colour, leaving a kept drawing as it was.
+
+### Fixed
+- Layers › Image and Field › Image follow changes of the map's paint (a fading letter re-cuts the layers).
+- svertikGL spreads the work of Contours and Inflate fields over frames, so many changing drawings no longer freeze the tab.
+- Faster brightness maps and Cast Shadow outlines.
+
 ## 0.0.62
 
 ### Added
