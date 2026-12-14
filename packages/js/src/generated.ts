@@ -2319,6 +2319,30 @@ export function sort(params?: SortParams, ...rest: EffectRest<SortParams>): Effe
 export function sort(name: string, params?: SortParams, ...rest: EffectRest<SortParams>): Effect<SortParams>;
 export function sort(...args: unknown[]): Effect<SortParams> { return effect<SortParams>("sort", ...(args as [])); }
 
+export interface ReleaseParams {
+  /** Rate. Default 6. 0.1 to 200. In /s. */
+  rate?: Num;
+  /** Start. Default 0. 0 to …. In s. */
+  start?: Num;
+  /** From. Default "above". */
+  from?: "above" | "point" | "place";
+  /** Height. Default 100. 0 to 5000. In px. Only when from is above. */
+  height?: Num;
+  /** Point. Default [0.5,0]. In fractions of the size. Only when from is point. */
+  point?: [Num, Num];
+  /** Spread. Default 0. 0 to 2000. In px. Only when from is point. */
+  spread?: Num;
+  /** Time (s). Default 0. 0 to …. */
+  time?: Num;
+  /** Random seed. Default 1. */
+  seed?: Num;
+}
+
+/** Release. Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across) or in place. A Gravity or Physics after it takes each one from where it comes out: a container filled as poured. */
+export function release(params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): Effect<ReleaseParams>;
+export function release(name: string, params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): Effect<ReleaseParams>;
+export function release(...args: unknown[]): Effect<ReleaseParams> { return effect<ReleaseParams>("release", ...(args as [])); }
+
 export interface OscillateParams {
   /** Wave. Default "sine". */
   wave?: "sine" | "triangle" | "square" | "saw";
@@ -2782,7 +2806,7 @@ export interface SandParams {
   coloring?: "one" | "random" | "layers";
   /** Colors. Default ["#e9cf9b","#c9773c","#8f3d2c","#f4ead2"]. Only when coloring is random or layers. */
   colors?: string[];
-  /** Layer time. Default 2. 0.1 to 60. In s. Only when coloring is layers. */
+  /** Layer time. Default 2. 0.1 to 10. In s. Only when coloring is layers. */
   period?: Num;
   /** Grain shape. Default "". */
   grainShape?: Ref;
@@ -2802,6 +2826,36 @@ export interface SandParams {
 export function sand(params?: SandParams, ...rest: EffectRest<SandParams>): Effect<SandParams>;
 export function sand(name: string, params?: SandParams, ...rest: EffectRest<SandParams>): Effect<SandParams>;
 export function sand(...args: unknown[]): Effect<SandParams> { return effect<SandParams>("sand", ...(args as [])); }
+
+export interface ObjectFillParams {
+  /** Objects. Default []. */
+  objects?: Ref[];
+  /** Size. Default 0.3. 0.01 to 1. */
+  size?: Num;
+  /** Fill. Default 0.6. 0.05 to 0.95. */
+  fill?: Num;
+  /** Size variation. Default 0.6. 0 to 1. */
+  variation?: Num;
+  /** Turn. Default 1. 0 to 1. */
+  turn?: Num;
+  /** Pressure. Default 1. 0 to 1. */
+  pressure?: Num;
+  /** Gap. Default 2. -100 to 100. In px. */
+  gap?: Num;
+  /** Order. Default "size". */
+  order?: "size" | "origin" | "bottom" | "top";
+  /** Origin. Default [0.5,1]. In fractions of the size. Only when order is origin. */
+  origin?: [Num, Num];
+  /** Hide container. Default true. */
+  hide?: boolean;
+  /** Seed. Default 1. */
+  seed?: Num;
+}
+
+/** Object Fill. Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. The largest copy goes in the largest free space first, then the next, so they spread evenly. Size variation: how much smaller the copies may get to fill the gaps between the big ones (0: all the same size). Turn: how far each may turn to fit (0: upright). Size: the largest copy across, of the container's shorter side (smaller ones if that can't reach Fill). Pressure: once placed, each copy moves, turns (within Turn) and grows until it touches its neighbours, up to twice Size, so the gaps are as small as the shapes allow (Fill is then the least it covers). Gap: px between copies and from the edge (negative: they overlap by that much). Seed: another arrangement. Each copy is an element with its object's own paint and effects, made again with seeds of its own (a Color › Random in the object gives each copy its colour), in Order: largest first, nearest to Origin, lowest first (filling up) or highest first; a Stagger after it brings them in in that order. Hide container leaves only the copies. */
+export function objectFill(params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): Effect<ObjectFillParams>;
+export function objectFill(name: string, params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): Effect<ObjectFillParams>;
+export function objectFill(...args: unknown[]): Effect<ObjectFillParams> { return effect<ObjectFillParams>("objectfill", ...(args as [])); }
 
 export interface PhysicsParams {
   /** Time (s). Default 0. 0 to 3600. */
@@ -3848,6 +3902,9 @@ declare module './core' {
     /** Sort. Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. Equal values keep their order; what follows sees the elements numbered in the new order. */
     sort(params?: SortParams, ...rest: EffectRest<SortParams>): this;
     sort(name: string, params?: SortParams, ...rest: EffectRest<SortParams>): this;
+    /** Release. Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across) or in place. A Gravity or Physics after it takes each one from where it comes out: a container filled as poured. */
+    release(params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): this;
+    release(name: string, params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): this;
     /** Oscillate (effector: nested effects go after the parameters). Periodic modulation of nested effects: sine, triangle, square or saw. Frequency is cycles per second; amplitude and offset control signal strength. Phase and Element phase are degrees. Disable Per element to move the whole object together. Time follows scene.time unless it is set; numeric child parameters move around their neutral values (scale around 1). */
     oscillate(params?: OscillateParams, ...rest: EffectRest<OscillateParams>): this;
     oscillate(name: string, params?: OscillateParams, ...rest: EffectRest<OscillateParams>): this;
@@ -3899,6 +3956,9 @@ declare module './core' {
     /** Sand. Sand: sand poured from Drop height px above the drawing fills it up, worked out on the GPU (svertikGL) from frame to frame: the grains fall at Fall speed through everything and settle inside the drawing, on its bottom edges or on the sand already there, in all its parts at once, sliding off each other until it is full; then they fall past it and are lost. Pour: how much of the stream rains (animate it to 0 to stop); Stream width (px, 0: the drawing's whole width) at Stream at across it. Grain: their size; Shade: how much their shades vary. Coloring: One, all the drawing's fill colour; Random, each grain one of Colors; Layers, Colors in turn, a new one every Layer time seconds of pouring (bands, as sand art in a bottle). Grain shape: another object (it may be hidden) whose drawing each grain takes, turned at random as Turn says. Heap: each grain strays from its place and grows at random, over its neighbours, so they lie in a heap rather than a grid. Only the sand settled in the drawing is painted (Falling grains: the rain too), in its fill colour. Use it with Infinite time; SVG draws the drawing as it is. */
     sand(params?: SandParams, ...rest: EffectRest<SandParams>): this;
     sand(name: string, params?: SandParams, ...rest: EffectRest<SandParams>): this;
+    /** Object Fill. Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. The largest copy goes in the largest free space first, then the next, so they spread evenly. Size variation: how much smaller the copies may get to fill the gaps between the big ones (0: all the same size). Turn: how far each may turn to fit (0: upright). Size: the largest copy across, of the container's shorter side (smaller ones if that can't reach Fill). Pressure: once placed, each copy moves, turns (within Turn) and grows until it touches its neighbours, up to twice Size, so the gaps are as small as the shapes allow (Fill is then the least it covers). Gap: px between copies and from the edge (negative: they overlap by that much). Seed: another arrangement. Each copy is an element with its object's own paint and effects, made again with seeds of its own (a Color › Random in the object gives each copy its colour), in Order: largest first, nearest to Origin, lowest first (filling up) or highest first; a Stagger after it brings them in in that order. Hide container leaves only the copies. */
+    objectFill(params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): this;
+    objectFill(name: string, params?: ObjectFillParams, ...rest: EffectRest<ObjectFillParams>): this;
     /** Physics (effector: nested effects go after the parameters). A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. Collisions between bodies are optional; Solids are fixed obstacles from other objects (holes are kept, so a hollow shape can contain bodies). Acceleration is a constant force for all; Air drag slows moving bodies down; Friction and Bounce apply to every contact. Each child's start (velocity, spin, immovable, attraction) comes from Rigid Body, and a Gravity on a child adds its own pull and floor. A live world: it steps forward from the previous frame, so a body that appears (a Mouse Instance click in the group, a child that starts to exist, an Explosion's pieces) joins the running simulation at that moment, and seeking back restores a snapshot; editing the scene restarts it. In Play, the pointer can act on the body under it: Click push pushes it away from the click, Double-click burst breaks it into pieces that fly out from its centre, and Drag & throw grabs it with a spring and throws it on release; Hover push (a radius in px) lets the pointer sweep the bodies it passes near without clicking, carrying them along and aside (rigid bodies; turn Body collisions off for thousands of pieces). The document's edges can be walls for every Physics (Document → Walls). Network links follow the bodies they join. Up to 3600 seconds. Rest after (seconds, 0 = off) holds the world still once nothing has pushed it for that long (a click, a drag, a sweep or a new body wakes it): a pile that never quite stops shaking slows down over its last second, comes to rest and costs nothing per frame. */
     physics(params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
     physics(name: string, params?: PhysicsParams, ...rest: EffectRest<PhysicsParams>): this;
@@ -4106,6 +4166,7 @@ export const EFFECT_METHODS = {
   shapeValues: "shapevalues",
   keep: "keep",
   sort: "sort",
+  release: "release",
   oscillate: "oscillate",
   wiggle: "wiggle",
   pulse: "pulse",
@@ -4123,6 +4184,7 @@ export const EFFECT_METHODS = {
   flow: "flow",
   marble: "marble",
   sand: "sand",
+  objectFill: "objectfill",
   physics: "physics",
   rigidBody: "rigidbody",
   rigidPieces: "rigidpieces",

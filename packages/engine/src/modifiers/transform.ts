@@ -13,7 +13,7 @@ export const transform = defineModifier({
     rotation: { type: 'angle', default: 0 },
     scale: { type: 'number', default: 1, min: 0, step: 0.01, neutral: 1 },
     // On top of Scale, along the drawing's own axes (before Rotation): -1 mirrors it, a card turning over.
-    scaleX: { type: 'number', default: 1, step: 0.01, neutral: 1, label: 'Scale X', group: 'Scale' },
+    scaleX: { type: 'number', default: 1, step: 0.01, neutral: 1, label: 'Scale X', group: 'Scale', pair: 'scaleY', linked: true },
     scaleY: { type: 'number', default: 1, step: 0.01, neutral: 1, label: 'Scale Y', group: 'Scale' },
     pivot: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Pivot' },
   },

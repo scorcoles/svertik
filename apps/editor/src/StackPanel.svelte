@@ -6,6 +6,11 @@
   import { canNest, locateModifier, locateNode, registry, selectors, signalEffectors, type Editor } from './editor.svelte';
   import PanelHeader from './PanelHeader.svelte';
   import { categoryOf, familyColor } from './command';
+  /** A group made for an effect that works on a group's objects (Physics): drawn with that effect's icon. */
+  const containerOf = (n: SceneNode): IconName | undefined => {
+    const inst = n.stack.find((m) => m.enabled !== false && registry.get(m.type)?.group);
+    return inst ? (inst.type as IconName) : undefined;
+  };
 
   let { editor }: { editor: Editor } = $props();
 
@@ -473,7 +478,7 @@
       <StackItem
         label={n.name}
         kind="object"
-        icon={(n.kind === 'group' ? n.composition ? 'composition' : 'group' : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.kind === 'camera' ? 'camera' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
+        icon={(n.kind === 'group' ? n.composition ? 'composition' : (containerOf(n) ?? 'group') : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.kind === 'camera' ? 'camera' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
         oniconactivate={n.locked ? undefined : n.kind === 'group' && n.composition ? () => editor.openComposition(n.id) : n.kind === 'shape' && n.shape === 'text' ? () => editor.editText(n.id) : undefined}
         iconAction={n.kind === 'shape' && n.shape === 'text' ? t('Edit the text of {name}', { name: n.name }) : undefined}
         {depth}

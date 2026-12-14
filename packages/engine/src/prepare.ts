@@ -4,6 +4,7 @@
 // This is what makes the minimal player small: the scene's JSON says which effects it uses, and each
 // one is a chunk of its own that is only downloaded when the scene asks for it.
 
+import { readPicture } from './brightness';
 import { loadFonts, type SceneNode, type SceneV1 } from './document';
 import { setSVGImporter } from './importer';
 import { initKernels } from './kernels';
@@ -58,6 +59,24 @@ export function sceneNeedsImporter(scene: SceneV1): boolean {
   return walk(scene.objects);
 }
 
+/** Whether a Field reads another object's brightness (Field › Image). */
+function sceneReadsPictures(scene: SceneV1): boolean {
+  return /"shape"\s*:\s*"image"/.test(JSON.stringify(scene));
+}
+/** The pictures the scene's SVG objects carry (their href: data: URLs or addresses). */
+function sceneImages(scene: SceneV1): string[] {
+  const out = new Set<string>();
+  const visit = (nodes: SceneNode[]) => {
+    for (const node of nodes) {
+      if (node.kind === 'object') for (const m of node.source.matchAll(/<image\b[^>]*?\b(?:xlink:)?href\s*=\s*(["'])(.*?)\1/gis)) out.add(m[2]!);
+      if (node.children?.length) visit(node.children);
+      if (node.kind === 'group' && node.composition) visit(node.composition.scene.objects);
+    }
+  };
+  visit(scene.objects);
+  return [...out];
+}
+
 /**
  * Loads what the scene needs and returns the effects to build the engine with.
  * Throws if the scene asks for an effect that doesn't exist.
@@ -76,6 +95,8 @@ export async function prepareScene(scene: SceneV1): Promise<ModifierDef<any>[]> 
 
   // The fonts of the texts (and, with them, opentype.js).
   if (sceneHasText(scene)) await loadFonts(scene);
+  // The pictures a Field › Image reads, decoded before the first frame (they draw without it; the map would not).
+  if (sceneReadsPictures(scene)) await Promise.all(sceneImages(scene).map((href) => readPicture(href)));
   // The heavy kernels (WebAssembly), only if the scene has an effect that uses them. If they cannot
   // be loaded, each effect falls back to its version in TypeScript: the scene still draws (cut pieces, in
   // another order: see polygon.ts).

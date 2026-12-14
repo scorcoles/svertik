@@ -1,4 +1,4 @@
-import { transformForce, type Geometry, type Vec2 } from '../geometry';
+import { transformForce, withTags, type Geometry, type Vec2 } from '../geometry';
 import { defineModifier, deg, fromFraction, resolveParams, type ModifierContext } from '../modifier';
 import { apply, IDENTITY, invert, uprightBounds } from '../matrix';
 import { physics } from './physics';
@@ -34,7 +34,7 @@ export const gravity = defineModifier({
     // Nothing to drop, or no time yet: the input as it is.
     if (!geo.shapes.length || (!ctx.inWorld && !(p.time > 0))) return geo;
     const force = forceOf(p, ctx);
-    const mark = (g: Geometry): Geometry => ({ ...g, shapes: g.shapes.map((shape) => ({ ...shape, force })) });
+    const mark = (g: Geometry): Geometry => ({ ...g, shapes: g.shapes.map((shape) => withTags(shape, { force })) });
     const marked = mark(geo);
     // Inside a group with Physics, that Physics owns the clock, the contacts and the bodies.
     if (ctx.inWorld) return marked;

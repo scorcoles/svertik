@@ -123,6 +123,7 @@ export const icons = {
   connector: 'M1.5 3.5h4v4h-4z M10.5 8.5h4v4h-4z M5.5 5.5c3 0 2 5 5 5',
   network: 'M3 2.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3 M12.5 2.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3 M8 11.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3 M4.5 4.5l2.5 7 M11 4.5l-2.2 7 M4.5 4h6.5',
   followpath: 'M1.5 13.5c3-1 4-9 7-9s3 5 6 4 M6 2.5l3 0 0 3-3 0z',
+  feedback: 'M6.5 6.5h7v7h-7z M4.5 10.5v-6h6 M2.5 8.5v-6h6',
   reaction: 'M2.5 4.5c3 0 3 3 6 3s3-3 5-3 M2.5 8.5c2 0 2 3 5 3s3-3 6-3 M2.5 12.5c2 0 3-1.5 4-1.5 M10 2.5c0 1.5 1.5 2 3.5 2',
   bevel: 'M2.5 2.5h11v11h-11z M5 5h6v6h-6z M2.5 2.5l2.5 2.5 M13.5 2.5l-2.5 2.5 M2.5 13.5l2.5-2.5 M13.5 13.5l-2.5-2.5',
   thicken: 'M3 13l5-10 5 10z M5.5 10.5h5',
@@ -173,6 +174,9 @@ export const icons = {
   // Wind: gusts, two of them curling at the end.
   wind: 'M1.5 5.5h9a2 2 0 1 0-2-2 M1.5 8.5h11a2 2 0 1 1-2 2 M1.5 11.5h5',
   flow: 'M1 4.5c2.5 0 3.5-1.5 5.5-1.5s2.5 1 3 2 M1 11.5c2.5 0 3.5 1.5 5.5 1.5s2.5-1 3-2 M6.5 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10 6c2 0 3.5 1 3.5 2.5s-1 2-2 2-1.5-.8-1.5-1.5 M1 8h1.5',
+  // Object Fill: a frame packed with shapes of several sizes.
+  release: 'M8 1v5 M5.5 3.5L8 6l2.5-2.5 M8 9m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M2 15h12',
+  objectfill: 'M2 2h12v12H2z M6.5 6.5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M11 5l1.6 2.8h-3.2z M10.8 11.2m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0 M5 10.5h2.4v2.4H5z',
   // Sand: grains falling onto a heap.
   sand: 'M2 14.5h12 M3 14.5c1.5-3 3.5-4.5 5-4.5s3.5 1.5 5 4.5 M8 1.5v.5 M8 4v.5 M8 6.5v.5 M6 3v.5 M10 3.5v.5 M6.5 5.5v.5 M9.5 6v.5',
   // Marble: inks swirled in a drop.

@@ -2,6 +2,32 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+- Transform › Scale X and Scale Y side by side with a lock (on to start with) to change them in proportion, as width and height.
+- Timeline: a double click on a key takes the playhead to it, selects its object or effect and focuses its value's field.
+- Field › Image: another object as a map, each element weighted by how bright it is under it (fills, gradients and pictures, hidden or moving): a hidden photo makes a Clone of dots a portrait. Pictures are read in the browser and by the command line.
+- An effect that works on a group's objects (Physics) is added as a group of its own: named after it and drawn with its icon in the objects tree, at the top level when nothing is selected, ready to drag objects into.
+- Feedback (GL menu, a filter): the picture keeps its history, each frame turned, grown and moved about a point of the document and faded by Persistence under the drawing now: trails, tunnels and vortices; over the whole document, on the GPU.
+- Texture › Custom: `pixel.d`, how far inside the drawing's outline (0 on it, 1 at the deepest point): bands of it follow the drawing's shape as contour lines (with `noise2`, a shape in flowing stripes; under a Relief, the value is the height).
+- Object Fill (Repeat): the drawing (a container) filled with copies of other objects, each as large as fits where it goes and turned to fit, until they cover Fill of it; Size (the largest), Size variation (smaller ones fill the gaps), Turn, Pressure (each copy then grows until it touches its neighbours), Gap (negative: neighbours overlap), Seed, Hide container. Each copy is an element, in Order (largest first, from an Origin, bottom up or top down), so a Stagger after it brings them in one after another.
+- Release (Motion): lets the elements (Clone copies, letters, pieces, Object Fill copies) out one after another, Rate a second from Start, Above the drawing (Height), from a Point (Spread) or in place; a Gravity after it fills a container as poured.
+- While a value in the side panel is dragged, Object Fill shows a quick draft and works out the real packing when the drag ends.
+- Generate outline (an object holding a PNG, WebP or other picture): traces the opaque part of the picture, so the object becomes that shape filled with its picture; Object Fill, Physics, Clone › Object and the rest see its silhouette instead of its rectangle. Remove outline goes back.
+- Object Fill makes each copy again with seeds of its own: a Color › Random (or any effect with a Seed) in the copied object gives each copy its own result; and it follows a change of the copied object's colour.
+
+### Fixed
+- The rail's fill and stroke pickers show the selected object's colours as drawn (its shape's defaults when it keeps none, and an imported SVG's own), and the rail's again when nothing is selected; swapping fill and stroke with a selection swaps the object's (an SVG's too).
+- The presets of an effect after a simulation or Object Fill no longer stall the editor: their thumbnails leave out the simulations before the effect (Gravity, Physics…, which each thumbnail ran again from the start), and those of the looks the GPU paints (Texture, Image Fill, Relief, Glass, Fold, Marble) show them on the drawing alone, without the copies made before them, as filters' do.
+- Object Fill and Physics/Gravity are much lighter with many copies: Object Fill's copies are placed copies of their object (as Clone's), Physics moves them by their matrix without making their points, and on the GPU copies with a picture or texture are built once and drawn as instances, one draw per drawing even where copies of several drawings overlap (each copy at its own depth, as in SVG): a scene of 326 picture copies falling takes about 19 ms of CPU and 19 ms of painting a frame, from 36 and 87, in 2 draws instead of 326.
+- Physics and Gravity keep a state every frame instead of every quarter of a second, so a Time that runs backwards (`8 - scene.time`) replays a few steps a frame instead of up to thirty.
+- Object Fill: a picture or texture in a copied object goes along with each copy.
+- Physics and Gravity: a body let out by Release is born where it comes out, instead of starting as part of the nearest body already there (they came up from the bottom of the pile).
+- Stagger, Range and Field keep the drawing's order: what is not an element (a container behind its copies) no longer comes out in front.
+- Sand: a jump in time shows what playing would have reached: catching up, each step pours as Pour was then (an animated Pour too), also when many steps run in one frame.
+- Glass: straight ribs, rings and spokes stay within the drawing (as Blocks), instead of smearing it outside its outline.
+
 ## 0.0.60
 
 ### Added

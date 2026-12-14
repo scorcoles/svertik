@@ -1,8 +1,11 @@
-import { bounds, flatten, line, mapPoints, networkLinkShape, type Bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
+import { bounds, flatten, instanceOf, isPendingCopy, line, mapPoints, networkLinkShape, placedCopy, withTags, type Bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { collisionBody, createStepper, type CollisionBody, type Impact, type State, type StepSettings } from './gravity-collisions';
 import { gravityBody, type Body } from './gravity-physics';
 import { defineModifier, resolveParams, type HistoryLookup, type SceneSpace } from '../modifier';
-import { apply as applyMat, IDENTITY, multiply } from '../matrix';
+import { apply as applyMat, IDENTITY, multiply, type Mat } from '../matrix';
+
+/** What a shape carried for the simulation only: spent once it has run (and kept off what it gives). */
+const SPENT = new Set(['subpaths', 'impulse', 'force', 'pokes', 'bursts', 'drags']);
 import { crack } from './crack';
 import { hasSoftMaterial, rigidPin, softGeometry, softPlanOf, softStepper, WALL, type Frame, type PinState, type SoftPlan, type SoftSettings } from './softbody-physics';
 
@@ -18,6 +21,8 @@ interface Part {
   box: Bounds;
   /** A piece of a burst body: how fast it leaves the body's centre when it appears. */
   burst?: number;
+  /** Let out by Release: born at rest where it is, never a piece of another body. */
+  released?: boolean;
 }
 /** The bodies of one input: its parts and the solids, and which body each part is. */
 interface Layout {
@@ -45,6 +50,11 @@ function outlineKey(subpaths: Shape['subpaths']): string {
   }
   return key;
 }
+/** A shape's outline as a key: a placed copy's (Clone, Object Fill) by its drawing and matrix, without making its points. */
+function shapeKey(shape: Shape): string {
+  if (shape.instance && isPendingCopy(shape)) return `${outlineKey(shape.instance.source)}@${shape.instance.matrix.map((v) => Math.round(v * 1e4)).join(',')}`;
+  return outlineKey(shape.subpaths);
+}
 const geometryKeys = new WeakMap<Geometry, string>();
 function geometryKey(geometries: Geometry[]): string {
   let hash = 2166136261;
@@ -53,7 +63,7 @@ function geometryKey(geometries: Geometry[]): string {
     let own = geometryKeys.get(geo);
     if (own === undefined) {
       const parts: string[] = [];
-      for (const shape of geo.shapes) parts.push(JSON.stringify([shape.clone, shape.bodyGroup, shape.node, shape.style.fill !== 'none', shape.impulse, shape.force, shape.cloth, shape.pins, shape.wind, shape.burstSpeed]), outlineKey(shape.subpaths));
+      for (const shape of geo.shapes) parts.push(JSON.stringify([shape.clone, shape.bodyGroup, shape.node, shape.style.fill !== 'none', shape.impulse, shape.force, shape.cloth, shape.pins, shape.wind, shape.burstSpeed]), shapeKey(shape));
       geometryKeys.set(geo, own = parts.join('|'));
     }
     add(own);
@@ -156,7 +166,7 @@ function layoutOf(geo: Geometry, solids: Geometry[], detail: number): Layout {
       const air = shapes.find((shape) => shape.wind?.length)?.wind;
       if (collider && air) collider = { ...collider, wind: air };
       if (collider) { indices.set(parts.length, bodies.length); bodies.push(collider); }
-      parts.push({ shapeIndices, key: elementKey, node: shapes[0]?.node, body, collider, box: bounds(part), ...(shapes[0]?.burstSpeed ? { burst: shapes[0].burstSpeed } : {}) });
+      parts.push({ shapeIndices, key: elementKey, node: shapes[0]?.node, body, collider, box: bounds(part), ...(shapes[0]?.burstSpeed ? { burst: shapes[0].burstSpeed } : {}), ...(shapes[0]?.released ? { released: true } : {}) });
     }
     for (const solid of solids) { const collider = solidOf(solid, detail); if (collider) bodies.push(collider); }
     layout = { key, pieces: piecesOf(geo), parts, bodies, indices };
@@ -175,7 +185,8 @@ const overlap = (a: Bounds, b: Bounds) =>
  * The state each new body starts in when the pieces change: that of the earlier body it comes from (the same
  * element, or else the one of the same node that most overlaps it at rest), carried rigidly: same angle and
  * spin, and the speed of that point of the old body. A piece with no origin (a body just born) starts at rest
- * where it is, with its own impulse. `carried` maps each body kept as it was to its new index.
+ * where it is, with its own impulse, and so does one Release let out. `carried` maps each body kept as it was to
+ * its new index.
  */
 function inherit(before: Layout, states: State[], after: Layout): { start: (State | undefined)[]; carried: Map<number, number> } {
   const start: (State | undefined)[] = [];
@@ -190,7 +201,7 @@ function inherit(before: Layout, states: State[], after: Layout): { start: (Stat
     if (exact !== undefined && exactIndex !== undefined && before.parts[exact]!.body) {
       best = { part: before.parts[exact]!, state: states[exactIndex]!, score: Infinity, distance: 0 };
       carried.set(exactIndex, index);
-    } else before.parts.forEach((old, oldIndex) => {
+    } else if (!part.released) before.parts.forEach((old, oldIndex) => {
       const i = before.indices.get(oldIndex);
       if (i === undefined || !old.body || old.node !== part.node) return;
       const score = overlap(old.box, part.box);
@@ -222,7 +233,7 @@ const FADE = 120;
 /** Coarse sampling of the past when looking for changes, in simulation steps (a quarter of a second). */
 const COARSE = 30;
 /** Steps between snapshots, and how many are kept (older ones are thinned, never the first). */
-const SNAPSHOT = 30;
+const SNAPSHOT = 4;
 const MAX_SNAPSHOTS = 1200;
 
 /** One input's bodies, stepped forward: rigid ones or a soft material. `S` is the state of the bodies. */
@@ -1037,6 +1048,7 @@ function documentWalls(space: SceneSpace | undefined): Geometry[] {
 /** General purpose 2D rigid-body simulation for all elements in a group. */
 export const physics = defineModifier({
   type: 'physics',
+  group: true,
   label: 'Physics',
   kind: 'effector',
   history: true,
@@ -1137,15 +1149,29 @@ export const physics = defineModifier({
           return updated ? [updated] : [];
         }
         const move = transforms.get(shape);
-        const moved = mapPoints({ ...geo, shapes: [shape] }, move ?? (([x, y]) => [x, y])).shapes[0]!;
-        // What is drawn relative to the body (Crosshatch lines, an Image Fill) goes with it: its move as a matrix.
-        if (move) {
+        // A placed copy (Clone, Object Fill) is moved by its matrix: its points are made only if something reads
+        // them, and a renderer goes on drawing it as an instance of its drawing.
+        const placed = move ? instanceOf(shape) : null;
+        let moved: Shape;
+        if (move && placed) {
           const o = move([0, 0]), x = move([1, 0]), y = move([0, 1]);
-          moved.patternTransform = multiply([x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]], shape.patternTransform ?? IDENTITY);
+          const m: Mat = [x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]];
+          const matrix = multiply(m, placed.matrix);
+          const rest: Record<string, unknown> = {};
+          for (const key of Object.keys(shape)) if (!SPENT.has(key)) rest[key] = (shape as unknown as Record<string, unknown>)[key];
+          moved = placedCopy({ ...(rest as Omit<Shape, 'subpaths'>), instance: { source: placed.source, matrix }, ...(shape.patternTransform || shape.imageFill || shape.texture ? { patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) } : {}) }, placed.source, matrix, true);
+        } else {
+          moved = mapPoints({ ...geo, shapes: [shape] }, move ?? (([x, y]) => [x, y])).shapes[0]!;
+          // What is drawn relative to the body (Crosshatch lines, an Image Fill) goes with it: its move as a matrix.
+          if (move) {
+            const o = move([0, 0]), x = move([1, 0]), y = move([0, 1]);
+            moved.patternTransform = multiply([x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]], shape.patternTransform ?? IDENTITY);
+          }
         }
-        const { impulse: _consumed, force: _applied, pokes: _pushed, bursts: _burst, drags: _dragged, ...result } = moved;
+        // (What was for the simulation is spent; a placed copy left without it above, keeping its points unmade.)
+        const result: Shape = placed && move ? moved : (({ impulse: _consumed, force: _applied, pokes: _pushed, bursts: _burst, drags: _dragged, ...rest }) => rest)(moved);
         const hits = impactsByShape.get(shape);
-        return [hits ? { ...result, impacts: hits } : result];
+        return [hits ? withTags(result, { impacts: hits }) : result];
       }),
     });
   },

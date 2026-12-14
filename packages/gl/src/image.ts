@@ -3,7 +3,7 @@
 // where it falls on the picture from its place in the document.
 import { imageCorners, imageFillMatrix, invert, parseColor, type ImageAdjust, type Mat, type Shape } from '@svertik/engine';
 import { LinearFilter, Texture, Vector2, Vector3, Vector4 } from 'three';
-import { abs, clamp, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, modelWorldMatrix, positionLocal, pow, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, modelWorldMatrix, positionLocal, pow, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { lit, parallaxed, reliefUniforms, updateRelief } from './texture';
 
@@ -150,7 +150,7 @@ export interface ImagePass {
 }
 
 /** A colour pass painted with a picture (the pass's other settings in `params`). */
-export function imagePass(params: Record<string, unknown>, relieved = false): ImagePass {
+export function imagePass(params: Record<string, unknown>, relieved = false, copies = false): ImagePass {
   const r = reliefUniforms();
   // Document → picture (0–1): u = across · (x, y, 1), v = down · (x, y, 1). `shown`: 1 once the picture is there.
   const across = uniform(new Vector3(1, 0, 0)) as N, down = uniform(new Vector3(0, 1, 0)) as N;
@@ -159,8 +159,9 @@ export function imagePass(params: Record<string, unknown>, relieved = false): Im
   const under = uniform(new Vector4(0, 0, 0, 0)) as N;
   const adjust = adjustUniforms();
   const map = texture(new Texture()) as N;
-  const world = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
-  const doc: N = vec3(world.xy.div(world.w), 1);
+  // (Copies: the point of their shared drawing, before each copy's matrix; the picture is laid on that drawing.)
+  const world = copies ? null : varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
+  const doc: N = copies ? vec3((varying(attribute('position', 'vec3') as N) as N).xy, 1) : vec3(world.xy.div(world.w), 1);
   const at: N = vec2(across.dot(doc), down.dot(doc));
   const heightAt = (q: N): N => brightness(map, q, tiling, texels).mul(shown);
   const seen: N = relieved ? parallaxed(heightAt, at, doc.xy, r) : at;

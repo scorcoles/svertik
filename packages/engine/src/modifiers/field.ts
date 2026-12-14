@@ -1,3 +1,4 @@
+import { brightnessAt } from '../brightness';
 import { bounds, flatten, insidePolygons, type Geometry, type Vec2 } from '../geometry';
 import { ease, type Ease } from '../animation';
 import { apply } from '../matrix';
@@ -11,6 +12,9 @@ import { applyWeighted, keyFor, smooth, weightsBefore } from './weighted';
  * Circle and Box take Width and Height (and turn with Angle); Linear fades over Distance in the direction of Angle.
  * Object: full inside the outline of that object (as it is drawn now: it may move, be hidden, be a text or a
  * drawing) and fading over Distance outside it.
+ * Image: another object as a map: each element weighs as bright as that object is under it (white 1, black or
+ * nothing 0), its fills, gradients and pictures as they are drawn now (it may be hidden, move, be a photo); Curve
+ * shapes the brightness and Invert takes the dark parts.
  * Noise: a soft random pattern over the drawing instead of a place: Frequency is how fine it is, Coverage how much
  * of the drawing it reaches, and Speed makes it change in time (patches that come and go, without moving sideways).
  * Contain says when an element is inside: its centre, all of it (full) or any part of it (partial).
@@ -52,8 +56,8 @@ export const field = defineModifier({
   label: 'Field',
   kind: 'effector',
   params: {
-    shape: { type: 'enum', default: 'circle', options: ['circle', 'linear', 'box', 'object', 'noise'] as const, animatable: false },
-    target: { type: 'node', default: '', label: 'Object', showIf: { shape: ['object'] } },
+    shape: { type: 'enum', default: 'circle', options: ['circle', 'linear', 'box', 'object', 'image', 'noise'] as const, animatable: false },
+    target: { type: 'node', default: '', label: 'Object', showIf: { shape: ['object', 'image'] } },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { shape: ['circle', 'linear', 'box'] } },
     width: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Width', ramp: false, showIf: { shape: ['circle', 'box'] } },
     height: { type: 'number', default: 0.7, min: 0.01, max: 4, step: 0.01, unit: 'fraction', label: 'Height', ramp: false, showIf: { shape: ['circle', 'box'] } },
@@ -63,7 +67,7 @@ export const field = defineModifier({
     speed: { type: 'number', default: 0, min: 0, max: 10, step: 0.01, label: 'Speed', ramp: false, showIf: { shape: ['noise'] } },
     seed: { type: 'seed', default: 1, showIf: { shape: ['noise'] } },
     contain: { type: 'enum', default: 'center', options: ['center', 'full', 'partial'] as const, label: 'Contain', animatable: false },
-    softness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', ramp: false },
+    softness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', ramp: false, showIf: { shape: ['circle', 'linear', 'box', 'object', 'noise'] } },
     curve: { type: 'enum', default: 'smooth', options: CURVES, label: 'Curve', animatable: false },
     angle: { type: 'angle', default: 0, ramp: false, label: 'Angle', showIf: { shape: ['circle', 'linear', 'box'] } },
     invert: { type: 'boolean', default: false, label: 'Invert', animatable: false },
@@ -78,7 +82,7 @@ export const field = defineModifier({
     const space = ctx.scene;
     const b = space?.frame ?? ctx.bounds;
     // Another object's outline comes in this drawing's own coordinates: measured there.
-    const toField = space && p.shape !== 'object' ? (q: Vec2) => apply(space.world, q) : (q: Vec2) => q;
+    const toField = space && p.shape !== 'object' && p.shape !== 'image' ? (q: Vec2) => apply(space.world, q) : (q: Vec2) => q;
     const size = Math.max(b.width, b.height) || 1;
     const c = fromFraction(b, p.center);
     // Half extents of the circle/box and the fade distance of the plane, in px.
@@ -95,6 +99,12 @@ export const field = defineModifier({
       outlines = other.shapes.flatMap((s) => s.subpaths.map((sp) => ({ points: flatten(sp), closed: !!sp.closed }))).filter((o) => o.points.length > 1);
       solid = outlines.filter((o) => o.closed).map((o) => o.points);
       if (!outlines.length) return geo;
+    }
+    // Image: the other object as it is drawn now, a map of brightness.
+    let map: Geometry | null = null;
+    if (p.shape === 'image') {
+      map = p.target ? ctx.target?.(p.target) ?? null : null;
+      if (!map) return geo;
     }
     const outside = (q: Vec2) => {
       if (insidePolygons(solid, q)) return 0;
@@ -118,6 +128,8 @@ export const field = defineModifier({
     // Normalised distance of a point (0 at the centre of the shape, 1 at its edge).
     const distance = ([px, py]: Vec2) => {
       if (p.shape === 'object') return outside([px, py]);
+      // (As a distance: 0 where the map is white, 1 where it is black; all of it is the edge.)
+      if (map) return 1 - brightnessAt(map, [px, py]);
       if (patterns) {
         const u = (px - b.x) * f, v = (py - b.y) * f;
         const n = patterns[0](u, v) * (1 - between) + patterns[1](u, v) * between;
@@ -150,7 +162,7 @@ export const field = defineModifier({
     };
     // Normalised distance → weight, with a softened edge.
     const falloff = (d: number) => {
-      const inner = 1 - Math.max(0, Math.min(1, p.softness));
+      const inner = map ? 0 : 1 - Math.max(0, Math.min(1, p.softness));
       if (d <= inner) return 1;
       if (d >= 1) return 0;
       const t = 1 - (d - inner) / (1 - inner || 1);

@@ -211,6 +211,37 @@
   // Keyframes from the keyboard: Enter/Space select it and move the playhead there; ←→ move it one frame
   // (⇧: one second); Delete removes it (see keydown). The button is recreated at its new time, so focus
   // follows it by its data-key attribute.
+  /**
+   * Double click on a key: the playhead to it, its object (and effect) selected, and its value's field in the
+   * inspector focused, to type the key's value.
+   */
+  async function editKey(tr: Track, time: number) {
+    selectKey(tr.id, time);
+    editor.selected = tr.on === 'modifier' && tr.modifier ? tr.modifier : tr.node;
+    await tick();
+    await new Promise((r) => requestAnimationFrame(r));
+    const byId = (id: string, which = 0) => {
+      const first = document.getElementById(id) as HTMLInputElement | null;
+      if (!first || which === 0) return first;
+      // The Y of a pair of fields (X has the id).
+      const inputs = [...(first.closest('.point, fieldset, [role="group"]') ?? first.parentElement?.parentElement ?? document).querySelectorAll('input')];
+      return (inputs[inputs.indexOf(first) + which] as HTMLInputElement | undefined) ?? first;
+    };
+    let field: HTMLInputElement | null = null;
+    if (tr.on === 'node') {
+      const NODE_FIELDS: Record<string, [string, number]> = { position: ['node-x', 0], x: ['node-x', 0], y: ['node-x', 1], scale: ['node-scale', 0], rotation: ['node-rot', 0], opacity: ['node-op', 0], pivot: ['node-pivot', 0] };
+      const [id, which] = NODE_FIELDS[tr.param] ?? [`node-${tr.param}`, 0];
+      field = (tr.param === 'y' ? document.getElementById('node-y') as HTMLInputElement | null : null) ?? byId(id, which) ?? (tr.param === 'scale' ? byId('node-zoom') : null);
+    } else {
+      // An effect's or the shape's own parameter: the last such field (the effect's panel goes below the object's).
+      const all = document.querySelectorAll<HTMLInputElement>(`[id="param-${tr.param}"]`);
+      field = (tr.on === 'modifier' ? all[all.length - 1] : all[0]) ?? null;
+    }
+    if (!field) return;
+    field.scrollIntoView({ block: 'center' });
+    field.focus();
+    field.select?.();
+  }
   function selectKey(track: string, t: number) {
     editor.playing = false;
     setSelectedKeys([{ track, t }], { track, t });
@@ -514,7 +545,7 @@
               data-selected={selectedHere || undefined}
               data-hold={k.ease === 'hold' || undefined}
               style:left="{x(k.t)}px"
-              title={`${k.t.toFixed(2)} s · ${k.ease ?? 'ease-in-out'} · ${scaleHandle ? t('drag to scale selected keys') : t('drag to move')} · ${t('Del remove')}`}
+              title={`${k.t.toFixed(2)} s · ${k.ease ?? 'ease-in-out'} · ${scaleHandle ? t('drag to scale selected keys') : t('drag to move')} · ${t('double click to edit its value')} · ${t('Del remove')}`}
               aria-label={(({ node, what, param }) => t('{track}: keyframe at {time} seconds', { track: [node, what, param].filter(Boolean).join(' · '), time: k.t.toFixed(2) }))(labelOf(tr))}
               aria-keyshortcuts="ArrowLeft ArrowRight Delete"
               data-key={`${tr.id}@${k.t}`}
@@ -523,6 +554,7 @@
               data-scale-handle={scaleHandle || undefined}
               onpointerdown={(e) => dragKey(e, tr.id, k.t)}
               onclick={(e) => { if (e.detail === 0) selectKey(tr.id, k.t); }}
+              ondblclick={(e) => { e.stopPropagation(); void editKey(tr, k.t); }}
               onkeydown={(e) => nudgeKey(e, tr.id, k.t)}
             ></button>
           {/each}

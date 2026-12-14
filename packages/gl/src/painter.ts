@@ -13,7 +13,7 @@
 //   mesh, a "sheet": their triangles stay on the GPU, each vertex saying which shape it is of, and a small table
 //   (a row per shape: its matrix and colours) is all that is written each frame. three's cost is per mesh drawn.
 // - Anything else is built for its frame only.
-import { bounds, imageFillMatrix, instanceOf, invert, multiply, parseColor, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
+import { bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
@@ -184,15 +184,25 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   const gradients = { fill: !capacity && !!gradientOf(drawing, drawing.style.fill), stroke: !capacity && !!gradientOf(drawing, drawing.style.stroke) };
   const gradientPasses: { fill: GradientPass | null; stroke: GradientPass | null } = { fill: null, stroke: null };
   // A picture for a fill: an image (nothing else of it is drawn) or the Image effect's.
-  const pictured = !capacity && !!(drawing.image || drawing.imageFill || drawing.texture);
+  // (Copies too: each its drawing's picture, laid on the drawing as it was before its matrix, see itemOf.)
+  const pictured = !!(drawing.image || drawing.imageFill || drawing.texture) && (!capacity || !drawing.relief);
   let picturePass: ImagePass | TexturePass | null = null;
   const add = (geometry: BufferGeometry, pass: Pass, stroke = false) => {
     let mesh: PassMesh;
     if (data) {
       // Copies: position and colour from their data (white material); a geometry drawn once per copy.
-      const node = new MeshBasicNodeMaterial(materialParams(pass.color ? { ...pass, color: { color: WHITE, opacity: 1 } } : pass) as never);
+      const picture = pass.color && pictured && colourOf === 'fill';
+      let node: MeshBasicNodeMaterial;
+      if (picture) {
+        // Copies of a picture: its colour from the picture, where each point of the drawing lies on it.
+        const p = drawing.texture ? texturePass(drawing.texture, materialParams(pass), false, true) : imagePass(materialParams(pass), false, true);
+        node = p.material;
+        picturePass = p;
+      } else {
+        node = new MeshBasicNodeMaterial(materialParams(pass.color ? { ...pass, color: { color: WHITE, opacity: 1 } } : pass) as never);
+        if (pass.color) node.colorNode = instanceColor(colourOf) as never;
+      }
       node.positionNode = instancePosition(stroke, deform?.tables ?? null);
-      if (pass.color) node.colorNode = instanceColor(colourOf) as never;
       const copies = new InstancedBufferGeometry();
       copies.index = geometry.index;
       for (const [name, a] of Object.entries(geometry.attributes)) copies.setAttribute(name, a);
@@ -267,7 +277,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     triangles.setAttribute('position', new BufferAttribute(position, 3));
     triangles.setIndex(flat.index);
     colourOf = 'fill';
-    fillMesh_ = add(triangles, { color: fill, func: AlwaysStencilFunc, op: KeepStencilOp });
+    fillMesh_ = add(triangles, { color: fill, func: AlwaysStencilFunc, op: KeepStencilOp, depth: depthStroke });
   } else if (fill && fan && cover) {
     if (drawing.style['fill-rule'] === 'evenodd') add(fan, { func: AlwaysStencilFunc, op: InvertStencilOp });
     else {
@@ -348,6 +358,10 @@ interface Item {
    * its own depth (see the run in `update`).
    */
   freeOrder: boolean;
+  /** Copies of a picture fill drawn in their order in one draw (no stencil, no stroke): they may overlap. */
+  inOrder?: boolean;
+  /** Its step of depth, when its run draws several overlapping drawings at once (see flush). */
+  z?: number;
   opaqueStroke: boolean;
   /** Not shared, flat on the page (no perspective): it can go on a sheet. */
   sheet: boolean;
@@ -489,11 +503,42 @@ export function createPainter(tag = ''): Painter {
     return box;
   };
 
+  const onSources = new WeakMap<SubPath[], Map<string, Shape>>();
+  /** Whether a drawing's fill is triangles with no stencil (an outline that doesn't cross itself), per detail. */
+  const flats = new WeakMap<Shape, Map<number, boolean>>();
+  const flatOf = (drawing: Shape, detail: number): boolean => {
+    let byDetail = flats.get(drawing);
+    if (!byDetail) flats.set(drawing, (byDetail = new Map()));
+    let flat = byDetail.get(detail);
+    if (flat === undefined) byDetail.set(detail, (flat = !!fillMesh(drawing, detail, Infinity, true, 3000)));
+    return flat;
+  };
   const plain = (shape: Shape, scale: number, opaqueStroke: boolean, paints: Item['paints'], matrix: Matrix4 | null = null, key: object | null = null, drawing = shape, detail = bucket(scale), look = '', width = 0): Item => ({
     shape, key, drawing, shared: false, matrix, detail, look: look && `${look}|${!matrix || flatMatrix(matrix)}`, group: '', box: null, freeOrder: false, opaqueStroke,
     sheet: !matrix || flatMatrix(matrix),
     inst: IDENTITY, after: IDENTITY, mesh: null, width, paints, deform: null, maxLength: Infinity, pad: 0,
   });
+
+  /**
+   * A placed copy's drawing in its source's coordinates, with its picture or texture where it lies on that source:
+   * one object per source and picture placement, so the copies of one drawing share what is built of it.
+   */
+  const pictureOnSource = (shape: Shape, ref: InstanceRef): Shape => {
+    const onSource = multiply(invert(ref.matrix), shape.patternTransform ?? IDENTITY);
+    const fill = shape.imageFill, tex = shape.texture;
+    const id = `${onSource.map((v) => Math.round(v * 1e4)).join(',')}|${fill ? JSON.stringify({ ...fill, href: fill.href.length > 64 ? `${fill.href.length}:${fill.href.slice(-48)}` : fill.href }) : ''}|${tex ? lookKey(tex) : ''}|${shape.image ? shape.image.href.length : ''}`;
+    let bySource = onSources.get(ref.source);
+    if (!bySource) onSources.set(ref.source, (bySource = new Map()));
+    let kept = bySource.get(id);
+    if (!kept) {
+      const rest: Record<string, unknown> = {};
+      for (const key of Object.keys(shape)) if (key !== 'subpaths' && key !== 'instance' && key !== 'local') rest[key] = (shape as unknown as Record<string, unknown>)[key];
+      kept = { ...(rest as Omit<Shape, 'subpaths'>), subpaths: ref.source, patternTransform: onSource as Mat2D };
+      bySource.set(id, kept);
+      if (bySource.size > 64) bySource.delete(bySource.keys().next().value!);
+    }
+    return kept;
+  };
 
   /** How a shape is drawn this frame (see Item), or null when there is nothing to draw. */
   const itemOf = (shape: Shape, scale: number): Item | null => {
@@ -510,13 +555,32 @@ export function createPainter(tag = ''): Painter {
     let base: Matrix4 | null = local ? localMatrix(local) : null;
     // Kept only if the matrix really takes the local drawing where the engine drew it (first point).
     if (local && base) {
-      const a = local.shape.subpaths[0]?.start, b = shape.subpaths[0]?.start;
+      const placed = isPendingCopy(shape) ? instanceOf(shape) : null;
+      const a = local.shape.subpaths[0]?.start;
+      // (A placed copy's first point from its source, without making its points.)
+      const s0 = placed?.source[0]?.start;
+      const b = placed ? (s0 ? ([placed.matrix[0] * s0[0] + placed.matrix[2] * s0[1] + placed.matrix[4], placed.matrix[1] * s0[0] + placed.matrix[3] * s0[1] + placed.matrix[5]] as const) : undefined) : shape.subpaths[0]?.start;
       const [x, y] = a ? project(base, a[0], a[1]) : [NaN, NaN];
       if (!a || !b || !(Math.abs(x - b[0]) + Math.abs(y - b[1]) < 0.5 + 1e-4 * (Math.abs(b[0]) + Math.abs(b[1])))) base = null;
     }
-    const own = base && local ? local.shape : shape;
+    let own = base && local ? local.shape : shape;
+    // A placed copy with a picture or texture (Object Fill's, Clone's, moved by Physics): kept as its source's
+    // drawing with the picture where it lies on it, and placed by its matrix, so it isn't built again each frame.
+    // Those of one drawing and one picture placement on it are drawn together, as instances (unless lit by a Relief
+    // or patterned in the document's frame: each then on its own, still built once).
+    let pictureRef: InstanceRef | null = null;
+    if (pictured && shape.imageFill?.mapping !== 'world' && !own.deform?.length) {
+      if (own !== shape && !valid.has(own)) valid.set(own, instanceOf(own));
+      const placed = own === shape ? instanceOf(shape) : valid.get(own)!;
+      if (placed) {
+        const alone = !!own.relief || own.texture?.mapping === 'world' || !!gradientOf(shape, style.stroke);
+        if (alone) base = (base ?? new Matrix4()).clone().multiply(affine4(placed.matrix));
+        else pictureRef = placed;
+        own = pictureOnSource(own, placed);
+      }
+    }
     // A Clone copy: its source's outline through a matrix (in the local drawing, or else as drawn).
-    let ref: InstanceRef | null = null;
+    let ref: InstanceRef | null = pictureRef;
     if (!pictured) {
       if (own === shape) ref = instanceOf(shape);
       else {
@@ -531,7 +595,7 @@ export function createPainter(tag = ''): Painter {
     if (!whole) return plain(shape, scale, opaqueStroke, paints);
     // A gradient is laid on the shape's own box: a copy can't share it (drawn alone, built for its frame).
     const graded = !!gradientOf(shape, style.fill) || !!gradientOf(shape, style.stroke);
-    if ((graded || pictured) && (ref || deform)) return plain(shape, scale, opaqueStroke, paints);
+    if ((graded || (pictured && !pictureRef)) && (ref || deform)) return plain(shape, scale, opaqueStroke, paints);
     // The engine doesn't scale strokes with their shape: drawn thinner by the scale (a stretched one can't be kept).
     const { scale: s, uniform, perspective } = scaleOf(whole);
     if (hasStroke && !uniform && !perspective) return plain(shape, scale, opaqueStroke, paints);
@@ -558,7 +622,8 @@ export function createPainter(tag = ''): Painter {
     const pad = deform && amount > 0 ? 2 ** (Math.ceil(Math.log2((amount * 1.5) / beforeScale) * 2) / 2) : 0;
     const subpaths = ref ? ref.source : own.subpaths;
     const drawing: Shape = { ...own, subpaths };
-    const key = ref ? ref.source : own;
+    // (Pictured copies: by their drawing with its picture placement, one object per such pair.)
+    const key = pictureRef ? own : ref ? ref.source : own;
     const at = (ref ? ref.matrix : IDENTITY) as Mat2D;
     const inst = deform ? before : at;
     const after = deform ? (multiply(at, invert(before)) as Mat2D) : IDENTITY;
@@ -575,6 +640,9 @@ export function createPainter(tag = ''): Painter {
     const flat = !perspective && !(mesh && scaleOf(mesh).perspective);
     return {
       shape, key, drawing, shared: true, matrix: null, detail, look, group, box, freeOrder: !hasFill && hasStroke && flat, opaqueStroke, sheet: false,
+      // A picture fill with no stroke, whose triangles need no stencil: in one draw each copy covers the ones
+      // before it, as in SVG, so its copies go together even where they overlap.
+      inOrder: !!pictureRef && hasFill && !hasStroke && flat && number(style.opacity, 1) >= 1 && number(style['fill-opacity'], 1) >= 1 && !style['mix-blend-mode'] && flatOf(own, detail),
       inst, after, mesh, width: localWidth, paints, deform, maxLength, pad,
     };
   };
@@ -674,7 +742,8 @@ export function createPainter(tag = ''): Painter {
         // Several strokes together, overlapping: each copy at its own depth, nearer than the ones before it, and
         // painted only where it is nearer than what is there: it covers earlier copies as in SVG, and never
         // paints a pixel of its own twice (a translucent stroke doesn't darken where it crosses itself).
-        const depthStroke = shared && items.length > 1 && first.freeOrder;
+        // (Picture copies of a run where several drawings overlap: each at the depth of its place in the run, see flush.)
+        const depthStroke = shared && ((items.length > 1 && first.freeOrder) || first.z !== undefined);
         const capacity = shared ? 2 ** Math.ceil(Math.log2(items.length)) : 0;
         // Shared: as fine as the largest copy needs, pieces as short as the finest noise needs.
         const detail = shared ? Math.max(...items.map((i) => i.detail)) : first.detail;
@@ -707,10 +776,12 @@ export function createPainter(tag = ''): Painter {
         if (shared) {
           if (items.length > 1) batches++;
           const data = built.data!;
-          items.forEach((item, i) => writeInstance(data, i, item.inst, depthStroke ? -900 + (depth++) * DEPTH_STEP : 0, item.width, item.deform ? { d: item.deform, after: item.after, tables } : null, paints[i]!.fill?.color ?? null, paints[i]!.stroke?.color ?? null));
+          items.forEach((item, i) => writeInstance(data, i, item.inst, item.z !== undefined ? -900 + item.z * DEPTH_STEP : depthStroke ? -900 + (depth++) * DEPTH_STEP : 0, item.width, item.deform ? { d: item.deform, after: item.after, tables } : null, paints[i]!.fill?.color ?? null, paints[i]!.stroke?.color ?? null));
           markInstances(data);
           // One opacity for all of them (items are grouped by it).
           if (built.fill) built.fill.material.opacity = paints[0]!.fill?.opacity ?? 1;
+          // Their picture, laid on their shared drawing (see pictureOnSource).
+          if (built.fillImage) built.fillImage.update(first.drawing, number(first.shape.style.opacity, 1) * number(first.shape.style['fill-opacity'], 1));
           if (built.stroke) built.stroke.material.opacity = paints[0]!.stroke?.opacity ?? 1;
           for (const mesh of built.meshes) (mesh.geometry as InstancedBufferGeometry).instanceCount = items.length;
         } else {
@@ -1007,7 +1078,7 @@ export function createPainter(tag = ''): Painter {
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
         uniforms.pre.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = pre[i]!.values[j] ?? 0; }));
-        if (tex && uniforms.texture) updateTexture(uniforms.texture, tex);
+        if (tex && uniforms.texture) updateTexture(uniforms.texture, tex, undefined, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (pic && uniforms.picture) {
           // The picture in the copies' drawing (Local) or the document (World): the shape's own frame is not the copies'.
@@ -1185,6 +1256,7 @@ export function createPainter(tag = ''): Painter {
       // in their order: later copies cover earlier ones, as in SVG).
       let run: Item[] = [];
       let runGroup: string | null = null;
+      let runInOrder = true;
       let cells = new Map<string, number[]>();
       let cell = 1;
       const cellsOf = (b: [number, number, number, number]) => {
@@ -1206,6 +1278,12 @@ export function createPainter(tag = ''): Painter {
       };
       const flush = () => {
         if (!run.length) return;
+        // Opaque picture copies of several drawings that overlap: drawn a drawing at a time, each copy at the depth
+        // of its place in the run, so the nearer ones cover the others as in SVG whatever the order of the draws.
+        if (runInOrder && runGroup === '') {
+          for (const item of run) item.z = depth++;
+          depth++;
+        }
         const groups = new Map<string, Item[]>();
         for (const item of run) {
           const list = groups.get(item.group);
@@ -1214,6 +1292,7 @@ export function createPainter(tag = ''): Painter {
         for (const items of groups.values()) draw(items);
         run = [];
         runGroup = null;
+        runInOrder = true;
         cells = new Map();
       };
       const add = (item: Item) => {
@@ -1224,6 +1303,7 @@ export function createPainter(tag = ''): Painter {
         }
         run.push(item);
         runGroup = runGroup === null || runGroup === item.group ? item.group : '';
+        runInOrder &&= !!item.inOrder;
       };
       const startRun = (item: Item) => {
         flush();
@@ -1334,7 +1414,7 @@ export function createPainter(tag = ''): Painter {
         }
         if (!run.length) { startRun(item); continue; }
         // Opaque strokes of the run's only group go along even when they overlap; anything else must not.
-        if ((item.freeOrder && runGroup === item.group) || !overlaps(item.box)) add(item);
+        if ((item.freeOrder && runGroup === item.group) || (item.inOrder && runInOrder) || !overlaps(item.box)) add(item);
         else startRun(item);
       }
       flush();

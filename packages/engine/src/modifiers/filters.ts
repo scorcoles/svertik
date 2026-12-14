@@ -699,6 +699,32 @@ export const reaction = defineModifier({
 });
 
 /**
+ * Feedback: the picture keeps its history. Each frame what was there before is turned (Turn, degrees a second),
+ * grown (Zoom, how much larger a second: 0.2 is 20 %) and moved (Drift, px a second) about Center (in the
+ * document: its middle by default), and dimmed
+ * (Persistence: seconds for it to fade to half), and the drawing as it is now goes over it: trails, tunnels, a
+ * cloud that draws its own path. Over the whole document (the trails go anywhere); it runs on from the frame
+ * before, so it shows while the scene plays (forwards or backwards; a jump clears it). svertikGL only: SVG shows the drawing as it is.
+ */
+export const feedback = defineModifier({
+  type: 'feedback',
+  label: 'Feedback',
+  kind: 'filter',
+  page: true,
+  params: {
+    persistence: { type: 'number', default: 0.6, min: 0.02, max: 20, step: 0.01, unit: 's', label: 'Persistence' },
+    turn: { type: 'number', default: 30, min: -720, max: 720, step: 0.5, unit: '°/s', label: 'Turn' },
+    zoom: { type: 'number', display: 'percent', default: 0.2, min: -0.9, max: 4, step: 0.01, label: 'Zoom' },
+    drift: { type: 'point', default: [0, 0], unit: 'px', label: 'Drift' },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center' },
+    time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false, ramp: false },
+  },
+  apply: same,
+  // (The frames before: svertikGL's alone. SVG keeps the drawing.)
+  filter: (_p, { input, out }) => `<feOffset in="${input}" dx="0" dy="0" result="${out}"/>`,
+});
+
+/**
  * Makes the drawing thicker or thinner (`amount` px; negative, thinner), or a coloured outline around it, like
  * a sticker (`outline`). Done by the browser on what is painted: works for text, strokes and anything else.
  */

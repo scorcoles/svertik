@@ -10,7 +10,7 @@ interface ParamBase {
   pair?: string;
   /** For points: X and Y can be linked (in proportion). */
   linkable?: boolean;
-  /** For linkable points: they start linked (usually the same value in X and Y). */
+  /** For linkable points and pairs: they start linked (usually the same value in X and Y). */
   linked?: boolean;
   /** Can be animated on the timeline. Yes by default. */
   animatable?: boolean;
@@ -136,7 +136,7 @@ export interface ModifierContext {
   /** Modifiers nested in this one (only Step and the like use them). */
   children: ResolvedModifier[];
   /** The geometry of another node (`node` params), in the coordinates of this stack; null if not known (yet). */
-  target?: (id: string) => Geometry | null;
+  target?: ((id: string, paint?: boolean) => Geometry | null) & { variant?: (id: string, salt: number) => Geometry | null };
   /**
    * Where the centre of another node (the centroid of its drawing: it doesn't wobble when it turns) has been in
    * the last `length` seconds, in `samples` samples: oldest first, in the coordinates of this stack. Only the
@@ -289,6 +289,13 @@ export interface ModifierDef<P extends ParamSchema = ParamSchema> {
    * is for, when the reach grows with it (Glass › Bulge magnifies about a point).
    */
   filterPad?(params: ParamValues<P>, box?: { width: number; height: number }): number;
+  /**
+   * It works on the objects of a group (Physics): the editor adds it as a group of its own, named and drawn as the
+   * effect, at the top level when nothing is selected, and a loose object selected goes into it.
+   */
+  group?: boolean;
+  /** A filter whose picture may reach anywhere (Feedback's trails): its area is the whole document. */
+  page?: boolean;
   /** Guides for the editor canvas (lines and points, in object coordinates): the bones of Bones. */
   guides?(params: ParamValues<P>, bounds: Bounds): { lines: (readonly [number, number])[][]; points: (readonly [number, number])[] };
 }
@@ -442,9 +449,9 @@ export type EffectMenu = (typeof EFFECT_MENUS)[number];
 /** Effects whose menu is not their kind's: what they are for, not how the engine runs them. */
 const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Copies of the drawing.
-  clone: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
+  clone: 'Repeat', objectfill: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
   // What a Clone made (or any elements): which stay, and in which order they are drawn.
-  keep: 'Repeat', sort: 'Repeat',
+  keep: 'Repeat', sort: 'Repeat', release: 'Motion',
   // The drawing as it was earlier in the animation.
   echo: 'Repeat',
   // New marks and lines drawn from the drawing (tone, links, curves).
@@ -456,7 +463,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Lives inside Each, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',
   // Painted per pixel by svertikGL (GPU only): patterns and the light over them.
-  texture: 'GL', relief: 'GL', reaction: 'GL', flow: 'GL', marble: 'GL', sand: 'GL',
+  texture: 'GL', relief: 'GL', reaction: 'GL', feedback: 'GL', flow: 'GL', marble: 'GL', sand: 'GL',
   gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.

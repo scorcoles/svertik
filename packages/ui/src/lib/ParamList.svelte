@@ -47,9 +47,11 @@
   // Each side keeps its own unit (one can be % and the other px): the link scales both by the same ratio.
   const amount = (v: unknown) => parsePercent(v) ?? Number(v ?? 0);
   const inUnitOf = (like: unknown, n: number) => (parsePercent(like) !== null ? formatPercent(n) : n);
+  // A pair's lock: as the user left it, or as its parameter starts (`linked`).
+  const pairLocked = (name: string) => linked[name] ?? !!specOf(name)?.linked;
   function changePair(a: string, b: string, which: 0 | 1, v: unknown) {
     const n = amount(v);
-    if (!linked[a] || !Number.isFinite(n)) return onchange(which === 0 ? a : b, v);
+    if (!pairLocked(a) || !Number.isFinite(n)) return onchange(which === 0 ? a : b, v);
     const cur: [number, number] = [amount(values?.[a]), amount(values?.[b])];
     const [x, y] = proportional(cur, which, n);
     onchange(a, inUnitOf(values?.[a], x));
@@ -135,12 +137,12 @@
     <div class="pair" data-formula={expanded || undefined}>
       <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(it.name, it.spec)} {...unitFor(it.name, it.spec)} onchange={(v) => changePair(it.name, pair.name, 0, v)} />
       <ParamControl name={pair.name} spec={pair.spec} value={values?.[pair.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(pair.name, pair.spec)} {...unitFor(pair.name, pair.spec)} onchange={(v) => changePair(it.name, pair.name, 1, v)} />
-      <span class="link" data-on={linked[it.name] || undefined}>
+      <span class="link" data-on={pairLocked(it.name) || undefined}>
         <IconButton
-          icon={linked[it.name] ? 'link' : 'unlink'}
-          label={linked[it.name] ? t('Unlink {name} and {name2}', { name: labelOf(it.name, it.spec), name2: labelOf(pair.name, pair.spec) }) : t('Link {name} and {name2} (keep proportion)', { name: labelOf(it.name, it.spec), name2: labelOf(pair.name, pair.spec) })}
-          active={linked[it.name]}
-          onclick={() => (linked = { ...linked, [it.name]: !linked[it.name] })}
+          icon={pairLocked(it.name) ? 'link' : 'unlink'}
+          label={pairLocked(it.name) ? t('Unlink {name} and {name2}', { name: labelOf(it.name, it.spec), name2: labelOf(pair.name, pair.spec) }) : t('Link {name} and {name2} (keep proportion)', { name: labelOf(it.name, it.spec), name2: labelOf(pair.name, pair.spec) })}
+          active={pairLocked(it.name)}
+          onclick={() => (linked = { ...linked, [it.name]: !pairLocked(it.name) })}
         />
       </span>
     </div>

@@ -6,7 +6,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
-  import { objectsAt, shapes, freehandContour, walkNodes, type Places } from '@svertik/engine';
+  import { objectsAt, shapes, freehandContour, walkNodes, interaction, type Places } from '@svertik/engine';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
@@ -182,6 +182,8 @@
     // A profile frame can request a fresh render even when it lands at the same playhead time.
     void profileFrame?.index;
     void editor.fontsTick; // when a font arrives, the text is drawn again
+    // While a value is dragged, slow effects give a quick draft; when it ends, the real one.
+    interaction.adjusting = editor.adjusting;
     const scene = $state.snapshot(editor.scene) as SceneV1;
     // While the script animates, its objects are painted (without touching the saved scene).
     if (editor.preview) scene.objects = $state.snapshot(editor.preview) as SceneNode[];

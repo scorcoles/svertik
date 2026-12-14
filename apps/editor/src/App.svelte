@@ -6,7 +6,7 @@
   import WebExportDialog from './WebExportDialog.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import type { Component } from 'svelte';
-  import { createEngine, hasFont, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
+  import { createEngine, hasFont, onPicturesRead, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
   import { BUNDLED, ensureFont, loadBundled } from './fonts';
   // The version, from one place: the editor's package.json.
@@ -854,6 +854,9 @@
     if (editor.error) addDiagnostic('Editor', 'error', editor.error);
   });
 
+  // A picture decoded in the background (a Field › Image reads its brightness): drawn again, as when a font arrives.
+  $effect(() => onPicturesRead(() => editor.fontsTick++));
+
   // Fonts the scene's texts use: the bundled one, or downloaded from Fontsource.
   $effect(() => {
     if (!editor.scene) return;
@@ -905,7 +908,7 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} onpaste={paste} oncopy={(e) => copySelection(e)} oncut={(e) => copySelection(e, true)} />
+<svelte:window onpointerup={() => (editor.adjusting = false)} onpointercancel={() => (editor.adjusting = false)} onkeydown={keydown} onpaste={paste} oncopy={(e) => copySelection(e)} oncut={(e) => copySelection(e, true)} />
 
 {#snippet notesPanel()}
   <NotesPanel {editor} dock={notesDock} ondock={setNotesDock} maximized={panelMaximized} onmaximize={() => togglePanelMaximized('notes')} onclose={() => { editor.notesOpen = false; panelMaximized = false; }} oncopy={copy} />
@@ -1007,7 +1010,7 @@
         {#if consoleRight}{@render consolePanel()}{/if}
       </aside>
     {/if}
-    {#if !panelMaximized}<aside class="inspector">
+    {#if !panelMaximized}<aside class="inspector" onpointerdowncapture={() => (editor.adjusting = true)}>
       <button class="resize-inspector" type="button" aria-label={t('Resize the side panel')} title={t('Drag to resize; double-click for the usual width')} onpointerdown={startInspectorResize} ondblclick={() => setInspectorWidth(300)}></button>
       <InspectorPanel {editor} bind:active={inspectorTab} onreplace={() => replaceInput.click()} />
     </aside>{/if}

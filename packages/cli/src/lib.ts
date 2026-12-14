@@ -18,8 +18,10 @@ import {
   registerFont,
   sampleScene,
   sceneTrailWindow,
+  setPictureReader,
   shapeDescriptions,
   shapes,
+  type Pixels,
   type SceneNode,
   type SceneV1,
 } from '@svertik/engine';
@@ -33,6 +35,41 @@ const engine = createEngine(builtins);
 // The heavy kernels (WebAssembly), when they are there: the scenes with Metaball go several times
 // faster. If they cannot be read, the engine uses its versions in TypeScript (same drawing).
 await initKernels();
+
+// Pictures as pixels (Field › Image reads their brightness): a data: URL or a file, drawn by resvg at its own size.
+function pictureSize(bytes: Buffer): [number, number] | null {
+  // PNG: width and height in its header.
+  if (bytes.length > 24 && bytes.readUInt32BE(0) === 0x89504e47) return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  // JPEG: the first start-of-frame marker.
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    for (let i = 2; i + 9 < bytes.length;) {
+      if (bytes[i] !== 0xff) { i++; continue; }
+      const marker = bytes[i + 1]!, length = bytes.readUInt16BE(i + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return [bytes.readUInt16BE(i + 7), bytes.readUInt16BE(i + 5)];
+      i += 2 + length;
+    }
+  }
+  return null;
+}
+const pictures = new Map<string, Pixels | null>();
+setPictureReader((href) => {
+  if (pictures.has(href)) return pictures.get(href)!;
+  let out: Pixels | null = null;
+  try {
+    const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(href);
+    const bytes = m ? Buffer.from(m[2] ? m[3]! : decodeURIComponent(m[3]!), m[2] ? 'base64' : 'utf8') : existsSync(href) ? readFileSync(href) : null;
+    const size = bytes && pictureSize(bytes);
+    if (bytes && size && size[0] > 0 && size[1] > 0) {
+      const [w, h] = size;
+      const url = m ? href : `data:image/${bytes[0] === 0x89 ? 'png' : 'jpeg'};base64,${bytes.toString('base64')}`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><image href="${url}" width="${w}" height="${h}"/></svg>`;
+      const image = new Resvg(svg).render();
+      out = { data: new Uint8Array(image.pixels), width: image.width, height: image.height };
+    }
+  } catch { out = null; }
+  pictures.set(href, out);
+  return out;
+});
 
 /** The bundled text fonts: Commit Mono regular and bold. */
 export async function registerBundledFonts() {

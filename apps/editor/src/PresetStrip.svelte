@@ -63,7 +63,9 @@
    * The stack a thumbnail draws: only what the preset needs. What comes after the effect is left out (a Glass after
    * a Clone, drawn over every copy of each of a Clone's presets, took the page down), and so are the other filters;
    * a filter's presets are shown on the drawing alone, without the copies made before it (one copy shows the look,
-   * and a filter over a whole Clone is a large picture for each thumbnail).
+   * and a filter over a whole Clone is a large picture for each thumbnail); so are the looks the GPU paints (Texture,
+   * Relief…). Simulations before it are left out too (Gravity, Physics…): each thumbnail would run its own from the
+   * start (seconds, for a pile of bodies), and the presets show the effect, not where the bodies are.
    */
   function trimmed(stack: ModifierInstance[], id: string | undefined): ModifierInstance[] {
     if (!id) return stack;
@@ -71,8 +73,8 @@
     const at = stack.findIndex(holds);
     if (at < 0) return stack;
     const kind = (inst: ModifierInstance) => registry.get(inst.type)?.kind;
-    const filter = kind(stack[at]!) === 'filter';
-    return stack.slice(0, at + 1).filter((inst, i) => i === at || (kind(inst) !== 'filter' && !(filter && menuOf({ type: inst.type, ...(registry.get(inst.type) ?? {}) }) === 'Repeat')));
+    const look = kind(stack[at]!) === 'filter' || GPU_PRESETS.has(stack[at]!.type);
+    return stack.slice(0, at + 1).filter((inst, i) => i === at || (kind(inst) !== 'filter' && !registry.get(inst.type)?.history && !(look && menuOf({ type: inst.type, ...(registry.get(inst.type) ?? {}) }) === 'Repeat')));
   }
 
   // Effects only the GPU paints (a Texture): their thumbnails drawn by a svertikGL of their own, when the canvas uses it.

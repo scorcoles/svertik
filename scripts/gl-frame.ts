@@ -45,6 +45,36 @@ g.cancelAnimationFrame ??= (id: number) => clearTimeout(id);
 g.self ??= globalThis;
 g.devicePixelRatio ??= 1;
 
+// Pictures (Image Fill, images): decoded by ffmpeg into RGBA and handed to three as data, as no browser decodes them here.
+if (!g.Image) {
+  // (three's own module, by its real path: the one the painter loads.)
+  const core = Deno.realPathSync(new URL('packages/gl/node_modules/three/build/three.core.js', root));
+  const { Texture } = await import(`file://${core}`);
+  // A texture whose picture is decoded data is uploaded as data.
+  Object.defineProperty(Texture.prototype, 'isDataTexture', { get() { return this._isData ?? !!this.image?.decoded; }, set(v: boolean) { this._isData = v; }, configurable: true });
+  g.Image = class {
+    naturalWidth = 0; naturalHeight = 0; width = 0; height = 0; data: Uint8Array | null = null; decoded = false;
+    onload: (() => void) | null = null; onerror: (() => void) | null = null; crossOrigin = '';
+    set src(href: string) {
+      queueMicrotask(() => {
+        try {
+          const bytes = href.startsWith('data:') ? Uint8Array.from(atob(href.slice(href.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : Deno.readFileSync(href);
+          const probe = new Deno.Command('ffprobe', { args: ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i', 'pipe:0'], stdin: 'piped', stdout: 'piped' }).spawn();
+          const w0 = probe.stdin.getWriter(); w0.write(bytes).then(() => w0.close());
+          probe.output().then(async (o) => {
+            const [w, h] = new TextDecoder().decode(o.stdout).trim().split(',').map(Number);
+            const dec = new Deno.Command('ffmpeg', { args: ['-v', 'error', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], stdin: 'piped', stdout: 'piped' }).spawn();
+            const w1 = dec.stdin.getWriter(); w1.write(bytes).then(() => w1.close());
+            const out = await dec.output();
+            this.data = out.stdout; this.width = this.naturalWidth = w!; this.height = this.naturalHeight = h!; this.decoded = true;
+            this.onload?.();
+          });
+        } catch { this.onerror?.(); }
+      });
+    }
+  };
+}
+
 // The SVG importer uses DOMParser: happy-dom's, as the command line does.
 if (!g.DOMParser) {
   const { Window } = await import(new URL('packages/cli/node_modules/happy-dom/lib/index.js', root).href);
@@ -52,7 +82,31 @@ if (!g.DOMParser) {
 }
 const engineSrc = new URL('packages/engine/src/index.ts', root).href;
 const glSrc = new URL('packages/gl/src/index.ts', root).href;
-const { builtins, createEngine, initKernels, registerFont, sampleScene } = await import(engineSrc);
+const { builtins, createEngine, initKernels, registerFont, sampleScene, setPictureReader } = await import(engineSrc);
+// Pictures as pixels for the engine (Field › Image), decoded at once by ffmpeg.
+const pixelsOf = new Map<string, unknown>();
+setPictureReader((href: string) => {
+  if (pixelsOf.has(href)) return pixelsOf.get(href);
+  let out: unknown = null;
+  try {
+    const bytes = href.startsWith('data:') ? Uint8Array.from(atob(href.slice(href.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : Deno.readFileSync(href);
+    const run = (args: string[]) => {
+      const tmp = Deno.makeTempFileSync();
+      Deno.writeFileSync(tmp, bytes);
+      const o = new Deno.Command(args[0]!, { args: [...args.slice(1), tmp], stdout: 'piped' }).outputSync();
+      Deno.removeSync(tmp);
+      return o.stdout;
+    };
+    const [w, h] = new TextDecoder().decode(run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i'])).trim().split(',').map(Number);
+    const tmp = Deno.makeTempFileSync();
+    Deno.writeFileSync(tmp, bytes);
+    const data = new Deno.Command('ffmpeg', { args: ['-v', 'error', '-i', tmp, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], stdout: 'piped' }).outputSync().stdout;
+    Deno.removeSync(tmp);
+    out = { data, width: w, height: h };
+  } catch { out = null; }
+  pixelsOf.set(href, out);
+  return out;
+});
 const { createGLView, glModifiers } = await import(glSrc);
 
 await initKernels();
@@ -84,7 +138,7 @@ if (play > 0) {
   for (let t = 0; t < time; t += 1 / play) view.render(player.evaluateDocument({ ...sampleScene(scene, t), at: t }).geometry);
 }
 view.render(frame);
-await new Promise((r) => setTimeout(r, 50));
+await new Promise((r) => setTimeout(r, Number(Deno.env.get('GL_WAIT') ?? 50)));
 view.render(frame);
 // GL_FRAMES=n: that many more frames of the same picture first (what grows from frame to frame, as a Reaction).
 for (let i = Number(Deno.env.get('GL_FRAMES') ?? 0); i > 0; i--) view.render(frame);

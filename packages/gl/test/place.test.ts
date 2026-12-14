@@ -112,6 +112,28 @@ describe('svertikGL instances', () => {
     painter.dispose();
   });
 
+  it('overlapping picture copies of two drawings: one draw per drawing, each copy at the depth of its place', () => {
+    const tex = (id: string, c: string) => [{ id: `${id}t`, type: 'texture', params: { pattern: 'checker', colors: [c, c] } }];
+    const scene = {
+      version: 1,
+      document: { width: 900, height: 600 },
+      objects: [
+        { kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 700, height: 500, fill: true }, stack: [
+          { id: 'of', type: 'objectfill', params: { objects: ['a', 'b'], fill: 0.6, size: 0.2, gap: -12, hide: true } },
+        ] },
+        { kind: 'shape', id: 'a', name: 'A', shape: 'star', visible: false, params: { radius: 60, fill: true }, stack: tex('a', '#ff5a36') },
+        { kind: 'shape', id: 'b', name: 'B', shape: 'ellipse', visible: false, params: { width: 90, height: 60, fill: true }, stack: tex('b', '#09fdd1') },
+      ],
+    } as unknown as SceneV1;
+    const painter = createPainter();
+    const geo = engine.evaluateDocument(scene).geometry;
+    expect(geo.shapes.length).toBeGreaterThan(40);
+    expect(painter.update(geo, 1)).toEqual({ kept: 0, built: 2, batches: 2 });
+    // Built once: the next frame only places them.
+    expect(painter.update(engine.evaluateDocument(scene).geometry, 1)).toEqual({ kept: geo.shapes.length, built: 0, batches: 2 });
+    painter.dispose();
+  });
+
   it('a copy bent after the Clone is not an instance', () => {
     const painter = createPainter();
     const stats = painter.update(engine.evaluateDocument(grid(2.5, [{ id: 'w', type: 'twist', params: { angle: 90 } }])).geometry, 1);

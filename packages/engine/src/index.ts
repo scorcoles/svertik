@@ -1,5 +1,7 @@
 export * from './geometry';
 export * from './paths';
+export { outlineFromAlpha } from './outline-image';
+export { interaction } from './interaction';
 export * from './outline-samples';
 export { rasterize } from './modifiers/flow';
 export { SAND_MASK } from './modifiers/sand';
@@ -32,6 +34,7 @@ export { rng, noise2D } from './random';
 export { startStackProfile, stopStackProfile, type StackCost } from './stack-profile';
 export { wireColors, wireBodyKinds, updateWirePatterns, highlightWireRange, wireSelectionPalette, wirePalette, wireCSS, installWire, type WireOptions } from './wire';
 export { effectGuides, drawGuides, type EffectGuide } from './guides';
+export { brightnessAt, onPicturesRead, picturePixels, readPicture, setPictureReader, type Pixels } from './brightness';
 export { parseColor, toHex, rgbToHsl, hslToRgb, mixColor, rgbToOklab, oklchToRgb } from './color';
 export * from './palettes';
 export * from './palette-files';

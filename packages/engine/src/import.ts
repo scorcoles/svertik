@@ -361,6 +361,23 @@ export function parseSVG(source: string): Geometry {
         const x = num(el, 'x'), y = num(el, 'y'), w = num(el, 'width'), h = num(el, 'height');
         if (!href || w <= 0 || h <= 0) return;
         const subpaths = parsePathData(`M${x} ${y}H${x + w}V${y + h}H${x}Z`, t);
+        // With an outline (the editor's Generate outline: the opaque part of the picture, in the image's own
+        // units): that is the drawing, filled with the picture where the rectangle was.
+        const outline = el.getAttribute('data-outline');
+        const traced = outline ? parsePathData(outline, t) : [];
+        if (traced.length && subpaths.length) {
+          const corners = [subpaths[0]!.start, ...subpaths[0]!.segs.map((seg) => seg.p)];
+          const bx = Math.min(...corners.map((q) => q[0])), by = Math.min(...corners.map((q) => q[1]));
+          const bw = Math.max(...corners.map((q) => q[0])) - bx, bh = Math.max(...corners.map((q) => q[1])) - by;
+          const ratio = el.getAttribute('preserveAspectRatio') ?? 'xMidYMid meet';
+          const fit = ratio === 'none' ? 'stretch' : ratio.includes('slice') ? 'cover' : 'contain';
+          shapes.push({
+            subpaths: traced,
+            style: { ...(alpha === 1 ? style : { ...style, opacity: String(a) }), fill: '#ffffff', stroke: 'none' },
+            imageFill: { href, x: bx, y: by, width: bw, height: bh, sourceWidth: w, sourceHeight: h, fit, scale: 1, position: [0.5, 0.5], background: 'none', mapping: 'local', fromImage: true },
+          });
+          return;
+        }
         if (subpaths.length) shapes.push({
           subpaths,
           style: alpha === 1 ? style : { ...style, opacity: String(a) },

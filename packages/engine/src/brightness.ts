@@ -1,0 +1,210 @@
+// How bright a drawing is at a point (Field › Image): its fills composited front over back, over black.
+
+import { parseColor, type RGBA } from './color';
+import { flatten, imageCorners, imageFillMatrix, insidePolygons, type Geometry, type Gradient, type Shape, type Vec2 } from './geometry';
+import { apply, invert, type Mat } from './matrix';
+
+/** A picture's pixels: RGBA, 4 bytes a pixel, row after row. */
+export interface Pixels { data: Uint8Array | Uint8ClampedArray; width: number; height: number }
+
+/**
+ * Reads a picture (its href, a data: URL or a path) as pixels, or null while it isn't there yet. The host sets it:
+ * the editor and the players decode pictures in the browser (and paint again once one is ready), the command line
+ * reads them at once. Without one, pictures count as black.
+ */
+let reader: ((href: string) => Pixels | null) | null = null;
+export function setPictureReader(read: ((href: string) => Pixels | null) | null): void {
+  reader = read;
+}
+export function picturePixels(href: string): Pixels | null {
+  return (reader ?? browserReader)(href);
+}
+
+// In a browser (the editor, the players), pictures are decoded in the background: null until one is ready, and
+// then `onPicturesRead`'s listeners hear it (to draw again).
+const decoded = new Map<string, Pixels | null>();
+const decoding = new Map<string, Promise<Pixels | null>>();
+const listeners = new Set<() => void>();
+let version = 0;
+/** Changes every time a picture has been decoded: what read pictures is worked out again. */
+export const picturesVersion = (): number => version;
+/** Calls `listener` each time a picture has been decoded; returns how to stop. */
+export function onPicturesRead(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+/** Decodes a picture in the browser (once); null where it can't be. */
+export function readPicture(href: string): Promise<Pixels | null> {
+  if (decoded.has(href)) return Promise.resolve(decoded.get(href)!);
+  let p = decoding.get(href);
+  if (!p) {
+    p = (async () => {
+      try {
+        const g = globalThis as unknown as { createImageBitmap?: (b: Blob) => Promise<ImageBitmap>; OffscreenCanvas?: new (w: number, h: number) => OffscreenCanvas };
+        if (!g.createImageBitmap || !g.OffscreenCanvas) return null;
+        const bitmap = await g.createImageBitmap(await (await fetch(href)).blob());
+        const canvas = new g.OffscreenCanvas(bitmap.width, bitmap.height);
+        const c = canvas.getContext('2d');
+        if (!c) return null;
+        c.drawImage(bitmap, 0, 0);
+        const { data, width, height } = c.getImageData(0, 0, bitmap.width, bitmap.height);
+        return { data, width, height };
+      } catch {
+        return null;
+      }
+    })();
+    decoding.set(href, p);
+    void p.then((px) => {
+      decoded.set(href, px);
+      decoding.delete(href);
+      version++;
+      for (const l of listeners) l();
+    });
+  }
+  return p;
+}
+function browserReader(href: string): Pixels | null {
+  if (decoded.has(href)) return decoded.get(href)!;
+  void readPicture(href);
+  return null;
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/** The colour of a gradient at `q` (in the shape's coordinates); its gradientTransform text is not read. */
+function gradientAt(g: Gradient, shape: Shape, q: Vec2): RGBA | null {
+  let x = q[0], y = q[1];
+  if (g.gradientUnits !== 'userSpaceOnUse') {
+    const [x0, y0, x1, y1] = outlineOf(shape).box;
+    x = x1 > x0 ? (x - x0) / (x1 - x0) : 0;
+    y = y1 > y0 ? (y - y0) / (y1 - y0) : 0;
+  }
+  if (g.matrix) [x, y] = apply(invert(g.matrix), [x, y]);
+  if (g.points?.length) {
+    // Points: each weighs by its nearness (power), as svertikGL blends them.
+    const power = g.points.length > 1 ? (g.power ?? 2) : 0;
+    let sum = 0, r = 0, gg = 0, bl = 0, a = 0;
+    for (const pt of g.points) {
+      const c = parseColor(pt.color);
+      if (!c) continue;
+      const w = 1 / Math.max(1e-6, Math.pow(Math.hypot(x - pt.x, y - pt.y), power));
+      sum += w; r += c[0] * w; gg += c[1] * w; bl += c[2] * w; a += c[3] * pt.opacity * w;
+    }
+    return sum ? [r / sum, gg / sum, bl / sum, a / sum] : null;
+  }
+  const stops = g.stops;
+  if (!stops.length) return null;
+  let t: number;
+  if (g.kind === 'radial') {
+    const r = g.r ?? 0.5;
+    t = r > 0 ? Math.hypot(x - (g.cx ?? 0.5), y - (g.cy ?? 0.5)) / r : 0;
+  } else {
+    const x1 = g.x1 ?? 0, y1 = g.y1 ?? 0, dx = (g.x2 ?? 1) - x1, dy = (g.y2 ?? 0) - y1, len = dx * dx + dy * dy;
+    t = len > 0 ? ((x - x1) * dx + (y - y1) * dy) / len : 0;
+  }
+  if (g.spreadMethod === 'repeat') t -= Math.floor(t);
+  else if (g.spreadMethod === 'reflect') { t = Math.abs(t) % 2; if (t > 1) t = 2 - t; }
+  t = clamp01(t);
+  const colourOf = (s: Gradient['stops'][number]): RGBA => {
+    const c = parseColor(s.color) ?? [0, 0, 0, 1];
+    return [c[0], c[1], c[2], c[3] * (s.opacity ?? 1)];
+  };
+  if (t <= stops[0]!.offset) return colourOf(stops[0]!);
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1]!, b = stops[i]!;
+    if (t <= b.offset) {
+      const k = b.offset > a.offset ? (t - a.offset) / (b.offset - a.offset) : 1;
+      const ca = colourOf(a), cb = colourOf(b);
+      return [ca[0] + (cb[0] - ca[0]) * k, ca[1] + (cb[1] - ca[1]) * k, ca[2] + (cb[2] - ca[2]) * k, ca[3] + (cb[3] - ca[3]) * k];
+    }
+  }
+  return colourOf(stops[stops.length - 1]!);
+}
+
+/** The pixel of a picture at (u, v), fractions across and down; null outside it or while it isn't read yet. */
+function pixelAt(href: string, u: number, v: number): RGBA | null {
+  if (u < 0 || v < 0 || u > 1 || v > 1) return null;
+  const px = picturePixels(href);
+  if (!px || !px.width || !px.height) return null;
+  const i = (Math.min(px.height - 1, Math.floor(v * px.height)) * px.width + Math.min(px.width - 1, Math.floor(u * px.width))) * 4;
+  return [px.data[i]!, px.data[i + 1]!, px.data[i + 2]!, px.data[i + 3]! / 255];
+}
+
+/** An image object's picture at `q`: its rectangle's corners, the picture fitted in as preserveAspectRatio says. */
+function imageAt(shape: Shape, q: Vec2): RGBA | null {
+  const image = shape.image!, corners = imageCorners(shape);
+  if (!corners) return null;
+  const [o, right, down] = corners;
+  // From the rectangle (0–1 across and down) to the drawing, and back.
+  const frame: Mat = [right[0] - o[0], right[1] - o[1], down[0] - o[0], down[1] - o[1], o[0], o[1]];
+  let [u, v] = apply(invert(frame), q);
+  const px = picturePixels(image.href);
+  if (px && image.width > 0 && image.height > 0 && !/^none/.test(image.preserveAspectRatio)) {
+    // Meet (default) or slice, centred: the picture's share of the rectangle along each side.
+    const ratio = (px.width / px.height) / (image.width / image.height);
+    const slice = /slice/.test(image.preserveAspectRatio);
+    const sx = slice ? Math.max(1, ratio) : Math.min(1, ratio), sy = slice ? Math.max(1, 1 / ratio) : Math.min(1, 1 / ratio);
+    u = (u - 0.5) / sx + 0.5;
+    v = (v - 0.5) / sy + 0.5;
+  }
+  return pixelAt(image.href, u, v);
+}
+
+/** An Image Fill's picture at `q` (its background beyond it). */
+function imageFillAt(shape: Shape, q: Vec2): RGBA | null {
+  const fill = shape.imageFill!;
+  const px = picturePixels(fill.href);
+  const m = imageFillMatrix(shape, px?.width || fill.sourceWidth, px?.height || fill.sourceHeight);
+  if (!m) return null;
+  let [u, v] = apply(invert(m), q);
+  if (fill.repeat === 'repeat') { u -= Math.floor(u); v -= Math.floor(v); }
+  else if (fill.repeat === 'mirror') { const f = (t: number) => { t = Math.abs(t) % 2; return t > 1 ? 2 - t : t; }; u = f(u); v = f(v); }
+  return pixelAt(fill.href, u, v) ?? parseColor(fill.background);
+}
+
+// Each shape's outline as polygons and their box, worked out once (a map is read at every element of a frame).
+const outlines = new WeakMap<Shape, { polys: Vec2[][]; box: [number, number, number, number] }>();
+function outlineOf(shape: Shape) {
+  let o = outlines.get(shape);
+  if (!o) {
+    const polys = shape.subpaths.filter((sp) => sp.closed || shape.image).map((sp) => flatten(sp));
+    const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const poly of polys) for (const [x, y] of poly) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
+    outlines.set(shape, (o = { polys, box }));
+  }
+  return o;
+}
+
+/** What a shape paints at `q`, or null where it paints nothing (outside its fill, no fill). */
+function paintOf(shape: Shape, q: Vec2): RGBA | null {
+  const fill = shape.style.fill;
+  if (!shape.image && !shape.imageFill && (!fill || fill === 'none')) return null;
+  const { polys, box } = outlineOf(shape);
+  if (!polys.length || q[0] < box[0] || q[1] < box[1] || q[0] > box[2] || q[1] > box[3] || !insidePolygons(polys, q)) return null;
+  let colour: RGBA | null;
+  if (shape.image) colour = imageAt(shape, q);
+  else if (shape.imageFill) colour = imageFillAt(shape, q);
+  else {
+    const ref = /^url\(#([^)]+)\)$/.exec(fill!.trim());
+    colour = ref ? (() => { const g = shape.gradients?.find((x) => x.id === ref[1]); return g ? gradientAt(g, shape, q) : null; })() : parseColor(fill);
+  }
+  if (!colour) return null;
+  const alpha = Number(shape.style['fill-opacity'] ?? 1) * Number(shape.style.opacity ?? 1);
+  colour[3] *= Number.isFinite(alpha) ? clamp01(alpha) : 1;
+  return colour;
+}
+
+/**
+ * How bright `geo` is at `q`, 0 (black, or nothing there) to 1 (white): its fills (plain colours, gradients,
+ * pictures) one over the other in drawing order, over black. Strokes don't count.
+ */
+export function brightnessAt(geo: Geometry, q: Vec2): number {
+  let r = 0, g = 0, b = 0;
+  for (const shape of geo.shapes) {
+    const c = paintOf(shape, q);
+    if (!c) continue;
+    const a = clamp01(c[3]);
+    r = c[0] * a + r * (1 - a); g = c[1] * a + g * (1 - a); b = c[2] * a + b * (1 - a);
+  }
+  return clamp01((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255);
+}

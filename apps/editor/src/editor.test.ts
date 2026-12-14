@@ -84,6 +84,48 @@ describe('Editor', () => {
     expect(group.name).toBe('Physics');
     expect(group.kind === 'group' && group.children[0]!.stack.map((m) => m.type)).toEqual(['rigidbody']);
   });
+  it('shows the selection\'s fill and stroke in the rail, and the rail\'s own again without one', () => {
+    const e = new Editor();
+    e.scene = { version: 1, objects: [
+      { kind: 'shape', id: 'plain', name: 'Plain', stack: [], shape: 'ellipse', params: { width: 40, height: 40, stroke: true } },
+      { kind: 'object', id: 'logo', name: 'Logo', stack: [], source: '<svg viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="#f80" stroke="#0af"/></svg>' },
+    ] };
+    e.fillColor = '#123456';
+    e.strokeColor = '#654321';
+    e.selected = 'plain';
+    // Its shape's defaults, as it is drawn.
+    expect([e.currentFill, e.currentOutline, e.currentStrokeOff]).toEqual(['#d9d9d9', '#ededed', false]);
+    e.selected = 'logo';
+    expect([e.currentFill, e.currentOutline, e.currentFillOff, e.currentStrokeOff]).toEqual(['#ff8800', '#00aaff', false, false]);
+    e.selected = null;
+    expect([e.currentFill, e.currentOutline]).toEqual(['#123456', '#654321']);
+  });
+  it('swaps the selection\'s fill and stroke: a shape\'s as drawn, an SVG\'s too', () => {
+    const e = new Editor();
+    e.scene = { version: 1, objects: [
+      { kind: 'shape', id: 'plain', name: 'Plain', stack: [], shape: 'ellipse', params: { width: 40, height: 40, fillColor: '#ff0000', stroke: true } },
+      { kind: 'object', id: 'logo', name: 'Logo', stack: [], source: '<svg viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="#f80" stroke="none" stroke-width="2"/></svg>' },
+    ] };
+    e.strokeColor = '#654321';
+    e.selected = 'plain';
+    e.swapFillStroke();
+    const plain = e.scene!.objects[0]!;
+    expect(plain.kind === 'shape' && plain.params).toMatchObject({ fillColor: '#ededed', strokeColor: '#ff0000', fill: true, stroke: true });
+    e.selected = 'logo';
+    e.swapFillStroke();
+    const logo = e.scene!.objects[1]!;
+    expect(logo.kind === 'object' && logo.source).toContain('stroke="#f80" fill="none" stroke-width="2"');
+    expect([e.currentFillOff, e.currentOutline]).toEqual([true, '#ff8800']);
+  });
+  it('swapping an SVG fill with no stroke leaves it unfilled, not black', () => {
+    const e = new Editor();
+    e.scene = { version: 1, objects: [{ kind: 'object', id: 'b', name: 'B', stack: [], source: '<svg viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="#ff0000"/></svg>' }] };
+    e.selected = 'b';
+    e.swapFillStroke();
+    const b = e.scene!.objects[0]!;
+    expect(b.kind === 'object' && b.source).toBe('<svg viewBox="0 0 10 10"><path d="M0 0h10v10z" stroke="#ff0000" fill="none" /></svg>');
+    expect([e.currentFillOff, e.currentOutline, e.currentStrokeOff]).toEqual([true, '#ff0000', false]);
+  });
   it('starts an empty Physics group when nothing is selected', () => {
     const e = new Editor();
     e.scene = { version: 1, objects: [{ kind: 'shape', id: 'ball', name: 'Ball', stack: [], shape: 'ellipse', params: { width: 40, height: 40 } }] };

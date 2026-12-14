@@ -15,6 +15,7 @@ import { wind } from './wind';
 import { flow } from './flow';
 import { marble } from './marble';
 import { sand } from './sand';
+import { objectfill } from './objectfill';
 import { cloth } from './cloth';
 import { physics } from './physics';
 import { rigidbody } from './rigidbody';
@@ -25,7 +26,7 @@ import { life } from './life';
 import { followpath } from './followpath';
 import { flowfield } from './flowfield';
 import { wavelines } from './wavelines';
-import { bevel, blur, displace, glass, glow, grain, halo, ink, innershadow, reaction, shadow, thicken, tone } from './filters';
+import { bevel, blur, displace, glass, glow, grain, halo, ink, innershadow, reaction, feedback, shadow, thicken, tone } from './filters';
 import { fractal } from './fractal';
 import { blocks, rgbsplit, scanlines, slices, streaks } from './glitch';
 import { corrupt } from './corrupt';
@@ -98,15 +99,15 @@ export { spherized } from './spherize';
 import { stagger } from './stagger';
 import { step } from './step';
 import { each, shapevalues } from './each';
-import { keep, sort } from './elements';
+import { keep, sort, release } from './elements';
 import { transform } from './transform';
 import { twist } from './twist';
 import { wave } from './wave';
 
 export { corrupt };
 export { adjustments, brightness, contrast, levels, shadows, highlights, gamma, fade, saturation, vibrance, hue, temperature, tintbalance, sepia, colorize, invertColors, posterize, threshold };
-export { bevel, blocks, blur, displace, glass, glow, grain, halo, ink, innershadow, reaction, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
-export { pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, keepbounds, texture, relief, explosion, expand, inline, hop, feather, gravity, softbody, cloth, pin, wind, flow, marble, sand, ends, physics, rigidbody, rigidpieces, field, life, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, keep, sort, taper, simplify, widthprofile, tint, trace, echo, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
+export { bevel, blocks, blur, displace, glass, glow, grain, halo, ink, innershadow, reaction, feedback, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
+export { pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, keepbounds, texture, relief, explosion, expand, inline, hop, feather, gravity, softbody, cloth, pin, wind, flow, marble, sand, objectfill, ends, physics, rigidbody, rigidpieces, field, life, followpath, flowfield, wavelines, fractal, gradient, imagefill, halftone, vectorGrain, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, spikes, stagger, step, each, shapevalues, keep, sort, release, taper, simplify, widthprofile, tint, trace, echo, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
 
 /** Every built-in modifier. For a lighter bundle, import only the ones you need. */
 export const builtins = [
@@ -189,6 +190,7 @@ export const builtins = [
   shapevalues,
   keep,
   sort,
+  release,
   oscillate,
   wiggle,
   pulse,
@@ -206,6 +208,7 @@ export const builtins = [
   flow,
   marble,
   sand,
+  objectfill,
   physics,
   rigidbody,
   rigidpieces,
@@ -228,6 +231,7 @@ export const builtins = [
   glass,
   bevel,
   reaction,
+  feedback,
   thicken,
   tone,
   ...adjustments,

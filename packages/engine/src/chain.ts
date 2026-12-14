@@ -7,6 +7,8 @@ import { spotsOf } from './area-field';
 export interface FilterChain {
   /** How far they reach beyond the object's box in total, in document units. */
   pad: number;
+  /** Its area is the whole document (a filter whose picture may go anywhere: Feedback). */
+  page: boolean;
   /** The same for a box of that size (some reach farther on a larger drawing). */
   padFor(box: { width: number; height: number }): number;
   markup(id: string, place: FilterPlace): string;
@@ -74,13 +76,17 @@ export function chainFrom(list: ChainFilter[]): FilterChain | null {
         params: f.params,
         size: place.size,
         rotation: place.rotation,
-        ...(Array.isArray(center) && typeof center[0] === 'number' && typeof center[1] === 'number' ? { center: place.point(center[0], center[1]) } : {}),
+        // (A filter over the whole document measures its Center in it: Feedback turns about a point of the page.)
+        ...(Array.isArray(center) && typeof center[0] === 'number' && typeof center[1] === 'number'
+          ? { center: f.def.page && place.region ? [place.region[0] + center[0] * place.region[2], place.region[1] + center[1] * place.region[3]] as [number, number] : place.point(center[0], center[1]) }
+          : {}),
         ...(f.params.area === 'points' && Array.isArray(f.params.points) ? { spots: spotsOf(f.params.points, place) } : {}),
         ...(nested.length ? { children: nested } : {}),
       } as FilterStep;
     });
   return {
     pad: padOf(filters),
+    page: filters.some((f) => f.def.page),
     padFor: (box) => padOf(filters, box),
     markup: (id, place) => run(filters, 'SourceGraphic', id, place, (n) => `f${n}`),
     steps: (place) => stepsOf(filters, place),

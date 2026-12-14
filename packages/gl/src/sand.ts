@@ -4,7 +4,7 @@
 // passes (a Margolus neighbourhood, so every block can be worked out at once). The drawing is a vessel open at the
 // top: a grain inside it never leaves it, one outside moves freely and is lost at the bottom of the grid.
 import { SAND_MASK, builtins, bounds, parseColor, rasterize, type Geometry, type ModifierDef, type SandFill, type Shape, type SubPath } from '@svertik/engine';
-import { Fn, If, cos, float, floor, fract, sin, vec2, instanceIndex, instancedArray, int, max, min, positionLocal, select, storage, uint, uniform, vec4 } from 'three/tsl';
+import { Fn, If, cos, float, floor, fract, mix, sin, vec2, instanceIndex, instancedArray, int, max, min, positionLocal, select, storage, uint, uniform, vec4 } from 'three/tsl';
 import { Vector2, Vector3 } from 'three';
 import { fillable, unpainted } from './each';
 import { tuning } from './tuning';
@@ -18,6 +18,8 @@ const STEP = 1 / 60;
 const MAX_CELLS = 1_500_000;
 const CATCH_UP = 30;
 const JUMP = 1;
+/** Seconds of Pour a frame's steps can read (a catch-up's, one a second). */
+const SCHEDULE = CATCH_UP + 4;
 /** Passes a step at most (how fast grains may fall, in cells a step). */
 const MAX_PASSES = 16;
 
@@ -97,10 +99,25 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
   const inside: N = instancedArray(new Float32Array(cells), 'float');
   const mask: N = instancedArray(new Float32Array(SAND_MASK * SAND_MASK), 'float');
   const u = {
-    tick: uniform(0), pour: uniform(0), from: uniform(0), to: uniform(0), seed: uniform(0), stick: uniform(0.25),
+    pour: uniform(0), from: uniform(0), to: uniform(0), seed: uniform(0), stick: uniform(0.25),
     origin: uniform(new Vector2()), grain: uniform(1), color: uniform(new Vector3(1, 1, 1)), shade: uniform(0.3), falling: uniform(0),
     shaped: uniform(0), spin: uniform(1), heap: uniform(0),
     mode: uniform(0), count: uniform(1), period: uniform(2), palette: Array.from({ length: 8 }, () => uniform(new Vector3(1, 1, 1))),
+  };
+  // The step's number, kept on the GPU and counted up there by `advance` at the start of each step: a uniform set
+  // between steps is not seen by all of them when many run in one frame (catching up), and the random draws and
+  // the layers read it.
+  const clock: N = instancedArray(new Float32Array(1), 'float');
+  const advance = Fn(() => { clock.element(0).assign(clock.element(0).add(1)); })().compute(1);
+  const T: N = clock.element(0);
+  // Pour over the steps of a frame, a value a second from step `base` on (catching up, as it was then; else Pour
+  // now), on the GPU too for the same reason.
+  const pours: N = instancedArray(new Float32Array(SCHEDULE), 'float');
+  const base = uniform(0);
+  const poured = (): N => {
+    const at: N = T.sub(base).mul(STEP).max(0).min(SCHEDULE - 1.001);
+    const k: N = int(floor(at));
+    return mix(pours.element(k), pours.element(k.add(1)), fract(at));
   };
   const C = int(cols), R = int(rows);
   const imax: N = max, imin: N = min;
@@ -111,12 +128,12 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
     const i: N = int(instanceIndex);
     const x: N = u.origin.x.add(float(i).add(0.5).mul(u.grain));
     const over: N = x.greaterThanEqual(u.from).and(x.lessThanEqual(u.to));
-    If(over.and(hash(i, u.tick, u.seed).lessThan(u.pour)), () => {
+    If(over.and(hash(i, T, u.seed).lessThan(poured())), () => {
       // A grain: 1 + (its colour's number + its shade) / 8.
-      const random: N = floor(hash(i, u.tick.add(104729), u.seed).mul(u.count));
-      const layer: N = floor(float(u.tick).mul(STEP).div(u.period)).mod(u.count);
+      const random: N = floor(hash(i, T.add(104729), u.seed).mul(u.count));
+      const layer: N = floor(T.mul(STEP).div(u.period)).mod(u.count);
       const index: N = select(u.mode.equal(1), random, select(u.mode.equal(2), layer, float(0)));
-      falling[0].element(i).assign(float(1).add(index.add(hash(i, u.tick.add(7919), u.seed).mul(0.999)).div(8)));
+      falling[0].element(i).assign(float(1).add(index.add(hash(i, T.add(7919), u.seed).mul(0.999)).div(8)));
     });
   })().compute(cols);
 
@@ -130,7 +147,7 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
     const below: N = at(x, y.add(1));
     const floor_: N = last.or(inside.element(below).lessThan(0.5)).or(settled.element(below).greaterThan(0.5));
     const rest: N = inside.element(i).greaterThan(0.5).and(settled.element(i).lessThan(0.5)).and(floor_);
-    If(g.greaterThan(0.5).and(rest).and(hash(i, u.tick, u.seed.add(31)).lessThan(u.stick)), () => {
+    If(g.greaterThan(0.5).and(rest).and(hash(i, T, u.seed.add(31)).lessThan(u.stick)), () => {
       settled.element(i).assign(g);
       g.assign(0);
     });
@@ -153,7 +170,7 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
       const free = (v: N): N => v.lessThan(0.5);
       If(real(a).and(free(c)), () => { c.assign(a); a.assign(0); });
       If(real(b).and(free(d)), () => { d.assign(b); b.assign(0); });
-      const left: N = hash(k, u.tick.mul(2).add(odd), u.seed).lessThan(0.5);
+      const left: N = hash(k, T.mul(2).add(odd), u.seed).lessThan(0.5);
       const slideA = () => If(real(a).and(free(b)).and(free(d)), () => { d.assign(a); a.assign(0); });
       const slideB = () => If(real(b).and(free(a)).and(free(c)), () => { c.assign(b); b.assign(0); });
       If(left, () => { slideB(); slideA(); }).Else(() => { slideA(); slideB(); });
@@ -202,6 +219,7 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
     return vec4(colour.mul(tone).mul(on), on);
   })();
 
+  const schedule = new Float32Array(SCHEDULE);
   let time = 0, seen = 0, started = '', owed = 0, tick = 0, held: Uint8Array | null = null, heldMask: Uint8Array | null = null, fill: SandFill | null = null;
   const clear = () => { for (const b of [...falling, settled]) { (b.value.array as Float32Array).fill(0); b.value.needsUpdate = true; } };
   return {
@@ -242,8 +260,19 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
         // (From the start when it can, step by step, so a time always looks the same.)
         time = Math.max(0, fill.time - CATCH_UP);
         tick = Math.round(time / STEP);
+        (clock.value.array as Float32Array)[0] = tick;
+        clock.value.needsUpdate = true;
       }
       owed = Math.max(0, Math.floor((fill.time - time) / STEP + 1e-6));
+      // Pour for the steps owed: as it was at each second of them when they span one or more (a catch-up), else
+      // Pour now.
+      const span = owed * STEP, values = schedule as Float32Array;
+      const at = fill.pourAt;
+      if (span > 1 && at) for (let k = 0; k < SCHEDULE; k++) values[k] = k <= span + 1 ? at(time + k) : values[k - 1]!;
+      else values.fill(fill.pour);
+      base.value = tick;
+      const sent = pours.value.array as Float32Array;
+      if (values.some((v, k) => v !== sent[k])) { sent.set(values); pours.value.needsUpdate = true; }
     },
     run(compute) {
       if (!fill || !owed) return;
@@ -253,10 +282,8 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
       for (; owed > 0; owed--) {
         tick++;
         time += STEP;
-        u.tick.value = tick;
-        // (One submission a step: the tick, which the random draws read, is the step's.)
         list.length = 0;
-        list.push(pour);
+        list.push(advance, pour);
         for (let k = 0; k < n; k++) list.push(falls[k % 2]);
         list.push(slides[tick % 2], slides[(tick + 1) % 2]);
         compute([...list]);

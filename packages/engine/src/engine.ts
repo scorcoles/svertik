@@ -1,4 +1,5 @@
 import { rng } from './random';
+import { interaction } from './interaction';
 import { stackProfile } from './stack-profile';
 import { expandCompositions } from './composition';
 import type { GroupNode, SceneNode } from './scene';
@@ -75,7 +76,7 @@ export interface StepMemo {
   base?: Geometry;
   resolution?: number;
   /** `deps`: what a step that looked at other objects saw of them (fingerprints); absent when it can't be reused. */
-  steps: { key: string; geo: Geometry; dynamic: boolean; ref: Bounds; deps?: [string, number][] }[];
+  steps: { key: string; geo: Geometry; dynamic: boolean; ref: Bounds; deps?: [string, number][]; drafted?: boolean }[];
 }
 
 /**
@@ -181,21 +182,28 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
       const same = (deps: [string, number][] | undefined) => !!deps && !!target?.fingerprint && deps.every(([id, h]) => target.fingerprint!(id) === h);
-      if (reuse && cached && cached.key === key && (!cached.dynamic || same(cached.deps))) {
+      // (A quick draft made while adjusting is worked out properly once that ends.)
+      if (reuse && cached && cached.key === key && (!cached.dynamic || same(cached.deps)) && !(cached.drafted && !interaction.adjusting)) {
         geo = cached.geo;
         ref = cached.ref;
         res = Math.max(ref.width, ref.height) * resolution || 1;
         return;
       }
       reuse = false;
-      let dynamic = false;
+      let dynamic = false, drafted = false;
       // Fingerprints of the objects this step looks at; dropped when it also reads the past (it can't be reused).
       let deps: [string, number][] | undefined = [];
-      const look = target && ((id: string) => {
+      const look = target && ((id: string, paint?: boolean) => {
         dynamic = true;
-        if (deps && target.fingerprint) deps.push([id, target.fingerprint(id)]); else deps = undefined;
-        return target(id);
-      });
+        // (Kept with the mark the lookup gives a painted reference, so checking it again sees the paint too.)
+        if (deps && target.fingerprint) deps.push([paint ? id + '\u0001' : id, target.fingerprint(id, paint)]); else deps = undefined;
+        return target(id, paint);
+      }) as ModifierContext['target'];
+      if (look && target?.variant) look.variant = (id, salt) => {
+        dynamic = true;
+        if (deps && target.fingerprint) deps.push([id + '\u0001', target.fingerprint(id, true)]); else deps = undefined;
+        return target.variant!(id, salt);
+      };
       const past: TrailLookup | undefined = trail && ((...args) => ((dynamic = true), (deps = undefined), trail(...args)));
       if (inst.enabled !== false) {
         const def = registry.get(inst.type);
@@ -216,7 +224,9 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
             };
           })() : undefined;
           const startedAt = stackProfile.on ? performance.now() : 0;
+          interaction.drafted = false;
           geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(inst.type === 'each' && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) }));
+          drafted = interaction.drafted;
           if (stackProfile.on) stackProfile.add(inst.id, inst.type, performance.now() - startedAt);
           if (def.reframe) {
             const b = bounds(geo);
@@ -227,7 +237,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           }
         }
       }
-      if (memo) memo.steps[i] = { key, geo, dynamic, ref, ...(dynamic && deps ? { deps } : {}) };
+      if (memo) memo.steps[i] = { key, geo, dynamic, ref, ...(dynamic && deps ? { deps } : {}), ...(drafted ? { drafted } : {}) };
     });
     // Mask is a post-process, even when it precedes Clone in the stack.
     const lastMask = [...stack].reverse().find(inst => inst.enabled !== false && registry.get(inst.type)?.mask && inst.params?.source);
@@ -277,7 +287,27 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     if (!def) return [inst.params];
     return Object.entries(def.params as Record<string, { type: string; asDrawn?: boolean }>).filter(([, spec]) => (spec.type === 'node' || spec.type === 'nodes') && !spec.asDrawn).map(([name]) => inst.params?.[name]);
   };
-  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, references, locals: !!engineOptions.locals });
+  // Every Seed of a stack moved by `salt` (an object drawn once per copy, each its own: Object Fill); null if it has none.
+  const reseed = (stack: ModifierInstance[], salt: number): ModifierInstance[] | null => {
+    let changed = false;
+    const walk = (list: ModifierInstance[]): ModifierInstance[] => list.map((inst) => {
+      const def = registry.get(inst.type);
+      const seeds = def ? Object.entries(def.params as Record<string, { type: string; default?: unknown }>).filter(([, spec]) => spec.type === 'seed') : [];
+      let params = inst.params;
+      if (seeds.length && inst.enabled !== false) {
+        params = { ...inst.params };
+        for (const [name, spec] of seeds) {
+          const own = Number(inst.params?.[name] ?? spec.default ?? 1);
+          params[name] = ((Number.isFinite(own) ? own : 1) + salt * 7919) % 2147483647;
+        }
+        changed = true;
+      }
+      return { ...inst, params, ...(inst.children ? { children: walk(inst.children) } : {}) };
+    });
+    const out = walk(stack);
+    return changed ? out : null;
+  };
+  const documents = createDocumentEvaluator(runStack, filtersOf, { maskOf, passive, references, reseed, locals: !!engineOptions.locals });
   // The past, for effects that read it (`history`): the scene at other times, with every stack cut right
   // before them (so they see their input, and don't ask for their own past again). Kept per time while the
   // scene, apart from its time, doesn't change: while playing, each frame adds one time at most.

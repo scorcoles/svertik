@@ -106,6 +106,11 @@ export interface SandFill {
   spin: number;
   /** 0–1: how much each grain strays from its cell and grows, over its neighbours (a heap, not a grid). */
   heap: number;
+  /**
+   * Pour at another time of the simulation (seconds, as `time`), when it may have been otherwise: catching up
+   * after a jump, each step pours as it did then. Absent: `pour` all along.
+   */
+  pourAt?: (time: number) => number;
   /** Whether the grains still falling are painted too (else only the sand settled in the drawing). */
   falling: boolean;
   time: number;
@@ -260,7 +265,7 @@ export interface TextureFill {
   amount: number;
   /** Noise that bends the pattern (in cells) and how fine it is: a checker or stripes turned liquid. */
   warp: number; warpScale: number;
-  /** Custom: the value of each pixel (0–1 across the colours), a formula of pixel.x, y, r, a (in cells) and t (Evolution). */
+  /** Custom: the value of each pixel (0–1 across the colours), a formula of pixel.x, y, r, a (in cells), t (Evolution) and d (inside the outline, 0–1). */
   formula?: string;
 }
 
@@ -401,6 +406,8 @@ export interface Shape {
   filterRegion?: string;
   /** Runtime input emission, shared by copies from one Mouse event. */
   emission?: number;
+  /** Let out by Release: a body born where it is, never a piece of another (Physics). */
+  released?: boolean;
   /** Internal tag for keeping a parent's nested shapes in one time signal. */
   signalGroup?: number;
   /** In a text: which word and which line the letter belongs to (for Range by words or lines). */
@@ -1003,6 +1010,19 @@ export function withTags(shape: Shape, extra: Partial<Shape>): Shape {
   const rest: Record<string, unknown> = {};
   for (const key of Object.keys(shape)) if (key !== 'subpaths') rest[key] = (shape as unknown as Record<string, unknown>)[key];
   return placedCopy({ ...(rest as Omit<Shape, 'subpaths'>), ...extra }, copy.from, copy.matrix, copy.exact);
+}
+
+/**
+ * A placed copy whose points nobody has read, moved by `m` as a whole: still one (its matrix, and its instance's,
+ * follow). Null for any other shape.
+ */
+export function movePlacedCopy(shape: Shape, m: Mat): Shape | null {
+  const copy = pending.get(shape);
+  if (!copy) return null;
+  const rest: Record<string, unknown> = {};
+  for (const key of Object.keys(shape)) if (key !== 'subpaths') rest[key] = (shape as unknown as Record<string, unknown>)[key];
+  const instance = shape.instance ? { instance: { source: shape.instance.source, matrix: multiply(m, shape.instance.matrix) } } : {};
+  return placedCopy({ ...(rest as Omit<Shape, 'subpaths'>), ...instance }, copy.from, multiply(m, copy.matrix), copy.exact);
 }
 
 /** Whether a shape is a placed copy whose points nobody has read (see `placedCopy`). */

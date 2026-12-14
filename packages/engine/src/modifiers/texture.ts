@@ -66,7 +66,7 @@ export const texture = defineModifier({
   },
 });
 
-/** Whether `source` is a formula the GPU can paint per pixel (it reads only pixel.x, y, r, a, t, pi and e). */
+/** Whether `source` is a formula the GPU can paint per pixel (it reads only pixel.x, y, r, a, t, d, pi and e). */
 export function validFormula(source: unknown): boolean {
   if (typeof source !== 'string' || !source.trim()) return false;
   try {

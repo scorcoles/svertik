@@ -1,10 +1,12 @@
 // Scene: several objects and groups, each with its own effect stack and placement.
 
 import { rng } from './random';
-import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, placeInstance, type Bounds, type FilterDef, type Geometry, type Shape, type Vec2 } from './geometry';
+import { interaction } from './interaction';
+import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type Geometry, type Shape, type Vec2 } from './geometry';
 import { hasPercent } from './units';
 import { importSVG } from './importer';
 import { fontsOf, fontsVersion, hasFont, loadFont } from './fonts';
+import { picturesVersion } from './brightness';
 import { buildShape, shapeRegistry } from './shapes';
 import { apply, IDENTITY, invert, multiply, rotateScale, translate, type Mat } from './matrix';
 import { findModifier, orientAngles, sampleScene, trackValue } from './animation';
@@ -133,19 +135,23 @@ const transformGeo = (geo: Geometry, m: Mat): Geometry => {
   return out;
 };
 const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
-  const moved = mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
-  moved.shapes = moved.shapes.map((shape) => {
-    let out = placeInstance(shape, m);
-    if (shape.imageFill || shape.texture) out = { ...out, patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) };
-    else if (shape.materialTransform) out = { ...out, materialTransform: multiply(m, shape.materialTransform) };
-    if (shape.local) out = { ...out, local: { ...shape.local, matrix: multiply(m, shape.local.matrix) } };
-    if (shape.force) out = { ...out, force: transformForce(shape.force, m) };
-    if (shape.pins) out = { ...out, pins: transformPins(shape.pins, m) };
-    if (shape.wind) out = { ...out, wind: transformWinds(shape.wind, m) };
+  // (Placed copies whose points nobody has read stay so: only their matrix moves.)
+  const placedCopies = geo.shapes.map((shape) => movePlacedCopy(shape, m));
+  const moved = placedCopies.some(Boolean)
+    ? { ...geo, shapes: geo.shapes.map((shape, i) => placedCopies[i] ?? mapPoints({ ...geo, shapes: [shape] }, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]).shapes[0]!) }
+    : mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+  moved.shapes = moved.shapes.map((shape, i) => {
+    let out = placedCopies[i] ?? placeInstance(shape, m);
+    if (shape.imageFill || shape.texture) out = withTags(out, { patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) });
+    else if (shape.materialTransform) out = withTags(out, { materialTransform: multiply(m, shape.materialTransform) });
+    if (shape.local) out = withTags(out, { local: { ...shape.local, matrix: multiply(m, shape.local.matrix) } });
+    if (shape.force) out = withTags(out, { force: transformForce(shape.force, m) });
+    if (shape.pins) out = withTags(out, { pins: transformPins(shape.pins, m) });
+    if (shape.wind) out = withTags(out, { wind: transformWinds(shape.wind, m) });
     if (shape.impulse) {
       const [x, y] = shape.impulse.velocity;
       const pin = shape.impulse.pin;
-      out = { ...out, impulse: { ...shape.impulse, velocity: [m[0] * x + m[2] * y, m[1] * x + m[3] * y], spin: shape.impulse.spin * (m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1), ...(pin ? { pin: [m[0] * pin[0] + m[2] * pin[1] + m[4], m[1] * pin[0] + m[3] * pin[1] + m[5]] as Vec2 } : {}) } };
+      out = withTags(out, { impulse: { ...shape.impulse, velocity: [m[0] * x + m[2] * y, m[1] * x + m[3] * y], spin: shape.impulse.spin * (m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1), ...(pin ? { pin: [m[0] * pin[0] + m[2] * pin[1] + m[4], m[1] * pin[0] + m[3] * pin[1] + m[5]] as Vec2 } : {}) } });
     }
     return out;
   });
@@ -175,6 +181,13 @@ const boundsOfNow = (geo: Geometry, m: Mat): Bounds => {
     if (ty > y1) y1 = ty;
   };
   for (const shape of geo.shapes) {
+    // (A placed copy whose points nobody has read: the box of its drawing under its matrix, kept per drawing.)
+    const placed = movePlacedCopy(shape, m);
+    if (placed) {
+      const b = bounds({ viewBox: geo.viewBox, shapes: [placed] });
+      if (b.width > 0 || b.height > 0) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height); }
+      continue;
+    }
     for (const sp of shape.subpaths) {
       add(sp.start[0], sp.start[1]);
       for (const s of sp.segs) {
@@ -226,12 +239,25 @@ export interface PastScenes {
 }
 
 /** Geometry of another node, already in the coordinates of the stack asking for it (or null if not known yet). */
-export type TargetLookup = ((id: string) => Geometry | null) & {
+/** Marks a reference that sees the other object's paint as well as its drawing (see TargetLookup). */
+const PAINTED = '\u0001';
+
+/**
+ * `paint`: the one asking copies the other's paint (Object Fill), so a change of colour alone counts as a change
+ * (for the others, only the drawing and where it is count).
+ */
+export type TargetLookup = ((id: string, paint?: boolean) => Geometry | null) & {
   /**
    * A fingerprint of what the lookup would give for `id`, without building it, registered as a dependency the
    * same as a lookup: a stack step that looked at other objects is reused while their fingerprints don't change.
    */
-  fingerprint?: (id: string) => number;
+  fingerprint?: (id: string, paint?: boolean) => number;
+  /**
+   * The object `id` made again with every Seed of its effects moved by `salt` (one per copy, each its own:
+   * Color › Random, Noise…), in the same coordinates as the lookup; null if its effects have no seed (then it is
+   * the same as the lookup's).
+   */
+  variant?: (id: string, salt: number) => Geometry | null;
 };
 
 /**
@@ -253,6 +279,8 @@ export function createDocumentEvaluator(
     locals?: boolean;
     /** Effects that leave the geometry as it is (filters, masks): see splitTail. */
     passive?: (inst: ModifierInstance) => boolean;
+    /** A stack with every Seed moved by `salt`, or null if it has none (see TargetLookup.variant). */
+    reseed?: (stack: ModifierInstance[], salt: number) => ModifierInstance[] | null;
     /** The values of an effect's parameters that name other objects (its `node` and `nodes` parameters). */
     references?: (inst: ModifierInstance) => unknown[];
   } = {},
@@ -288,7 +316,10 @@ export function createDocumentEvaluator(
   };
   // `deps`: for the ones that use another object, a fingerprint of what they saw of each (its geometry and
   // where both were). While it doesn't change, the result holds: touching something else doesn't redo it.
-  const cache = new Map<string, { key: string; source: Geometry; result: Geometry; dynamic: boolean; deps: [string, number][]; refs: StackRefs; volatile?: boolean }>();
+  const cache = new Map<string, { key: string; source: Geometry; result: Geometry; dynamic: boolean; deps: [string, number][]; refs: StackRefs; volatile?: boolean; drafted?: boolean }>();
+  // Each object made again with its Seeds moved (TargetLookup.variant), and what it gave per salt while its entry holds.
+  const remakes = new Map<string, (salt: number) => Geometry | null>();
+  const remade = new WeakMap<object, Map<number, Geometry | null>>();
   const groupCache = new Map<string, { key: string; result: Geometry; refs: StackRefs }>();
   const groupInputs = new Map<string, { key: string; geo: Geometry }>();
   let liveSources = 0;
@@ -447,9 +478,13 @@ export function createDocumentEvaluator(
       return h;
     };
     /** What `ownerId` sees of `id`: changes if the other changes or if either of them moves. */
-    const depOf = (ownerId: string, id: string) => {
+    const depOf = (ownerId: string, ref: string) => {
+      // (A reference marked PAINTED sees the other's paint too: for effects that copy it, as Object Fill.)
+      const painted = ref.endsWith(PAINTED), id = painted ? ref.slice(0, -1) : ref;
       const owner = known.get(ownerId);
-      return owner && known.has(id) ? mix(printOf(id), owner.world) : -1;
+      if (!owner || !known.has(id)) return -1;
+      const h = mix(printOf(id), owner.world);
+      return painted ? (Math.imul(h ^ paintMark(known.get(id)!.geo), 16777619) | 0) : h;
     };
     let nodes = new Map<string, NodeInfo>();
     let shapes: Shape[] = [];
@@ -474,9 +509,9 @@ export function createDocumentEvaluator(
           seenDeps.push({ owner: ownerId, id, h });
           return h;
         };
-        const look: TargetLookup = (id) => {
+        const look: TargetLookup = (id, paint) => {
           if (!id || id === ownerId) return null;
-          register(id);
+          register(paint ? id + PAINTED : id);
           const owner = known.get(ownerId);
           const t = known.get(id);
           if (!owner || !t) return null;
@@ -488,7 +523,15 @@ export function createDocumentEvaluator(
           lookedAt.set(t.geo, { inverse, geo });
           return geo;
         };
-        look.fingerprint = (id) => (!id || id === ownerId ? -3 : register(id));
+        look.fingerprint = (id, paint) => (!id || id === ownerId ? -3 : register(paint ? id + PAINTED : id));
+        look.variant = (id, salt) => {
+          if (!id || id === ownerId) return null;
+          register(id + PAINTED);
+          const owner = known.get(ownerId), t = known.get(id), remake = remakes.get(id);
+          if (!owner || !t || !remake) return null;
+          const local = remake(salt);
+          return local && transformGeo(local, multiply(invert(owner.world), t.world));
+        };
         return look;
       };
 
@@ -716,14 +759,16 @@ export function createDocumentEvaluator(
           if (options.locals && direct && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true }));
           const tail = split.tail;
           // Text depends on the registered fonts: when a new one arrives, it is drawn again.
-          const key =
+          let key =
             node.kind === 'instance'
               ? JSON.stringify([resolution, head]) + '\n' + instSrc!.key + childKey
               : node.kind === 'object' ? JSON.stringify([resolution, head]) + '\n' + node.source + childKey : JSON.stringify([resolution, head, node.shape, node.params, node.shape === 'text' ? fontsVersion() : 0, hasPercent(node.params) ? [scene.document?.width, scene.document?.height] : 0]) + childKey;
+          // A Field › Image reads pictures, which a browser decodes in the background: worked out again when one arrives.
+          if (head.some((inst) => inst.type === 'field' && (inst.params as { shape?: unknown } | undefined)?.shape === 'image')) key += '\n' + picturesVersion();
           let entry = cache.get(node.id);
           // One that uses another object is valid if what it sees of it hasn't changed.
           // A trail, or an effect that reads its past (Echo), depends on the time: it is not cached.
-          const fresh = entry && !entry.volatile && entry.key === key && (!entry.dynamic || entry.deps.every(([id, h]) => depOf(node.id, id) === h));
+          const fresh = entry && !entry.volatile && !(entry.drafted && !interaction.adjusting) && entry.key === key && (!entry.dynamic || entry.deps.every(([id, h]) => depOf(node.id, id) === h));
           if (entry && fresh && entry.dynamic) {
             asked = true;
             for (const [id, h] of entry.deps) seenDeps.push({ owner: node.id, id, h });
@@ -739,9 +784,23 @@ export function createDocumentEvaluator(
             usedTrail = false;
             const computed = runStack(combinedSource, head, ref, resolution, lookupFor(node.id, deps), memoOf(node.id), refs, trailFor(node.id), historyFor(node.id, () => (usedTrail = true)), rebuild, alternatives);
             const result = local.length ? { ...computed, shapes: computed.shapes.map(({ signalGroup: _signalGroup, ...shape }) => shape) } : computed;
-            entry = { key, source, result, dynamic: asked, deps, refs, volatile: usedTrail };
+            entry = { key, source, result, dynamic: asked, deps, refs, volatile: usedTrail, drafted: memoOf(node.id).steps.some((step) => step?.drafted) };
             asked = asked || before;
             cache.set(node.id, entry);
+          }
+          if (options.reseed) {
+            const made = entry, reseed = options.reseed, all = [...head, ...tail];
+            remakes.set(node.id, (salt) => {
+              let byTheSalt = remade.get(made);
+              if (!byTheSalt) remade.set(made, (byTheSalt = new Map()));
+              if (byTheSalt.has(salt)) return byTheSalt.get(salt)!;
+              const stackFor = reseed(all, salt);
+              const source = childShapes.length ? { ...made.source, shapes: [...made.source.shapes, ...childShapes] } : made.source;
+              const out = stackFor ? runStack(source, stackFor, ref, resolution, lookupFor(node.id), undefined, {}, undefined, undefined, rebuild) : null;
+              byTheSalt.set(salt, out);
+              if (byTheSalt.size > 4000) byTheSalt.clear();
+              return out;
+            });
           }
           let output = entry.result;
           let outRefs = entry.refs;
@@ -765,10 +824,8 @@ export function createDocumentEvaluator(
           if (node.visible === false || (imageFillSources.has(node.id) && output.shapes.some((shape) => shape.image))) return [];
           // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
           const sameCount = options.locals && entry.result.shapes.length === placed.shapes.length;
-          const tagged = placed.shapes.map((s, i) => {
-            const { local: _stale, ...shape } = s;
-            return { ...shape, node: s.node ?? node.id, ...(sameCount ? { local: { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } } : {}) };
-          });
+          // (withTags: a placed copy whose points nobody has read stays one.)
+          const tagged = placed.shapes.map((s, i) => withTags(s, { node: s.node ?? node.id, local: sameCount ? { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } : undefined }));
           return withMask(node, withFilters(node, withBlend(withOpacity(adoptInner(node, output, tagged), node.opacity), node.blend)));
         }
         // Group: the children at their places; then the group's stack on all of them; then its placement.
@@ -904,7 +961,7 @@ export function createDocumentEvaluator(
     for (const id of [...cache.keys()]) if (!seen.has(id)) cache.delete(id);
     for (const id of [...groupCache.keys()]) if (!seen.has(id)) groupCache.delete(id);
     for (const id of [...groupInputs.keys()]) if (!seen.has(id)) groupInputs.delete(id);
-    for (const map of [sources, memos]) for (const id of [...map.keys()]) if (!seen.has(id)) map.delete(id);
+    for (const map of [sources, memos, remakes]) for (const id of [...map.keys()]) if (!seen.has(id)) map.delete(id);
 
     // A hidden object used as a mask isn't drawn, so its own filters weren't kept: the mask still needs them.
     for (const m of masked.values()) {
@@ -943,7 +1000,7 @@ export function createDocumentEvaluator(
         // Where its shapes ended up: an ancestor's simulation (Physics, a Cloth sheet) may have carried them
         // far from the node's own box, and a region left behind would clip them away.
         // Shapes the renderer moves itself (GPU particles) may be anywhere: over the whole document then.
-        const page = filtered.some((s) => s.roams) && scene.document
+        const page = (filtered.some((s) => s.roams) || f.page) && scene.document
           ? { x: (scene.document.x ?? 0) - scene.document.width / 2, y: (scene.document.y ?? 0) - scene.document.height / 2, width: scene.document.width, height: scene.document.height }
           : null;
         const b = page ? union([page, bounds({ viewBox: [0, 0, 0, 0], shapes: filtered })]) : filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;

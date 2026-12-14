@@ -36,7 +36,7 @@ import { warpFor } from './each';
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'glass', 'bevel', 'reaction']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'glass', 'bevel', 'reaction', 'feedback']);
 
 /** The groups a mesh is painted in (ids of filters done here, and of masks), from outside in. */
 export function wrapOf(wrap: readonly string[] | undefined, filters: Record<string, FilterDef> | undefined): string[] {
@@ -716,7 +716,14 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     };
     const both = (k: N): N => mix(sample(own.moved, k), sample(next.moved, k), beyond);
     const r: N = both(float(1).add(bend.z)), g: N = both(float(1)), b: N = both(float(1).sub(bend.z));
-    return { src, rib, bend, toUv, lens, shape, form, material: material(vec4(r.x, g.y, b.z, max(max(r.w, g.w), b.w))) };
+    // Within the drawing only, as opaque as it is there; where a rib looks past the drawing (nothing there), the
+    // point's own colour instead of a hole. (Each channel by its own opacity: with dispersion they are read at
+    // different places.)
+    const mine: N = read(src, at).toVar();
+    const plain: N = mine.xyz.div(max(mine.a, float(1e-5)));
+    const channel = (c: N, w: N, m: N): N => mix(m, c.div(max(w, float(1e-5))), clamp(w.mul(4).sub(2), 0, 1));
+    const colour: N = vec3(channel(r.x, r.w, plain.x), channel(g.y, g.w, plain.y), channel(b.z, b.w, plain.z));
+    return { src, rib, bend, toUv, lens, shape, form, material: material(vec4(colour.mul(mine.a), mine.a)) };
   })();
   // Glass › Blocks: a grid of square lenses (glass blocks), each one bending what is behind it both ways by the
   // profile, and with Bulge magnifying it about its own middle. Glass's own uniforms: `rib` (the grid's turn, the
@@ -913,6 +920,25 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const k: N = mix(line, band, shape.y);
     const rgb: N = mix(back.xyz.mul(back.w), ink.xyz.mul(ink.w), k), alpha: N = mix(back.w, ink.w, k);
     return { src, state, ink, back, shape, material: material(vec4(rgb, alpha).mul(own.a)) };
+  })();
+  // ── Feedback: the picture before, turned, grown, moved and dimmed, under the picture now ─────────────────────────
+  // Kept per filter in document coordinates (the rectangle it covered and when), so panning or zooming the canvas
+  // doesn't shift it and a frame of another size reads it where it was.
+  interface Fed { a: RenderTarget; b: RenderTarget; w: number; h: number; rect: [number, number, number, number]; time: number; used: number; look: string }
+  const fed = new Map<string, Fed>();
+  const feedStep = (() => {
+    const cur = map(), prev = map(), prevRect = uniform(new Vector4(0, 0, 1, 1)) as N, frame = uniform(new Vector4(0, 0, 1, 1)) as N;
+    const pivot = uniform(new Vector2()) as N, inv = uniform(new Vector4(1, 0, 0, 1)) as N, shift = uniform(new Vector2()) as N, keep = uniform(0) as N;
+    // This pixel in the document, and where it was a frame ago (the motion undone about the pivot).
+    const here: N = frame.xy.add(at.mul(frame.zw));
+    const d: N = here.sub(shift).sub(pivot);
+    const was: N = pivot.add(vec2(inv.x.mul(d.x).add(inv.y.mul(d.y)), inv.z.mul(d.x).add(inv.w.mul(d.y))));
+    const q: N = was.sub(prevRect.xy).div(prevRect.zw);
+    const inside: N = edge(float(0), q.x).mul(edge(float(0), q.y)).mul(edge(q.x, float(1))).mul(edge(q.y, float(1)));
+    const history: N = prev.sample(clamp(q, 0, 1)).mul(keep.mul(inside));
+    const now: N = read(cur, at);
+    // (Premultiplied: what is drawn now over what was.)
+    return { cur, prev, prevRect, frame, pivot, inv, shift, keep, material: material(now.add(history.mul(float(1).sub(now.a)))) };
   })();
   const PATTERNS: Record<string, [number, number]> = { labyrinth: [0.029, 0.057], spots: [0.0367, 0.0649], holes: [0.039, 0.058], coral: [0.0545, 0.062] };
 
@@ -1238,6 +1264,64 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       reactShow.back.value.set(back.rgb[0], back.rgb[1], back.rgb[2], back.alpha);
       reactShow.shape.value.set(Math.max(0.25, num(p.width, 1.5)) * scale, p.draw === 'fill' ? 1 : 0, 0, 0);
       run(reactShow.material, out);
+    } else if (s.type === 'feedback') {
+      const w = Math.max(1, Math.round(space[2])), h = Math.max(1, Math.round(space[3]));
+      // Where this picture lies in the document.
+      const rect: [number, number, number, number] = [view[0] + (space[0] / size.x) * view[2], view[1] + (space[1] / size.y) * view[3], (space[2] / size.x) * view[2], (space[3] / size.y) * view[3]];
+      const time = num(p.time, 0);
+      const life = Math.max(0.02, num(p.persistence, 0.6)), spin = (num(p.turn, 0) * Math.PI) / 180, zoom = Math.max(0.1, 1 + num(p.zoom, 0));
+      const [driftX, driftY] = pair(p.drift);
+      const pivot = s.center ?? [rect[0] + rect[2] / 2, rect[1] + rect[3] / 2];
+      const look = `${life}|${spin}|${zoom}|${driftX},${driftY}|${pivot.join(',')}`;
+      let g = fed.get(growing);
+      // The time between this frame and the one before, whichever way it runs (playing backwards leaves its trail
+      // too); a jump of more than a second (a seek) lets go of what was.
+      const dt = g ? Math.abs(time - g.time) : 0;
+      const fresh = !g || dt > 1;
+      // Its settings changed with time standing still (being edited): its history made again, as if the drawing had
+      // stayed as it is now for a few seconds, so what they do shows at once.
+      const redo = !!g && dt === 0 && g.look !== look;
+      let old: Fed | null = null;
+      if (!g || g.w !== w || g.h !== h) {
+        old = g ?? null;
+        g = { a: simTarget(w, h), b: simTarget(w, h), w, h, rect, time, used: tick, look };
+        fed.set(growing, g);
+      }
+      g.used = tick;
+      const live = g;
+      feedStep.cur.value = input.texture;
+      feedStep.frame.value.set(...view);
+      feedStep.pivot.value.set(pivot[0], pivot[1]);
+      /** The picture a time `by` after the one in `from` (whose rectangle is `fromRect`), dimmed by `keep`. */
+      const set = (from: Fed, fromRect: [number, number, number, number], by: number, keep: number) => {
+        const turn = spin * by, grow = Math.pow(zoom, by);
+        const c = Math.cos(turn) / grow, sn = Math.sin(turn) / grow;
+        feedStep.prev.value = from.a.texture;
+        feedStep.prevRect.value.set(...fromRect);
+        feedStep.inv.value.set(c, sn, -sn, c);
+        feedStep.shift.value.set(driftX * by, driftY * by);
+        feedStep.keep.value = keep;
+      };
+      /** Writes the picture set up as the one kept for the next frame. */
+      const advance = () => {
+        run(feedStep.material, live.b, space, space);
+        [live.a, live.b] = [live.b, live.a];
+        live.rect = rect;
+      };
+      if (redo) {
+        // From nothing, a step of a thirtieth of a second at a time, for as long as it takes to fade (up to 4 s).
+        const by = 1 / 30, keep = Math.pow(0.5, by / life);
+        set(live, live.rect, by, 0);
+        advance();
+        for (let n = Math.min(120, Math.ceil((life * 5) / by)); n > 0; n--) { set(live, live.rect, by, keep); advance(); }
+        set(live, live.rect, 0, 1);
+      } else set(old ?? live, (old ?? live).rect, dt, fresh ? 0 : Math.pow(0.5, dt / life));
+      out = take('plain');
+      run(feedStep.material, out);
+      if (!redo) advance();
+      live.time = time;
+      live.look = look;
+      if (old) { old.a.dispose(); old.b.dispose(); }
     } else if (s.type === 'bevel') {
       const sigma = (Math.max(0.25, num(p.depth, 4)) / 2) * scale;
       const made = blurred(source.texture, sigma, sigma);
@@ -1273,6 +1357,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       tick++;
       // A Reaction nobody has shown for a while is let go (its pattern would start again).
       if (tick % 120 === 0) for (const [key, g] of grown) if (tick - g.used > 600) { g.a.dispose(); g.b.dispose(); grown.delete(key); }
+      if (tick % 120 === 0) for (const [key, g] of fed) if (tick - g.used > 600) { g.a.dispose(); g.b.dispose(); fed.delete(key); }
       // Pictures nobody has used for a while are let go.
       if (tick % 120 === 0) for (const [target, info] of all) {
         if (tick - info.used < 240) continue;

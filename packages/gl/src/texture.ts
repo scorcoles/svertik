@@ -5,7 +5,7 @@
 import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type Mat, type ReliefFill, type Shape, type SubPath, type TextureFill } from '@svertik/engine';
 import { inflateField } from './inflate';
 import { DataTexture, HalfFloatType, RedFormat, Vector2, Vector3, Vector4 } from 'three';
-import { abs, atan, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, attribute, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,6 +18,8 @@ export interface TextureUniforms {
   size: N; rotation: N; offset: N; seed: N; evolution: N; contrast: N; jitter: N; edge: N; amount: N; warp: N; warpScale: N; count: N; colors: N[];
   /** Local mapping on a single shape: document → its own frame (the inverse of its patternTransform), two rows. */
   across: N; down: N;
+  /** A Custom formula's pixel.d: the drawing's distance field (as Relief › Inflate's) over its box, in its own frame. */
+  field: N; fieldBox: N;
 }
 
 export function textureUniforms(): TextureUniforms {
@@ -26,11 +28,16 @@ export function textureUniforms(): TextureUniforms {
     contrast: uniform(1), jitter: uniform(1), edge: uniform(0), amount: uniform(0.5), warp: uniform(0), warpScale: uniform(0.5), count: uniform(1),
     colors: Array.from({ length: MAX_TEXTURE_COLORS }, () => uniform(new Vector3())),
     across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)),
+    field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)),
   };
 }
 
 /** This frame's values of `fill` (and, for a single shape, its frame: `shape`'s patternTransform). */
-export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Shape): void {
+/**
+ * `drawing`: its outline and the matrix into its own frame, for a Custom formula that reads pixel.d (a single shape's
+ * are its subpaths and the inverse of its patternTransform; a Clone's copies give their shared drawing's).
+ */
+export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Shape, drawing?: { subpaths: readonly SubPath[]; toLocal: Mat; local?: boolean }): void {
   u.size.value = fill.size;
   u.rotation.value = (fill.rotation * Math.PI) / 180;
   u.offset.value.set(fill.offset[0], fill.offset[1]);
@@ -51,6 +58,12 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
   const back = invert(shape?.patternTransform ?? IDENTITY);
   u.across.value.set(back[0], back[2], back[4]);
   u.down.value.set(back[1], back[3], back[5]);
+  // pixel.d: how far inside the outline, only made when the formula reads it.
+  const outline = fill.pattern === 'custom' && fill.formula?.includes('pixel.d') ? drawing ?? (shape ? { subpaths: shape.subpaths, toLocal: back } : null) : null;
+  const field = outline ? inflateField(ownOutline(outline.subpaths, outline.toLocal, !!outline.local)) : null;
+  u.field.value = field?.texture ?? FLAT_FIELD;
+  if (field) u.fieldBox.value.set(...field.box);
+  else u.fieldBox.value.set(0, 0, 1, 1);
 }
 
 const hash = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
@@ -214,7 +227,9 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
     }
     case 'custom': {
       // Your formula of pixel.x, y (in cells, after Warp), r, a (polar) and t (Evolution): a value through the colours.
-      const v: N = look.formula ? customValue(look.formula, q, t) : float(0.5);
+      // (pixel.d: the distance field where this point of the drawing is, 0 on the outline, 1 at the deepest.)
+      const inside: N = look.formula?.includes('pixel.d') ? min(max((u.field as N).sample(p.sub(u.fieldBox.xy).div(u.fieldBox.zw)).r, float(0)), float(1)) : float(0);
+      const v: N = look.formula ? customValue(look.formula, q, t, inside) : float(0.5);
       const level: N = contrasted(u, v).toVar();
       return { colour: ramp(u, level), height: level };
     }
@@ -231,13 +246,14 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
 
 /**
  * A Custom formula (svertik's ƒx) as shader code, worked out per pixel: pixel.x and pixel.y in cells, pixel.r and
- * pixel.a (radians) around the pattern's origin, pixel.t the Evolution. Its math functions are the GPU's; noise(x, y?, z?) is smooth noise in −1…1
+ * pixel.a (radians) around the pattern's origin, pixel.t the Evolution, pixel.d how far inside the drawing's outline
+ * (0 on it, 1 at the deepest point). Its math functions are the GPU's; noise(x, y?, z?) is smooth noise in −1…1
  * and random(lo, hi, seed?) a hash of its seed. Anything else reads as 0 (the engine only passes formulas that parse).
  */
-function customValue(source: string, q: N, t: N): N {
+function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
   let tree: ExpressionTree;
   try { tree = parseExpression(source); } catch { return float(0.5); }
-  const vars: Record<string, N> = { 'pixel.x': q.x, 'pixel.y': q.y, 'pixel.r': length(q), 'pixel.a': atan(q.y, q.x), 'pixel.t': t, pi: float(Math.PI), e: float(Math.E) };
+  const vars: Record<string, N> = { 'pixel.x': q.x, 'pixel.y': q.y, 'pixel.r': length(q), 'pixel.a': atan(q.y, q.x), 'pixel.t': t, 'pixel.d': inside, pi: float(Math.PI), e: float(Math.E) };
   const unit = (v: N): N => min(float(1), max(float(0), v));
   const go = (node: ExpressionTree): N => {
     switch (node.kind) {
@@ -490,10 +506,11 @@ export interface TexturePass {
 }
 
 /** A single shape's fill painted with its Texture (the pass's other settings in `params`). */
-export function texturePass(fill: TextureFill, params: Record<string, unknown>, relieved = false): TexturePass {
+export function texturePass(fill: TextureFill, params: Record<string, unknown>, relieved = false, copies = false): TexturePass {
   const u = textureUniforms(), r = reliefUniforms(), opacity = uniform(1) as N;
-  const world: N = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N);
-  const doc: N = vec3(world.xy.div(world.w), 1);
+  // (Copies: the point of their shared drawing, before each copy's matrix; the pattern is laid on that drawing.)
+  const world: N = copies ? null : varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N);
+  const doc: N = copies ? vec3((varying(attribute('position', 'vec3') as N) as N).xy, 1) : vec3(world.xy.div(world.w), 1);
   const at: N = fill.mapping === 'world' ? doc.xy : vec2(u.across.dot(doc), u.down.dot(doc));
   const material = new MeshBasicNodeMaterial(params as never);
   const heightAt = (q: N): N => patternSample(fill, u, q).height;

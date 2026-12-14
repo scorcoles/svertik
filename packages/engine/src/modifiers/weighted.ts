@@ -26,15 +26,17 @@ export function applyWeighted(
   }
   // Each element's shapes, grouped in one pass (thousands of copies: not a scan of them all per element).
   const byKey = new Map<number, Shape[]>();
-  const loose: Shape[] = [];
   geo.shapes.forEach((s, i) => {
     const key = keyOf(s, i);
-    if (key < 0) { loose.push(s); return; }
+    if (key < 0) return;
     const list = byKey.get(key);
     if (list) list.push(s); else byKey.set(key, [s]);
   });
   const keys = [...byKey.keys()].sort((a, b) => a - b);
-  const out: Shape[] = [];
+  // (Each element's shapes as they come out; drawn below in the drawing's own order, so what is not an element,
+  // as a container behind copies, stays where it was.)
+  const made = new Map<number, Shape[]>();
+  let out: Shape[] = [];
   const weights = carry ? new Map<Shape, number>() : null;
   let inner = geo.inner;
   keys.forEach((key, index) => {
@@ -48,6 +50,8 @@ export function applyWeighted(
       // What comes out keeps its element (and its word and line tags).
       const tag = own[0]!;
       const commonSelections = (tag.rangeSelections ?? []).filter((id) => own.every((s) => s.rangeSelections?.includes(id)));
+      out = [];
+      made.set(key, out);
       const from = out.length;
       out.push(...part.shapes.map((s) => ({ ...s, clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn, gridSpan: s.gridSpan ?? tag.gridSpan, cloneRing: s.cloneRing ?? tag.cloneRing, gesture: s.gesture ?? tag.gesture,
         ...(selectionId ? { rangeSelections: [...new Set([...(s.rangeSelections ?? commonSelections), selectionId])] } : {}),
@@ -55,9 +59,18 @@ export function applyWeighted(
       if (weights) for (let i = from; i < out.length; i++) weights.set(out[i]!, w);
       if (part.inner) inner = { ...inner, ...part.inner };
     } else {
-      out.push(...own);
+      made.set(key, own);
       if (weights) for (const s of own) weights.set(s, w);
     }
+  });
+  out = [];
+  const drawn = new Set<number>();
+  geo.shapes.forEach((s, i) => {
+    const key = keyOf(s, i);
+    if (key < 0) { out.push(s); return; }
+    if (drawn.has(key)) return;
+    drawn.add(key);
+    out.push(...made.get(key)!);
   });
   // Nothing nested, nothing made: the drawing itself goes on (the same object, so what comes after keeps what it
   // knows of it), with its weights kept beside it.
@@ -68,7 +81,6 @@ export function applyWeighted(
     carried.set(geo, { by: id, weights, ...(under ? { under } : {}) });
     return geo;
   }
-  out.push(...loose);
   return { viewBox: geo.viewBox, shapes: out, ...(inner ? { inner } : {}), ...(weights ? { weights } : {}) };
 }
 

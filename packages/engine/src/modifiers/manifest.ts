@@ -100,6 +100,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   flow: one(() => import('./flow'), 'flow'),
   marble: one(() => import('./marble'), 'marble'),
   sand: one(() => import('./sand'), 'sand'),
+  objectfill: one(() => import('./objectfill'), 'objectfill'),
   physics: one(() => import('./physics'), 'physics'),
   rigidbody: one(() => import('./rigidbody'), 'rigidbody'),
   field: one(() => import('./field'), 'field'),
@@ -115,6 +116,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   shapevalues: one(() => import('./each'), 'shapevalues'),
   keep: one(() => import('./elements'), 'keep'),
   sort: one(() => import('./elements'), 'sort'),
+  release: one(() => import('./elements'), 'release'),
   // Style
   color: one(() => import('./color'), 'color'),
   gradient: one(() => import('./gradient'), 'gradient'),
@@ -127,6 +129,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   // Filters
   bevel: one(() => import('./filters'), 'bevel'),
   reaction: one(() => import('./filters'), 'reaction'),
+  feedback: one(() => import('./filters'), 'feedback'),
   blur: one(() => import('./filters'), 'blur'),
   displace: one(() => import('./filters'), 'displace'),
   glass: one(() => import('./filters'), 'glass'),

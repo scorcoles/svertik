@@ -27,6 +27,8 @@ export const sand = defineModifier({
   type: 'sand',
   label: 'Sand',
   kind: 'deformer',
+  // (Its own Pour at other times: catching up after a jump pours as playing would have.)
+  history: true,
   params: {
     pour: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Pour' },
     width: { type: 'number', default: 0, min: 0, max: 5000, step: 1, unit: 'px', label: 'Stream width', ramp: false },
@@ -39,7 +41,7 @@ export const sand = defineModifier({
     // one every Layer time seconds of pouring (bands, as sand art in a bottle).
     coloring: { type: 'enum', default: 'one', options: ['one', 'random', 'layers'] as const, label: 'Coloring', animatable: false },
     colors: { type: 'palette', default: ['#e9cf9b', '#c9773c', '#8f3d2c', '#f4ead2'], label: 'Colors', animatable: false, showIf: { coloring: ['random', 'layers'] } },
-    period: { type: 'number', default: 2, min: 0.1, max: 60, step: 0.1, unit: 's', label: 'Layer time', ramp: false, showIf: { coloring: ['layers'] } },
+    period: { type: 'number', default: 2, min: 0.1, max: 10, step: 0.05, unit: 's', label: 'Layer time', ramp: false, showIf: { coloring: ['layers'] } },
     // Grain shape: another object (it may be hidden) whose drawing each grain takes, in its cell; Turn: how much
     // each one is turned at random.
     grainShape: { type: 'node', default: '', label: 'Grain shape' },
@@ -62,6 +64,16 @@ export const sand = defineModifier({
       drop: Math.max(0, p.drop), speed: Math.max(1, p.speed), grain: Math.max(0.5, p.grain), shade: Math.min(1, Math.max(0, p.shade)), falling: !!p.falling, coloring: p.coloring as SandFill['coloring'], colors: (p.colors as string[]).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 8), period: Math.max(0.1, p.period), mask: other ? maskOf(other) : null, spin: Math.min(1, Math.max(0, p.spin)), heap: Math.min(1, Math.max(0, p.heap)),
       time: Math.max(0, p.time), seed: p.seed,
     };
+    const history = ctx.history;
+    if (history) {
+      // (The simulation's time runs ahead of the scene's by the Head start, if any.)
+      const lead = p.time - history.now;
+      fill.pourAt = (time) => {
+        const then = history.at(Math.max(0, time - lead));
+        const v = Number(then?.params.pour);
+        return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fill.pour;
+      };
+    }
     return { ...geo, shapes: geo.shapes.map((shape) => ({ ...shape, sand: fill })) };
   },
 });

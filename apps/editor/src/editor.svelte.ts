@@ -13,6 +13,7 @@ import {
   createEngine,
   importSVG,
   mergeOverlaps,
+  outlineFromAlpha,
   overlappingFills,
   isScene,
   isNumericExpression,
@@ -1262,6 +1263,8 @@ export class Editor {
   fonts = $state<string[]>([]);
   /** Bumped every time a font arrives: the canvas redraws the text. */
   fontsTick = $state(0);
+  /** A value in the side panel is being dragged: slow effects (Object Fill) show a quick draft meanwhile. */
+  adjusting = $state(false);
   /** A message for the user (the app shows it for a moment). */
   notice = $state<string | null>(null);
   /** A button the notice set with it carries: its label and what it does (cleared with the notice). */
@@ -1552,6 +1555,73 @@ export class Editor {
     if (!merged) return;
     node.source = toSVG(merged, { precision: 3 });
     this.notice = t('{count} fills merged: copies of this SVG now draw all at once on the GPU. Curves became short straight pieces; Undo restores them.', { count });
+    this.record(true);
+  }
+
+  /** Whether an object's SVG holds a picture (a PNG, a JPEG…), and whether its pictures have an outline. */
+  pictureOf(node: SceneNode): 'none' | 'plain' | 'outlined' {
+    if (node.kind !== 'object' || !node.source || !node.source.includes('<image')) return 'none';
+    return node.source.includes('data-outline=') ? 'outlined' : 'plain';
+  }
+
+  /**
+   * Gives each picture of an object's SVG the outline of its opaque part (kept in the SVG as the image's
+   * data-outline): the object is then that shape, filled with the picture, for Object Fill, Physics, Clone › Object…
+   */
+  async generateOutline(id: string) {
+    const node = this.scene ? [...walkNodes(this.scene.objects)].find((x) => x.node.id === id)?.node : null;
+    if (!node || node.kind !== 'object' || !node.source) return;
+    const doc = new DOMParser().parseFromString(node.source, 'image/svg+xml');
+    let made = 0;
+    for (const el of [...doc.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image')]) {
+      const href = el.getAttribute('href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+      const x = Number(el.getAttribute('x') ?? 0) || 0, y = Number(el.getAttribute('y') ?? 0) || 0;
+      const w = Number(el.getAttribute('width')), h = Number(el.getAttribute('height'));
+      if (!href || !(w > 0) || !(h > 0)) continue;
+      const img = new Image();
+      img.src = href;
+      try { await img.decode(); } catch { continue; }
+      const nw = img.naturalWidth, nh = img.naturalHeight;
+      if (!nw || !nh) continue;
+      // (Traced at up to 512 px across: finer than that only adds points.)
+      const k = Math.min(1, 512 / Math.max(nw, nh)), cw = Math.max(1, Math.round(nw * k)), ch = Math.max(1, Math.round(nh * k));
+      const canvas = document.createElement('canvas');
+      canvas.width = cw; canvas.height = ch;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) continue;
+      ctx.drawImage(img, 0, 0, cw, ch);
+      const rgba = ctx.getImageData(0, 0, cw, ch).data, alpha = new Uint8Array(cw * ch);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3]!;
+      // Where the picture is drawn in its rectangle (its preserveAspectRatio).
+      const ratio = el.getAttribute('preserveAspectRatio') ?? 'xMidYMid meet';
+      let box = { x, y, width: w, height: h };
+      if (ratio !== 'none') {
+        const fit = ratio.includes('slice') ? Math.max(w / nw, h / nh) : Math.min(w / nw, h / nh);
+        const dw = nw * fit, dh = nh * fit;
+        const ax = ratio.includes('xMin') ? 0 : ratio.includes('xMax') ? 1 : 0.5, ay = ratio.includes('YMin') ? 0 : ratio.includes('YMax') ? 1 : 0.5;
+        box = { x: x + (w - dw) * ax, y: y + (h - dh) * ay, width: dw, height: dh };
+      }
+      const outline = outlineFromAlpha(alpha, cw, ch, box);
+      if (!outline) continue;
+      el.setAttribute('data-outline', outline);
+      made++;
+    }
+    if (!made) {
+      this.notice = t('No outline found: the picture has no transparent part, or it could not be read.');
+      return;
+    }
+    node.source = new XMLSerializer().serializeToString(doc.documentElement);
+    this.notice = t('Outline generated: the object is now the shape of its picture. Remove outline goes back to the rectangle.');
+    this.record(true);
+  }
+
+  /** Takes the outlines Generate outline gave an object's pictures away: back to their rectangles. */
+  removeOutline(id: string) {
+    const node = this.scene ? [...walkNodes(this.scene.objects)].find((x) => x.node.id === id)?.node : null;
+    if (!node || node.kind !== 'object' || !node.source) return;
+    const doc = new DOMParser().parseFromString(node.source, 'image/svg+xml');
+    for (const el of [...doc.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image')]) el.removeAttribute('data-outline');
+    node.source = new XMLSerializer().serializeToString(doc.documentElement);
     this.record(true);
   }
 
@@ -2014,23 +2084,52 @@ export class Editor {
     next = next.replace(/<svg\b([^>]*)>/i, (tag, attrs: string) => /\bfill\s*=/.test(attrs) || /\bfill\s*:/.test(attrs) ? tag : `<svg${attrs} fill="${color}">`);
     return next;
   }
-  /** Fill the rail's pickers show: the selection's, or the one for new primitives. */
-  get currentFill(): string {
-    return String(this.#colorTargets()[0]?.params.fillColor ?? this.fillColor);
+  /**
+   * A shape's colour as it is drawn: its own, or its shape's default when it keeps none (a formula or anything
+   * that isn't a plain colour: none).
+   */
+  #shapeColor(n: ShapeNode, key: 'fillColor' | 'strokeColor'): string | null {
+    const v = n.params[key] ?? shapeRegistry.get(n.shape)?.params[key]?.default;
+    return typeof v === 'string' && v.startsWith('#') ? v : null;
   }
-  /** Stroke the rail's pickers show: the selection's, or the one for new primitives. */
+  /** The first plain colour an SVG gives to `fill` or `stroke` (attribute or style), `none` included. */
+  #svgColor(source: string, key: 'fill' | 'stroke'): string | null {
+    const re = new RegExp(`\\b${key}\\s*(?:=\\s*["']|:\\s*)\\s*(#[0-9a-f]{3,8}|none)\\b`, 'i');
+    const m = re.exec(source);
+    if (!m) return null;
+    const v = m[1]!.toLowerCase();
+    return v.startsWith('#') && v.length === 4 ? `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}` : v;
+  }
+  /** Fill the rail's pickers show: the selection's (a shape or an SVG), or the one for new primitives. */
+  get currentFill(): string {
+    const first = this.#colorTargets()[0];
+    if (first) return this.#shapeColor(first, 'fillColor') ?? this.fillColor;
+    const svg = this.#svgColorTargets()[0];
+    const v = svg ? this.#svgColor(svg.source, 'fill') : null;
+    return v && v !== 'none' ? v : this.fillColor;
+  }
+  /** Stroke the rail's pickers show: the selection's (a shape or an SVG), or the one for new primitives. */
   get currentOutline(): string {
-    return String(this.#colorTargets()[0]?.params.strokeColor ?? this.strokeColor);
+    const first = this.#colorTargets()[0];
+    if (first) return this.#shapeColor(first, 'strokeColor') ?? this.strokeColor;
+    const svg = this.#svgColorTargets()[0];
+    const v = svg ? this.#svgColor(svg.source, 'stroke') : null;
+    return v && v !== 'none' ? v : this.strokeColor;
   }
   /** Whether the rail's fill shows None: the selection's fill is off, or new primitives get none. */
   get currentFillOff(): boolean {
     const first = this.#colorTargets()[0];
-    return first ? first.params.fill === false : !this.#svgColorTargets().length && !this.fillOn;
+    if (first) return first.params.fill === false;
+    const svg = this.#svgColorTargets()[0];
+    return svg ? this.#svgColor(svg.source, 'fill') === 'none' : !this.fillOn;
   }
   /** Whether the rail's stroke shows None: the selection has no stroke, or new primitives get none. */
   get currentStrokeOff(): boolean {
     const first = this.#colorTargets()[0];
-    return first ? !first.params.stroke : !this.strokeOn;
+    if (first) return !first.params.stroke;
+    const svg = this.#svgColorTargets()[0];
+    if (svg) { const v = this.#svgColor(svg.source, 'stroke'); return !v || v === 'none'; }
+    return !this.strokeOn;
   }
   /**
    * Swaps fill and stroke (⇧X, the rail's arrows): colours and whether each is on. With a selection, its
@@ -2038,15 +2137,34 @@ export class Editor {
    */
   swapFillStroke() {
     const targets = this.#colorTargets();
-    if (!targets.length) {
+    const svgs = this.#svgColorTargets();
+    if (!targets.length && !svgs.length) {
       [this.fillColor, this.strokeColor] = [this.strokeColor, this.fillColor];
       [this.fillOn, this.strokeOn] = [this.strokeOn, this.fillOn];
       return;
     }
     for (const n of targets) {
       const p = n.params as Record<string, unknown>;
-      this.setShapeParams(n.id, { fillColor: p.strokeColor ?? this.strokeColor, strokeColor: p.fillColor ?? this.fillColor, fill: !!p.stroke, stroke: p.fill !== false });
+      // Its colours as drawn (its shape's defaults when it keeps none), not the rail's.
+      const fill = this.#shapeColor(n, 'fillColor') ?? this.fillColor, stroke = this.#shapeColor(n, 'strokeColor') ?? this.strokeColor;
+      this.setShapeParams(n.id, { fillColor: stroke, strokeColor: fill, fill: !!p.stroke, stroke: p.fill !== false });
     }
+    // An SVG: every fill becomes its stroke and the other way round (attributes and styles; `none` included).
+    let changed = false;
+    for (const n of svgs) {
+      if (this.isLocked(n.id)) continue;
+      // Tag by tag: one with a fill and no stroke ends with a stroke and no fill, which SVG would fill black, so
+      // it gets `fill="none"` (its children inherit that too).
+      const has = (tag: string, key: string) => new RegExp(`(^|[\\s;"'{])${key}\\s*[=:]`, 'i').test(tag);
+      const next = n.source.replace(/<[a-z][^>]*>/gi, (tag) => {
+        const bare = has(tag, 'fill') && !has(tag, 'stroke');
+        let out = tag.replace(/(^|[\s;"'{])(fill|stroke)(\s*[=:])/gi, (_m, pre: string, key: string, sep: string) => `${pre}${key.toLowerCase() === 'fill' ? 'stroke' : 'fill'}${sep}`);
+        if (bare) out = out.replace(/\s*(\/?)>$/, (_m, close: string) => ` fill="none"${close ? ' /' : ''}>`);
+        return out;
+      });
+      if (next !== n.source) { n.source = next; changed = true; }
+    }
+    if (changed) this.record();
   }
   /** Rail fill › None: the selection's fill off (its colour is kept for when it comes back); without one, new primitives'. */
   setFillNone() {
@@ -3597,8 +3715,8 @@ export class Editor {
   /** Raster objects support affine transforms, opacity, masks and SVG pixel filters. */
   /** Whether `type` can go on the active node (on an image, only IMAGE_EFFECTS and filters). */
   canAdd(type: string, node = this.activeNode) {
-    // Physics simulates the children of a group: on anything else, `add` groups it first.
-    if (type === 'physics') return true;
+    // An effect that works on a group's objects (Physics): on anything else, `add` groups it first.
+    if (registry.get(type)?.group) return true;
     // Image adjustments only on a picture; on a picture, only what keeps it whole (IMAGE_EFFECTS).
     const def = registry.get(type), image = node?.kind === 'object' && /<image\b/i.test(node.source);
     if (def?.family === 'adjust') return image;
@@ -3632,21 +3750,24 @@ export class Editor {
     if (!this.canAdd(type)) { this.notice = t('This effect does not support raster images.'); return; }
     // Boolean with several objects selected: they are grouped first (Boolean works on a group's children).
     if (type === 'boolean' && this.selectedNodes.length > 1 && !this.current) this.group();
-    // Physics simulates the children of a group: a loose object (or several selected) goes into one first,
-    // and with nothing selected it starts an empty "Physics" group to put things in.
-    const grouped = type === 'physics' && !!this.activeNode && this.activeNode.kind !== 'group';
-    const started = type === 'physics' && !this.activeNode && !!this.scene;
+    // An effect that works on a group's objects (Physics) is a group of its own: a loose object (or several
+    // selected) goes into one first, and with nothing selected it starts an empty one at the top level, named
+    // after the effect (and drawn with its icon in the tree) to put things in.
+    const container = registry.get(type)?.group ?? false;
+    const grouped = container && !!this.activeNode && this.activeNode.kind !== 'group';
+    const started = container && !this.activeNode && !!this.scene;
     if (grouped || started) {
       const taken = new Set([...walkNodes(this.scene!.objects)].map((x) => x.node.name));
-      let name = 'Physics';
-      for (let i = 2; taken.has(name); i++) name = `Physics ${i}`;
+      const label = registry.get(type)!.label;
+      let name = label;
+      for (let i = 2; taken.has(name); i++) name = `${label} ${i}`;
       if (grouped) {
         this.group();
         const g = this.activeNode;
         if (g?.kind === 'group') {
           g.name = name;
           // Each object gets its Rigid Body, to set how it starts (velocity, spin) or pin it (Immovable).
-          const body = registry.get('rigidbody');
+          const body = type === 'physics' ? registry.get('rigidbody') : undefined;
           if (body) for (const child of g.children) {
             if (child.stack.some((m) => m.type === 'rigidbody')) continue;
             child.stack.push({ id: `rigidbody-${uid()}`, type: 'rigidbody', enabled: true, params: { ...resolveParams(body.params) } });
