@@ -86,7 +86,6 @@ export const effectLoaders: Record<string, EffectLoader> = {
   trace: one(() => import('./trace'), 'trace'),
   echo: one(() => import('./echo'), 'echo'),
   trim: one(() => import('./trim'), 'trim'),
-  flowfield: one(() => import('./flowfield'), 'flowfield'),
   network: one(() => import('./network'), 'network'),
   spirograph: one(() => import('./spirograph'), 'spirograph'),
   stringart: one(() => import('./stringart'), 'stringart'),
@@ -167,7 +166,6 @@ export const effectLoaders: Record<string, EffectLoader> = {
   threshold: one(() => import('./adjust'), 'threshold'),
   // Glitch
   blocks: one(() => import('./glitch'), 'blocks'),
-  corrupt: one(() => import('./corrupt'), 'corrupt'),
   rgbsplit: one(() => import('./glitch'), 'rgbsplit'),
   scanlines: one(() => import('./glitch'), 'scanlines'),
   slices: one(() => import('./glitch'), 'slices'),

@@ -1174,28 +1174,6 @@ export function followPath(params?: FollowPathParams, ...rest: EffectRest<Follow
 export function followPath(name: string, params?: FollowPathParams, ...rest: EffectRest<FollowPathParams>): Effect<FollowPathParams>;
 export function followPath(...args: unknown[]): Effect<FollowPathParams> { return effect<FollowPathParams>("followpath", ...(args as [])); }
 
-export interface FlowFieldParams {
-  /** Lines. Default 56. 1 to 256. */
-  lines?: Num;
-  /** Length. Default 320. 20 to 2400. In px. */
-  length?: Num;
-  /** Step. Default 4. 0.5 to 20. In px. */
-  step?: Num;
-  /** Field scale. Default 3. 0.1 to 20. */
-  scale?: Num;
-  /** Curl. Default 1.2. 0 to 2. */
-  curl?: Num;
-  /** Direction. Default 0. */
-  direction?: Num;
-  /** Default 1. */
-  seed?: Num;
-}
-
-/** Flow Field. Seeds smooth vector streamlines inside the input silhouette and integrates them through a deterministic noise-driven direction field. Lines stops the field work at a bounded count; Length, Step, Field scale, Curl and Direction shape the paths, and Seed reproduces the same flow. */
-export function flowField(params?: FlowFieldParams, ...rest: EffectRest<FlowFieldParams>): Effect<FlowFieldParams>;
-export function flowField(name: string, params?: FlowFieldParams, ...rest: EffectRest<FlowFieldParams>): Effect<FlowFieldParams>;
-export function flowField(...args: unknown[]): Effect<FlowFieldParams> { return effect<FlowFieldParams>("flowfield", ...(args as [])); }
-
 export interface WaveLinesParams {
   /** Line spacing. Default 12. 2 to 120. In px. */
   spacing?: Num;
@@ -2119,32 +2097,6 @@ export interface StreaksParams {
 export function streaks(params?: StreaksParams, ...rest: EffectRest<StreaksParams>): Effect<StreaksParams>;
 export function streaks(name: string, params?: StreaksParams, ...rest: EffectRest<StreaksParams>): Effect<StreaksParams>;
 export function streaks(...args: unknown[]): Effect<StreaksParams> { return effect<StreaksParams>("streaks", ...(args as [])); }
-
-export interface CorruptParams {
-  /** Pixel. Default 8. 1 to 200. In px. */
-  pixel?: Num;
-  /** Reach. Default 48. 0 to 600. In px. */
-  reach?: Num;
-  /** Amount. Default 0.6. 0 to 1. */
-  amount?: Num;
-  /** Coverage. Default 0.35. 0 to 1. */
-  coverage?: Num;
-  /** Zone size. Default 180. 4 to 2000. In px. */
-  zone?: Num;
-  /** Bite. Default 0.3. 0 to 1. */
-  bite?: Num;
-  /** Colors. */
-  palette?: string[];
-  /** Evolution. Default 0. 0 to 1000. */
-  evolution?: Num;
-  /** Default 1. */
-  seed?: Num;
-}
-
-/** Corrupt. Glitch: the edge of the drawing breaks into pixels, as a damaged image does. On a grid of Pixel px, cells near the outline (up to Reach away, outside and inside) go wrong in clumps: outside they appear in a colour of Colors; inside they are painted over or, a Bite share of them, missing (cut out). Only stretches of the outline are touched (Coverage, in zones of Zone size), fewer cells the farther from it; Amount is how many. Cells of one colour are one element. Evolution changes which cells go wrong (animate it for a flicker). Surfaces only: lines pass as they are. */
-export function corrupt(params?: CorruptParams, ...rest: EffectRest<CorruptParams>): Effect<CorruptParams>;
-export function corrupt(name: string, params?: CorruptParams, ...rest: EffectRest<CorruptParams>): Effect<CorruptParams>;
-export function corrupt(...args: unknown[]): Effect<CorruptParams> { return effect<CorruptParams>("corrupt", ...(args as [])); }
 
 export interface RgbSplitParams {
   /** Mode. Default "channels". */
@@ -3936,9 +3888,6 @@ declare module './core' {
     /** Follow Path. Moves the whole object, without bending it, to a point on another object's path: `position` is the fraction of the way (0 start, 1 end; closed paths loop). `anchor` is the point of the object that sits on the path; `orient` turns it with the path. */
     followPath(params?: FollowPathParams, ...rest: EffectRest<FollowPathParams>): this;
     followPath(name: string, params?: FollowPathParams, ...rest: EffectRest<FollowPathParams>): this;
-    /** Flow Field. Seeds smooth vector streamlines inside the input silhouette and integrates them through a deterministic noise-driven direction field. Lines stops the field work at a bounded count; Length, Step, Field scale, Curl and Direction shape the paths, and Seed reproduces the same flow. */
-    flowField(params?: FlowFieldParams, ...rest: EffectRest<FlowFieldParams>): this;
-    flowField(name: string, params?: FlowFieldParams, ...rest: EffectRest<FlowFieldParams>): this;
     /** Wave Lines. Turns sampled tone into horizontal vector lines. Darkness shapes each line’s offset and weight; Line spacing, Sample spacing, Wave amount and Wavelength control the texture. Speed moves the wave over Time, which follows scene.time unless it is set. Lines stay within the sampled silhouette and take the colour of the drawing below (its fill, else its stroke), changing where it changes; use Color or Tint after Wave Lines to style them. */
     waveLines(params?: WaveLinesParams, ...rest: EffectRest<WaveLinesParams>): this;
     waveLines(name: string, params?: WaveLinesParams, ...rest: EffectRest<WaveLinesParams>): this;
@@ -4041,9 +3990,6 @@ declare module './core' {
     /** Streaks. Glitch: streaks escaping sideways from the real edge of the shape. With Bite, the band looks shifted: what sticks out on one side is missing on the other. */
     streaks(params?: StreaksParams, ...rest: EffectRest<StreaksParams>): this;
     streaks(name: string, params?: StreaksParams, ...rest: EffectRest<StreaksParams>): this;
-    /** Corrupt. Glitch: the edge of the drawing breaks into pixels, as a damaged image does. On a grid of Pixel px, cells near the outline (up to Reach away, outside and inside) go wrong in clumps: outside they appear in a colour of Colors; inside they are painted over or, a Bite share of them, missing (cut out). Only stretches of the outline are touched (Coverage, in zones of Zone size), fewer cells the farther from it; Amount is how many. Cells of one colour are one element. Evolution changes which cells go wrong (animate it for a flicker). Surfaces only: lines pass as they are. */
-    corrupt(params?: CorruptParams, ...rest: EffectRest<CorruptParams>): this;
-    corrupt(name: string, params?: CorruptParams, ...rest: EffectRest<CorruptParams>): this;
     /** RGB Split. Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. */
     rgbSplit(params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
     rgbSplit(name: string, params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
@@ -4317,7 +4263,6 @@ export const EFFECT_METHODS = {
   relief: "relief",
   pathWrap: "pathwrap",
   followPath: "followpath",
-  flowField: "flowfield",
   waveLines: "wavelines",
   connect: "connect",
   network: "network",
@@ -4352,7 +4297,6 @@ export const EFFECT_METHODS = {
   blocks: "blocks",
   scanlines: "scanlines",
   streaks: "streaks",
-  corrupt: "corrupt",
   rgbSplit: "rgbsplit",
   boolean: "boolean",
   metaball: "metaball",

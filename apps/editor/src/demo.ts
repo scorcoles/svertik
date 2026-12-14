@@ -501,7 +501,7 @@ export function printLabProject() {
   return { svertik: 'project', version: 1, name: 'svertik print lab', scene: { ...scene, background: paper } };
 }
 
-// Plotter: a specimen sheet of the line generators, one per panel and one layer each (Flow Field, Wave
+// Plotter: a specimen sheet of the line generators, one per panel and one layer each (Crosshatch, Wave
 // Lines, String Art, Spirograph, Contour, Weave). A Trim at the end of every stack draws the panel like a
 // pen plotter, one panel after another, then lifts it off in the same order. Each panel's draw and lift
 // read scene.custom.pace. 12 s loop on a 1280 × 720 document.
@@ -546,13 +546,14 @@ export function plotterProject() {
 
   const scene = {
     version: 1,
-    notes: 'Plotter. Six line generators, one per layer. Each stack ends in a Trim whose End draws the panel (from index × scene.custom.pace) and whose Start lifts it again from 8.4 s. Select a panel\'s generator to change it: field scale and curl, wave speed, string-art skip, spirograph teeth, contour levels, weave gap.',
+    notes: 'Plotter. Six line generators, one per layer. Each stack ends in a Trim whose End draws the panel (from index × scene.custom.pace) and whose Start lifts it again from 8.4 s. Select a panel\'s generator to change it: hatch spacing and layers, wave speed, string-art skip, spirograph teeth, contour levels, weave gap.',
     document: { width: 1280, height: 720 },
     custom: { pace: 0.9 },
     objects: [
-      panel(0, 'flow', 'Flow field', source('flow-field', 0, 250, 230, [
-        { id: 'flow-lines', type: 'flowfield', params: { lines: 70, length: 240, step: 4, scale: 2.6, curl: 1.3, direction: -90, seed: 17 } },
-        { id: 'flow-ink', type: 'color', params: { mode: 'palette', palette: [accent, blue, ink], paletteMode: 'random', seed: 5, target: 'stroke' } },
+      panel(0, 'hatch', 'Crosshatch', source('crosshatch', 0, 250, 230, [
+        { id: 'hatch-tone', type: 'gradient', params: { kind: 'radial', from: '#ffffff', to: '#000000', center: [0.35, 0.35], radius: 0.75 } },
+        { id: 'hatch-lines', type: 'crosshatch', params: { spacing: 6, angle: 45, layers: 3, width: 1, gamma: 1 } },
+        { id: 'hatch-ink', type: 'color', params: { mode: 'solid', color: accent, target: 'both' } },
       ])),
       panel(1, 'waves', 'Wave lines', source('wave-lines', 1, 240, 240, [
         { id: 'waves-tone', type: 'gradient', params: { kind: 'radial', from: '#ffffff', to: '#000000', center: [0.45, 0.4], radius: 0.7 } },

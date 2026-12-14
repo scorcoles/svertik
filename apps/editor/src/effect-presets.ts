@@ -352,12 +352,6 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Dense'), params: { points: 200, skip: 73 } },
     { name: t('Turning'), params: { phase: fx('scene.time * 20') } },
   ],
-  flowfield: [
-    { name: t('Wind'), params: { lines: 80, curl: 0.2 } },
-    { name: t('Swirls'), params: { curl: 2, scale: 5 } },
-    { name: t('Hair'), params: { lines: 200, length: 200, curl: 0.6 } },
-    { name: t('Sparse'), params: { lines: 20, length: 600 } },
-  ],
   wavelines: [
     { name: t('Ridges'), params: { spacing: 10, amplitude: 40, invert: true } },
     { name: t('Calm'), params: { amplitude: 8, wavelength: 300, invert: true } },

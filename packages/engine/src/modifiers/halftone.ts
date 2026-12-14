@@ -383,13 +383,13 @@ export function insideFill(polys: Vec2[][], [x, y]: Vec2, evenodd: boolean): boo
   return evenodd ? odd : wind !== 0;
 }
 
-interface FillIndex { y0: number; height: number; rows: number[][] }
+export interface FillIndex { y0: number; height: number; rows: number[][] }
 
 /** Only contour edges spanning a sample's Y can intersect its horizontal test ray. */
-function fillIndex(polys: Vec2[][], y0: number, y1: number): FillIndex | undefined {
+export function fillIndex(polys: Vec2[][], y0: number, y1: number, most = 128): FillIndex | undefined {
   const edges = polys.reduce((n, p) => n + p.length, 0);
   if (edges < 64 || !(y1 > y0)) return undefined;
-  const count = Math.min(128, Math.ceil(Math.sqrt(edges) * 4));
+  const count = Math.min(most, Math.ceil(Math.sqrt(edges) * 4));
   const height = (y1 - y0) / count;
   const rows: number[][] = Array.from({ length: count }, () => []);
   for (const p of polys) for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
@@ -402,7 +402,7 @@ function fillIndex(polys: Vec2[][], y0: number, y1: number): FillIndex | undefin
   return { y0, height, rows };
 }
 
-function insideIndexed(index: FillIndex, [x, y]: Vec2, evenodd: boolean): boolean {
+export function insideIndexed(index: FillIndex, [x, y]: Vec2, evenodd: boolean): boolean {
   const row = index.rows[Math.max(0, Math.min(index.rows.length - 1, Math.floor((y - index.y0) / index.height)))]!;
   let winding = 0, odd = false;
   for (let i = 0; i < row.length; i += 4) {

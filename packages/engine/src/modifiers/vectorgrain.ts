@@ -1,7 +1,7 @@
 import type { Shape, Style, SubPath, Vec2 } from '../geometry';
 import { defineModifier } from '../modifier';
 import { line } from '../geometry';
-import { circlePath, insideFill, rnd } from './halftone';
+import { circlePath, fillIndex, insideFill, insideIndexed, rnd } from './halftone';
 
 /**
  * Vector Grain (not the SVG Grain filter): vector stipple that gathers at the edges. Each shape is scattered with small marks (circles,
@@ -143,6 +143,12 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
   if (!edges.some((e) => e.length > 1)) return null;
   if (p.edge === 'inside' && !polys.length) return null;
   const evenodd = s.style['fill-rule'] === 'evenodd';
+  // The inside test against only the outline's edges that span the point's row (a detailed outline, flattened to
+  // a quarter of a px, has tens of thousands).
+  let top = Infinity, bottom = -Infinity;
+  for (const poly of polys) for (const q of poly) (top = Math.min(top, q[1])), (bottom = Math.max(bottom, q[1]));
+  const rows = fillIndex(polys, top, bottom, 1024);
+  const isInside = (q: Vec2) => (rows ? insideIndexed(rows, q, evenodd) : insideFill(polys, q, evenodd));
   const [ox, oy] = [Number(p.offset?.[0]) || 0, Number(p.offset?.[1]) || 0];
   const shifted = (ox !== 0 || oy !== 0) && polys.length > 0;
 
@@ -194,9 +200,9 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
     if (!polys.length || !inGrid) inside = false;
     else if (clear) {
       let v = cellInside.get(cellKey);
-      if (v === undefined) cellInside.set(cellKey, (v = insideFill(polys, [ix.x0 + (ci + 0.5) * ix.cell, ix.y0 + (cj + 0.5) * ix.cell], evenodd)));
+      if (v === undefined) cellInside.set(cellKey, (v = isInside([ix.x0 + (ci + 0.5) * ix.cell, ix.y0 + (cj + 0.5) * ix.cell])));
       inside = v;
-    } else inside = insideFill(polys, q, evenodd);
+    } else inside = isInside(q);
     if (p.edge === 'inside' && !inside) continue;
     if (p.edge === 'outside' && inside) continue;
     let far = false;
@@ -211,7 +217,7 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
     let shade = near;
     if (shifted && inside) {
       const at: Vec2 = [q[0] + ox, q[1] + oy];
-      if (!insideFill(polys, at, evenodd)) shade = [0, q[0], q[1]];
+      if (!isInside(at)) shade = [0, q[0], q[1]];
       else {
         const m = nearest(ix, at, limit);
         shade = m ? [m[0], m[1] - ox, m[2] - oy] : null;
@@ -300,6 +306,8 @@ interface EdgeIndex {
   rows: number;
   buckets: (number[] | undefined)[];
   segs: number[];
+  seen: Uint32Array;
+  visit: number;
 }
 
 function edgeIndex(edges: Vec2[][], falloff: number): EdgeIndex {
@@ -325,7 +333,7 @@ function edgeIndex(edges: Vec2[][], falloff: number): EdgeIndex {
       for (let j = ja; j <= jb; j++) for (let i2 = ia; i2 <= ib; i2++) (buckets[j * cols + i2] ??= []).push(at);
     }
   }
-  return { x0, y0, cell, cols, rows, buckets, segs };
+  return { x0, y0, cell, cols, rows, buckets, segs, seen: new Uint32Array(segs.length / 4), visit: 0 };
 }
 
 /** The nearest edge point to `q` within `limit`: [distance, x, y], or null if none is that close. */
@@ -334,14 +342,15 @@ function nearest(ix: EdgeIndex, [x, y]: Vec2, limit: number): [number, number, n
   const ci = Math.floor((x - ix.x0) / ix.cell), cj = Math.floor((y - ix.y0) / ix.cell);
   let best = limit * limit;
   let bx = NaN, by = NaN;
-  const seen = new Set<number>();
+  // Segments already measured for this point (several cells hold the same one): a stamp per segment.
+  const stamp = ++ix.visit;
   for (let j = Math.max(0, cj - reach); j <= Math.min(ix.rows - 1, cj + reach); j++) {
     for (let i = Math.max(0, ci - reach); i <= Math.min(ix.cols - 1, ci + reach); i++) {
       const list = ix.buckets[j * ix.cols + i];
       if (!list) continue;
       for (const at of list) {
-        if (seen.has(at)) continue;
-        seen.add(at);
+        if (ix.seen[at >> 2] === stamp) continue;
+        ix.seen[at >> 2] = stamp;
         const s = ix.segs;
         const ax = s[at]!, ay = s[at + 1]!, ex = s[at + 2]! - ax, ey = s[at + 3]! - ay;
         const len2 = ex * ex + ey * ey;
