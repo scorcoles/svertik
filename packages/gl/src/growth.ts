@@ -14,7 +14,7 @@ type N = any;
 const { Fn, If, Loop, atomicAdd, atomicLoad, atomicStore, attribute, float, instanceIndex, instancedArray, int, length, max, min, select, sqrt, uint, uniform, varyingProperty, vec2, vec3 } = tsl as N;
 
 /** Steps a second at Speed 1; most steps in one frame (more owed: it slows down), and on a restart. */
-const RATE = 20;
+const RATE = 30;
 const MAX_STEPS = 6;
 const CATCH_UP = 600;
 /** Points a grid cell holds at most. */
@@ -23,9 +23,18 @@ const PER_CELL = 16;
 const MAX_SIDE = 384;
 const WALL_SIDE = 512;
 const MAP_SIDE = 256;
-/** Repulsion reaches this many Spacings; a piece longer than this many is split. */
+/**
+ * Repulsion reaches this many Spacings; a piece longer than this many is always split, and one at least GATE long
+ * (not squeezed by its neighbours) with a chance of CHANCE a step: the new points need room, push the line
+ * longer and make it fold, until there is no room left. MOVE: the most a point moves in a step, in Spacings.
+ */
 const REACH = 2;
 const SPLIT = 1.5;
+const GATE = 0.95;
+const CHANCE = 0.01;
+const MOVE = 0.1;
+const SPRING = 0.5;
+const PUSH = 0.5;
 
 /** What the painter needs to run and draw a Growth (filled in by deferredGrowth). */
 export interface GrowthSpec {
@@ -177,6 +186,14 @@ export const deferredGrowth: ModifierDef<any> = {
   },
 };
 
+/** A number from 0 to 1 from two whole numbers (a PCG-style hash). */
+const hash = (a: N, b: N): N => {
+  const h: N = uint(a).mul(uint(747796405)).add(uint(b).mul(uint(2891336453))).add(uint(1013904223)).toVar();
+  h.assign(h.bitXor(h.shiftRight(uint(16))).mul(uint(2246822519)));
+  h.assign(h.bitXor(h.shiftRight(uint(13))).mul(uint(3266489917)));
+  return float(h.bitXor(h.shiftRight(uint(16))).bitAnd(uint(0xffffff))).div(16777216);
+};
+
 export interface Growth {
   key: string;
   capacity: number;
@@ -210,6 +227,8 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
   const u = { spacing: uniform(6), smooth: uniform(0.5) } as Record<string, N>;
   u.gx = uniform(0); u.gy = uniform(0); u.cell = uniform(1); u.cols = uniform(1, 'int'); u.rows = uniform(1, 'int');
   u.wx = uniform(0); u.wy = uniform(0); u.ww = uniform(1); u.wh = uniform(1); u.wcols = uniform(1, 'int'); u.wrows = uniform(1, 'int'); u.walled = uniform(0);
+  // The step's number (a new chance for every piece each step).
+  u.tick = uniform(0, 'uint');
   // The map: its cols and rows over the grid's box, whether there is one, Spacing on it, Only on map.
   u.mcols = uniform(1, 'int'); u.mrows = uniform(1, 'int'); u.mapped = uniform(0); u.mapSpacing = uniform(2); u.only = uniform(0);
   const used: N = min(alive.element(0), uint(capacity));
@@ -258,7 +277,7 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
       for (const n of [a, b]) {
         If(n.greaterThanEqual(0), () => {
           const d: N = pos.element(n).sub(p).toVar(), l: N = max(length(d), float(1e-6));
-          m.addAssign(d.div(l).mul(l.sub(s)).mul(0.1));
+          m.addAssign(d.div(l).mul(l.sub(s)).mul(SPRING));
         });
       }
       // Pushed away by every point near it (its neighbours too: what makes the line grow).
@@ -273,15 +292,15 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
               const j: N = cellItems.element(index.mul(PER_CELL).add(k)).toVar();
               If(j.notEqual(i), () => {
                 const d: N = p.sub(pos.element(j)).toVar(), r: N = length(d).toVar();
-                If(r.lessThan(R).and(r.greaterThan(1e-6)), () => { m.addAssign(d.div(r).mul(R.sub(r).div(R)).mul(s.mul(0.5))); });
+                If(r.lessThan(R).and(r.greaterThan(1e-6)), () => { m.addAssign(d.div(r).mul(R.sub(r).div(R)).mul(s.mul(PUSH))); });
               });
             });
           });
         });
       });
-      // At most half a Spacing a step; never out of Inside.
+      // At most MOVE Spacings a step; never out of the drawing.
       const ml: N = length(m);
-      const limited: N = select(ml.greaterThan(s.mul(0.5)), m.mul(s.mul(0.5).div(max(ml, float(1e-6)))), m);
+      const limited: N = select(ml.greaterThan(s.mul(MOVE)), m.mul(s.mul(MOVE).div(max(ml, float(1e-6)))), m);
       // Only on map: as much as the map is bright there.
       const moved: N = select(u.only.greaterThan(0.5).and(u.mapped.greaterThan(0.5)), limited.mul(valueAt(p)), limited);
       const q: N = p.add(moved).toVar();
@@ -298,8 +317,10 @@ export function createGrowth(key: string, capacity: number, cells: number, wallC
       If(j.greaterThanEqual(0), () => {
         const a: N = pos.element(i).toVar(), b: N = pos.element(j).toVar();
         const mid: N = a.add(b).mul(0.5);
-        const grows: N = u.only.lessThan(0.5).or(u.mapped.lessThan(0.5)).or(valueAt(mid).greaterThan(0.02));
-        If(grows.and(length(b.sub(a)).greaterThan(spacingAt(mid).mul(SPLIT))), () => {
+        const here: N = select(u.only.greaterThan(0.5).and(u.mapped.greaterThan(0.5)), valueAt(mid), float(1)).toVar();
+        const l: N = length(b.sub(a)).toVar(), sm: N = spacingAt(mid).toVar();
+        const chance: N = l.greaterThan(sm.mul(GATE)).and(hash(uint(instanceIndex), u.tick).lessThan(here.mul(CHANCE)));
+        If(here.greaterThan(0.02).and(l.greaterThan(sm.mul(SPLIT)).or(chance)), () => {
           const k: N = atomicAdd(count.element(0), uint(1)).toVar();
           If(k.lessThan(uint(capacity)), () => {
             const kk: N = int(k);
@@ -354,6 +375,7 @@ export function updateGrowth(g: Growth, spec: GrowthSpec): void {
     (g.alive.value.array as Uint32Array)[0] = count; g.alive.value.needsUpdate = true;
     if (spec.wall) { const w = g.wall.value.array as Uint32Array; w.set(spec.wall.inside.subarray(0, w.length)); g.wall.value.needsUpdate = true; }
     g.version = spec.version;
+    g.uniforms.tick.value = 0;
     // (Far into the timeline: only the last stretch is caught up, as if it had started then.)
     g.time = rate > 0 ? Math.max(0, spec.time - CATCH_UP / rate) : spec.time;
     g.plan = rate > 0 ? Math.min(CATCH_UP, Math.floor((spec.time - g.time) * rate + 1e-6)) : 0;
@@ -371,6 +393,7 @@ export function updateGrowth(g: Growth, spec: GrowthSpec): void {
 /** Runs the steps owed (`compute`: the renderer's). */
 export function stepGrowth(g: Growth, compute: (node: unknown) => void): void {
   for (let s = 0; s < g.plan; s++) {
+    g.uniforms.tick.value = (g.uniforms.tick.value + 1) >>> 0;
     const { clear, bin, force, move, split, tally } = g.passes;
     compute(clear); compute(bin); compute(force); compute(move); compute(split); compute(tally);
   }
