@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { builtins, createEngine, type SceneV1 } from '@svertik/engine';
 import { eachBatchOf } from '../src/each';
 import { glModifiers } from '../src/modifiers';
+import { particleBatchOf } from '../src/particles';
 import { tuning } from '../src/tuning';
 
 describe('svertikGL Swarm carried by the air', () => {
@@ -29,5 +30,22 @@ describe('svertikGL Swarm carried by the air', () => {
     }
     const alone = flockOf([grid, swarm]);
     expect(alone.wind).toBeNull(); expect(alone.flow).toBeNull();
+  });
+
+  it('carries a Swarm or a Particles from after it too, and says so when it can carry nothing', () => {
+    for (const stack of [[grid, swarm, flow], [grid, swarm, wind]]) { const f = flockOf(stack); expect(stack[2] === flow ? f.flow?.velocity[1] : f.wind?.velocity[0]).toBeCloseTo(stack[2] === flow ? 50 : 80); }
+    const run = (stack: unknown[]) => createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'o', name: 'o', shape: 'ellipse', params: { width: 40, height: 40, fill: true }, stack }] } as unknown as SceneV1);
+    const dust = (params = {}) => ({ id: 'dust', type: 'particles', params: { emission: 'stream', time: 1, ...params } });
+    const blur = { id: 'blur', type: 'blur', params: {} };
+    for (const stack of [[flow, dust()], [dust(), flow], [dust(), blur, flow]]) {
+      const doc = run(stack);
+      expect(particleBatchOf(doc.geometry.shapes[0])!.spec.flow?.velocity[1]).toBeCloseTo(50);
+      expect(doc.diagnostics ?? []).toEqual([]);
+    }
+    expect(particleBatchOf(run([dust(), wind]).geometry.shapes[0])!.spec.wind?.velocity[0]).toBeCloseTo(80);
+    // A Wind between them and a Cloth is the Cloth's.
+    expect(particleBatchOf(run([dust(), wind, { id: 'c', type: 'cloth', params: {} }]).geometry.shapes[0])!.spec.wind).toBeNull();
+    for (const stack of [[flow, dust({ keepSource: true })], [dust({ keepSource: true }), flow]]) expect(run(stack).diagnostics?.map((d) => d.effectId)).toEqual(['dust']);
+    expect(run([flow]).diagnostics?.map((d) => d.effectId)).toEqual(['flow']);
   });
 });

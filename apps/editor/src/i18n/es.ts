@@ -1766,4 +1766,7 @@ export const ES: Record<string, string> = {
   'Delete {count} objects': 'Borrar {count} objetos',
   'Delete': 'Borrar',
   'Object': 'Objeto',
+  // What effects report on their rows (svertikGL's each.ts).
+  'Flow carries a Particles or a Swarm of the same object: add one to its effects.': 'Flow lleva unas Particles o un Swarm del mismo objeto: añade uno a sus efectos.',
+  'Flow can’t carry these particles: it needs a single shape in a plain colour, without Keep source or Impulse, and no effects after Particles but filters.': 'Flow no puede llevar estas partículas: necesita una sola forma de color liso, sin Keep source ni Impulse, y después de Particles solo filtros.',
 };

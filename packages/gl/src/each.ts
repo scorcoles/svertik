@@ -1947,20 +1947,46 @@ const realRope = realOf('rope');
 const ropeHomes = new WeakMap<SubPath[], Map<string, { placed: Float64Array; home: Float32Array; colors: Float32Array; version: number }>>();
 let ropeVersions = 0;
 
-/** Wind and Flow mark the shapes for the next simulation: the one that stands for a batch too (and its copies, if asked for). */
-const marking = (real: ModifierDef<any>): ModifierDef<any> => ({
+/** What a Particles or a Swarm left to the GPU runs with, in the shape that stands for it. */
+type Carried = { kind?: string; spec?: { wind?: unknown; flow?: unknown }; flock?: { wind?: unknown; flow?: unknown } };
+/** Why a Flow carries nothing (shown on its row). */
+export const FLOW_ALONE = 'Flow carries a Particles or a Swarm of the same object: add one to its effects.';
+export const FLOW_CPU = 'Flow can’t carry these particles: it needs a single shape in a plain colour, without Keep source or Impulse, and no effects after Particles but filters.';
+
+/**
+ * Wind and Flow mark the shapes for the next simulation: the one that stands for a batch too (and its copies, if asked
+ * for). After a Particles or a Swarm the GPU runs, they carry it just as before it (`by`: what it calls them), unless it
+ * has one already; a Wind with a Cloth after it is the Cloth's.
+ */
+const marking = (real: ModifierDef<any>, by: 'wind' | 'flow'): ModifierDef<any> => ({
   ...real,
   batches: true,
   apply(geo, p, ctx) {
     const made = real.apply(geo, p, ctx);
-    if (made === geo || !made.shapes.some((shape) => eachBatchOf(shape))) return made;
-    return { ...made, shapes: made.shapes.map((shape) => {
+    if (made === geo) return made;
+    const later = ctx.following ?? [], cloth = by === 'wind' && later.includes('cloth');
+    let simulated = false;
+    const shapes = made.shapes.map((shape): Shape => {
+      const batch = shape.batch as Carried | undefined, sim = batch?.kind === 'particles' ? batch.spec : batch?.flock;
+      if (!sim) return shape;
+      simulated = true;
+      const air = by === 'wind' ? shape.wind?.[0] : shape.flow;
+      if (cloth || sim[by] || !air) return shape;
+      const carried = { ...sim, [by]: air };
+      return { ...shape, batch: { ...batch, ...(batch!.kind === 'particles' ? { spec: carried } : { flock: carried }) } };
+    });
+    if (by === 'flow' && !simulated && !later.some((type) => type === 'particles' || type === 'swarm')) {
+      // (After a Particles the engine runs, that one has already said why.)
+      if (geo.diagnostics?.some((d) => d.code === 'flow')) return made;
+      return { ...made, diagnostics: [...(made.diagnostics ?? []), { code: 'flow', effectId: ctx.id, message: FLOW_ALONE }] };
+    }
+    return { ...made, shapes: shapes.map((shape) => {
       const batch = eachBatchOf(shape);
       return batch ? { ...shape, batch: { ...batch, expand: () => real.apply(batch.expand(), p, ctx) } } : shape;
     }) };
   },
 });
-export const deferredWind = marking(realOf('wind')), deferredFlow = marking(realOf('flow'));
+export const deferredWind = marking(realOf('wind'), 'wind'), deferredFlow = marking(realOf('flow'), 'flow');
 
 /**
  * The engine's Rope for a Clone's batch of open, stroked paths: with compute shaders each copy is a chain simulated

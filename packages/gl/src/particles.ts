@@ -11,7 +11,7 @@ import { Vector2, Vector3 } from 'three';
 import { noiseNode, type NoiseTables } from './deform';
 import { airNode, airUniforms, setAir } from './air';
 import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
-import { fillable, unpainted } from './each';
+import { FLOW_CPU, fillable, unpainted } from './each';
 import { tuning } from './tuning';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -103,8 +103,8 @@ export const particleBatchOf = (shape: Shape | undefined): ParticleBatch | null 
 };
 
 const realParticles = builtins.find((d) => d.type === 'particles')!;
-/** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind that a Cloth among them reads. */
-const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind']);
+/** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind or Flow that carries them (or a Cloth's Wind). */
+const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind', 'flow']);
 const rad = (a: number) => (a * Math.PI) / 180;
 const unit = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -116,7 +116,12 @@ const unit = (v: number) => Math.min(1, Math.max(0, v));
 export const deferredParticles: ModifierDef<any> = {
   ...realParticles,
   apply(geo, p, ctx) {
-    const whole = () => realParticles.apply(geo, p, ctx);
+    const whole = (): Geometry => {
+      const made = realParticles.apply(geo, p, ctx);
+      // (A Flow in the stack carries only what the GPU runs: said on this effect's row.)
+      if (!tuning.compute || !made.shapes.length || !(geo.shapes.some((shape) => shape.flow) || ctx.following?.includes('flow'))) return made;
+      return { ...made, diagnostics: [...(made.diagnostics ?? []), { code: 'flow', effectId: ctx.id, message: FLOW_CPU }] };
+    };
     const first = geo.shapes[0];
     if (!ctx.final || !tuning.compute || geo.shapes.length !== 1 || !first || p.keepSource) return whole();
     if (ctx.following?.some((type) => !FILTERS.has(type))) return whole();

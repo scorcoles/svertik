@@ -204,8 +204,8 @@
       // The limits effects hit, on their own rows (it stays while it lasts; the notice says it once).
       const warnings: Record<string, string> = {};
       for (const diagnostic of doc.diagnostics ?? []) {
-        // An effect that reports a limit it hit: its message, on its row (none does today).
-        if (diagnostic.effectId) warnings[diagnostic.effectId] = diagnostic.message;
+        // An effect that reports a limit it hit: its message, on its row (a Flow that carries nothing).
+        if (diagnostic.effectId) warnings[diagnostic.effectId] = t(diagnostic.message);
       }
       const diagnosticKey = JSON.stringify(warnings);
       if (diagnosticKey !== lastSceneDiagnostic) {
