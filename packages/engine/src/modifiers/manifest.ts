@@ -93,9 +93,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   // Effect (per element)
   gravity: one(() => import('./gravity'), 'gravity'),
   softbody: one(() => import('./softbody'), 'softbody'),
-  cloth: one(() => import('./cloth'), 'cloth'),
   pin: one(() => import('./pin'), 'pin'),
-  wind: one(() => import('./wind'), 'wind'),
   flow: one(() => import('./flow'), 'flow'),
   marble: one(() => import('./marble'), 'marble'),
   sand: one(() => import('./sand'), 'sand'),

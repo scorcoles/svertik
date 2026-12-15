@@ -25,7 +25,7 @@ describe('svertikGL Particles', () => {
   it('with them: one shape that stands for them all, and what the simulation needs', () => {
     tuning.compute = true;
     try {
-      const made = at(scene([{ id: 'air', type: 'wind', params: { speed: 200, steady: 0, turbulence: 1 } }, smoke]), 1);
+      const made = at(scene([smoke]), 1);
       expect(made.shapes).toHaveLength(1);
       const { spec, fill, stroke } = particleBatchOf(made.shapes[0])!;
       expect([fill, stroke]).toEqual([true, false]);
@@ -39,9 +39,6 @@ describe('svertikGL Particles', () => {
       expect(spec.size).toBeCloseTo(0.01, 9);
       expect(spec.emitter).toBe(2);
       expect(spec.direction).toBeCloseTo(-Math.PI / 2, 9);
-      // The Wind before it: the air that carries them.
-      expect(spec.wind?.steady).toBe(0);
-      expect(Math.hypot(...spec.wind!.velocity)).toBeCloseTo(200, 6);
       // The painter takes them, and owes the simulation its steps.
       const painter = createPainter();
       painter.update(made, 1);

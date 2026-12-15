@@ -927,7 +927,7 @@ export function fridgeMagnetsProject() {
 }
 
 // Wires: 48 cables hanging between two poles, at Rope's full resolution (120 segments each: about 5,800
-// particles stepped every frame). Gusts of wind sway them; the pointer is a round obstacle (scene.mouse
+// particles stepped every frame). The pointer is a round obstacle (scene.mouse
 // formulas) that parts them as it moves through, and they swing back. Infinite.
 export function wiresProject() {
   const expr = (source: string, fallback = 0) => ({ $expr: source, fallback });
@@ -946,7 +946,7 @@ export function wiresProject() {
   });
   const scene = {
     version: 1,
-    notes: 'Wires. One Path shape with 48 open contours: Rope hangs each one between the poles at full resolution (Segments 120, about 5,800 particles), so it is a stress test of the rope solver. A Wind before Rope blows them, in gusts and eddies that travel along; the Pointer is bound to scene.mouse (Pointer in: Scene) with a Radius that is 0 while the pointer is outside, so moving through the wires parts them. Raise Segments or add cables to load it more; lower them if it drops frames. Infinite time.',
+    notes: 'Wires. One Path shape with 48 open contours: Rope hangs each one between the poles at full resolution (Segments 120, about 5,800 particles), so it is a stress test of the rope solver. The Pointer is bound to scene.mouse (Pointer in: Scene) with a Radius that is 0 while the pointer is outside, so moving through the wires parts them. Raise Segments or add cables to load it more; lower them if it drops frames. Infinite time.',
     document: { width: 1280, height: 720 },
     objects: [
       { kind: 'shape', id: 'caption', name: 'Caption', shape: 'text', params: { ...mono, text: 'WIRES   48 ROPES / 120 SEGMENTS', size: 11, tracking: 200, align: 'left', anchor: 'left', fillColor: dim }, transform: { x: -610, y: -330 }, stack: [] },
@@ -956,7 +956,6 @@ export function wiresProject() {
         kind: 'shape', id: 'cables', name: 'Cables', shape: 'path',
         params: { contours: cables, fill: false, stroke: true, strokeColor: '#9fb4c8', strokeWidth: 1.4, strokeCap: 'round' },
         stack: [
-          { id: 'gusts', type: 'wind', params: { direction: 0, speed: 260, gust: 0.6, gustRate: 0.35, turbulence: 0.8, scale: 320, catch: 2, seed: 4 } },
           { id: 'hang', type: 'rope', params: {
             gravity: 1.2, damping: 1.1, stiffness: 18, segments: 120,
             pointer: [expr('scene.mouse.posX'), expr('scene.mouse.posY')], space: 'scene', radius: expr('0.055 * scene.mouse.inside'), settle: 1,

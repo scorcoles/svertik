@@ -176,10 +176,6 @@ export const icons = {
   softbody: 'M3 3Q8 1 13 4Q15 8 12 13Q7 15 3 12Q1 7 3 3Z M3 7l3-2 2 5 2-5 3 3 M5 13l1-4 M10 13l-1-4',
   physics: 'M4 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M12 8a2 2 0 1 0 0 4a2 2 0 1 0 0-4 M4 4l3-2 M10 7l-2 1 M6 11l1 2 M13 3v2 M11 4h4',
   rigidbody: 'M8 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M8 1v2 M8 9v2 M3 13h10 M11 11l2 2-2 2 M1.5 5.5h2 M2.5 4.5v2',
-  // Cloth: a sheet hanging from a rod, its free edge rippling.
-  cloth: 'M1.5 2.5h13 M3 2.5v9.5c2 1.5 3.5-1.5 5 0s3 1.5 5 0v-9.5 M6.5 2.5v8 M10 2.5v8.5',
-  // Wind: gusts, two of them curling at the end.
-  wind: 'M1.5 5.5h9a2 2 0 1 0-2-2 M1.5 8.5h11a2 2 0 1 1-2 2 M1.5 11.5h5',
   flow: 'M1 4.5c2.5 0 3.5-1.5 5.5-1.5s2.5 1 3 2 M1 11.5c2.5 0 3.5 1.5 5.5 1.5s2.5-1 3-2 M6.5 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M10 6c2 0 3.5 1 3.5 2.5s-1 2-2 2-1.5-.8-1.5-1.5 M1 8h1.5',
   // Object Fill: a frame packed with shapes of several sizes.
   release: 'M8 1v5 M5.5 3.5L8 6l2.5-2.5 M8 9m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M2 15h12',
