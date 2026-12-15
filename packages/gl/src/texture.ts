@@ -128,6 +128,16 @@ function ramp(u: TextureUniforms, v: N): N {
 /** A value steepened by Contrast around its middle. */
 const contrasted = (u: TextureUniforms, v: N): N => v.sub(0.5).mul(u.contrast).add(0.5);
 
+/**
+ * How much of a pixel is inside a band: `f`, how far it is from the band's middle (0–1, 1 halfway to the next), `soft`,
+ * what the edge is smoothed over. The smoothing stays within the band's range, so at Amount 0 nothing is left of the
+ * bands and at 1 nothing of the gaps.
+ */
+const bandAt = (amount: N, soft: N, f: N): N => {
+  const edge: N = mix(soft.negate(), soft.add(1), amount).toVar();
+  return float(1).sub(smoothstep(edge.sub(soft), edge.add(soft), f));
+};
+
 /** The nearest and next nearest of the points scattered one per cell (moving with Evolution), and the nearest one's id. */
 function voronoi(q: N, u: TextureUniforms, t: N): { d1: N; d2: N; id: N } {
   const cell: N = floor(q).toVar(), f: N = fract(q).toVar();
@@ -213,8 +223,13 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
       // Lines a cell apart (across x, or around the centre), Amount as wide; each band takes the next colour.
       const along: N = pattern === 'stripes' ? q.x : length(q);
       const f: N = abs(fract(along).sub(0.5)).mul(2);
-      const inside: N = float(1).sub(smoothstep(u.amount.sub(aa), u.amount.add(aa), f)).toVar();
-      return { colour: mix(first, others(floor(along).add(u.seed)), inside), height: float(1).sub(smoothstep(0, max(u.amount, float(1e-3)), f)) };
+      const inside: N = bandAt(u.amount, aa, f).toVar();
+      // (Two bands that touch, at Amount 1: one colour into the next over a pixel.)
+      const at: N = floor(along).toVar(), into: N = along.sub(at).toVar(), half: N = aa.mul(0.5).toVar();
+      const before: N = float(1).sub(smoothstep(half.negate(), half, into)).toVar(), after: N = smoothstep(float(1).sub(half), half.add(1), into).toVar();
+      const band = (n: number): N => others(at.add(n).add(u.seed));
+      const own: N = band(0).mul(float(1).sub(before).sub(after)).add(band(-1).mul(before)).add(band(1).mul(after));
+      return { colour: mix(first, own, inside), height: float(1).sub(smoothstep(0, max(u.amount, float(1e-3)), f)) };
     }
     case 'contours': {
       // Bands that follow the drawing inwards, a Size apart in px (as contour lines), Amount as wide, the first
@@ -241,13 +256,14 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
       const soft: N = max(abs(dFdx(along)).add(abs(dFdy(along))), float(1e-4));
       // (Distance to the nearest band's middle, as a fraction of half a band: Amount on the band's edges.)
       const f: N = abs(fract(along.sub(u.amount.mul(0.5)).add(0.5)).sub(0.5)).mul(2);
-      const inside: N = max(float(1).sub(smoothstep(u.amount.sub(soft), u.amount.add(soft), f)), select(level.greaterThanEqual(cap), float(1), float(0))).toVar();
+      const inside: N = max(bandAt(u.amount, soft, f), select(level.greaterThanEqual(cap), float(1), float(0))).toVar();
       return { colour: mix(first, others(floor(along.sub(u.amount.mul(0.5)).add(0.5)).add(u.seed)), inside), height: level.div(top) };
     }
     case 'dots': {
       // A dot in every cell, Amount as big (1: touching), each from the colours after the first.
       const cell: N = floor(q).toVar(), f: N = fract(q).sub(0.5);
-      const r: N = u.amount.mul(0.5).toVar(), dist: N = length(f);
+      // (At 0 none is left, not even its smoothed edge.)
+      const r: N = mix(aa.negate(), float(0.5), u.amount).toVar(), dist: N = length(f);
       const inside: N = float(1).sub(smoothstep(r.sub(aa), r.add(aa), dist)).toVar();
       const dome: N = sqrt(max(float(1).sub(pow(dist.div(max(r, float(1e-3))), float(2))), float(0)));
       return { colour: mix(first, others(floor(hash(cell.add(u.seed)).mul(97))), inside), height: dome.mul(inside) };
