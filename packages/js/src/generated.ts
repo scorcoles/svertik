@@ -3599,6 +3599,48 @@ export function reaction(params?: ReactionParams, ...rest: EffectRest<ReactionPa
 export function reaction(name: string, params?: ReactionParams, ...rest: EffectRest<ReactionParams>): Effect<ReactionParams>;
 export function reaction(...args: unknown[]): Effect<ReactionParams> { return effect<ReactionParams>("reaction", ...(args as [])); }
 
+export interface ClothParams {
+  /** Hold. Default "top". */
+  hold?: "top" | "left" | "corners" | "points" | "none";
+  /** Points. Default [[0.5,0]]. In fractions of the size. Only when hold is points. */
+  points?: [number, number][];
+  /** Gather. Default 0.2. 0 to 0.85. Only when hold is top or left or corners. */
+  gather?: Num;
+  /** Pleats. Default 7. 1 to 24. Only when hold is top or left. */
+  pleats?: Num;
+  /** Gravity. Default 900. -3000 to 3000. In px/s². */
+  gravity?: Num;
+  /** Stiffness. Default 0.3. 0 to 1. */
+  stiffness?: Num;
+  /** Stretch. Default 0. 0 to 1. */
+  stretch?: Num;
+  /** Damping. Default 0.8. 0 to 10. In 1/s. */
+  damping?: Num;
+  /** Detail. Default 56. 12 to 96. */
+  detail?: Num;
+  /** Bodies. Default []. */
+  bodies?: Ref[];
+  /** Press. Default 0.4. 0 to 1. */
+  press?: Num;
+  /** Friction. Default 0.3. 0 to 1. */
+  friction?: Num;
+  /** Light. Default -130. */
+  light?: Num;
+  /** Shade. Default 0.7. 0 to 1. */
+  shade?: Num;
+  /** Shine. Default 0.2. 0 to 1. */
+  shine?: Num;
+  /** Perspective. Default 0.4. 0 to 1. */
+  perspective?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
+}
+
+/** Cloth. The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time. */
+export function cloth(params?: ClothParams, ...rest: EffectRest<ClothParams>): Effect<ClothParams>;
+export function cloth(name: string, params?: ClothParams, ...rest: EffectRest<ClothParams>): Effect<ClothParams>;
+export function cloth(...args: unknown[]): Effect<ClothParams> { return effect<ClothParams>("cloth", ...(args as [])); }
+
 export interface FeedbackParams {
   /** Persistence. Default 0.6. 0.02 to 5. In s. */
   persistence?: Num;
@@ -4211,6 +4253,9 @@ declare module './core' {
     /** Reaction. A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. Zones: other Objects (they may be hidden and move) where it fills in denser (Density above 0, up to Dense again) or is kept out (below 0, the stripes going round them), with a Softness px edge. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is. */
     reaction(params?: ReactionParams, ...rest: EffectRest<ReactionParams>): this;
     reaction(name: string, params?: ReactionParams, ...rest: EffectRest<ReactionParams>): this;
+    /** Cloth. The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time. */
+    cloth(params?: ClothParams, ...rest: EffectRest<ClothParams>): this;
+    cloth(name: string, params?: ClothParams, ...rest: EffectRest<ClothParams>): this;
     /** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
     feedback(params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
     feedback(name: string, params?: FeedbackParams, ...rest: EffectRest<FeedbackParams>): this;
@@ -4400,6 +4445,7 @@ export const EFFECT_METHODS = {
   pixelSorting: "pixelsorting",
   bevel: "bevel",
   reaction: "reaction",
+  cloth: "cloth",
   feedback: "feedback",
   thicken: "thicken",
   tone: "tone",

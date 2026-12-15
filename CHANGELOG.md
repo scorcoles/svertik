@@ -5,6 +5,7 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Added
+- Cloth (Experimental), done again from scratch on the GPU: the whole drawing printed on a sheet that hangs (from an edge gathered in pleats, its corners or any points), folds without passing through itself, waves in a Wind and is pushed by other objects. svertikGL only. Scenes with the old Cloth need its new parameters.
 - Ribs › Tilt, Tilt step and Lean: each rib laid down about its foot (90°: flat; past it, over to the other side), a little more each one from the furthest, or slanted sideways.
 - Separate (Repeat): each figure of a compound path is an element for the effects after it, holes included, while the object stays one Path: a logo's pieces can fall, collide or be coloured each on its own.
 - Relief › Lights › RGB: red, green and blue lights 120° apart instead of one: grey where flat, a hue for each way a slope faces (holographic folds). GPU only.
@@ -15,9 +16,6 @@ svertik is alpha software. Save project files regularly.
 - The cross beside a point (Offset, Center, Position, Pivot…) moves X and Y at once when held and dragged; Shift goes ten times faster, Alt ten times finer. A click still resets or centres it.
 - Reaction moves to Experimental.
 - Ribs: no rib where it has no height (Thickness 0 over flat ground), so each rib starts where something rises and Cast Shadow no longer follows flat lines.
-
-### Removed
-- Cloth (Experimental), until it can be done well. A scene that uses it no longer opens: take it out of its stacks first.
 
 ### Fixed
 - Reaction: changing Spacing or Pattern starts the pattern again, grown, instead of squashing the old one until it died out (leaving only spirals at the edges).

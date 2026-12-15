@@ -1186,6 +1186,25 @@ export function createDocumentEvaluator(
         filters[id] = { ...def, markup, steps: withMaps(def.steps) };
       }
     }
+    // Cloth: the sheet (the object's box, with its strokes), the balls that push it and the air it hangs in.
+    for (const [id, def] of Object.entries(filters ?? {})) {
+      if (!def.steps?.some((s) => s.type === 'cloth')) continue;
+      const info = nodes.get(id);
+      if (!info) continue;
+      const mine = shapes.filter((s) => s.wrap?.includes(id));
+      const m = info.matrix, r = info.refs?.[''] ?? info.bounds, pad = strokeReach(mine) / 2 / (Math.hypot(m[0], m[1]) || 1);
+      const at = apply(m, [r.x - pad, r.y - pad]), right = apply(m, [r.x + r.width + pad, r.y - pad]), low = apply(m, [r.x - pad, r.y + r.height + pad]);
+      const wind = mine.find((s) => s.wind?.length)?.wind?.[0];
+      filters![id] = { ...def, steps: def.steps.map((step) => {
+        if (step.type !== 'cloth') return step;
+        const ids = Array.isArray(step.params.bodies) ? step.params.bodies.filter((v): v is string => typeof v === 'string' && !!v) : [];
+        const bodies = ids.flatMap((body) => geometryOf(body)?.shapes ?? []).map((shape): [number, number, number] => {
+          const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [shape] });
+          return [b.x + b.width / 2, b.y + b.height / 2, Math.max(b.width, b.height) / 2];
+        });
+        return { ...step, sheet: { at, across: [right[0] - at[0], right[1] - at[1]], down: [low[0] - at[0], low[1] - at[1]] }, bodies, ...(wind ? { wind } : {}) };
+      }) };
+    }
     const resultOf = (id: string) => finalResults.get(id) ?? null;
     const diagnosticMap = new Map<string, { code: string; effectId?: string; message: string }>();
     for (const result of finalResults.values()) for (const diagnostic of result.diagnostics ?? []) {

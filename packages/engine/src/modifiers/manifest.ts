@@ -131,6 +131,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   tint: one(() => import('./tint'), 'tint'),
   // Filters
   bevel: one(() => import('./filters'), 'bevel'),
+  cloth: one(() => import('./cloth'), 'cloth'),
   reaction: one(() => import('./filters'), 'reaction'),
   feedback: one(() => import('./filters'), 'feedback'),
   blur: one(() => import('./filters'), 'blur'),

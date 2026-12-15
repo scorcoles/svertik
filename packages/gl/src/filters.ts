@@ -31,13 +31,15 @@ import { sortPixel } from './pixel-sorting';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
 import { warped } from './batch';
 import { warpFor } from './each';
+import { createNoiseTables } from './deform';
+import { createCloth, updateCloth, stepCloth, clothGeometry, clothNodes, gridOf, type Cloth } from './cloth';
 
 // TSL's node types are too strict to write this with; it works on untyped nodes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'glass', 'bevel', 'reaction', 'feedback']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'glass', 'bevel', 'reaction', 'feedback', 'cloth']);
 
 /** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
 export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
@@ -170,12 +172,15 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const dstAt = uniform(new Vector4(0, 0, 1, 1)) as N, srcAt = uniform(new Vector4(0, 0, 1, 1)) as N;
   // What is read is kept inside `src` (half a pixel in).
   const lo = uniform(new Vector2(0, 0)) as N, hi = uniform(new Vector2(1, 1)) as N;
-  /** `scissor`: only this rectangle of the target's own pixels is painted. */
-  const run = (m: NodeMaterial, target: RenderTarget | null, dst: Rect = space, src: Rect = space, scissor: Rect | null = null) => {
+  const window = (dst: Rect, src: Rect) => {
     dstAt.value.set(dst[0] / size.x, dst[1] / size.y, dst[2] / size.x, dst[3] / size.y);
     srcAt.value.set(src[0] / size.x, src[1] / size.y, src[2] / size.x, src[3] / size.y);
     lo.value.set((src[0] + 0.5) / size.x, (src[1] + 0.5) / size.y);
     hi.value.set((src[0] + src[2] - 0.5) / size.x, (src[1] + src[3] - 0.5) / size.y);
+  };
+  /** `scissor`: only this rectangle of the target's own pixels is painted. */
+  const run = (m: NodeMaterial, target: RenderTarget | null, dst: Rect = space, src: Rect = space, scissor: Rect | null = null) => {
+    window(dst, src);
     if (target) {
       target.scissorTest = !!scissor;
       if (scissor) target.scissor.set(...scissor);
@@ -1017,6 +1022,25 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     // (Premultiplied: what is drawn now over what was.)
     return { cur, prev, prevRect, frame, pivot, inv, shift, keep, material: material(now.add(history.mul(float(1).sub(now.a)))) };
   })();
+  // ── Cloth: the group's picture printed on a sheet simulated by compute shaders (cloth.ts) ─────────────────────────
+  interface Hung { cloth: Cloth; mesh: Mesh; src: N; used: number }
+  const hung = new Map<string, Hung>();
+  const letGo = (h: Hung) => { h.cloth.dispose(); h.mesh.geometry.dispose(); (h.mesh.material as unknown as NodeMaterial).dispose(); };
+  const air = createNoiseTables();
+  const hang = (cloth: Cloth): Hung => {
+    const src = map();
+    const nodes = clothNodes(cloth, (place: N) => read(src, place.sub(frame.xy).div(frame.zw)), (p: N, z: N) => {
+      const where: N = p.sub(frame.xy).div(frame.zw).sub(dstAt.xy).div(dstAt.zw);
+      return vec4(where.x.mul(2).sub(1), float(1).sub(where.y.mul(2)), z, 1);
+    });
+    const m = material(nodes.color, true);
+    m.vertexNode = nodes.position;
+    m.side = DoubleSide;
+    m.depthTest = m.depthWrite = true;
+    const mesh = new Mesh(clothGeometry(cloth.nx, cloth.ny), m as never);
+    mesh.frustumCulled = false;
+    return { cloth, mesh, src, used: tick };
+  };
   const PATTERNS: Record<string, [number, number]> = { labyrinth: [0.029, 0.057], spots: [0.0367, 0.0649], holes: [0.039, 0.058], coral: [0.0545, 0.062] };
 
   let chain: FilterStep[] = [];
@@ -1482,6 +1506,26 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       live.time = time;
       live.look = look;
       if (old) { old.a.dispose(); old.b.dispose(); }
+    } else if (s.type === 'cloth' && s.sheet) {
+      let h = hung.get(growing);
+      const { nx, ny } = gridOf(s);
+      if (!h || h.cloth.nx !== nx || h.cloth.ny !== ny) {
+        if (h) letGo(h);
+        hung.set(growing, (h = hang(createCloth(nx, ny, air))));
+      }
+      h.used = tick;
+      updateCloth(h.cloth, s, air);
+      stepCloth(h.cloth, (nodes) => { void renderer.compute(nodes as never); });
+      out = take('painted');
+      out.scissorTest = false;
+      h.src.value = input.texture;
+      window(space, space);
+      renderer.setRenderTarget(out);
+      renderer.setClearColor(0x000000, 0);
+      const keep = renderer.autoClear;
+      renderer.autoClear = true;
+      renderer.render(h.mesh as never, net.camera);
+      renderer.autoClear = keep;
     } else if (s.type === 'bevel') {
       const sigma = (Math.max(0.25, num(p.depth, 4)) / 2) * scale;
       const made = blurred(source.texture, sigma, sigma);
@@ -1518,6 +1562,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       // A Reaction nobody has shown for a while is let go (its pattern would start again).
       if (tick % 120 === 0) for (const [key, g] of grown) if (tick - g.used > 600) { g.a.dispose(); g.b.dispose(); grown.delete(key); }
       if (tick % 120 === 0) for (const [key, g] of fed) if (tick - g.used > 600) { g.a.dispose(); g.b.dispose(); fed.delete(key); }
+      if (tick % 120 === 0) for (const [key, h] of hung) if (tick - h.used > 600) { letGo(h); hung.delete(key); }
       // Pictures nobody has used for a while are let go.
       if (tick % 120 === 0) for (const [target, info] of all) {
         if (tick - info.used < 240) continue;
@@ -1785,6 +1830,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     dispose() {
       for (const g of grown.values()) { g.a.dispose(); g.b.dispose(); }
       grown.clear();
+      for (const h of hung.values()) letGo(h);
+      hung.clear();
+      air.dispose();
       for (const target of all.keys()) target.dispose();
       all.clear();
       free.clear();

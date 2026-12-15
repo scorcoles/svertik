@@ -1613,18 +1613,36 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `zones` (**Objects**): nodes, default `[]`, not animatable
    - `density`: number, default `0.5`, -1..1
    - `softness`: number, default `8`, 0..200, px
-15. **`feedback`** (Feedback, menu GL): The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
+15. **`cloth`** (Cloth, menu Experimental): The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time.
+   - `hold`: "top" | "left" | "corners" | "points" | "none", default `"top"`, not animatable
+   - `points`: points, default `[[0.5,0]]`, fraction, not animatable, only when `hold` is `points`
+   - `gather`: number, default `0.2`, 0..0.85, only when `hold` is `top` or `left` or `corners`
+   - `pleats`: number, default `7`, 1..24, only when `hold` is `top` or `left`
+   - `gravity`: number, default `900`, -3000..3000, px/s²
+   - `stiffness`: number, default `0.3`, 0..1
+   - `stretch`: number, default `0`, 0..1
+   - `damping`: number, default `0.8`, 0..10, 1/s
+   - `detail`: number, default `56`, 12..96, not animatable
+   - `bodies`: nodes, default `[]`, not animatable
+   - `press`: number, default `0.4`, 0..1
+   - `friction`: number, default `0.3`, 0..1
+   - `light`: angle, default `-130`
+   - `shade`: number, default `0.7`, 0..1
+   - `shine`: number, default `0.2`, 0..1
+   - `perspective`: number, default `0.4`, 0..1
+   - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
+16. **`feedback`** (Feedback, menu GL): The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
    - `persistence`: number, default `0.6`, 0.02..5, s
    - `turn`: number, default `30`, -720..720, °/s
    - `zoom`: number, default `0.2`, -0.9..4
    - `drift`: point, default `[0,0]`, px
    - `center`: point, default `[0.5,0.5]`, fraction
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
-16. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
+17. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
    - `mode`: "grow" | "outline", default `"grow"`, not animatable
    - `amount`: number, default `3`, -40..40, px
    - `color`: color, default `"#ffffff"`, only when `mode` is `outline`
-17. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
+18. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
    - `mode`: "posterize" | "duotone" | "invert", default `"posterize"`, not animatable
    - `levels`: number, default `4`, 2..16, only when `mode` is `posterize`
    - `dark` (**Shadows**): color, default `"#1b1464"`, only when `mode` is `duotone`
@@ -1798,6 +1816,18 @@ Rigid Body's `velocity` is the child’s initial `[x, y]` velocity in px/s; `spi
 
 **When the pieces change.** If what enters Physics changes over time (a Mosaic on a child whose rows are animated, an Explosion that starts, children that appear), the simulation does not start over with the new pieces. Physics reads its own input in the past (the engine evaluates the scene at earlier times with the stack cut right before Physics, on a quarter-second grid refined to the exact 120 Hz step of each change) and simulates stretch by stretch: at each change, every new piece starts where the earlier body it comes from was (the one of the same object that overlaps it most at rest), with its angle, its spin and the speed of that point of the body. A piece with no origin starts at rest where it is, with its own Rigid Body impulse. The result is the same playing, jumping or exporting; the first jump far into a long simulation costs one evaluation of the scene per sample, and later frames only search the time since the previous one. Changes of shape that keep the same pieces (an animated outline) carry each body over rigidly, with its state, at the frame they are seen. A re-cut that crosses earlier cuts (Mosaic recuts the whole source, not its pieces) gives each new piece the motion of the earlier piece it overlaps most. Effects that read their past declare `history: true` and receive `ctx.history`. The editor's **Lift & Sink** demo puts it together: a Physics group with an upward Acceleration (balloons rise), cells with their own Gravity (they sink), all Soft Body, two Mouse Instances in the group (click drops a cell, right-click releases a balloon with a palette colour per click) Click push (click a body to push it) Double-click burst (double-click a body to break it into pieces) and Drag & throw (drag a body and let go). **Fridge Magnets** does it without gravity: letter magnets (Text, one body per glyph) on a door, with Air drag so a thrown letter slides, knocks the others and stops.
 
+
+### Cloth (`cloth`)
+
+The whole drawing, its picture as it is painted, printed on a sheet of cloth simulated in three dimensions on the GPU and lit by its folds. An effect of svertikGL (Experimental menu): SVG, Lottie and the CLI keep the drawing. Put it on a text, an image or a group and use `animation.infinite: true`.
+
+- `hold`: `top` (a curtain), `left` (a flag), `corners` (the two top ones), `points` (with `points`, fractions of the box) or `none` (it falls).
+- `gather` (0–0.85) with `pleats`: the held edge drawn together, the cloth keeping its width; animate it to open a curtain.
+- `gravity` (px/s²), `stiffness` (wider folds), `stretch` (elastic), `damping`, `detail` (cells along the longer side: finer folds cost more).
+- `bodies` (ids; they may be hidden and move) push it from behind towards the viewer, each shape as a ball as wide as its box, 24 at most; `press` is how far through they come (0.5: half the ball), `friction` how much they drag it. For the pointer, a hidden ellipse whose `x`/`y` are `smooth(scene.mouse.posX, 0.2)` and `smooth(scene.mouse.posY, 0.2)`.
+- `light` (degrees), `shade`, `shine`, `perspective`.
+
+A Wind in the same stack blows it (the first one counts). The cloth doesn't pass through itself. The sheet is the box of the drawing, its empty parts included: they weigh too, and only what is painted is seen. Only the picture moves: effects that read the outline see the drawing as it was, and filters after Cloth (Shadow, Grain) see the cloth. What falls outside the canvas in the drawing as it was isn't printed on it. After a seek it starts again about two and a half seconds earlier.
 
 ### Rope (`rope`)
 

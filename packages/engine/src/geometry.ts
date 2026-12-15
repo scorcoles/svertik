@@ -464,6 +464,11 @@ export interface FilterStep {
    * the filters they carry (`wrap`), for a renderer that paints them itself.
    */
   map?: Shape[];
+  /** Cloth: the drawing's box in the document (its strokes included), as its top left corner and its two sides. */
+  sheet?: { at: Vec2; across: Vec2; down: Vec2 };
+  /** Cloth: the balls that push it, [x, y, radius], and the air it hangs in. */
+  bodies?: [number, number, number][];
+  wind?: WindSpec;
 }
 
 /** An SVG filter for a group of shapes: its primitives and the area it covers (in the document). */
