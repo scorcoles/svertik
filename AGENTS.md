@@ -242,7 +242,7 @@ An instance with `mouse: { event, rate?, distance?, button?, count?, lifetime?, 
 
 `background: "#rrggbb"` on SceneV1 (or `#rrggbbaa`, translucent; absent = transparent; editor: **Document → Background**) is the scene's background colour. Exports (SVG, PNG, frames, video, animated SVG, Lottie) draw it over the whole viewBox; both Play hosts paint it on the whole stage, Contain's bands included (Clip clips it too). Use it instead of a full-size background rectangle. The CLI's `--background` replaces it. Colours anywhere may be `#rrggbbaa` (opacity); palette entries stay `#rrggbb`.
 
-`palettes: [{ "name": "Riso", "colors": ["#2f4bd8", "#ff48b0"] }]` on SceneV1 are the document's swatches in colour groups (`#rrggbb`): the editor's Swatches tab edits them and its colour pickers offer them; rendering ignores them. When a scene is built around a palette, store it there too. `brushes: ["id", …]` on SceneV1 lists the objects used as brushes by the editor's Brush tool (rendering ignores it; keep it when editing a scene). `readPaletteFile` / `writePaletteFile` read and write `.ase`, `.aco`, `.gpl`, `.hex` and text.
+`palettes: [{ "name": "Riso", "colors": ["#2f4bd8", "#ff48b0"] }]` on SceneV1 are the document's swatches in colour groups (`#rrggbb`): the editor's Swatches tab edits them and its colour pickers offer them; rendering ignores them. When a scene is built around a palette, store it there too. `brushes: ["id", …]` on SceneV1 lists the objects used as brushes by the editor's Brush tool, switched off for now (rendering ignores it; keep it when editing a scene). `readPaletteFile` / `writePaletteFile` read and write `.ase`, `.aco`, `.gpl`, `.hex` and text.
 
 ## Position tracks (curved motion paths)
 

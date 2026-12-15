@@ -10,7 +10,7 @@
     label: string;
     icon: IconName;
     types: string[];
-    /** Icon only, for the vertical rail: the name goes in the tooltip and the menu opens to the right. */
+    /** Icon only: the name goes in the tooltip. */
     compact?: boolean;
   }
   let { editor, label, icon, types, compact = false }: Props = $props();
@@ -34,8 +34,8 @@
     <DropdownMenu.Content
       class="sv-menu sv-effect-menu"
       align="start"
-      side={compact ? 'right' : 'bottom'}
-      sideOffset={compact ? 6 : 4}
+      side="bottom"
+      sideOffset={4}
       avoidCollisions={true}
       collisionPadding={8}
     >

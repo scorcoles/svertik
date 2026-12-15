@@ -43,7 +43,7 @@
     {/each}
     <UtilsMenu {editor} />
     {#if editor.showGL}<GroupMenu {editor} label="GL" icon="relief" types={gl} />{/if}
-    {#if editor.showExperimental}<GroupMenu {editor} label="Experimental" icon="experimental" types={experimental} />{/if}
+    {#if editor.showExperimental}<GroupMenu {editor} label="Experimental" icon="experimental" types={experimental} compact />{/if}
   {/if}
 </nav>
 

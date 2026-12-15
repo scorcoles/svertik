@@ -7,6 +7,10 @@ svertik is alpha software. Save project files regularly.
 ### Added
 - Relief › Mirrors: the surface cut into little flat mirrors, as a disco ball's (Tile, Gap, Tilt), bent with the drawing by the deformers after it; Spots hangs round lights in the studio it reflects. New preset, Disco.
 
+### Changed
+- The Brush tool is switched off for now (its button, B and Use as brush); what was painted with it stays as it is. The Pencil is still there.
+- The Experimental effects menu shows only its icon, its name in the tooltip.
+
 ### Fixed
 - A Texture on a drawing bent by a deformer follows the bend smoothly: it showed the coarse triangles inside it, as kinks.
 

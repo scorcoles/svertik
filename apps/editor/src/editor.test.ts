@@ -1648,7 +1648,7 @@ describe('Editing a text', () => {
 describe('Tool letters', () => {
   it('maps T, P, R, O and L to their tools, in either case, and nothing else', async () => {
     const { toolForKey } = await import('./tool-keys');
-    expect(['t', 'P', 'b', 'r', 'o', 'L'].map(toolForKey)).toEqual(['text', 'pen', 'brush', 'rectangle', 'ellipse', 'line']);
+    expect(['t', 'P', 'r', 'o', 'L'].map(toolForKey)).toEqual(['text', 'pen', 'rectangle', 'ellipse', 'line']);
     expect(toolForKey('x')).toBe(null);
   });
   it('arms a tool on a scene, or creates the primitive without one', () => {

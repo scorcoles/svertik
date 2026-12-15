@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRUSH_TOOL } from './tool-keys';
   import { tick } from 'svelte';
   import { Icon, t, type IconName } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
@@ -21,7 +22,7 @@
     { label: t('Copy effects'), icon: 'copy', disabled: !node?.stack.length, run: () => editor.copyEffects() },
     { label: copied ? t('Paste effects of {name}', { name: copied.from }) : t('Paste effects'), icon: 'paste', disabled: !copied, run: () => editor.pasteEffects() },
     { label: t('Replace effects'), icon: 'paste', disabled: !copied, run: () => editor.pasteEffects(true) },
-    { label: t('Use as brush'), icon: 'brush', disabled: !node, run: () => editor.useAsBrush() },
+    ...(BRUSH_TOOL ? [{ label: t('Use as brush'), icon: 'brush' as const, disabled: !node, run: () => editor.useAsBrush() }] : []),
     'rule',
     { label: t('Duplicate'), icon: 'copy', key: '⌘D', run: () => editor.duplicate() },
     { label: t('Group'), icon: 'group', key: '⌘G', disabled: many < 1, run: () => editor.group() },
