@@ -27,13 +27,13 @@
     // Style
     'color', 'gradient', 'imagefill', 'paint', 'tint', 'opacity', 'mask', 'feather', 'castshadow',
     // GL
-    'texture', 'relief', 'marble', 'sand', 'flow', 'pixelsorting', 'feedback',
+    'texture', 'relief', 'marble', 'sand', 'cloth', 'flow', 'pixelsorting', 'feedback',
     // Glitch
     'slices', 'blocks', 'scanlines', 'streaks', 'rgbsplit',
     // Filters
     'blur', 'shadow', 'innershadow', 'glow', 'halo', 'bevel', 'grain', 'ink', 'tone', 'thicken', 'glass', 'displace', 'scrape',
     // Experimental
-    'cloth', 'wind', 'rope', 'bones', 'reaction', 'spirograph', 'vectorgrain',
+    'wind', 'rope', 'bones', 'reaction', 'spirograph', 'vectorgrain',
   ];
   const rank = (type: string) => { const i = ORDER.indexOf(type); return i < 0 ? ORDER.length : i; };
   const of = (menu: string) => modifierTypes.filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; }).sort((a, b) => rank(a) - rank(b));

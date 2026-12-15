@@ -1,6 +1,6 @@
 # Cloth
 
-`type: "cloth"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **Experimental**.
+`type: "cloth"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **GL**.
 
 The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time.
 

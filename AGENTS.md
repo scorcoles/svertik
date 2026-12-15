@@ -163,7 +163,7 @@ An instance with `of: ""` and `random: { targets: ["star", "circle", "letter"], 
 
 ## Cloth
 
-`cloth` (Experimental menu, svertikGL only; SVG keeps the drawing) prints the whole drawing (a text, a picture, a group) on a sheet of cloth simulated in depth and lit: `hold` `top` (a curtain; `gather` 0–0.85 draws it together in `pleats`, animate it to open it), `left` (a flag), `corners`, `points` or `none`; `gravity`, `stiffness`, `stretch`, `damping`, `detail`; `bodies` (ids of other objects, hidden or moving) push it from behind, each as a ball as wide as it is (`press`, `friction`; for the pointer, a hidden ellipse with `x`/`y` formulas of `scene.mouse.posX`/`posY`); `light`, `shade`, `shine`, `perspective`. A Wind in the same stack blows it. It doesn't pass through itself. Use it with `animation.infinite: true`. See Cloth in `docs/ENGINE_AND_EFFECTS.md`.
+`cloth` (GL menu, svertikGL only; SVG keeps the drawing) prints the whole drawing (a text, a picture, a group) on a sheet of cloth simulated in depth and lit: `hold` `top` (a curtain; `gather` 0–0.85 draws it together in `pleats`, animate it to open it), `left` (a flag), `corners`, `points` or `none`; `gravity`, `stiffness`, `stretch`, `damping`, `detail`; `bodies` (ids of other objects, hidden or moving) push it from behind, each as a ball as wide as it is (`press`, `friction`; for the pointer, a hidden ellipse with `x`/`y` formulas of `scene.mouse.posX`/`posY`); `light`, `shade`, `shine`, `perspective`. A Wind in the same stack blows it. It doesn't pass through itself. Use it with `animation.infinite: true`. See Cloth in `docs/ENGINE_AND_EFFECTS.md`.
 
 ## Swarm and colour fields
 

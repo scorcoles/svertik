@@ -1626,7 +1626,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `zones` (**Objects**): nodes, default `[]`, not animatable
    - `density`: number, default `0.5`, -1..1
    - `softness`: number, default `8`, 0..200, px
-15. **`cloth`** (Cloth, menu Experimental): The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time.
+15. **`cloth`** (Cloth, menu GL): The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time.
    - `hold`: "top" | "left" | "corners" | "points" | "none", default `"top"`, not animatable
    - `points`: points, default `[[0.5,0]]`, fraction, not animatable, only when `hold` is `points`
    - `gather`: number, default `0.2`, 0..0.85, only when `hold` is `top` or `left` or `corners`
@@ -1864,7 +1864,7 @@ Rigid Body's `velocity` is the child’s initial `[x, y]` velocity in px/s; `spi
 
 ### Cloth (`cloth`)
 
-The whole drawing, its picture as it is painted, printed on a sheet of cloth simulated in three dimensions on the GPU and lit by its folds. An effect of svertikGL (Experimental menu): SVG, Lottie and the CLI keep the drawing. Put it on a text, an image or a group and use `animation.infinite: true`.
+The whole drawing, its picture as it is painted, printed on a sheet of cloth simulated in three dimensions on the GPU and lit by its folds. An effect of svertikGL (GL menu): SVG, Lottie and the CLI keep the drawing. Put it on a text, an image or a group and use `animation.infinite: true`.
 
 - `hold`: `top` (a curtain), `left` (a flag), `corners` (the two top ones), `points` (with `points`, fractions of the box) or `none` (it falls).
 - `gather` (0–0.85) with `pleats`: the held edge drawn together, the cloth keeping its width; animate it to open a curtain.

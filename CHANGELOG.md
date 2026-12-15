@@ -8,7 +8,7 @@ svertik is alpha software. Save project files regularly.
 - Relief › Mirrors: the surface cut into little flat mirrors, as a disco ball's (Tile, Gap, Tilt), bent with the drawing by the deformers after it; Spots hangs round lights in the studio it reflects. New preset, Disco.
 
 ### Changed
-- A new menu, Cut, for what cuts the drawing: Boolean, Trim, Mosaic, Partition, Voronoi, Crack, Radial Cut and Damage (they were in Deform), Separate, Layers and Ribs (in Repeat). Keep, Sort and Sound (it was Experimental) are in Effect. Every menu goes from the most common effect to the most specific.
+- A new menu, Cut, for what cuts the drawing: Boolean, Trim, Mosaic, Partition, Voronoi, Crack, Radial Cut and Damage (they were in Deform), Separate, Layers and Ribs (in Repeat). Keep, Sort and Sound (it was Experimental) are in Effect, and Cloth, no longer Experimental, in GL. Every menu goes from the most common effect to the most specific.
 - The Brush tool is switched off for now (its button, B and Use as brush); what was painted with it stays as it is. The Pencil is still there.
 - The Experimental effects menu shows only its icon, its name in the tooltip, and the menus sit closer together: one row in a 1440 px window.
 

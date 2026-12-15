@@ -468,11 +468,11 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Live inside Each and Event, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',
   // Painted per pixel by svertikGL (GPU only): patterns and the light over them.
-  texture: 'GL', relief: 'GL', pixelsorting: 'GL', feedback: 'GL', flow: 'GL', marble: 'GL', sand: 'GL',
+  texture: 'GL', relief: 'GL', pixelsorting: 'GL', feedback: 'GL', flow: 'GL', marble: 'GL', sand: 'GL', cloth: 'GL',
   gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion', hop: 'Motion', release: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
-  bones: 'Experimental', reaction: 'Experimental', cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', vectorgrain: 'Experimental',
+  bones: 'Experimental', reaction: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', vectorgrain: 'Experimental',
 };
 const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator: 'Repeat', effector: 'Effect', style: 'Style', filter: 'Filters' };
 
