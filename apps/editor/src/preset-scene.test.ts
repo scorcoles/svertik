@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { builtins, createEngine, validateScene, walkNodes, type SceneV1 } from '@svertik/engine';
+import { builtins, createEngine, validateScene, walkNodes, type SceneNode, type SceneV1 } from '@svertik/engine';
 import { presetScene } from './preset-scene';
 
 it('renders Random Instance presets with hidden sources inside groups and refreshes their geometry', () => {
@@ -30,4 +30,20 @@ it('detaches a nested ordinary instance without duplicate IDs or visible masters
   expect(validateScene(preview).errors).toEqual([]);
   expect(createEngine(builtins).evaluateDocument(preview).geometry.shapes).toHaveLength(1);
   expect(source.objects[0]!.visible).toBeUndefined();
+});
+
+it('draws a thumbnail of tens of thousands of copies with a few hundred', () => {
+  const drawn = (params: Record<string, unknown>, more: object[] = []) => {
+    const node = { kind: 'shape' as const, id: 'dot', name: 'Dot', shape: 'ellipse', params: { width: 2, height: 2, fill: true }, stack: [{ id: 'clone', type: 'clone', params }, ...more] } as unknown as SceneNode;
+    const preview = presetScene({ version: 1, objects: [node] }, structuredClone(node));
+    expect(validateScene(preview).errors).toEqual([]);
+    return createEngine(builtins).evaluateDocument(preview).geometry.shapes.length;
+  };
+  expect(drawn({ mode: 'grid', columns: 270, rows: 270 })).toBe(400);
+  expect(drawn({ mode: 'grid', columns: 1000, rows: 1 })).toBeLessThanOrEqual(400);
+  expect(drawn({ mode: 'grid', columns: { $expr: '100 + 100', fallback: 200 }, rows: 200 })).toBe(400);
+  expect(drawn({ mode: 'linear', count: 5000 })).toBe(400);
+  expect(drawn({ mode: 'grid', columns: 20, rows: 10 }, [{ id: 'again', type: 'clone', params: { mode: 'grid', columns: 30, rows: 30 } }])).toBeLessThanOrEqual(400);
+  // (Few copies: as they are.)
+  expect(drawn({ mode: 'grid', columns: 8, rows: 3 })).toBe(24);
 });
