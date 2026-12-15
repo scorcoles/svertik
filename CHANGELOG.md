@@ -6,6 +6,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 - Ribs › Tilt, Tilt step and Lean: each rib laid down about its foot (90°: flat; past it, over to the other side), a little more each one from the furthest, or slanted sideways.
+- Relief › Lights › RGB: red, green and blue lights 120° apart instead of one: grey where flat, a hue for each way a slope faces (holographic folds). GPU only.
+- Reaction › Zones: other objects where the pattern is denser (Density above 0) or kept out (below 0), with a soft edge.
 - Relief › Horizon and Dispersion: the mirrored studio's horizon from soft to a sharp line, and that studio split by colour, so a sharp horizon shows a rainbow along it (glass, chrome). GPU only.
 
 ### Changed

@@ -241,6 +241,11 @@ export interface ReliefFill {
   /** #rrggbb. */
   light: string;
   /**
+   * `rgb`: three lights instead of one, red from `angle` and green and blue 120° and 240° further round, at the same
+   * elevation: together white where the surface is flat, a hue of its own for each way a slope faces.
+   */
+  lights?: 'rgb';
+  /**
    * Finish: how much it mirrors a studio around it (sky above, ground below, a bright horizon; `envRotation`
    * degrees), how much it is metal (its reflection takes its colour, its diffuse light goes), and a thin-film
    * iridescence (0–1, with `thickness`). `horizon` (0–1, absent 1): how soft the studio's horizon is (0: a sharp

@@ -22,6 +22,7 @@ export const relief = defineModifier({
     dome: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Dome' },
     angle: { type: 'angle', default: 225, label: 'Light angle', group: 'Light' },
     elevation: { type: 'number', default: 40, min: 1, max: 90, step: 1, unit: '°', label: 'Elevation', group: 'Light' },
+    lights: { type: 'enum', default: 'one', options: ['one', 'rgb'] as const, label: 'Lights', group: 'Light', animatable: false },
     light: { type: 'color', default: '#ffffff', solid: true, label: 'Light color', group: 'Light' },
     ambient: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient', group: 'Light' },
     specular: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Specular', group: 'Shine' },
@@ -44,7 +45,7 @@ export const relief = defineModifier({
     const fill = {
       depth: Math.max(0, p.depth), inflate: Math.min(3, Math.max(0, p.inflate)), occlusion: Math.min(1, Math.max(0, p.occlusion)),
       ...domeOf(geo, p.dome), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
-      ambient: p.ambient, specular: p.specular, roughness: p.roughness, light,
+      ambient: p.ambient, specular: p.specular, roughness: p.roughness, light, ...(p.lights === 'rgb' ? { lights: 'rgb' as const } : {}),
       reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, horizon: Math.min(1, Math.max(0, p.horizon)), dispersion: Math.min(1, Math.max(0, p.dispersion)), iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,
       sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#4a4642'),
     };

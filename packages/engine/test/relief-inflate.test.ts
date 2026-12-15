@@ -20,3 +20,13 @@ describe('Relief › Inflate', () => {
     expect(shape.texture).toBeUndefined();
   });
 });
+
+describe('Relief › Lights', () => {
+  it('hands svertikGL its three lights only when asked for', () => {
+    const relief = (params: Record<string, unknown>) => createEngine(builtins).evaluateDocument({ version: 1, objects: [
+      { kind: 'shape', id: 's', name: 'S', shape: 'rectangle', params: { width: 100, height: 60, fillColor: '#ffffff' }, stack: [{ id: 'r', type: 'relief', params: { inflate: 1, ...params } }] },
+    ] } as unknown as SceneV1).geometry.shapes[0]!.relief!;
+    expect(relief({}).lights).toBeUndefined();
+    expect(relief({ lights: 'rgb' }).lights).toBe('rgb');
+  });
+});

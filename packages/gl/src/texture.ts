@@ -367,7 +367,7 @@ function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
   return go(tree);
 }
 
-export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N }
+export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N; split: N }
 
 /** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
 const FLAT_FIELD = (() => {
@@ -379,7 +379,7 @@ const FLAT_FIELD = (() => {
 export function reliefUniforms(): ReliefUniforms {
   return {
     domeRise: uniform(0), dome: uniform(new Vector4(0, 0, 1, 1)), rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
-    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()), horizon: uniform(1), dispersion: uniform(0),
+    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()), horizon: uniform(1), dispersion: uniform(0), split: uniform(0),
   };
 }
 
@@ -427,6 +427,7 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpa
   const a = (r.angle * Math.PI) / 180, e = (r.elevation * Math.PI) / 180;
   // Towards the light: from where it comes (clockwise from the right, y down), up towards the viewer by the elevation.
   u.light.value.set(Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e));
+  u.split.value = r.lights === 'rgb' ? 1 : 0;
   u.ambient.value = r.ambient;
   u.specular.value = r.specular;
   // Roughness: from a small sharp highlight to a broad dull one.
@@ -519,8 +520,12 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
  * from the light, the studio it mirrors and its film. Relief's surfaces use it.
  */
 export function shade(colour: N, normal: N, u: ReliefUniforms): N {
-  const diffuse: N = max(dot(normal, u.light), float(0));
-  const half: N = normalize(u.light.add(vec3(0, 0, 1)));
+  // Lights › RGB: red where the light is, green and blue a third of a turn further each, so every way a slope faces
+  // has its hue and a flat face, lit by the three alike, none.
+  const third = (c: number, s: number): N => vec3(u.light.x.mul(c).sub(u.light.y.mul(s)), u.light.x.mul(s).add(u.light.y.mul(c)), u.light.z);
+  const green: N = mix(u.light, third(-0.5, 0.8660254), u.split).toVar(), blue: N = mix(u.light, third(-0.5, -0.8660254), u.split).toVar();
+  const each = (f: (light: N) => N): N => vec3(f(u.light), f(green), f(blue));
+  const diffuse: N = each((light) => max(dot(normal, light), float(0)));
   const facing: N = max(normal.z, float(0)).toVar();
   // Iridescence: a thin film whose colour turns with the slope (how far the surface faces away from the viewer).
   const phase: N = u.thickness.mul(float(1).add(float(1).sub(facing).mul(1.5)));
@@ -530,7 +535,7 @@ export function shade(colour: N, normal: N, u: ReliefUniforms): N {
   // (A film reflects more than bare plastic.)
   const f0: N = mix(mix(vec3(0.04), vec3(0.3), u.iridescence), colour, u.metalness);
   const fresnel: N = f0.add(vec3(1).sub(f0).mul(pow(float(1).sub(facing), 5))).mul(sheen);
-  const shine: N = pow(max(dot(normal, half), float(0)), u.shine).mul(u.specular);
+  const shine: N = each((light) => pow(max(dot(normal, normalize(light.add(vec3(0, 0, 1)))), float(0)), u.shine)).mul(u.specular);
   // A studio it mirrors: the view reflected off the surface, turned, looks up (sky), down (ground) or along a bright horizon.
   const mirrored: N = vec3(normal.x.mul(normal.z).mul(2), normal.y.mul(normal.z).mul(2), normal.z.mul(normal.z).mul(2).sub(1));
   const c: N = cos(u.envTurn), sn: N = sin(u.envTurn);
