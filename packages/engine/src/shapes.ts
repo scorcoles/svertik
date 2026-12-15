@@ -712,6 +712,7 @@ function normalizeGradient(value: unknown, fallbackId: string): Gradient | null 
   const copyStr = (k: keyof Gradient) => { if (typeof v[k] === 'string') (g as any)[k] = v[k]; };
   ['x1','y1','x2','y2','cx','cy','r','fx','fy','fr'].forEach(copyNum as any);
   ['gradientUnits','gradientTransform','spreadMethod','href'].forEach(copyStr as any);
+  if (Array.isArray(v.matrix) && v.matrix.length === 6 && v.matrix.every((n) => typeof n === 'number' && Number.isFinite(n))) g.matrix = v.matrix as unknown as Gradient['matrix'];
   return g;
 }
 

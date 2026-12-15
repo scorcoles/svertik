@@ -80,6 +80,16 @@
         <Icon name="tracer" />
         {t('Tracer')}
       </DropdownMenu.Item>
+      <DropdownMenu.Separator class="sv-menu-rule" />
+      <DropdownMenu.Item
+        class="sv-menu-item"
+        disabled={!editor.separable(editor.activeNode)}
+        title={t('Take a compound path apart: a path per shape, each with its holes, in a group that keeps the place, effects and animation. Gravity, Physics and the like then move each on its own.')}
+        onSelect={() => editor.separate()}
+      >
+        <Icon name="partition" />
+        {t('Separate shapes')}
+      </DropdownMenu.Item>
 
     </DropdownMenu.Content>
   </DropdownMenu.Portal>

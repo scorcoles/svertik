@@ -16,6 +16,7 @@ export * from './units';
 export { createEngine, type Engine, type EngineOptions, type StackInput, type ModifierInstance } from './engine';
 export * from './document';
 export { bakeNode, objectToPaths, outlineNode } from './pack';
+export { figuresOf, separateShapes } from './separate';
 export { attachSources, detachSources, missingSources, resolveSources } from './sources';
 export { toLottie, type LottieExport } from './lottie';
 export { toAnimatedSVG, type AnimatedSVGExport } from './animsvg';
