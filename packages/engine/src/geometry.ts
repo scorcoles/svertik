@@ -136,6 +136,10 @@ export interface MarbleFill {
   /** 0–1: the dark threads where inks meet; and the wet shine. */
   detail: number;
   shine: number;
+  /** The inks as they are laid before anything stirs them: a Texture's pattern in `colors`, carried as the place each point comes from (so its edges stay sharp); absent, poured. */
+  start?: TextureFill;
+  /** Where the stirring starts (absent: everywhere): a place, how far around it, and how fast that reach grows (px/s). */
+  stir?: { at: Vec2; radius: number; spread: number };
   time: number;
   seed: number;
 }

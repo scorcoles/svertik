@@ -91,7 +91,7 @@ function noise3(p: N): N {
 }
 
 /** Entry `i` of the list (floored, kept within it). */
-function entry(u: TextureUniforms, i: N): N {
+export function entry(u: TextureUniforms, i: N): N {
   const k: N = min(max(floor(i), float(0)), u.count.sub(1)).toVar();
   return u.colors.slice(0, -1).reduceRight((rest: N, c: N, at: number) => select(k.lessThan(at + 0.5), c, rest), u.colors[MAX_TEXTURE_COLORS - 1]);
 }
@@ -174,7 +174,7 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
   const push: N = vec2(noise3(vec3(w, t.mul(0.3))), noise3(vec3(w.add(vec2(31.7, 11.3)), t.mul(0.3).add(7.7)))).sub(0.5).mul(u.warp.mul(2)).toVar();
   const q: N = flat.add(push).toVar();
   // How much of a cell a pixel covers, for edges that stay soft without blurring.
-  const aa: N = max(length(dFdx(flat)), float(1e-4)).toVar();
+  const aa: N = max(max(length(dFdx(flat)), length(dFdy(flat))), float(1e-4)).toVar();
   const seeded: N = q.add(vec2(u.seed.mul(13.17), u.seed.mul(7.31))).toVar();
   const first: N = entry(u, float(0));
   // The colour of band or cell `i` among the colours after the first (all of them when there is only one).

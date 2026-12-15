@@ -685,8 +685,17 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `reach`: number, default `600`, 0..4000, px
    - `resolution`: number, default `192`, 32..512, not animatable
    - `seed`: seed, default `1`
-43. **`marble`** (Marble, menu GL): Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Use it with Infinite time; SVG paints the first colour.
+43. **`marble`** (Marble, menu GL): Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Start: how the inks lie before anything stirs them, poured or as one of Texture's patterns in the same Colors (stripes, rings, checker…), which stays sharp however fine the liquid draws it. Stir: everywhere at once, or from a Point, as far as Radius and Spread px further each second, the rest lying still. Use it with Infinite time; SVG paints the first colour.
    - `colors`: palette, default `["#ffd21f","#ff6a1a","#e3170f","#22d65e","#1f6bff"]`, not animatable
+   - `start` (**Pattern**): "poured" | "checker" | "noise" | "voronoi" | "stripes" | "rings" | "contours" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "bubbles", default `"poured"`, not animatable
+   - `startSize` (**Size**): number, default `40`, 1..600, px, only when `start` is `checker` or `noise` or `voronoi` or `stripes` or `rings` or `contours` or `dots` or `smoke` or `marble` or `wood` or `caustics` or `bubbles`
+   - `startAmount` (**Amount**): number, default `0.5`, 0..1, only when `start` is `voronoi` or `stripes` or `rings` or `contours` or `dots` or `caustics`
+   - `startAngle` (**Angle**): angle, default `0`, only when `start` is `checker` or `noise` or `voronoi` or `stripes` or `rings` or `contours` or `dots` or `smoke` or `marble` or `wood` or `caustics` or `bubbles`
+   - `startOffset` (**Offset**): point, default `[0,0]`, px, only when `start` is `checker` or `noise` or `voronoi` or `stripes` or `rings` or `contours` or `dots` or `smoke` or `marble` or `wood` or `caustics` or `bubbles`
+   - `stir` (**From**): "everywhere" | "point", default `"everywhere"`, not animatable
+   - `stirPoint` (**Point**): point, default `[0.5,0.5]`, fraction, only when `stir` is `point`
+   - `stirRadius` (**Radius**): number, default `150`, 1..4000, px, only when `stir` is `point`
+   - `stirSpread` (**Spread**): number, default `60`, 0..2000, px/s, only when `stir` is `point`
    - `speed`: number, default `80`, 0..1000, px/s
    - `eddy` (**Eddy size**): number, default `160`, 4..2000, px
    - `change`: number, default `0.15`, 0..3, 1/s
@@ -695,7 +704,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `dropSize` (**Drop size**): number, default `50`, 1..1000, px
    - `detail`: number, default `0.5`, 0..1
    - `shine`: number, default `0.5`, 0..1
-   - `resolution`: number, default `384`, 64..768, not animatable
+   - `resolution`: number, default `384`, 64..1024, not animatable
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..∞
    - `seed`: seed, default `1`
 44. **`sand`** (Sand, menu GL): Sand: sand poured from Drop height px above the drawing fills it up, worked out on the GPU (svertikGL) from frame to frame: the grains fall at Fall speed through everything and settle inside the drawing, on its bottom edges or on the sand already there, in all its parts at once, sliding off each other until it is full; then they fall past it and are lost. Pour: how much of the stream rains (animate it to 0 to stop); Stream width (px, 0: the drawing's whole width) at Stream at across it. Grain: their size; Shade: how much their shades vary. Coloring: One, all the drawing's fill colour; Random, each grain one of Colors; Layers, Colors in turn, a new one every Layer time seconds of pouring (bands, as sand art in a bottle). Grain shape: another object (it may be hidden) whose drawing each grain takes, turned at random as Turn says. Heap: each grain strays from its place and grows at random, over its neighbours, so they lie in a heap rather than a grid. Only the sand settled in the drawing is painted (Falling grains: the rain too), in its fill colour. Use it with Infinite time; SVG draws the drawing as it is.

@@ -2752,6 +2752,24 @@ export function flow(...args: unknown[]): Effect<FlowParams> { return effect<Flo
 export interface MarbleParams {
   /** Colors. */
   colors?: string[];
+  /** Pattern. Default "poured". */
+  start?: "poured" | "checker" | "noise" | "voronoi" | "stripes" | "rings" | "contours" | "dots" | "smoke" | "marble" | "wood" | "caustics" | "bubbles";
+  /** Size. Default 40. 1 to 600. In px. Only when start is checker or noise or voronoi or stripes or rings or contours or dots or smoke or marble or wood or caustics or bubbles. */
+  startSize?: Num;
+  /** Amount. Default 0.5. 0 to 1. Only when start is voronoi or stripes or rings or contours or dots or caustics. */
+  startAmount?: Num;
+  /** Angle. Default 0. Only when start is checker or noise or voronoi or stripes or rings or contours or dots or smoke or marble or wood or caustics or bubbles. */
+  startAngle?: Num;
+  /** Offset. Default [0,0]. In px. Only when start is checker or noise or voronoi or stripes or rings or contours or dots or smoke or marble or wood or caustics or bubbles. */
+  startOffset?: [Num, Num];
+  /** From. Default "everywhere". */
+  stir?: "everywhere" | "point";
+  /** Point. Default [0.5,0.5]. In fractions of the size. Only when stir is point. */
+  stirPoint?: [Num, Num];
+  /** Radius. Default 150. 1 to 4000. In px. Only when stir is point. */
+  stirRadius?: Num;
+  /** Spread. Default 60. 0 to 2000. In px/s. Only when stir is point. */
+  stirSpread?: Num;
   /** Speed. Default 80. 0 to 1000. In px/s. */
   speed?: Num;
   /** Eddy size. Default 160. 4 to 2000. In px. */
@@ -2768,7 +2786,7 @@ export interface MarbleParams {
   detail?: Num;
   /** Shine. Default 0.5. 0 to 1. */
   shine?: Num;
-  /** Resolution. Default 384. 64 to 768. */
+  /** Resolution. Default 384. 64 to 1024. */
   resolution?: Num;
   /** Time (s). Default 0. 0 to …. */
   time?: Num;
@@ -2776,7 +2794,7 @@ export interface MarbleParams {
   seed?: Num;
 }
 
-/** Marble. Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Use it with Infinite time; SVG paints the first colour. */
+/** Marble. Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Start: how the inks lie before anything stirs them, poured or as one of Texture's patterns in the same Colors (stripes, rings, checker…), which stays sharp however fine the liquid draws it. Stir: everywhere at once, or from a Point, as far as Radius and Spread px further each second, the rest lying still. Use it with Infinite time; SVG paints the first colour. */
 export function marble(params?: MarbleParams, ...rest: EffectRest<MarbleParams>): Effect<MarbleParams>;
 export function marble(name: string, params?: MarbleParams, ...rest: EffectRest<MarbleParams>): Effect<MarbleParams>;
 export function marble(...args: unknown[]): Effect<MarbleParams> { return effect<MarbleParams>("marble", ...(args as [])); }
@@ -4160,7 +4178,7 @@ declare module './core' {
     /** Flow. Flow: a fluid that carries the Particles after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). A stream of Speed comes in along Direction and goes around the Obstacles (other objects, by their real outline as they are now, hidden or moving), shedding eddies behind them: Turbulence makes it waver as it comes in, Vorticity keeps the eddies turning. Catch: how fast the particles take its speed. With Particles › Emitter: Object on the same obstacle, ink coming out of a letter and curling round it. SVG, the command line and the CPU particles leave it out. */
     flow(params?: FlowParams, ...rest: EffectRest<FlowParams>): this;
     flow(name: string, params?: FlowParams, ...rest: EffectRest<FlowParams>): this;
-    /** Marble. Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Use it with Infinite time; SVG paints the first colour. */
+    /** Marble. Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. Start: how the inks lie before anything stirs them, poured or as one of Texture's patterns in the same Colors (stripes, rings, checker…), which stays sharp however fine the liquid draws it. Stir: everywhere at once, or from a Point, as far as Radius and Spread px further each second, the rest lying still. Use it with Infinite time; SVG paints the first colour. */
     marble(params?: MarbleParams, ...rest: EffectRest<MarbleParams>): this;
     marble(name: string, params?: MarbleParams, ...rest: EffectRest<MarbleParams>): this;
     /** Sand. Sand: sand poured from Drop height px above the drawing fills it up, worked out on the GPU (svertikGL) from frame to frame: the grains fall at Fall speed through everything and settle inside the drawing, on its bottom edges or on the sand already there, in all its parts at once, sliding off each other until it is full; then they fall past it and are lost. Pour: how much of the stream rains (animate it to 0 to stop); Stream width (px, 0: the drawing's whole width) at Stream at across it. Grain: their size; Shade: how much their shades vary. Coloring: One, all the drawing's fill colour; Random, each grain one of Colors; Layers, Colors in turn, a new one every Layer time seconds of pouring (bands, as sand art in a bottle). Grain shape: another object (it may be hidden) whose drawing each grain takes, turned at random as Turn says. Heap: each grain strays from its place and grows at random, over its neighbours, so they lie in a heap rather than a grid. Only the sand settled in the drawing is painted (Falling grains: the rain too), in its fill colour. Use it with Infinite time; SVG draws the drawing as it is. */

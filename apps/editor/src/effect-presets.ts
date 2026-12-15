@@ -224,6 +224,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
   ],
   marble: [
     { name: t('Inks'), tip: t('Bright inks stirred slowly'), params: {} },
+    { name: t('Liquid stripes'), tip: t('Still stripes that turn liquid from a corner'), params: { colors: ['#000000', '#ffffff'], start: 'stripes', startSize: 24, startAmount: 0.4, startAngle: 90, stir: 'point', stirPoint: [0.95, 0.9], stirRadius: 120, stirSpread: 40, speed: 120, eddy: 180, change: 0.12, vorticity: 0, drops: 0, detail: 0, shine: 0, resolution: 768 } },
     { name: t('Ebru'), tip: t('Traditional paper marbling: muted inks, many drops'), params: { colors: ['#1d2a5a', '#c8462c', '#e9d8b0', '#2f6f8f', '#d9a13b'], speed: 50, eddy: 220, change: 0.08, vorticity: 1, drops: 1.5, dropSize: 70, detail: 0.6, shine: 0.3 } },
     { name: t('Oil slick'), params: { colors: ['#0b0b12', '#3d1f6e', '#1fb5a8', '#e0d25a', '#c23a8a'], speed: 60, eddy: 120, change: 0.2, vorticity: 2.5, drops: 0.4, dropSize: 40, detail: 0.3, shine: 0.9 } },
     { name: t('Lava'), params: { colors: ['#1a0500', '#7a0f00', '#e0400a', '#ffb21f', '#fff0b0'], speed: 40, eddy: 260, change: 0.1, vorticity: 0.8, drops: 0.3, dropSize: 90, detail: 0.4, shine: 0.6 } },

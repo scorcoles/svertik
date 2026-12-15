@@ -1354,6 +1354,8 @@ export const ES: Record<string, string> = {
   'Emboss': 'Relieve',
   'Stained glass': 'Vidriera',
   'Marble': 'Mármol',
+  'Liquid stripes': 'Rayas líquidas',
+  'Still stripes that turn liquid from a corner': 'Rayas quietas que se vuelven líquidas desde una esquina',
   'Fog': 'Niebla',
   'Checker': 'Damero',
   'Foam': 'Espuma',

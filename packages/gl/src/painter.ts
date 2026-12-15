@@ -1142,7 +1142,8 @@ export function createPainter(tag = ''): Painter {
         const base = affine4(m);
         const { scale: baseScale } = scaleOf(base);
         const detail = bucket(scale * baseScale);
-        const look = `${batch.kind}|${spec.cols}x${spec.rows}`;
+        const start = batch.kind === 'marble' ? batch.spec.fill.start : undefined;
+        const look = `${batch.kind}|${spec.cols}x${spec.rows}|${start ? lookKey(start) : ''}`;
         const signature = [sourceId(drawing.subpaths), drawing.style['fill-rule'], detail].join('|');
         let built = marblePool.get(spec.key);
         if (built && built.look !== look) { dropParticles(built); marblePool.delete(spec.key); built = undefined; }
@@ -1154,7 +1155,7 @@ export function createPainter(tag = ''): Painter {
             built.mesh.geometry = geometry;
             built.signature = signature;
           } else {
-            const marble = batch.kind === 'sand' ? createSand(spec.key, spec.cols, spec.rows) : marbleSim(spec.key, spec.cols, spec.rows, noiseNode(tables));
+            const marble = batch.kind === 'sand' ? createSand(spec.key, spec.cols, spec.rows) : marbleSim(spec.key, spec.cols, spec.rows, noiseNode(tables), start);
             const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: false }) as never);
             node.colorNode = marble.paint;
             const mesh: PassMesh = new Mesh(geometry, node as unknown as MeshBasicMaterial);
