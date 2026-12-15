@@ -824,6 +824,9 @@ export const reaction = defineModifier({
     color: { type: 'color', default: '#ffffff', label: 'Color' },
     background: { type: 'color', default: '#000000', label: 'Background' },
     seed: { type: 'seed', default: 1 },
+    zones: { type: 'nodes', default: [], label: 'Objects', group: 'Zones', animatable: false, random: false },
+    density: { type: 'number', display: 'percent', default: 0.5, min: -1, max: 1, step: 0.01, label: 'Density', group: 'Zones' },
+    softness: { type: 'number', default: 8, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Softness', group: 'Zones', sliderCurve: 'quadratic' },
   },
   apply: same,
   // (A simulation of the frames before: svertikGL's alone. SVG keeps the drawing.)

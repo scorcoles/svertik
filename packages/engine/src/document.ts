@@ -27,6 +27,14 @@ import {
 
 // The shape of a scene lives in its own module (scene.ts), with nothing of the engine: whoever only
 // reads a scene doesn't need to bring the motor along.
+/** Objects a filter reads as a map, painted for it (Displace › Map › Object; Reaction's zones). */
+function mapSourcesOf(type: string, q: Record<string, unknown> | undefined): string[] {
+  if (!q) return [];
+  if (type === 'displace') return q.from === 'object' && typeof q.source === 'string' && q.source ? [q.source] : [];
+  if (type === 'reaction') return Array.isArray(q.zones) ? q.zones.filter((id): id is string => typeof id === 'string' && !!id) : [];
+  return [];
+}
+
 export * from './scene';
 
 export const DEFAULT_PLACEMENT: Placement = { x: 0, y: 0, scale: 1, rotation: 0 };
@@ -966,9 +974,8 @@ export function createDocumentEvaluator(
     const mapIds = new Set<string>();
     for (const { node } of walkNodes(scene.objects)) {
       for (const inst of stackOf(node)) {
-        if (inst.enabled === false || inst.type !== 'displace') continue;
-        const q = inst.params as Record<string, unknown> | undefined;
-        if (q?.from === 'object' && typeof q.source === 'string' && q.source) mapIds.add(q.source);
+        if (inst.enabled === false) continue;
+        for (const id of mapSourcesOf(inst.type, inst.params as Record<string, unknown> | undefined)) mapIds.add(id);
       }
     }
     // A hidden object used as a mask or a map isn't drawn, so its own filters weren't kept: they still need them.
@@ -1159,8 +1166,9 @@ export function createDocumentEvaluator(
       };
       const withMaps = (steps: FilterStep[]): FilterStep[] => steps.map((step) => {
         const q = step.params;
-        const source = step.type === 'displace' && q.from === 'object' && typeof q.source === 'string' ? q.source : '';
-        const map = source ? shapesOf(source) : null;
+        // (Several objects read as one map, Reaction's zones: their shapes together.)
+        const parts = mapSourcesOf(step.type, q).map((id) => shapesOf(id)).filter((m): m is Shape[] => !!m);
+        const map = parts.length ? parts.flat() : null;
         return { ...step, ...(map ? { map } : {}), ...(step.children ? { children: withMaps(step.children) } : {}) };
       });
       for (const [id, def] of Object.entries(filters)) {

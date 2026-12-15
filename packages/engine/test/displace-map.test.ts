@@ -65,3 +65,21 @@ describe('Displace › periodic maps', () => {
     expect(draw(360, 0)).toEqual(draw(0, 0));
   });
 });
+
+describe('Reaction › Zones', () => {
+  it('carries its zone objects together as one map, for svertikGL to paint', () => {
+    const s = {
+      version: 1, document: { width: 400, height: 300 },
+      objects: [
+        { kind: 'shape', id: 'bg', name: 'Bg', shape: 'rectangle', params: { width: 400, height: 300, fill: true, fillColor: '#333333' }, stack: [{ id: 'r', type: 'reaction', params: { zones: ['a', 'b'], density: -1 } }] },
+        { kind: 'shape', id: 'a', name: 'A', shape: 'ellipse', visible: false, params: { width: 40, height: 40, fill: true, fillColor: '#ffffff' }, stack: [], transform: { x: -100, y: 0 } },
+        { kind: 'shape', id: 'b', name: 'B', shape: 'ellipse', visible: false, params: { width: 40, height: 40, fill: true, fillColor: '#ffffff' }, stack: [], transform: { x: 100, y: 0 } },
+      ],
+    } as unknown as SceneV1;
+    expect(validateScene(s).errors).toEqual([]);
+    const step = createEngine(builtins).evaluateDocument(s).geometry.filters!.bg!.steps!.find((x) => x.type === 'reaction')!;
+    expect(step.map).toHaveLength(2);
+    const b = bounds({ viewBox: [0, 0, 0, 0], shapes: step.map! });
+    expect(b.width).toBeCloseTo(240, 0);
+  });
+});

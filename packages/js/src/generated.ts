@@ -3598,9 +3598,15 @@ export interface ReactionParams {
   background?: string;
   /** Default 1. */
   seed?: Num;
+  /** Objects. Default []. */
+  zones?: Ref[];
+  /** Density. Default 0.5. -1 to 1. */
+  density?: Num;
+  /** Softness. Default 8. 0 to 200. In px. */
+  softness?: Num;
 }
 
-/** Reaction. A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is. */
+/** Reaction. A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. Zones: other Objects (they may be hidden and move) where it fills in denser (Density above 0, up to Dense again) or is kept out (below 0, the stripes going round them), with a Softness px edge. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is. */
 export function reaction(params?: ReactionParams, ...rest: EffectRest<ReactionParams>): Effect<ReactionParams>;
 export function reaction(name: string, params?: ReactionParams, ...rest: EffectRest<ReactionParams>): Effect<ReactionParams>;
 export function reaction(...args: unknown[]): Effect<ReactionParams> { return effect<ReactionParams>("reaction", ...(args as [])); }
@@ -4214,7 +4220,7 @@ declare module './core' {
     /** Bevel. Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight. */
     bevel(params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
     bevel(name: string, params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
-    /** Reaction. A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is. */
+    /** Reaction. A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. Zones: other Objects (they may be hidden and move) where it fills in denser (Density above 0, up to Dense again) or is kept out (below 0, the stripes going round them), with a Softness px edge. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is. */
     reaction(params?: ReactionParams, ...rest: EffectRest<ReactionParams>): this;
     reaction(name: string, params?: ReactionParams, ...rest: EffectRest<ReactionParams>): this;
     /** Feedback. The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */

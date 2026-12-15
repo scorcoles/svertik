@@ -959,7 +959,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   })();
   // One step: diffusion (3 × 3 neighbourhood) slowed where the drawing is light (finer stripes there), and the reaction.
   const reactStep = (() => {
-    const state = map(), drawing = map(), texel = uniform(new Vector2(1, 1)) as N, rates = uniform(new Vector4(0.029, 0.057, 0.45, 0)) as N;
+    const state = map(), drawing = map(), zone = map(), texel = uniform(new Vector2(1, 1)) as N, rates = uniform(new Vector4(0.029, 0.057, 0.45, 0)) as N;
+    // Zones (other objects, where they cover): x how much denser there (0–1, by Dense), y how much it is kept out, z the finest.
+    const zoned = uniform(new Vector3(0, 0, 0.2)) as N;
     const s0: N = state.sample(cell).xy;
     // (The Laplacian of 1 − u is minus that of u.)
     let lap: N = s0.mul(-1);
@@ -971,13 +973,17 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     // is white) they should be `q` times the nine cells they come out at as they are. The grid is fine enough for the
     // narrowest (five cells), so the wider ones get it by slowing the reaction rather than by diffusing faster, which
     // would blow up (rates.w: cells of the widest over nine).
-    const q: N = pow(mix(float(1), rates.z, light).mul(rates.w), float(2));
+    const covered: N = zone.sample(cell).a;
+    const narrow: N = max(mix(float(1), rates.z, light).mul(float(1).sub(covered.mul(zoned.x))), zoned.z);
+    const q: N = pow(narrow.mul(rates.w), float(2));
     const slow: N = min(q, float(1)), react: N = min(float(1).div(q), float(1));
     const u: N = float(1).sub(s0.x), v: N = s0.y, uvv: N = u.mul(v).mul(v);
     // (Stored as 1 − u: the change of u with its sign turned, the Laplacian of 1 − u already turned.)
     const nu: N = s0.x.add(lap.x.mul(slow)).sub(react.mul(uvv.negate().add(rates.x.mul(float(1).sub(u)))));
     const nv: N = v.add(lap.y.mul(0.5).mul(slow).add(react.mul(uvv.sub(rates.x.add(rates.y).mul(v)))));
-    return { state, drawing, texel, rates, material: material(vec4(clamp(nu, 0, 1), clamp(nv, 0, 1), 0, 1)) };
+    // (Kept out: the second substance fades there each step, so the pattern dies back to the zone's edge.)
+    const kept: N = nv.mul(float(1).sub(covered.mul(zoned.y).mul(0.2)));
+    return { state, drawing, zone, texel, rates, zoned, material: material(vec4(clamp(nu, 0, 1), clamp(kept, 0, 1), 0, 1)) };
   })();
   // What is seen: the pattern's outlines (or its stripes), in its colours, where the drawing is.
   const reactShow = (() => {
@@ -1362,8 +1368,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       run(pass.material, out);
     } else if (s.type === 'reaction') {
       const spacing = Math.max(4, num(p.spacing, 18)), dense = Math.max(0.2, Math.min(1, num(p.dense, 0.45)));
-      // Cells across a stripe where it is widest: nine, or more so that the narrowest (Dense of it) still has five.
-      const across = Math.max(9, 5 / dense), cellSize = spacing / across;
+      // Zones: other objects (painted for it as a map, softened by Softness) where it is denser (Density > 0, by Dense
+      // again) or kept out (< 0).
+      const zones = !!mapPicture, density = zones ? Math.max(-1, Math.min(1, num(p.density, 0.5))) : 0;
+      const denser = Math.max(0, density) * (1 - dense);
+      const finest = Math.max(0.2, dense * (1 - denser));
+      // Cells across a stripe where it is widest: nine, or more so that the narrowest still has five.
+      const across = Math.max(9, 5 / finest), cellSize = spacing / across;
       // (Where it is widest the reaction runs that much slower: as many more steps to grow as fast.)
       const slower = Math.min(6, (across / 9) ** 2);
       const w = Math.max(8, Math.min(1024, Math.round(space[2] / scale / cellSize))), h = Math.max(8, Math.min(1024, Math.round(space[3] / scale / cellSize)));
@@ -1394,12 +1405,16 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       reactStep.drawing.value = input.texture;
       reactStep.texel.value.set(1 / w, 1 / h);
       reactStep.rates.value.set(feed, kill, dense, across / 9);
+      reactStep.zoned.value.set(denser, Math.max(0, -density), finest);
+      const soft = zones ? blurred(mapPicture!.texture, (Math.max(0, num(p.softness, 8)) / 2) * scale, (Math.max(0, num(p.softness, 8)) / 2) * scale) : null;
+      reactStep.zone.value = soft?.texture ?? blank;
       // A new pattern starts grown (seen at once, playing or not); then Speed steps a frame.
       for (let i = Math.round((fresh ? 1200 : Math.max(1, Math.min(40, Math.round(num(p.speed, 12))))) * slower); i > 0; i--) {
         reactStep.state.value = g.a.texture;
         runGrid(reactStep.material, g.b);
         [g.a, g.b] = [g.b, g.a];
       }
+      give(soft?.target ?? null);
       out = take('plain');
       const ink = rgbOf(p.color), back = rgbOf(p.background);
       reactShow.src.value = input.texture;

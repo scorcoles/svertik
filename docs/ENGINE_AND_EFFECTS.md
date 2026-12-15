@@ -1606,7 +1606,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `strength`: number, default `0.8`, 0..1
    - `shine`: number, default `0.5`, 0..2
    - `shininess`: number, default `20`, 1..128
-14. **`reaction`** (Reaction, menu GL): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
+14. **`reaction`** (Reaction, menu GL): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. Zones: other Objects (they may be hidden and move) where it fills in denser (Density above 0, up to Dense again) or is kept out (below 0, the stripes going round them), with a Softness px edge. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
    - `pattern`: "labyrinth" | "spots" | "holes" | "coral", default `"labyrinth"`, not animatable
    - `spacing`: number, default `18`, 4..120, px
    - `dense`: number, default `0.45`, 0.2..1
@@ -1616,6 +1616,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#ffffff"`
    - `background`: color, default `"#000000"`
    - `seed`: seed, default `1`
+   - `zones` (**Objects**): nodes, default `[]`, not animatable
+   - `density`: number, default `0.5`, -1..1
+   - `softness`: number, default `8`, 0..200, px
 15. **`feedback`** (Feedback, menu GL): The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
    - `persistence`: number, default `0.6`, 0.02..5, s
    - `turn`: number, default `30`, -720..720, °/s
