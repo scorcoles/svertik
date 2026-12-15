@@ -1120,7 +1120,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `step`: number, default `12`, 1..200, px, only when `source` is `distance` or `inflate`
    - `count`: number, default `8`, 0..64
    - `smoothing`: number, default `0`, 0..200, px, only when `source` is `image`
-37. **`ribs`** (Ribs, menu Repeat): Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there; where that is nothing (Thickness 0 over flat ground) there is no rib, so a rib starts where something rises. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib.
+37. **`ribs`** (Ribs, menu Repeat): Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there; where that is nothing (Thickness 0 over flat ground) there is no rib, so a rib starts where something rises. Tilt lays each rib forwards or back about its foot (90°: lying flat; past it, over to the other side), Tilt step adds that much more to each rib from the furthest, and Lean slants them sideways along the cut. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib.
    - `source`: "inflate" | "distance" | "image", default `"inflate"`, not animatable
    - `map`: node, default `""`, not animatable, only when `source` is `image`
    - `smoothing`: number, default `0`, 0..200, px, only when `source` is `image`
@@ -1128,6 +1128,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`
    - `lift`: number, default `120`, 0..1000, px
    - `thickness`: number, default `2`, 0..100, px
+   - `tilt`: number, default `0`, -180..180, °
+   - `tiltStep` (**Tilt step**): number, default `0`, -90..90, °
+   - `lean`: number, default `0`, -80..80, °
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
 

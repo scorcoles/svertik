@@ -1117,6 +1117,7 @@ export const ES: Record<string, string> = {
   'Swirls': 'Remolinos',
   'Thin': 'Fino',
   'Tilt': 'Inclinación',
+  'Tilt step': 'Paso de inclinación',
   'Tilt-shift': 'Tilt-shift',
   'Tower': 'Torre',
   'Tree': 'Árbol',

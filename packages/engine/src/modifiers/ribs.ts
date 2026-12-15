@@ -32,6 +32,9 @@ export const ribs = defineModifier({
     angle: { type: 'angle', default: 0, label: 'Angle', random: [-60, 60] },
     lift: { type: 'number', default: 120, min: 0, max: 1000, step: 1, unit: 'px', label: 'Lift', sliderCurve: 'quadratic', random: [40, 240] },
     thickness: { type: 'number', default: 2, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Thickness', sliderCurve: 'quadratic', random: [1, 6] },
+    tilt: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: '°', label: 'Tilt', group: 'Tilt', random: [-40, 40] },
+    tiltStep: { type: 'number', default: 0, min: -90, max: 90, step: 0.5, unit: '°', label: 'Tilt step', group: 'Tilt', random: false },
+    lean: { type: 'number', default: 0, min: -80, max: 80, step: 1, unit: '°', label: 'Lean', group: 'Tilt', random: false },
   },
   apply(geo, p, ctx): Geometry {
     const filled = geo.shapes.filter((s) => (s.style.fill ?? 'black') !== 'none' && s.subpaths.some((sp) => sp.closed));
@@ -85,9 +88,14 @@ export const ribs = defineModifier({
     const step = Math.max(2, Math.min(8, p.spacing / 2), ((thi - tlo) * (count + 1)) / MAX_POINTS);
     // A rib: its foot a straight line along the cut, its top a smooth curve through the risen points (Catmull-Rom
     // as Béziers), back to the start.
-    const rib = (foot: Vec2[], rises: number[]): SubPath => {
+    // Tilted forwards or back about its foot, a rib is seen shorter (cos: lying flat at 90°, over to the other side
+    // past it); leaning sideways, its top slides along the cut.
+    const rib = (foot: Vec2[], rises: number[], stand: number, slide: number): SubPath => {
       const n = foot.length - 1;
-      const top = foot.map(([x, y], m): Vec2 => [x + across[0] * rises[m]!, y + across[1] * rises[m]!]);
+      const top = foot.map(([x, y], m): Vec2 => {
+        const r = rises[m]!;
+        return [x + across[0] * r * stand + along[0] * r * slide, y + across[1] * r * stand + along[1] * r * slide];
+      });
       const segs: SubPath['segs'] = [{ c1: foot[0]!, c2: foot[n]!, p: foot[n]! }, { c1: foot[n]!, c2: top[n]!, p: top[n]! }];
       for (let m = n; m > 0; m--) {
         const p0 = top[Math.min(n, m + 1)]!, p1 = top[m]!, p2 = top[m - 1]!, p3 = top[Math.max(0, m - 2)]!;
@@ -112,6 +120,8 @@ export const ribs = defineModifier({
       }
       hits.sort((x, y) => x - y);
       const pieces: SubPath[] = [];
+      const tilt = ((p.tilt + p.tiltStep * out.length) * Math.PI) / 180;
+      const stand = Math.cos(tilt), slide = Math.tan((Math.max(-80, Math.min(80, p.lean)) * Math.PI) / 180);
       for (let h = 0; h + 1 < hits.length; h += 2) {
         const t0 = hits[h]!, t1 = hits[h + 1]!;
         if (t1 - t0 < 0.5) continue;
@@ -133,7 +143,7 @@ export const ribs = defineModifier({
           to = Math.min(n, to + 1);
           m = to;
           if (to - from < 1) continue;
-          pieces.push(rib(at.slice(from, to + 1), rises.slice(from, to + 1).map((r) => (r > FLAT ? r : 0))));
+          pieces.push(rib(at.slice(from, to + 1), rises.slice(from, to + 1).map((r) => (r > FLAT ? r : 0)), stand, slide));
         }
       }
       if (pieces.length) out.push({ ...base, subpaths: pieces, clone: out.length });

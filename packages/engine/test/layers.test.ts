@@ -111,6 +111,18 @@ describe('Ribs', () => {
     expect(middle).toBeGreaterThan(60);
     expect(middle).toBeGreaterThan(edge + 20);
   });
+  it('draws no rib where it has no height, and Tilt lays the ribs down about their foot, Tilt step more each one', () => {
+    const flat = shapes(rect([{ id: 'r', type: 'ribs', params: { source: 'distance', spacing: 20, lift: 0, thickness: 0 } }]));
+    expect(flat.length).toBe(0);
+    const up = shapes(rect([{ id: 'r', type: 'ribs', params: { source: 'distance', spacing: 20, lift: 0, thickness: 10 } }]));
+    const tilted = shapes(rect([{ id: 'r', type: 'ribs', params: { source: 'distance', spacing: 20, lift: 0, thickness: 10, tilt: 60 } }]));
+    expect(tall(tilted[3]!)).toBeCloseTo(tall(up[3]!) / 2, 0);
+    // Tilt step: the furthest upright, each nearer one further down (cos), past 90° over to the other side.
+    const stepped = shapes(rect([{ id: 'r', type: 'ribs', params: { source: 'distance', spacing: 20, lift: 0, thickness: 10, tiltStep: 30 } }]));
+    expect(tall(stepped[0]!)).toBeCloseTo(10, 0);
+    expect(tall(stepped[3]!)).toBeLessThan(1);
+    expect(tall(stepped[6]!)).toBeCloseTo(10, 0);
+  });
 });
 
 describe('Cast Shadow › Stretch', () => {

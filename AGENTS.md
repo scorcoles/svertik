@@ -208,7 +208,7 @@ For a repeating map, use `from: "stripes"`, `"waves"` or `"grid"` (checkerboard)
 
 ## Ribs (a body cut in slices)
 
-`ribs` (Ribs, Repeat) cuts the drawing by parallel planes `spacing` px apart along `angle`: each cut a rib standing up (the ribs of a wing), raised by `thickness` + `lift` × the height there, from `source` `inflate` (Relief's membrane), `distance` or `image` (`map`: another object's brightness, `smoothing` px). The nearer ribs hide the ones behind; each rib is an element, the furthest first. A hidden white letter on black as the map under a full-frame rectangle: stripes in which the letter rises; add Cast Shadow with `offset: [0, -1]` and `stretch` (~0.35: a shadow as long as the rib in front is tall, none on the flat stripes).
+`ribs` (Ribs, Repeat) cuts the drawing by parallel planes `spacing` px apart along `angle`: each cut a rib standing up (the ribs of a wing), raised by `thickness` + `lift` × the height there, from `source` `inflate` (Relief's membrane), `distance` or `image` (`map`: another object's brightness, `smoothing` px). No rib where it has no height; `tilt` (°) lays each rib down about its foot, `tiltStep` adds that much per rib from the furthest, `lean` slants them sideways. The nearer ribs hide the ones behind; each rib is an element, the furthest first. A hidden white letter on black as the map under a full-frame rectangle: stripes in which the letter rises; add Cast Shadow with `offset: [0, -1]` and `stretch` (~0.35: a shadow as long as the rib in front is tall, none on the flat stripes).
 
 ## Hop (moving grid elements)
 
