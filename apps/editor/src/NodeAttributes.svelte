@@ -9,7 +9,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   import ThisValues from './ThisValues.svelte';
   import NodeFormula from './NodeFormula.svelte';
   import ImageAdjust from './ImageAdjust.svelte';
-  import { AngleDial, Button, Checkbox, ColorField, IconButton, NodeTargets, NumberField, ParamList, ParamRow, PointField, Section, Segmented, Select, Slider, groupOptions } from '@svertik/ui';
+  import { AngleDial, Button, Checkbox, ColorField, IconButton, NodeTargets, NumberField, ParamList, ParamRow, PointField, PointPad, Section, Segmented, Select, Slider, groupOptions } from '@svertik/ui';
   import { layerOf } from './layer-of';
   import { PRESETS, locateNode, registry, type Editor } from './editor.svelte';
 
@@ -356,7 +356,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
         <PointField id="node-x" label={t('Position')} step={1} value={shownPosition} onchange={setPosition} />
       {/if}
       <span class="mini">
-        <IconButton icon="center" label={t('Center in document')} disabled={!editor.infos.has(node.id)} onclick={() => editor.centerNode(node.id)} />
+        {#if formulaOf('x') || formulaOf('y')}
+          <IconButton icon="center" label={t('Center in document')} disabled={!editor.infos.has(node.id)} onclick={() => editor.centerNode(node.id)} />
+        {:else}
+          <PointPad value={shownPosition} step={1} label={t('Center in document')} disabled={!editor.infos.has(node.id)} onclick={() => editor.centerNode(node.id)} onchange={setPosition} />
+        {/if}
       </span>
     </ParamRow>
     {#if positionPath() !== 'none'}
@@ -394,12 +398,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     <ParamRow label={t('Pivot')} for="node-pivot">
       <PointField id="node-pivot" label={t('Pivot')} step={0.01} value={p.pivot ?? [0.5, 0.5]} onchange={(v) => editor.setPivot(node.id, v)} />
       <span class="mini">
-        <IconButton
-          icon="center"
-          label={t('Center the pivot')}
-          disabled={!p.pivot || (p.pivot[0] === 0.5 && p.pivot[1] === 0.5)}
-          onclick={() => editor.setPivot(node.id, [0.5, 0.5], true)}
-        />
+        <PointPad value={(p.pivot ?? [0.5, 0.5]) as [number, number]} label={t('Center the pivot')} onclick={() => editor.setPivot(node.id, [0.5, 0.5], true)} onchange={(v) => editor.setPivot(node.id, v)} />
       </span>
     </ParamRow>
     <ParamRow label={t('Flip')}>

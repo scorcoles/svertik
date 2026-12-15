@@ -5,6 +5,7 @@
   import Checkbox from './Checkbox.svelte';
   import ColorField from './ColorField.svelte';
   import IconButton from './IconButton.svelte';
+  import PointPad from './PointPad.svelte';
   import FormulaButton from './FormulaButton.svelte';
   import PaintField from './PaintField.svelte';
   import PivotSelect from './PivotSelect.svelte';
@@ -214,15 +215,10 @@
   {:else if spec.type === 'point'}
     <PointField {id} {label} value={value as [number, number]} step={spec.step ?? 0.01} min={spec.min} percent={spec.unit === 'fraction'} linkable={spec.linkable} startLinked={spec.linked} {onchange} />
     {#if (spec.unit === 'fraction' && spec.handle !== false) || spec.reset}
-      {@const at = value as [number, number]}
-      <!-- A place in the drawing (centre, pivot…), or a point that asks for it: goes back to where it was at the start. -->
+      <!-- A place in the drawing (centre, pivot…), or a point that asks for it: a click puts it back where it was at
+        the start; held and dragged, it moves X and Y at once. -->
       <span class="reset">
-        <IconButton
-          icon="center"
-          label={t('Reset {name}', { name: label })}
-          disabled={at[0] === spec.default[0] && at[1] === spec.default[1]}
-          onclick={() => onchange([...spec.default])}
-        />
+        <PointPad value={value as [number, number]} step={spec.step ?? 0.01} min={spec.min} percent={spec.unit === 'fraction'} label={t('Reset {name}', { name: label })} onclick={() => onchange([...spec.default])} {onchange} />
       </span>
     {/if}
   {:else if pivotSelector}

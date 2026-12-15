@@ -1528,6 +1528,7 @@ export const ES: Record<string, string> = {
   'Expression enabled; switch to a number': 'Expresión activada; cambiar a un número',
   'Use an expression with scene variables': 'Usar una expresión con variables de la escena',
   'Reset {name}': 'Restablecer {name}',
+  'Drag to move X and Y': 'Arrastra para mover X e Y',
   'Palette color {number}': 'Color {number} de la paleta',
   'Remove palette color {number}': 'Quitar el color {number} de la paleta',
   'Add palette color': 'Añadir un color a la paleta',

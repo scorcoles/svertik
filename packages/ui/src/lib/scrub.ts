@@ -32,6 +32,17 @@ export function scrub(start: number, dx: number, o: ScrubOptions): number {
   return Number(v.toFixed(decimalsOf(step)));
 }
 
+/**
+ * A point dragged in both axes at once: each as `scrub` would (`percent`: at the pace of a percentage field, in
+ * hundredths). An axis the pointer hasn't moved along keeps its value as it was, not rounded to the step.
+ */
+export function scrubPoint(start: readonly [number, number], dx: number, dy: number, o: ScrubOptions, percent = false): [number, number] {
+  const k = percent ? 100 : 1;
+  const at = { ...o, step: Number((o.step * k).toPrecision(12)), min: o.min === undefined ? undefined : o.min * k, max: o.max === undefined ? undefined : o.max * k };
+  const axis = (v: number, d: number) => (Math.round(d / (o.pixelsPerStep ?? 2)) === 0 ? v : Number((scrub(v * k, d, at) / k).toPrecision(12)));
+  return [axis(start[0], dx), axis(start[1], dy)];
+}
+
 /** Text typed by the user → a valid number, or null. Accepts a decimal comma. */
 export function parseNumber(text: string): number | null {
   const src = text.trim().replace(/,/g, '.');

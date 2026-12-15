@@ -11,6 +11,7 @@ svertik is alpha software. Save project files regularly.
 - Relief › Horizon and Dispersion: the mirrored studio's horizon from soft to a sharp line, and that studio split by colour, so a sharp horizon shows a rainbow along it (glass, chrome). GPU only.
 
 ### Changed
+- The cross beside a point (Offset, Center, Position, Pivot…) moves X and Y at once when held and dragged; Shift goes ten times faster, Alt ten times finer. A click still resets or centres it.
 - Reaction moves to Experimental.
 - Ribs: no rib where it has no height (Thickness 0 over flat ground), so each rib starts where something rises and Cast Shadow no longer follows flat lines.
 

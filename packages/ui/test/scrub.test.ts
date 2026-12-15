@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalsOf, formatNumber, nudge, parseNumber, scrub } from '../src/lib/scrub';
+import { decimalsOf, formatNumber, nudge, parseNumber, scrub, scrubPoint } from '../src/lib/scrub';
 
 describe('scrub', () => {
   it('one step every 2 px by default', () => {
@@ -39,5 +39,20 @@ describe('parseNumber y formatNumber', () => {
     expect(decimalsOf(1)).toBe(0);
     expect(decimalsOf(1e-7)).toBe(7);
     expect(formatNumber(0.5, 0.01)).toBe('0.50');
+  });
+});
+
+describe('scrubPoint', () => {
+  it('moves both axes at once, each a step every 2 px', () => {
+    expect(scrubPoint([0, 8], 10, -6, { step: 1 })).toEqual([5, 5]);
+    expect(scrubPoint([0.5, 0.5], 10, 20, { step: 0.01 }, true)).toEqual([0.55, 0.6]);
+  });
+  it('leaves an axis that has not moved exactly as it was', () => {
+    expect(scrubPoint([1.234, 2], 0, 4, { step: 1 })).toEqual([1.234, 4]);
+  });
+  it('shift ×10, alt ×0.1, and the minimum', () => {
+    expect(scrubPoint([0, 0], 2, 2, { step: 1, coarse: true })).toEqual([10, 10]);
+    expect(scrubPoint([0, 0], 2, 2, { step: 1, fine: true })).toEqual([0.1, 0.1]);
+    expect(scrubPoint([1, 1], -20, 2, { step: 1, min: 0 })).toEqual([0, 2]);
   });
 });

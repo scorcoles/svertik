@@ -13,6 +13,7 @@ export { default as ParamControl } from './ParamControl.svelte';
 export { default as ParamList } from './ParamList.svelte';
 export { default as ParamRow } from './ParamRow.svelte';
 export { default as PointField } from './PointField.svelte';
+export { default as PointPad } from './PointPad.svelte';
 export { default as Section } from './Section.svelte';
 export { default as Segmented } from './Segmented.svelte';
 export type { SegmentOption, SelectGroup, SelectOption } from './types';
