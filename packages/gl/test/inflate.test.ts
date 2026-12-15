@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fieldValues, inflateHeight } from '../src/inflate';
 
 // A circle of radius 50 about (50, 50), as four cubic quarters.
@@ -79,6 +79,8 @@ describe('Relief › Inflate while its drawing changes', () => {
   it('makes coarser fields while the outline changes frame after frame, then the last one in full, and paints again', async () => {
     const { inflateField } = await import('../src/inflate');
     const { onImage } = await import('../src/image');
+    // (A clock of its own: the frames are 16 ms apart however busy the machine is.)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     let painted = 0;
     const stop = onImage(() => painted++);
     // An oval that gets a little rounder each frame (another shape, not only another size: those share a field).
@@ -91,18 +93,19 @@ describe('Relief › Inflate while its drawing changes', () => {
     const frames: { s: ReturnType<typeof ring>; f: ReturnType<typeof inflateField> }[] = [];
     // (A frame apart each, as when playing: each frame has its own time to make fields.)
     for (const r of [84, 88, 92]) {
-      await new Promise((done) => setTimeout(done, 16));
+      vi.advanceTimersByTime(16);
       const s = ring(r);
       frames.push({ s, f: inflateField(s) });
     }
     // (Half the detail: about half as many texels across.)
     expect(width(frames[2]!.f)).toBeLessThan(width(first) * 0.6);
-    await new Promise((done) => setTimeout(done, 1000));
+    vi.advanceTimersByTime(1000);
     // (Painted again once the full fields are made: a few at a time, so maybe more than once.)
     expect(painted).toBeGreaterThanOrEqual(1);
     // The last outline now has its full field; the ones passed by were never made in full.
     expect(width(inflateField(frames[2]!.s))).toBeGreaterThan(width(first) * 0.9);
     stop();
+    vi.useRealTimers();
   });
 });
 
