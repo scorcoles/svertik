@@ -144,7 +144,8 @@ export function createCloth(nx: number, ny: number, tables: NoiseTables): Cloth 
         here.addAssign(pos.element(n).xyz.mul(0.25)); was.addAssign(prev.element(n).xyz.mul(0.25));
       }
       const off: N = here.sub(p).toVar();
-      a.addAssign(off.mul(5000)).addAssign(off.sub(was.sub(prev.element(k).xyz)).mul(18 / STEP));
+      // (Only their speeds: pulling their places together, worked out once every few steps, feeds it and it never rests.)
+      a.addAssign(off.sub(was.sub(prev.element(k).xyz)).mul(18 / STEP));
     });
     push.element(k).assign(vec4(a, 0));
   })().compute(total);
@@ -152,7 +153,10 @@ export function createCloth(nx: number, ny: number, tables: NoiseTables): Cloth 
   const advance = Fn(() => {
     const { k } = me();
     const p: N = pos.element(k).toVar(), was: N = prev.element(k).toVar();
-    const move: N = p.xyz.sub(was.xyz).mul(u.keep).add(push.element(k).xyz.add(vec3(0, u.gravity, 0)).mul(STEP * STEP)).toVar();
+    // (What hardly moves comes to rest: below a few px a second it loses its speed much sooner.)
+    const pace: N = length(p.xyz.sub(was.xyz)).div(STEP);
+    const calm: N = (mix as N)(float(0.985), float(1), clamp(pace.div(25), 0, 1));
+    const move: N = p.xyz.sub(was.xyz).mul(u.keep).mul(calm).add(push.element(k).xyz.add(vec3(0, u.gravity, 0)).mul(STEP * STEP)).toVar();
     // (No point crosses more than a cell in a small step.)
     const far: N = length(move), reach: N = u.cell.x.add(u.cell.y).mul(0.5);
     move.mulAssign(min(float(1), reach.div(max(far, float(1e-9)))));
@@ -247,7 +251,7 @@ export function createCloth(nx: number, ny: number, tables: NoiseTables): Cloth 
         If(near.not(), () => {
           const d: N = p.sub(pos.element(o).xyz).toVar(), far: N = length(d).toVar();
           If(far.lessThan(u.thick).and(far.greaterThan(1e-4)), () => {
-            sum.addAssign(d.mul(u.thick.sub(far).div(far).mul(0.5)));
+            sum.addAssign(d.mul(u.thick.sub(far).div(far).mul(0.25)));
             // They rub: each takes a little of the other's way.
             sum.addAssign(pos.element(o).xyz.sub(prev.element(o).xyz).sub(mine).mul(0.1));
             hits.addAssign(1);
@@ -262,8 +266,9 @@ export function createCloth(nx: number, ny: number, tables: NoiseTables): Cloth 
     const { k } = me();
     const free: N = held.element(k).w, move: N = shift.element(k).xyz.mul(free).toVar();
     pos.element(k).assign(vec4(pos.element(k).xyz.add(move), 1));
-    // (Mostly without a kick: they come to rest on each other.)
-    prev.element(k).assign(vec4(prev.element(k).xyz.add(move.mul(0.85)), 1));
+    // (Without a kick: where it was moves along, and what it was doing calms down while it touches.)
+    const was: N = prev.element(k).xyz.add(move).toVar(), now: N = pos.element(k).xyz;
+    prev.element(k).assign(vec4((mix as N)(was, now, (select as N)(length(move).greaterThan(1e-5), float(0.12), float(0))), 1));
   })().compute(total);
 
   const tick: unknown[] = [empty, sort, apart, part, breeze];
