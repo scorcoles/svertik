@@ -920,7 +920,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // …and the distances to it, worked out once for the Halos outside it and once for those inside (as far as the
   // one that reaches furthest needs). `chain`: the object's filters, to know that.
   // ── Reaction: a Gray–Scott reaction-diffusion that goes on from frame to frame ──────────────────────────────────
-  // Its state (how much of the two substances, in red and green) is kept per filter, on a grid of its own: a cell
+  // Its state (how much of the two substances, in red and green; the first as how much it lacks, 1 − u, which sits
+  // near 0 where it is calm and so keeps the small steps of a slowed reaction in half floats) is kept per filter, on a grid of its own: a cell
   // is Spacing / 9 document units (the stripes come out about nine cells apart), so it looks the same at any zoom.
   interface Grown { a: RenderTarget; b: RenderTarget; w: number; h: number; seed: number; spacing: number; pattern: string; used: number }
   const grown = new Map<string, Grown>();
@@ -944,11 +945,12 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const cell: N = uv();
   // Seeding: everywhere the first substance, and a few cells of the second to start from (a hash of the cell).
   const reactSeed = (() => {
-    const texels = uniform(new Vector2(1, 1)) as N, seed = uniform(1) as N;
-    const at: N = floor(cell.mul(texels).div(3));
+    const texels = uniform(new Vector2(1, 1)) as N, seed = uniform(1) as N, block = uniform(3) as N;
+    // (Seeds a third of a stripe across, however many cells a stripe has.)
+    const at: N = floor(cell.mul(texels).div(block));
     const h: N = fract(sin(dot(at, vec2(12.9898, 78.233)).add(seed.mul(7.31))).mul(43758.5453));
     const v: N = edge(0.92, h).mul(0.5);
-    return { texels, seed, material: material(vec4(float(1).sub(v), v, 0, 1)) };
+    return { texels, seed, block, material: material(vec4(v, v, 0, 1)) };
   })();
   // Carried over to a grid of another size (the frame changed): the pattern stretched, not lost.
   const reactCopy = (() => {
@@ -959,16 +961,22 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   const reactStep = (() => {
     const state = map(), drawing = map(), texel = uniform(new Vector2(1, 1)) as N, rates = uniform(new Vector4(0.029, 0.057, 0.45, 0)) as N;
     const s0: N = state.sample(cell).xy;
+    // (The Laplacian of 1 − u is minus that of u.)
     let lap: N = s0.mul(-1);
     for (const [dx, dy, w] of [[1, 0, 0.2], [-1, 0, 0.2], [0, 1, 0.2], [0, -1, 0.2], [1, 1, 0.05], [-1, 1, 0.05], [1, -1, 0.05], [-1, -1, 0.05]] as const)
       lap = lap.add(state.sample(cell.add(texel.mul(vec2(dx, dy)))).xy.mul(w));
     const seen: N = drawing.sample(cell);
     const light: N = clamp(dot(seen.xyz, vec3(0.2126, 0.7152, 0.0722)), 0, 1);
-    // Stripes as far apart as the square root of the diffusion: Dense² of it where the drawing is white.
-    const slow: N = pow(mix(float(1), rates.z, light), float(2));
-    const u: N = s0.x, v: N = s0.y, uvv: N = u.mul(v).mul(v);
-    const nu: N = u.add(lap.x.mul(slow).sub(uvv).add(rates.x.mul(float(1).sub(u))));
-    const nv: N = v.add(lap.y.mul(0.5).mul(slow).add(uvv).sub(rates.x.add(rates.y).mul(v)));
+    // Stripes as far apart as the square root of diffusion over reaction: here (Spacing, Dense of it where the drawing
+    // is white) they should be `q` times the nine cells they come out at as they are. The grid is fine enough for the
+    // narrowest (five cells), so the wider ones get it by slowing the reaction rather than by diffusing faster, which
+    // would blow up (rates.w: cells of the widest over nine).
+    const q: N = pow(mix(float(1), rates.z, light).mul(rates.w), float(2));
+    const slow: N = min(q, float(1)), react: N = min(float(1).div(q), float(1));
+    const u: N = float(1).sub(s0.x), v: N = s0.y, uvv: N = u.mul(v).mul(v);
+    // (Stored as 1 − u: the change of u with its sign turned, the Laplacian of 1 − u already turned.)
+    const nu: N = s0.x.add(lap.x.mul(slow)).sub(react.mul(uvv.negate().add(rates.x.mul(float(1).sub(u)))));
+    const nv: N = v.add(lap.y.mul(0.5).mul(slow).add(react.mul(uvv.sub(rates.x.add(rates.y).mul(v)))));
     return { state, drawing, texel, rates, material: material(vec4(clamp(nu, 0, 1), clamp(nv, 0, 1), 0, 1)) };
   })();
   // What is seen: the pattern's outlines (or its stripes), in its colours, where the drawing is.
@@ -1353,19 +1361,24 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       pass.frequency.value = 1 / Math.max(2, num(p.scale, 40));
       run(pass.material, out);
     } else if (s.type === 'reaction') {
-      const spacing = Math.max(4, num(p.spacing, 18)), cellSize = spacing / 9;
+      const spacing = Math.max(4, num(p.spacing, 18)), dense = Math.max(0.2, Math.min(1, num(p.dense, 0.45)));
+      // Cells across a stripe where it is widest: nine, or more so that the narrowest (Dense of it) still has five.
+      const across = Math.max(9, 5 / dense), cellSize = spacing / across;
+      // (Where it is widest the reaction runs that much slower: as many more steps to grow as fast.)
+      const slower = Math.min(6, (across / 9) ** 2);
       const w = Math.max(8, Math.min(1024, Math.round(space[2] / scale / cellSize))), h = Math.max(8, Math.min(1024, Math.round(space[3] / scale / cellSize)));
       const seed = Math.round(num(p.seed, 1));
       let g = grown.get(growing), fresh = false;
-      // Another Spacing or Pattern starts it again, grown: a pattern stretched to a grid of other cells would have
+      // Other cells (Spacing, Dense) or another Pattern start it again, grown: a pattern stretched to a grid of other cells would have
       // stripes the wrong width (made several times coarser, they blur to an even grey and the reaction dies out),
       // and one pattern turning into another may die out on the way.
       const pattern = String(p.pattern);
-      if (!g || g.seed !== seed || g.spacing !== spacing || g.pattern !== pattern) {
+      if (!g || g.seed !== seed || g.spacing !== cellSize || g.pattern !== pattern) {
         if (g) { g.a.dispose(); g.b.dispose(); }
-        g = { a: simTarget(w, h), b: simTarget(w, h), w, h, seed, spacing, pattern, used: tick };
+        g = { a: simTarget(w, h), b: simTarget(w, h), w, h, seed, spacing: cellSize, pattern, used: tick };
         reactSeed.texels.value.set(w, h);
         reactSeed.seed.value = seed;
+        reactSeed.block.value = Math.round(across / 3);
         runGrid(reactSeed.material, g.a);
         grown.set(growing, g);
         fresh = true;
@@ -1380,9 +1393,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const [feed, kill] = PATTERNS[String(p.pattern)] ?? PATTERNS.labyrinth!;
       reactStep.drawing.value = input.texture;
       reactStep.texel.value.set(1 / w, 1 / h);
-      reactStep.rates.value.set(feed, kill, Math.max(0.2, Math.min(1, num(p.dense, 0.45))), 0);
+      reactStep.rates.value.set(feed, kill, dense, across / 9);
       // A new pattern starts grown (seen at once, playing or not); then Speed steps a frame.
-      for (let i = fresh ? 1200 : Math.max(1, Math.min(40, Math.round(num(p.speed, 12)))); i > 0; i--) {
+      for (let i = Math.round((fresh ? 1200 : Math.max(1, Math.min(40, Math.round(num(p.speed, 12))))) * slower); i > 0; i--) {
         reactStep.state.value = g.a.texture;
         runGrid(reactStep.material, g.b);
         [g.a, g.b] = [g.b, g.a];
