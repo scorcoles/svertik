@@ -7,6 +7,8 @@ import { brightnessField } from './layers';
 /** Field texels along the drawing's longer side (Inflate, Distance). */
 const DETAIL = 320;
 /** At most so many points along all the ribs together. */
+/** px: a rib lower than this is flat ground, not drawn. */
+const FLAT = 0.05;
 const MAX_POINTS = 200_000;
 
 /**
@@ -81,6 +83,19 @@ export const ribs = defineModifier({
     if (count < 1) return geo;
     const offset = lo + ((hi - lo) - count * p.spacing) / 2;
     const step = Math.max(2, Math.min(8, p.spacing / 2), ((thi - tlo) * (count + 1)) / MAX_POINTS);
+    // A rib: its foot a straight line along the cut, its top a smooth curve through the risen points (Catmull-Rom
+    // as Béziers), back to the start.
+    const rib = (foot: Vec2[], rises: number[]): SubPath => {
+      const n = foot.length - 1;
+      const top = foot.map(([x, y], m): Vec2 => [x + across[0] * rises[m]!, y + across[1] * rises[m]!]);
+      const segs: SubPath['segs'] = [{ c1: foot[0]!, c2: foot[n]!, p: foot[n]! }, { c1: foot[n]!, c2: top[n]!, p: top[n]! }];
+      for (let m = n; m > 0; m--) {
+        const p0 = top[Math.min(n, m + 1)]!, p1 = top[m]!, p2 = top[m - 1]!, p3 = top[Math.max(0, m - 2)]!;
+        segs.push({ c1: [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2: [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6], p: p2 });
+      }
+      segs.push({ c1: top[0]!, c2: foot[0]!, p: foot[0]! });
+      return { start: foot[0]!, closed: true, segs };
+    };
     const base = filled[0]!;
     const out: Shape[] = [];
     // From the furthest (up) to the nearest.
@@ -101,22 +116,25 @@ export const ribs = defineModifier({
         const t0 = hits[h]!, t1 = hits[h + 1]!;
         if (t1 - t0 < 0.5) continue;
         const n = Math.max(2, Math.ceil((t1 - t0) / step));
-        const foot: Vec2[] = [], top: Vec2[] = [];
+        const at: Vec2[] = [], rises: number[] = [];
         for (let m = 0; m <= n; m++) {
           const t = t0 + ((t1 - t0) * m) / n;
           const x = across[0] * s + along[0] * t, y = across[1] * s + along[1] * t;
-          const rise = p.thickness + p.lift * heightAt(x, y);
-          foot.push([x, y]);
-          top.push([x + across[0] * rise, y + across[1] * rise]);
+          at.push([x, y]);
+          rises.push(p.thickness + p.lift * heightAt(x, y));
         }
-        // The foot a straight line; the top a smooth curve through its points (Catmull-Rom as Béziers), back to the start.
-        const segs: SubPath['segs'] = [{ c1: foot[0]!, c2: foot[n]!, p: foot[n]! }, { c1: foot[n]!, c2: top[n]!, p: top[n]! }];
-        for (let m = n; m > 0; m--) {
-          const p0 = top[Math.min(n, m + 1)]!, p1 = top[m]!, p2 = top[m - 1]!, p3 = top[Math.max(0, m - 2)]!;
-          segs.push({ c1: [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2: [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6], p: p2 });
+        // Only where it stands up: a stretch with no height draws nothing (no flat line for a shadow to follow),
+        // each raised stretch a rib of its own, starting from the ground just before it rises.
+        for (let m = 0; m <= n; m++) {
+          if (rises[m]! <= FLAT) continue;
+          const from = Math.max(0, m - 1);
+          let to = m;
+          while (to < n && rises[to + 1]! > FLAT) to++;
+          to = Math.min(n, to + 1);
+          m = to;
+          if (to - from < 1) continue;
+          pieces.push(rib(at.slice(from, to + 1), rises.slice(from, to + 1).map((r) => (r > FLAT ? r : 0))));
         }
-        segs.push({ c1: top[0]!, c2: foot[0]!, p: foot[0]! });
-        pieces.push({ start: foot[0]!, closed: true, segs });
       }
       if (pieces.length) out.push({ ...base, subpaths: pieces, clone: out.length });
     }
