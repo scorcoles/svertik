@@ -7,7 +7,7 @@ describe('Intersection in svertikGL', () => {
     const line = (id: string, a: [number, number], b: [number, number], stack: unknown[]) => ({ kind: 'shape', id, name: id, shape: 'path', stack, params: { contours: [{ closed: false, points: [pathPoint(...a), pathPoint(...b)] }], fill: false, stroke: true } });
     for (const child of [{ id: 'n', type: 'noise', params: { amount: 0.2 } }, { id: 'n', type: 'twist', params: { angle: 90 } }]) for (const radius of [0, 20]) {
       const scene = { version: 1, objects: [
-        line('a', [-100, 10], [100, 10], [{ id: 'x', type: 'intersection', params: { with: 'below', link: true, radius }, children: [child] }]),
+        line('a', [-100, 10], [100, 10], [{ id: 'x', type: 'intersection', params: { with: 'below', moves: 'both', radius }, children: [child] }]),
         line('b', [30, -80], [30, 80], []),
       ] } as unknown as SceneV1;
       const paths = (defs: typeof builtins) => createEngine(defs, { locals: true }).evaluateDocument(scene).geometry.shapes.map((s) => s.subpaths);

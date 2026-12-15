@@ -149,7 +149,8 @@ const moveGeo = (geo: Geometry, m: Mat): Geometry => mapPoints(geo, (q) => at(m,
  * any of them, or the ones chosen), and the deformers nested in it act on those points only. Radius 0: the points
  * alone, each with its handles, as when they are dragged by hand; more: the path around each one too, less and less
  * up to that far. Act: together, as points of one drawing (a Transform's scale spreads them from its centre), or
- * each around itself. Link: the other objects get those points as well and go with them, so the paths stay joined.
+ * each around itself. Moves: this drawing; the others, where this one crosses them (a frame passing over a text), while
+ * this one stays as it is; or both, so the paths stay joined.
  * The crossings are those of the drawings as they come into it, so nothing chases what it has itself moved.
  */
 export const intersection = defineModifier({
@@ -160,7 +161,7 @@ export const intersection = defineModifier({
   params: {
     with: { type: 'enum', default: 'any', options: ['any', 'itself', 'below', 'above', 'objects'] as const, label: 'With', animatable: false },
     objects: { type: 'nodes', default: [], label: 'Objects', animatable: false, random: false, showIf: { with: ['objects'] } },
-    link: { type: 'boolean', default: false, label: 'Link points', animatable: false, showIf: { with: ['any', 'below', 'above', 'objects'] } },
+    moves: { type: 'enum', default: 'this', options: ['this', 'others', 'both'] as const, label: 'Moves', animatable: false, showIf: { with: ['any', 'below', 'above', 'objects'] } },
     act: { type: 'enum', default: 'together', options: ['together', 'each'] as const, label: 'Act', animatable: false },
     radius: { type: 'number', default: 0, min: 0, max: 1000, step: 1, unit: 'px', label: 'Radius', sliderCurve: 'quadratic' },
     smooth: { type: 'boolean', default: true, label: 'Smooth', animatable: false },
@@ -180,9 +181,14 @@ export const intersection = defineModifier({
       return moved.marks ? { ...geo, shapes: back.shapes } : geo;
     }
     const others = p.with === 'itself' ? [] : p.objects.flatMap((id) => {
-      const other = (p.link && linked ? ctx.target?.input?.(id, linkId(linked.owner, linked.effect))?.geo : null) ?? ctx.target?.(id);
+      const other = (p.moves !== 'this' && linked ? ctx.target?.input?.(id, linkId(linked.owner, linked.effect))?.geo : null) ?? ctx.target?.(id);
       return other ? contoursOf(other) : [];
     });
+    // (Others: this drawing stays as it is, and only shows where the points went.)
+    if (p.moves === 'others' && p.with !== 'itself') {
+      const { marks } = act(geo, others, false, p, ctx.bounds, ctx);
+      return marks ? { ...geo, marks } : geo;
+    }
     return act(geo, others, p.with === 'itself' || p.with === 'any', p, ctx.bounds, ctx);
   },
   guides: (_p, b) => ({ lines: [], points: (b as Bounds & { marks?: Vec2[] }).marks ?? [] }),

@@ -2,7 +2,7 @@
 
 `type: "intersection"` · Deformer: moves the points of the drawing. · Editor menu: **Effect**.
 
-Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Link points gives the other objects the same points and moves them too, so the paths stay joined.
+Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Moves: This drawing, the Others where it crosses them (a frame passing over a text bends it and stays as it is), or Both, so the paths stay joined.
 
 ## Parameters
 
@@ -10,7 +10,7 @@ Puts a point on the path wherever it crosses something, and the deformers nested
 | --- | --- | --- | --- | --- |
 | `with` | enum | `"any"` | `any`, `itself`, `below`, `above`, `objects` | not animatable |
 | `objects` | nodes | `[]` | array of node ids | not animatable; only when `with` is `objects` |
-| `link` | boolean | `false` |  | not animatable; only when `with` is `any` or `below` or `above` or `objects`; label: Link points |
+| `moves` | enum | `"this"` | `this`, `others`, `both` | not animatable; only when `with` is `any` or `below` or `above` or `objects` |
 | `act` | enum | `"together"` | `together`, `each` | not animatable |
 | `radius` | number | `0` | min 0, max 1000, step 1 | unit: px |
 | `smooth` | boolean | `true` |  | not animatable |
@@ -29,7 +29,7 @@ Inside a node's `stack` (effects run top to bottom):
   "params": {
     "with": "any",
     "objects": [],
-    "link": false,
+    "moves": "this",
     "act": "together",
     "radius": 0,
     "smooth": true,

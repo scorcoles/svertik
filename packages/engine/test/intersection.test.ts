@@ -67,10 +67,10 @@ describe('Intersection', () => {
     // (Together: away from the middle of the drawing, twice as far.)
     expect(at('together')[2]![0] - at('together')[1]![0]).toBeCloseTo(200, 3);
   });
-  it('Link points: the other object gets them too and goes with them, wherever and however it is placed', () => {
+  it('Moves › Both: the other object gets them too and goes with them, wherever and however it is placed', () => {
     const other = circle('c', 100, [], { transform: { x: 20, y: 5, rotation: 30, scale: 1.5 } });
     for (const radius of [0, 25]) {
-      const doc = run(scene(line('a', [-150, 0], [150, 0], [cross({ with: 'below', link: true, radius }, [push])]), other));
+      const doc = run(scene(line('a', [-150, 0], [150, 0], [cross({ with: 'below', moves: 'both', radius }, [push])]), other));
       const marks = doc.guides!()[0]!.points;
       expect(marks).toHaveLength(2);
       for (const m of marks) {
@@ -79,10 +79,10 @@ describe('Intersection', () => {
       }
     }
   });
-  it('Link follows what moves from frame to frame with the same engine', () => {
+  it('Both follows what moves from frame to frame with the same engine', () => {
     const engine = createEngine(builtins);
     for (const x of [0, 15, 40, 15]) {
-      const s = scene(line('a', [-150, 0], [150, 0], [cross({ with: 'below', link: true }, [push])]), circle('c', 100, [], { transform: { x, y: 0 } }));
+      const s = scene(line('a', [-150, 0], [150, 0], [cross({ with: 'below', moves: 'both' }, [push])]), circle('c', 100, [], { transform: { x, y: 0 } }));
       const doc = engine.evaluateDocument(s);
       const fresh = run(s);
       placed(doc, 'c').forEach((q, i) => { const f = placed(fresh, 'c')[i]!; expect(Math.hypot(q[0] - f[0], q[1] - f[1])).toBeLessThan(1e-6); });
@@ -91,9 +91,19 @@ describe('Intersection', () => {
   });
   it('crosses what other layers hold, and links it', () => {
     const layer = (id: string, ...children: SceneNode[]) => ({ kind: 'group', id, name: id, layer: true, children, stack: [] }) as unknown as SceneNode;
-    const doc = run(scene(layer('top', line('a', [-100, 0], [100, 0], [cross({ with: 'below', link: true }, [push])])), layer('under', circle('c', 100))));
+    const doc = run(scene(layer('top', line('a', [-100, 0], [100, 0], [cross({ with: 'below', moves: 'both' }, [push])])), layer('under', circle('c', 100))));
     const marks = doc.guides!()[0]!.points;
     expect(marks).toHaveLength(2);
     expect(marks.every((m) => near(placed(doc, 'c'), m))).toBe(true);
+  });
+  it('Moves › Others: what it crosses moves, several objects at once, and it stays as it is', () => {
+    const at = (stack: unknown[]) => run(scene(circle('frame', 100, stack), line('a', [-100, 0], [100, 0]), line('b', [-100, 20], [100, 20])));
+    const plain = at([]), doc = at([cross({ with: 'below', moves: 'others' }, [push])]);
+    expect(placed(doc, 'frame')).toEqual(placed(plain, 'frame'));
+    expect(placed(doc, 'a')).toHaveLength(4);
+    expect(placed(doc, 'b')).toHaveLength(4);
+    const marks = doc.guides!()[0]!.points;
+    expect(marks).toHaveLength(4);
+    expect(marks.every((m) => near([...placed(doc, 'a'), ...placed(doc, 'b')], m))).toBe(true);
   });
 });

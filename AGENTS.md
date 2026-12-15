@@ -224,7 +224,7 @@ For a repeating map, use `from: "stripes"`, `"waves"` or `"grid"` (checkerboard)
 
 ## Intersection (effects on crossings)
 
-`intersection` (Effect menu) puts a point on the path wherever it crosses something, and the deformers in its `children` act on those points alone: `with` `any` (default), `itself`, `below`, `above` or `objects` (ids in `objects`, hidden ones too); `radius` px (0: the point alone with its handles; more: the path around it along, fading); `act` `together` (one drawing) or `each` (around each point); `smooth`, `amount`. `link: true` gives the same points to the other objects and moves them too, so the paths stay joined. Use it instead of adding points to a Path by hand. See Intersection in `docs/ENGINE_AND_EFFECTS.md`.
+`intersection` (Effect menu) puts a point on the path wherever it crosses something, and the deformers in its `children` act on those points alone: `with` `any` (default), `itself`, `below`, `above` or `objects` (ids in `objects`, hidden ones too); `radius` px (0: the point alone with its handles; more: the path around it along, fading); `act` `together` (one drawing) or `each` (around each point); `smooth`, `amount`. `moves` `this` (default), `others` (what it crosses moves and it stays as it is: a frame passing over a text, `with: "below"`) or `both` (the paths stay joined). Use it instead of adding points to a Path by hand. See Intersection in `docs/ENGINE_AND_EFFECTS.md`.
 
 ## Pieces and copies per piece
 

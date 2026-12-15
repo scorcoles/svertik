@@ -630,10 +630,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `seed`: seed, default `1`
 34. **`shapevalues`** (Shape, menu Effect): Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). In a Field, Range or Stagger each copy goes only as far as its weight from its own values; a Shape after another starts from what that one gave. The new copy keeps its place and style.
 35. **`separate`** (Separate, menu Cut): Each separate figure of a compound path becomes an element of its own, without changing how it looks or the object itself: a logo of four pieces drawn as one Path falls as four bodies under a Gravity with Collisions after it, and Each, Color, Stagger, Explosion and the rest reach each piece. An outline keeps its holes (an O is one element; what lies inside a hole is another) and a gradient goes on across all of them. Put it before the effects that should see the pieces.
-36. **`intersection`** (Intersection, menu Effect): Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Link points gives the other objects the same points and moves them too, so the paths stay joined.
+36. **`intersection`** (Intersection, menu Effect): Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Moves: This drawing, the Others where it crosses them (a frame passing over a text bends it and stays as it is), or Both, so the paths stay joined.
    - `with`: "any" | "itself" | "below" | "above" | "objects", default `"any"`, not animatable
    - `objects`: nodes, default `[]`, not animatable, only when `with` is `objects`
-   - `link` (**Link points**): boolean, default `false`, not animatable, only when `with` is `any` or `below` or `above` or `objects`
+   - `moves`: "this" | "others" | "both", default `"this"`, not animatable, only when `with` is `any` or `below` or `above` or `objects`
    - `act`: "together" | "each", default `"together"`, not animatable
    - `radius`: number, default `0`, 0..1000, px
    - `smooth`: boolean, default `true`, not animatable
@@ -2330,12 +2330,12 @@ In Wire, in the editor and in both players, every visible object with Bones show
 
 Crossings are measured on outlines as evaluated, strokes by their centre line. They follow objects that move. `radius` 0 moves each point with its handles; above 0, the path around it goes along, less and less up to that many px. `smooth: false` keeps straight sides straight at radius 0, with a corner at the point. `act: "together"` sends the points through as one drawing (a Transform's scale spreads them from the object's centre); `"each"` sends each crossing apart, around itself, so a turn or a scale there acts on its handles, or on the path within `radius`. `amount` mixes it in.
 
-`link: true` (Link points; not with `itself`) gives the same points to the other objects and moves them too, so the paths stay joined at the crossings: one Transform pulls a whole grid of lines by its knots. It is added at the end of the other objects' stacks, and only its crossings with this object count there. Crossings are those of the drawings before this effect, so nothing chases what it has moved; avoid two objects linked to each other.
+`moves` (not with `itself`) says which drawings move: `this` (default); `others`, those it crosses, while it stays as it is (a frame with `with: "below"` that passes over a text, a logo and a grid bends each where it cuts them); or `both`, so the paths stay joined at the crossings: one Transform pulls a whole grid of lines by its knots. With `others` and `both` the points are added at the end of the other objects' stacks, and only its crossings with this object count there. Crossings are those of the drawings before this effect, so nothing chases what it has moved; avoid two objects that move each other.
 
 The points are drawn on the canvas while the effect, or one inside it, is selected, and for every object in Wire. Up to 4000 crossings are used.
 
 ```json
-{ "id": "knots", "type": "intersection", "params": { "with": "below", "link": true, "radius": 40 },
+{ "id": "knots", "type": "intersection", "params": { "with": "below", "moves": "both", "radius": 40 },
   "children": [{ "id": "pull", "type": "transform", "params": { "y": { "$expr": "sin(scene.time * 2) * 30", "fallback": 20 } } }] }
 ```
 

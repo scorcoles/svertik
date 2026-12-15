@@ -1,5 +1,5 @@
 // What an Intersection crosses, written out before the scene is evaluated: the objects above or below its own become
-// a plain list of ids (so what depends on what is known as for any reference), and Link adds its other half to the
+// a plain list of ids (so what depends on what is known as for any reference), and Moves (Others, Both) adds its other half to the
 // stack of each of those objects.
 import type { ModifierInstance } from './engine';
 import type { SceneNode, SceneV1 } from './scene';
@@ -31,8 +31,8 @@ export function withNeighbours(scene: SceneV1): SceneV1 {
         const how = inst.params?.with ?? 'any';
         const ids = how === 'above' ? over : how === 'below' ? under : how === 'any' ? [...over, ...under] : how === 'objects' && Array.isArray(inst.params?.objects) ? (inst.params.objects as string[]).filter((id) => id !== node.id) : [];
         listed.set(`${node.id}/${inst.id}`, ids);
-        if (inst.params?.link === true) for (const id of ids) {
-          const half = { ...inst, id: linkId(node.id, inst.id), params: { ...inst.params, link: false, objects: [] }, linked: { owner: node.id, effect: inst.id, half: true } } as ModifierInstance;
+        if ((inst.params?.moves === 'others' || inst.params?.moves === 'both')) for (const id of ids) {
+          const half = { ...inst, id: linkId(node.id, inst.id), params: { ...inst.params, moves: 'this', objects: [] }, linked: { owner: node.id, effect: inst.id, half: true } } as ModifierInstance;
           links.set(id, [...(links.get(id) ?? []), half]);
         }
       }
