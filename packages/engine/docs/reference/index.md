@@ -138,7 +138,6 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Marble](effects/marble.md) | `marble` | Marble: the fill becomes inks of Colors in a liquid held inside the outline, simulated on the GPU (svertikGL) from frame to frame: slow eddies stir it (Speed, Eddy size, Change, Vorticity), Drops of the inks fall in and spread, Detail darkens the threads where inks meet and Shine lights it as wet. |
 | [Sand](effects/sand.md) | `sand` | Sand: sand poured from Drop height px above the drawing fills it up, worked out on the GPU (svertikGL) from frame to frame: the grains fall at Fall speed through everything and settle inside the drawing, on its bottom edges or on the sand already there, in all its parts at once, sliding off each other until it is full; then they fall past it and are lost. |
 | [Pixel Sorting](effects/pixelsorting.md) | `pixelsorting` | Sorts runs of pixels along Direction by brightness or a channel. |
-| [Reaction](effects/reaction.md) | `reaction` | A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). |
 | [Feedback](effects/feedback.md) | `feedback` | The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. |
 
 ### Glitch
@@ -197,6 +196,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Vector Grain](effects/vectorgrain.md) | `vectorgrain` | Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). |
 | [Cloth](effects/cloth.md) | `cloth` | The drawing becomes a sheet of cloth for the next simulation: a following Gravity, or the Physics of an enclosing group. |
 | [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics) or a Rope. |
+| [Reaction](effects/reaction.md) | `reaction` | A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). |
 
 ## Primitives
 
