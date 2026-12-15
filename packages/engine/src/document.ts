@@ -11,7 +11,8 @@ import { buildShape, shapeRegistry } from './shapes';
 import { apply, IDENTITY, invert, multiply, rotateScale, translate, type Mat } from './matrix';
 import { findModifier, orientAngles, sampleScene, trackValue } from './animation';
 import type { FilterChain, ModifierInstance, StackRefs, StepMemo } from './engine';
-import type { HistoryLookup, SceneSpace, TrailLookup } from './modifier';
+import type { HistoryLookup, InputLookup, SceneSpace, TrailLookup } from './modifier';
+import { withNeighbours } from './neighbours';
 import { filterRef, gradientDefs, styleAttrs, toPathData, toSVG } from './render';
 import { mapHref } from './modifiers/filters';
 import {
@@ -250,6 +251,8 @@ export interface PastScenes {
 /** Geometry of another node, already in the coordinates of the stack asking for it (or null if not known yet). */
 /** Marks a reference that sees the other object's paint as well as its drawing (see TargetLookup). */
 const PAINTED = '\u0001';
+/** An object's drawing as it comes into one of its effects, as a reference (`TargetLookup.input`). */
+export const inputRef = (id: string, effect: string): string => `${id}\u0002${effect}`;
 
 /**
  * `paint`: the one asking copies the other's paint (Object Fill), so a change of colour alone counts as a change
@@ -267,6 +270,8 @@ export type TargetLookup = ((id: string, paint?: boolean) => Geometry | null) & 
    * the same as the lookup's).
    */
   variant?: (id: string, salt: number) => Geometry | null;
+  /** The object `id` as it comes into its effect `effect` (an Intersection's, linked): see InputLookup. */
+  input?: InputLookup;
 };
 
 /**
@@ -333,9 +338,10 @@ export function createDocumentEvaluator(
   const groupInputs = new Map<string, { key: string; geo: Geometry }>();
   let liveSources = 0;
   /** What came out last time (matrix and geometry of each node): the first pass starts from there. */
-  let last = new Map<string, { world: Mat; geo: Geometry }>();
+  let last = new Map<string, { world: Mat; geo: Geometry; refs?: StackRefs }>();
 
-  function evaluate(scene: SceneV1, past?: PastScenes): DocumentResult {
+  function evaluate(authored: SceneV1, past?: PastScenes): DocumentResult {
+    const scene = withNeighbours(authored);
     const resolution = scene.resolution ?? 0.01;
     // Unwrapped time: when the animation starts over (the loop), time keeps growing, so a trail
     // can follow the path across the lap. A jump back that is not the loop (the user dragging
@@ -491,6 +497,11 @@ export function createDocumentEvaluator(
       // (A reference marked PAINTED sees the other's paint too: for effects that copy it, as Object Fill.)
       const painted = ref.endsWith(PAINTED), id = painted ? ref.slice(0, -1) : ref;
       const owner = known.get(ownerId);
+      const entering = id.indexOf('\u0002');
+      if (entering >= 0) {
+        const other = known.get(id.slice(0, entering)), into = other?.refs?.[id.slice(entering + 1)]?.input;
+        return owner && other && into ? mix(mix(hashGeo(into), other.world), owner.world) : -1;
+      }
       if (!owner || !known.has(id)) return -1;
       const h = mix(printOf(id), owner.world);
       return painted ? (Math.imul(h ^ paintMark(known.get(id)!.geo), 16777619) | 0) : h;
@@ -533,6 +544,14 @@ export function createDocumentEvaluator(
           return geo;
         };
         look.fingerprint = (id, paint) => (!id || id === ownerId ? -3 : register(paint ? id + PAINTED : id));
+        look.input = (id, effect) => {
+          if (!id || id === ownerId) return null;
+          register(inputRef(id, effect));
+          const owner = known.get(ownerId), other = known.get(id), box = other?.refs?.[effect];
+          if (!owner || !other || !box?.input) return null;
+          const matrix = multiply(invert(owner.world), other.world);
+          return { geo: transformGeo(box.input, matrix), own: box.input, matrix, box };
+        };
         look.variant = (id, salt) => {
           if (!id || id === ownerId) return null;
           register(id + PAINTED);
@@ -929,7 +948,7 @@ export function createDocumentEvaluator(
         last = new Map();
         break;
       }
-      known = new Map([...nodes].map(([id, info]) => [id, { world: info.matrix, geo: transformGeo(results.get(id)!, info.matrix) }]));
+      known = new Map([...nodes].map(([id, info]) => [id, { world: info.matrix, geo: transformGeo(results.get(id)!, info.matrix), ...(info.refs ? { refs: info.refs } : {}) }]));
       prints = new Map();
       last = known;
       // If what came out now would look the same as what was seen, done: another pass would give the same.
@@ -1312,7 +1331,9 @@ export function effectorStacks(scene: SceneV1, byId: Map<string, SceneNode>): Ma
  * touch them…), again and again. For trails: no need to compute the rest at each past time.
  * What an effect uses is recognised by its parameter strings that are node ids.
  */
-export function onlyFor(scene: SceneV1, id: string): SceneV1 {
+export function onlyFor(authored: SceneV1, id: string): SceneV1 {
+  // (Its Intersections' objects count as any other reference.)
+  const scene = withNeighbours(authored);
   const byId = new Map<string, SceneNode>();
   const rootOf = new Map<string, SceneNode>();
   for (const top of scene.objects) for (const { node } of walkNodes([top])) (byId.set(node.id, node), rootOf.set(node.id, top));
@@ -1326,6 +1347,7 @@ export function onlyFor(scene: SceneV1, id: string): SceneV1 {
       for (const v of Object.values(m.params ?? {})) {
         for (const id of Array.isArray(v) ? v : [v]) if (typeof id === 'string' && byId.has(id)) out.push(id);
       }
+      if (m.linked) out.push(m.linked.owner);
       refs(m.children ?? [], out);
     }
   };

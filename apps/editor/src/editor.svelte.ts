@@ -131,11 +131,11 @@ export const effectors = new Set(['step', 'each', 'range', 'field', 'stagger', '
 const rigidPieceStyles = new Set(['color', 'tint', 'opacity', 'paint', 'gradient', 'imagefill', 'feather']);
 /** The deformers svertikGL can apply to a picture (packages/gl each.ts `Warp`): those a Halo takes. */
 const pictureWarps = new Set(['spherize', 'twist', 'cylinder', 'wave', 'bend', 'ripple', 'taper', 'shear', 'compress', 'perspective']);
-export const containers = new Set([...effectors, 'halo', 'keepbounds']);
+export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersection']);
 /**
  * Can `child` go inside `parent`? Selectors can scope time signals to their selected elements. Rigid Pieces
  * also scopes geometry and per-piece style effects; other effectors do not contain effectors. Halo holds filters,
- * Keep Bounds deformers.
+ * Keep Bounds and Intersection deformers.
  */
 export function canNest(parent: string, child: string): boolean {
   if (child === 'shapevalues') return parent === 'each';
@@ -143,8 +143,8 @@ export function canNest(parent: string, child: string): boolean {
   // Halo holds the filters that apply to the halo alone (not another Halo), and the deformers that warp its picture.
   if (parent === 'halo') return (registry.get(child)?.kind === 'filter' && child !== 'halo') || pictureWarps.has(child);
   if (parent === 'rigidpieces') return registry.get(child)?.kind === 'deformer' || rigidPieceStyles.has(child);
-  // Keep Bounds holds the deformers it keeps inside the box (not another Keep Bounds).
-  if (parent === 'keepbounds') return registry.get(child)?.kind === 'deformer' && child !== 'keepbounds';
+  // Keep Bounds holds the deformers it keeps inside the box, Intersection those that act on its points (not one another).
+  if (parent === 'keepbounds' || parent === 'intersection') return registry.get(child)?.kind === 'deformer' && child !== 'keepbounds' && child !== 'intersection';
   if (selectors.has(parent) && signalEffectors.has(child)) return true;
   if (effectors.has(parent)) return !effectors.has(child);
   return true;

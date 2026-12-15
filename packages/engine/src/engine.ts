@@ -5,9 +5,9 @@ import { expandCompositions } from './composition';
 import type { GroupNode, SceneNode } from './scene';
 // The scene (what is saved and exported as JSON) and the engine that evaluates it.
 
-import { createDocumentEvaluator, withoutUnborn, type DocumentResult, type PastScenes, type SceneV1, type TargetLookup } from './document';
+import { createDocumentEvaluator, inputRef, withoutUnborn, type DocumentResult, type PastScenes, type SceneV1, type TargetLookup } from './document';
 import { sampleScene } from './animation';
-import { bounds, keepInner, type Bounds, type Geometry } from './geometry';
+import { bounds, keepInner, type Bounds, type Geometry, type Vec2 } from './geometry';
 import { importSVG } from './importer';
 import { chainFrom, type ChainFilter, type FilterChain } from './chain';
 import { resolveParams, type HistoryLookup, type ModifierContext, type SceneSpace, type ModifierDef, type ResolvedModifier, type TrailLookup } from './modifier';
@@ -17,6 +17,8 @@ import { createExpressionMemory, evaluateSceneExpressions, type ParamDefaults } 
 import { shapeRegistry } from './shapes';
 
 export interface ModifierInstance {
+  /** Runtime: written into Intersections before evaluating (neighbours.ts). Never author it. */
+  linked?: { owner: string; effect: string; half?: boolean };
   /** Stable id: animation tracks refer to it. */
   id: string;
   type: string;
@@ -83,7 +85,8 @@ export interface StepMemo {
  * The box each effect of a stack measures on (by its id): the source's or that of the last one that changed it.
  * The empty key ('') holds the one at the end of the stack: the filters', which apply after everything.
  */
-export type StackRefs = Record<string, Bounds>;
+/** The box each effect measures on, by id; an Intersection's also has its input (for the objects linked to it) and its points. */
+export type StackRefs = Record<string, Bounds & { input?: Geometry; marks?: Vec2[] }>;
 
 export interface EngineOptions {
   /** Each evaluated shape carries its `local` (see ShapeLocal), for renderers that place shapes themselves. */
@@ -177,7 +180,8 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
       return !def?.mask && (j < i || def?.kind === 'filter' || !!def?.batches);
     });
     stack.forEach((inst, i) => {
-      if (refs) refs[inst.id] = ref;
+      if (refs) refs[inst.id] = inst.linked ? { ...ref, input: geo } : ref;
+      const marked = () => { if (refs && inst.linked && geo.marks) refs[inst.id]!.marks = geo.marks; };
       const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i)]);
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
@@ -185,6 +189,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
       // (A quick draft made while adjusting is worked out properly once that ends.)
       if (reuse && cached && cached.key === key && (!cached.dynamic || same(cached.deps)) && !(cached.drafted && !interaction.adjusting)) {
         geo = cached.geo;
+        marked();
         ref = cached.ref;
         res = Math.max(ref.width, ref.height) * resolution || 1;
         return;
@@ -203,6 +208,12 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         dynamic = true;
         if (deps && target.fingerprint) deps.push([id + '\u0001', target.fingerprint(id, true)]); else deps = undefined;
         return target.variant!(id, salt);
+      };
+      if (look && target?.input) look.input = (id, effect) => {
+        dynamic = true;
+        const from = inputRef(id, effect);
+        if (deps && target.fingerprint) deps.push([from, target.fingerprint(from)]); else deps = undefined;
+        return target.input!(id, effect);
       };
       const past: TrailLookup | undefined = trail && ((...args) => ((dynamic = true), (deps = undefined), trail(...args)));
       if (inst.enabled !== false) {
@@ -225,7 +236,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           })() : undefined;
           const startedAt = stackProfile.on ? performance.now() : 0;
           interaction.drafted = false;
-          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(inst.type === 'each' && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) }));
+          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(inst.type === 'each' && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) }));
           drafted = interaction.drafted;
           if (stackProfile.on) stackProfile.add(inst.id, inst.type, performance.now() - startedAt);
           if (def.reframe) {
@@ -237,6 +248,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           }
         }
       }
+      marked();
       if (memo) memo.steps[i] = { key, geo, dynamic, ref, ...(dynamic && deps ? { deps } : {}), ...(drafted ? { drafted } : {}) };
     });
     // Mask is a post-process, even when it precedes Clone in the stack.

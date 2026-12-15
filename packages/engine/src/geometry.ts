@@ -534,6 +534,8 @@ export interface Geometry {
    * with. Beside the shapes, not on them: the ones a Field leaves alone stay the same objects.
    */
   weights?: Map<Shape, number>;
+  /** Runtime: the points an Intersection has just put on it (where they ended up), for its guides. */
+  marks?: Vec2[];
   /** Runtime diagnostics from effects, collected by the document evaluator for editor feedback. */
   diagnostics?: { code: string; effectId?: string; message: string; count?: number }[];
   /** viewBox of the source SVG: [x, y, width, height]. */

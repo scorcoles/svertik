@@ -137,7 +137,9 @@ export interface ModifierContext {
   /** Modifiers nested in this one (only Step and the like use them). */
   children: ResolvedModifier[];
   /** The geometry of another node (`node` params), in the coordinates of this stack; null if not known (yet). */
-  target?: ((id: string, paint?: boolean) => Geometry | null) & { variant?: (id: string, salt: number) => Geometry | null };
+  target?: ((id: string, paint?: boolean) => Geometry | null) & { variant?: (id: string, salt: number) => Geometry | null; input?: InputLookup };
+  /** Intersection: whose effect this is, and whether it is the other half of a linked one (neighbours.ts). */
+  linked?: { owner: string; effect: string; half?: boolean };
   /**
    * Where the centre of another node (the centroid of its drawing: it doesn't wobble when it turns) has been in
    * the last `length` seconds, in `samples` samples: oldest first, in the coordinates of this stack. Only the
@@ -244,6 +246,12 @@ export interface HistoryLookup {
 }
 
 export type TrailLookup = (id: string, length: number, samples: number) => [number, number][] | null;
+
+/**
+ * Another object's drawing as it comes into one of its effects: in this stack's coordinates (`geo`) and in its own
+ * (`own`), where `box` is the box that effect measures on; `matrix`: from its coordinates to this stack's.
+ */
+export type InputLookup = (id: string, effect: string) => { geo: Geometry; own: Geometry; matrix: Mat; box: Bounds } | null;
 
 export interface ModifierDef<P extends ParamSchema = ParamSchema> {
   type: string;
@@ -455,6 +463,8 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   echo: 'Repeat',
   // Elements by a formula, as Each: which stay, and in which order they are drawn.
   keep: 'Effect', sort: 'Effect',
+  // Points of the path, instead of elements.
+  intersection: 'Effect',
   // A shadow per element, as geometry.
   castshadow: 'Style',
   // New marks and lines drawn from the drawing (tone, links, curves).

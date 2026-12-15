@@ -1777,30 +1777,33 @@
     return [{ name: tip.name, d: `M${ax} ${ay}L${bx} ${by}M${wing(1)}L${bx} ${by}L${wing(-1)}` }];
   }));
 
-  // ── Effect guides in the Wire view (Bones' bones): every object's, in stage pixels. The selected
-  // effect draws its own through its actuator, with handles.
+  // ── Effect guides in the Wire view (Bones' bones, Intersection's points): every object's, in stage pixels. The
+  // selected effect draws its own through its actuator, with handles; an Intersection, which has none, shows its
+  // points in any view while it (or an effect inside it) is selected.
   let guides = $state<{ lines: string[]; points: [number, number, boolean][] } | null>(null);
   // Drawn on the next frame (the result's position must be laid out first). While playing, every frame
   // changes the drawing: a pending frame is never cancelled, it just draws the latest state. The guides come
   // from the evaluated document (formulas resolved at the playhead), as in the players.
-  let guidesInput: { doc: DocumentResult | null; selected?: string } = { doc: null };
+  let guidesInput: { doc: DocumentResult | null; wire?: boolean; selected?: string; points?: string } = { doc: null };
   let guidesFrame = 0;
   $effect(() => {
     void view; void stageSize; void viewBox;
-    guidesInput = { doc: editor.showWire ? evaluatedDocument : null, selected: editor.current?.id };
+    const selected = editor.current?.id;
+    const points = [editor.current, editor.currentParent].find((m) => m?.type === 'intersection')?.id;
+    guidesInput = { doc: editor.showWire || points ? evaluatedDocument : null, wire: editor.showWire, selected, points };
     if (!guidesFrame) guidesFrame = requestAnimationFrame(drawGuides);
   });
   $effect(() => () => { if (guidesFrame) cancelAnimationFrame(guidesFrame); });
   function drawGuides() {
     guidesFrame = 0;
-    const { doc, selected } = guidesInput;
+    const { doc, wire, selected, points } = guidesInput;
     const out: { lines: string[]; points: [number, number, boolean][] } = { lines: [], points: [] };
     for (const g of doc?.guides?.() ?? []) {
-      if (g.effect === selected) continue;
+      if (g.effect !== points && (!wire || g.effect === selected)) continue;
       out.lines.push(...g.lines.map((l) => l.map((q) => docToStage(q[0], q[1])).filter((q): q is [number, number] => !!q).map((q) => q.join(',')).join(' ')));
-      g.points.forEach((q, i) => { const xy = docToStage(q[0], q[1]); if (xy) out.points.push([xy[0], xy[1], i === 0]); });
+      g.points.forEach((q, i) => { const xy = docToStage(q[0], q[1]); if (xy) out.points.push([xy[0], xy[1], i === 0 && g.lines.length > 0]); });
     }
-    guides = out.lines.length ? out : null;
+    guides = out.lines.length || out.points.length ? out : null;
   }
 
   // ── Actuators of the selected effect: its wire and its handles (see gizmos.ts)

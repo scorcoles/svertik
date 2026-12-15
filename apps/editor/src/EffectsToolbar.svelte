@@ -21,7 +21,7 @@
     // Draw
     'contour', 'halftone', 'wavelines', 'crosshatch', 'dithering', 'pixelate', 'widthprofile', 'ends', 'connect', 'network', 'weave', 'stringart', 'trace',
     // Effect
-    'each', 'shapevalues', 'step', 'stagger', 'range', 'field', 'oscillate', 'wiggle', 'pulse', 'shake', 'event', 'sound', 'keep', 'sort', 'life', 'rigidpieces',
+    'each', 'shapevalues', 'step', 'stagger', 'range', 'field', 'oscillate', 'wiggle', 'pulse', 'shake', 'event', 'sound', 'keep', 'sort', 'intersection', 'life', 'rigidpieces',
     // Motion
     'gravity', 'physics', 'rigidbody', 'softbody', 'pin', 'explosion', 'release', 'swarm', 'arrange', 'hop', 'followpath', 'lookat',
     // Style

@@ -2315,6 +2315,28 @@ export function separate(params?: SeparateParams, ...rest: EffectRest<SeparatePa
 export function separate(name: string, params?: SeparateParams, ...rest: EffectRest<SeparateParams>): Effect<SeparateParams>;
 export function separate(...args: unknown[]): Effect<SeparateParams> { return effect<SeparateParams>("separate", ...(args as [])); }
 
+export interface IntersectionParams {
+  /** With. Default "any". */
+  with?: "any" | "itself" | "below" | "above" | "objects";
+  /** Objects. Default []. Only when with is objects. */
+  objects?: Ref[];
+  /** Link points. Default false. Only when with is any or below or above or objects. */
+  link?: boolean;
+  /** Act. Default "together". */
+  act?: "together" | "each";
+  /** Radius. Default 0. 0 to 1000. In px. */
+  radius?: Num;
+  /** Smooth. Default true. */
+  smooth?: boolean;
+  /** Amount. Default 1. 0 to 1. */
+  amount?: Num;
+}
+
+/** Intersection. Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Link points gives the other objects the same points and moves them too, so the paths stay joined. */
+export function intersection(params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): Effect<IntersectionParams>;
+export function intersection(name: string, params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): Effect<IntersectionParams>;
+export function intersection(...args: unknown[]): Effect<IntersectionParams> { return effect<IntersectionParams>("intersection", ...(args as [])); }
+
 export interface KeepParams {
   /** Where. Default 1. */
   where?: Num;
@@ -4135,6 +4157,9 @@ declare module './core' {
     /** Separate. Each separate figure of a compound path becomes an element of its own, without changing how it looks or the object itself: a logo of four pieces drawn as one Path falls as four bodies under a Gravity with Collisions after it, and Each, Color, Stagger, Explosion and the rest reach each piece. An outline keeps its holes (an O is one element; what lies inside a hole is another) and a gradient goes on across all of them. Put it before the effects that should see the pieces. */
     separate(params?: SeparateParams, ...rest: EffectRest<SeparateParams>): this;
     separate(name: string, params?: SeparateParams, ...rest: EffectRest<SeparateParams>): this;
+    /** Intersection. Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Link points gives the other objects the same points and moves them too, so the paths stay joined. */
+    intersection(params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): this;
+    intersection(name: string, params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): this;
     /** Keep. Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). */
     keep(params?: KeepParams, ...rest: EffectRest<KeepParams>): this;
     keep(name: string, params?: KeepParams, ...rest: EffectRest<KeepParams>): this;
@@ -4423,6 +4448,7 @@ export const EFFECT_METHODS = {
   each: "each",
   shapeValues: "shapevalues",
   separate: "separate",
+  intersection: "intersection",
   keep: "keep",
   sort: "sort",
   release: "release",
