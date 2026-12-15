@@ -74,7 +74,7 @@
       <span class="box" data-checked={checked || undefined} aria-hidden="true">
         {#if checked}<svg viewBox="0 0 10 10"><path d="M2 5.2 4.2 7.4 8 2.8" /></svg>{/if}
       </span>
-      <span class="text">{t('Experimental effects')}{#if editor.showInfo}<span class="hint">{t('Rope, Reaction, Spirograph, Vector Grain: still being tried, they can be slow or odd')}</span>{/if}</span>
+      <span class="text">{t('Experimental effects')}{#if editor.showInfo}<span class="hint">{t('Wind, Rope, Reaction, Spirograph, Vector Grain: still being tried, they can be slow or odd')}</span>{/if}</span>
     {/snippet}
   </DropdownMenu.CheckboxItem>
 </DropdownMenu.Group>

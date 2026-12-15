@@ -1942,9 +1942,23 @@ export const deferredHop: ModifierDef<any> = {
 
 // ── Rope on a Clone's batch ──────────────────────────────────────────────────────────────────────────────────────
 
-const realRope = realOf('rope');
+const realRope = realOf('rope'), realWind = realOf('wind');
 const ropeHomes = new WeakMap<SubPath[], Map<string, { placed: Float64Array; home: Float32Array; colors: Float32Array; version: number }>>();
 let ropeVersions = 0;
+
+/** Wind marks the shapes for the next simulation: the one that stands for a batch too (and its copies, if asked for). */
+export const deferredWind: ModifierDef<any> = {
+  ...realWind,
+  batches: true,
+  apply(geo, p, ctx) {
+    const made = realWind.apply(geo, p, ctx);
+    if (made === geo || !made.shapes.some((shape) => eachBatchOf(shape))) return made;
+    return { ...made, shapes: made.shapes.map((shape) => {
+      const batch = eachBatchOf(shape);
+      return batch ? { ...shape, batch: { ...batch, expand: () => realWind.apply(batch.expand(), p, ctx) } } : shape;
+    }) };
+  },
+};
 
 /**
  * The engine's Rope for a Clone's batch of open, stroked paths: with compute shaders each copy is a chain simulated

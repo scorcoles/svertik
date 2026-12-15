@@ -123,7 +123,7 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   };
 
   const contains = (type: string) => { const has = (stack: ModifierInstance[]): boolean => stack.some((m) => m.enabled !== false && (m.type === type || has(m.children ?? []))); return has; };
-  const containsSoft = contains('softbody'), containsPin = contains('pin');
+  const containsSoft = contains('softbody'), containsPin = contains('pin'), containsWind = contains('wind');
   const isSimulation = (m: ModifierInstance) => m.enabled !== false && ['gravity', 'physics'].includes(m.type);
   const checkNodes = (list: SceneNode[], root = false, ancestorSimulation = false) => {
     if (root && list.some((n) => n?.kind === 'group' && n.layer)) {
@@ -185,6 +185,7 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       n.stack.forEach((m, i) => { if (isSimulation(m)) lastSimulation = i; });
       if (!ancestorSimulation && lastSimulation >= 0 && containsSoft(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Soft Body is after the last simulation; move the material before Gravity/Physics so it can affect the motion`);
       if (!ancestorSimulation && lastSimulation >= 0 && containsPin(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Pin is after the last simulation; move it before Gravity/Physics so it can hold points`);
+      if (!ancestorSimulation && lastSimulation >= 0 && containsWind(n.stack.slice(lastSimulation + 1))) warnings.push(`${name(n)}: Wind is after the last simulation; move it before Gravity/Physics so it can blow`);
       if (n.kind === 'camera') {
         if (n.stack?.length) warnings.push(`${name(n)}: a camera has no effects; they are ignored`);
         if (n.children?.length) errors.push(`${name(n)}: a camera has no children`);

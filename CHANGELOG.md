@@ -17,7 +17,7 @@ svertik is alpha software. Save project files regularly.
 - Ribs: no rib where it has no height (Thickness 0 over flat ground), so each rib starts where something rises and Cast Shadow no longer follows flat lines.
 
 ### Removed
-- Cloth and Wind (Experimental), until they are done again. A scene that uses them no longer opens; take them out of its stacks first. The Wires demo hangs still and parts with the pointer.
+- Cloth (Experimental), until it can be done well. A scene that uses it no longer opens: take it out of its stacks first.
 
 ### Fixed
 - Reaction: changing Spacing or Pattern starts the pattern again, grown, instead of squashing the old one until it died out (leaving only spirals at the edges).
