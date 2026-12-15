@@ -5,12 +5,14 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Added
+- Ribs › Tilt, Tilt step and Lean: each rib laid down about its foot (90°: flat; past it, over to the other side), a little more each one from the furthest, or slanted sideways.
 - Relief › Horizon and Dispersion: the mirrored studio's horizon from soft to a sharp line, and that studio split by colour, so a sharp horizon shows a rainbow along it (glass, chrome). GPU only.
 
 ### Changed
 - Ribs: no rib where it has no height (Thickness 0 over flat ground), so each rib starts where something rises and Cast Shadow no longer follows flat lines.
 
 ### Fixed
+- Reaction: changing Spacing or Pattern starts the pattern again, grown, instead of squashing the old one until it died out (leaving only spirals at the edges).
 - The rail shows the selection's gradient fill or stroke, and edits it there, instead of the colour for new objects.
 
 ## 0.0.64
