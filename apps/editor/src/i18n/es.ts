@@ -913,7 +913,7 @@ export const ES: Record<string, string> = {
   'Top bar': 'Barra superior',
   'Effect menus': 'Menús de efectos',
   'Experimental effects': 'Efectos experimentales',
-  'Cloth, Wind, Rope, Reaction, Spirograph, Vector Grain: still being tried, they can be slow or odd': 'Wind, Rope, Reaction, Spirograph, Vector Grain: aún en pruebas, pueden ir lentos o comportarse raro',
+  'Cloth, Wind, Rope, Reaction, Spirograph, Vector Grain: still being tried, they can be slow or odd': 'Cloth, Wind, Rope, Reaction, Spirograph, Vector Grain: aún en pruebas, pueden ir lentos o comportarse raro',
   'Top bar menus; all are also in /': 'Menús de la barra superior; todos están también en /',
   'Could not capture the canvas frame': 'No se pudo capturar el fotograma del lienzo',
   'Could not capture the frame': 'No se pudo capturar el fotograma',

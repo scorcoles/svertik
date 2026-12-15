@@ -1801,6 +1801,38 @@ How each simulator feels it: Soft Body particles on an outline or fibre (and Pin
 { "id": "breeze", "type": "wind", "params": { "direction": -10, "speed": 500, "gust": 0.6, "gustRate": 0.5, "turbulence": 0.5, "scale": 260, "catch": 4 } }
 ```
 
+### Flow (`flow`)
+
+A fluid worked out on the GPU (GL menu; SVG and the command line leave it out) that carries the **Particles** or the **Swarm** of the same stack, before or after it. A stream of `speed` px/s comes in along `direction` and goes around the `obstacles` (other objects, by their real outline, hidden or moving), leaving eddies behind them.
+
+- **Where it is**: a square centred on this object's own drawing, `reach` px out on every side. Past it the particles only get the plain stream, with no obstacles: put the object in the middle and give `reach` enough to cover the obstacles (a Particles may still be born elsewhere: its `center` goes past 0–1).
+- `catch` (1/s): how closely what it carries follows it; low, it goes by its own speed. `turbulence` makes the stream waver as it comes in, `vorticity` keeps the eddies turning, `resolution` is the grid's cells a side (finer outlines).
+- With Particles, it needs the ones the GPU runs: a single shape in a plain colour, without Keep source or Impulse, and no effects after Particles but filters, Wind and Flow. When it can carry nothing, its row (or the Particles') says why.
+- The stream leaves the far side of a large obstacle dry. To make rain draw a whole logo, add a second object whose Particles are born on its outline (`emitter: "object"`, `from`, `aim: "outward"`, a short `lifetime` and some `gravity`): splashes.
+
+```json
+[
+  { "id": "rain", "type": "particles", "params": { "emission": "stream", "prewarm": true, "count": 30000, "rate": 6000, "lifetime": 2.4, "referenceSize": 400, "emitter": "line", "center": [0.5, -249], "area": [3.5, 0], "direction": 90, "spread": 0, "speed": 1.5, "gravity": 0, "spin": 0, "rotationRandom": 0, "alignToMotion": true, "stretch": 4, "size": 0.005, "time": { "$expr": "scene.time", "fallback": 0 } } },
+  { "id": "flow", "type": "flow", "params": { "obstacles": ["logo"], "direction": 90, "speed": 600, "catch": 14, "reach": 720, "turbulence": 0.05, "resolution": 512 } }
+]
+```
+
+### Swarm (`swarm`)
+
+Moves every element (Clone copy, letter, piece) towards its `goals` from frame to frame; without goals, each stays around its own place. `avoid` keeps them out of other objects, `clearance` px from their real outlines (0: just outside).
+
+**Carried by the air.** A **Wind** or a **Flow** (GPU only) in the same stack carries the elements besides, each taking its speed at that effect's Catch. Without goals the Swarm is then what holds them: `speed` is how hard each pulls back to its place, and `arrive` how far it gives before pulling with all of it. Keep `speed` above the air's, or they are carried away; `turn: 1` and `twitch: 0` bring them back straight. The hole `avoid` leaves stays still while the rest waves, which a Noise over the copies can't do (it moves the hole too). A Wind with `steady: 0` only stirs them; a Flow with the same object in `obstacles` streams around it.
+
+```json
+[
+  { "id": "grid", "type": "clone", "params": { "mode": "grid", "columns": 270, "rows": 270, "spacing": [1.83, 1.83], "jitter": [1, 1] } },
+  { "id": "flow", "type": "flow", "params": { "obstacles": ["logo"], "direction": 0, "speed": 60, "turbulence": 0.8, "vorticity": 1.5, "catch": 3, "reach": 80, "resolution": 256 } },
+  { "id": "swarm", "type": "swarm", "params": { "speed": 90, "turn": 1, "twitch": 0, "arrive": 90, "avoid": ["logo"], "clearance": 8, "orient": false, "time": { "$expr": "scene.time", "fallback": 0 } } }
+]
+```
+
+Use both with `animation.infinite: true`; `headStart` begins with the drawing already moving.
+
 ### Physics (`physics`)
 
 A general rigid-body simulation for the children of a group. Add **Physics** to the group, then add **Rigid Body** to any child whose initial velocity, spin, mass center, fixed state or attraction field you want to set. Children without a Rigid Body start at rest and can still be pushed by collisions. **Mass center** defaults to Auto, which uses the geometry's center. Choose Custom and drag the Position handle on the canvas while Rigid Body is selected in the stack to move the center; this changes the body's rotation and collision response without changing its outline. Make a child **Immovable** to use it as a fixed collider; other bodies collide with it but cannot move it. Enable **Attractor** to pull other rigid bodies toward the nearest point on that child's solid geometry. Hollow shapes preserve their holes, so an object in a donut opening is attracted toward the ring, not the hole's centre. The inverse-square field has a **Strength** and a **Range** relative to the largest body, fixed or moving; a range of 0 is unlimited. Attraction is reciprocal, with the reaction force scaled by mass; an Immovable attractor absorbs it and stays fixed. **Absorption** reduces bounce and damps linear and angular motion on impact with the attractor, preserving the approach speed and allowing a few rebounds before settling despite perfectly elastic global collisions. Its default 0.5 keeps half the global bounce on impact; at 1, impacts with the attractor are fully inelastic. **Settle** sets the residual speed below which the solver zeros a body's motion after impact; it defaults to 3% of the largest body's scale per second. Set it to 0 to disable the cutoff. Set Absorption to 0 for conservative motion. The whole group shares one simulation and time.
