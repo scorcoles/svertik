@@ -57,7 +57,8 @@ export const marbleBatchOf = (shape: Shape | undefined): MarbleBatch | null => {
 const realMarble = builtins.find((d) => d.type === 'marble')!;
 /** The grid each Marble was last given (by its effect's id). */
 const grids = new Map<string, { cols: number; rows: number }>();
-const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
+/** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind that a Cloth among them reads. */
+const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind']);
 
 /** Marble left to the GPU when it is the last thing done to the drawing and compute shaders run. */
 export const deferredMarble: ModifierDef<any> = {
@@ -89,7 +90,7 @@ export const deferredMarble: ModifierDef<any> = {
     let spots: Float32Array | null | undefined;
     const spec: MarbleSpec = { key, fill, box, cols, rows, spots: () => (spots === undefined ? (spots = areaSamples({ viewBox: geo.viewBox, shapes: [drawing] } as Geometry)) : spots) };
     const batch: MarbleBatch = { kind: 'marble', spec, drawing, outline };
-    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
+    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch, ...(first.wind ? { wind: first.wind } : {}) }], ...(geo.filters ? { filters: geo.filters } : {}) };
   },
 };
 

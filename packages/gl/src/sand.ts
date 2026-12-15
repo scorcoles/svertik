@@ -47,7 +47,8 @@ export const sandBatchOf = (shape: Shape | undefined): SandBatch | null => {
 };
 
 const realSand = builtins.find((d) => d.type === 'sand')!;
-const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
+/** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind that a Cloth among them reads. */
+const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind']);
 
 const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
 const rectangle = (x: number, y: number, w: number, h: number): SubPath[] => [{ start: [x, y], closed: true, segs: [corner(x + w, y), corner(x + w, y + h), corner(x, y + h), corner(x, y)] } as SubPath];
@@ -77,7 +78,7 @@ export const deferredSand: ModifierDef<any> = {
     const outline = rectangle(...box);
     const spec: SandSpec = { key: ctx.id ?? 'sand', fill: { ...fill, grain }, box, cols, rows, inside };
     const batch: SandBatch = { kind: 'sand', spec, drawing: { subpaths: outline, style: { fill: fill.color } } as Shape, outline };
-    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
+    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch, ...(first.wind ? { wind: first.wind } : {}) }], ...(geo.filters ? { filters: geo.filters } : {}) };
   },
 };
 
