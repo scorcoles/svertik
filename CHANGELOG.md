@@ -4,6 +4,15 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+- Relief › Horizon and Dispersion: the mirrored studio's horizon from soft to a sharp line, and that studio split by colour, so a sharp horizon shows a rainbow along it (glass, chrome). GPU only.
+
+### Changed
+- Ribs: no rib where it has no height (Thickness 0 over flat ground), so each rib starts where something rises and Cast Shadow no longer follows flat lines.
+
+### Fixed
+- The rail shows the selection's gradient fill or stroke, and edits it there, instead of the colour for new objects.
+
 ## 0.0.64
 
 ### Added
