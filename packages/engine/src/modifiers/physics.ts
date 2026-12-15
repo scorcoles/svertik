@@ -7,7 +7,7 @@ import { apply as applyMat, IDENTITY, multiply, type Mat } from '../matrix';
 /** What a shape carried for the simulation only: spent once it has run (and kept off what it gives). */
 const SPENT = new Set(['subpaths', 'impulse', 'force', 'pokes', 'bursts', 'drags']);
 import { crack } from './crack';
-import { hasSoftMaterial, rigidPin, softGeometry, softPlanOf, softStepper, WALL, type Frame, type PinState, type SoftPlan, type SoftSettings } from './softbody-physics';
+import { hasSoftMaterial, rigidPin, softGeometry, softPlanOf, softStepper, type Frame, type PinState, type SoftPlan, type SoftSettings } from './softbody-physics';
 
 /** One element of the input (a child, a copy, a tile): the shapes that move together as one body. */
 interface Part {
@@ -63,7 +63,7 @@ function geometryKey(geometries: Geometry[]): string {
     let own = geometryKeys.get(geo);
     if (own === undefined) {
       const parts: string[] = [];
-      for (const shape of geo.shapes) parts.push(JSON.stringify([shape.clone, shape.bodyGroup, shape.node, shape.style.fill !== 'none', shape.impulse, shape.force, shape.cloth, shape.pins, shape.wind, shape.burstSpeed]), shapeKey(shape));
+      for (const shape of geo.shapes) parts.push(JSON.stringify([shape.clone, shape.bodyGroup, shape.node, shape.style.fill !== 'none', shape.impulse, shape.force, shape.pins, shape.wind, shape.burstSpeed]), shapeKey(shape));
       geometryKeys.set(geo, own = parts.join('|'));
     }
     add(own);
@@ -722,8 +722,6 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
     from(before, frame) {
       const old = (before as SoftRun).plan;
       const pos = plan.rest.slice(), vel = plan.initial.vel.slice();
-      // Depth (Cloth): carried like the rest of the state.
-      const deep = plan.cloths.length > 0, z = deep ? plan.z0.slice() : undefined, vz = deep ? new Float64Array(plan.z0.length) : undefined;
       // Pins: a new element's are the plan's; one that was already there keeps those it had.
       const held = frame.pins ?? old.pins, base = plan.pins;
       const pins = { free: base.free.slice(), hold: base.hold.slice(), anchor: base.anchor.slice(), key: base.key.slice(), from: base.from.slice() };
@@ -753,7 +751,6 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
           // The points a Pin chose when the element started stay held (even if its Region moved away) while the
           // element still has a Pin; once it has none (it let go, or went to Strength 0), they are free.
           if (pinnedNow) carryPin(pins, id, held, o, plan.follows, plan.lightness[id]!);
-          if (z && vz) { z[id] = (frame.z ?? old.z0)[o] ?? 0; vz[id] = frame.vz?.[o] ?? 0; }
         });
         carried.set(j!, i);
       });
@@ -821,17 +818,16 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
       for (const pair of stepper.pendingOf(pos, new Set(plan.groups.map((_, i) => i).filter((i) => !kept.has(i))))) pending.add(pair);
       // Fixed points are where they are held (the state of a swap is shown as it is, before any step).
       for (let id = 0; id < pins.free.length; id++) if (!pins.free[id]) { pos[id * 2] = pins.anchor[id * 2]!; pos[id * 2 + 1] = pins.anchor[id * 2 + 1]!; vel[id * 2] = vel[id * 2 + 1] = 0; }
-      return { pos, vel, pending, pins, ...(frame.t !== undefined ? { t: frame.t } : {}), ...(z && vz ? { z, vz } : {}) };
+      return { pos, vel, pending, pins, ...(frame.t !== undefined ? { t: frame.t } : {}) };
     },
     advance: (frame, dt) => stepper.advance(frame, dt),
     moving: (frame) => { for (let i = 0; i < frame.vel.length; i += 2) if (frame.vel[i]! * frame.vel[i]! + frame.vel[i + 1]! * frame.vel[i + 1]! > CALM * CALM) return true; return false; },
     ease: (before, after, k) => before.pos.length !== after.pos.length ? after
       : { ...after, pos: after.pos.map((p, i) => before.pos[i]! + (p - before.pos[i]!) * k), vel: after.vel.map((v) => v * k) },
-    copy: (frame) => ({ pos: frame.pos.slice(), vel: frame.vel.slice(), pending: new Set(frame.pending), ...(frame.pins ? { pins: frame.pins } : {}), ...(frame.t !== undefined ? { t: frame.t } : {}), ...(frame.z ? { z: frame.z.slice(), vz: frame.vz?.slice() ?? new Float64Array(frame.z.length) } : {}) }),
+    copy: (frame) => ({ pos: frame.pos.slice(), vel: frame.vel.slice(), pending: new Set(frame.pending), ...(frame.pins ? { pins: frame.pins } : {}), ...(frame.t !== undefined ? { t: frame.t } : {}) }),
     kick(frame, identity, dv) {
-      // A Cloth sheet is pushed through any of its nodes (the click names the shape's node).
       const node = identity.slice(0, identity.lastIndexOf('#'));
-      const group = plan.groups.find((g) => g.identity === identity) ?? plan.groups.find((g) => g.nodes?.includes(node));
+      const group = plan.groups.find((g) => g.identity === identity);
       if (!group) return frame;
       const vel = frame.vel.slice();
       for (const id of group.ids) if ((frame.pins ?? plan.pins).free[id]) { vel[id * 2] = vel[id * 2]! + dv[0]; vel[id * 2 + 1] = vel[id * 2 + 1]! + dv[1]; }
@@ -842,8 +838,7 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
       // point and, less and less, by the others around it: the body stretches where it is grabbed.
       let best: { group: SoftPlan['groups'][number]; particle: number; distance: number } | null = null;
       for (const group of plan.groups) {
-        // A Cloth sheet is grabbed through any of its nodes (it can span several).
-        if (group.nodes ? !group.nodes.includes(node) : group.identity.slice(0, group.identity.lastIndexOf('#')) !== node || (body && group.identity !== body)) continue;
+        if (group.identity.slice(0, group.identity.lastIndexOf('#')) !== node || (body && group.identity !== body)) continue;
         for (const id of group.ids) {
           const distance = Math.hypot(frame.pos[id * 2]! - point[0], frame.pos[id * 2 + 1]! - point[1]);
           if (!best || distance < best.distance) best = { group, particle: id, distance };
@@ -1053,8 +1048,7 @@ function documentWalls(space: SceneSpace | undefined): Geometry[] {
   const rect = (x0: number, y0: number, x1: number, y1: number): Geometry => {
     const corners = ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as Vec2[]).map((q) => applyMat(space.edges!, q));
     const segs = corners.map((q, i) => line(corners[i]!, corners[(i + 1) % 4]!));
-    // Marked as a wall: Cloth meets it flat, not as a volume to drape over (see softbody-physics).
-    return { viewBox: [x0, y0, x1 - x0, y1 - y0], shapes: [{ subpaths: [{ start: corners[0]!, segs, closed: true }], style: {}, node: WALL }] };
+    return { viewBox: [x0, y0, x1 - x0, y1 - y0], shapes: [{ subpaths: [{ start: corners[0]!, segs, closed: true }], style: {} }] };
   };
   return [
     rect(x - t, y - t, x + w + t, y),
@@ -1115,7 +1109,7 @@ export const physics = defineModifier({
       const settings: SoftSettings = { acceleration: p.acceleration, floor: null, rotation: 0, friction, bounce, collisions: p.collisions, ...(p.damping > 0 ? { damping: p.damping } : {}) };
       const { run, state } = simulate(geo, time, history, softScope, worldKey(settings, solidsKey, p.settle), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags, undefined, p.settle);
       const plan = (run as SoftRun).plan;
-      return pokeable(plan.paths.length || plan.cloths.length ? softGeometry(plan, state) : geo);
+      return pokeable(plan.paths.length ? softGeometry(plan, state) : geo);
     }
 
     const settings: StepSettings = { acceleration: p.acceleration, planes: [], friction, bounce, collide: p.collisions, contactDamping: 0, ...(p.damping > 0 ? { damping: p.damping } : {}) };

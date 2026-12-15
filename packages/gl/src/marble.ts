@@ -90,7 +90,7 @@ export const deferredMarble: ModifierDef<any> = {
     let spots: Float32Array | null | undefined;
     const spec: MarbleSpec = { key, fill, box, cols, rows, spots: () => (spots === undefined ? (spots = areaSamples({ viewBox: geo.viewBox, shapes: [drawing] } as Geometry)) : spots) };
     const batch: MarbleBatch = { kind: 'marble', spec, drawing, outline };
-    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch, ...(first.wind ? { wind: first.wind } : {}) }], ...(geo.filters ? { filters: geo.filters } : {}) };
+    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
   },
 };
 

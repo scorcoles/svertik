@@ -78,7 +78,7 @@ export const deferredSand: ModifierDef<any> = {
     const outline = rectangle(...box);
     const spec: SandSpec = { key: ctx.id ?? 'sand', fill: { ...fill, grain }, box, cols, rows, inside };
     const batch: SandBatch = { kind: 'sand', spec, drawing: { subpaths: outline, style: { fill: fill.color } } as Shape, outline };
-    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch, ...(first.wind ? { wind: first.wind } : {}) }], ...(geo.filters ? { filters: geo.filters } : {}) };
+    return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
   },
 };
 

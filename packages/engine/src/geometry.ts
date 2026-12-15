@@ -185,22 +185,6 @@ export interface WindSpec {
   seed: number;
 }
 
-/** Cloth: a sheet with a mesh inside (see the Cloth effect). Wins over Soft Body on the same shape. */
-export interface ClothMaterial {
-  /** Mesh cells along the element's longer side. */
-  cells: number;
-  /** 0–1: resistance to stretching and to bending; internal damping. */
-  stiffness: number; bending: number; damping: number;
-  /** 0–1: how much folds towards the viewer grow (perspective). */
-  depth: number;
-  /** 0–1: how much its folds are shaded (0: off, nothing is worked out). */
-  shade: number;
-  /** 0.05–1: how heavy each mesh node is against what it touches (1: as a node of any other body). */
-  weight: number;
-  /** Which Cloth made it: what one Cloth effect receives is one sheet (each Clone copy apart). */
-  sheet: string;
-}
-
 /**
  * Where a shape comes from, for a renderer that places shapes itself (svertikGL): what its object's stack made
  * before a trailing run of Transform / Transform 3D (the same object while only those change), those effects (as
@@ -304,8 +288,6 @@ export interface Shape {
   roams?: boolean;
   /** Material properties only; motion is evaluated by Gravity or Physics. */
   softBody?: SoftMaterial;
-  /** Cloth material (motion by Gravity or Physics). */
-  cloth?: ClothMaterial;
   /** Points held by the next simulation (Pin effects, in stack order). */
   pins?: PinSpec[];
   /** Air that the next simulation moves this shape through (Wind effects; they add up). */

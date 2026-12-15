@@ -743,7 +743,7 @@ export function createDocumentEvaluator(
           const m = placementMatrix(originPivot ? { ...p, pivot: originPivot } : p, ref, [0, 0], origin);
           const world = multiply(parentMatrix, m);
           inScene(world);
-          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.texture, s.relief, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
+          const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.texture, s.relief, s.softBody, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
           // Each › Shape: the shape rebuilt with other values for its own parameters (one per element).
           const rebuild = node.kind === 'shape' && !childShapes.length
             ? (over: Record<string, number>, weight = 1, from: Record<string, number> = {}) => {
@@ -863,7 +863,7 @@ export function createDocumentEvaluator(
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.
-          const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background, s.imageFill.mapping, s.imageFill.repeat, s.imageFill.rotation], s.texture, s.relief, s.patternTransform, s.softBody, s.cloth, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
+          const childrenKey = hashGeo(inner) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image && [stringHash(s.image.href), s.image.width, s.image.height, s.image.preserveAspectRatio], s.imageFill && [stringHash(s.imageFill.href), s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.fit, s.imageFill.scale, s.imageFill.position, s.imageFill.background, s.imageFill.mapping, s.imageFill.repeat, s.imageFill.rotation], s.texture, s.relief, s.patternTransform, s.softBody, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink]));
           const gkey = JSON.stringify([resolution, stack]) + '|' + childrenKey;
           // (A shape that stands for work left to the renderer carries this frame's values: never yesterday's.)
           const live = childShapes.some((s) => s.batch);
@@ -1012,7 +1012,7 @@ export function createDocumentEvaluator(
         region,
       });
       if (!filtered.length || !hasMirrorBranches) {
-        // Where its shapes ended up: an ancestor's simulation (Physics, a Cloth sheet) may have carried them
+        // Where its shapes ended up: an ancestor's simulation (Physics) may have carried them
         // far from the node's own box, and a region left behind would clip them away.
         // Shapes the renderer moves itself (GPU particles) may be anywhere: over the whole document then.
         const page = (filtered.some((s) => s.roams) || f.page) && scene.document
@@ -1193,7 +1193,10 @@ export function createDocumentEvaluator(
       if (!info) continue;
       const mine = shapes.filter((s) => s.wrap?.includes(id));
       const m = info.matrix, r = info.refs?.[''] ?? info.bounds, pad = strokeReach(mine) / 2 / (Math.hypot(m[0], m[1]) || 1);
-      const at = apply(m, [r.x - pad, r.y - pad]), right = apply(m, [r.x + r.width + pad, r.y - pad]), low = apply(m, [r.x - pad, r.y + r.height + pad]);
+      // (What the GPU moves anywhere, Particles, isn't inside its box: the sheet is the document.)
+      const whole = scene.document && mine.some((s) => s.roams) ? docFrame(scene) : null;
+      const corner = (x: number, y: number): Vec2 => (whole ? [whole.x + x * whole.width, whole.y + y * whole.height] : apply(m, [r.x - pad + x * (r.width + 2 * pad), r.y - pad + y * (r.height + 2 * pad)]));
+      const at = corner(0, 0), right = corner(1, 0), low = corner(0, 1);
       const wind = mine.find((s) => s.wind?.length)?.wind?.[0];
       filters![id] = { ...def, steps: def.steps.map((step) => {
         if (step.type !== 'cloth') return step;

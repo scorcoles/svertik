@@ -1827,7 +1827,7 @@ The whole drawing, its picture as it is painted, printed on a sheet of cloth sim
 - `bodies` (ids; they may be hidden and move) push it from behind towards the viewer, each shape as a ball as wide as its box, 24 at most; `press` is how far through they come (0.5: half the ball), `friction` how much they drag it. For the pointer, a hidden ellipse whose `x`/`y` are `smooth(scene.mouse.posX, 0.2)` and `smooth(scene.mouse.posY, 0.2)`.
 - `light` (degrees), `shade`, `shine`, `perspective`.
 
-A Wind in the same stack blows it (the first one counts). The cloth doesn't pass through itself. The sheet is the box of the drawing, its empty parts included: they weigh too, and only what is painted is seen. Only the picture moves: effects that read the outline see the drawing as it was, and filters after Cloth (Shadow, Grain) see the cloth. What falls outside the canvas in the drawing as it was isn't printed on it. After a seek it starts again about two and a half seconds earlier.
+A Wind in the same stack blows it (the first one counts), wherever it is in it; before a Particles it carries the particles too, after it only the cloth. The cloth doesn't pass through itself. The sheet is the box of the drawing, its empty parts included: they weigh too, and only what is painted is seen. Over a Particles, which fly out of their box, it is the whole document. Only the picture moves: effects that read the outline see the drawing as it was, and filters after Cloth (Shadow, Grain) see the cloth. What falls outside the canvas in the drawing as it was isn't printed on it. After a seek it starts again about two and a half seconds earlier.
 
 ### Rope (`rope`)
 

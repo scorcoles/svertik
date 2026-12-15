@@ -101,7 +101,8 @@ export const particleBatchOf = (shape: Shape | undefined): ParticleBatch | null 
 };
 
 const realParticles = builtins.find((d) => d.type === 'particles')!;
-const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
+/** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind that a Cloth among them reads. */
+const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind']);
 const rad = (a: number) => (a * Math.PI) / 180;
 const unit = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -119,7 +120,7 @@ export const deferredParticles: ModifierDef<any> = {
     if (ctx.following?.some((type) => !FILTERS.has(type))) return whole();
     const stream = p.emission === 'stream';
     if (!stream && p.motion === 'impulse') return whole();
-    if (first.batch || first.image || first.imageFill || first.deform?.length || first.softBody || first.cloth || first.packed) return whole();
+    if (first.batch || first.image || first.imageFill || first.deform?.length || first.softBody || first.packed) return whole();
     const style = first.style;
     const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
     if (!fill && !stroke) return whole();

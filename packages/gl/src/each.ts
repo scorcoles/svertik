@@ -321,7 +321,7 @@ function layoutOf(geo: Geometry, parts: Part[]): EachLayout | null {
   const matrices: Mat[] = [], boxes: Bounds[] = [], shapes: Shape[] = [];
   for (const { shapes: [shape], box } of parts) {
     const ref = shape && instanceOf(shape);
-    if (!ref || ref.source !== source || shape.image || (shape.imageFill && shape.imageFill !== first0Fill(parts)) || shape.deform?.length || shape.softBody || shape.cloth) return null;
+    if (!ref || ref.source !== source || shape.image || (shape.imageFill && shape.imageFill !== first0Fill(parts)) || shape.deform?.length || shape.softBody) return null;
     // Only their colours may differ (a Color before the Each): `bind` reads each one's, plain and as opaque as the first.
     if (shape.style !== style && (STYLE_KEYS.some((key) => shape.style[key] !== style[key]) || unpainted(shape.style.fill) === fill || (!!shape.style.stroke && !unpainted(shape.style.stroke)) !== (!!style.stroke && !unpainted(style.stroke)))) return null;
     matrices.push(ref.matrix);
@@ -1021,7 +1021,7 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
   const packed = first?.packed;
   if (!first || !packed) return null;
   const { source, matrices: placed } = packed, count = placed.length / 6;
-  if (count < least || first.image || first.deform?.length || first.softBody || first.cloth || first.batch) return null;
+  if (count < least || first.image || first.deform?.length || first.softBody || first.batch) return null;
   const style = first.style;
   const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
   if (!fill && !stroke) return null;

@@ -72,22 +72,3 @@ export function airAt(winds: readonly WindSpec[], x: number, y: number, t: numbe
 
 /** The strongest catch (1/s) of `winds`: how fast what they carry takes the air's speed. */
 export const catchOf = (winds: readonly WindSpec[]) => winds.reduce((most, wind) => Math.max(most, Math.max(0, wind.catch)), 0);
-
-/**
- * The air's speed in depth (towards the viewer) at (x, y) and time t: only eddies make it, as much as they
- * bend the wind in the plane. A sheet facing the viewer catches nothing else, so this is what starts a
- * flag flapping.
- */
-export function airDepthAt(winds: readonly WindSpec[], x: number, y: number, t: number): number {
-  let z = 0;
-  for (const wind of winds) {
-    const speed = Math.hypot(wind.velocity[0], wind.velocity[1]);
-    if (speed < 1e-9 || !(wind.turbulence > 0) || !(wind.scale > 0)) continue;
-    const [, , px, py, bx, by] = placed(wind, x, y, t);
-    const n = noiseOf(Math.round(wind.seed));
-    const gust = Math.max(0, 1 + wind.gust * 1.6 * n(t * Math.max(0, wind.gustRate), 0.37));
-    const along = (px * bx + py * by) / wind.scale, across = (-px * by + py * bx) / wind.scale;
-    z += evolving(n, along + 41.7, across + 5.3 + t * 0.15, changeOf(wind, speed, t)) * wind.turbulence * speed * gust;
-  }
-  return z;
-}
