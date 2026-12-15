@@ -922,7 +922,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // ── Reaction: a Gray–Scott reaction-diffusion that goes on from frame to frame ──────────────────────────────────
   // Its state (how much of the two substances, in red and green) is kept per filter, on a grid of its own: a cell
   // is Spacing / 9 document units (the stripes come out about nine cells apart), so it looks the same at any zoom.
-  interface Grown { a: RenderTarget; b: RenderTarget; w: number; h: number; seed: number; spacing: number; used: number }
+  interface Grown { a: RenderTarget; b: RenderTarget; w: number; h: number; seed: number; spacing: number; pattern: string; used: number }
   const grown = new Map<string, Grown>();
   /** Which filter and step is being run (for its state): set as each group's filters are. */
   let growing = '';
@@ -1357,11 +1357,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const w = Math.max(8, Math.min(1024, Math.round(space[2] / scale / cellSize))), h = Math.max(8, Math.min(1024, Math.round(space[3] / scale / cellSize)));
       const seed = Math.round(num(p.seed, 1));
       let g = grown.get(growing), fresh = false;
-      // Another Spacing starts it again, grown: a pattern stretched to a grid of other cells would have stripes the
-      // wrong width (made several times coarser, they blur to an even grey and the reaction dies out).
-      if (!g || g.seed !== seed || g.spacing !== spacing) {
+      // Another Spacing or Pattern starts it again, grown: a pattern stretched to a grid of other cells would have
+      // stripes the wrong width (made several times coarser, they blur to an even grey and the reaction dies out),
+      // and one pattern turning into another may die out on the way.
+      const pattern = String(p.pattern);
+      if (!g || g.seed !== seed || g.spacing !== spacing || g.pattern !== pattern) {
         if (g) { g.a.dispose(); g.b.dispose(); }
-        g = { a: simTarget(w, h), b: simTarget(w, h), w, h, seed, spacing, used: tick };
+        g = { a: simTarget(w, h), b: simTarget(w, h), w, h, seed, spacing, pattern, used: tick };
         reactSeed.texels.value.set(w, h);
         reactSeed.seed.value = seed;
         runGrid(reactSeed.material, g.a);
