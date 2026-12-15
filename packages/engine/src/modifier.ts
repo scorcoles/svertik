@@ -452,7 +452,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Copies of the drawing.
   clone: 'Repeat', objectfill: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
   // What a Clone made (or any elements): which stay, and in which order they are drawn.
-  keep: 'Repeat', sort: 'Repeat', release: 'Motion',
+  separate: 'Repeat', keep: 'Repeat', sort: 'Repeat', release: 'Motion',
   // The drawing as it was earlier in the animation.
   echo: 'Repeat', layers: 'Repeat', ribs: 'Repeat',
   // A shadow per element, as geometry.

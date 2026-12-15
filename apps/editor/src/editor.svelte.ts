@@ -26,7 +26,6 @@ import {
   bakeNode,
   outlineNode,
   objectToPaths,
-  separateShapes,
   attachSources,
   detachSources,
   missingSources,
@@ -3028,32 +3027,6 @@ export class Editor {
     this.also = [];
     this.#applyTime();
     this.notice = r.converted === 1 ? t('Converted to a path: its fill and stroke are now edited here.') : t('Converted to {count} paths in a group: their fill and stroke are now edited here.', { count: r.converted });
-    this.record(true);
-  }
-  /** Whether a node may hold several figures to take apart: a Path with more than one contour, or an SVG without a picture. */
-  separable(node: SceneNode | null | undefined): boolean {
-    if (node?.kind === 'object') return !!node.source && !/<image\b/i.test(node.source);
-    return node?.kind === 'shape' && node.shape === 'path' && Array.isArray(node.params?.contours) && node.params.contours.length > 1;
-  }
-
-  /** A compound path as a Path per figure, in a group that keeps its place, effects and animation (see the engine's separateShapes). */
-  separate(id = this.activeNode?.id ?? null) {
-    if (!this.scene || !id || this.isLocked(id)) return;
-    this.flush();
-    const r = separateShapes(this.scene, id, () => `path-${uid()}`);
-    if (!r) return;
-    if ('reason' in r) {
-      this.notice = r.reason === 'picture' ? t('This SVG holds a picture: it stays as it is.') : r.reason === 'pattern' ? t('This SVG is filled with a pattern: it stays as it is.') : t('This SVG has holes by the even-odd rule: it stays as it is.');
-      return;
-    }
-    if (r.figures < 2) {
-      this.notice = t('It is a single shape: there is nothing to separate.');
-      return;
-    }
-    this.selected = id;
-    this.also = [];
-    this.#applyTime();
-    this.notice = t('Separated into {count} paths, in a group that keeps its place, effects and animation.', { count: r.figures });
     this.record(true);
   }
   booleanToPath() {

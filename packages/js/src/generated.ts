@@ -2299,6 +2299,14 @@ export function shapeValues(params?: ShapeValuesParams, ...rest: EffectRest<Shap
 export function shapeValues(name: string, params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): Effect<ShapeValuesParams>;
 export function shapeValues(...args: unknown[]): Effect<ShapeValuesParams> { return effect<ShapeValuesParams>("shapevalues", ...(args as [])); }
 
+export interface SeparateParams {
+}
+
+/** Separate. Each separate figure of a compound path becomes an element of its own, without changing how it looks or the object itself: a logo of four pieces drawn as one Path falls as four bodies under a Gravity with Collisions after it, and Each, Color, Stagger, Explosion and the rest reach each piece. An outline keeps its holes (an O is one element; what lies inside a hole is another) and a gradient goes on across all of them. Put it before the effects that should see the pieces. */
+export function separate(params?: SeparateParams, ...rest: EffectRest<SeparateParams>): Effect<SeparateParams>;
+export function separate(name: string, params?: SeparateParams, ...rest: EffectRest<SeparateParams>): Effect<SeparateParams>;
+export function separate(...args: unknown[]): Effect<SeparateParams> { return effect<SeparateParams>("separate", ...(args as [])); }
+
 export interface KeepParams {
   /** Where. Default 1. */
   where?: Num;
@@ -4078,6 +4086,9 @@ declare module './core' {
     /** Shape. Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). In a Field, Range or Stagger each copy goes only as far as its weight from its own values; a Shape after another starts from what that one gave. The new copy keeps its place and style. */
     shapeValues(params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): this;
     shapeValues(name: string, params?: ShapeValuesParams, ...rest: EffectRest<ShapeValuesParams>): this;
+    /** Separate. Each separate figure of a compound path becomes an element of its own, without changing how it looks or the object itself: a logo of four pieces drawn as one Path falls as four bodies under a Gravity with Collisions after it, and Each, Color, Stagger, Explosion and the rest reach each piece. An outline keeps its holes (an O is one element; what lies inside a hole is another) and a gradient goes on across all of them. Put it before the effects that should see the pieces. */
+    separate(params?: SeparateParams, ...rest: EffectRest<SeparateParams>): this;
+    separate(name: string, params?: SeparateParams, ...rest: EffectRest<SeparateParams>): this;
     /** Keep. Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). */
     keep(params?: KeepParams, ...rest: EffectRest<KeepParams>): this;
     keep(name: string, params?: KeepParams, ...rest: EffectRest<KeepParams>): this;
@@ -4365,6 +4376,7 @@ export const EFFECT_METHODS = {
   step: "step",
   each: "each",
   shapeValues: "shapevalues",
+  separate: "separate",
   keep: "keep",
   sort: "sort",
   release: "release",
