@@ -971,7 +971,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const light: N = clamp(dot(seen.xyz, vec3(0.2126, 0.7152, 0.0722)), 0, 1);
     // Stripes as far apart as the square root of diffusion over reaction: here (Spacing, Dense of it where the drawing
     // is white) they should be `q` times the nine cells they come out at as they are. The grid is fine enough for the
-    // narrowest (five cells), so the wider ones get it by slowing the reaction rather than by diffusing faster, which
+    // narrowest (four cells), so the wider ones get it by slowing the reaction rather than by diffusing faster, which
     // would blow up (rates.w: cells of the widest over nine).
     const covered: N = zone.sample(cell).a;
     const narrow: N = max(mix(float(1), rates.z, light).mul(float(1).sub(covered.mul(zoned.x))), zoned.z);
@@ -1373,10 +1373,11 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const zones = !!mapPicture, density = zones ? Math.max(-1, Math.min(1, num(p.density, 0.5))) : 0;
       const denser = Math.max(0, density) * (1 - dense);
       const finest = Math.max(0.2, dense * (1 - denser));
-      // Cells across a stripe where it is widest: nine, or more so that the narrowest still has five.
-      const across = Math.max(9, 5 / finest), cellSize = spacing / across;
-      // (Where it is widest the reaction runs that much slower: as many more steps to grow as fast.)
-      const slower = Math.min(6, (across / 9) ** 2);
+      // Cells across a stripe where it is widest: nine, or more so that the narrowest still has four.
+      const across = Math.max(9, 4 / finest), cellSize = spacing / across;
+      // (Where it is widest the reaction runs that much slower: as many more steps to grow it at first; then Speed
+      // steps a frame, which leaves the wide stripes moving slower, but grown they hardly move.)
+      const slower = Math.min(4, (across / 9) ** 2);
       const w = Math.max(8, Math.min(1024, Math.round(space[2] / scale / cellSize))), h = Math.max(8, Math.min(1024, Math.round(space[3] / scale / cellSize)));
       const seed = Math.round(num(p.seed, 1));
       let g = grown.get(growing), fresh = false;
@@ -1389,7 +1390,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         g = { a: simTarget(w, h), b: simTarget(w, h), w, h, seed, spacing: cellSize, pattern, used: tick };
         reactSeed.texels.value.set(w, h);
         reactSeed.seed.value = seed;
-        reactSeed.block.value = Math.round(across / 3);
+        reactSeed.block.value = Math.max(3, Math.round(across / 3));
         runGrid(reactSeed.material, g.a);
         grown.set(growing, g);
         fresh = true;
@@ -1409,7 +1410,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const soft = zones ? blurred(mapPicture!.texture, (Math.max(0, num(p.softness, 8)) / 2) * scale, (Math.max(0, num(p.softness, 8)) / 2) * scale) : null;
       reactStep.zone.value = soft?.texture ?? blank;
       // A new pattern starts grown (seen at once, playing or not); then Speed steps a frame.
-      for (let i = Math.round((fresh ? 1200 : Math.max(1, Math.min(40, Math.round(num(p.speed, 12))))) * slower); i > 0; i--) {
+      for (let i = fresh ? Math.round(1200 * slower) : Math.max(1, Math.min(40, Math.round(num(p.speed, 12)))); i > 0; i--) {
         reactStep.state.value = g.a.texture;
         runGrid(reactStep.material, g.b);
         [g.a, g.b] = [g.b, g.a];
