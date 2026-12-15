@@ -9,6 +9,7 @@ import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms } from './texture';
 import { adjusted, adjustUniforms, brightness, reliefStep, sampled, type AdjustUniforms } from './image';
+import { gradientColour, gradientUniforms, type GradientUniforms } from './gradient';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
 
@@ -48,16 +49,19 @@ export interface BatchUniforms {
   rigid: N;
   /** A Texture on the copies' fill (texture.ts), when there is one. */
   texture?: TextureUniforms;
+  /** A gradient on the drawing's fill (gradient.ts), when it has one. */
+  gradient?: GradientUniforms;
   /** An Image Fill on the copies' fill: picture → place (two rows), what lies under it, Repeat, 1 once loaded. */
   picture?: { map: N; across: N; down: N; under: N; tiling: N; shown: N; texels: N; adjust: AdjustUniforms };
   /** A Relief over that Texture or Image Fill. */
   relief?: ReliefUniforms;
 }
 
-export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false, pre: readonly string[] = []): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false, pre: readonly string[] = [], graded = false): BatchUniforms {
   return {
     ...(relieved ? { relief: reliefUniforms() } : {}),
     ...(textured ? { texture: textureUniforms() } : {}),
+    ...(graded ? { gradient: gradientUniforms() } : {}),
     ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0), texels: uniform(new Vector2(1, 1)), adjust: adjustUniforms() } } : {}),
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
@@ -322,7 +326,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world' }) | null = null, picture: 'local' | 'world' | null = null, pre: readonly string[] = []): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world' }) | null = null, picture: 'local' | 'world' | null = null, pre: readonly string[] = [], graded = false): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -598,6 +602,14 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel, null, varying((attribute('position', 'vec3') as N).xy)) : colour, shown, varying(layer));
   }
   let seen: N = varying(opacity) as N;
+  if (graded && uniforms.gradient) {
+    // A gradient fill: its colour and opacity per pixel, at the point on the drawing (before the deformers, so it
+    // goes along with a Fold's pleats). The stroke keeps its own.
+    const colour: N = gradientColour(uniforms.gradient, varying((attribute('position', 'vec3') as N).xy)).toVar();
+    const fillLayer: N = float(1).sub(varying(layer) as N);
+    shown = mix(shown, colour.rgb, fillLayer);
+    seen = seen.mul(mix(float(1), colour.a, fillLayer));
+  }
   if (picture && uniforms.picture) {
     // Image Fill: the picture over what lies under it, per pixel; in the drawing's own frame (each copy alike) or the document's.
     const u = uniforms.picture;
@@ -627,12 +639,15 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       // How far this bit of sheet turns away: turn·sin(ks + phase) for soft pleats, ±turn for sharp faces.
       const wave: N = sin(k.mul(along).add(u[4]!)).toVar();
       const tilt: N = select(u[5]!.greaterThan(0.5), select(wave.greaterThanEqual(0), w[0]!, w[0]!.negate()), w[0]!.mul(wave)).toVar();
-      // Less light reaches into each valley (where the turn is half way round): every face shades from its crest
-      // down to the crease, more the more folded the sheet is.
+      // Less light reaches into each valley (where the turn is half way round): every pleat shades from its crest
+      // down to the valley, more the more folded the sheet is. Sharp ones are flat faces, of the tone their turn
+      // towards the light gives: only a hint of it there (at most a fifth darker, deep in the valley), so they read
+      // as paper and not as curved.
       const round: N = k.mul(along).add(u[4]!).toVar();
       const at: N = round.sub(floor(round.div(2 * Math.PI)).mul(2 * Math.PI));
       const crest: N = abs(at.sub(Math.PI)).div(Math.PI).toVar();
-      const crease: N = float(1).sub(min(w[0]!.div(Math.PI / 2).mul(1.6), float(0.85)).mul(float(1).sub(crest))).toVar();
+      const deepest: N = select(u[5]!.greaterThan(0.5), min(w[0]!.div(Math.PI / 2), float(1)).mul(0.2), min(w[0]!.div(Math.PI / 2).mul(1.6), float(0.85)));
+      const crease: N = float(1).sub(deepest.mul(float(1).sub(crest))).toVar();
       const st: N = sin(tilt).toVar(), ct: N = cos(tilt).toVar();
       const normal: N = (vec3 as (...a: N[]) => N)(st.mul(dc), st.mul(ds), ct).toVar();
       const elevation = 0.9;

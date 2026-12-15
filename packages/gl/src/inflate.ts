@@ -29,6 +29,8 @@ export interface InflateField {
 /** A field as found for a drawing: where it is, the key of its full field, and whether this one is coarser. */
 interface Found { placed: InflateField | null; key: string; coarse: boolean; k: number; o: Vec2 }
 const byDrawing = new WeakMap<readonly SubPath[], Found>();
+/** The same, for the fields made with the membrane. */
+const bySwell = new WeakMap<readonly SubPath[], Found>();
 const byKey = new Map<string, InflateField | null>();
 
 /** A cheap key for a drawing (its outline's points, rounded): the same drawing on another frame finds its field. */
@@ -58,8 +60,8 @@ const spare = (_t: number): boolean => {
 };
 /** The last field made for an outline of each rough look (its size, pieces and a few points, coarsely). */
 const bySketch = new Map<string, InflateField | null>();
-function sketchOf(moved: readonly SubPath[], size: number): string {
-  let out = `${size}:${moved.length}`;
+function sketchOf(moved: readonly SubPath[], size: number, swell: boolean): string {
+  let out = `${size}${swell ? 's' : 'd'}:${moved.length}`;
   for (const sp of moved) {
     const n = sp.segs.length;
     out += `|${n > 40 ? Math.round(n / 10) : n}`;
@@ -71,23 +73,23 @@ function sketchOf(moved: readonly SubPath[], size: number): string {
   return out;
 }
 
-function made(moved: readonly SubPath[], size: number): InflateField | null {
+function made(moved: readonly SubPath[], size: number, swell: boolean): InflateField | null {
   const t0 = now();
-  const field = making(moved, size);
+  const field = making(moved, size, swell);
   spent += now() - t0;
   if (bySketch.size > 512) bySketch.clear();
-  bySketch.set(sketchOf(moved, size), field);
+  bySketch.set(sketchOf(moved, size, swell), field);
   return field;
 }
 
-function making(moved: readonly SubPath[], size: number): InflateField | null {
-  const values = fieldValues(moved, size);
+function making(moved: readonly SubPath[], size: number, swell: boolean): InflateField | null {
+  const values = fieldValues(moved, size, swell);
   if (!values) return null;
   // Red: the signed distance (Texture's pixel.d, Contours, Occlusion's outline); green: Inflate's surface.
   const half = new Uint16Array(values.values.length * 2);
   for (let n = 0; n < values.values.length; n++) {
     half[n * 2] = DataUtils.toHalfFloat(values.values[n]!);
-    half[n * 2 + 1] = DataUtils.toHalfFloat(values.swell[n]!);
+    half[n * 2 + 1] = swell ? DataUtils.toHalfFloat(values.swell[n]!) : 0;
   }
   const texture = new DataTexture(half, values.width, values.height, RGFormat, HalfFloatType);
   texture.magFilter = texture.minFilter = LinearFilter;
@@ -109,7 +111,7 @@ function keep(key: string, field: InflateField | null) {
 const SETTLE = 250;
 let lastMade = -Infinity, settling: ReturnType<typeof setTimeout> | null = null;
 /** The full fields owed, by key: made when the drawings are still. */
-const owed = new Map<string, { moved: SubPath[]; size: number; at: number }>();
+const owed = new Map<string, { moved: SubPath[]; size: number; swell: boolean; at: number }>();
 function settle() {
   settling = null;
   // (Still changing: later.)
@@ -118,10 +120,10 @@ function settle() {
   // A few at a time (a frame's budget), painting after each few, so many owed fields don't freeze the page at once.
   let any = false;
   const t0 = now();
-  for (const [key, { moved, size, at }] of [...owed]) {
+  for (const [key, { moved, size, swell, at }] of [...owed]) {
     owed.delete(key);
     if (at < lastMade - 50 || byKey.has(key)) continue;
-    keep(key, making(moved, size));
+    keep(key, making(moved, size, swell));
     any = true;
     if (now() - t0 > BUDGET) break;
   }
@@ -132,17 +134,18 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 
 /**
  * The field of a drawing (its outline in its own coordinates), made once and kept; the same outline elsewhere
- * (moved, not resized) shares it: its box is then where it is.
+ * (moved, not resized) shares it: its box is then where it is. `swell`: whether what reads it needs Inflate's
+ * membrane (green) too, the costly part; without it only the distance (red) is made, and a field with both serves.
  */
-export function inflateField(subpaths: readonly SubPath[]): InflateField | null {
-  const known = byDrawing.get(subpaths);
+export function inflateField(subpaths: readonly SubPath[], swell = true): InflateField | null {
+  const known = (swell ? bySwell : byDrawing).get(subpaths) ?? (swell ? undefined : bySwell.get(subpaths));
   if (known && !known.coarse) return known.placed;
   // (A coarse one stands until its full field is made.)
   if (known) {
     const full = byKey.get(known.key);
     if (full === undefined) return known.placed;
     const placed = place(full, known.k, known.o);
-    byDrawing.set(subpaths, { ...known, placed, coarse: false });
+    (swell ? bySwell : byDrawing).set(subpaths, { ...known, placed, coarse: false });
     return placed;
   }
   // Kept apart from where it is and how big: moved to its first point and scaled to a size of 100, so the same
@@ -155,32 +158,32 @@ export function inflateField(subpaths: readonly SubPath[]): InflateField | null 
   const moved: SubPath[] = subpaths.map((sp) => ({ start: at(sp.start), closed: sp.closed, segs: sp.segs.map((g) => ({ c1: at(g.c1), c2: at(g.c2), p: at(g.p) })) }));
   // Its detail still follows its real size, in steps (a big letter keeps a fine field; balls of near sizes share one).
   const size = Math.min(MAX_SIZE, Math.max(MIN_SIZE, 2 ** Math.round(Math.log2(Math.max(reach, 1)))));
-  const key = `${size}:${keyOf(moved)}`;
-  let field = byKey.get(key);
+  const key = `${size}${swell ? 's' : 'd'}:${keyOf(moved)}`;
+  let field = byKey.get(key) ?? (swell ? undefined : byKey.get(`${size}s:${keyOf(moved)}`));
   let coarse = false;
   if (field === undefined) {
     const t = now(), busy = t - lastMade < SETTLE && size > MIN_SIZE;
     lastMade = t;
     if (!spare(t)) {
       // (Out of time this frame: an outline like it, or none, until its own is made.)
-      field = bySketch.get(sketchOf(moved, size)) ?? bySketch.get(sketchOf(moved, Math.max(MIN_SIZE, size / 2))) ?? null;
+      field = bySketch.get(sketchOf(moved, size, swell)) ?? bySketch.get(sketchOf(moved, Math.max(MIN_SIZE, size / 2), swell)) ?? null;
       coarse = true;
       if (owed.size > 256) owed.clear();
-      owed.set(key, { moved, size, at: t });
+      owed.set(key, { moved, size, swell, at: t });
       settling ??= setTimeout(settle, SETTLE);
     } else if (busy) {
       // Changing: half the detail now, the full field once it stops.
-      const small = Math.max(MIN_SIZE, size / 2), smallKey = `${small}:${keyOf(moved)}`;
+      const small = Math.max(MIN_SIZE, size / 2), smallKey = `${small}${swell ? 's' : 'd'}:${keyOf(moved)}`;
       field = byKey.get(smallKey);
-      if (field === undefined) keep(smallKey, (field = made(moved, small)));
+      if (field === undefined) keep(smallKey, (field = made(moved, small, swell)));
       coarse = true;
       if (owed.size > 256) owed.clear();
-      owed.set(key, { moved, size, at: t });
+      owed.set(key, { moved, size, swell, at: t });
       settling ??= setTimeout(settle, SETTLE);
-    } else keep(key, (field = made(moved, size)));
+    } else keep(key, (field = made(moved, size, swell)));
   }
   const placed = place(field, k, o);
-  byDrawing.set(subpaths, { placed, key, coarse, k, o });
+  (swell ? bySwell : byDrawing).set(subpaths, { placed, key, coarse, k, o });
   return placed;
 }
 

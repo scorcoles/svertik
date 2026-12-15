@@ -4,9 +4,10 @@
 // Jacobi passes); slow eddies of a drifting noise stir it and drops of ink push out as they fall in. The inks are
 // a colour per cell carried by the liquid with MacCormack's correction, so their threads stay sharp; the paint
 // reads them per pixel and lights them as a wet surface.
-import { OUTLINE_SAMPLES, areaSamples, bounds, builtins, noise2D, parseColor, rasterize, type Geometry, type MarbleFill, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
-import { Fn, abs, dot, exp, float, floor, instanceIndex, instancedArray, int, length, max, min, mix, normalize, pow, positionLocal, select, smoothstep, storage, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { Vector2, Vector3, Vector4 } from 'three';
+import { OUTLINE_SAMPLES, areaSamples, bounds, builtins, noise2D, parseColor, type Geometry, type MarbleFill, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
+import { Fn, abs, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionLocal, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type BufferGeometry } from 'three';
+import { MeshBasicNodeMaterial, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { NoiseTables } from './deform';
 import { fillable, unpainted } from './each';
 import { tuning } from './tuning';
@@ -37,10 +38,8 @@ export interface MarbleSpec {
   box: [number, number, number, number];
   cols: number;
   rows: number;
-  /** 1 where the liquid isn't (outside the drawing). */
-  walls: Uint8Array;
-  /** Where drops may fall (x, y, …, as `areaSamples`). */
-  spots: Float32Array | null;
+  /** Where drops may fall (x, y, …, as `areaSamples`): worked out only when a drop is born. */
+  spots: () => Float32Array | null;
 }
 
 export interface MarbleBatch {
@@ -56,6 +55,8 @@ export const marbleBatchOf = (shape: Shape | undefined): MarbleBatch | null => {
 };
 
 const realMarble = builtins.find((d) => d.type === 'marble')!;
+/** The grid each Marble was last given (by its effect's id). */
+const grids = new Map<string, { cols: number; rows: number }>();
 const FILTERS = new Set(builtins.filter((d) => d.kind === 'filter').map((d) => d.type));
 
 /** Marble left to the GPU when it is the last thing done to the drawing and compute shaders run. */
@@ -75,14 +76,18 @@ export const deferredMarble: ModifierDef<any> = {
     const b = bounds({ viewBox: geo.viewBox, shapes: [drawing] });
     if (!(b.width > 0 && b.height > 0)) return whole;
     const cell = Math.max(b.width, b.height) / fill.resolution;
-    const cols = Math.ceil(b.width / cell) + 4, rows = Math.ceil(b.height / cell) + 4;
-    const box: [number, number, number, number] = [b.x - 2 * cell, b.y - 2 * cell, cols * cell, rows * cell];
-    const inside = rasterize([{ viewBox: geo.viewBox, shapes: [drawing] }], box, cols, rows);
-    const walls = new Uint8Array(inside.length);
-    for (let k = 0; k < walls.length; k++) walls[k] = inside[k] ? 0 : 1;
+    let cols = Math.ceil(b.width / cell) + 4, rows = Math.ceil(b.height / cell) + 4;
+    // The grid it already has, while the drawing still fits it well: its size is the simulation's (a new one is
+    // compiled and its inks start again), so a drawing that changes shape (an animated Metaball) keeps its liquid.
+    // The grid's box then grows along its spare side, around the drawing.
+    const key = ctx.id ?? 'marble', had = grids.get(key);
+    if (had && Math.max(had.cols, had.rows) === Math.max(cols, rows) && cols <= had.cols && rows <= had.rows && cols * rows >= 0.4 * had.cols * had.rows) ({ cols, rows } = had);
+    else grids.set(key, { cols, rows });
+    const box: [number, number, number, number] = [b.x + b.width / 2 - (cols * cell) / 2, b.y + b.height / 2 - (rows * cell) / 2, cols * cell, rows * cell];
     const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
     const outline: SubPath[] = [{ start: [b.x, b.y], closed: true, segs: [corner(b.x + b.width, b.y), corner(b.x + b.width, b.y + b.height), corner(b.x, b.y + b.height), corner(b.x, b.y)] } as SubPath];
-    const spec: MarbleSpec = { key: ctx.id ?? 'marble', fill, box, cols, rows, walls, spots: areaSamples({ viewBox: geo.viewBox, shapes: [drawing] } as Geometry) };
+    let spots: Float32Array | null | undefined;
+    const spec: MarbleSpec = { key, fill, box, cols, rows, spots: () => (spots === undefined ? (spots = areaSamples({ viewBox: geo.viewBox, shapes: [drawing] } as Geometry)) : spots) };
     const batch: MarbleBatch = { kind: 'marble', spec, drawing, outline };
     return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
   },
@@ -94,13 +99,20 @@ export interface GridSim {
   /** The paint's colour node. */
   paint: N;
   update(spec: never, tables: NoiseTables): void;
-  run(compute: (nodes: unknown) => void): void;
+  /** The drawing's fill mesh (in its own units), for a simulation that keeps its liquid inside it. */
+  outline?(geometry: BufferGeometry): void;
+  run(compute: (nodes: unknown) => void, renderer?: WebGPURenderer): void;
 }
 
 /** A Marble as a GridSim. */
 export function marbleSim(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N): GridSim {
   const marble = createMarble(key, cols, rows, noise);
-  return { key, paint: marble.paint, update: (spec: MarbleSpec, tables: NoiseTables) => updateMarble(marble, spec, tables), run: (compute) => stepMarble(marble, compute) } as GridSim;
+  return {
+    key, paint: marble.paint,
+    update: (spec: MarbleSpec, tables: NoiseTables) => updateMarble(marble, spec, tables),
+    outline: (geometry) => { if (marble.walls.mesh.geometry !== geometry) { marble.walls.mesh.geometry = geometry; marble.walls.drawn = ''; } },
+    run: (compute, renderer) => { if (renderer) drawWalls(marble, renderer); stepMarble(marble, compute); },
+  } as GridSim;
 }
 
 export interface Marble {
@@ -110,7 +122,11 @@ export interface Marble {
   uniforms: Record<string, N>;
   velocity: [N, N];
   pressure: [N, N];
-  walls: N;
+  /**
+   * Where the liquid is: the drawing's fill painted on the GPU into a picture of the grid's cells (a cell is inside
+   * where its centre is), redrawn when the drawing or the grid's box changes. `drawn`: what it shows now.
+   */
+  walls: { target: RenderTarget; scene: Scene; camera: OrthographicCamera; mesh: Mesh; drawn: string };
   /** The inks: now, carried forward, and carried back (for the correction). */
   dye: [N, N, N];
   steps: { velocity: N[]; jacobi: [N, N]; project: N; dye: N[] };
@@ -120,7 +136,8 @@ export interface Marble {
   owed: number;
   quick: boolean;
   spec: MarbleSpec | null;
-  held: Uint8Array | null;
+  /** Where each drop (by its number) falls. */
+  drops: Map<number, [number, number] | null>;
   /** The paint's colour node: the inks at the pixel, lit. */
   paint: N;
 }
@@ -133,7 +150,15 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
   const pressure: [N, N] = [instancedArray(new Float32Array(cells), 'float'), instancedArray(new Float32Array(cells), 'float')];
   const curl: N = instancedArray(new Float32Array(cells), 'float');
   const divergence: N = instancedArray(new Float32Array(cells), 'float');
-  const walls: N = instancedArray(new Float32Array(cells), 'float');
+  const target = new RenderTarget(cols, rows, { depthBuffer: false });
+  target.texture.minFilter = target.texture.magFilter = NearestFilter;
+  const camera = new OrthographicCamera(0, 1, 0, 1, -1000, 1000);
+  const mesh = new Mesh(undefined, new MeshBasicNodeMaterial({ color: 0xffffff, side: DoubleSide }));
+  mesh.frustumCulled = false;
+  const scene = new Scene();
+  scene.add(mesh);
+  const walls = { target, scene, camera, mesh, drawn: '' };
+  const inside: N = texture(target.texture);
   const dye: [N, N, N] = [instancedArray(new Float32Array(cells * 4), 'vec4'), instancedArray(new Float32Array(cells * 4), 'vec4'), instancedArray(new Float32Array(cells * 4), 'vec4')];
   const u: Record<string, N> = {
     time: uniform(0), dt: uniform(STEP), cell: uniform(1), origin: uniform(new Vector2()), speed: uniform(0), eddy: uniform(100), change: uniform(0),
@@ -150,7 +175,8 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
     return mix(mix(field.element(index(i0, j0)), field.element(index(i0.add(1), j0)), fx), mix(field.element(index(i0, j0.add(1))), field.element(index(i0.add(1), j0.add(1))), fx), fy);
   };
   const place = (i: N, j: N): N => u.origin.add(vec2(float(i).add(0.5), float(j).add(0.5)).mul(u.cell));
-  const wall = (c: N): N => walls.element(c).greaterThan(0.5);
+  // (Row j of the picture is row j of the grid: the camera's top is the box's top, painted first.)
+  const wall = (c: N): N => (inside.load(ivec2(c.mod(C), c.div(C))) as N).r.lessThan(0.5);
   /** How much of drop `k` reaches a place (0–1), and its way out from the drop's centre. */
   const drop = (k: number, p: N) => {
     const d: N = u.drops[k], off: N = p.sub(d.xy).toVar();
@@ -256,7 +282,7 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
   return {
     key, cols, rows, uniforms: u, velocity, pressure, walls, dye,
     steps: { velocity: [advect, spin, confine, diverge], jacobi: [jacobi(P, Q), jacobi(Q, P)], project, dye: [forward, backward, correct, keep] },
-    time: 0, started: '', owed: 0, quick: false, spec: null, held: null, paint,
+    time: 0, started: '', owed: 0, quick: false, spec: null, drops: new Map(), paint,
   };
 }
 
@@ -297,10 +323,17 @@ function pour(marble: Marble, spec: MarbleSpec, time: number): void {
   const last = fill.drops > 0 ? Math.floor(time * fill.drops) : -1;
   for (let k = 0; k < MARBLE_DROPS; k++) {
     const n = last - k, at = n / Math.max(fill.drops, 1e-9), age = time - at;
-    const spots = spec.spots;
-    if (n < 0 || !spots || age < 0 || age > POUR) { (u.drops[k].value as Vector4).set(0, 0, 1, 0); continue; }
-    const s = Math.min(OUTLINE_SAMPLES - 1, Math.floor(hash(n, fill.seed) * OUTLINE_SAMPLES)) * 4;
-    (u.drops[k].value as Vector4).set(spots[s]!, spots[s + 1]!, fill.dropSize / 2, 1 - age / POUR);
+    if (n < 0 || age < 0 || age > POUR) { (u.drops[k].value as Vector4).set(0, 0, 1, 0); continue; }
+    // Where it falls, taken from the drawing as it is when the drop is born (and kept while it pours).
+    let spot = marble.drops.get(n);
+    if (spot === undefined) {
+      const spots = spec.spots(), s = Math.min(OUTLINE_SAMPLES - 1, Math.floor(hash(n, fill.seed) * OUTLINE_SAMPLES)) * 4;
+      spot = spots ? [spots[s]!, spots[s + 1]!] : null;
+      if (marble.drops.size > 4 * MARBLE_DROPS) marble.drops.clear();
+      marble.drops.set(n, spot);
+    }
+    if (!spot) { (u.drops[k].value as Vector4).set(0, 0, 1, 0); continue; }
+    (u.drops[k].value as Vector4).set(spot[0], spot[1], fill.dropSize / 2, 1 - age / POUR);
     const c = colors[Math.floor(hash(n, fill.seed + 17) * colors.length)]!;
     (u.inks[k].value as Vector3).set(c[0], c[1], c[2]);
   }
@@ -314,21 +347,36 @@ export function updateMarble(marble: Marble, spec: MarbleSpec, tables: NoiseTabl
   (u.origin.value as Vector2).set(spec.box[0], spec.box[1]);
   u.speed.value = fill.speed; u.eddy.value = fill.eddy; u.change.value = fill.change; u.vorticity.value = fill.vorticity;
   u.row.value = tables.row(Math.round(fill.seed)); u.detail.value = fill.detail; u.shine.value = fill.shine;
-  if (spec.walls !== marble.held) {
-    const cells = marble.walls.value.array as Float32Array;
-    for (let k = 0; k < cells.length; k++) cells[k] = spec.walls[k] ?? 1;
-    marble.walls.value.needsUpdate = true;
-    marble.held = spec.walls;
-  }
   const started = `${fill.seed}|${fill.colors.join()}|${fill.eddy}`;
   const owed = time - marble.time;
   if (marble.started !== started || owed < -1e-9 || owed > JUMP) {
     lay(marble, spec);
+    marble.drops.clear();
     marble.started = started;
     marble.time = Math.max(0, time - CATCH_UP);
     marble.quick = true;
   } else marble.quick = false;
   marble.owed = Math.max(0, Math.floor((time - marble.time) / STEP + 1e-6));
+}
+
+/** Paints the drawing's fill into the walls' picture, when the drawing or the grid's box changed since. */
+function drawWalls(marble: Marble, renderer: WebGPURenderer): void {
+  const spec = marble.spec, w = marble.walls;
+  if (!spec || !w.mesh.geometry) return;
+  const [x, y, width, height] = spec.box;
+  const drawn = `${w.mesh.geometry.uuid}|${x}|${y}|${width}|${height}`;
+  if (drawn === w.drawn) return;
+  w.drawn = drawn;
+  // top < bottom: y grows downwards, as in the document (view.ts).
+  w.camera.left = x; w.camera.right = x + width; w.camera.top = y; w.camera.bottom = y + height;
+  w.camera.updateProjectionMatrix();
+  const before = renderer.getRenderTarget(), clear = renderer.getClearAlpha(), colour = renderer.getClearColor(new Color());
+  renderer.setRenderTarget(w.target);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(w.scene, w.camera);
+  renderer.setRenderTarget(before);
+  renderer.setClearColor(colour, clear);
 }
 
 /** Runs what the liquid owes: a step every STRIDE of the clock's at most, each its passes in one submission. */

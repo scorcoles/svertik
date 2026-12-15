@@ -45,7 +45,7 @@ export const ribs = defineModifier({
       const made = map ? brightnessField(subpaths, map, p.smoothing) : null;
       if (made) field = { ...made, scale: 1, root: false };
     } else {
-      const made = fieldValues(subpaths, DETAIL);
+      const made = fieldValues(subpaths, DETAIL, p.source === 'inflate');
       if (made) field = p.source === 'inflate'
         ? { values: made.swell, width: made.width, height: made.height, box: made.box, scale: 1, root: true }
         : { values: made.distance, width: made.width, height: made.height, box: made.box, scale: 1 / Math.max(1e-6, made.depth), root: false };

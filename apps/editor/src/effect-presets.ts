@@ -141,8 +141,8 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
   ],
   rgbsplit: [
     { name: t('Subtle'), params: { distance: 3 } },
-    { name: t('Glitch'), params: { distance: fx('step(0.6, noise(scene.time * 6)) * 14 + 2', 3) } },
-    { name: t('Duo'), params: { mode: 'duo', distance: 8, angle: 45 } },
+    { name: t('Glitch'), params: { distance: 2, jitter: 14, chance: 0.4, rate: 6 } },
+    { name: t('Torn rows'), params: { distance: 2, jitter: 40, chance: 0.25, rate: 10, band: 12 } },
     { name: t('Vertical'), params: { distance: 8, angle: 90 } },
   ],
   glow: [
@@ -304,9 +304,9 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Jumpy'), params: { seed: fx('floor(scene.time * 8)', 1) } },
   ],
   blocks: [
-    { name: t('Glitch'), params: { count: 8 } },
-    { name: t('Heavy'), params: { count: 24, size: 0.12, shift: 0.1 } },
-    { name: t('Flicker'), params: { count: 10, seed: fx('floor(scene.time * 10)', 1) } },
+    { name: t('Glitch'), params: { count: 14 } },
+    { name: t('Datamosh'), params: { count: 40, grid: 8, size: 8, cluster: 0.85, repeat: 0.6, empty: 0.05, shift: 24 } },
+    { name: t('Flicker'), params: { count: 18, rate: 10 } },
   ],
   radialcut: [
     { name: t('Pizza'), params: { count: 8, separation: 12 } },
@@ -322,12 +322,13 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
   scanlines: [
     { name: t('CRT'), params: { count: 120, width: 0.5 } },
     { name: t('Blinds'), params: { count: 20, width: 3 } },
-    { name: t('Fine'), params: { count: 240, width: 0.3 } },
+    { name: t('Gathered'), params: { count: 90, width: 1, focus: 0.8, curve: 'sine', widthVariation: 0.6 } },
+    { name: t('Rolling'), params: { count: 60, width: 1.5, focus: 0.5, roll: 80 } },
   ],
   streaks: [
-    { name: t('Light'), params: { count: 6 } },
-    { name: t('Rain'), params: { count: 20, length: 0.3, width: 1 } },
-    { name: t('Bites'), params: { count: 10, bite: 2, width: 3 } },
+    { name: t('Drag'), params: { count: 8 } },
+    { name: t('Smear'), params: { count: 24, height: 2, length: 400, fade: 0.9, direction: 'both' } },
+    { name: t('Flicker'), params: { count: 10, rate: 12 } },
   ],
   trim: [
     { name: t('Half'), params: { end: 0.5 } },

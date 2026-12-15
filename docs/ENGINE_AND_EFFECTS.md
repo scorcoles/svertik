@@ -314,7 +314,7 @@ The **Effector** modifiers (`step`, `stagger`, `range`, `field`, `explosion`, `c
 **Clone copies as `<use>`.** Each Clone copy (Grid, Radial, Linear, Object, and Random Instance's copies) remembers its source outline and the matrix that places it (runtime `Shape.instance`). Whatever afterwards moves, turns or scales the copy as a whole (Each › Transform, including Scale X/Y, the object's and its groups' placement) carries that matrix along. When the copy is drawn and its points still are exactly its source through its matrix, `renderInto` (the player, Play and the editor canvas outside Wire) writes the outline once in `<defs>` and the copy as `<use href transform="matrix(…)">` with its own paint, so per frame only the matrices change: a grid of 112 patterned halves goes from about 800 KB of path data per frame to 50 KB. A copy bent afterwards (Twist, Noise, Rotate 3D's perspective, physics), one painted with a gradient or an image, or a stroked one that is scaled, is drawn as a path as before: the result is the same either way. `toSVG` keeps plain paths unless `{ instances: true }`. To flip copies and keep this, use Transform's Scale X or Scale Y (−1 mirrors; 1 → 0 → −1 is a card turning over) instead of Rotate 3D.
 
 > [!WARNING]
-> Container effectors (`step`, `stagger`, `range`, `field`, `rgbsplit`) hold nested modifiers inside their `children` array. Selector effectors Range and Field can also contain the time-signal effectors Oscillate, Wiggle, Pulse and Shake, limiting those signals to the selected elements. Other effector nesting is not supported.
+> Container effectors (`step`, `stagger`, `range`, `field`) hold nested modifiers inside their `children` array. Selector effectors Range and Field can also contain the time-signal effectors Oscillate, Wiggle, Pulse and Shake, limiting those signals to the selected elements. Other effector nesting is not supported.
 
 ---
 
@@ -553,9 +553,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 24. **`keepbounds`** (Keep Bounds, menu Deform): Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box.
    - `mode` (**Keep**): "edges" | "box", default `"edges"`, not animatable
    - `softness`: number, default `1`, 0.01..1, only when `mode` is `edges`
-25. **`fold`** (Fold, menu Deform): The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone.
+25. **`fold`** (Fold, menu Deform): The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin; negative: folded the other way, each crest a crease and each crease a crest), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone.
    - `profile`: "soft" | "sharp", default `"soft"`, not animatable
-   - `amount`: number, default `0.5`, 0..1
+   - `amount`: number, default `0.5`, -1..1
    - `origin`: point, default `[0.5,0.5]`, fraction
    - `folds`: number, default `6`, 1..60
    - `perspective`: number, default `0.3`, 0..1
@@ -1049,51 +1049,60 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `chance` (**Shifted**): number, default `0.45`, 0..1
    - `shift`: number, default `0.05`, 0..0.4, fraction
    - `seed`: seed, default `1`
-27. **`blocks`** (Blocks, menu Glitch): Glitch: rectangular blocks cut out and shown displaced, leaving their gap.
-   - `count`: number, default `8`, 1..80
-   - `size`: number, default `0.07`, 0.01..0.4, fraction
-   - `shift`: number, default `0.05`, 0..0.4, fraction
+27. **`blocks`** (Blocks, menu Glitch): Glitch: broken video compression. Blocks on a grid of macroblocks (Grid, px; Size: up to that many cells across) fall in a few rows when Clustering is high, as a line of the signal that failed, or anywhere when it is low. Each block moves sideways by up to Shift (on the grid), repeats the block beside it (Repeat: the smear of a lost frame) or comes out empty (Empty). Rate: a new pattern that many times a second (0: one for good); Seed: another one.
+   - `count`: number, default `14`, 1..200
+   - `grid`: number, default `16`, 2..128, px
+   - `size`: number, default `4`, 1..24
+   - `cluster` (**Clustering**): number, default `0.6`, 0..1
+   - `shift`: number, default `48`, 0..800, px
+   - `repeat`: number, default `0.3`, 0..1
+   - `empty`: number, default `0.15`, 0..1
+   - `rate`: number, default `0`, 0..30, /s
    - `seed`: seed, default `1`
-28. **`scanlines`** (Scanlines, menu Glitch): Glitch: scan lines across the drawing, clipped to it.
-   - `count`: number, default `60`, 1..300
-   - `width`: number, default `0.75`, 0.1..6, px
-29. **`streaks`** (Streaks, menu Glitch): Glitch: streaks escaping sideways from the real edge of the shape. With Bite, the band looks shifted: what sticks out on one side is missing on the other.
-   - `count`: number, default `6`, 1..40
-   - `length`: number, default `0.15`, 0.01..1, fraction
-   - `width`: number, default `1.5`, 0.25..10, px
-   - `bite`: number, default `1`, 0..2
-   - `seed`: seed, default `1`
-30. **`rgbsplit`** (RGB Split, menu Glitch): Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.
-   - `mode`: "channels" | "duo", default `"channels"`, not animatable
-   - `distance`: number, default `3`, 0..60, px
+   - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
+28. **`scanlines`** (Scanlines, menu Glitch): Glitch: thin lines cut out of the drawing, at Angle. Evenly spaced, or crowding about Center (0 to 1 across the drawing) as much as Focus says, thinning out from there along Curve (Power, Sine or Expo). Width variation makes them thicker where they crowd. Roll runs them through the drawing (px a second), passing through the crowd.
+   - `count`: number, default `80`, 1..400
+   - `width`: number, default `1`, 0.1..12, px
    - `angle`: angle, default `0`
-   - `background`: "dark" | "light", default `"dark"`, not animatable, only when `mode` is `channels`
-   - `colorA` (**Color A**): color, default `"#00e5ff"`, only when `mode` is `duo`
-   - `colorB` (**Color B**): color, default `"#ff2bd6"`, only when `mode` is `duo`
-   - `layer`: "behind" | "front", default `"behind"`, not animatable, only when `mode` is `duo`
-   - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `mode` is `duo`
-   - `original`: boolean, default `true`, only when `mode` is `duo`
-31. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. Union's Bridge (px) also joins elements less than twice that far apart, with joins rounded to that radius, their outer corners kept as they were: a grid of squares fused at the corners.
+   - `center`: number, default `0.5`, 0..1
+   - `focus`: number, default `0`, 0..1
+   - `curve`: "power" | "sine" | "expo", default `"power"`, not animatable
+   - `widthVariation` (**Width variation**): number, default `0`, 0..1
+   - `roll`: number, default `0`, -500..500, px/s
+   - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
+29. **`streaks`** (Streaks, menu Glitch): Glitch: pixel drag. In Count thin rows (Height, varied by Height variation) the drawing is dragged sideways, as a broken frame stretches a column of pixels: from a column inside the row (From › Inside) or from the drawing's edge, Length px towards Direction (right, left or both), in the drawing's own colours, fading (Fade) over Steps bands. What lay under the drag in that row is gone. Rate: a new set of rows that many times a second (0: one for good). Filled shapes only; lines are left as they are.
+   - `count`: number, default `8`, 1..80
+   - `height`: number, default `4`, 0.5..60, px
+   - `heightVariation` (**Height variation**): number, default `0.6`, 0..1
+   - `length`: number, default `160`, 0..2000, px
+   - `direction`: "right" | "left" | "both", default `"right"`, not animatable
+   - `from`: "inside" | "edge", default `"inside"`, not animatable
+   - `fade`: number, default `0.7`, 0..1
+   - `steps`: number, default `6`, 1..24
+   - `rate`: number, default `0`, 0..30, /s
+   - `seed`: seed, default `1`
+   - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
+30. **`boolean`** (Boolean, menu Deform): Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. Union's Bridge (px) also joins elements less than twice that far apart, with joins rounded to that radius, their outer corners kept as they were: a grid of squares fused at the corners.
    - `mode`: "union" | "subtract" | "intersect" | "exclude", default `"union"`, not animatable
    - `bridge`: number, default `0`, 0..200, px, only when `mode` is `union`
-32. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
+31. **`metaball`** (Metaball, menu Deform): The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. Reach is the gap (px) at which two elements start to touch: closer, a neck grows between them, wider the closer they are. Negative Grow contracts the result and can separate narrow joins. Quality adds contour detail and is automatically capped to keep field sampling responsive.
    - `reach`: number, default `30`, 0..400, px
    - `grow`: number, default `0`, -100..100, px
    - `quality`: number, default `100`, 30..400, not animatable
-33. **`expand`** (Expand, menu Deform): Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result.
+32. **`expand`** (Expand, menu Deform): Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. Each shape on its own; to grow several into one, Metaball. Quality sets the detail. Put it before a Clone so the copies share one result.
    - `amount`: number, default `12`, -200..200, px
    - `quality`: number, default `100`, 30..300, not animatable
-34. **`inline`** (Inline, menu Deform): Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). A text becomes hollow letters, or letters drawn with several inner lines; wide enough, a band reaches the middle and the shape is whole again, so animating Width fills it from the edge inwards. Nested in a Stagger, Range or Field it is hollow where the weight is full and whole where it is none: letters that fill in one after another.
+33. **`inline`** (Inline, menu Deform): Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). A text becomes hollow letters, or letters drawn with several inner lines; wide enough, a band reaches the middle and the shape is whole again, so animating Width fills it from the edge inwards. Nested in a Stagger, Range or Field it is hollow where the weight is full and whole where it is none: letters that fill in one after another.
    - `width`: number, default `4`, 0..200, px
    - `lines`: number, default `1`, 1..12
    - `gap`: number, default `4`, 0..200, px
    - `quality`: number, default `100`, 30..300, not animatable
-35. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
+34. **`pixelate`** (Pixelate, menu Draw): Everything made of little squares, like pixel art: a grid of `size` px where each cell takes the colour of what is on top at its centre (stroke or fill). Runs of the same colour are merged; `gap` and `dot` give an LED-screen look. Vector, sharp at any size.
    - `size`: number, default `8`, 0..200, px
    - `gap`: number, default `0`, 0..50, px
    - `shape`: "square" | "dot", default `"square"`, not animatable
    - `offset`: point, default `[0,0]`, fraction
-36. **`objectfill`** (Object Fill, menu Repeat): Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. The largest copy goes in the largest free space first, then the next, so they spread evenly. Size variation: how much smaller the copies may get to fill the gaps between the big ones (0: all the same size). Turn: how far each may turn to fit (0: upright). Size: the largest copy across, of the container's shorter side (smaller ones if that can't reach Fill). Pressure: once placed, each copy moves, turns (within Turn) and grows until it touches its neighbours, up to twice Size, so the gaps are as small as the shapes allow (Fill is then the least it covers). Gap: px between copies and from the edge (negative: they overlap by that much). Seed: another arrangement. Each copy is an element with its object's own paint and effects, made again with seeds of its own (a Color › Random in the object gives each copy its colour), in Order: largest first, nearest to Origin, lowest first (filling up) or highest first; a Stagger after it brings them in in that order. Hide container leaves only the copies.
+35. **`objectfill`** (Object Fill, menu Repeat): Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. The largest copy goes in the largest free space first, then the next, so they spread evenly. Size variation: how much smaller the copies may get to fill the gaps between the big ones (0: all the same size). Turn: how far each may turn to fit (0: upright). Size: the largest copy across, of the container's shorter side (smaller ones if that can't reach Fill). Pressure: once placed, each copy moves, turns (within Turn) and grows until it touches its neighbours, up to twice Size, so the gaps are as small as the shapes allow (Fill is then the least it covers). Gap: px between copies and from the edge (negative: they overlap by that much). Seed: another arrangement. Each copy is an element with its object's own paint and effects, made again with seeds of its own (a Color › Random in the object gives each copy its colour), in Order: largest first, nearest to Origin, lowest first (filling up) or highest first; a Stagger after it brings them in in that order. Hide container leaves only the copies.
    - `objects`: nodes, default `[]`, not animatable
    - `size`: number, default `0.3`, 0.01..1, not animatable
    - `fill`: number, default `0.6`, 0.05..0.95, not animatable
@@ -1105,13 +1114,13 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `origin`: point, default `[0.5,1]`, fraction, only when `order` is `origin`
    - `hide` (**Hide container**): boolean, default `true`, not animatable
    - `seed`: seed, default `1`
-37. **`layers`** (Layers, menu Repeat): Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. Source Distance: outlines parallel to it (a word becomes terraces of itself); Inflate: the drawing blown up as Relief's Inflate membrane and cut at heights Step px apart (smooth hills, one on each lobe: join shapes with Metaball first). Count stops them after so many (0: as many as fit). Source Image: the parts of the drawing where another object (Map) is at least so bright, Count levels from black to white, its brightness first softened by Smoothing px (isolines of a picture): a linear gradient gives straight bands, and a grey shape over it, half transparent, widens them where it is, as the brightness changes slowly there; a Noise after it bends them all alike. Each layer is an element, the bottom one first: an Each with a Transform by element.index stacks them as seen from aside, a Color › Palette by index alternates their colours, and Cast Shadow lays each one's shadow on the ones below: paper cut in layers. Every filled shape is taken together as one outline.
+36. **`layers`** (Layers, menu Repeat): Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. Source Distance: outlines parallel to it (a word becomes terraces of itself); Inflate: the drawing blown up as Relief's Inflate membrane and cut at heights Step px apart (smooth hills, one on each lobe: join shapes with Metaball first). Count stops them after so many (0: as many as fit). Source Image: the parts of the drawing where another object (Map) is at least so bright, Count levels from black to white, its brightness first softened by Smoothing px (isolines of a picture): a linear gradient gives straight bands, and a grey shape over it, half transparent, widens them where it is, as the brightness changes slowly there; a Noise after it bends them all alike. Each layer is an element, the bottom one first: an Each with a Transform by element.index stacks them as seen from aside, a Color › Palette by index alternates their colours, and Cast Shadow lays each one's shadow on the ones below: paper cut in layers. Every filled shape is taken together as one outline.
    - `source`: "distance" | "inflate" | "image", default `"distance"`, not animatable
    - `map`: node, default `""`, not animatable, only when `source` is `image`
    - `step`: number, default `12`, 1..200, px, only when `source` is `distance` or `inflate`
    - `count`: number, default `8`, 0..64
    - `smoothing`: number, default `0`, 0..200, px, only when `source` is `image`
-38. **`ribs`** (Ribs, menu Repeat): Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib.
+37. **`ribs`** (Ribs, menu Repeat): Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib.
    - `source`: "inflate" | "distance" | "image", default `"inflate"`, not animatable
    - `map`: node, default `""`, not animatable, only when `source` is `image`
    - `smoothing`: number, default `0`, 0..200, px, only when `source` is `image`
@@ -1447,17 +1456,27 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 
 ### 7.5 SVG filters (`kind: "filter"`): applied by the browser after the whole stack
 
-1. **`shadow`** (Shadow, menu Filters): Drop shadow: a blurred, shifted copy behind the drawing, in one colour.
+1. **`rgbsplit`** (RGB Split, menu Glitch): Glitch: a filter that splits the picture into its red, green and blue channels: red shifted Distance one way along Angle, blue the other, green in place, added back (on a Light background, the CMY plates multiplied). Jitter jumps further at some moments (Chance of them, Rate a second) with no formula; with Band (px), rows of that height jump on their own instead, a picture torn in rows. On the GPU and in SVG.
+   - `distance`: number, default `4`, 0..100, px
+   - `angle`: angle, default `0`
+   - `jitter`: number, default `0`, 0..200, px
+   - `chance`: number, default `0.3`, 0..1
+   - `rate`: number, default `8`, 0..30, /s
+   - `band`: number, default `0`, 0..400, px
+   - `background`: "dark" | "light", default `"dark"`, not animatable
+   - `seed`: seed, default `1`
+   - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
+2. **`shadow`** (Shadow, menu Filters): Drop shadow: a blurred, shifted copy behind the drawing, in one colour.
    - `offset`: point, default `[6,8]`, px
    - `blur`: number, default `6`, 0..100, px
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.5`, 0..1
-2. **`innershadow`** (Inner Shadow, menu Filters): Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides.
+3. **`innershadow`** (Inner Shadow, menu Filters): Inner shadow: a blurred, shifted shadow cast inwards from the edges, only inside the drawing. It follows the contour, so necks and dents shade too. Stack several for coloured rims lit from different sides.
    - `offset`: point, default `[4,6]`, px
    - `blur`: number, default `10`, 0..200, px
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.6`, 0..1
-3. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.
+4. **`blur`** (Blur, menu Filters): Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too.
    - `amount`: number, default `4`, 0..400, px, only when `area` is `all` or `radial` or `band`
    - `direction`: "both" | "horizontal" | "vertical" | "angle", default `"both"`, not animatable
    - `along` (**Angle**): angle, default `0`, only when `direction` is `angle`
@@ -1468,11 +1487,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,24]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-4. **`glow`** (Glow, menu Filters): A coloured halo around the drawing, behind it.
+5. **`glow`** (Glow, menu Filters): A coloured halo around the drawing, behind it.
    - `size`: number, default `10`, 0..100, px
    - `color`: color, default `"#09fdd1"`
    - `strength`: number, default `0.8`, 0..3
-5. **`halo`** (Halo, menu Filters): Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. Blend: how the halo is laid on the drawing (Inside) or on the Halos before it where they meet; what is behind the object is the object's own Blend. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners.
+6. **`halo`** (Halo, menu Filters): Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. Blend: how the halo is laid on the drawing (Inside) or on the Halos before it where they meet; what is behind the object is the object's own Blend. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners.
    - `side`: "outside" | "inside", default `"outside"`
    - `color`: color, default `"#000000"`
    - `reach`: number, default `30`, 0..1000, px
@@ -1492,7 +1511,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `lean`: number, default `0`, -80..80, °
    - `hide` (**Hide object**): boolean, default `false`, not animatable
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable
-6. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. Dither: by brightness instead of transparency, each pixel's channels fully on or off, as likely as their value: white and black stay solid and greys become dots, denser the darker (Monochrome: black and white; without, dots of pure colours, as print); after Cast Shadow a soft shadow turns into dust, and Amount mixes the dots with the drawing.
+7. **`grain`** (Grain, menu Filters): Grain over the drawing. Tone: fine noise that lightens and darkens it (only inside), like film or print, coloured or, with Monochrome, grey. Stipple: dotted dust, each pixel on or off in the drawing’s colour, more often where it is more opaque: solid areas stay solid and the dots appear where it fades, so put Blur (or a Gradient’s opacity) before it for an edge that turns into dust. Amount sets how strong the noise is (Tone) or how far the dots reach (Stipple), Curve how quickly they thin out (more leaves more black between them); Size, the grain or the dots; animate Seed with scene.frame for grain that boils. Dither: by brightness instead of transparency, each pixel's channels fully on or off, as likely as their value: white and black stay solid and greys become dots, denser the darker (Monochrome: black and white; without, dots of pure colours, as print); after Cast Shadow a soft shadow turns into dust, and Amount mixes the dots with the drawing.
    - `mode`: "tone" | "stipple" | "dither", default `"tone"`, not animatable
    - `amount`: number, default `0.35`, 0..1, only when `area` is `all` or `radial` or `band`
    - `size`: number, default `1`, 0.25..10, px
@@ -1506,7 +1525,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,0.6]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-7. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink).
+8. **`ink`** (Ink, menu Filters): Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink).
    - `mottle`: number, default `0.4`, 0..1
    - `scale`: number, default `120`, 4..1000, px
    - `dry`: number, default `0.2`, 0..1
@@ -1520,7 +1539,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#1b1f3a"`, only when `marks` is `stain`
    - `tint` (**Amount**): number, default `1`, 0..1, only when `marks` is `stain`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `marks` is `stain`
-8. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
+9. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
    - `from` (**Map**): "noise" | "object" | "stripes" | "waves" | "grid", default `"noise"`, not animatable
    - `source` (**Object**): node, default `""`, not animatable, only when `from` is `object`
    - `read`: "brightness" | "red-green", default `"brightness"`, not animatable, only when `from` is `object`
@@ -1538,7 +1557,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,24]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-9. **`glass`** (Glass, menu Filters): Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. Layout Blocks makes a grid of square lenses Rib width px across, as glass blocks, turned by Angle; Bulge magnifies each about its own middle. SVG leaves those out (Rings, Spokes and Blocks draw straight ribs there).
+10. **`glass`** (Glass, menu Filters): Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. Layout Blocks makes a grid of square lenses Rib width px across, as glass blocks, turned by Angle; Bulge magnifies each about its own middle. SVG leaves those out (Rings, Spokes and Blocks draw straight ribs there).
    - `layout`: "straight" | "rings" | "spokes" | "blocks", default `"straight"`, not animatable
    - `width` (**Rib width**): number, default `40`, 2..400, px, only when `layout` is `straight` or `rings` or `blocks`
    - `spokes`: number, default `24`, 2..360, only when `layout` is `spokes`
@@ -1552,13 +1571,13 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `taper`: number, default `0`, 0..0.9, only when `layout` is `straight` or `rings`
    - `center`: point, default `[0.5,0.5]`, fraction, only when `layout` is `straight` or `rings` or `spokes`
    - `bulge`: number, default `0`, -1..1
-10. **`scrape`** (Scrape, menu Filters): Stretches a line of pixels through Center in the direction of Angle. Offset moves the sampling line. Amount extends it in px and pushes the rest of the picture along. Both sides extends it equally in both directions.
+11. **`scrape`** (Scrape, menu Filters): Stretches a line of pixels through Center in the direction of Angle. Offset moves the sampling line. Amount extends it in px and pushes the rest of the picture along. Both sides extends it equally in both directions.
    - `center`: point, default `[0.5,0.5]`, fraction
    - `angle`: angle, default `0`
    - `offset`: number, default `0`, -2000..2000, px
    - `amount`: number, default `80`, 0..2000, px
    - `both` (**Both sides**): boolean, default `false`
-11. **`pixelsorting`** (Pixel Sorting, menu GL): Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original.
+12. **`pixelsorting`** (Pixel Sorting, menu GL): Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original.
    - `direction`: angle, default `0`
    - `channel`: "brightness" | "red" | "green" | "blue" | "alpha", default `"brightness"`, not animatable
    - `low`: number, default `0`, 0..1
@@ -1574,7 +1593,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,1]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-12. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
+13. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
    - `height`: number, default `3`, 0..20
    - `angle` (**Light**): angle, default `-135`
@@ -1582,7 +1601,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `strength`: number, default `0.8`, 0..1
    - `shine`: number, default `0.5`, 0..2
    - `shininess`: number, default `20`, 1..128
-13. **`reaction`** (Reaction, menu GL): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
+14. **`reaction`** (Reaction, menu GL): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
    - `pattern`: "labyrinth" | "spots" | "holes" | "coral", default `"labyrinth"`, not animatable
    - `spacing`: number, default `18`, 4..120, px
    - `dense`: number, default `0.45`, 0.2..1
@@ -1592,18 +1611,18 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#ffffff"`
    - `background`: color, default `"#000000"`
    - `seed`: seed, default `1`
-14. **`feedback`** (Feedback, menu GL): The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
+15. **`feedback`** (Feedback, menu GL): The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
    - `persistence`: number, default `0.6`, 0.02..5, s
    - `turn`: number, default `30`, -720..720, °/s
    - `zoom`: number, default `0.2`, -0.9..4
    - `drift`: point, default `[0,0]`, px
    - `center`: point, default `[0.5,0.5]`, fraction
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
-15. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
+16. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
    - `mode`: "grow" | "outline", default `"grow"`, not animatable
    - `amount`: number, default `3`, -40..40, px
    - `color`: color, default `"#ffffff"`, only when `mode` is `outline`
-16. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
+17. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
    - `mode`: "posterize" | "duotone" | "invert", default `"posterize"`, not animatable
    - `levels`: number, default `4`, 2..16, only when `mode` is `posterize`
    - `dark` (**Shadows**): color, default `"#1b1464"`, only when `mode` is `duotone`

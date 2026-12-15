@@ -20,7 +20,7 @@
 // whole of a picture every time anything is painted on it, however small.)
 // A mask is a group too: its object on one picture, what draws the mask on another, and the first laid on the
 // canvas as much as the second is bright.
-import { blurLevels, MAX_SPOTS, parseColor, type FilterDef, type FilterStep } from '@svertik/engine';
+import { blurLevels, glitchMoment, MAX_SPOTS, parseColor, rgbShift, type FilterDef, type FilterStep } from '@svertik/engine';
 import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector3, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
@@ -37,7 +37,7 @@ import { warpFor } from './each';
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'pixelsorting', 'glass', 'bevel', 'reaction', 'feedback']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'glass', 'bevel', 'reaction', 'feedback']);
 
 /** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
 export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
@@ -673,6 +673,21 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const where = at.sub(line.zw.mul(clamp(distance, range.x, range.y)).div(frame.zw));
     return { src, line, range, material: material(read(src, where)) };
   })();
+  // RGB Split: red read from Distance along `dir` (so it shows moved the other way), blue from the other side, green
+  // in place; with Band (`band`: px, jitter, chance, moment) each row of that height jumps further on its own, by
+  // the same hash as SVG's map of rows. `light` 1: the CMY plates multiplied (a light background).
+  const rgbSplit = (() => {
+    const src = map(), dir = uniform(new Vector4()) as N, band = uniform(new Vector4()) as N, seeds = uniform(new Vector3()) as N;
+    const row: N = floor(point.y.div(max(band.x, float(1))));
+    const on: N = float(1).sub(edge(band.z, hash(vec2(row, band.w), seeds.x)));
+    const jump: N = select(band.x.greaterThan(0), on.mul(band.y).mul(hash(vec2(row.add(0.5), band.w), seeds.y).mul(0.6).add(0.4)), float(0));
+    const reach: N = dir.zw.mul(dir.x.add(jump)).div(frame.zw);
+    const r = read(src, at.add(reach)), g = read(src, at), b = read(src, at.sub(reach));
+    const a: N = max(r.a, max(g.a, b.a));
+    const dark: N = vec4(r.x, g.y, b.z, a);
+    const light: N = vec4(a.sub(r.a).add(r.x), a.sub(g.a).add(g.y), a.sub(b.a).add(b.z), a);
+    return { src, dir, band, seeds, material: material(mix(dark, light, seeds.z)) };
+  })();
   const sorting = (() => {
     const src = map(), axis = uniform(new Vector4()) as N, limits = uniform(new Vector4()) as N, weights = uniform(new Vector4()) as N;
     return { src, axis, limits, weights, material: material(sortPixel(src, at.sub(srcAt.xy).div(srcAt.zw), axis, limits, weights)) };
@@ -1265,6 +1280,15 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       scrape.range.value.set(p.both ? -length : 0, length);
       out = take('plain');
       run(scrape.material, out);
+    } else if (s.type === 'rgbsplit') {
+      const turn = (num(p.angle) + s.rotation) * Math.PI / 180;
+      const q = { distance: num(p.distance, 4), jitter: num(p.jitter, 0), chance: num(p.chance, 0.3), rate: num(p.rate, 8), band: num(p.band, 0), seed: num(p.seed, 1), time: num(p.time, 0) };
+      rgbSplit.src.value = input.texture;
+      rgbSplit.dir.value.set(rgbShift(q), 0, Math.cos(turn), Math.sin(turn));
+      rgbSplit.band.value.set(q.jitter > 0 ? Math.max(0, q.band) : 0, q.jitter, q.chance, glitchMoment(q.time, q.rate));
+      rgbSplit.seeds.value.set(q.seed, q.seed + 3.7, p.background === 'light' ? 1 : 0);
+      out = take('plain');
+      run(rgbSplit.material, out);
     } else if (s.type === 'pixelsorting') {
       const turn = (num(p.direction) + s.rotation) * Math.PI / 180;
       const dx = Math.cos(turn), dy = Math.sin(turn), vertical = Math.abs(dy) > Math.abs(dx);
@@ -1735,7 +1759,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, sorting, periodic, displaceMapped, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, periodic, displaceMapped, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();

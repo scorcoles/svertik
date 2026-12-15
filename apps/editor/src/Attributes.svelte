@@ -141,7 +141,6 @@
   const help = $derived.by(() => {
     if (!m || !def) return '';
     if (editor.currentParent?.type === 'wiggle' && m.type === 'transform') return t('Wiggle rotates and scales around this Transform pivot. Drag the Pivot handle to change its center of action.');
-    if (editor.currentParent?.type === 'rgbsplit') return t('Applies only to the colored copies. Blur or Glow soften them; Step spreads them by element.');
     if (editor.currentParent?.type === 'step') return t('Per element: numbers grow ×1, ×2, ×3… Centers are each element’s own.');
     if (editor.currentParent?.type === 'stagger') return t('Per element: where it starts (In) or ends (Out). Centers are each element’s own.');
     if (editor.currentParent) return t('Per element: numbers go from their neutral value to this one, by how much the element is selected (0–1).');
@@ -149,7 +148,6 @@
     if (m.type === 'rigidbody') return t('Sets this child’s initial motion for a Physics group or Gravity. Immovable bodies stay fixed and can be used as colliders. In Physics, Attractor pulls other rigid bodies and receives their reaction unless Immovable is on. Absorption damps motion in its field so bodies can settle.');
     if (def.kind === 'filter') return t('Applies to the whole object, after its other effects, wherever it is in the stack. Drawn by the browser: a large or animated blur can be heavy on phones.');
     if (m.children) {
-      if (m.type === 'rgbsplit') return t('Two colored copies, shifted. Modifiers nested under it apply only to the copies; Blur softens them and Step spreads them by element.');
       if (m.type === 'each') return t('Applies nested effects to each element separately (Clone copies, letters, tiles…). Their formulas can read element.distance, element.u, element.index… A Shape inside rebuilds each copy with other values for the shape\'s own parameters.');
       if (m.type === 'step') return t('Applies nested modifiers to each element, stepping their numbers. Drop modifiers here or select Step and add.');
       if (m.type === 'stagger') return t('Each element makes its own transition, a little after the previous one. Animate Progress from 0 to 1. In starts with the nested effects; Out ends with them.');

@@ -4,6 +4,34 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.64
+
+### Added
+- Clone › Lattice: grids that tile with no gaps: Square, Brick (every other row half a cell along), Hexagon (a 6-sided Polygon fits) and Triangle (every other copy turned half a turn). Still one draw on the GPU.
+- Shatter 2.0 replaces the Shatter demo: a cracked triangle bursts, rains down and comes back together. The old one is kept, unlisted.
+- Wire view on the GPU: Play and the canvas switch to wireframe instantly, without falling back to SVG.
+- Glitch, reworked. Blocks is broken video compression: macroblocks on a Grid that gather in a few rows (Clustering), each moved sideways, repeating its neighbour or emptied. Scanlines gather about a Center (Focus, Curve: Power, Sine or Expo), thicker where they crowd (Width variation), at any Angle, rolling through (Roll). Streaks is pixel drag: rows of the drawing stretched sideways from a column or from the edge, fading in steps. RGB Split is now a filter (SVG and GPU): the picture's red, green and blue channels split along an Angle, jumping further at random moments (Jitter, Chance, Rate) or tearing in rows of a Band height. Blocks, Streaks and RGB Split change pattern on their own with Rate, no formula needed.
+- Fold: a negative Amount folds the sheet the other way, crests and creases swapped.
+- svertikGL paints gradient fills on deformed shapes: a Fold, Spherize or Wave on a shape with a gradient stays on the GPU (Fold keeps its light).
+- The stack icon of a Polygon shows its sides, from 3 to 8.
+
+### Changed
+- RGB Split no longer holds nested effects nor has a Duo mode.
+- Sound moves to the Experimental menu.
+- Feedback's Persistence goes up to 5 s, with a finer slider at the low end.
+- Fold's Sharp profile lights each face as a flat plane, with only a hint of shade towards the valleys.
+
+### Fixed
+- Physics › Rest after waits until the world is calm, so a burst is no longer frozen in mid-air; very thin pieces can't spin wildly. A Gravity with a delayed Time starts from the drawing as it is then.
+- Arrange after Physics undoes each body's turn, so pieces land exactly in place.
+- Fold keeps its light on a group of shapes in a few different paints (a text over its card).
+- Marble keeps its liquid while its drawing changes shape (an animated Metaball) instead of starting again every frame, and its walls are drawn on the GPU.
+- Contours and other distance fields: 3–4× faster; Inflate's membrane is only worked out when something reads it.
+- Vector Grain is about ten times faster on detailed outlines.
+
+### Removed
+- Corrupt and Flow Field (Experimental). The Plotter demo's first panel is Crosshatch now.
+
 ## 0.0.63
 
 ### Added

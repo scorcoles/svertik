@@ -131,7 +131,7 @@ export const effectors = new Set(['step', 'each', 'range', 'field', 'stagger', '
 const rigidPieceStyles = new Set(['color', 'tint', 'opacity', 'paint', 'gradient', 'imagefill', 'feather']);
 /** The deformers svertikGL can apply to a picture (packages/gl each.ts `Warp`): those a Halo takes. */
 const pictureWarps = new Set(['spherize', 'twist', 'cylinder', 'wave', 'bend', 'ripple', 'taper', 'shear', 'compress', 'perspective']);
-export const containers = new Set([...effectors, 'rgbsplit', 'halo', 'keepbounds']);
+export const containers = new Set([...effectors, 'halo', 'keepbounds']);
 /**
  * Can `child` go inside `parent`? Selectors can scope time signals to their selected elements. Rigid Pieces
  * also scopes geometry and per-piece style effects; other effectors do not contain effectors. Halo holds filters,
@@ -147,7 +147,7 @@ export function canNest(parent: string, child: string): boolean {
   if (parent === 'keepbounds') return registry.get(child)?.kind === 'deformer' && child !== 'keepbounds';
   if (selectors.has(parent) && signalEffectors.has(child)) return true;
   if (effectors.has(parent)) return !effectors.has(child);
-  return child !== 'rgbsplit';
+  return true;
 }
 
 /** Where a modifier is in a stack tree: its list, its position and what contains it. */

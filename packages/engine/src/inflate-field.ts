@@ -43,7 +43,11 @@ function edgesOf(subpaths: readonly SubPath[], texel: number): [number, number, 
  * point's; `distance`: the exact signed distance (px); `swell`: the membrane's height squared as a fraction of its
  * top's (`top` px); `depth`: the deepest point's distance (px).
  */
-export function fieldValues(subpaths: readonly SubPath[], size?: number): { values: Float32Array; distance: Float32Array; swell: Float32Array; width: number; height: number; box: [number, number, number, number]; depth: number; top: number } | null {
+/**
+ * `swell`: whether to work out Inflate's membrane too (`swell`, `top`), the most costly part: without it they are
+ * empty and 0, for what reads only the distance.
+ */
+export function fieldValues(subpaths: readonly SubPath[], size?: number, swell = true): { values: Float32Array; distance: Float32Array; swell: Float32Array; width: number; height: number; box: [number, number, number, number]; depth: number; top: number } | null {
   // The box from the control points (it holds the curves): what the texels' size, and so the edges' steps, follow.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (q: Vec2) => { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); };
@@ -168,8 +172,9 @@ export function fieldValues(subpaths: readonly SubPath[], size?: number): { valu
   const soft = blurred(inside, width, height, radius);
   const values = new Float32Array(width * height);
   for (let k = 0; k < values.length; k++) values[k] = Math.max(-1, Math.min(1, Math.min(dist[k]!, soft[k]!) / deepest));
-  const { swell, top } = membrane(dist, width, height, (cw + ch) / 2);
-  return { values, distance: dist, swell, width, height, box, depth: deepest, top };
+  if (!swell) return { values, distance: dist, swell: new Float32Array(0), width, height, box, depth: deepest, top: 0 };
+  const blown = membrane(dist, width, height, (cw + ch) / 2);
+  return { values, distance: dist, swell: blown.swell, width, height, box, depth: deepest, top: blown.top };
 }
 
 /**
@@ -269,21 +274,30 @@ function widest(src: Float32Array, width: number, height: number, radius: number
   return b;
 }
 
-/** Two passes of a box blur `radius` texels wide, across and down (a near-Gaussian). */
+/**
+ * Two passes of a box blur `radius` texels wide, across and down (a near-Gaussian), what lies past the edges counted
+ * as 0. Each row and column with a running sum: the same cost whatever the radius.
+ */
 function blurred(src: Float32Array<ArrayBuffer>, width: number, height: number, radius: number): Float32Array<ArrayBuffer> {
+  const span = 2 * radius + 1;
   let a: Float32Array<ArrayBuffer> = src, b: Float32Array<ArrayBuffer> = new Float32Array(src.length);
-  for (let pass = 0; pass < 2; pass++) {
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-      let sum = 0, n = 0;
-      for (let k = -radius; k <= radius; k++) { const x = i + k; if (x >= 0 && x < width) sum += a[j * width + x]!; n++; }
-      b[j * width + i] = sum / n;
+  /** One pass along `n` values `step` apart, from `count` starts `stride` apart. */
+  const pass = (from: Float32Array, to: Float32Array, count: number, stride: number, n: number, step: number) => {
+    for (let c = 0; c < count; c++) {
+      const o = c * stride;
+      let sum = 0;
+      for (let k = 0; k < Math.min(radius, n); k++) sum += from[o + k * step]!;
+      for (let i = 0; i < n; i++) {
+        if (i + radius < n) sum += from[o + (i + radius) * step]!;
+        if (i - radius - 1 >= 0) sum -= from[o + (i - radius - 1) * step]!;
+        to[o + i * step] = sum / span;
+      }
     }
+  };
+  for (let k = 0; k < 2; k++) {
+    pass(a, b, height, width, width, 1);
     [a, b] = [b, a === src ? new Float32Array(src.length) : a];
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-      let sum = 0, n = 0;
-      for (let k = -radius; k <= radius; k++) { const y = j + k; if (y >= 0 && y < height) sum += a[y * width + i]!; n++; }
-      b[j * width + i] = sum / n;
-    }
+    pass(a, b, width, 1, height, width);
     [a, b] = [b, a];
   }
   return a;

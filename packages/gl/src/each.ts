@@ -19,6 +19,7 @@ import { spherized, tunnelPoint, tunnelValues } from '@svertik/engine';
 import { flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
+import { gradientOf } from './gradient';
 import { createFormulas, evaluateFormula, weightedBy, type Columns, type Formula, type Formulas, type Op } from './formula';
 import { fillMesh, overlapping, unnested } from './meshes';
 
@@ -281,6 +282,8 @@ type Part = ReturnType<typeof elementsOf>[number];
 
 /** More drawings than this among an Each's copies (a Random Instance's targets) stay on the CPU. */
 const MAX_DRAWINGS = 64;
+/** Runs of different paints a group of shapes may have and still go to the GPU together (each run a draw). */
+const MAX_PAINTS = 8;
 
 /**
  * The layouts of an Each's copies: one per drawing they are copies of (a Random Instance's Clone makes copies of
@@ -1022,7 +1025,10 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
   const style = first.style;
   const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
   if (!fill && !stroke) return null;
-  const f = fill ? parseColor(style.fill ?? '#000000') : null, k = stroke ? parseColor(style.stroke) : null;
+  // (A gradient fill: painted per pixel by the batch's shader, its copies' colour white under it. Only on a drawing
+  // of its own, whose box its fractions are of.)
+  const graded = fill && count === 1 && !!gradientOf(first, style.fill);
+  const f = fill ? (graded ? ([255, 255, 255, 1] as const) : parseColor(style.fill ?? '#000000')) : null, k = stroke ? parseColor(style.stroke) : null;
   if ((fill && !f) || (stroke && !k) || (fill && !fillable(source, style['fill-rule']) && !overlapsAllowed(source, style, f!))) return null;
   const program = programOf([], null);
   if (!program) return null;
@@ -1194,21 +1200,26 @@ function single(geo: Geometry, id: string, expand: () => Geometry): Shape[] | nu
   // Several (a text's letters, Echo's echoes) with nothing after it to number them (this is the stack's end): each
   // run of them in one style drawn as one, in order, as the effects act on the whole drawing.
   if (geo.shapes.length > 1) {
-    // (Only their opacity or stroke width may differ, as Echo's echoes do: other paints are the engine's.)
+    // (Each with its own paint, in order: a group of a text and its background, Echo's echoes, as long as they are
+    // a few paints: many, each its own draw, are cheaper as the engine's. Pictures and Textures are the engine's.)
+    if (geo.shapes.some((shape) => shape.texture || shape.relief || shape.imageFill)) return null;
+    // (Only their opacity or stroke width may differ, as Echo's echoes do, and still count as one paint.)
     const kind = (shape: Shape) => { const { opacity: _o, 'stroke-width': _w, ...rest } = shape.style; return JSON.stringify(rest); };
-    const paint = kind(geo.shapes[0]!);
-    if (geo.shapes.some((shape) => shape.texture || shape.relief || shape.imageFill || kind(shape) !== paint)) return null;
+    const paints = new Set(geo.shapes.map(kind)).size;
     const runs: Shape[] = [];
     let look = '';
     for (const shape of geo.shapes) {
       const own = JSON.stringify(shape.style);
       const last = runs[runs.length - 1];
-      if (last && own === look) runs[runs.length - 1] = { ...last, subpaths: [...last.subpaths, ...shape.subpaths] };
+      // (A gradient is measured on its own shape's box: never joined to another.)
+      if (last && own === look && !gradientOf(shape, shape.style.fill)) runs[runs.length - 1] = { ...last, subpaths: [...last.subpaths, ...shape.subpaths] };
       else { runs.push(shape); look = own; }
     }
+    // (Several paints: only as a few runs of them, each a draw.)
+    if (paints > 1 && runs.length > MAX_PAINTS) return null;
     // (Overlapping fills can't be drawn as one: then each shape on its own, in order, as a Clone's copies that
     // overlap.)
-    return pack(runs) ?? (runs.length < geo.shapes.length && geo.shapes.length <= MAX_DRAWINGS ? pack(geo.shapes) : null);
+    return pack(runs) ?? (runs.length < geo.shapes.length && geo.shapes.length <= (paints > 1 ? MAX_PAINTS : MAX_DRAWINGS) ? pack(geo.shapes) : null);
   }
   return pack(geo.shapes);
 }
@@ -1658,7 +1669,7 @@ export const deferredRigidPieces: ModifierDef<any> = {
 
 /** What paints a drawing's fill per pixel (a Texture, an Image Fill), for the shape that stands for its copies. */
 function paintsOf(shape: Shape): Partial<Shape> {
-  return { ...(shape.texture ? { texture: shape.texture } : {}), ...(shape.imageFill ? { imageFill: shape.imageFill } : {}), ...(shape.relief ? { relief: shape.relief } : {}) };
+  return { ...(shape.texture ? { texture: shape.texture } : {}), ...(shape.imageFill ? { imageFill: shape.imageFill } : {}), ...(shape.relief ? { relief: shape.relief } : {}), ...(shape.gradients ? { gradients: shape.gradients } : {}) };
 }
 
 /** The Image Fill of a set of copies' first (they may all have it, if it is the same one). */

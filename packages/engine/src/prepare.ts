@@ -20,7 +20,7 @@ import type { ModifierInstance } from './engine';
  */
 const kernelEffects = new Set([
   'metaball', 'boolean', 'mask', 'crack', 'damage', 'mosaic', 'partition', 'radialcut', 'voronoi',
-  'slices', 'blocks', 'scanlines', 'streaks', 'rgbsplit', 'gravity', 'physics',
+  'slices', 'blocks', 'scanlines', 'streaks', 'gravity', 'physics',
 ]);
 
 /** The types of the effects of a stack (and of the ones nested in them). */

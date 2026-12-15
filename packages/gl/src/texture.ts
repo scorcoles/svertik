@@ -68,7 +68,8 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
   u.down.value.set(back[1], back[3], back[5]);
   // How far inside the outline (pixel.d, Contours), only made when the look reads it.
   const outline = readsDepth(fill) ? drawing ?? (shape ? { subpaths: shape.subpaths, toLocal: back } : null) : null;
-  const field = outline ? inflateField(ownOutline(outline.subpaths, outline.toLocal, !!outline.local)) : null;
+  // (The membrane only for Contours › Inflate; the rest read the distance.)
+  const field = outline ? inflateField(ownOutline(outline.subpaths, outline.toLocal, !!outline.local), fill.pattern === 'contours' && fill.source === 'inflate') : null;
   u.field.value = field?.texture ?? FLAT_FIELD;
   if (field) u.fieldBox.value.set(...field.box);
   else u.fieldBox.value.set(0, 0, 1, 1);
@@ -410,7 +411,7 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpa
   const back = drawing?.toLocal ?? IDENTITY;
   u.toLocalX.value.set(back[0], back[2], back[4]);
   u.toLocalY.value.set(back[1], back[3], back[5]);
-  const field = drawing && (inflate > 0 || occlusion > 0) ? inflateField(ownOutline(drawing.subpaths, back, !!drawing.local)) : null;
+  const field = drawing && (inflate > 0 || occlusion > 0) ? inflateField(ownOutline(drawing.subpaths, back, !!drawing.local), inflate > 0) : null;
   u.field.value = field?.texture ?? FLAT_FIELD;
   if (field) { u.box.value.set(...field.box); u.texels.value.set(field.texture.image.width, field.texture.image.height); }
   u.rise.value = field ? field.height * inflate : 0;

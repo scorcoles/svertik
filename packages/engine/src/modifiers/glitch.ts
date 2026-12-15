@@ -1,18 +1,16 @@
 // Glitch: broken-signal distortion, in separate pieces that combine (each one only does its own thing):
 // - Slices: horizontal bands; a few of them shift left or right;
-// - Blocks: rectangular chunks that come out displaced (leaving their gap);
-// - Scanlines: thin horizontal lines cut out inside;
-// - Streaks: thin streaks escaping sideways;
-// - RGB Split: separate colour channels, or the legacy two-colour copies in Duo mode.
+// - Blocks: macroblocks of broken compression that move, repeat their neighbour or come out empty;
+// - Scanlines: thin lines cut out, evenly or crowding about a height, rolling;
+// - Streaks: rows of the drawing dragged sideways (pixel drag);
+// - RGB Split: a filter that splits the picture's colour channels, jumping at moments or by rows.
 // Filled shapes are cut as surfaces; stroke-only ones (no fill), as lines.
 import { difference, intersection, type MultiPolygon, type Pair, type Polygon } from '../polygon';
 import { regionOf, toSubPath } from '../clip';
-import { bounds, flatten, keepInner, line, type Geometry, type Shape, type Style, type Vec2 } from '../geometry';
-import { chainFrom } from '../chain';
-import { BLEND_MODES } from '../scene';
-import { defineModifier, deg, type ModifierContext } from '../modifier';
+import { bounds, flatten, line, type Geometry, type Shape, type Vec2 } from '../geometry';
+import { defineModifier, deg } from '../modifier';
 import { rng } from '../random';
-import { parseColor, toHex } from '../color';
+import { glitchMoment, rgbJump, rgbShift } from '../glitch-signal';
 
 /** Each filled shape, as a surface (with its box); the others, left out. */
 function regions(geo: Geometry, resolution: number) {
@@ -173,115 +171,186 @@ export const slices = defineModifier({
   },
 });
 
+const RATE = { type: 'number', default: 0, min: 0, max: 30, step: 0.5, unit: '/s', label: 'Rate', ramp: false } as const;
+const TIME = { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false, group: 'Advanced' } as const;
+
+/**
+ * Broken video compression: blocks on a grid of macroblocks (Grid, px), in a few rows when Clustering is high (a
+ * line of the signal that failed). A block moves sideways (Shift), repeats the block beside it (Repeat: the smear
+ * of a lost frame) or comes out empty (Empty).
+ */
 export const blocks = defineModifier({
   type: 'blocks',
   label: 'Blocks',
   kind: 'generator',
   family: 'glitch',
   params: {
-    count: { type: 'number', default: 8, min: 1, max: 80, step: 1, ramp: false, label: 'Count' },
-    size: { type: 'number', default: 0.07, min: 0.01, max: 0.4, step: 0.005, unit: 'fraction', label: 'Size' },
-    shift: { type: 'number', default: 0.05, min: 0, max: 0.4, step: 0.005, unit: 'fraction', label: 'Shift' },
+    count: { type: 'number', default: 14, min: 1, max: 200, step: 1, ramp: false, label: 'Count' },
+    grid: { type: 'number', default: 16, min: 2, max: 128, step: 1, unit: 'px', label: 'Grid', ramp: false },
+    size: { type: 'number', default: 4, min: 1, max: 24, step: 1, label: 'Size', ramp: false },
+    cluster: { type: 'number', display: 'percent', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Clustering', ramp: false },
+    shift: { type: 'number', default: 48, min: 0, max: 800, step: 1, unit: 'px', label: 'Shift' },
+    repeat: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Repeat', ramp: false },
+    empty: { type: 'number', display: 'percent', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Empty', ramp: false },
+    rate: RATE,
     seed: { type: 'seed', default: 1 },
+    time: { ...TIME, idleWhen: { rate: 0 } },
   },
   apply(geo, p, ctx) {
-    const rand = rng(p.seed);
+    const b = bounds(geo);
+    if (b.width <= 0 || b.height <= 0) return geo;
+    const rand = rng(p.seed * 7919 + glitchMoment(p.time, p.rate) * 104729);
+    const g = Math.max(2, p.grid);
+    const cols = Math.max(1, Math.ceil(b.width / g)), rowsAll = Math.max(1, Math.ceil(b.height / g));
+    const count = Math.max(1, Math.round(p.count));
+    // The rows the blocks fall in: all of them with no clustering, down to one or two with full clustering.
+    const nRows = Math.max(1, Math.round(rowsAll + (Math.min(rowsAll, 1 + count / 6) - rowsAll) * Math.max(0, Math.min(1, p.cluster))));
+    const rows = Array.from({ length: nRows }, () => Math.floor(rand() * rowsAll));
     let pieces: (Piece | null)[] = regions(geo, ctx.resolution);
     let lines: (LinePiece | null)[] = linePieces(geo);
     if (!pieces.length && !lines.length) return geo;
-    // Keep each glitch block in the coordinate frame of one source shape. A global
-    // bounding box makes moving slices pass through a stationary block pattern.
-    // Displaced material is separate, so later blocks don't re-cut it.
-    const displacedPieces: Piece[] = [];
-    const displacedLines: LinePiece[] = [];
-    const targets = [
-      ...pieces.flatMap((pc, index) => pc ? [{ kind: 'piece' as const, index, box: pc.box }] : []),
-      ...lines.flatMap((lp, index) => lp ? [{ kind: 'line' as const, index, box: lp.box }] : []),
-    ];
-    if (!targets.length) return geo;
-    for (let k = 0; k < Math.round(p.count); k++) {
-      const target = targets[Math.floor(rand() * targets.length)]!;
-      const b = target.box;
-      const size = Math.max(b.w, b.h);
-      if (!(size > 0)) continue;
-      const bw = Math.min(b.w, p.size * size * (0.5 + rand() * 1.5));
-      const bh = Math.min(b.h, p.size * size * (0.25 + rand() * 0.6));
-      const B: Polygon = [rect(b.x + rand() * Math.max(0, b.w - bw), b.y + rand() * Math.max(0, b.h - bh), bw, bh)];
-      const ox = (rand() * 2 - 1) * p.shift * size;
-      const oy = (rand() * 2 - 1) * p.shift * size * 0.15;
-      const bb = boxOf([B]);
-      if (target.kind === 'piece') {
-        const pc = pieces[target.index];
-        if (!pc || !overlaps(pc.box, bb)) continue;
-        const inside = intersection(pc.poly, B);
-        if (!inside.length) continue;
-        const rest = difference(pc.poly, B);
-        const moved = move(inside, ox, oy);
-        if (moved.length) displacedPieces.push({ ...pc, poly: moved, box: boxOf(moved) });
-        if (rest.length) pieces[target.index] = { ...pc, poly: rest, box: boxOf(rest) };
-        else pieces[target.index] = null;
+    // What comes out of a block is kept apart, so later blocks don't cut it again.
+    const placedPieces: Piece[] = [];
+    const placedLines: LinePiece[] = [];
+    const cut = (B: Box, keep: (inside: MultiPolygon, pc: Piece) => void, keepLines: (inside: Vec2[][], lp: LinePiece) => void) => {
+      const R: Polygon = [rect(B.x, B.y, B.w, B.h)];
+      pieces = pieces.map((pc) => {
+        if (!pc || !overlaps(pc.box, B)) return pc;
+        const inside = intersection(pc.poly, R);
+        if (!inside.length) return pc;
+        keep(inside, pc);
+        const rest = difference(pc.poly, R);
+        return rest.length ? { ...pc, poly: rest, box: boxOf(rest) } : null;
+      });
+      lines = lines.map((lp) => {
+        if (!lp || !overlaps(lp.box, B)) return lp;
+        const { inside, outside } = clipLines(lp.lines, B);
+        if (!inside.length) return lp;
+        keepLines(inside, lp);
+        return outside.length ? { ...lp, lines: outside, box: boxOfLines(outside), whole: false } : null;
+      });
+    };
+    const takeFrom = (B: Box, dx: number, dy: number) => {
+      // What lies in B now, moved by (dx, dy): read before B itself is cut.
+      const R: Polygon = [rect(B.x, B.y, B.w, B.h)];
+      for (const pc of pieces) {
+        if (!pc || !overlaps(pc.box, B)) continue;
+        const inside = intersection(pc.poly, R);
+        if (inside.length) placedPieces.push({ ...pc, poly: move(inside, dx, dy), box: boxOf(move(inside, dx, dy)) });
+      }
+      for (const lp of lines) {
+        if (!lp || !overlaps(lp.box, B)) continue;
+        const { inside } = clipLines(lp.lines, B);
+        if (inside.length) { const moved = moveLines(inside, dx, dy); placedLines.push({ ...lp, lines: moved, box: boxOfLines(moved), whole: false }); }
+      }
+    };
+    for (let k = 0; k < count; k++) {
+      const w = 1 + Math.floor(rand() * Math.max(1, p.size)), h = 1 + Math.floor(rand() * Math.max(1, p.size / 3));
+      const row = rows[Math.floor(rand() * rows.length)]!, col = Math.floor(rand() * cols);
+      const B: Box = { x: b.x + col * g, y: b.y + row * g, w: w * g, h: h * g };
+      const roll = rand();
+      if (roll < p.empty) cut(B, () => {}, () => {});
+      else if (roll < p.empty + p.repeat) {
+        // The block beside it (left or right) shown here instead.
+        const side = rand() < 0.5 ? -1 : 1;
+        const from: Box = { ...B, x: B.x + side * B.w };
+        cut(B, () => {}, () => {});
+        takeFrom(from, -side * B.w, 0);
       } else {
-        const lp = lines[target.index];
-        if (!lp || !overlaps(lp.box, bb)) continue;
-        const { inside, outside } = clipLines(lp.lines, { x: bb.x, y: bb.y, w: bb.w, h: bb.h });
-        if (!inside.length) continue;
-        const moved = moveLines(inside, ox, oy);
-        if (moved.length) displacedLines.push({ ...lp, lines: moved, box: boxOfLines(moved), whole: false });
-        if (outside.length) lines[target.index] = { ...lp, lines: outside, box: boxOfLines(outside), whole: false };
-        else lines[target.index] = null;
+        const ox = Math.round(((rand() < 0.5 ? -1 : 1) * p.shift * (0.4 + rand() * 0.6)) / g) * g;
+        cut(B, (inside, pc) => { const m = move(inside, ox, 0); placedPieces.push({ ...pc, poly: m, box: boxOf(m) }); },
+          (inside, lp) => { const m = moveLines(inside, ox, 0); placedLines.push({ ...lp, lines: m, box: boxOfLines(m), whole: false }); });
       }
     }
     const out = [
-      ...[...pieces.filter((pc): pc is Piece => !!pc), ...displacedPieces].map((pc) => toShape(pc, pc.poly)),
-      ...[...lines.filter((lp): lp is LinePiece => !!lp), ...displacedLines].map((lp) => lineShape(lp)),
-    ].filter((s): s is Shape => !!s);
+      ...[...pieces.filter((pc): pc is Piece => !!pc), ...placedPieces].map((pc) => toShape(pc, pc.poly)),
+      ...[...lines.filter((lp): lp is LinePiece => !!lp), ...placedLines].map((lp) => lineShape(lp)),
+    ].filter((sh): sh is Shape => !!sh);
     return { viewBox: geo.viewBox, shapes: out };
   },
 });
 
+/** Where line `u` (0–1, evenly spaced) goes once the lines crowd about `c` by `focus`, along `curve`. */
+function crowd(u: number, c: number, focus: number, curve: string): number {
+  const f = Math.max(0, Math.min(1, focus));
+  if (f <= 0) return u;
+  const side = u < c ? c : 1 - c;
+  if (side <= 0) return u;
+  const s = Math.abs(u - c) / side;
+  const shaped = curve === 'sine' ? 1 - Math.cos((s * Math.PI) / 2) : curve === 'expo' ? (2 ** (8 * s) - 1) / 255 : s ** 3;
+  const t = s + (shaped - s) * f;
+  return c + Math.sign(u - c) * t * side;
+}
+
+/**
+ * Thin lines cut out of the drawing, at Angle. Center and Focus crowd them about a height (Curve: how they thin
+ * out from there), Width variation makes them thicker where they crowd, Roll runs them through (px/s).
+ */
 export const scanlines = defineModifier({
   type: 'scanlines',
   label: 'Scanlines',
   kind: 'generator',
   family: 'glitch',
   params: {
-    count: { type: 'number', default: 60, min: 1, max: 300, step: 1, ramp: false, label: 'Count' },
-    width: { type: 'number', default: 0.75, min: 0.1, max: 6, step: 0.05, unit: 'px', label: 'Width' },
+    count: { type: 'number', default: 80, min: 1, max: 400, step: 1, ramp: false, label: 'Count' },
+    width: { type: 'number', default: 1, min: 0.1, max: 12, step: 0.05, unit: 'px', label: 'Width' },
+    angle: { type: 'angle', default: 0, label: 'Angle', ramp: false },
+    center: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Center' },
+    focus: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Focus' },
+    curve: { type: 'enum', default: 'power', options: ['power', 'sine', 'expo'] as const, label: 'Curve', animatable: false },
+    widthVariation: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Width variation', ramp: false },
+    roll: { type: 'number', default: 0, min: -500, max: 500, step: 1, unit: 'px/s', label: 'Roll' },
+    time: { ...TIME, idleWhen: { roll: 0 } },
   },
   apply(geo, p, ctx) {
-    const b = bounds(geo);
-    if (b.width <= 0 || b.height <= 0) return geo;
-    // Cap: between lines there is at least as much material as gap.
-    const m = Math.max(1, Math.min(Math.round(p.count), Math.floor(b.height / (2 * p.width))));
-    const gap = b.height / m;
+    const b0 = bounds(geo);
+    if (b0.width <= 0 || b0.height <= 0) return geo;
+    // Worked out with the lines level: the drawing turned by −Angle about its centre, cut, turned back.
+    const cx = b0.x + b0.width / 2, cy = b0.y + b0.height / 2, a = deg(p.angle);
+    const turn = (m: MultiPolygon, t: number) => m.map((poly) => poly.map((ring) => ring.map(([x, y]) => rotateAbout([x, y], cx, cy, t) as Pair)));
+    const turnLines = (ls: Vec2[][], t: number) => ls.map((l) => l.map((q) => rotateAbout(q, cx, cy, t)));
+    const pieces = regions(geo, ctx.resolution).map((pc) => { const poly = turn(pc.poly, -a); return { ...pc, poly, box: boxOf(poly) }; });
+    const strokes = linePieces(geo).map((lp) => { const ls = turnLines(lp.lines, -a); return { ...lp, lines: ls, box: boxOfLines(ls) }; });
+    const all = [...pieces.map((pc) => pc.box), ...strokes.map((lp) => lp.box)];
+    if (!all.length) return geo;
+    const y0 = Math.min(...all.map((q) => q.y)), y1 = Math.max(...all.map((q) => q.y + q.h)), H = y1 - y0;
+    if (!(H > 0)) return geo;
+    // Between lines there is at least as much drawing as gap, on average.
+    const m = Math.max(1, Math.min(Math.round(p.count), Math.floor(H / (2 * p.width))));
+    const roll = (p.roll * p.time) / H;
+    const at = Array.from({ length: m }, (_, i) => crowd((((i + 0.5) / m + roll) % 1 + 1) % 1, p.center, p.focus, p.curve)).sort((u, v) => u - v);
+    const bars: Box[] = at.map((u, i) => {
+      const gap = ((at[Math.min(m - 1, i + 1)]! - at[Math.max(0, i - 1)]!) / (i > 0 && i < m - 1 ? 2 : 1)) || 1 / m;
+      const k = 1 + (Math.max(0.3, Math.min(3, 1 / m / gap)) - 1) * p.widthVariation;
+      // Never more than most of the gap around it, so crowded lines stay lines.
+      const w = Math.min(p.width * k, Math.max(p.width * 0.3, 0.6 * gap * H));
+      return { x: -1e7, y: y0 + u * H - w / 2, w: 2e7, h: w };
+    });
     const out: Shape[] = [];
-    for (const pc of regions(geo, ctx.resolution)) {
-      // Only the lines crossing the piece's height.
-      const lines: MultiPolygon = [];
-      const i0 = Math.max(0, Math.floor((pc.box.y - b.y) / gap - 1)), i1 = Math.min(m - 1, Math.ceil((pc.box.y + pc.box.h - b.y) / gap));
-      for (let i = i0; i <= i1; i++) lines.push([rect(pc.box.x - 1, b.y + (i + 0.5) * gap - p.width / 2, pc.box.w + 2, p.width)]);
-      const sh = toShape(pc, lines.length ? difference(pc.poly, lines) : pc.poly);
+    for (const pc of pieces) {
+      const hit = bars.filter((r) => r.y <= pc.box.y + pc.box.h && r.y + r.h >= pc.box.y).map((r) => [rect(pc.box.x - 1, r.y, pc.box.w + 2, r.h)] as Polygon);
+      const sh = toShape(pc, turn(hit.length ? difference(pc.poly, hit) : pc.poly, a));
       if (sh) out.push(sh);
     }
-    // Strokes: the parts falling on each little line are removed.
-    for (const lp of linePieces(geo)) {
+    for (const lp of strokes) {
       let rest = lp.lines;
-      for (let i = 0; i < m; i++) {
-        const y = b.y + (i + 0.5) * gap - p.width / 2;
-        if (y > lp.box.y + lp.box.h || y + p.width < lp.box.y) continue;
-        rest = clipLines(rest, { x: lp.box.x - 1, y, w: lp.box.w + 2, h: p.width }).outside;
-      }
-      const sh = rest.length && lineShape({ ...lp, lines: rest, whole: false });
+      for (const r of bars) if (r.y <= lp.box.y + lp.box.h && r.y + r.h >= lp.box.y) rest = clipLines(rest, { x: lp.box.x - 1, y: r.y, w: lp.box.w + 2, h: r.h }).outside;
+      const sh = rest.length && lineShape({ ...lp, lines: turnLines(rest, a), whole: false });
       if (sh) out.push(sh);
     }
     return { viewBox: geo.viewBox, shapes: out };
   },
 });
+const rotateAbout = ([x, y]: Vec2, cx: number, cy: number, t: number): Vec2 => {
+  const c = Math.cos(t), s = Math.sin(t);
+  return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c];
+};
 
 /**
- * Streaks escaping sideways, leaving from the real edge of the shape. With Bite, as if the band had
- * shifted: what sticks out on one side is missing on the other, at the same height. Bite is the size
- * of that gap relative to the streak: 0, no gap; 1, the same; less, smaller; more, larger.
+ * Pixel drag: in thin rows (Height, varied by Height variation) the drawing is dragged sideways, as a broken frame
+ * stretches its last column of pixels: from a column inside the row (From › Inside) or from the drawing's edge,
+ * Length px towards Direction, fading (Fade) over Steps bands. What lay under the drag in that row is gone.
+ * Filled shapes only; lines are left as they are.
  */
 export const streaks = defineModifier({
   type: 'streaks',
@@ -289,95 +358,67 @@ export const streaks = defineModifier({
   kind: 'generator',
   family: 'glitch',
   params: {
-    count: { type: 'number', default: 6, min: 1, max: 40, step: 1, ramp: false, label: 'Count' },
-    length: { type: 'number', default: 0.15, min: 0.01, max: 1, step: 0.01, unit: 'fraction', label: 'Length' },
-    width: { type: 'number', default: 1.5, min: 0.25, max: 10, step: 0.25, unit: 'px', label: 'Width' },
-    bite: { type: 'number', default: 1, min: 0, max: 2, step: 0.05, label: 'Bite' },
+    count: { type: 'number', default: 8, min: 1, max: 80, step: 1, ramp: false, label: 'Count' },
+    height: { type: 'number', default: 4, min: 0.5, max: 60, step: 0.5, unit: 'px', label: 'Height' },
+    heightVariation: { type: 'number', display: 'percent', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Height variation', ramp: false },
+    length: { type: 'number', default: 160, min: 0, max: 2000, step: 1, unit: 'px', label: 'Length' },
+    direction: { type: 'enum', default: 'right', options: ['right', 'left', 'both'] as const, label: 'Direction', animatable: false },
+    from: { type: 'enum', default: 'inside', options: ['inside', 'edge'] as const, label: 'From', animatable: false },
+    fade: { type: 'number', display: 'percent', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Fade', ramp: false },
+    steps: { type: 'number', default: 6, min: 1, max: 24, step: 1, label: 'Steps', ramp: false },
+    rate: RATE,
     seed: { type: 'seed', default: 1 },
+    time: { ...TIME, idleWhen: { rate: 0 } },
   },
   apply(geo, p, ctx) {
     const b = bounds(geo);
     if (b.width <= 0 || b.height <= 0) return geo;
-    const size = Math.max(b.width, b.height);
-    const rand = rng(p.seed);
-    // In the drawing's colour (the first filled shape's or, if none, its stroke's).
-    const fill = geo.shapes.find((s) => s.style.fill && s.style.fill !== 'none')?.style.fill ?? geo.shapes.find(isLine)?.style.stroke ?? '#000000';
-    // The outline of what is visible, as polylines: each streak leaves from the shape's real edge at its height
-    // (not from the box, which in a round shape or a ring is far away).
-    const outline = geo.shapes
-      .filter((s) => (s.style.fill ?? 'black') !== 'none' || isLine(s))
-      .flatMap((s) => s.subpaths.map((sp) => {
-        const pts = flatten(sp, 16);
-        if (sp.closed) pts.push(sp.start);
-        return pts;
-      }));
-    const bars: Shape[] = [];
-    const bites: Box[] = [];
+    const rand = rng(p.seed * 7919 + glitchMoment(p.time, p.rate) * 104729);
+    let pieces: (Piece | null)[] = regions(geo, ctx.resolution);
+    if (!pieces.length) return geo;
+    const smears: Shape[] = [];
+    const steps = Math.max(1, Math.round(p.steps));
     for (let k = 0; k < Math.round(p.count); k++) {
-      // A height the shape passes through (a few attempts; a ring has gaps).
-      let y = 0, span: [number, number] | null = null;
-      for (let tries = 0; tries < 12 && !span; tries++) {
-        y = b.y + rand() * b.height;
-        span = spanAt(outline, y + p.width / 2);
-      }
-      const len = p.length * size * (0.4 + rand());
-      const left = rand() < 0.5;
-      if (!span) continue;
-      const deep = Math.max(0, p.bite) * len;
-      const edge = left ? span[0] : span[1];
-      // Without a gap, the streak goes a little into the shape (so it looks attached); with a gap, it leaves from the edge.
-      const inside = deep > 0 ? 0 : len * 0.3;
-      const x0 = left ? edge - len + inside : edge - inside;
-      const sp = toSubPath(rect(x0, y, len, p.width));
-      if (sp) bars.push({ subpaths: [sp], style: { fill } });
-      // The gap, on the opposite edge: it sticks out on the left, missing on the right (and vice versa).
-      if (deep > 0) bites.push({ x: left ? span[1] - deep : span[0], y, w: deep, h: p.width });
-    }
-    // The bites: removed from the shapes they touch; the others stay as they were (with their curves).
-    let shapes = geo.shapes;
-    if (bites.length) {
-      const cutPolys: MultiPolygon = bites.map((r) => [rect(r.x, r.y, r.w, r.h)]);
-      const fills = new Map(regions(geo, ctx.resolution).map((pc) => [pc.shape, pc]));
-      const lines = new Map(linePieces(geo).map((lp) => [lp.shape, lp]));
-      shapes = geo.shapes.flatMap((shape) => {
-        const pc = fills.get(shape);
-        if (pc) {
-          if (!bites.some((r) => overlaps(pc.box, r))) return [shape];
-          const sh = toShape(pc, difference(pc.poly, cutPolys));
-          return sh ? [sh] : [];
-        }
-        const lp = lines.get(shape);
-        if (lp) {
-          const hit = bites.filter((r) => overlaps(lp.box, r));
-          if (!hit.length) return [shape];
-          let rest = lp.lines;
-          for (const r of hit) rest = clipLines(rest, r).outside;
-          const sh = rest.length && lineShape({ ...lp, lines: rest, whole: false });
-          return sh ? [sh] : [];
-        }
-        return [shape];
+      const h = Math.max(0.5, p.height * (1 - p.heightVariation * rand()));
+      const y = b.y + rand() * Math.max(0, b.height - h);
+      const dir = p.direction === 'left' ? -1 : p.direction === 'right' ? 1 : rand() < 0.5 ? -1 : 1;
+      const band: Polygon = [rect(b.x - 1, y, b.width + 2, h)];
+      // The row as it is: each piece's part of it, and where the row's drawing ends on the dragged side.
+      const parts = pieces.flatMap((pc) => (pc && pc.box.y <= y + h && pc.box.y + pc.box.h >= y ? [{ pc, slice: intersection(pc.poly, band) }] : [])).filter((q) => q.slice.length);
+      if (!parts.length) continue;
+      const boxes = parts.map((q) => boxOf(q.slice));
+      const lo = Math.min(...boxes.map((q) => q.x)), hi = Math.max(...boxes.map((q) => q.x + q.w));
+      const x0 = p.from === 'edge' ? (dir > 0 ? hi : lo) : lo + rand() * (hi - lo);
+      // The column dragged: the thinnest strip of the row at x0 (on its inner side).
+      const strip = Math.max(0.5, Math.min(2, (hi - lo) / 50));
+      const column: Polygon = [rect(dir > 0 ? x0 - strip : x0, y, strip, h)];
+      const cols = parts.map((q) => ({ pc: q.pc, col: intersection(q.slice, column) })).filter((q) => q.col.length);
+      // What the drag covers is gone from the row.
+      const covered: Polygon = [rect(dir > 0 ? x0 : x0 - p.length, y, p.length, h)];
+      pieces = pieces.map((pc) => {
+        if (!pc || !overlaps(pc.box, boxOf([covered]))) return pc;
+        const rest = difference(pc.poly, covered);
+        return rest.length ? { ...pc, poly: rest, box: boxOf(rest) } : null;
       });
+      // The column stretched over Length, in Steps bands that fade out.
+      for (const { pc, col } of cols) {
+        for (let i = 0; i < steps; i++) {
+          const a0 = (i / steps) * p.length, a1 = ((i + 1) / steps) * p.length;
+          const stretched = col.map((poly) => poly.map((ring) => ring.map(([x, yy]) => {
+            const t = dir > 0 ? (x - (x0 - strip)) / strip : (x0 + strip - x) / strip;
+            return [x0 + dir * (a0 + t * (a1 - a0)), yy] as Pair;
+          })));
+          const opacity = Math.max(0, 1 - p.fade * (i + 0.5) / steps);
+          const sh = opacity > 0.01 && toShape(pc, stretched);
+          if (sh) smears.push({ ...sh, style: { ...sh.style, opacity: String(Number(sh.style.opacity ?? 1) * opacity) } });
+        }
+      }
     }
-    return { viewBox: geo.viewBox, shapes: [...shapes, ...bars] };
+    const kept = pieces.filter((pc): pc is Piece => !!pc).map((pc) => toShape(pc, pc.poly)).filter((sh): sh is Shape => !!sh);
+    const lines = geo.shapes.filter(isLine);
+    return { viewBox: geo.viewBox, shapes: [...kept, ...lines, ...smears] };
   },
 });
-
-/** Where the horizontal `y` crosses the outline: the first and last points, or null if it doesn't touch it. */
-function spanAt(lines: Vec2[][], y: number): [number, number] | null {
-  let x0 = Infinity, x1 = -Infinity;
-  for (const pts of lines) {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay] = pts[i]!, [bx, by] = pts[i + 1]!;
-      if ((ay <= y && by >= y) || (by <= y && ay >= y)) {
-        const x = ay === by ? Math.min(ax, bx) : ax + ((y - ay) / (by - ay)) * (bx - ax);
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (ay === by) x1 = Math.max(x1, ax, bx);
-      }
-    }
-  }
-  return x0 <= x1 ? [x0, x1] : null;
-}
 
 type Box = { x: number; y: number; w: number; h: number };
 function boxOf(m: MultiPolygon): Box {
@@ -395,128 +436,58 @@ const rect = (x: number, y: number, w: number, h: number): Pair[] => [[x, y], [x
 const move = (m: MultiPolygon, dx: number, dy: number): MultiPolygon => m.map((poly) => poly.map((ring) => ring.map(([x, y]) => [x + dx, y + dy] as Pair)));
 
 /**
- * Channels extracts RGB/CMY plates from vector paint, retaining gradient stops and paint alpha.
- * Red and blue shift along Angle; green stays put. Duo retains the previous two-colour copies.
- * Nested geometry and filters affect the shifted plates only (the copies in Duo).
+ * The picture split into its red, green and blue channels: red shifted one way along Angle, blue the other, green
+ * in place, added back (screen; on a light background the CMY plates, multiplied). Jitter jumps further at some
+ * moments (Chance, Rate a second); with Band, rows of that height jump on their own.
  */
 export const rgbsplit = defineModifier({
   type: 'rgbsplit',
-  holds: true,
   label: 'RGB Split',
-  kind: 'generator',
+  kind: 'filter',
   family: 'glitch',
   params: {
-    mode: { type: 'enum', default: 'channels', options: ['channels', 'duo'] as const, label: 'Mode', animatable: false },
-    distance: { type: 'number', default: 3, min: 0, max: 60, step: 0.5, unit: 'px', label: 'Distance' },
+    distance: { type: 'number', default: 4, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Distance' },
     angle: { type: 'angle', default: 0, label: 'Angle', ramp: false },
-    background: { type: 'enum', default: 'dark', options: ['dark', 'light'] as const, label: 'Background', animatable: false, showIf: { mode: ['channels'] } },
-    colorA: { type: 'color', default: '#00e5ff', label: 'Color A', showIf: { mode: ['duo'] } },
-    colorB: { type: 'color', default: '#ff2bd6', label: 'Color B', showIf: { mode: ['duo'] } },
-    layer: { type: 'enum', default: 'behind', options: ['behind', 'front'] as const, label: 'Layer', animatable: false, showIf: { mode: ['duo'] } },
-    blend: { type: 'enum', default: 'normal', options: BLEND_MODES, label: 'Blend', animatable: false, showIf: { mode: ['duo'] } },
-    original: { type: 'boolean', default: true, label: 'Original', showIf: { mode: ['duo'] } },
+    jitter: { type: 'number', default: 0, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Jitter' },
+    chance: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Chance', ramp: false },
+    rate: { ...RATE, default: 8 },
+    band: { type: 'number', default: 0, min: 0, max: 400, step: 1, unit: 'px', label: 'Band', ramp: false },
+    background: { type: 'enum', default: 'dark', options: ['dark', 'light'] as const, label: 'Background', animatable: false },
+    seed: { type: 'seed', default: 1 },
+    time: { ...TIME, idleWhen: { jitter: 0 } },
   },
-  apply(geo, p, ctx) {
-    const channels = p.mode === 'channels';
-    if (!(p.distance > 0) && (p.original || channels)) return geo;
-    const a = deg(p.angle);
-    const [dx, dy] = [Math.cos(a) * p.distance, Math.sin(a) * p.distance];
-    const shift = (s: Shape, sx: number, sy: number): Shape['subpaths'] =>
-      s.subpaths.map((sp) => ({
-        start: [sp.start[0] + sx, sp.start[1] + sy] as Vec2,
-        segs: sp.segs.map((g) => ({ c1: [g.c1[0] + sx, g.c1[1] + sy] as Vec2, c2: [g.c2[0] + sx, g.c2[1] + sy] as Vec2, p: [g.p[0] + sx, g.p[1] + sy] as Vec2 })),
-        closed: sp.closed,
-      }));
-    const paint = (v: string | undefined, color: string) => (v && v !== 'none' ? color : v);
-    const copy = (color: string, sx: number, sy: number): Shape[] =>
-      geo.shapes.map((s) => ({
-        ...s,
-        subpaths: shift(s, sx, sy),
-        style: {
-          ...s.style,
-          fill: paint(s.style.fill ?? 'black', color)!,
-          ...(s.style.stroke ? { stroke: paint(s.style.stroke, color)! } : {}),
-          ...(p.blend !== 'normal' ? { 'mix-blend-mode': p.blend } : {}),
-        },
-      }));
-    if (channels) return splitChannels(geo, ctx, p.background === 'light', dx, dy, shift);
-    // The first in the list is painted first (it ends up behind).
-    const copies = processRGBCopies(geo, { viewBox: geo.viewBox, shapes: [...copy(p.colorA, -dx, -dy), ...copy(p.colorB, dx, dy)] }, ctx);
-    // Without the original: only the copies.
-    const base = p.original ? geo.shapes : [];
-    const shapes = p.layer === 'front' ? [...base, ...copies.shapes] : [...copies.shapes, ...base];
-    return { viewBox: geo.viewBox, shapes, ...(copies.inner ? { inner: copies.inner } : {}) };
+  apply: (geo) => geo,
+  filterPad: (p) => Math.max(0, p.distance) + Math.max(0, p.jitter) + 2,
+  filter: (p, { input, out, id }, place) => {
+    const d = rgbShift(p);
+    const turn = ((p.angle + place.rotation) * Math.PI) / 180, ux = Math.cos(turn), uy = Math.sin(turn);
+    const light = p.background === 'light';
+    const keep = (k: number) => [0, 1, 2].map((row) => (row === k ? `${row === 0 ? 1 : 0} ${row === 1 ? 1 : 0} ${row === 2 ? 1 : 0} 0 0` : `0 0 0 0 ${light ? 1 : 0}`)).join(' ') + ' 0 0 0 1 0';
+    const f = (v: number) => String(Math.round(v * 1000) / 1000);
+    let bands = '', most = 0;
+    if (p.band > 0 && p.jitter > 0) {
+      // A map of rows: each row's jump as a colour (red: along x, green: along y, 0.5 none), read by both plates.
+      const [x, y, w, h] = place.region, step = Math.max(1, p.band), w0 = glitchMoment(p.time, p.rate);
+      const k0 = Math.floor(y / step), k1 = Math.min(k0 + 400, Math.ceil((y + h) / step));
+      most = p.jitter;
+      let rows = '';
+      for (let k = k0; k < k1; k++) {
+        const e = rgbJump(k, w0, p);
+        if (!e) continue;
+        const r = 50 + (50 * ux * e) / most, g = 50 + (50 * uy * e) / most;
+        rows += `<rect x="0" y="${f(k * step - y)}" width="${f(w)}" height="${f(step)}" fill="rgb(${f(r)}%,${f(g)}%,50%)"/>`;
+      }
+      const map = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(Math.min(2048, w))}" height="${Math.ceil(Math.min(2048, h))}" viewBox="0 0 ${f(w)} ${f(h)}" preserveAspectRatio="none"><rect width="100%" height="100%" fill="rgb(50%,50%,50%)"/>${rows}</svg>`;
+      bands = `<feImage href="data:image/svg+xml;utf8,${encodeURIComponent(map)}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="none" result="${id}-bands"/>`;
+    }
+    // A plate: channel k shifted by `sign` × the split (and, with Band, its row's jump).
+    const plate = (k: number, sign: number) => {
+      const moved = `<feColorMatrix in="${input}" type="matrix" values="${keep(k)}" result="${id}-c${k}"/>` +
+        `<feOffset in="${id}-c${k}" dx="${f(sign * ux * d)}" dy="${f(sign * uy * d)}" result="${id}-o${k}"/>`;
+      return most && sign ? moved + `<feDisplacementMap in="${id}-o${k}" in2="${id}-bands" scale="${f(-sign * 2 * most)}" xChannelSelector="R" yChannelSelector="G" result="${id}-p${k}"/>` : moved + `<feOffset in="${id}-o${k}" result="${id}-p${k}"/>`;
+    };
+    const mode = light ? 'multiply' : 'screen';
+    return bands + plate(0, -1) + plate(1, 0) + plate(2, 1) +
+      `<feBlend in="${id}-p0" in2="${id}-p1" mode="${mode}" result="${id}-rg"/><feBlend in="${id}-rg" in2="${id}-p2" mode="${mode}" result="${out}"/>`;
   },
 });
-
-/** A short fingerprint of a string (FNV-1a), to name filters. */
-function hashText(text: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(36);
-}
-
-/** Nested geometry and filters affect only the shifted plates in either mode. */
-function processRGBCopies(geo: Geometry, input: Geometry, ctx: ModifierContext, plate = ''): Geometry {
-  let copies = input;
-  const children = ctx.children.filter((c) => c.enabled);
-  for (const c of children) {
-    if (c.def.kind === 'filter') continue;
-    copies = keepInner(copies, c.def.apply(copies, c.params as never, { ...ctx, bounds: bounds(copies), children: c.children }));
-  }
-  const chain = chainFrom(children.map((c) => ({ def: c.def, params: c.params })));
-  let inner = { ...geo.inner, ...copies.inner };
-  if (chain) {
-    const key = `rgb${plate}${hashText(JSON.stringify(children.filter((c) => c.def.kind === 'filter').map((c) => [c.def.type, c.params])))}`;
-    copies = { ...copies, shapes: copies.shapes.map((s) => ({ ...s, wrap: [...(s.wrap ?? []), `@${key}`] })) };
-    inner = { ...inner, [key]: { chain, ref: bounds(copies) } };
-  }
-  return { ...copies, ...(Object.keys(inner).length ? { inner } : {}) };
-}
-
-/**
- * Channels mode: the drawing split into its red, green and blue channels, red shifted one way, blue
- * the other, green in place, and added back together (screen). Where the three meet the original
- * colour comes back exactly; only the edges fringe, like a lens or a misaligned monitor. On a light
- * background the subtraction does the same with cyan, magenta and yellow plates (multiply).
- * Nested effects apply to the shifted channels only, so the green plate keeps the drawing in place.
- */
-function splitChannels(
-  geo: Geometry,
-  ctx: ModifierContext,
-  light: boolean,
-  dx: number,
-  dy: number,
-  shift: (s: Shape, sx: number, sy: number) => Shape['subpaths'],
-): Geometry {
-  const blend = light ? 'multiply' : 'screen';
-  // The channel `k` of a colour: on its own (screen) or with the other two full (multiply).
-  const plate = (value: string, k: number): string => {
-    const rgb = parseColor(value);
-    if (!rgb) return value;
-    return toHex([k === 0 ? rgb[0] : light ? 255 : 0, k === 1 ? rgb[1] : light ? 255 : 0, k === 2 ? rgb[2] : light ? 255 : 0, rgb[3]]);
-  };
-  const channel = (k: number, sx: number, sy: number): Shape[] =>
-    geo.shapes.map((s) => {
-      const style: Style = { ...s.style, 'mix-blend-mode': blend };
-      const idOf = (id: string) => `${id}-split-${light ? 'cmy' : 'rgb'}-${k}`;
-      const gradients = s.gradients?.map((g) => ({ ...g, id: idOf(g.id), ...(g.href && s.gradients?.some((other) => other.id === g.href) ? { href: idOf(g.href) } : {}), stops: g.stops.map((stop) => ({ ...stop, color: plate(stop.color, k) })) }));
-      const paint = (value: string): string => {
-        const m = /^url\(#([^)]+)\)$/.exec(value.trim());
-        const index = m ? s.gradients?.findIndex((g) => g.id === m[1]) : undefined;
-        return index !== undefined && index >= 0 ? `url(#${gradients![index]!.id})` : plate(value, k);
-      };
-      style.fill = paint(s.style.fill ?? 'black');
-      if (s.style.stroke) style.stroke = paint(s.style.stroke);
-      return { ...s, subpaths: shift(s, sx, sy), style, blendPass: k, ...(gradients ? { gradients } : {}) };
-    });
-  // Filter each shifted plate independently: putting both in a shared screen-blended filter
-  // would composite their overlap normally before blending and lose one of the channels.
-  const red = processRGBCopies(geo, { viewBox: geo.viewBox, shapes: channel(0, -dx, -dy) }, ctx, 'r');
-  const blue = processRGBCopies(geo, { viewBox: geo.viewBox, shapes: channel(2, dx, dy) }, ctx, 'b');
-  const inner = { ...red.inner, ...blue.inner };
-  return { viewBox: geo.viewBox, shapes: [...red.shapes, ...blue.shapes, ...channel(1, 0, 0)], ...(Object.keys(inner).length ? { inner } : {}) };
-}

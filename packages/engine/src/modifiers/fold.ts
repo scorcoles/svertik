@@ -28,7 +28,8 @@ function bessel(m: number, x: number): number {
 
 export function foldSheet(p: { folds: number; amount: number; angle: number; phase: number; profile?: string; origin?: unknown; perspective?: number }, b: Bounds): FoldSheet | null {
   const a = (p.angle * Math.PI) / 180, across = Math.abs(b.width * Math.cos(a)) + Math.abs(b.height * Math.sin(a));
-  const amount = Math.max(0, Math.min(1, p.amount));
+  // (Negative: folded the other way, each crest a crease and each crease a crest: the pleats half a wave along.)
+  const amount = Math.min(1, Math.abs(p.amount)), back = p.amount < 0 ? Math.PI : 0;
   if (!(across > 0) || !(amount > 0)) return null;
   const o = Array.isArray(p.origin) ? p.origin as number[] : [0.5, 0.5];
   // Amount is how much narrower it is seen across the pleats (50 %: half as wide): each face turns as far as that takes.
@@ -36,7 +37,7 @@ export function foldSheet(p: { folds: number; amount: number; angle: number; pha
   return {
     ox: b.x + (o[0] ?? 0.5) * b.width, oy: b.y + (o[1] ?? 0.5) * b.height, angle: a,
     // Folds creases across the drawing: Folds + 1 faces, the Origin on a crease when they are odd, mid-face when even.
-    k: (Math.PI * (folds + 1)) / across, phase: (p.phase * Math.PI) / 180 + (folds % 2 ? 0 : Math.PI / 2), sharp: p.profile === 'sharp',
+    k: (Math.PI * (folds + 1)) / across, phase: (p.phase * Math.PI) / 180 + (folds % 2 ? 0 : Math.PI / 2) + back, sharp: p.profile === 'sharp',
     turn, seen: 1 - amount, terms: [bessel(2, turn) / j0, bessel(4, turn) / j0, bessel(6, turn) / j0],
     near: 0.12 * Math.max(0, Math.min(1, p.perspective ?? 0)) * Math.sin(turn),
   };
@@ -89,7 +90,7 @@ export const fold = defineModifier({
   kind: 'deformer',
   params: {
     profile: { type: 'enum', default: 'soft', options: ['soft', 'sharp'] as const, label: 'Profile', animatable: false },
-    amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount' },
+    amount: { type: 'number', display: 'percent', default: 0.5, min: -1, max: 1, step: 0.01, label: 'Amount' },
     origin: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Origin' },
     folds: { type: 'number', default: 6, min: 1, max: 60, step: 1, label: 'Folds' },
     perspective: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Perspective' },

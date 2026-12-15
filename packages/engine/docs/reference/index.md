@@ -30,7 +30,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Perspective](effects/perspective.md) | `perspective` | Free perspective: each corner of the drawing goes where you drag its handle. |
 | [Envelope](effects/envelope.md) | `envelope` | Envelope distortion: drag the nine points of the mesh and the drawing bends with it. |
 | [Keep Bounds](effects/keepbounds.md) | `keepbounds` | Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. |
-| [Fold](effects/fold.md) | `fold` | The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). |
+| [Fold](effects/fold.md) | `fold` | The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin; negative: folded the other way, each crest a crease and each crease a crest), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). |
 | [Path Wrap](effects/pathwrap.md) | `pathwrap` | Wraps the drawing along another object's path (its longest one). |
 | [Morph](effects/morph.md) | `morph` | Morphs this drawing into another object's shape. |
 | [Trim](effects/trim.md) | `trim` | Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. |
@@ -146,10 +146,10 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | Effect | Type | What it does |
 | --- | --- | --- |
 | [Slices](effects/slices.md) | `slices` | Glitch: horizontal bands of the drawing shifted sideways, each one an element. |
-| [Blocks](effects/blocks.md) | `blocks` | Glitch: rectangular blocks cut out and shown displaced, leaving their gap. |
-| [Scanlines](effects/scanlines.md) | `scanlines` | Glitch: scan lines across the drawing, clipped to it. |
-| [Streaks](effects/streaks.md) | `streaks` | Glitch: streaks escaping sideways from the real edge of the shape. |
-| [RGB Split](effects/rgbsplit.md) | `rgbsplit` | Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. |
+| [Blocks](effects/blocks.md) | `blocks` | Glitch: broken video compression. |
+| [Scanlines](effects/scanlines.md) | `scanlines` | Glitch: thin lines cut out of the drawing, at Angle. |
+| [Streaks](effects/streaks.md) | `streaks` | Glitch: pixel drag. |
+| [RGB Split](effects/rgbsplit.md) | `rgbsplit` | Glitch: a filter that splits the picture into its red, green and blue channels: red shifted Distance one way along Angle, blue the other, green in place, added back (on a Light background, the CMY plates multiplied). |
 
 ### Filters
 

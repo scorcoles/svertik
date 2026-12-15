@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { covers, simplify } from '../src/clip';
 import { sampleScene } from '../src/animation';
 import { spotAmount, bend, bones, bounds, builtins, createEngine, validateScene, noise, randomizeParams, resolveParams, rng, spherize, transform, twist, wave, zeroParams, toSVG, type SceneV1, type Shape, type StackInput } from '../src';
+import { rgbShift } from '../src/glitch-signal';
 
 const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="20" y="20" width="60" height="60"/></svg>';
 const scene = (stack: StackInput['stack']): StackInput => ({ source: square, stack });
@@ -715,15 +716,15 @@ describe('fractal fit and glitch', () => {
     const sl = run([{ id: 's', type: 'slices', params: { count: 6, chance: 1, seed: 3 } }]);
     expect(new Set(sl.shapes.map((s) => s.clone)).size).toBe(6);
     expect(JSON.stringify(run([{ id: 's', type: 'slices', params: { count: 6, chance: 1, seed: 3 } }]))).toBe(JSON.stringify(sl));
-    // Blocks: more pieces (what is inside each block, separate) and the same surface moved.
-    expect(run([{ id: 'b', type: 'blocks', params: { count: 4, size: 0.2, seed: 2 } }]).shapes.length).toBeGreaterThan(1);
+    // Blocks: more pieces (what came out of each block, separate).
+    expect(run([{ id: 'b', type: 'blocks', params: { count: 4, grid: 10, size: 3, repeat: 0, empty: 0, seed: 2 } }]).shapes.length).toBeGreaterThan(1);
     // Scanlines: the square is still one, with gaps.
     const sc = run([{ id: 'l', type: 'scanlines', params: { count: 10 } }]);
     expect(sc.shapes).toHaveLength(1);
     expect(sc.shapes[0]!.subpaths.length).toBeGreaterThan(5);
-    // Streaks: the drawing, plus streaks in the drawing colour.
-    const st = run([{ id: 'r', type: 'streaks', params: { count: 5 } }]);
-    expect(st.shapes).toHaveLength(6);
+    // Streaks: the drawing, plus the dragged rows (Steps bands each) in the drawing's colour.
+    const st = run([{ id: 'r', type: 'streaks', params: { count: 5, steps: 4, fade: 0.5 } }]);
+    expect(st.shapes.length).toBeGreaterThan(5);
     // Chained: the bands go through the blocks.
     expect(run([{ id: 's', type: 'slices', params: { seed: 1 } }, { id: 'b', type: 'blocks', params: { seed: 1 } }]).shapes.length).toBeGreaterThan(sl.shapes.length);
   });
@@ -1026,12 +1027,12 @@ describe('glitch on strokes (no fill)', () => {
   const points = (geo: ReturnType<typeof run>) => JSON.stringify(geo.shapes.map((s) => s.subpaths));
 
   it('Blocks cuts and displaces the rings', () => {
-    const before = run(rings, 'blocks', { count: 0 });
-    const after = run(rings, 'blocks', { count: 12, size: 0.15, shift: 0.1, seed: 3 });
+    const before = createEngine(builtins).evaluateStack({ source: rings, stack: [] });
+    const after = run(rings, 'blocks', { count: 12, grid: 10, size: 3, shift: 20, repeat: 0, empty: 0, cluster: 0, seed: 3 });
     expect(points(after)).not.toBe(points(before));
     expect(before.shapes).toHaveLength(2);
-    // It moves pieces, it does not lose them: the total length is that of the two rings (2π · 120).
-    expect(length(after)).toBeCloseTo(2 * Math.PI * 120, 0);
+    // It moves pieces, it does not lose them: the same length as the same blocks left in place.
+    expect(length(after)).toBeCloseTo(length(run(rings, 'blocks', { count: 12, grid: 10, size: 3, shift: 0, repeat: 0, empty: 0, cluster: 0, seed: 3 })), 3);
     expect(after.shapes.every((s) => s.style.fill === 'none' && s.style.stroke === '#ededed')).toBe(true);
   });
 
@@ -1049,105 +1050,61 @@ describe('glitch on strokes (no fill)', () => {
 });
 
 describe('streaks', () => {
-  it('with Bite, each streak leaves a gap in the shape; with 0, the shape stays intact', () => {
-    const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#777"/></svg>';
-    const run = (bite: number) => createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 's', type: 'streaks', params: { count: 5, width: 4, bite, seed: 2 } }] });
-    const intact = run(0).shapes[0]!;
-    expect(intact.subpaths).toHaveLength(1);
-    expect(intact.subpaths[0]!.segs).toHaveLength(4);
-    // With a gap, the square outline has more vertices (the notches).
-    const bitten = run(1).shapes[0]!;
-    expect(bitten.subpaths.reduce((n, sp) => n + sp.segs.length, 0)).toBeGreaterThan(4 + 5 * 3);
+  const run = (params: Record<string, unknown>) => createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 'r', type: 'streaks', params }] });
+  it('drags rows of the drawing sideways, fading, past its edge', () => {
+    const geo = run({ count: 3, length: 50, steps: 5, fade: 0.8, direction: 'right', from: 'inside', seed: 2 });
+    const smears = geo.shapes.filter((sh) => sh.style.opacity !== undefined && Number(sh.style.opacity) < 1);
+    expect(smears.length).toBeGreaterThan(0);
+    // Further from where it starts, fainter.
+    const right = (sh: Shape) => Math.max(...sh.subpaths.flatMap((sp) => [sp.start[0], ...sp.segs.map((g) => g.p[0])]));
+    const sorted = [...smears].sort((a, b) => right(a) - right(b));
+    expect(Number(sorted[0]!.style.opacity)).toBeGreaterThan(Number(sorted.at(-1)!.style.opacity));
+    // The drag reaches past the square's right edge (x 80).
+    expect(right(sorted.at(-1)!)).toBeGreaterThan(80);
   });
-
-  it('what sticks out on one side is missing on the other, the same length with Bite 1', () => {
-    const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#777"/></svg>';
-    const geo = createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 's', type: 'streaks', params: { count: 1, width: 4, bite: 1, seed: 7 } }] });
-    const [shape, bar] = geo.shapes;
-    const xs = (sh: typeof shape) => sh!.subpaths.flatMap((sp) => [sp.start, ...sp.segs.map((g) => g.p)]).map((q) => q[0]);
-    const barX = xs(bar);
-    const barLen = Math.max(...barX) - Math.min(...barX);
-    const outLeft = Math.min(...barX) < 0;
-    // The notch: the square vertices that are neither on its corners nor on its top and bottom sides.
-    const notch = shape!.subpaths.flatMap((sp) => [sp.start, ...sp.segs.map((g) => g.p)]).filter((q) => q[1] > 0.5 && q[1] < 199.5 && q[0] > 0.5 && q[0] < 199.5).map((q) => q[0]);
-    expect(notch.length).toBeGreaterThan(0);
-    // It sticks out on the left: the notch is on the right, and goes in as far as the streak sticks out.
-    if (outLeft) expect(200 - Math.min(...notch)).toBeCloseTo(barLen, 0);
-    else expect(Math.max(...notch)).toBeCloseTo(barLen, 0);
+  it('with Rate, another set of rows each moment; the same moment, the same rows', () => {
+    const at = (time: number) => JSON.stringify(run({ count: 4, rate: 10, seed: 1, time }).shapes.map((sh) => sh.subpaths));
+    expect(at(0.01)).toBe(at(0.05));
+    expect(at(0.01)).not.toBe(at(0.15));
   });
+});
 
-  it('each streak leaves from the real outline (on a circle, not from its box)', () => {
-    const circle = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="100" fill="#777"/></svg>';
-    const geo = createEngine(builtins).evaluateStack({ source: circle, stack: [{ id: 's', type: 'streaks', params: { count: 40, length: 0.1, width: 1, seed: 3 } }] });
-    const streaks = geo.shapes.slice(1);
-    expect(streaks).toHaveLength(40);
-    for (const s of streaks) {
-      const pts = [s.subpaths[0]!.start, ...s.subpaths[0]!.segs.map((g) => g.p)];
-      const xs = pts.map((q) => q[0]), y = (Math.min(...pts.map((q) => q[1])) + Math.max(...pts.map((q) => q[1]))) / 2;
-      // The circle edge at that height.
-      const half = Math.sqrt(Math.max(0, 100 ** 2 - (y - 100) ** 2));
-      const [e0, e1] = [100 - half, 100 + half];
-      const touches = (x: number) => Math.min(...xs) - 1 <= x && x <= Math.max(...xs) + 1;
-      expect(touches(e0) || touches(e1)).toBe(true);
-    }
+describe('scanlines crowding', () => {
+  const ys = (params: Record<string, unknown>) => {
+    const geo = createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 'l', type: 'scanlines', params }] });
+    // The gaps' edges: the y of every horizontal stretch of the outline inside the square.
+    return [...new Set(geo.shapes.flatMap((sh) => sh.subpaths.map((sp) => Math.round(Math.min(sp.start[1], ...sp.segs.map((g) => g.p[1]))))))].sort((a, b) => a - b);
+  };
+  it('Focus gathers the lines about Center', () => {
+    const even = ys({ count: 20, width: 0.5 });
+    const crowded = ys({ count: 20, width: 0.5, focus: 1, center: 0.5 });
+    const near = (list: number[]) => list.filter((y) => Math.abs(y - 50) < 10).length;
+    expect(near(crowded)).toBeGreaterThan(near(even));
   });
 });
 
 describe('rgb split', () => {
-  const two = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 20"><rect x="0" y="0" width="20" height="20" fill="#fff"/><rect x="60" y="0" width="20" height="20" fill="#fff"/></svg>';
-  const xOf = (s: Shape) => s.subpaths[0]!.start[0];
-  it('two coloured copies, shifted to each side, behind the drawing', () => {
-    const geo = createEngine(builtins).evaluateStack({ source: two, stack: [{ id: 'r', type: 'rgbsplit', params: { mode: 'duo', distance: 5 } }] });
-    expect(geo.shapes.map((s) => s.style.fill)).toEqual(['#00e5ff', '#00e5ff', '#ff2bd6', '#ff2bd6', '#fff', '#fff']);
-    expect(xOf(geo.shapes[0]!) - xOf(geo.shapes[4]!)).toBeCloseTo(-5);
-    expect(xOf(geo.shapes[2]!) - xOf(geo.shapes[4]!)).toBeCloseTo(5);
+  const scene = (params: Record<string, unknown>): SceneV1 => ({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 100, height: 60, fill: true, fillColor: '#ffffff' }, stack: [{ id: 's', type: 'rgbsplit', params }] }] });
+  it('is a filter: the drawing stays one shape and the split is in its <filter>', () => {
+    const engine = createEngine(builtins);
+    expect(engine.evaluateDocument(scene({ distance: 6 })).geometry.shapes).toHaveLength(1);
+    const svg = engine.toSVG(scene({ distance: 6 }));
+    expect(svg).toContain('<feColorMatrix');
+    expect(svg.match(/<feOffset[^>]*dx="-6"/)).toBeTruthy();
+    expect(svg.match(/<feOffset[^>]*dx="6"/)).toBeTruthy();
+    expect(svg.match(/mode="screen"/g)?.length).toBe(2);
+    expect(engine.toSVG(scene({ distance: 6, background: 'light' })).match(/mode="multiply"/g)?.length).toBe(2);
   });
-  it('in front and with a blend mode', () => {
-    const geo = createEngine(builtins).evaluateStack({ source: two, stack: [{ id: 'r', type: 'rgbsplit', params: { mode: 'duo', distance: 5, layer: 'front', blend: 'screen' } }] });
-    expect(geo.shapes[0]!.style.fill).toBe('#fff');
-    expect(geo.shapes.at(-1)!.style['mix-blend-mode']).toBe('screen');
+  it('Jitter jumps at some moments (Chance, Rate) and not at others', () => {
+    const shifts = Array.from({ length: 40 }, (_, i) => rgbShift({ distance: 2, jitter: 20, chance: 0.4, rate: 10, band: 0, seed: 1, time: i / 10 }));
+    expect(shifts.some((d) => d === 2)).toBe(true);
+    expect(shifts.some((d) => d > 2 + 20 * 0.4 - 1e-9)).toBe(true);
+    expect(rgbShift({ distance: 2, jitter: 20, chance: 0, rate: 10, band: 0, seed: 1, time: 3 })).toBe(2);
   });
-  it('without the original: only the two copies', () => {
-    const geo = createEngine(builtins).evaluateStack({ source: two, stack: [{ id: 'r', type: 'rgbsplit', params: { mode: 'duo', distance: 5, original: false } }] });
-    expect(geo.shapes.map((s) => s.style.fill)).toEqual(['#00e5ff', '#00e5ff', '#ff2bd6', '#ff2bd6']);
-  });
-  it('inside Step, each element with its own distance (the 2nd, double)', () => {
-    const geo = createEngine(builtins).evaluateStack({ source: two, stack: [{ id: 's', type: 'step', children: [{ id: 'r', type: 'rgbsplit', params: { mode: 'duo', distance: 4 } }] }] });
-    const cyan = geo.shapes.filter((s) => s.style.fill === '#00e5ff').map(xOf);
-    expect(cyan).toEqual([-4, 52]);
-  });
-});
-
-describe('rgb split with effects inside (only on the copies)', () => {
-  const scene = (children: { id: string; type: string; params?: Record<string, unknown>; children?: unknown[] }[]) => ({
-    version: 1 as const,
-    objects: [{ kind: 'shape' as const, id: 'n', name: 'n', shape: 'rectangle', params: { width: 100, height: 40, fillColor: '#ffffff' }, transform: { x: 50 }, stack: [{ id: 'r', type: 'rgbsplit', params: { mode: 'duo', distance: 6 }, children: children as never }] }],
-  });
-  it('Blur inside: a <filter> only for the copies; the drawing without it', () => {
-    const geo = createEngine(builtins).evaluateDocument(scene([{ id: 'b', type: 'blur', params: { amount: 3 } }])).geometry;
-    const ids = Object.keys(geo.filters ?? {});
-    expect(ids).toHaveLength(1);
-    const [copyA, copyB, original] = geo.shapes;
-    expect(copyA!.wrap).toEqual([ids[0]]);
-    expect(copyB!.wrap).toEqual([ids[0]]);
-    expect(original!.wrap ?? []).toEqual([]);
-    expect(createEngine(builtins).toSVG(scene([{ id: 'b', type: 'blur', params: { amount: 3 } }]))).toContain('feGaussianBlur');
-  });
-  it('Transform inside: moves the copies, not the drawing', () => {
-    const plain = createEngine(builtins).evaluateDocument(scene([])).geometry.shapes;
-    const moved = createEngine(builtins).evaluateDocument(scene([{ id: 't', type: 'transform', params: { y: 10 } }])).geometry.shapes;
-    expect(moved[2]!.subpaths[0]!.start).toEqual(plain[2]!.subpaths[0]!.start);
-    expect(moved[0]!.subpaths[0]!.start[1]).toBeCloseTo(plain[0]!.subpaths[0]!.start[1] + 10);
-  });
-  it('not placed in a scene (evaluateStack), an inner filter does not break the SVG', () => {
-    const src = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
-    const geo = createEngine(builtins).evaluateStack({ source: src, stack: [{ id: 'r', type: 'rgbsplit', params: { mode: 'duo', distance: 2 }, children: [{ id: 'b', type: 'blur' }] }] });
-    expect(toSVG(geo)).not.toContain('filter=');
-  });
-  it('after RGB Split, another effect does not lose the copies filter', () => {
-    const s = scene([{ id: 'b', type: 'blur', params: { amount: 3 } }]);
-    s.objects[0]!.stack.push({ id: 'w', type: 'wave', children: undefined as never, params: { amplitude: 0.02 } as never });
-    expect(Object.keys(createEngine(builtins).evaluateDocument(s).geometry.filters ?? {})).toHaveLength(1);
+  it('Band tears rows: a displacement map of rows', () => {
+    const svg = createEngine(builtins).toSVG(scene({ distance: 2, jitter: 20, chance: 0.5, band: 6, time: 1 }));
+    expect(svg).toContain('<feDisplacementMap');
+    expect(svg).toContain('feImage');
   });
 });
 

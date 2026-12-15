@@ -179,8 +179,10 @@
       "id": "rgb-aberration",
       "type": "rgbsplit",
       "params": {
-        "mode": "duo",
-       "distance": 8,
+       "distance": 4,
+       "jitter": 12,
+       "chance": 0.35,
+       "rate": 8,
        "angle": 0
       }
      },

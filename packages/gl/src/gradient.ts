@@ -66,8 +66,8 @@ function rampOf(g: Gradient): DataTexture {
   return tex;
 }
 
-/** The box of a shape's points (control points included), in the document. */
-function boxOf(shape: Shape): [number, number, number, number] {
+/** The box of a shape's points (control points included), in its units: what a gradient's fractions are of. */
+export function boxOf(shape: Pick<Shape, 'subpaths'>): [number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (p: readonly number[]) => { x0 = Math.min(x0, p[0]!); x1 = Math.max(x1, p[0]!); y0 = Math.min(y0, p[1]!); y1 = Math.max(y1, p[1]!); };
   for (const sp of shape.subpaths) { add(sp.start); for (const s of sp.segs) { add(s.c1); add(s.c2); add(s.p); } }
@@ -83,29 +83,38 @@ export interface GradientPass {
   update(shape: Shape, g: Gradient, opacity: number): void;
 }
 
-/** A colour pass painted with a gradient (the pass's other settings in `params`). */
-export function gradientPass(params: Record<string, unknown>, relieved = false): GradientPass {
-  const r = reliefUniforms();
-  const box = uniform(vec4(0, 0, 1, 1)) as N;
-  // Linear: x1 y1 x2 y2. Radial: cx cy fx fy.
-  const a = uniform(vec4(0, 0, 1, 0)) as N;
-  // Radial: r, fr; kind (0 linear, 1 radial); spread (0 pad, 1 reflect, 2 repeat).
-  const b = uniform(vec4(0.5, 0, 0, 0)) as N;
-  const units = uniform(float(0)) as N;
-  // From this shape's box to the box the gradient is measured on (its `matrix` undone), two rows.
-  const across = uniform(vec4(1, 0, 0, 0)) as N, down = uniform(vec4(0, 1, 0, 0)) as N;
-  const opacity = uniform(float(1)) as N;
-  const ramp = texture(new DataTexture(new Uint8Array(4), 1, 1)) as N;
-  // Points: each one's place (x, y in the box) and opacity, and its colour; `spots.x` how many, `.y` the power.
-  const places = Array.from({ length: POINTS }, () => uniform(vec4(0, 0, 0, 0)) as N);
-  const colours = Array.from({ length: POINTS }, () => uniform(vec4(0, 0, 0, 0)) as N);
-  const spots = uniform(vec4(0, 2, 0, 0)) as N;
-  // The point in the document: the object's matrix applied, perspective divided.
-  const world = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
-  const paint = Fn(() => {
-    const doc = world.xy.div(world.w);
-    // objectBoundingBox: fractions of the shape's box; userSpaceOnUse: the document's units.
-    const own: N = select(units.equal(0), doc.sub(box.xy).div(max(box.zw, vec2(1e-9, 1e-9))), doc);
+/** A gradient's values in a shader: what `gradientColour` reads and `updateGradient` sets. */
+export interface GradientUniforms {
+  box: N; a: N; b: N; units: N; across: N; down: N; ramp: N; places: N[]; colours: N[]; spots: N;
+}
+
+export function gradientUniforms(): GradientUniforms {
+  return {
+    box: uniform(vec4(0, 0, 1, 1)),
+    // Linear: x1 y1 x2 y2. Radial: cx cy fx fy.
+    a: uniform(vec4(0, 0, 1, 0)),
+    // Radial: r, fr; kind (0 linear, 1 radial, 2 points); spread (0 pad, 1 reflect, 2 repeat).
+    b: uniform(vec4(0.5, 0, 0, 0)),
+    units: uniform(float(0)),
+    // From the shape's box to the box the gradient is measured on (its `matrix` undone), two rows.
+    across: uniform(vec4(1, 0, 0, 0)), down: uniform(vec4(0, 1, 0, 0)),
+    ramp: texture(new DataTexture(new Uint8Array(4), 1, 1)),
+    // Points: each one's place (x, y in the box) and opacity, and its colour; `spots.x` how many, `.y` the power.
+    places: Array.from({ length: POINTS }, () => uniform(vec4(0, 0, 0, 0))),
+    colours: Array.from({ length: POINTS }, () => uniform(vec4(0, 0, 0, 0))),
+    spots: uniform(vec4(0, 2, 0, 0)),
+  } as GradientUniforms;
+}
+
+/**
+ * The gradient's colour and opacity (rgba) at `at`, a point in the units its box is in (the document for a shape;
+ * a batch's drawing's own for its copies).
+ */
+export function gradientColour(u: GradientUniforms, at: N): N {
+  const { box, a, b, units, across, down, ramp, places, colours, spots } = u;
+  return Fn(() => {
+    // objectBoundingBox: fractions of the shape's box; userSpaceOnUse: the units as they are.
+    const own: N = select(units.equal(0), at.sub(box.xy).div(max(box.zw, vec2(1e-9, 1e-9))), at);
     const p: N = vec2(across.x.mul(own.x).add(across.y.mul(own.y)).add(across.z), down.x.mul(own.x).add(down.y.mul(own.y)).add(down.z));
     const t: N = float(0).toVar();
     const blended: N = vec4(0, 0, 0, 0).toVar();
@@ -145,10 +154,46 @@ export function gradientPass(params: Record<string, unknown>, relieved = false):
     // Spread: pad holds the ends, repeat starts over, reflect goes back and forth.
     const reflected = mod(t, 2);
     const spread = select(b.w.equal(1), select(reflected.greaterThan(1), float(2).sub(reflected), reflected), select(b.w.equal(2), mod(t, 1), t));
-    const u = spread.clamp(0, 1).mul((RAMP - 1) / RAMP).add(0.5 / RAMP);
-    return select(b.z.equal(2), blended, ramp.sample(vec2(u, 0.5)));
-  });
-  const colour = paint();
+    const v = spread.clamp(0, 1).mul((RAMP - 1) / RAMP).add(0.5 / RAMP);
+    return select(b.z.equal(2), blended, ramp.sample(vec2(v, 0.5)));
+  })();
+}
+
+/** Sets a gradient's values: `box`, the box (x, y, width, height) its objectBoundingBox fractions are of. */
+export function updateGradient(u: GradientUniforms, g: Gradient, box: readonly [number, number, number, number]): void {
+  u.box.value.set(box[0], box[1], box[2], box[3]);
+  if (g.points?.length) {
+    const list = g.points.slice(0, POINTS);
+    list.forEach((q, i) => {
+      const c = parseColor(q.color) ?? [0, 0, 0, 1];
+      u.places[i]!.value.set(q.x, q.y, c[3] * (q.opacity ?? 1), 0);
+      u.colours[i]!.value.set(c[0] / 255, c[1] / 255, c[2] / 255, 0);
+    });
+    u.spots.value.set(list.length, g.power ?? 2, 0, 0);
+    u.b.value.set(0, 0, 2, 0);
+  } else if (g.kind === 'radial') {
+    const cx = g.cx ?? 0.5, cy = g.cy ?? 0.5;
+    u.a.value.set(cx, cy, g.fx ?? cx, g.fy ?? cy);
+    u.b.value.set(g.r ?? 0.5, g.fr ?? 0, 1, g.spreadMethod === 'reflect' ? 1 : g.spreadMethod === 'repeat' ? 2 : 0);
+  } else {
+    u.a.value.set(g.x1 ?? 0, g.y1 ?? 0, g.x2 ?? 1, g.y2 ?? 0);
+    u.b.value.set(0, 0, 0, g.spreadMethod === 'reflect' ? 1 : g.spreadMethod === 'repeat' ? 2 : 0);
+  }
+  u.units.value = g.gradientUnits === 'userSpaceOnUse' ? 1 : 0;
+  const back = g.matrix ? invert(g.matrix) : null;
+  u.across.value.set(back ? back[0] : 1, back ? back[2] : 0, back ? back[4] : 0, 0);
+  u.down.value.set(back ? back[1] : 0, back ? back[3] : 1, back ? back[5] : 0, 0);
+  u.ramp.value = rampOf(g);
+}
+
+/** A colour pass painted with a gradient (the pass's other settings in `params`). */
+export function gradientPass(params: Record<string, unknown>, relieved = false): GradientPass {
+  const r = reliefUniforms();
+  const u = gradientUniforms();
+  const opacity = uniform(float(1)) as N;
+  // The point in the document: the object's matrix applied, perspective divided.
+  const world = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N) as N;
+  const colour = gradientColour(u, world.xy.div(world.w));
   const material = new MeshBasicNodeMaterial(params as never);
   // Relief: the gradient lit as a flat surface, rounded by Inflate or Dome (it has no height of its own).
   material.colorNode = relieved ? lit((colour as N).rgb, () => float(0), world.xy.div(world.w), world.xy.div(world.w), r) : (colour as N).rgb;
@@ -156,31 +201,8 @@ export function gradientPass(params: Record<string, unknown>, relieved = false):
   return {
     material,
     update(shape, g, o) {
-      const [x, y, w, h] = boxOf(shape);
-      box.value.set(x, y, w, h);
-      if (g.points?.length) {
-        const list = g.points.slice(0, POINTS);
-        list.forEach((q, i) => {
-          const c = parseColor(q.color) ?? [0, 0, 0, 1];
-          places[i]!.value.set(q.x, q.y, c[3] * (q.opacity ?? 1), 0);
-          colours[i]!.value.set(c[0] / 255, c[1] / 255, c[2] / 255, 0);
-        });
-        spots.value.set(list.length, g.power ?? 2, 0, 0);
-        b.value.set(0, 0, 2, 0);
-      } else if (g.kind === 'radial') {
-        const cx = g.cx ?? 0.5, cy = g.cy ?? 0.5;
-        a.value.set(cx, cy, g.fx ?? cx, g.fy ?? cy);
-        b.value.set(g.r ?? 0.5, g.fr ?? 0, 1, g.spreadMethod === 'reflect' ? 1 : g.spreadMethod === 'repeat' ? 2 : 0);
-      } else {
-        a.value.set(g.x1 ?? 0, g.y1 ?? 0, g.x2 ?? 1, g.y2 ?? 0);
-        b.value.set(0, 0, 0, g.spreadMethod === 'reflect' ? 1 : g.spreadMethod === 'repeat' ? 2 : 0);
-      }
-      units.value = g.gradientUnits === 'userSpaceOnUse' ? 1 : 0;
-      const back = g.matrix ? invert(g.matrix) : null;
-      across.value.set(back ? back[0] : 1, back ? back[2] : 0, back ? back[4] : 0, 0);
-      down.value.set(back ? back[1] : 0, back ? back[3] : 1, back ? back[5] : 0, 0);
+      updateGradient(u, g, boxOf(shape));
       opacity.value = o;
-      ramp.value = rampOf(g);
       if (relieved && shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]) });
     },
   };

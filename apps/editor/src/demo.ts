@@ -186,8 +186,7 @@ export function titleSequenceProject() {
             shift: expr('scene.custom.rewind * 0.07 + scene.custom.freeze * 0.015'),
           } },
           { id: 'tape-split', type: 'rgbsplit', params: {
-            mode: 'duo', colorA: accent, colorB: hot, layer: 'behind', original: true, angle: 0,
-            distance: expr('scene.custom.rewind * 12 + scene.custom.freeze * 3'),
+            angle: 0, distance: expr('scene.custom.rewind * 12 + scene.custom.freeze * 3'),
           } },
         ],
         composition: { scene: card, params: { time: 0, loop: 'hold' } },

@@ -176,7 +176,7 @@ A 6-point star cloned in a radial pattern of 12 copies, twisted from the center,
 
 ## Recipe 3: Cyberpunk Hologram with RGB Split & Glitch
 
-A vector polygon emblem afflicted with horizontal slice displacement, rectangular hole blocks, CRT scanlines, and animated chromatic aberration.
+A vector polygon emblem afflicted with horizontal slice displacement, CRT scanlines and chromatic aberration that jumps at random moments (RGB Split's Jitter, Chance and Rate).
 
 ```json
 {
@@ -211,8 +211,10 @@ A vector polygon emblem afflicted with horizontal slice displacement, rectangula
           "id": "rgb-aberration",
           "type": "rgbsplit",
           "params": {
-            "mode": "duo",
-            "distance": 8,
+            "distance": 4,
+            "jitter": 12,
+            "chance": 0.35,
+            "rate": 8,
             "angle": 0
           }
         },

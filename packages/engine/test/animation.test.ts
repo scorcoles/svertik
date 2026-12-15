@@ -123,13 +123,13 @@ describe('turning an effect on and off', () => {
   it('a track on enabled turns it off and on at each key', () => {
     const s: SceneV1 = {
       version: 1,
-      objects: [{ kind: 'shape', id: 'n', name: 'n', shape: 'rectangle', params: {}, stack: [{ id: 'm', type: 'rgbsplit', params: { distance: 5 } }] }],
+      objects: [{ kind: 'shape', id: 'n', name: 'n', shape: 'rectangle', params: {}, stack: [{ id: 'm', type: 'clone', params: { mode: 'linear', count: 3 } }] }],
       animation: { duration: 2, tracks: [{ id: 'e', node: 'n', on: 'modifier', modifier: 'm', param: 'enabled', keys: [{ t: 0, value: false, ease: 'hold' }, { t: 1, value: true }] }] },
     };
     expect(sampleScene(s, 0.5).objects[0]!.stack[0]!.enabled).toBe(false);
     expect(sampleScene(s, 1.5).objects[0]!.stack[0]!.enabled).toBe(true);
     const engine = createEngine(builtins);
-    // Off: only the rectangle; on: with its two coloured copies.
+    // Off: only the rectangle; on: its three copies.
     expect(engine.evaluateDocument(sampleScene(s, 0.5)).geometry.shapes).toHaveLength(1);
     expect(engine.evaluateDocument(sampleScene(s, 1.5)).geometry.shapes).toHaveLength(3);
   });

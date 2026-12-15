@@ -1017,7 +1017,7 @@ export function keepBounds(...args: unknown[]): Effect<KeepBoundsParams> { retur
 export interface FoldParams {
   /** Profile. Default "soft". */
   profile?: "soft" | "sharp";
-  /** Amount. Default 0.5. 0 to 1. */
+  /** Amount. Default 0.5. -1 to 1. */
   amount?: Num;
   /** Origin. Default [0.5,0.5]. In fractions of the size. */
   origin?: [Num, Num];
@@ -1041,7 +1041,7 @@ export interface FoldParams {
   highlight?: string;
 }
 
-/** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
+/** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin; negative: folded the other way, each crest a crease and each crease a crest), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
 export function fold(params?: FoldParams, ...rest: EffectRest<FoldParams>): Effect<FoldParams>;
 export function fold(name: string, params?: FoldParams, ...rest: EffectRest<FoldParams>): Effect<FoldParams>;
 export function fold(...args: unknown[]): Effect<FoldParams> { return effect<FoldParams>("fold", ...(args as [])); }
@@ -2055,73 +2055,111 @@ export function slices(name: string, params?: SlicesParams, ...rest: EffectRest<
 export function slices(...args: unknown[]): Effect<SlicesParams> { return effect<SlicesParams>("slices", ...(args as [])); }
 
 export interface BlocksParams {
-  /** Count. Default 8. 1 to 80. */
+  /** Count. Default 14. 1 to 200. */
   count?: Num;
-  /** Size. Default 0.07. 0.01 to 0.4. In fractions of the size. */
+  /** Grid. Default 16. 2 to 128. In px. */
+  grid?: Num;
+  /** Size. Default 4. 1 to 24. */
   size?: Num;
-  /** Shift. Default 0.05. 0 to 0.4. In fractions of the size. */
+  /** Clustering. Default 0.6. 0 to 1. */
+  cluster?: Num;
+  /** Shift. Default 48. 0 to 800. In px. */
   shift?: Num;
+  /** Repeat. Default 0.3. 0 to 1. */
+  repeat?: Num;
+  /** Empty. Default 0.15. 0 to 1. */
+  empty?: Num;
+  /** Rate. Default 0. 0 to 30. In /s. */
+  rate?: Num;
   /** Default 1. */
   seed?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
 }
 
-/** Blocks. Glitch: rectangular blocks cut out and shown displaced, leaving their gap. */
+/** Blocks. Glitch: broken video compression. Blocks on a grid of macroblocks (Grid, px; Size: up to that many cells across) fall in a few rows when Clustering is high, as a line of the signal that failed, or anywhere when it is low. Each block moves sideways by up to Shift (on the grid), repeats the block beside it (Repeat: the smear of a lost frame) or comes out empty (Empty). Rate: a new pattern that many times a second (0: one for good); Seed: another one. */
 export function blocks(params?: BlocksParams, ...rest: EffectRest<BlocksParams>): Effect<BlocksParams>;
 export function blocks(name: string, params?: BlocksParams, ...rest: EffectRest<BlocksParams>): Effect<BlocksParams>;
 export function blocks(...args: unknown[]): Effect<BlocksParams> { return effect<BlocksParams>("blocks", ...(args as [])); }
 
 export interface ScanlinesParams {
-  /** Count. Default 60. 1 to 300. */
+  /** Count. Default 80. 1 to 400. */
   count?: Num;
-  /** Width. Default 0.75. 0.1 to 6. In px. */
+  /** Width. Default 1. 0.1 to 12. In px. */
   width?: Num;
+  /** Angle. Default 0. */
+  angle?: Num;
+  /** Center. Default 0.5. 0 to 1. */
+  center?: Num;
+  /** Focus. Default 0. 0 to 1. */
+  focus?: Num;
+  /** Curve. Default "power". */
+  curve?: "power" | "sine" | "expo";
+  /** Width variation. Default 0. 0 to 1. */
+  widthVariation?: Num;
+  /** Roll. Default 0. -500 to 500. In px/s. */
+  roll?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
 }
 
-/** Scanlines. Glitch: scan lines across the drawing, clipped to it. */
+/** Scanlines. Glitch: thin lines cut out of the drawing, at Angle. Evenly spaced, or crowding about Center (0 to 1 across the drawing) as much as Focus says, thinning out from there along Curve (Power, Sine or Expo). Width variation makes them thicker where they crowd. Roll runs them through the drawing (px a second), passing through the crowd. */
 export function scanlines(params?: ScanlinesParams, ...rest: EffectRest<ScanlinesParams>): Effect<ScanlinesParams>;
 export function scanlines(name: string, params?: ScanlinesParams, ...rest: EffectRest<ScanlinesParams>): Effect<ScanlinesParams>;
 export function scanlines(...args: unknown[]): Effect<ScanlinesParams> { return effect<ScanlinesParams>("scanlines", ...(args as [])); }
 
 export interface StreaksParams {
-  /** Count. Default 6. 1 to 40. */
+  /** Count. Default 8. 1 to 80. */
   count?: Num;
-  /** Length. Default 0.15. 0.01 to 1. In fractions of the size. */
+  /** Height. Default 4. 0.5 to 60. In px. */
+  height?: Num;
+  /** Height variation. Default 0.6. 0 to 1. */
+  heightVariation?: Num;
+  /** Length. Default 160. 0 to 2000. In px. */
   length?: Num;
-  /** Width. Default 1.5. 0.25 to 10. In px. */
-  width?: Num;
-  /** Bite. Default 1. 0 to 2. */
-  bite?: Num;
+  /** Direction. Default "right". */
+  direction?: "right" | "left" | "both";
+  /** From. Default "inside". */
+  from?: "inside" | "edge";
+  /** Fade. Default 0.7. 0 to 1. */
+  fade?: Num;
+  /** Steps. Default 6. 1 to 24. */
+  steps?: Num;
+  /** Rate. Default 0. 0 to 30. In /s. */
+  rate?: Num;
   /** Default 1. */
   seed?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
 }
 
-/** Streaks. Glitch: streaks escaping sideways from the real edge of the shape. With Bite, the band looks shifted: what sticks out on one side is missing on the other. */
+/** Streaks. Glitch: pixel drag. In Count thin rows (Height, varied by Height variation) the drawing is dragged sideways, as a broken frame stretches a column of pixels: from a column inside the row (From › Inside) or from the drawing's edge, Length px towards Direction (right, left or both), in the drawing's own colours, fading (Fade) over Steps bands. What lay under the drag in that row is gone. Rate: a new set of rows that many times a second (0: one for good). Filled shapes only; lines are left as they are. */
 export function streaks(params?: StreaksParams, ...rest: EffectRest<StreaksParams>): Effect<StreaksParams>;
 export function streaks(name: string, params?: StreaksParams, ...rest: EffectRest<StreaksParams>): Effect<StreaksParams>;
 export function streaks(...args: unknown[]): Effect<StreaksParams> { return effect<StreaksParams>("streaks", ...(args as [])); }
 
 export interface RgbSplitParams {
-  /** Mode. Default "channels". */
-  mode?: "channels" | "duo";
-  /** Distance. Default 3. 0 to 60. In px. */
+  /** Distance. Default 4. 0 to 100. In px. */
   distance?: Num;
   /** Angle. Default 0. */
   angle?: Num;
-  /** Background. Default "dark". Only when mode is channels. */
+  /** Jitter. Default 0. 0 to 200. In px. */
+  jitter?: Num;
+  /** Chance. Default 0.3. 0 to 1. */
+  chance?: Num;
+  /** Rate. Default 8. 0 to 30. In /s. */
+  rate?: Num;
+  /** Band. Default 0. 0 to 400. In px. */
+  band?: Num;
+  /** Background. Default "dark". */
   background?: "dark" | "light";
-  /** Color A. Default "#00e5ff". Only when mode is duo. */
-  colorA?: string;
-  /** Color B. Default "#ff2bd6". Only when mode is duo. */
-  colorB?: string;
-  /** Layer. Default "behind". Only when mode is duo. */
-  layer?: "behind" | "front";
-  /** Blend. Default "normal". Only when mode is duo. */
-  blend?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
-  /** Original. Default true. Only when mode is duo. */
-  original?: boolean;
+  /** Default 1. */
+  seed?: Num;
+  /** Time. Default 0. 0 to …. In s. */
+  time?: Num;
 }
 
-/** RGB Split. Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. */
+/** RGB Split. Glitch: a filter that splits the picture into its red, green and blue channels: red shifted Distance one way along Angle, blue the other, green in place, added back (on a Light background, the CMY plates multiplied). Jitter jumps further at some moments (Chance of them, Rate a second) with no formula; with Band (px), rows of that height jump on their own instead, a picture torn in rows. On the GPU and in SVG. */
 export function rgbSplit(params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): Effect<RgbSplitParams>;
 export function rgbSplit(name: string, params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): Effect<RgbSplitParams>;
 export function rgbSplit(...args: unknown[]): Effect<RgbSplitParams> { return effect<RgbSplitParams>("rgbsplit", ...(args as [])); }
@@ -3875,7 +3913,7 @@ declare module './core' {
     /** Keep Bounds. Keeps the deformers nested in it inside the drawing’s box: Edges fades them out towards the outline, so it stays in place; Box stretches the result back into its box. */
     keepBounds(params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
     keepBounds(name: string, params?: KeepBoundsParams, ...rest: EffectRest<KeepBoundsParams>): this;
-    /** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
+    /** Fold. The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin; negative: folded the other way, each crest a crease and each crease a crest), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). svertikGL lights each pleat from Light, lighter towards Highlight on the side facing it and darker towards Shadow on the other, with Shine on the crests, as much as Lighting says (0: the fold alone); SVG and the command line draw the folded shape alone. */
     fold(params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
     fold(name: string, params?: FoldParams, ...rest: EffectRest<FoldParams>): this;
     /** Texture. A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; Offset moves the higher bands more, the outline still: seen from aside; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. */
@@ -3983,16 +4021,16 @@ declare module './core' {
     /** Slices. Glitch: horizontal bands of the drawing shifted sideways, each one an element. */
     slices(params?: SlicesParams, ...rest: EffectRest<SlicesParams>): this;
     slices(name: string, params?: SlicesParams, ...rest: EffectRest<SlicesParams>): this;
-    /** Blocks. Glitch: rectangular blocks cut out and shown displaced, leaving their gap. */
+    /** Blocks. Glitch: broken video compression. Blocks on a grid of macroblocks (Grid, px; Size: up to that many cells across) fall in a few rows when Clustering is high, as a line of the signal that failed, or anywhere when it is low. Each block moves sideways by up to Shift (on the grid), repeats the block beside it (Repeat: the smear of a lost frame) or comes out empty (Empty). Rate: a new pattern that many times a second (0: one for good); Seed: another one. */
     blocks(params?: BlocksParams, ...rest: EffectRest<BlocksParams>): this;
     blocks(name: string, params?: BlocksParams, ...rest: EffectRest<BlocksParams>): this;
-    /** Scanlines. Glitch: scan lines across the drawing, clipped to it. */
+    /** Scanlines. Glitch: thin lines cut out of the drawing, at Angle. Evenly spaced, or crowding about Center (0 to 1 across the drawing) as much as Focus says, thinning out from there along Curve (Power, Sine or Expo). Width variation makes them thicker where they crowd. Roll runs them through the drawing (px a second), passing through the crowd. */
     scanlines(params?: ScanlinesParams, ...rest: EffectRest<ScanlinesParams>): this;
     scanlines(name: string, params?: ScanlinesParams, ...rest: EffectRest<ScanlinesParams>): this;
-    /** Streaks. Glitch: streaks escaping sideways from the real edge of the shape. With Bite, the band looks shifted: what sticks out on one side is missing on the other. */
+    /** Streaks. Glitch: pixel drag. In Count thin rows (Height, varied by Height variation) the drawing is dragged sideways, as a broken frame stretches a column of pixels: from a column inside the row (From › Inside) or from the drawing's edge, Length px towards Direction (right, left or both), in the drawing's own colours, fading (Fade) over Steps bands. What lay under the drag in that row is gone. Rate: a new set of rows that many times a second (0: one for good). Filled shapes only; lines are left as they are. */
     streaks(params?: StreaksParams, ...rest: EffectRest<StreaksParams>): this;
     streaks(name: string, params?: StreaksParams, ...rest: EffectRest<StreaksParams>): this;
-    /** RGB Split. Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies. */
+    /** RGB Split. Glitch: a filter that splits the picture into its red, green and blue channels: red shifted Distance one way along Angle, blue the other, green in place, added back (on a Light background, the CMY plates multiplied). Jitter jumps further at some moments (Chance of them, Rate a second) with no formula; with Band (px), rows of that height jump on their own instead, a picture torn in rows. On the GPU and in SVG. */
     rgbSplit(params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
     rgbSplit(name: string, params?: RgbSplitParams, ...rest: EffectRest<RgbSplitParams>): this;
     /** Boolean. Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. Union's Bridge (px) also joins elements less than twice that far apart, with joins rounded to that radius, their outer corners kept as they were: a grid of squares fused at the corners. */

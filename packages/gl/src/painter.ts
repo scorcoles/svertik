@@ -27,7 +27,7 @@ import { createSand, sandBatchOf, type SandBatch } from './sand';
 import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, strokePoints, type Paint, type Pass } from './meshes';
 import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
-import { gradientOf, gradientPass, type GradientPass } from './gradient';
+import { boxOf as gradientBox, gradientOf, gradientPass, updateGradient, type GradientPass } from './gradient';
 import { imagePass, pictureOf, setAdjust, sweepImages, tilingOf, type ImagePass } from './image';
 import { lookKey, texturePass, updateRelief, updateTexture, type TexturePass } from './texture';
 import { tuning } from './tuning';
@@ -995,7 +995,9 @@ export function createPainter(tag = ''): Painter {
         const tex = filled ? shape.texture ?? null : null;
         const pic = filled && !tex ? shape.imageFill ?? null : null;
         const rel = (tex || pic) ? shape.relief ?? null : null;
-        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel].join('|');
+        // A gradient fill (a drawing of its own: see plainBatch), painted per pixel.
+        const grad = filled && !tex && !pic ? gradientOf(layout.drawing, style.fill) : null;
+        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel, !!grad].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -1019,14 +1021,14 @@ export function createPainter(tag = ''): Painter {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
-          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, !!rel, preKinds);
+          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, !!rel, preKinds, !!grad);
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
           const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null, preKinds);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -1080,6 +1082,7 @@ export function createPainter(tag = ''): Painter {
         uniforms.pre.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = pre[i]!.values[j] ?? 0; }));
         if (tex && uniforms.texture) updateTexture(uniforms.texture, tex, undefined, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
+        if (grad && uniforms.gradient) updateGradient(uniforms.gradient, grad, gradientBox(layout.drawing));
         if (pic && uniforms.picture) {
           // The picture in the copies' drawing (Local) or the document (World): the shape's own frame is not the copies'.
           const u = uniforms.picture, got = pictureOf(pic.href);
@@ -1116,7 +1119,8 @@ export function createPainter(tag = ''): Painter {
         uniforms.stride.value = weave?.stride || layers;
         uniforms.width.value = width;
         uniforms.scale.value = baseScale;
-        uniforms.fillOpacity.value = paints.fill?.opacity ?? 0;
+        // (A gradient's own opacity is the shader's: not its first stop's.)
+        uniforms.fillOpacity.value = grad ? number(style.opacity, 1) * number(style['fill-opacity'], 1) : paints.fill?.opacity ?? 0;
         uniforms.strokeOpacity.value = paints.stroke?.opacity ?? 0;
         (mesh.geometry as InstancedBufferGeometry).instanceCount = layout.count;
         closeSheet();
@@ -1163,6 +1167,7 @@ export function createPainter(tag = ''): Painter {
         if (built.frame === frame) return;
         built.frame = frame;
         built.marble.update(spec as never, tables);
+        built.marble.outline?.(built.mesh.geometry);
         marbles.push(built.marble);
         const { mesh } = built;
         closeSheet();
@@ -1364,7 +1369,7 @@ export function createPainter(tag = ''): Painter {
             let end = at + 1;
             while (end < geo.shapes.length) {
               const next = geo.shapes[end]!;
-              if (next.node !== shape.node || next.style['mix-blend-mode'] !== mode || next.blendPass !== shape.blendPass || (next.wrap ?? []).join('|') !== (shape.wrap ?? []).join('|')) break;
+              if (next.node !== shape.node || next.style['mix-blend-mode'] !== mode || (next.wrap ?? []).join('|') !== (shape.wrap ?? []).join('|')) break;
               end++;
             }
             shared = null;

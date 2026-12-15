@@ -277,15 +277,6 @@ describe('blend modes', () => {
     expect(svg.querySelector('image')?.getAttribute('style')).toBe('mix-blend-mode:multiply');
   });
 
-  it('keeps RGB Split\'s plates adding up under a filter', () => {
-    const scene: SceneV1 = { version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 100, height: 60, fill: true, fillColor: '#ffffff' }, stack: [
-      { id: 's', type: 'rgbsplit', params: { distance: 6 } },
-      { id: 'b', type: 'blur', params: { amount: 4 } },
-    ] }] };
-    const out = engine().toSVG(scene);
-    expect(out.match(/<path[^>]*mix-blend-mode:screen/g)?.length).toBe(3);
-  });
-
   it('the mode goes in style (it is CSS, not an SVG attribute); the child mode wins over the group', () => {
     const e = engine();
     const scene: SceneV1 = {

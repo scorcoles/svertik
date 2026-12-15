@@ -487,6 +487,29 @@ describe('svertikGL Each', () => {
     }
   });
 
+  it('Fold keeps its light on a group of shapes of different paints (a text on its background)', () => {
+    const shape = (id: string, kind: string, params: Record<string, unknown>) => ({ kind: 'shape', id, name: id, shape: kind, params, stack: [] });
+    const group = { kind: 'group', id: 'g', name: 'g', stack: [{ id: 'f', type: 'fold', params: { profile: 'sharp', folds: 1, amount: 0.3 } }], children: [
+      shape('dot', 'ellipse', { width: 100, height: 100, fillColor: '#2a2a2a' }),
+      shape('card', 'rectangle', { width: 200, height: 300, fillColor: '#ffffff' }),
+    ] };
+    const g = at(gpu(), { ...scene([]), objects: [group] } as unknown as SceneV1, 0);
+    // In painting order: the card behind, the dot over it; both folded and lit on the GPU.
+    expect(g.shapes.map((x) => x.style.fill)).toEqual(['#ffffff', '#2a2a2a']);
+    for (const x of g.shapes) expect(eachBatchOf(x)!.warps!.map((w) => w.type)).toEqual(['fold', 'foldwave', 'foldlight']);
+  });
+
+  it('Fold keeps its light on a shape with a gradient fill (the batch paints the gradient)', () => {
+    const shape = { kind: 'shape', id: 'r', name: 'r', shape: 'rectangle', params: { width: 80, height: 40, fill: true, fillColor: '#ffffff' }, stack: [
+      { id: 'g', type: 'gradient', params: {} },
+      { id: 'f', type: 'fold', params: { folds: 3, amount: 0.5 } },
+    ] };
+    const g = at(gpu(), { ...scene([]), objects: [shape] } as unknown as SceneV1, 0);
+    expect(g.shapes).toHaveLength(1);
+    expect(g.shapes[0]!.style.fill).toMatch(/^url\(/);
+    expect(eachBatchOf(g.shapes[0])!.warps!.map((w) => w.type)).toEqual(['fold', 'foldwave', 'foldlight']);
+  });
+
   it('Fold stays on the GPU with its light, where the engine puts the points, inside a Keep Bounds too', () => {
     const rect = (id: string, x: number) => ({ kind: 'shape', id, name: id, shape: 'rectangle', params: { width: 40, height: 40, fill: true, fillColor: '#ffffff' }, stack: [], transform: { x, y: 0 } });
     const group = (stack: unknown[]) => ({ ...scene([]), objects: [{ kind: 'group', id: 'g', name: 'g', children: [rect('a', -40), rect('b', 40)], stack }] }) as unknown as SceneV1;

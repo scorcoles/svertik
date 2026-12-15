@@ -338,34 +338,13 @@ describe('Step with children', () => {
   });
 });
 
-describe('RGB Split with nested effects', () => {
-  it('with RGB Split selected, Blur and Step go inside; another RGB Split goes below', () => {
+describe('RGB Split', () => {
+  it('is a filter, not a container: what is added after it goes below it in the stack', () => {
     const e = fresh();
     e.add('rgbsplit');
-    const rgb = e.current!.id;
     e.add('blur');
-    e.selected = rgb;
-    e.add('step');
-    expect(stack(e)[0]!.children!.map((m) => m.type)).toEqual(['blur', 'step']);
-    // Inside the inner Step: a normal effect goes in, below the selected one.
-    e.add('transform');
-    e.add('noise');
-    expect(stack(e)[0]!.children![1]!.children!.map((m) => m.type)).toEqual(['transform', 'noise']);
-    // With the RGB Split itself selected, another RGB Split does not go in: it goes below, in the stack.
-    e.selected = rgb;
-    e.add('rgbsplit');
-    expect(stack(e).map((m) => m.type)).toEqual(['rgbsplit', 'rgbsplit']);
-  });
-  it('RGB Split can go inside Step, but not inside itself', () => {
-    const e = fresh();
-    e.add('step');
-    e.add('rgbsplit');
-    const rgb = e.current!.id;
-    expect(stack(e)[0]!.children!.map((m) => m.type)).toEqual(['rgbsplit']);
-    e.add('blur');
-    const blur = e.current!.id;
-    e.moveTo(rgb, blur, 0);
-    expect(stack(e)[0]!.children![0]!.id).toBe(rgb);
+    expect(stack(e).map((m) => m.type)).toEqual(['rgbsplit', 'blur']);
+    expect(stack(e)[0]!.children ?? []).toEqual([]);
   });
 });
 

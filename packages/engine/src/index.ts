@@ -51,3 +51,4 @@ export { createImpactAudio, renderImpactAudio, type ImpactAudio } from './impact
 export { spotAmount, spotsOf, MAX_SPOTS } from './area-field';
 export { blurLevels } from './modifiers/filters';
 export { fieldValues } from './inflate-field';
+export { glitchHash, glitchMoment, rgbJump, rgbShift } from './glitch-signal';

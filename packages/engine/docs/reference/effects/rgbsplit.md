@@ -1,24 +1,22 @@
 # RGB Split
 
-`type: "rgbsplit"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Glitch**.
+`type: "rgbsplit"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **Glitch**.
 
-Chromatic separation with two modes: Channels (default) extracts the source RGB plates, shifting red and blue along Angle while green stays in place. Dark backgrounds use Screen; Light uses complementary CMY plates with Multiply. Solid colours, gradients and paint alpha are preserved. Duo keeps the original two-colour copies with Color A/B, Layer, Blend and Original. Nested effects apply only to the shifted plates, including independent filters; in Duo they apply to the two copies.
-
-Takes nested effects (`children`): they apply only to the coloured copies. Anything but another RGB Split.
+Glitch: a filter that splits the picture into its red, green and blue channels: red shifted Distance one way along Angle, blue the other, green in place, added back (on a Light background, the CMY plates multiplied). Jitter jumps further at some moments (Chance of them, Rate a second) with no formula; with Band (px), rows of that height jump on their own instead, a picture torn in rows. On the GPU and in SVG.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `mode` | enum | `"channels"` | `channels`, `duo` | not animatable |
-| `distance` | number | `3` | min 0, max 60, step 0.5 | unit: px |
+| `distance` | number | `4` | min 0, max 100, step 0.5 | unit: px |
 | `angle` | angle | `0` | degrees |  |
-| `background` | enum | `"dark"` | `dark`, `light` | not animatable; only when `mode` is `channels` |
-| `colorA` | color | `"#00e5ff"` | #rrggbb | only when `mode` is `duo`; label: Color A |
-| `colorB` | color | `"#ff2bd6"` | #rrggbb | only when `mode` is `duo`; label: Color B |
-| `layer` | enum | `"behind"` | `behind`, `front` | not animatable; only when `mode` is `duo` |
-| `blend` | enum | `"normal"` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | not animatable; only when `mode` is `duo` |
-| `original` | boolean | `true` |  | only when `mode` is `duo` |
+| `jitter` | number | `0` | min 0, max 200, step 0.5 | unit: px |
+| `chance` | number | `0.3` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `rate` | number | `8` | min 0, max 30, step 0.5 | unit: /s |
+| `band` | number | `0` | min 0, max 400, step 1 | unit: px |
+| `background` | enum | `"dark"` | `dark`, `light` | not animatable |
+| `seed` | seed | `1` | integer |  |
+| `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time`; group: Advanced |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -31,25 +29,19 @@ Inside a node's `stack` (effects run top to bottom):
   "id": "rgbsplit-1",
   "type": "rgbsplit",
   "params": {
-    "mode": "channels",
-    "distance": 3,
+    "distance": 4,
     "angle": 0,
+    "jitter": 0,
+    "chance": 0.3,
+    "rate": 8,
+    "band": 0,
     "background": "dark",
-    "colorA": "#00e5ff",
-    "colorB": "#ff2bd6",
-    "layer": "behind",
-    "blend": "normal",
-    "original": true
-  },
-  "children": [
-    {
-      "id": "twist-1",
-      "type": "twist",
-      "params": {
-        "angle": 30
-      }
+    "seed": 1,
+    "time": {
+      "$expr": "scene.time",
+      "fallback": 0
     }
-  ]
+  }
 }
 ```
 

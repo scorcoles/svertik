@@ -55,9 +55,9 @@ export const layers = defineModifier({
       return add(levelOutlines(field.values, field.width, field.height, field.box, Array.from({ length: n }, (_, k) => (k + 1) / (n + 1))));
     }
     if (!(p.step > 0)) return geo;
-    const field = fieldValues(subpaths, DETAIL);
-    if (!field) return geo;
     const inflate = p.source === 'inflate';
+    const field = fieldValues(subpaths, DETAIL, inflate);
+    if (!field) return geo;
     // The top of the field, px: how many layers fit.
     const top = inflate ? field.top : field.depth;
     const most = Math.floor(top / p.step - 1e-6);
