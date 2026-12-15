@@ -31,6 +31,8 @@ export const relief = defineModifier({
     sky: { type: 'color', default: '#dfe8f5', solid: true, label: 'Sky', group: 'Finish' },
     ground: { type: 'color', default: '#4a4642', solid: true, label: 'Ground', group: 'Finish' },
     envRotation: { type: 'angle', default: 0, label: 'Env rotation', group: 'Finish' },
+    horizon: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Horizon', group: 'Finish' },
+    dispersion: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Dispersion', group: 'Finish' },
     iridescence: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Iridescence', group: 'Finish' },
     thickness: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.01, label: 'Thickness', group: 'Finish' },
     parallax: { type: 'number', default: 0, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Parallax', group: 'Parallax' },
@@ -43,7 +45,7 @@ export const relief = defineModifier({
       depth: Math.max(0, p.depth), inflate: Math.min(3, Math.max(0, p.inflate)), occlusion: Math.min(1, Math.max(0, p.occlusion)),
       ...domeOf(geo, p.dome), angle: p.angle, elevation: Math.min(90, Math.max(1, p.elevation)),
       ambient: p.ambient, specular: p.specular, roughness: p.roughness, light,
-      reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,
+      reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, horizon: Math.min(1, Math.max(0, p.horizon)), dispersion: Math.min(1, Math.max(0, p.dispersion)), iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,
       sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#4a4642'),
     };
     // Over what is painted per pixel (a Texture's or an Image Fill's) and, rounded by Inflate, over a plain fill:

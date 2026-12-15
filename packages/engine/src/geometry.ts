@@ -243,9 +243,12 @@ export interface ReliefFill {
   /**
    * Finish: how much it mirrors a studio around it (sky above, ground below, a bright horizon; `envRotation`
    * degrees), how much it is metal (its reflection takes its colour, its diffuse light goes), and a thin-film
-   * iridescence (0–1, with `thickness`).
+   * iridescence (0–1, with `thickness`). `horizon` (0–1, absent 1): how soft the studio's horizon is (0: a sharp
+   * line); `dispersion` (0–1): the mirrored studio split by colour, red one way and blue the other, so a sharp
+   * horizon reflected shows a rainbow along it.
    */
   reflection: number; metalness: number; sky: string; ground: string; envRotation: number; iridescence: number; thickness: number;
+  horizon?: number; dispersion?: number;
   /** Parallax: px the highest parts shift against the lowest, as seen from `view` (degrees, the direction it is seen from). */
   parallax: number; view: number;
 }

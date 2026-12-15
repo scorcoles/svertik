@@ -367,7 +367,7 @@ function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
   return go(tree);
 }
 
-export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N }
+export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N }
 
 /** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
 const FLAT_FIELD = (() => {
@@ -379,7 +379,7 @@ const FLAT_FIELD = (() => {
 export function reliefUniforms(): ReliefUniforms {
   return {
     domeRise: uniform(0), dome: uniform(new Vector4(0, 0, 1, 1)), rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
-    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()),
+    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()), horizon: uniform(1), dispersion: uniform(0),
   };
 }
 
@@ -440,6 +440,8 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpa
   if (ground) u.ground.value.set(ground[0] / 255, ground[1] / 255, ground[2] / 255);
   u.envTurn.value = ((r.envRotation ?? 0) * Math.PI) / 180;
   u.iridescence.value = r.iridescence ?? 0;
+  u.horizon.value = Math.min(1, Math.max(0, r.horizon ?? 1));
+  u.dispersion.value = Math.min(1, Math.max(0, r.dispersion ?? 0));
   u.thickness.value = r.thickness ?? 1;
   // Parallax: seen from `view`, the high parts shift away from it (px in the document, per unit of height).
   const v = ((r.view ?? 270) * Math.PI) / 180, amount = r.parallax ?? 0;
@@ -536,7 +538,13 @@ export function shade(colour: N, normal: N, u: ReliefUniforms): N {
   const up: N = mirrored.z.mul(0.35).sub(mirrored.x.mul(sn).add(mirrored.y.mul(c)).mul(0.6));
   // (And a little lighter on one side than the other, so a flat face isn't one even sky.)
   const side: N = mirrored.x.mul(c).sub(mirrored.y.mul(sn));
-  const studio: N = mix(u.ground, u.sky, smoothstep(-0.55, 0.45, up)).mul(side.mul(0.12).add(1)).add(vec3(exp(abs(up.sub(0.05)).mul(-7)).mul(0.45)));
+  // Horizon: how wide the step from ground to sky is (1: the soft one it always had; 0: a sharp line).
+  const reach: N = max(u.horizon, float(0.01)).mul(0.5).toVar();
+  const studioAt = (h: N): N => mix(u.ground, u.sky, smoothstep(reach.negate().sub(0.05), reach.sub(0.05), h)).mul(side.mul(0.12).add(1)).add(vec3(exp(abs(h.sub(0.05)).mul(float(-3.5).div(reach))).mul(0.45)));
+  // Dispersion: each colour mirrored a little apart (red one way, blue the other), more at grazing angles as in a
+  // prism; where the studio is even the three agree, so only a sharp change (the horizon) shows a rainbow.
+  const apart: N = u.dispersion.mul(0.25).mul(float(1).add(float(1).sub(facing).mul(2))).toVar();
+  const studio: N = vec3(studioAt(up.sub(apart)).x, studioAt(up).y, studioAt(up.add(apart)).z);
   const lightness: N = u.ambient.add(float(1).sub(u.ambient).mul(diffuse).mul(u.tint));
   const base: N = colour.mul(lightness).mul(float(1).sub(u.metalness.mul(u.reflection)));
   const highlight: N = u.tint.mul(shine).mul(mix(vec3(1), colour, u.metalness)).mul(sheen);
