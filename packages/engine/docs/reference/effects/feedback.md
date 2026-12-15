@@ -8,7 +8,7 @@ The picture keeps its history: each frame what was there before is turned (Turn,
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `persistence` | number | `0.6` | min 0.02, max 20, step 0.01 | unit: s |
+| `persistence` | number | `0.6` | min 0.02, max 5, step 0.01 | unit: s |
 | `turn` | number | `30` | min -720, max 720, step 0.5 | unit: °/s |
 | `zoom` | number | `0.2` | min -0.9, max 4, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `drift` | point | `[0,0]` | [x, y], px | unit: px |

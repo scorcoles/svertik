@@ -1628,7 +1628,7 @@ export const ES: Record<string, string> = {
   'Throw, knock and break letter magnets': 'Lanza, golpea y rompe letras imantadas',
   '48 ropes in the wind, parted by the pointer': '48 cuerdas al viento, apartadas por el puntero',
   'Twist, ripple and lens that never leave their box': 'Remolino, onda y lente que nunca salen de su caja',
-  'A triangle that explodes': 'Un triángulo que explota',
+  'A cracked triangle bursts, rains down and comes back together': 'Un triángulo agrietado estalla, cae en pedazos y se recompone',
   'The editor works best on desktop.': 'El editor funciona mejor en un ordenador.',
   'We\'re working on a mobile version so you can use <strong>svertik</strong> anywhere.': 'Estamos preparando una versión para móvil para que puedas usar <strong>svertik</strong> en cualquier sitio.',
   'Continue anyway': 'Continuar de todos modos',

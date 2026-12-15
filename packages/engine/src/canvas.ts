@@ -8,6 +8,7 @@ import type { DocumentResult } from './document';
 import type { Geometry } from './geometry';
 import { renderInto, type ToSVGOptions } from './render';
 import type { SceneV1 } from './scene';
+import { wireBodyKinds, wireColors } from './wire';
 
 /** Who paints a frame: `svg` (default), live SVG elements; `gl`, the painter given (see ExternalPainter). */
 export type Renderer = 'svg' | 'gl';
@@ -19,6 +20,8 @@ export type Renderer = 'svg' | 'gl';
 export interface ExternalPainter {
   canvas: HTMLCanvasElement;
   paint(geo: Geometry): void;
+  /** A frame as outlines only (Wire), `width` in the document's units: with it, Wire stays on this painter. */
+  wire?(geo: Geometry, color: (node: string | undefined) => string, width: number): Geometry;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -75,13 +78,15 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
   svg.appendChild(holder);
 
   let lastScene = scene;
+  let wireFor: SceneV1 | null = null;
+  let wireLook = new Map<string, string>();
   const paint = (s: SceneV1) => {
     lastScene = s;
     last = engine.evaluateDocument(s);
     const geo = last.geometry;
-    // Wire (outlines only) is CSS on the SVG paths: while it is on, frames go to SVG.
+    // Wire (outlines only): drawn by the painter when it can, else CSS on the SVG paths (frames go to SVG).
     const wire = svg.classList.contains('wire');
-    if (!external || wire || renderer !== 'gl') {
+    if (!external || (wire && !external.wire) || renderer !== 'gl') {
       if (canvasFrame) holder.style.display = 'none';
       canvasFrame = false;
       renderInto(svg, geo, options);
@@ -101,7 +106,16 @@ export function mountCanvas(engine: Engine, svg: SVGSVGElement, scene: SceneV1, 
     set('x', vx); set('y', vy); set('width', vw); set('height', vh);
     if (!canvasFrame) holder.style.display = '';
     canvasFrame = true;
-    external.paint(vw === geo.viewBox[2] && vh === geo.viewBox[3] ? geo : { ...geo, viewBox: [vx, vy, vw, vh] });
+    let frame: Geometry = geo;
+    if (wire && external.wire) {
+      // As the editor's canvas: a colour per object (bodies of a simulation yellow if fixed, cyan if they move), a
+      // pixel of the screen wide, over Wire's own dark stage (no background of the document).
+      if (wireFor !== s) { wireFor = s; const kinds = wireBodyKinds(s); wireLook = new Map([...wireColors(s)].map(([id, color]) => [id, kinds.get(id) === 'fixed' ? '#facc15' : kinds.get(id) === 'mobile' ? '#22d3ee' : color])); }
+      const m = svg.getScreenCTM?.();
+      const { background: _background, ...bare } = geo;
+      frame = external.wire(bare, (node) => wireLook.get(node ?? '') ?? '#22d3ee', 1 / Math.max(m ? Math.hypot(m.a, m.b) : 1, 1e-6));
+    }
+    external.paint(vw === frame.viewBox[2] && vh === frame.viewBox[3] ? frame : { ...frame, viewBox: [vx, vy, vw, vh] });
   };
   paint(scene);
   // Wire switched on or off (W): repaint now, with the renderer that suits it, even on a still frame.

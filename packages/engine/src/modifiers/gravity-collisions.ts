@@ -251,6 +251,9 @@ function cells(box: Box, size: number, visit: (key: string) => void) {
 
 interface StaticIndex { cell: number; grid: Map<string, number[]>; parts: { owner: Placed; polygon: Polygon }[]; box: Box }
 
+/** The fastest a body turns, rad/s (about ten turns a second). */
+const MAX_SPIN = 60;
+
 export function createStepper(bodies: CollisionBody[], settings: StepSettings): Stepper {
   const { acceleration, friction, bounce, collide, contactDamping } = settings;
   const size = Math.max(...bodies.filter((b) => !b.fixed).map((b) => Math.sqrt(b.body.inertia)), 1);
@@ -392,7 +395,10 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     const states = before.map((state, i) => {
       if (bodies[i]!.fixed) return { ...state };
       const [ax, ay] = bodyAccelerations[i]!;
-      return { ...state, x: state.x + state.vx * dt + ax * dt * dt / 2, y: state.y + state.vy * dt + ay * dt * dt / 2, vx: state.vx + ax * dt, vy: state.vy + ay * dt, angle: state.angle + state.omega * dt };
+      // A sliver has so little inertia that a contact can set it spinning hundreds of turns a second, and it then
+      // never settles (nor lets a pile rest): no body turns faster than MAX_SPIN.
+      const omega = Math.max(-MAX_SPIN, Math.min(MAX_SPIN, state.omega));
+      return { ...state, x: state.x + state.vx * dt + ax * dt * dt / 2, y: state.y + state.vy * dt + ay * dt * dt / 2, vx: state.vx + ax * dt, vy: state.vy + ay * dt, omega, angle: state.angle + omega * dt };
     });
     holdPins(states);
     stopPins(states);

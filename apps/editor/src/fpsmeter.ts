@@ -139,7 +139,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
       choices.append(b);
     }
   }
-  // Wire: a toggle of its own (it paints in SVG whatever the renderer), set apart by a rule.
+  // Wire: a toggle of its own (on svertikGL's canvas when it paints, else SVG), set apart by a rule.
   const wireButton = document.createElement('button');
   if (options.onWire) {
     wireButton.type = 'button';

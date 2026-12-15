@@ -58,6 +58,7 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
           const info = view.render(geo);
           options.onFrame?.(info);
         },
+        wire: (geo, color, width) => gl.wireGeometry(geo, { color, width }),
       },
       effects: gl.glModifiers(effects),
       flocks: () => view.flocks(),

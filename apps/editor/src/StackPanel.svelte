@@ -408,6 +408,13 @@
     window.addEventListener('dragend', dropGhost, true);
   }
   onDestroy(dropGhost);
+
+  /** A shape's icon: a Polygon of 3 to 8 sides shows as that polygon (a formula or more sides: the generic one). */
+  function shapeIcon(n: { shape: string; params?: Record<string, unknown> }): string {
+    if (n.shape !== 'polygon') return n.shape;
+    const sides = n.params?.sides ?? 6;
+    return typeof sides === 'number' && Math.round(sides) >= 3 && Math.round(sides) <= 8 ? `polygon-${Math.round(sides)}` : 'polygon';
+  }
 </script>
 
 {#snippet modifiers(list: ModifierInstance[], depth: number)}
@@ -478,7 +485,7 @@
       <StackItem
         label={n.name}
         kind="object"
-        icon={(n.kind === 'group' ? n.composition ? 'composition' : (containerOf(n) ?? 'group') : n.kind === 'shape' ? n.shape : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.kind === 'camera' ? 'camera' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
+        icon={(n.kind === 'group' ? n.composition ? 'composition' : (containerOf(n) ?? 'group') : n.kind === 'shape' ? shapeIcon(n) : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.kind === 'camera' ? 'camera' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
         oniconactivate={n.locked ? undefined : n.kind === 'group' && n.composition ? () => editor.openComposition(n.id) : n.kind === 'shape' && n.shape === 'text' ? () => editor.editText(n.id) : undefined}
         iconAction={n.kind === 'shape' && n.shape === 'text' ? t('Edit the text of {name}', { name: n.name }) : undefined}
         {depth}

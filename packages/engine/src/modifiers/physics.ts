@@ -252,6 +252,8 @@ interface Run<S> {
    * whole world down this way before holding it, so it comes to a stop instead of freezing mid-motion.
    */
   ease?(before: S, after: S, share: number): S;
+  /** Whether the world still moves (more than a few bodies faster than a crawl): Rest after counts only calm steps (a burst is not rest). */
+  moving?(state: S): boolean;
   copy(state: S): S;
   /** A click's push (Poke): adds `dv` to the speed of the body `identity` (node and element key), if it has one here. */
   kick(state: S, identity: string, dv: Vec2): S;
@@ -278,6 +280,12 @@ interface BodyImpact { identity: string; speed: number; point: Vec2 }
 const IMPACT_WINDOW = 4 * 120;
 
 /** `quiet`: steps in a row nothing has pushed the world (Rest after); kept in snapshots so a seek replays the same. */
+/** Below these (px/s, rad/s) a body is calm, for Rest after: what a pile settling under its own weight still does. */
+const CALM = 60;
+const CALM_SPIN = 2;
+/** The share of bodies that may still twitch in a calm world (a sliver that never quite settles). */
+const RESTLESS = 0.02;
+
 interface Cursor<S> { step: number; epoch: number; state: S; scene: number; quiet?: number }
 interface Live<S> {
   key: string; epochs: Epoch<S>[]; snapshots: Cursor<S>[]; cursor: Cursor<S>;
@@ -370,7 +378,8 @@ function advanceTo<S>(live: Live<S>, target: number, sceneAt: (step: number) => 
         live.impacts ??= new Map();
         if (hits.length) live.impacts.set(step, hits); else live.impacts.delete(step);
       }
-      quiet = pushed ? 0 : quiet + 1;
+      // Before the slowing down starts, a world still in motion (thrown pieces, a pile still sliding) is not quiet.
+      quiet = pushed || (run.moving && quiet <= (live.restAfter ?? 0) - fade && run.moving(state)) ? 0 : quiet + 1;
       if ((step + 1) % SNAPSHOT === 0 && (step + 1) > live.snapshots[live.snapshots.length - 1]!.step) {
         live.snapshots.push({ step: step + 1, epoch: live.cursor.epoch, state: run.copy(state), scene: sceneAt(step + 1), quiet });
         if (live.snapshots.length > MAX_SNAPSHOTS) live.snapshots = live.snapshots.filter((_, i) => i === 0 || i >= MAX_SNAPSHOTS / 2 || i % 2 === 0);
@@ -417,7 +426,11 @@ function simulate<S>(geo: Geometry, time: number, history: HistoryLookup | undef
   // instead of treating it as a change from now on (the first input would have run alone until here).
   if (live && live.key === key && live.born && live.born.now === sceneNow && live.born.target === target && live.born.input !== now.key) live = undefined;
   if (!live || live.key !== key) {
-    const then = history && history.now > 0 ? history.at(0) : null;
+    // The input when the world's clock was at 0: the scene's start, or later when Time runs behind the scene
+    // (`scene.time - 2` starts the world 2 s in, from the pieces as they are then).
+    const start = Math.max(0, sceneNow - time);
+    const later = history && start > 0 && history.now > start ? history.at(start) : null;
+    const then = later && Math.abs(timeOf(later.params)) < 1e-6 ? later : history && history.now > 0 ? history.at(0) : null;
     const first = then ? runOf(then.geo) : now;
     live = { key, epochs: [{ step: 0, run: first }], snapshots: [], cursor: { step: 0, epoch: 0, state: first.initial(), scene: 0 }, pokeSteps: new Map(), kicks: new Map(), drags: [], grips: new Map(), events: new Map(), sweepSteps: new Map(), sweeps: new Map(), radius: 0 };
     live.snapshots.push(copyOf(live, live.cursor));
@@ -587,6 +600,11 @@ function makeRigidRun(layout: Layout, settings: StepSettings): RigidRun {
       }
       for (const pair of stepper.pendingOf(states, new Set(layout.bodies.map((_, i) => i).filter((i) => !kept.has(i))))) pending.add(pair);
       return { states, pending, ...(state.t !== undefined ? { t: state.t } : {}) };
+    },
+    moving: (state) => {
+      let restless = 0;
+      state.states.forEach((s, i) => { if (!layout.bodies[i]?.fixed && (s.vx * s.vx + s.vy * s.vy > CALM * CALM || Math.abs(s.omega) > CALM_SPIN)) restless++; });
+      return restless > Math.max(1, state.states.length * RESTLESS);
     },
     ease: (before, after, k) => ({ ...after, states: after.states.map((b, i) => {
       const a = before.states[i];
@@ -806,6 +824,7 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
       return { pos, vel, pending, pins, ...(frame.t !== undefined ? { t: frame.t } : {}), ...(z && vz ? { z, vz } : {}) };
     },
     advance: (frame, dt) => stepper.advance(frame, dt),
+    moving: (frame) => { for (let i = 0; i < frame.vel.length; i += 2) if (frame.vel[i]! * frame.vel[i]! + frame.vel[i + 1]! * frame.vel[i + 1]! > CALM * CALM) return true; return false; },
     ease: (before, after, k) => before.pos.length !== after.pos.length ? after
       : { ...after, pos: after.pos.map((p, i) => before.pos[i]! + (p - before.pos[i]!) * k), vel: after.vel.map((v) => v * k) },
     copy: (frame) => ({ pos: frame.pos.slice(), vel: frame.vel.slice(), pending: new Set(frame.pending), ...(frame.pins ? { pins: frame.pins } : {}), ...(frame.t !== undefined ? { t: frame.t } : {}), ...(frame.z ? { z: frame.z.slice(), vz: frame.vz?.slice() ?? new Float64Array(frame.z.length) } : {}) }),

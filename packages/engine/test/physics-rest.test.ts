@@ -1,6 +1,6 @@
 // Physics › Rest after: once nothing has pushed the world for that long, it is held as it is.
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, sampleScene, type SceneV1 } from '../src';
+import { builtins, createEngine, sampleScene, type SceneV1, type Shape } from '../src';
 
 const pile = (settle: number): SceneV1 => ({
   version: 1,
@@ -25,16 +25,58 @@ const play = (scene: SceneV1, seconds: number, at: number[]) => {
 };
 
 describe('Physics Rest after', () => {
-  it('holds the world still once nothing has pushed it for that long, and replays the same after a seek', () => {
-    const frames = play(pile(2), 4, [2.5, 4]);
-    expect(frames.get(2.5)).toBe(frames.get(4));
-    // A fresh engine straight at 4 s (a seek) lands on the same rest.
+  it('holds the world still once it has been calm for that long, and replays the same after a seek', () => {
+    const frames = play(pile(2), 6, [5, 6]);
+    expect(frames.get(5)).toBe(frames.get(6));
+    // A fresh engine straight at 6 s (a seek) lands on the same rest.
     const engine = createEngine(builtins);
-    const sought = engine.evaluateDocument({ ...sampleScene(pile(2), 4), at: 4 } as SceneV1);
-    expect(JSON.stringify(sought.geometry.shapes.map((s) => s.subpaths))).toBe(frames.get(4));
+    const sought = engine.evaluateDocument({ ...sampleScene(pile(2), 6), at: 6 } as SceneV1);
+    expect(JSON.stringify(sought.geometry.shapes.map((s) => s.subpaths))).toBe(frames.get(6));
   });
   it('is off by default (0): the world keeps stepping', () => {
     const frames = play(pile(0), 1, [0.5, 1]);
     expect(frames.get(0.5)).not.toBe(frames.get(1));
+  });
+});
+
+describe('Physics Rest after with a burst', () => {
+  it('does not hold pieces thrown by an explosion in mid-air: only a calm world rests', () => {
+    const scene = {
+      version: 1, document: { width: 800, height: 600 }, physicsBounds: true, animation: { duration: 10, fps: 30, tracks: [] },
+      objects: [{ kind: 'shape', id: 't', name: 't', shape: 'polygon', params: { radius: 150, sides: 3, fill: true }, stack: [
+        { id: 'c', type: 'crack', params: { mode: 'shatter', pattern: 'polygons', sides: 6, size: 40, grading: 1, separation: 4 } },
+        { id: 'x', type: 'explosion', params: { motion: 'impulse', amount: 1, force: 1.5 } },
+        { id: 'g', type: 'gravity', params: { time: { $expr: 'scene.time', fallback: 0 }, settle: 0.5, friction: 0.6, bounce: 0.2 } },
+      ] }],
+    } as unknown as SceneV1;
+    const frames = play(scene, 1.2, [0.6, 1.2]);
+    // With the old count (no push for 0.5 s) the burst froze at 0.5 s; now the pieces are still flying.
+    expect(frames.get(0.6)).not.toBe(frames.get(1.2));
+  });
+});
+
+describe('Arrange after Physics', () => {
+  it('turns pieces a simulation turned back, so they land exactly on their counterparts', () => {
+    const crack = { type: 'crack', params: { mode: 'shatter', pattern: 'polygons', sides: 6, size: 50, grading: 1, separation: 3, seed: 2 } };
+    const scene = (amount: number) => ({
+      version: 1, document: { width: 800, height: 600 }, physicsBounds: true, animation: { duration: 4, fps: 30, tracks: [] },
+      objects: [
+        { kind: 'shape', id: 't', name: 't', shape: 'polygon', params: { radius: 150, sides: 3, fill: true }, stack: [
+          { id: 'c', ...crack },
+          { id: 'x', type: 'explosion', params: { motion: 'impulse', amount: 1, force: 1, spin: 400 } },
+          { id: 'g', type: 'gravity', params: { time: { $expr: 'scene.time', fallback: 0 } } },
+          { id: 'a', type: 'arrange', params: { target: 'home', amount } },
+        ] },
+        { kind: 'shape', id: 'home', name: 'home', shape: 'polygon', params: { radius: 150, sides: 3, fill: true }, stack: [{ id: 'hc', ...crack }] },
+      ],
+    } as unknown as SceneV1);
+    const engine = createEngine(builtins);
+    let doc;
+    for (let f = 0; f <= 45; f++) doc = engine.evaluateDocument({ ...sampleScene(scene(1), f / 30), at: f / 30 } as SceneV1);
+    const box = (s: Shape) => { const ps = [s.subpaths[0]!.start, ...s.subpaths[0]!.segs.map((g) => g.p)]; return [Math.min(...ps.map((p) => p[0]!)), Math.min(...ps.map((p) => p[1]!)), Math.max(...ps.map((p) => p[0]!)), Math.max(...ps.map((p) => p[1]!))]; };
+    const pieces = doc!.geometry.shapes.filter((s) => s.node === 't').map(box);
+    const homes = doc!.geometry.shapes.filter((s) => s.node === 'home').map(box);
+    expect(pieces.length).toBe(homes.length);
+    pieces.forEach((b, i) => b.forEach((v, k) => expect(v).toBeCloseTo(homes[i]![k]!, 3)));
   });
 });

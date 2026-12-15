@@ -1,5 +1,10 @@
 import demoMetadata from './demo-metadata.json';
-import { cellsProject, fireworksProject, softCellsProject, liftSinkProject, fridgeMagnetsProject, wiresProject, holdTheLineProject, windowsProject, surfaceProject, finishesProject, orreryProject, plotterProject, printLabProject, playgroundProject, shatterProject, titleSequenceProject } from './demo';
+import { cellsProject, fireworksProject, softCellsProject, liftSinkProject, fridgeMagnetsProject, wiresProject, holdTheLineProject, windowsProject, surfaceProject, finishesProject, orreryProject, plotterProject, printLabProject, playgroundProject, titleSequenceProject } from './demo';
+import shatterScene from './demo-shatter.json';
+
+// Shatter 2.0: built and tuned as a scene file (private/shatter2), so it is kept as JSON. The first Shatter
+// (shatterProject in demo.ts) is kept there, unlisted.
+const shatterProject = () => structuredClone(shatterScene);
 
 /** How a demo opens: with the timeline, on the bare canvas or presenting. */
 type DemoView = 'timeline' | 'canvas' | 'presenter';

@@ -1,4 +1,4 @@
-import { bounds, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
+import { bounds, mapPoints, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
 import { defineModifier } from '../modifier';
 import { elementsOf } from './each';
 import { transform } from './transform';
@@ -111,7 +111,19 @@ function poseOf(shapes: Shape[], viewBox: Geometry['viewBox']): Pose {
   const b = bounds({ viewBox, shapes });
   const c: Vec2 = [b.x + b.width / 2, b.y + b.height / 2];
   const ref = shapes[0]?.instance;
-  if (!ref) return { c, rot: 0, size: Math.max(b.width, b.height) };
+  if (!ref) {
+    // Moved as a body (Physics, Gravity): its turn is in the matrix that carries what is drawn on it. Its size is
+    // that of its box turned back, so a piece that landed on its side keeps its size.
+    const pt = shapes[0]?.patternTransform;
+    const turn = pt ? Math.atan2(pt[1], pt[0]) : 0;
+    if (Math.abs(turn) < 1e-9) return { c, rot: 0, size: Math.max(b.width, b.height) };
+    const cs = Math.cos(-turn), sn = Math.sin(-turn);
+    const back = mapPoints({ viewBox, shapes }, ([x, y]) => [c[0] + (x - c[0]) * cs - (y - c[1]) * sn, c[1] + (x - c[0]) * sn + (y - c[1]) * cs]);
+    const u = bounds(back);
+    // The centre of that box, where it lies now: turning back about it leaves the box centred there.
+    const ux = u.x + u.width / 2 - c[0], uy = u.y + u.height / 2 - c[1], ct = Math.cos(turn), st = Math.sin(turn);
+    return { c: [c[0] + ux * ct - uy * st, c[1] + ux * st + uy * ct], rot: (turn * 180) / Math.PI, size: Math.max(u.width, u.height) };
+  }
   let size = sourceSizes.get(ref.source);
   if (size === undefined) {
     const sb = bounds({ viewBox, shapes: [{ subpaths: ref.source, style: {} }] });

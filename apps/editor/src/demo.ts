@@ -1,5 +1,6 @@
-// Second demo: a triangle (point down) grows from nothing, cracks, trembles, bursts with a
-// flash and a shockwave, and its pieces spin away. 6 s loop.
+// The first Shatter demo, replaced by Shatter 2.0 (demo-shatter.json) and kept here, unlisted: a triangle
+// (point down) grows from nothing, cracks, trembles, bursts with a flash and a shockwave, and its pieces spin
+// away. 6 s loop.
 export function shatterProject() {
   const k = (t: number, value: unknown, ease = 'linear') => ({ t, value, ease });
   return {

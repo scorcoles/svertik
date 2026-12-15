@@ -61,6 +61,13 @@ export const icons = {
   ellipse: 'M8 3.5a6 4.5 0 1 0 0 9a6 4.5 0 1 0 0-9',
   donut: 'M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12 M8 5a3 3 0 1 1 0 6a3 3 0 1 1 0-6',
   polygon: 'M8 1.5l5.6 3.25v6.5L8 14.5l-5.6-3.25v-6.5z',
+  // A Polygon by its sides (3 to 8), vertex up as the shape draws it; `polygon` for any other count.
+  'polygon-3': 'M8 2.37 L14.5 13.63 L1.5 13.63z',
+  'polygon-4': 'M8 1.5 L14.5 8 L8 14.5 L1.5 8z',
+  'polygon-5': 'M8 1.82 L14.5 6.54 L12.02 14.18 L3.98 14.18 L1.5 6.54z',
+  'polygon-6': 'M8 1.5 L13.63 4.75 L13.63 11.25 L8 14.5 L2.37 11.25 L2.37 4.75z',
+  'polygon-7': 'M8 1.66 L13.21 4.17 L14.5 9.81 L10.89 14.34 L5.11 14.34 L1.5 9.81 L2.79 4.17z',
+  'polygon-8': 'M8 1.5 L12.6 3.4 L14.5 8 L12.6 12.6 L8 14.5 L3.4 12.6 L1.5 8 L3.4 3.4z',
   star: 'M8 1.5l1.9 4.1 4.6.5-3.4 3.1.9 4.5L8 11.4l-4 2.3.9-4.5-3.4-3.1 4.6-.5z',
   line: 'M2.5 13.5l11-11',
   weave: 'M4 1.5v4 M4 10.5v4 M12 1.5v4 M12 10.5v4 M1.5 4h3 M7 4h7.5 M1.5 12h3 M7 12h7.5',

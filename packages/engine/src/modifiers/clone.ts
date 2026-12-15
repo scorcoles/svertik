@@ -20,6 +20,10 @@ export const clone = defineModifier({
     count: { type: 'number', default: 6, min: 1, max: 256, step: 1, label: 'Count', ramp: false, random: [3, 16], showIf: { mode: ['radial', 'linear', 'object'] } },
     columns: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', pair: 'rows', random: [2, 8] },
     rows: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', random: [2, 8] },
+    // How the cells are laid: square; brick (every other row half a cell along); hexagonal (as brick, rows 3/4 of a
+    // cell apart: hexagons with a vertex up fit); triangular (half a cell apart, every other copy turned half a
+    // turn: triangles with a vertex up fit). With Spacing 1, fitting tiles leave no gaps.
+    lattice: { type: 'enum', default: 'square', options: ['square', 'brick', 'hexagon', 'triangle'] as const, group: 'Grid', label: 'Lattice', animatable: false, showIf: { packLarge: ['off'] } },
     spacing: { type: 'point', default: [1.1, 1.1], unit: 'fraction', group: 'Grid', label: 'Spacing', handle: false, linkable: true, showIf: { packLarge: ['off'] } },
     packLarge: { type: 'enum', default: 'off', options: ['off', '2x2'] as const, group: 'Grid', label: 'Pack large copies', animatable: false },
     largeRatio: { type: 'number', default: 0.16, min: 0, max: 0.5, step: 0.01, group: 'Grid', label: 'Big / normal', ramp: false, showIf: { packLarge: ['2x2'] } },
@@ -116,8 +120,15 @@ export const clone = defineModifier({
           }
         }
       } else {
+        // Pitches across and down, and every other row moved along (brick, hexagon); triangles every other turned.
+        const lattice = p.lattice;
+        const across = (lattice === 'triangle' ? 0.5 : 1) * p.spacing[0] * W;
+        const down = (lattice === 'hexagon' ? 0.75 : 1) * p.spacing[1] * H;
+        const shifted = lattice === 'brick' || lattice === 'hexagon';
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-          copies.push({ dx: (c - (cols - 1) / 2) * p.spacing[0] * W, dy: (r - (rows - 1) / 2) * p.spacing[1] * H, rot: 0, scale: 1, row: r, column: c });
+          const along = shifted ? ((r % 2) - 0.5) * 0.5 * across : 0;
+          const turned = lattice === 'triangle' && (r + c) % 2 === 1;
+          copies.push({ dx: (c - (cols - 1) / 2) * across + along, dy: (r - (rows - 1) / 2) * down, rot: turned ? Math.PI : 0, scale: 1, row: r, column: c });
         }
       }
       if (p.fill < 1) fillGrid(copies, p.fill, p.fillDirection, p.fillAngle, p.fillSeed);

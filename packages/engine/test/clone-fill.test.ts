@@ -62,3 +62,23 @@ describe('clone grid gaps with large copies', () => {
     }
   });
 });
+
+describe('clone grid lattice', () => {
+  const box = (s: Shape) => {
+    const ps = [s.subpaths[0]!.start, ...s.subpaths[0]!.segs.map((g) => g.p)];
+    return { x: Math.min(...ps.map((q) => q[0])), y: Math.min(...ps.map((q) => q[1])) };
+  };
+  it('moves every other row half a cell along in Brick, and packs rows 3/4 of a cell apart in Hexagon', () => {
+    const brick = run({ lattice: 'brick', columns: 2, rows: 2 }).map(box);
+    expect(Math.abs(brick[2]!.x - brick[0]!.x)).toBeCloseTo(5, 6);
+    expect(brick[2]!.y - brick[0]!.y).toBeCloseTo(10, 6);
+    const hex = run({ lattice: 'hexagon', columns: 2, rows: 2 }).map(box);
+    expect(hex[2]!.y - hex[0]!.y).toBeCloseTo(7.5, 6);
+  });
+  it('lays Triangle copies half a cell apart, every other one turned half a turn', () => {
+    const tri = run({ lattice: 'triangle', columns: 3, rows: 1 });
+    expect(box(tri[1]!).x - box(tri[0]!).x).toBeCloseTo(5, 6);
+    // The square turned about its centre stays where it was: the turn shows in where its outline starts.
+    expect(tri[1]!.subpaths[0]!.start[1]).not.toBeCloseTo(tri[0]!.subpaths[0]!.start[1], 3);
+  });
+});

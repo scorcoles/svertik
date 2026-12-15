@@ -844,7 +844,7 @@ export const feedback = defineModifier({
   kind: 'filter',
   page: true,
   params: {
-    persistence: { type: 'number', default: 0.6, min: 0.02, max: 20, step: 0.01, unit: 's', label: 'Persistence' },
+    persistence: { type: 'number', default: 0.6, min: 0.02, max: 5, step: 0.01, unit: 's', label: 'Persistence', sliderCurve: 'quadratic' },
     turn: { type: 'number', default: 30, min: -720, max: 720, step: 0.5, unit: '°/s', label: 'Turn' },
     zoom: { type: 'number', display: 'percent', default: 0.2, min: -0.9, max: 4, step: 0.01, label: 'Zoom' },
     drift: { type: 'point', default: [0, 0], unit: 'px', label: 'Drift' },
