@@ -1999,6 +1999,10 @@ Composition numeric clock fields support tracks with `on: "composition"`: `time`
 
 The example `apps/editor/public/demos/time-remap-boom.json` demonstrates keyed clocks, a hold, reverse playback, a clock signal and 8-FPS stop motion across three staggered copies. The editor's **Title Sequence** demo keys a title card's composition Time to play, freeze, rewind and play out, so the card's own `{{fixed(scene.time, 2, 2)}}` timecode runs backwards during the rewind.
 
+### Number fields in the inspector
+
+Drag a number sideways to change it, or click it to type (sums such as `360*2` work). Where a point has a cross beside its X and Y (Offset, Center, Position, Pivot…), hold the cross and drag to move both at once, X sideways and Y up and down; a click on it resets or centres the point. In both, Shift goes ten times faster and Alt ten times finer.
+
 ### Scaling multiple selected objects
 
 With several objects selected, canvas corner handles scale the entire selection about its combined document-space bounding-box center. Geometry sizes and spacing change proportionally; no group is created. The inspector's Scale field/slider applies the same relative factor to the selection. Parent/child selections are deduplicated to avoid double transforms; nested group placements and existing x/y/scale tracks are updated, and each drag is one undo operation.
