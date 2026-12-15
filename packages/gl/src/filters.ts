@@ -1802,11 +1802,17 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
           const drawsMap = s.map ? masks?.get(mapKey(piece.filter, i)) : undefined;
           if (drawsMap) {
             space = rect;
-            mapPicture = fresh();
+            const map = fresh();
+            // (It may have filters of its own, which go through here too: what this chain has so far waits.)
+            const waiting: { shapeAt: RenderTarget | null; shapeHidden: boolean; chain: FilterStep[]; growing: string; fields: (RenderTarget | null)[] } = { shapeAt, shapeHidden, chain, growing, fields: [...fields] };
+            fields[0] = fields[1] = null;
             open.add(piece.filter);
-            compose(piecesOf(drawsMap.meshes, drawsMap.wraps), { target: mapPicture, rect });
+            compose(piecesOf(drawsMap.meshes, drawsMap.wraps), { target: map, rect });
             open.delete(piece.filter);
-            settled(mapPicture);
+            ({ shapeAt, shapeHidden, chain, growing } = waiting);
+            [fields[0], fields[1]] = [waiting.fields[0]!, waiting.fields[1]!];
+            settled(map);
+            mapPicture = map;
             space = rect;
           }
           const next = step(s, current, painted, scale, view);
