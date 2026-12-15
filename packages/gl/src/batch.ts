@@ -7,7 +7,7 @@ import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
 import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, normalize, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
-import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms } from './texture';
+import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms, type Unbent } from './texture';
 import { adjusted, adjustUniforms, brightness, reliefStep, sampled, type AdjustUniforms } from './image';
 import { gradientColour, gradientUniforms, type GradientUniforms } from './gradient';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
@@ -355,6 +355,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
 
   // A Fold's light: where each point is before the deformers, for each pixel to find its pleat (see the light below).
   const shading = !rigid && warps.includes('foldlight');
+  // (And a Relief's mirrors, which face as they did before the deformers bent the sheet they are on.)
+  const mirrored = !!uniforms.relief && warps.length > 0 && !rigid;
+  const mirrorX: N = mirrored ? varyingProperty('vec2', 'vMirrorX') : null, mirrorY: N = mirrored ? varyingProperty('vec2', 'vMirrorY') : null;
   const prePoint: N = shading ? varyingProperty('vec2', 'vFoldPre') : null;
   // A Fold of the drawing itself (before each copy is placed): the point on the drawing, and each such Fold's
   // across direction as the copy turns it (the light stays in the document).
@@ -524,6 +527,14 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const placed = centred ?? place(mid);
       const cx: N = placed[0].toVar(), cy: N = placed[1].toVar();
       if (prePoint) prePoint.assign(vec2(cx, cy));
+      if (mirrored) {
+        // How the drawing's own axes end up before the deformers, per unit of it.
+        // (A long step: placing is straight, and a short one would lose itself in the numbers' precision.)
+        const unit = max(max(abs(mid.x), abs(mid.y)).mul(0.25), float(1)).toVar();
+        const right = place(vec2(mid.x.add(unit), mid.y)), down = place(vec2(mid.x, mid.y.add(unit)));
+        mirrorX.assign(vec2(right[0].sub(cx), right[1].sub(cy)).div(unit));
+        mirrorY.assign(vec2(down[0].sub(cx), down[1].sub(cy)).div(unit));
+      }
       const ox = x.sub(cx).toVar(), oy = y.sub(cy).toVar();
       const wide = length(vec2(ox, oy)).toVar();
       const step = max(wide.mul(0.05), float(0.01)).toVar();
@@ -596,6 +607,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   // Where a pixel is in the document (Relief's light stays there).
   let docPos: N = null;
   const docAt = (): N => { if (!docPos) { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); docPos = w.xy.div(w.w); } return docPos; };
+  const bent = (across: N | null, down: N | null): Unbent | null => (mirrored
+    ? { x: (modelWorldMatrix as N).mul(vec4(mirrorX, 0, 0)).xy, y: (modelWorldMatrix as N).mul(vec4(mirrorY, 0, 0)).xy, across: across ?? vec2(1, 0), down: down ?? vec2(0, 1) }
+    : null);
   if (texture && uniforms.texture) {
     // Texture: the fill's colour worked out per pixel, in the drawing's own frame (each copy alike, going along with
     // it) or in the document's (the copies are windows on one pattern). The stroke keeps its own.
@@ -606,7 +620,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const heightAt = (q: N): N => patternSample(texture, tex, q).height;
     const seen: N = rel ? parallaxed(heightAt, at, docAt(), rel) : at;
     const { colour } = patternSample(texture, tex, seen);
-    shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel, null, varying((attribute('position', 'vec3') as N).xy)) : colour, shown, varying(layer));
+    shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel, null, varying((attribute('position', 'vec3') as N).xy), texture.mapping === 'world' ? null : bent(null, null)) : colour, shown, varying(layer));
   }
   let seen: N = varying(opacity) as N;
   if (graded && uniforms.gradient) {
@@ -630,7 +644,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const a: N = texel.a.mul(inside).mul(u.shown), b: N = u.under.w.mul(float(1).sub(a)), alpha: N = a.add(b);
     const fillLayer: N = float(1).sub(varying(layer) as N);
     const colour: N = adjusted(u.adjust, texel.rgb).mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
-    shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels), varying((attribute('position', 'vec3') as N).xy)) : colour, fillLayer);
+    shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels), varying((attribute('position', 'vec3') as N).xy), picture === 'world' ? null : bent(u.across.xy, u.down.xy)) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
   /**

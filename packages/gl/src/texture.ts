@@ -383,7 +383,7 @@ function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
   return go(tree);
 }
 
-export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N; split: N }
+export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N; split: N; spots: N; tile: N }
 
 /** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
 const FLAT_FIELD = (() => {
@@ -395,7 +395,7 @@ const FLAT_FIELD = (() => {
 export function reliefUniforms(): ReliefUniforms {
   return {
     domeRise: uniform(0), dome: uniform(new Vector4(0, 0, 1, 1)), rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
-    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()), horizon: uniform(1), dispersion: uniform(0), split: uniform(0),
+    reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()), horizon: uniform(1), dispersion: uniform(0), split: uniform(0), spots: uniform(0), tile: uniform(new Vector3()),
   };
 }
 
@@ -460,6 +460,9 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpa
   u.horizon.value = Math.min(1, Math.max(0, r.horizon ?? 1));
   u.dispersion.value = Math.min(1, Math.max(0, r.dispersion ?? 0));
   u.thickness.value = r.thickness ?? 1;
+  // (As cells across a unit of the slope's disc, whose area is π.)
+  u.spots.value = Math.sqrt(Math.max(0, r.spots ?? 0) / Math.PI);
+  u.tile.value.set(Math.max(0, r.tile ?? 0), Math.max(0, r.gap ?? 0), Math.min(1, Math.max(0, r.tilt ?? 0)));
   // Parallax: seen from `view`, the high parts shift away from it (px in the document, per unit of height).
   const v = ((r.view ?? 270) * Math.PI) / 180, amount = r.parallax ?? 0;
   u.shift.value.set(-Math.cos(v) * amount, -Math.sin(v) * amount);
@@ -481,43 +484,61 @@ export function parallaxed(heightAt: (p: N) => N, frame: N, at: N, u: ReliefUnif
 }
 
 /**
+ * A drawing before its deformers: where its own `x` and `y` axes go in the document, per unit, and its pattern's or
+ * picture's frame along them (`across` and `down`: its two coordinates' change per unit of each axis).
+ */
+export interface Unbent { x: N; y: N; across: N; down: N }
+
+/**
  * `colour` lit as a surface whose height (0–1, times Depth px) `heightAt` gives at a point of `frame` (the pattern's
  * or picture's own coordinates, here `frame`), at `at` (document px). The slope is sampled a pixel away in that
  * frame (smooth across hard edges, where neighbouring pixels' differences would show steps) and turned into the
  * document's through how both frames change across the screen: the light stays put in the document however the
- * shape is turned or scaled.
+ * shape is turned or scaled. `unbent`: how the
+ * drawing lies before any deformer, which is how its mirrors (Tile) face, so each stays flat however it is bent.
  */
-export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: ReliefUniforms, step: N | null = null, local: N | null = null): N {
+export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: ReliefUniforms, step: N | null = null, local: N | null = null, unbent: Unbent | null = null): N {
   const ax: N = dFdx(frame), ay: N = dFdy(frame);
-  const pixel: N = max(max(length(ax), length(ay)), float(1e-5));
+  const own: N = (local ?? vec2(u.toLocalX.dot(vec3(at, 1)), u.toLocalY.dot(vec3(at, 1)))).toVar();
+  const ox: N = dFdx(own), oy: N = dFdy(own);
+  // Mirrors: everything below is read at the middle of this pixel's tile (a square of the drawing's own coordinates),
+  // so the whole tile faces one way; with no Tile, at the pixel itself.
+  const tiled: N = select(u.tile.x.greaterThan(0), float(1), float(0)).toVar(), side: N = max(u.tile.x, float(1e-3));
+  const cell: N = floor(own.div(side)).toVar();
+  const middle: N = mix(own, cell.add(0.5).mul(side), tiled).toVar(), off: N = middle.sub(own).toVar();
+  const turn: N = ox.x.mul(oy.y).sub(ox.y.mul(oy.x)), whole: N = select(abs(turn).lessThan(1e-9), float(1e-9), turn);
+  // (That middle in the pattern's or picture's frame: as many screen pixels away as it is here.)
+  // (Known exactly where the drawing is unbent; from the pixel beside it otherwise, which is rough where it is squeezed.)
+  const there: N = unbent ? frame.add(vec2(unbent.across.dot(off), unbent.down.dot(off))) : frame.add(ax.mul(off.x.mul(oy.y).sub(off.y.mul(oy.x)).div(whole))).add(ay.mul(off.y.mul(ox.x).sub(off.x.mul(ox.y)).div(whole)));
+  // (Its slope across the tile, not across a pixel of it.)
+  const span: N = side.mul(unbent ? length(vec2(unbent.across.x, unbent.down.x)) : length(ax).div(max(length(ox), float(1e-5)))).mul(0.5).mul(tiled);
+  const pixel: N = mix(max(max(length(ax), length(ay)), float(1e-5)), max(span, float(1e-5)), tiled);
   let fx: N, fy: N;
   if (step) {
     // On both sides, at least `step` away (a picture's: over a few of its pixels, so the slope doesn't jump from
     // one of them to the next).
     const e: N = max(pixel, step).toVar();
-    fx = heightAt(frame.add(vec2(e, 0))).sub(heightAt(frame.sub(vec2(e, 0)))).mul(u.depth).div(e.mul(2));
-    fy = heightAt(frame.add(vec2(0, e))).sub(heightAt(frame.sub(vec2(0, e)))).mul(u.depth).div(e.mul(2));
+    fx = heightAt(there.add(vec2(e, 0))).sub(heightAt(there.sub(vec2(e, 0)))).mul(u.depth).div(e.mul(2));
+    fy = heightAt(there.add(vec2(0, e))).sub(heightAt(there.sub(vec2(0, e)))).mul(u.depth).div(e.mul(2));
   } else {
-    const e: N = pixel.toVar(), h0: N = heightAt(frame).mul(u.depth);
-    fx = heightAt(frame.add(vec2(e, 0))).mul(u.depth).sub(h0).div(e);
-    fy = heightAt(frame.add(vec2(0, e))).mul(u.depth).sub(h0).div(e);
+    const e: N = pixel.toVar(), h0: N = heightAt(there).mul(u.depth);
+    fx = heightAt(there.add(vec2(e, 0))).mul(u.depth).sub(h0).div(e);
+    fy = heightAt(there.add(vec2(0, e))).mul(u.depth).sub(h0).div(e);
   }
   // Its change across the screen, from its change across its own frame.
   let hx: N = fx.mul(ax.x).add(fy.mul(ax.y)), hy: N = fx.mul(ay.x).add(fy.mul(ay.y));
   // Inflate: the drawing's own surface, rounded from its outline (its field, over its box in its own coordinates),
   // its slope added to the pattern's; Occlusion darkens it towards the outline.
-  const own: N = (local ?? vec2(u.toLocalX.dot(vec3(at, 1)), u.toLocalY.dot(vec3(at, 1)))).toVar();
-  const uv: N = own.sub(u.box.xy).div(u.box.zw).toVar();
+  const uv: N = middle.sub(u.box.xy).div(u.box.zw).toVar();
   // (The field's green is the inflated membrane's height squared, as a fraction of its top's: see inflate.ts.)
   const height = (q: N): N => sqrt(min(max((u.field as N).sample(q).g, float(0)), float(1)));
   const tx: N = float(1).div(u.texels.x), ty: N = float(1).div(u.texels.y);
   const lx: N = height(uv.add(vec2(tx, 0))).sub(height(uv.sub(vec2(tx, 0)))).mul(u.rise).div(tx.mul(2).mul(u.box.z));
   const ly: N = height(uv.add(vec2(0, ty))).sub(height(uv.sub(vec2(0, ty)))).mul(u.rise).div(ty.mul(2).mul(u.box.w));
-  const ox: N = dFdx(own), oy: N = dFdy(own);
   hx = hx.add(lx.mul(ox.x).add(ly.mul(ox.y)));
   hy = hy.add(lx.mul(oy.x).add(ly.mul(oy.y)));
   // Dome: the whole drawing as one sphere over its box, in its own coordinates (all its pieces share it).
-  const du: N = own.x.sub(u.dome.x).div(u.dome.z), dv: N = own.y.sub(u.dome.y).div(u.dome.w);
+  const du: N = middle.x.sub(u.dome.x).div(u.dome.z), dv: N = middle.y.sub(u.dome.y).div(u.dome.w);
   const up: N = max(sqrt(max(float(1).sub(du.mul(du)).sub(dv.mul(dv)), float(0))), float(0.05));
   const dx: N = u.domeRise.mul(du).div(u.dome.z.mul(up)).negate(), dy: N = u.domeRise.mul(dv).div(u.dome.w.mul(up)).negate();
   hx = hx.add(dx.mul(ox.x).add(dy.mul(ox.y)));
@@ -527,8 +548,20 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
   // The slope in document coordinates: the screen's changes of height through the screen's changes of place.
   const det: N = px.x.mul(py.y).sub(px.y.mul(py.x));
   const safe: N = select(abs(det).lessThan(1e-9), float(1e-9), det);
-  const gx: N = py.y.mul(hx).sub(px.y.mul(hy)).div(safe), gy: N = px.x.mul(hy).sub(py.x.mul(hx)).div(safe);
-  return shade(colour, normalize(vec3(gx.negate(), gy.negate(), 1)), u).mul(shade_);
+  let gx: N = py.y.mul(hx).sub(px.y.mul(hy)).div(safe), gy: N = px.x.mul(hy).sub(py.x.mul(hx)).div(safe);
+  if (unbent) {
+    // The mirrors': the slope along the drawing's own axes, turned as the drawing lies.
+    const sx: N = unbent.across.x.mul(fx).add(unbent.down.x.mul(fy)).add(lx).add(dx), sy: N = unbent.across.y.mul(fx).add(unbent.down.y.mul(fy)).add(ly).add(dy);
+    const area: N = unbent.x.x.mul(unbent.y.y).sub(unbent.x.y.mul(unbent.y.x)), size: N = select(abs(area).lessThan(1e-9), float(1e-9), area);
+    gx = mix(gx, unbent.y.y.mul(sx).sub(unbent.x.y.mul(sy)).div(size), tiled);
+    gy = mix(gy, unbent.x.x.mul(sy).sub(unbent.y.x.mul(sx)).div(size), tiled);
+  }
+  // Each mirror leans its own way, and the joints between them are dark (over about a pixel, however they are stretched).
+  const lean: N = vec2(hash(cell.add(0.37)), hash(cell.add(17.71))).sub(0.5).mul(u.tile.z).mul(tiled);
+  const inside: N = side.mul(0.5).sub(abs(own.sub(middle))), blur: N = abs(ox).add(abs(oy)).mul(0.5).toVar();
+  const joint = (d: N, w: N): N => smoothstep(u.tile.y.mul(0.5).sub(w), u.tile.y.mul(0.5).add(w), d);
+  const glass: N = mix(float(1), joint(inside.x, blur.x).mul(joint(inside.y, blur.y)), tiled.mul(select(u.tile.y.greaterThan(0), float(1), float(0))));
+  return shade(colour, normalize(vec3(gx.negate().add(lean.x), gy.negate().add(lean.y), 1)), u).mul(shade_).mul(glass);
 }
 
 /**
@@ -565,7 +598,16 @@ export function shade(colour: N, normal: N, u: ReliefUniforms): N {
   // Dispersion: each colour mirrored a little apart (red one way, blue the other), more at grazing angles as in a
   // prism; where the studio is even the three agree, so only a sharp change (the horizon) shows a rainbow.
   const apart: N = u.dispersion.mul(0.25).mul(float(1).add(float(1).sub(facing).mul(2))).toVar();
-  const studio: N = vec3(studioAt(up.sub(apart)).x, studioAt(up).y, studioAt(up.add(apart)).z);
+  // Spots: round lights hung around it, one in each cell of the ways a slope can face, each its own size and brightness.
+  const facingAt: N = vec2(normal.x.mul(c).sub(normal.y.mul(sn)), normal.x.mul(sn).add(normal.y.mul(c))).mul(u.spots).add(vec2(0.31, 0.57)).toVar();
+  const spotAt = (shift: N): N => {
+    const q: N = facingAt.add(shift.mul(u.spots)).toVar(), k: N = floor(q).toVar();
+    const size: N = hash(k.add(3.1)).mul(0.22).add(0.12).toVar();
+    const centre: N = vec2(hash(k.add(5.3)), hash(k.add(9.7))).sub(0.5).mul(0.3).add(0.5);
+    return smoothstep(size, size.mul(0.6), length(q.sub(k).sub(centre))).mul(hash(k.add(13.9)).mul(0.8).add(0.7));
+  };
+  const spots: N = vec3(spotAt(apart.mul(-0.3)), spotAt(float(0)), spotAt(apart.mul(0.3))).mul(u.tint).mul(select(u.spots.greaterThan(0), float(1), float(0)));
+  const studio: N = vec3(studioAt(up.sub(apart)).x, studioAt(up).y, studioAt(up.add(apart)).z).add(spots);
   const lightness: N = u.ambient.add(float(1).sub(u.ambient).mul(diffuse).mul(u.tint));
   const base: N = colour.mul(lightness).mul(float(1).sub(u.metalness.mul(u.reflection)));
   const highlight: N = u.tint.mul(shine).mul(mix(vec3(1), colour, u.metalness)).mul(sheen);

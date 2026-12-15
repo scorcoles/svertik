@@ -242,6 +242,13 @@ export interface ReliefFill {
    */
   reflection: number; metalness: number; sky: string; ground: string; envRotation: number; iridescence: number; thickness: number;
   horizon?: number; dispersion?: number;
+  /** How many round lights hang in that studio (0 or absent: none), in the light's colour. */
+  spots?: number;
+  /**
+   * Mirrors: the surface cut into flat square tiles `tile` px across in the drawing's own coordinates (0 or absent:
+   * smooth), each facing as the surface does at its middle and tilted `tilt` (0–1) its own way, `gap` px apart.
+   */
+  tile?: number; gap?: number; tilt?: number;
   /** Parallax: px the highest parts shift against the lowest, as seen from `view` (degrees, the direction it is seen from). */
   parallax: number; view: number;
 }

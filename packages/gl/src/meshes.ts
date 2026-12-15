@@ -634,6 +634,8 @@ export function fillMesh(shape: Shape, scale = 1, maxLength = Infinity, check = 
 const INNER = 8;
 /** The same for a fill that is a picture. */
 const PICTURE_INNER = 1.5;
+/** The same for a Texture's pattern (a Relief's mirrors too): fine enough for its lines to bend with no kinks, at a quarter of the triangles. */
+const TEXTURE_INNER = 3;
 
 /** Triangles a fill is cut into at most, however short its pieces are asked to be. */
 const MAX_TRIANGLES = 60000;
@@ -696,8 +698,8 @@ function refine(points: number[], index: number[], limit: number, edge: number):
  * and `push` (a fill's vertices aren't pushed); `push.z` says which it is, 0 fill and 1 stroke.
  */
 export function copyGeometry(shape: Shape, scale: number, maxLength: number, parts: { fill: boolean; stroke: boolean }): BufferGeometry | null {
-  // (A picture bent by the warps shows the triangles it is cut into: inside, as fine as its outline.)
-  const fill = parts.fill ? fillMesh(shape, scale, maxLength, false, MAX_CHECKED, shape.imageFill && Number.isFinite(maxLength) ? PICTURE_INNER : INNER) : null;
+  // (A picture or a pattern bent by the warps shows the triangles it is cut into: inside, as fine as its outline.)
+  const fill = parts.fill ? fillMesh(shape, scale, maxLength, false, MAX_CHECKED, !Number.isFinite(maxLength) ? INNER : shape.imageFill ? PICTURE_INNER : shape.texture ? TEXTURE_INNER : INNER) : null;
   const stroke = parts.stroke ? strokeFrame(shape, scale, maxLength) : null;
   if (!fill && !stroke) return null;
   const filled = fill ? fill.points.length / 2 : 0, stroked = stroke ? stroke.getAttribute('center').count : 0;

@@ -251,6 +251,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Brushed'), params: { depth: 4, angle: 225, elevation: 40, ambient: 0.3, specular: 0.5, roughness: 0.6, reflection: 0.6, metalness: 0.9, sky: '#c9ced6', ground: '#3a3d42' } },
     { name: t('Soap'), params: { depth: 14, angle: 225, elevation: 50, ambient: 0.5, specular: 0.8, roughness: 0.1, reflection: 0.35, metalness: 0, iridescence: 1, thickness: fx('1 + sin(scene.time * 0.7) * 0.4', 1) } },
     { name: t('Beetle'), params: { depth: 10, angle: 225, elevation: 45, ambient: 0.2, specular: 0.9, roughness: 0.15, reflection: 0.8, metalness: 0.8, iridescence: 0.8, thickness: 1.6 } },
+    { name: t('Disco'), tip: t('Little mirrors that sparkle as the studio turns'), params: { depth: 0, inflate: 1, angle: 225, elevation: 45, ambient: 0.05, specular: 0, reflection: 1, metalness: 1, sky: '#23252f', ground: '#020203', horizon: 0.5, dispersion: 0.015, spots: 70, tile: 16, gap: 1.6, tilt: 0.12, envRotation: fx('scene.time * 12', 0) } },
   ],
   imagefill: [
     { name: t('Tiles'), params: { mapping: 'local', repeat: 'repeat', fit: 'contain', scale: 0.25, rotation: 0 } },

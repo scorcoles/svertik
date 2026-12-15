@@ -9,7 +9,8 @@ import { bounds, type Geometry, type TextureFill } from '../geometry';
  * puffs up), over those or over a plain fill, and Occlusion darkens it towards the outline (where rounded things
  * touch). It is lit from Light angle and Elevation; the light stays put in the document, so a copy that turns
  * shows it moving over its relief. Finish: a studio it mirrors (Reflection), metal (Metalness: the reflection takes
- * its colour) and a thin-film Iridescence. The geometry stays flat. SVG and other exports leave it out.
+ * its colour), round lights in it (Spots) and a thin-film Iridescence. Mirrors: the surface cut into flat tiles,
+ * each reflecting one point of the studio, as a disco ball's. The geometry stays flat. SVG and other exports leave it out.
  */
 export const relief = defineModifier({
   type: 'relief',
@@ -34,8 +35,12 @@ export const relief = defineModifier({
     envRotation: { type: 'angle', default: 0, label: 'Env rotation', group: 'Finish' },
     horizon: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Horizon', group: 'Finish' },
     dispersion: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Dispersion', group: 'Finish' },
+    spots: { type: 'number', default: 0, min: 0, max: 200, step: 1, label: 'Spots', group: 'Finish', sliderCurve: 'quadratic' },
     iridescence: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Iridescence', group: 'Finish' },
     thickness: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.01, label: 'Thickness', group: 'Finish' },
+    tile: { type: 'number', default: 0, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Tile', group: 'Mirrors', sliderCurve: 'quadratic' },
+    gap: { type: 'number', default: 1.5, min: 0, max: 40, step: 0.1, unit: 'px', label: 'Gap', group: 'Mirrors' },
+    tilt: { type: 'number', display: 'percent', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Tilt', group: 'Mirrors' },
     parallax: { type: 'number', default: 0, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Parallax', group: 'Parallax' },
     view: { type: 'angle', default: 270, label: 'View angle', group: 'Parallax' },
   },
@@ -48,14 +53,16 @@ export const relief = defineModifier({
       ambient: p.ambient, specular: p.specular, roughness: p.roughness, light, ...(p.lights === 'rgb' ? { lights: 'rgb' as const } : {}),
       reflection: p.reflection, metalness: p.metalness, envRotation: p.envRotation, horizon: Math.min(1, Math.max(0, p.horizon)), dispersion: Math.min(1, Math.max(0, p.dispersion)), iridescence: p.iridescence, thickness: Math.max(0.1, p.thickness), parallax: Math.max(0, p.parallax), view: p.view,
       sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#4a4642'),
+      ...(p.spots > 0 ? { spots: Math.round(p.spots) } : {}),
+      ...(p.tile > 0 ? { tile: p.tile, gap: Math.max(0, p.gap), tilt: Math.min(1, Math.max(0, p.tilt)) } : {}),
     };
-    // Over what is painted per pixel (a Texture's or an Image Fill's) and, rounded by Inflate, over a plain fill:
+    // Over what is painted per pixel (a Texture's or an Image Fill's) and, rounded by Inflate or cut into Mirrors, over a plain fill:
     // that colour as a flat Texture (one cell far larger than anything drawn, so with no pattern of its own).
     const shapes = geo.shapes.map((shape) => {
       // (A gradient's fill, svertikGL's per pixel too: lit as it is.)
       if (shape.texture || shape.imageFill || /^url\(/.test(shape.style.fill ?? '')) return { ...shape, relief: fill };
       const colour = shape.style.fill;
-      if (!(fill.inflate > 0 || fill.occlusion > 0 || (fill.dome ?? 0) > 0) || !colour || !/^#[0-9a-f]{6}$/i.test(colour)) return shape;
+      if (!(fill.inflate > 0 || fill.occlusion > 0 || (fill.dome ?? 0) > 0 || (fill.tile ?? 0) > 0) || !colour || !/^#[0-9a-f]{6}$/i.test(colour)) return shape;
       const { materialTransform, ...painted } = shape;
       const texture: TextureFill = {
         pattern: 'checker', mapping: 'local', size: 1e6, rotation: 0, offset: [5e5, 5e5], colors: [colour, colour],

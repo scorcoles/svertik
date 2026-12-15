@@ -1269,6 +1269,8 @@ export const ES: Record<string, string> = {
   'Lens': 'Lupa',
   'Lines': 'Líneas',
   'Gap': 'Separación',
+  'Disco': 'Disco',
+  'Little mirrors that sparkle as the studio turns': 'Espejitos que centellean mientras gira el estudio',
   'Liquid': 'Líquido',
   'Contours': 'Curvas de nivel',
   'Living': 'Vivo',

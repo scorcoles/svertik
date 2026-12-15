@@ -21,6 +21,20 @@ describe('Relief › Inflate', () => {
   });
 });
 
+describe('Relief › Mirrors', () => {
+  const lit = (params: Record<string, unknown>) => createEngine(builtins).evaluateDocument(scene([{ id: 'r', type: 'relief', params }])).geometry.shapes[0]!;
+  it('cuts a plain fill into tiles, with no need of Inflate', () => {
+    const shape = lit({ tile: 12, gap: 2, tilt: 0.3, spots: 40 });
+    expect(shape.relief).toMatchObject({ tile: 12, gap: 2, tilt: 0.3, spots: 40 });
+    expect(shape.texture?.colors).toEqual(['#cccccc', '#cccccc']);
+  });
+  it('is smooth, with no lights hung, unless asked for', () => {
+    const { relief } = lit({ inflate: 1 });
+    expect(relief?.tile).toBeUndefined();
+    expect(relief?.spots).toBeUndefined();
+  });
+});
+
 describe('Relief › Lights', () => {
   it('hands svertikGL its three lights only when asked for', () => {
     const relief = (params: Record<string, unknown>) => createEngine(builtins).evaluateDocument({ version: 1, objects: [

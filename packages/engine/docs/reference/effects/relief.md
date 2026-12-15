@@ -2,7 +2,7 @@
 
 `type: "relief"` · Style: changes colours or paint, not the geometry. · Editor menu: **GL**.
 
-Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate blows the drawing itself up from its outline like a soap film, smooth with no ridges, over those or over a plain fill: a circle becomes a sphere, a letter puffs up (up to 300 %, taller); Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Lights RGB puts three in its place, red from Light angle and green and blue a third of a turn further each: grey where the surface is flat and a hue for each way a slope faces (holographic folds; turn Light angle to run through them, Ambient at 0 for the strongest). Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation; Horizon from a sharp line at 0 to soft at 100 %), Dispersion splits the mirrored studio by colour so a sharp horizon shows a rainbow along it, as in glass, Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out.
+Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Inflate blows the drawing itself up from its outline like a soap film, smooth with no ridges, over those or over a plain fill: a circle becomes a sphere, a letter puffs up (up to 300 %, taller); Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Lights RGB puts three in its place, red from Light angle and green and blue a third of a turn further each: grey where the surface is flat and a hue for each way a slope faces (holographic folds; turn Light angle to run through them, Ambient at 0 for the strongest). Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation; Horizon from a sharp line at 0 to soft at 100 %), Dispersion splits the mirrored studio by colour so a sharp horizon shows a rainbow along it, as in glass, Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Spots hangs that many round lights in the studio, in the light's colour. Mirrors cuts the surface into flat square tiles as a disco ball's: Tile px across (0: smooth), Gap px apart, each reflecting one point of the studio and leaning its own way by Tilt; a deformer after it (Twist, Wave, Spherize…) bends the tiles with the drawing, and turning Env rotation makes them sparkle. Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out.
 
 ## Parameters
 
@@ -26,8 +26,12 @@ Depth and light over what a Texture or Image Fill before it paints, worked out p
 | `envRotation` | angle | `0` | degrees | group: Finish; label: Env rotation |
 | `horizon` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Finish |
 | `dispersion` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Finish |
+| `spots` | number | `0` | min 0, max 200, step 1 | group: Finish |
 | `iridescence` | number | `0` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Finish |
 | `thickness` | number | `1` | min 0.1, max 4, step 0.01 | group: Finish |
+| `tile` | number | `0` | min 0, max 200, step 0.5 | unit: px; group: Mirrors |
+| `gap` | number | `1.5` | min 0, max 40, step 0.1 | unit: px; group: Mirrors |
+| `tilt` | number | `0.15` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Mirrors |
 | `parallax` | number | `0` | min 0, max 100, step 0.1 | unit: px; group: Parallax |
 | `view` | angle | `270` | degrees | group: Parallax; label: View angle |
 
@@ -60,8 +64,12 @@ Inside a node's `stack` (effects run top to bottom):
     "envRotation": 0,
     "horizon": 1,
     "dispersion": 0,
+    "spots": 0,
     "iridescence": 0,
     "thickness": 1,
+    "tile": 0,
+    "gap": 1.5,
+    "tilt": 0.15,
     "parallax": 0,
     "view": 270
   }
