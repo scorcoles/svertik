@@ -65,26 +65,88 @@ export interface SwarmSettings { speed: number; turn: number; twitch: number; se
 /** Obstacles a Swarm takes at most (the GPU's buffer holds as many). */
 export const SWARM_OBSTACLES = 1024;
 
+/** Stretches of outline a Swarm keeps away from at most. */
+export const SWARM_WALLS = 2048;
+/** How near an outline an element gets with no Clearance, in px, and the room it takes at least to turn away. */
+export const WALL_GAP = 0.5;
+export const WALL_ROOM = 2;
+
+/** What a Swarm keeps away from (Avoid), as it is now. */
+export interface SwarmObstacles {
+  /** Places kept clear around (x, y each): the copies of another Swarm, or drawings too many to follow their outlines. */
+  points: Float64Array;
+  /** The drawings' outlines, as straight stretches (x, y, x, y each): the first `filled` enclose what is kept out of. */
+  walls: Float64Array;
+  filled: number;
+}
+
 /**
- * What a Swarm keeps away from (Avoid): the centre of every element of those objects as they are now (each copy of
- * a Clone, each letter), x and y each; at most SWARM_OBSTACLES. Null while objects are named and none is there
- * yet (as the goals: the flock waits).
+ * The obstacles in these drawings, besides the `points` already known: their outlines, as finely as SWARM_WALLS
+ * allows; with too many of them, the centre of each element instead.
  */
-export function swarmObstacles(ids: unknown, target: ((id: string) => Geometry | null) | undefined): Float64Array | null {
-  const out: number[] = [];
+export function obstaclesIn(drawings: readonly Geometry[], points: readonly number[] = []): SwarmObstacles {
+  for (const samples of [12, 8, 5, 3, 2, 1]) {
+    const filled: number[] = [], open: number[] = [];
+    for (const geo of drawings) for (const shape of geo.shapes) {
+      const full = !!shape.style.fill && shape.style.fill !== 'none';
+      // (Drawn the same way round, so two drawings that overlap don't cancel out; a drawing's own holes do.)
+      let area = 0;
+      const mine: number[] = [];
+      for (const line of polylines({ viewBox: geo.viewBox, shapes: [shape] }, samples)) {
+        const { pts } = line, last = pts.length - 1;
+        const put = (a: readonly number[], b: readonly number[]) => {
+          if (a[0] === b[0] && a[1] === b[1]) return;
+          mine.push(a[0]!, a[1]!, b[0]!, b[1]!);
+          area += a[0]! * b[1]! - b[0]! * a[1]!;
+        };
+        for (let i = 0; i < last; i++) put(pts[i]!, pts[i + 1]!);
+        // (A fill closes an open path.)
+        if (full && !line.closed) put(pts[last]!, pts[0]!);
+      }
+      const into = full ? filled : open;
+      for (let i = 0; i < mine.length; i += 4) {
+        if (area < 0) into.push(mine[i + 2]!, mine[i + 3]!, mine[i]!, mine[i + 1]!);
+        else into.push(mine[i]!, mine[i + 1]!, mine[i + 2]!, mine[i + 3]!);
+      }
+    }
+    if (filled.length + open.length <= SWARM_WALLS * 4) return { points: Float64Array.from(points.slice(0, SWARM_OBSTACLES * 2)), walls: Float64Array.from([...filled, ...open]), filled: filled.length / 4 };
+  }
+  const centres = [...points];
+  for (const geo of drawings) for (const element of elementsOf(geo, 1)) {
+    if (centres.length >= SWARM_OBSTACLES * 2) break;
+    const b = bounds({ viewBox: geo.viewBox, shapes: element.shapes });
+    centres.push(b.x + b.width / 2, b.y + b.height / 2);
+  }
+  return { points: Float64Array.from(centres.slice(0, SWARM_OBSTACLES * 2)), walls: new Float64Array(0), filled: 0 };
+}
+
+/**
+ * What a Swarm keeps away from (Avoid): the outlines of those objects as they are now. Null while objects are named
+ * and none is there yet (as the goals: the flock waits).
+ */
+export function swarmObstacles(ids: unknown, target: ((id: string) => Geometry | null) | undefined): SwarmObstacles | null {
   const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [];
-  let found = false;
-  for (const id of named) {
-    const other = target?.(id);
-    if (!other?.shapes.length) continue;
-    found = true;
-    for (const element of elementsOf(other, 1)) {
-      if (out.length >= SWARM_OBSTACLES * 2) break;
-      const b = bounds({ viewBox: other.viewBox, shapes: element.shapes });
-      out.push(b.x + b.width / 2, b.y + b.height / 2);
+  const drawings = named.map((id) => target?.(id)).filter((geo): geo is Geometry => !!geo?.shapes.length);
+  return drawings.length || !named.length ? obstaclesIn(drawings) : null;
+}
+
+/**
+ * The nearest point of the walls to x, y, written to `out` as where x, y is from it, how far, and 1 when x, y is
+ * inside one of the filled drawings (by winding).
+ */
+function nearestWall({ walls, filled }: SwarmObstacles, x: number, y: number, out: Float64Array): void {
+  let best = Infinity, bx = 0, by = 0, winding = 0;
+  for (let k = 0, n = walls.length; k < n; k += 4) {
+    const ax = walls[k]!, ay = walls[k + 1]!, ex = walls[k + 2]! - ax, ey = walls[k + 3]! - ay, px = x - ax, py = y - ay;
+    const t = Math.min(1, Math.max(0, (px * ex + py * ey) / (ex * ex + ey * ey))), ox = px - ex * t, oy = py - ey * t, d2 = ox * ox + oy * oy;
+    if (d2 < best) { best = d2; bx = ox; by = oy; }
+    if (k < filled * 4) {
+      const side = ex * py - ey * px;
+      if (py >= 0 && py < ey && side > 0) winding++;
+      else if (py < 0 && py >= ey && side < 0) winding--;
     }
   }
-  return found || !named.length ? Float64Array.from(out) : null;
+  out[0] = bx; out[1] = by; out[2] = Math.sqrt(best); out[3] = winding !== 0 ? 1 : 0;
 }
 
 /**
@@ -137,7 +199,7 @@ export function swarmSpots(ids: unknown, target: ((id: string) => Geometry | nul
  * when it is new, has another number of elements or seed, or time went back). `home`: where each started; `at`:
  * where it is; `heading`: where it heads, in radians. For hosts that place the elements themselves (svertikGL).
  */
-export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null, spots?: Float64Array | null, obstacles?: ArrayLike<number> | null): { home: Float64Array; at: Float64Array; heading: Float64Array } {
+export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null, spots?: Float64Array | null, obstacles?: SwarmObstacles | null): { home: Float64Array; at: Float64Array; heading: Float64Array } {
   const n = centres.length / 2;
   const key = `${n}|${p.seed}`;
   const time = Math.max(0, p.time);
@@ -174,7 +236,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
   const patch = 1 / Math.max(120, reach * 20), field = clumps > 0 ? noise2D(p.seed + 101) : null;
   const hx = new Float64Array(n), hy = new Float64Array(n);
   const pace0 = p.speed * STEP;
-  const clear = obstacles && obstacles.length ? Math.max(0, p.clearance ?? 0) : 0, clear2 = clear * clear, walls = clear > 0 ? obstacles!.length / 2 : 0;
+  const clear = Math.max(0, p.clearance ?? 0), clear2 = clear * clear, points = obstacles?.points, posts = clear > 0 && points ? points.length / 2 : 0;
+  const walled = obstacles?.walls.length ? obstacles : null, room = Math.max(WALL_ROOM, clear), wall = new Float64Array(4);
   while (steps-- > 0) {
     flock.time += STEP;
     if (close) sortInto(close, at, n, reach);
@@ -194,11 +257,17 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       dx /= far; dy /= far;
       // Avoid: away from every obstacle closer than the Clearance, the harder the nearer (at its centre, eight
       // times the goal's pull), so they leave a clear round space around each.
-      for (let w = 0; w < walls; w++) {
-        const ox = x - obstacles![w * 2]!, oy = y - obstacles![w * 2 + 1]!, d2 = ox * ox + oy * oy;
+      for (let w = 0; w < posts; w++) {
+        const ox = x - points![w * 2]!, oy = y - points![w * 2 + 1]!, d2 = ox * ox + oy * oy;
         if (d2 >= clear2 || d2 < 1e-18) continue;
         const d = Math.sqrt(d2), push = (8 * (1 - d / clear)) / d;
         dx += ox * push; dy += oy * push;
+      }
+      // And from the nearest outline likewise; inside a drawing, out by the shortest way.
+      if (walled) {
+        nearestWall(walled, x, y, wall);
+        const d = wall[2]!, push = d < 1e-9 ? 0 : wall[3] ? -8 / d : d < room ? (8 * (1 - d / room)) / d : 0;
+        dx += wall[0]! * push; dy += wall[1]! * push;
       }
       if (close) {
         // How close it lets the others come: less inside a clump.
@@ -249,8 +318,14 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       heading[i] = rot;
       // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
       const pace = arrive > 0 ? pace0 * Math.max(0.12, Math.min(1, far / arrive)) : pace0;
-      at[i * 2] = x + Math.cos(rot) * pace;
-      at[i * 2 + 1] = y + Math.sin(rot) * pace;
+      let vx = Math.cos(rot) * pace, vy = Math.sin(rot) * pace;
+      // (One that turns too late to miss an outline slides along it.)
+      if (walled && !wall[3] && wall[2]! > 1e-9) {
+        const nx = wall[0]! / wall[2]!, ny = wall[1]! / wall[2]!, into = WALL_GAP - wall[2]! - (vx * nx + vy * ny);
+        if (into > 0) { vx += nx * into; vy += ny * into; }
+      }
+      at[i * 2] = x + vx;
+      at[i * 2 + 1] = y + vy;
     }
   }
   return flock;
@@ -262,7 +337,7 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
  * Separation they steer away from the ones closer than that; Alignment makes each head the way its neighbours
  * within Range do and Cohesion draws it to where they are (a flock that turns together); Arrive slows them near
  * their goal (they fill a cloud around it) and Clumps lets them fly closer in drifting patches (denser zones). Avoid
- * keeps them Clearance px away from every element of other objects (each copy of a Clone: holes that follow it). Aim Outline sends each to a spot of its own on the goals' outlines, spread evenly (a ring, a word), which Flow moves along them. Without goals each one circles its own place. It is a
+ * keeps them out of other objects, Clearance px away from their outlines (from the centre of another Swarm's copies). Aim Outline sends each to a spot of its own on the goals' outlines, spread evenly (a ring, a word), which Flow moves along them. Without goals each one circles its own place. It is a
  * simulation: it steps on from the frame before, and a step back in time starts it again from the start.
  */
 export const swarm = defineModifier({

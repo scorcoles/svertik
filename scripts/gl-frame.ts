@@ -129,13 +129,15 @@ canvas.height = Math.max(1, Math.round(vh * scale));
 const view = await createGLView(canvas as unknown as HTMLCanvasElement);
 view.resize({ width: canvas.width, height: canvas.height });
 // Again, now that the view runs compute shaders: what simulates on the GPU (Particles, Swarm) is left to it.
-const frame = createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ ...sampleScene(scene, time), at: time }).geometry;
+let frame = createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ ...sampleScene(scene, time), at: time }).geometry;
 // Twice: what loads on the first (pictures, kept drawings) is in place for the second.
 // GL_PLAY=fps: played from 0 up to that time at that rate first, as Play does (simulations step on from frame to frame).
 const play = Number(Deno.env.get('GL_PLAY') ?? 0);
 if (play > 0) {
   const player = createEngine(glModifiers(builtins), { locals: true });
   for (let t = 0; t < time; t += 1 / play) view.render(player.evaluateDocument({ ...sampleScene(scene, t), at: t }).geometry);
+  // (By the same engine: another's drawings are new ones to the view, and a Swarm on them starts again.)
+  frame = player.evaluateDocument({ ...sampleScene(scene, time), at: time }).geometry;
 }
 view.render(frame);
 await new Promise((r) => setTimeout(r, Number(Deno.env.get('GL_WAIT') ?? 50)));

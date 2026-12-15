@@ -2,7 +2,7 @@
 // once. Each copy's place and heading live in a storage buffer that the batch's vertex shader reads (batch.ts), so
 // nothing comes back to the CPU. Same forces and the same values as the engine's, not the same numbers: each one
 // looks at every other (or an even sample of them in a very large flock) instead of a grid's cells.
-import { rng, SWARM_OBSTACLES } from '@svertik/engine';
+import { rng, SWARM_OBSTACLES, SWARM_WALLS, WALL_GAP, WALL_ROOM, type SwarmObstacles } from '@svertik/engine';
 import { Fn, If, Loop, abs, atan, cos, dot, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sin, sqrt, uint, uniform, vec2, vec4 } from 'three/tsl';
 import { Vector2 } from 'three';
 
@@ -31,9 +31,8 @@ export interface FlockSpec {
   goals: number[] | null;
   /** Aim Outline: each copy's own spot (x, y each), in place of the nearest goal. */
   spots?: Float64Array | null;
-  /** Avoid: the obstacles' centres (x, y each), and how far each copy keeps from them. */
-  /** (Null while the objects to avoid are not there yet: it waits.) */
-  obstacles?: Float64Array | null;
+  /** Avoid: the obstacles, and how far each copy keeps from them (null while they are not there yet: it waits). */
+  obstacles?: SwarmObstacles | null;
   clearance?: number;
   /** Three corners of the batch's box (x, y each) in the simulation's own coordinates: see `flockPlaces`. */
   anchors?: [number, number, number, number, number, number];
@@ -60,8 +59,9 @@ export interface Flock {
   home: N;
   /** Each copy's own spot (Aim Outline), and whether it is used. */
   spots: N;
-  /** The obstacles (Avoid): their centres, as many as `avoidCount` says. */
+  /** The obstacles (Avoid): places, as many as `avoidCount` says, and stretches of outline, `wallCount`. */
   obstacles: N;
+  walls: N;
   orient: N;
   /** What a step reads. */
   uniforms: Record<string, N> & { goals: N[] };
@@ -117,8 +117,9 @@ export function createFlock(key: string, count: number): Flock {
   const home: N = instancedArray(new Float32Array(count * 2), 'vec2');
   const spots: N = instancedArray(new Float32Array(count * 2), 'vec2');
   const obstacles: N = instancedArray(new Float32Array(SWARM_OBSTACLES * 2), 'vec2');
+  const walls: N = instancedArray(new Float32Array(SWARM_WALLS * 4), 'vec4');
   const u = {
-    spotted: uniform(0), avoidCount: uniform(0, 'int'), clearance: uniform(0),
+    spotted: uniform(0), avoidCount: uniform(0, 'int'), clearance: uniform(0), wallCount: uniform(0, 'int'), wallFilled: uniform(0, 'int'), looks: uniform(0, 'int'),
     goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector2())) as N[],
     goalCount: uniform(0), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
@@ -145,13 +146,30 @@ export function createFlock(key: string, count: number): Flock {
         dir.addAssign(o.mul(float(8).mul(float(1).sub(d.div(clear))).div(d)));
       });
     });
+    // And from the nearest outline likewise; inside a drawing (by winding), out by the shortest way.
+    const off: N = vec2(0, 0).toVar(), near: N = float(1e30).toVar(), winding: N = int(0).toVar();
+    Loop({ start: int(0), end: u.wallCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+      const w: N = walls.element(i).toVar(), e: N = w.zw.sub(w.xy).toVar(), q: N = p.sub(w.xy).toVar();
+      const o: N = q.sub(e.mul(dot(q, e).div(max(dot(e, e), float(1e-12))).clamp(0, 1))).toVar(), d2: N = dot(o, o).toVar();
+      If(d2.lessThan(near), () => { near.assign(d2); off.assign(o); });
+      If(i.lessThan(u.wallFilled), () => {
+        const side: N = e.x.mul(q.y).sub(e.y.mul(q.x)).toVar();
+        If(q.y.greaterThanEqual(0).and(q.y.lessThan(e.y)).and(side.greaterThan(0)), () => { winding.addAssign(1); });
+        If(q.y.lessThan(0).and(q.y.greaterThanEqual(e.y)).and(side.lessThan(0)), () => { winding.subAssign(1); });
+      });
+    });
+    const gap: N = sqrt(near).toVar(), away: N = off.div(max(gap, float(1e-6))).toVar(), inside: N = winding.notEqual(int(0)).toVar();
+    If(u.wallCount.greaterThan(int(0)), () => {
+      const room: N = max(u.clearance, float(WALL_ROOM));
+      dir.addAssign(away.mul(select(inside, float(-8), max(float(0), float(1).sub(gap.div(room))).mul(8))));
+    });
     // How close it lets the others come: less inside a clump (patches some twenty Separations wide, drifting).
     const patch: N = float(1).div(max(float(120), u.reach.mul(20)));
     const own: N = u.reach.mul(float(1).sub(u.clumps.mul(0.8).mul(patches(vec2(p.x.mul(patch).add(u.time.mul(0.07)), p.y.mul(patch)), u.seed)))).toVar();
     const own2: N = own.mul(own).toVar(), range2: N = u.range.mul(u.range).toVar();
     const headed: N = vec2(0, 0).toVar(), middle: N = vec2(0, 0).toVar();
     const first: N = stride > 1 ? uint(u.phase).add(instanceIndex).mod(uint(stride)) : uint(0);
-    Loop({ start: int(0), end: int(looks), type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+    Loop({ start: int(0), end: u.looks, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
       const j: N = uint(i).mul(uint(stride)).add(first).toVar();
       If(j.lessThan(uint(count)).and(j.notEqual(instanceIndex)), () => {
         const other: N = state.element(j);
@@ -176,9 +194,12 @@ export function createFlock(key: string, count: number): Flock {
     const unit: N = turned.div(max(length(turned), float(1e-6))).toVar();
     // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
     const pace: N = u.speed.mul(STEP).mul(select(u.arrive.greaterThan(0), max(float(0.12), min(float(1), far.div(max(u.arrive, float(1e-6))))), float(1)));
-    state.element(instanceIndex).assign(vec4(p.add(unit.mul(pace)), unit));
+    const move: N = unit.mul(pace).toVar();
+    // (One that turns too late to miss an outline slides along it.)
+    If(u.wallCount.greaterThan(int(0)).and(inside.not()), () => { move.addAssign(away.mul(max(float(0), float(WALL_GAP).sub(gap).sub(dot(move, away))))); });
+    state.element(instanceIndex).assign(vec4(p.add(move), unit));
   })().compute(count);
-  return { key, count, state, home, spots, obstacles, orient: uniform(1), uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
+  return { key, count, state, home, spots, obstacles, walls, orient: uniform(1), uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
 }
 
 /** This frame's values, and how many steps to take; started again when it is new, reseeded or time went back. */
@@ -212,14 +233,20 @@ export function updateFlock(flock: Flock, spec: FlockSpec): void {
   if (spotted) { (flock.spots.value.array as Float32Array).set(spec.spots!); flock.spots.value.needsUpdate = true; }
   if (spec.obstacles === null) return;
   // Avoid: the obstacles where they are now.
-  const walls = spec.obstacles && (spec.clearance ?? 0) > 0 ? Math.min(SWARM_OBSTACLES, spec.obstacles.length / 2) : 0;
-  u.avoidCount.value = walls;
+  const { points, walls, filled } = spec.obstacles ?? { points: [], walls: [], filled: 0 };
+  const posts = (spec.clearance ?? 0) > 0 ? Math.min(SWARM_OBSTACLES, points.length / 2) : 0;
+  u.avoidCount.value = posts;
+  u.wallCount.value = Math.min(SWARM_WALLS, walls.length / 4);
+  u.wallFilled.value = filled;
   u.clearance.value = Math.max(0, spec.clearance ?? 0);
-  if (walls) { (flock.obstacles.value.array as Float32Array).set(spec.obstacles!.subarray(0, walls * 2)); flock.obstacles.value.needsUpdate = true; }
+  if (posts) { (flock.obstacles.value.array as Float32Array).set(spec.obstacles!.points.subarray(0, posts * 2)); flock.obstacles.value.needsUpdate = true; }
+  if (walls.length) { (flock.walls.value.array as Float32Array).set(walls); flock.walls.value.needsUpdate = true; }
   u.speed.value = spec.speed; u.turn.value = Math.min(1, Math.max(0, spec.turn)); u.twitch.value = spec.twitch;
   u.reach.value = Math.max(0, spec.separation);
   u.align.value = Math.min(1, Math.max(0, spec.alignment)); u.cohere.value = Math.min(1, Math.max(0, spec.cohesion));
   u.range.value = u.align.value > 0 || u.cohere.value > 0 ? Math.max(0, spec.range) : 0;
+  // (Nothing that depends on the others: none is looked at, which is what costs.)
+  u.looks.value = u.reach.value > 0 || u.range.value > 0 ? Math.min(spec.count, LOOKS) : 0;
   u.arrive.value = Math.max(0, spec.arrive); u.clumps.value = u.reach.value > 0 ? Math.min(1, Math.max(0, spec.clumps)) : 0;
   u.seed.value = spec.seed % 1000;
   let steps = Math.floor((time - flock.time) / STEP + 1e-6);

@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, swarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -1750,27 +1750,25 @@ export const deferredKeepBounds: ModifierDef<any> = {
 // ── Swarm on a Clone's batch ─────────────────────────────────────────────────────────────────────────────────────
 
 const realSwarm = realOf('swarm');
-/** Each Swarm's own copy of the batch's floats and matrices (the Clone's are its own: see `painted`). */
 /**
- * Swarm › Avoid's obstacles: the engine's (every element of those objects), but a Swarm simulated on the GPU gives
- * its copies where they are now, read back from it (flock.ts `flockPlaces`; where they started until the first
+ * Swarm › Avoid's obstacles: the engine's (those objects' outlines), but a Swarm simulated on the GPU gives
+ * the places of its copies as they are now, read back from it (flock.ts `flockPlaces`; where they started until the first
  * read), taken from the simulation's coordinates to these: the batch's box, as it was made and as it is seen now
  * (three corners: the whole affine move).
  */
-function obstaclesOf(ids: unknown, target: ((id: string) => Geometry | null) | undefined): Float64Array | null {
+function obstaclesOf(ids: unknown, target: ((id: string) => Geometry | null) | undefined): SwarmObstacles | null {
   const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [];
-  const out: number[] = [];
+  const out: number[] = [], drawings: Geometry[] = [];
   let found = false;
   for (const id of named) {
     const other = target?.(id);
     if (!other?.shapes.length) continue;
     found = true;
     for (const shape of other.shapes) {
-      if (out.length >= SWARM_OBSTACLES * 2) break;
       const batch = eachBatchOf(shape), seen = shape.subpaths[0], own = batch?.flock?.anchors ?? anchorsOf(batch?.binding.layout.outline?.[0]);
       if (!batch || !own || !seen || seen.segs.length < 2) {
-        // Shapes as the engine made them: each element's centre.
-        out.push(...(swarmObstacles([id], () => ({ viewBox: other.viewBox, shapes: [shape] })) ?? []));
+        // Shapes as the engine made them.
+        drawings.push({ viewBox: other.viewBox, shapes: [shape] });
         continue;
       }
       // The move taking the batch's box as it was made (a, b, c) to the box seen now (p, q, r): from its own
@@ -1790,15 +1788,11 @@ function obstaclesOf(ids: unknown, target: ((id: string) => Geometry | null) | u
         for (let i = 0; i < flock.count; i++) put(places ? places[i * 4]! : flock.home[i * 2]!, places ? places[i * 4 + 1]! : flock.home[i * 2 + 1]!);
       } else {
         // Copies the GPU places (an Each's formulas): where the engine would.
-        const made = batch.expand();
-        for (const element of elementsOf(made, 1)) {
-          const b = bounds({ viewBox: made.viewBox, shapes: element.shapes });
-          put(b.x + b.width / 2, b.y + b.height / 2);
-        }
+        drawings.push(mapPoints(batch.expand(), ([x, y]) => [m0 * x + m2 * y + m4, m1 * x + m3 * y + m5]));
       }
     }
   }
-  return found || !named.length ? Float64Array.from(out) : null;
+  return found || !named.length ? obstaclesIn(drawings, out) : null;
 }
 
 /** Three corners of a batch's box (its outline: top left, top right, bottom right), x and y each. */
@@ -1807,6 +1801,7 @@ function anchorsOf(box: SubPath | undefined): [number, number, number, number, n
   return [box.start[0], box.start[1], box.segs[0]!.p[0], box.segs[0]!.p[1], box.segs[1]!.p[0], box.segs[1]!.p[1]];
 }
 
+/** Each Swarm's own copy of the batch's floats and matrices (the Clone's are its own: see `painted`). */
 const swarmed = new WeakMap<SubPath[], Map<string, { data: Float32Array; placed: Float64Array }>>();
 
 /**
