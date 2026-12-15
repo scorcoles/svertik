@@ -1023,9 +1023,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     return { cur, prev, prevRect, frame, pivot, inv, shift, keep, material: material(now.add(history.mul(float(1).sub(now.a)))) };
   })();
   // ── Cloth: the group's picture printed on a sheet simulated by compute shaders (cloth.ts) ─────────────────────────
-  interface Hung { cloth: Cloth; mesh: Mesh; src: N; used: number }
+  interface Hung { cloth: Cloth; meshes: [solid: Mesh, soft: Mesh]; src: N; used: number }
   const hung = new Map<string, Hung>();
-  const letGo = (h: Hung) => { h.cloth.dispose(); h.mesh.geometry.dispose(); (h.mesh.material as unknown as NodeMaterial).dispose(); };
+  const letGo = (h: Hung) => { h.cloth.dispose(); h.meshes[0].geometry.dispose(); for (const mesh of h.meshes) (mesh.material as unknown as NodeMaterial).dispose(); };
   const air = createNoiseTables();
   const hang = (cloth: Cloth): Hung => {
     const src = map();
@@ -1033,13 +1033,18 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const where: N = p.sub(frame.xy).div(frame.zw).sub(dstAt.xy).div(dstAt.zw);
       return vec4(where.x.mul(2).sub(1), float(1).sub(where.y.mul(2)), z, 1);
     });
-    const m = material(nodes.color, true);
-    m.vertexNode = nodes.position;
-    m.side = DoubleSide;
-    m.depthTest = m.depthWrite = true;
-    const mesh = new Mesh(clothGeometry(cloth.nx, cloth.ny), m as never);
-    mesh.frustumCulled = false;
-    return { cloth, mesh, src, used: tick };
+    const geometry = clothGeometry(cloth.nx, cloth.ny);
+    const sheet = (color: N, solid: boolean) => {
+      const m = material(color, true);
+      m.vertexNode = nodes.position;
+      m.side = DoubleSide;
+      m.depthTest = true;
+      m.depthWrite = solid;
+      const mesh = new Mesh(geometry, m as never);
+      mesh.frustumCulled = false;
+      return mesh;
+    };
+    return { cloth, meshes: [sheet(nodes.solid, true), sheet(nodes.soft, false)], src, used: tick };
   };
   const PATTERNS: Record<string, [number, number]> = { labyrinth: [0.029, 0.057], spots: [0.0367, 0.0649], holes: [0.039, 0.058], coral: [0.0545, 0.062] };
 
@@ -1524,7 +1529,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       renderer.setClearColor(0x000000, 0);
       const keep = renderer.autoClear;
       renderer.autoClear = true;
-      renderer.render(h.mesh as never, net.camera);
+      renderer.render(h.meshes[0] as never, net.camera);
+      renderer.autoClear = false;
+      renderer.render(h.meshes[1] as never, net.camera);
       renderer.autoClear = keep;
     } else if (s.type === 'bevel') {
       const sigma = (Math.max(0.25, num(p.depth, 4)) / 2) * scale;

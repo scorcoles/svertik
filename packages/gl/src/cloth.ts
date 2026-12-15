@@ -389,11 +389,16 @@ export function clothGeometry(nx: number, ny: number): BufferGeometry {
   return out;
 }
 
+/** What counts as opaque (its opacity, 0–1). */
+const SOLID = 0.99;
+
 /**
- * The sheet's corners and its colour. `picture`: the drawing's colour at a place of the document; `place`: a place
+ * The sheet's corners and its colours, in two goes: `solid`, what is opaque, which hides what lies behind; then
+ * `soft`, the rest (the drawing's smoothed edges, what is translucent), laid over it and hiding nothing: the edge of
+ * a fold would otherwise keep the fold behind from being painted, and leave a dark line. `picture`: the drawing's colour at a place of the document; `place`: a place
  * of the document and a depth (0 near – 1 far) on the target.
  */
-export function clothNodes(cloth: Cloth, picture: (place: N) => N, place: (p: N, z: N) => N): { position: N; color: N } {
+export function clothNodes(cloth: Cloth, picture: (place: N) => N, place: (p: N, z: N) => N): { position: N; solid: N; soft: N } {
   const { nx, ny, pos, u } = cloth;
   // The surface through the points (a cubic B-spline, 4 × 4 of them), and its slopes: it smooths
   // the small creases from one point to the next, which are the grid's and not the cloth's.
@@ -443,9 +448,9 @@ export function clothNodes(cloth: Cloth, picture: (place: N) => N, place: (p: N,
     const grow: N = eye.div(max(eye.sub(p.z.mul(u.lens)), eye.mul(0.2)));
     return place(middle.add(p.xy.sub(middle).mul(grow)), clamp(float(0.5).sub(p.z.div(u.size.mul(6))), 0.001, 0.999));
   })();
-  const color = Fn(() => {
+  const color = (solid: boolean): N => Fn(() => {
     const ink: N = picture(where).toVar();
-    ink.a.lessThan(0.004).discard();
+    (solid ? ink.a.lessThan(SOLID) : ink.a.lessThan(0.004).or(ink.a.greaterThanEqual(SOLID))).discard();
     const n: N = normalize(normal).toVar();
     const behind: N = n.z.lessThan(0).toVar();
     n.assign(select(behind, n.negate(), n));
@@ -460,5 +465,5 @@ export function clothNodes(cloth: Cloth, picture: (place: N) => N, place: (p: N,
     const rgb: N = ink.xyz.mul(mix(float(1), tone, u.shade)).add(ink.a.mul(gleam)).clamp(0, 1);
     return vec4(min(rgb, vec3(ink.a, ink.a, ink.a)), ink.a);
   })();
-  return { position, color };
+  return { position, solid: color(true), soft: color(false) };
 }

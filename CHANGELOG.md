@@ -7,6 +7,7 @@ svertik is alpha software. Save project files regularly.
 ### Added
 - Cloth (Experimental), done again from scratch on the GPU: the whole drawing printed on a sheet that hangs (from an edge gathered in pleats, its corners or any points), folds without passing through itself, waves in a Wind and is pushed by other objects. svertikGL only. Scenes with the old Cloth need its new parameters.
 - A Wind reaches a Cloth in the same stack whatever else the GPU draws there (a Clone with Each, Stagger or Life, Particles, Twist, Fold, Keep Bounds…), and Particles stay on the GPU with a Wind after them. Over Particles the sheet is the whole document, so those that leave the emitter are on it too.
+- Cloth: where a fold lies over another, the smoothed edges of what is in front no longer leave a dark line, and translucent cloth shows the folds behind it.
 - Ribs › Tilt, Tilt step and Lean: each rib laid down about its foot (90°: flat; past it, over to the other side), a little more each one from the furthest, or slanted sideways.
 - Separate (Repeat): each figure of a compound path is an element for the effects after it, holes included, while the object stays one Path: a logo's pieces can fall, collide or be coloured each on its own.
 - Relief › Lights › RGB: red, green and blue lights 120° apart instead of one: grey where flat, a hue for each way a slope faces (holographic folds). GPU only.
