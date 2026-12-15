@@ -107,6 +107,8 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
  * - wave (wave.ts): amplitude, 2π / wavelength, direction and phase (radians). Moved across the direction.
  * - bend (bend.ts): centre x and y, the bend's radius, 1 along x or 0 along y.
  * - ripple (ripple.ts): amplitude, 2π / wavelength, phase (radians), decay per unit of distance, centre x and y.
+ * - noise (noise.ts): amount, frequency (1 / px), evolution, the box's x and y, and its two rows of the noise tables
+ *   (the painter's: each.ts gives the seed).
  * - taper (taper.ts): where its axis starts, 1 / its length, amount, the curve's exponent (1: none), the centre
  *   across it, 1 along y or 0 along x.
  * - shear (shear.ts): the tangents of both angles, centre x and y.
@@ -118,7 +120,7 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
  * The warps one after another, with Keep Bounds' brackets: at `keep` the point is held, and at `keepend` it goes
  * only part of the way the warps between took it, by its weight in the box (each.ts `warpAll` on the CPU).
  */
-export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N): [N, N] {
+export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N, tables?: NoiseTables): [N, N] {
   let p: [N, N] = [x, y];
   const held: { at: [N, N]; u: N[] }[] = [];
   kinds.forEach((kind, i) => {
@@ -128,7 +130,7 @@ export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N): [N, 
     else if (kind === 'keepend') {
       const from = held.pop();
       if (from) p = keepFaded(from.u, from.at, p);
-    } else p = warped(kind, us[i]!, p[0], p[1]);
+    } else p = warped(kind, us[i]!, p[0], p[1], tables);
   });
   return p;
 }
@@ -164,7 +166,12 @@ function folded(u: N[], w: N[], x: N, y: N): [N, N] {
   return [u[0]!.add(t.mul(c)).sub(seen.mul(s)).toVar(), u[1]!.add(t.mul(s)).add(seen.mul(c)).toVar()];
 }
 
-export function warped(kind: string, u: N[], x: N, y: N): [N, N] {
+export function warped(kind: string, u: N[], x: N, y: N, tables?: NoiseTables): [N, N] {
+  if (kind === 'noise' && tables) {
+    const noise = noiseNode(tables);
+    const a = x.sub(u[3]!).mul(u[1]!).add(u[2]!).toVar(), b = y.sub(u[4]!).mul(u[1]!).toVar();
+    return [x.add(noise(a, b, u[5]!).mul(u[0]!)).toVar(), y.add(noise(a, b.add(u[2]!), u[6]!).mul(u[0]!)).toVar()];
+  }
   if (kind === 'spherize') {
     const dx = x.sub(u[0]).toVar(), dy = y.sub(u[1]).toVar();
     const r = length(vec2(dx, dy)).toVar();
@@ -500,7 +507,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     if (warps.length && rigid) {
       // Rigid Pieces: each copy moved whole, as the engine's mapDeformer does: its pivot (the drawing's centre, placed)
       // goes where the warps take it, and the copy turns as they turn what is a short step to its right.
-      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay);
+      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay, tables);
       const pivot = place(vec2(uniforms.rigid.x, uniforms.rigid.y));
       const px: N = pivot[0].toVar(), py: N = pivot[1].toVar();
       const at = all(px, py), along = all(px.add(uniforms.rigid.z), py);
@@ -520,7 +527,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const ox = x.sub(cx).toVar(), oy = y.sub(cy).toVar();
       const wide = length(vec2(ox, oy)).toVar();
       const step = max(wide.mul(0.05), float(0.01)).toVar();
-      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay);
+      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay, tables);
       const at = all(cx, cy), alongX = all(cx.add(step), cy), alongY = all(cx, cy.add(step));
       const jxx = alongX[0].sub(at[0]).toVar(), jxy = alongX[1].sub(at[1]).toVar(), jyx = alongY[0].sub(at[0]).toVar(), jyy = alongY[1].sub(at[1]).toVar();
       // (Mirrored by the warp: the push still goes outwards.)
@@ -661,12 +668,12 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       shown = mix(shown, mix(dark, shaded, crease), l[7]!);
   };
   if (drawnPoint) preFolds.forEach((i, k) => {
-    const [bx, by] = warpedAll(pre.slice(0, i), uniforms.pre.slice(0, i), drawnPoint.x, drawnPoint.y);
+    const [bx, by] = warpedAll(pre.slice(0, i), uniforms.pre.slice(0, i), drawnPoint.x, drawnPoint.y, tables);
     foldLit(uniforms.pre[i]!, uniforms.pre[i + 1]!, uniforms.pre[i + 2]!, bx, by, preDirs[k]!);
   });
   if (prePoint) warps.forEach((kind, i) => {
     if (kind !== 'fold' || warps[i + 1] !== 'foldwave' || warps[i + 2] !== 'foldlight') return;
-    const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y);
+    const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y, tables);
     foldLit(uniforms.warps[i]!, uniforms.warps[i + 1]!, uniforms.warps[i + 2]!, bx, by, null);
   });
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };

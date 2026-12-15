@@ -1079,6 +1079,8 @@ export function createPainter(tag = ''): Painter {
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
+        // (A Noise's seed: the rows of the tables its two noises are in.)
+        warps.forEach((warp, i) => { if (warp.type === 'noise') { uniforms.warps[i]![5]!.value = tables.row(warp.values[5]!); uniforms.warps[i]![6]!.value = tables.row(warp.values[5]! + 7919); } });
         uniforms.pre.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = pre[i]!.values[j] ?? 0; }));
         if (tex && uniforms.texture) updateTexture(uniforms.texture, tex, undefined, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });

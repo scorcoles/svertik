@@ -685,7 +685,11 @@ describe('svertikGL Each', () => {
     // After the Each (which then stays with the engine too), after the Noise inside it, and on a plain stack.
     for (const stack of [[clone, each([noise, nudge]), trim], [clone, each([noise, trim])], [noise, trim]]) expect(marked(at(a, scene(stack), 0.4))).toBe(0);
     // What moves a shape whole or colours it leaves Noise to the GPU.
-    expect(marked(at(a, scene([clone, noise, colour]), 0.4))).toBe(RAYS);
+    expect(marked(at(a, scene([noise, colour]), 0.4))).toBe(1);
+    // (On a Clone's copies it is one more deformer of their one draw, the colour after it too.)
+    const copies = at(a, scene([clone, noise, colour]), 0.4).shapes;
+    expect(copies).toHaveLength(1);
+    expect(eachBatchOf(copies[0])!.warps!.map((warp) => warp.type)).toEqual(['noise']);
     expect(marked(at(a, scene([clone, each([noise, nudge]), { id: 'x', type: 'mirror', params: {} }]), 0.4))).toBe(0);
     // The points are the engine's own.
     const b = createEngine(builtins, { locals: true });

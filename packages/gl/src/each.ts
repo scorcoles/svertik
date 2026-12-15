@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -1449,7 +1449,7 @@ export interface Warp {
    * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
    * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
    */
-  type: 'spherize' | 'twist' | 'tunnel' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight';
+  type: 'spherize' | 'twist' | 'tunnel' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'noise' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight';
   values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
 
 /** Keep Bounds' weight of a point in its box (`keep`'s values): 0 on the outline, 1 from `softness` in (keepbounds.ts). */
@@ -1529,6 +1529,10 @@ export function warpPoint({ type, values: u }: Warp, x: number, y: number): [num
     const upright = n(5) > 0.5, t = ((upright ? y : x) - n(0)) * n(1);
     const f = Math.max(0, 1 - n(2) * (Math.abs(n(3) - 1) < 1e-6 ? t : Math.max(0, t) ** n(3)));
     return upright ? [n(4) + (x - n(4)) * f, y] : [x, n(4) + (y - n(4)) * f];
+  }
+  if (type === 'noise') {
+    const a = (x - n(3)) * n(1) + n(2), b = (y - n(4)) * n(1);
+    return [x + noise2D(n(5))(a, b) * n(0), y + noise2D(n(5) + 7919)(a, b + n(2)) * n(0)];
   }
   if (type === 'shear') return [x + n(0) * (y - n(3)), y + n(1) * (x - n(2))];
   if (type === 'compress') {
@@ -2031,6 +2035,21 @@ export const deferredEnds: ModifierDef<any> = {
     return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...first, ropes: { ...first.ropes, tips }, expand: whole } }] };
   },
 };
+
+/**
+ * Noise on a Clone's batch (or an Each's, a Swarm's): one field over the whole drawing that moves its copies, left to
+ * the GPU as the other deformers. On anything else, `other` (deform.ts).
+ */
+export const copiesNoise = (other: ModifierDef<any>): ModifierDef<any> => ({
+  ...other,
+  batches: true,
+  apply(geo, p, ctx) {
+    if (!geo.shapes.length || !geo.shapes.every((shape) => eachBatchOf(shape))) return other.apply(geo, p, ctx);
+    const b = ctx.bounds, size = Math.max(b.width, b.height), amount = p.amount * size;
+    const found: Warp | null = amount && size > 0 ? { type: 'noise', values: [amount, p.scale / size, p.evolution, b.x, b.y, p.seed], size: size / Math.max(0.1, p.scale) } : null;
+    return withWarps(geo, found ? [found] : null, found === null, 'noise', ctx, (g) => other.apply(g, p, ctx));
+  },
+});
 
 /** The deformers that keep a batch, by type. */
 export const deferredWarps: Record<string, ModifierDef<any>> = {
