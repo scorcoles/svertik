@@ -2118,6 +2118,23 @@ export class Editor {
     const v = svg ? this.#svgColor(svg.source, 'stroke') : null;
     return v && v !== 'none' ? v : this.strokeColor;
   }
+  /** A gradient the selection's first shape paints its fill or stroke with (the rail then shows and edits it), or null. */
+  #shapeGradient(key: 'fillColor' | 'strokeColor'): object | null {
+    const first = this.#colorTargets()[0];
+    const v = first?.params[key];
+    return v && typeof v === 'object' && !('$expr' in v) && Array.isArray((v as { stops?: unknown }).stops) ? v : null;
+  }
+  get currentFillGradient(): object | null { return this.#shapeGradient('fillColor'); }
+  get currentOutlineGradient(): object | null { return this.#shapeGradient('strokeColor'); }
+  /** Rail fill or stroke given a gradient (from the paint picker): the selection's shapes take it, as they are. */
+  setShapesPaint(key: 'fillColor' | 'strokeColor', paint: string | object) {
+    if (typeof paint === 'string') return key === 'fillColor' ? this.setFillColor(paint) : this.setOutlineColor(paint);
+    const on = key === 'fillColor' ? 'fill' : 'stroke';
+    for (const n of this.#colorTargets()) {
+      this.setShapeParam(n.id, key, paint as never);
+      if (!n.params[on]) this.setShapeParam(n.id, on, true);
+    }
+  }
   /** Whether the rail's fill shows None: the selection's fill is off, or new primitives get none. */
   get currentFillOff(): boolean {
     const first = this.#colorTargets()[0];

@@ -100,6 +100,21 @@ describe('Editor', () => {
     e.selected = null;
     expect([e.currentFill, e.currentOutline]).toEqual(['#123456', '#654321']);
   });
+  it('shows and edits the selection\'s gradient fill in the rail, not the new objects\' colour', () => {
+    const e = new Editor();
+    const grad = { kind: 'linear', stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#000000' }], x1: 0.5, y1: 0, x2: 0.5, y2: 1 };
+    e.scene = { version: 1, objects: [
+      { kind: 'shape', id: 'logo', name: 'LOGO', stack: [], shape: 'rectangle', params: { width: 40, height: 40, fill: true, fillColor: grad as never, stroke: false } },
+    ] };
+    e.selected = 'logo';
+    expect(e.currentFillGradient).toEqual(grad);
+    expect([e.currentOutlineGradient, e.currentStrokeOff]).toEqual([null, true]);
+    const next = { ...grad, stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff' }] };
+    e.setShapesPaint('fillColor', next);
+    expect(e.currentFillGradient).toEqual(next);
+    e.setShapesPaint('fillColor', '#00ff00');
+    expect([e.currentFillGradient, e.currentFill]).toEqual([null, '#00ff00']);
+  });
   it('swaps the selection\'s fill and stroke: a shape\'s as drawn, an SVG\'s too', () => {
     const e = new Editor();
     e.scene = { version: 1, objects: [

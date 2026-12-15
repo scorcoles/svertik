@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
-  import { ColorField, IconButton } from '@svertik/ui';
+  import { ColorField, IconButton, PaintField } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
   import Tools from './Tools.svelte';
 
@@ -26,12 +26,20 @@
     </button>
     <span class="color-row" title={t('Fill color: selection, or new objects')}>
       <span class="color-label">{t('Fill')}</span>
-      <ColorField compact label={t('Fill color')} value={editor.currentFill} none={editor.currentFillOff} onnone={() => editor.setFillNone()} swatches={editor.docColors} onchange={(v) => editor.setFillColor(v)} />
+      {#if editor.currentFillGradient && !editor.currentFillOff}
+        <PaintField compact label={t('Fill color')} value={editor.currentFillGradient as never} swatches={editor.docColors} onchange={(v) => editor.setShapesPaint('fillColor', v)} />
+      {:else}
+        <ColorField compact label={t('Fill color')} value={editor.currentFill} none={editor.currentFillOff} onnone={() => editor.setFillNone()} swatches={editor.docColors} onchange={(v) => editor.setFillColor(v)} />
+      {/if}
     </span>
     <span class="swap"><IconButton icon="swap" label={t('Swap fill and stroke (⇧X)')} onclick={() => editor.swapFillStroke()} /></span>
     <span class="color-row" title={t('Outline color: selection, or new objects')}>
       <span class="color-label">{t('Stroke')}</span>
-      <ColorField compact label={t('Outline color')} value={editor.currentOutline} none={editor.currentStrokeOff} onnone={() => editor.setStrokeNone()} swatches={editor.docColors} onchange={(v) => editor.setOutlineColor(v)} />
+      {#if editor.currentOutlineGradient && !editor.currentStrokeOff}
+        <PaintField compact label={t('Outline color')} value={editor.currentOutlineGradient as never} swatches={editor.docColors} onchange={(v) => editor.setShapesPaint('strokeColor', v)} />
+      {:else}
+        <ColorField compact label={t('Outline color')} value={editor.currentOutline} none={editor.currentStrokeOff} onnone={() => editor.setStrokeNone()} swatches={editor.docColors} onchange={(v) => editor.setOutlineColor(v)} />
+      {/if}
     </span>
   </div>
 </nav>
