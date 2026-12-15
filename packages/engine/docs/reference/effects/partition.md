@@ -1,6 +1,6 @@
 # Partition
 
-`type: "partition"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Deform**.
+`type: "partition"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Cut**.
 
 Cuts each filled shape into pieces with straight, slightly tilted cuts, one at a time: every cut splits the largest piece across its longer side, near the middle (Balance: how far from it it may fall), turned up to Tilt degrees. Gap is the space between neighbouring pieces; the outer edge stays where it was. Each piece is an element (for Each, Color, Step, a Clone placed Inside per piece…). Seed varies the cuts; with the scene seed and Seed on load, every visit gets another composition. Drift (with Speed and Time) moves the cuts without reorganising them: the cuts are laid out once and each slides and turns a little with smooth noise, so the pieces breathe and keep their element numbers.
 

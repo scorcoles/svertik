@@ -444,33 +444,35 @@ export const fromFraction = (b: Bounds, [fx, fy]: readonly [number, number]): [n
 export const deg = (a: number) => (a * Math.PI) / 180;
 
 /** The editor menus effects are grouped in, in the order the top bar shows them. */
-export const EFFECT_MENUS = ['Deform', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'GL', 'Glitch', 'Filters', 'Experimental'] as const;
+export const EFFECT_MENUS = ['Deform', 'Cut', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'GL', 'Glitch', 'Filters', 'Experimental'] as const;
 export type EffectMenu = (typeof EFFECT_MENUS)[number];
 
 /** Effects whose menu is not their kind's: what they are for, not how the engine runs them. */
 const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Copies of the drawing.
   clone: 'Repeat', objectfill: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
-  // What a Clone made (or any elements): which stay, and in which order they are drawn.
-  separate: 'Repeat', keep: 'Repeat', sort: 'Repeat', release: 'Motion',
   // The drawing as it was earlier in the animation.
-  echo: 'Repeat', layers: 'Repeat', ribs: 'Repeat',
+  echo: 'Repeat',
+  // Elements by a formula, as Each: which stay, and in which order they are drawn.
+  keep: 'Effect', sort: 'Effect',
   // A shadow per element, as geometry.
   castshadow: 'Style',
   // New marks and lines drawn from the drawing (tone, links, curves).
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',
-  // Breaking and combining the drawing's own shape.
-  crack: 'Deform', radialcut: 'Deform', partition: 'Deform', damage: 'Deform', mosaic: 'Deform', voronoi: 'Deform', boolean: 'Deform', metaball: 'Deform', expand: 'Deform', inline: 'Deform', hop: 'Motion',
+  // Cutting the drawing into pieces, or part of it away.
+  boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut',
+  // Remaking its outline.
+  metaball: 'Deform', expand: 'Deform', inline: 'Deform',
   // Movement, simulation and following other objects.
-  // Lives inside Each, with the effectors.
-  shapevalues: 'Effect',
+  // Live inside Each and Event, with the effectors.
+  shapevalues: 'Effect', sound: 'Effect',
   // Painted per pixel by svertikGL (GPU only): patterns and the light over them.
   texture: 'GL', relief: 'GL', pixelsorting: 'GL', feedback: 'GL', flow: 'GL', marble: 'GL', sand: 'GL',
-  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion',
+  gravity: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion', hop: 'Motion', release: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
-  bones: 'Experimental', sound: 'Experimental', reaction: 'Experimental', cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', vectorgrain: 'Experimental',
+  bones: 'Experimental', reaction: 'Experimental', cloth: 'Experimental', wind: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', vectorgrain: 'Experimental',
 };
 const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator: 'Repeat', effector: 'Effect', style: 'Style', filter: 'Filters' };
 

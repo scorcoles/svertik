@@ -1,6 +1,6 @@
 # Keep
 
-`type: "keep"` · Deformer: moves the points of the drawing. · Editor menu: **Repeat**.
+`type: "keep"` · Deformer: moves the points of the drawing. · Editor menu: **Effect**.
 
 Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects).
 

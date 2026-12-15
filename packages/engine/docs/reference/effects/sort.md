@@ -1,6 +1,6 @@
 # Sort
 
-`type: "sort"` · Deformer: moves the points of the drawing. · Editor menu: **Repeat**.
+`type: "sort"` · Deformer: moves the points of the drawing. · Editor menu: **Effect**.
 
 Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. Equal values keep their order; what follows sees the elements numbered in the new order.
 

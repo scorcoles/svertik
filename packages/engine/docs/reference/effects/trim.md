@@ -1,6 +1,6 @@
 # Trim
 
-`type: "trim"` · Deformer: moves the points of the drawing. · Editor menu: **Deform**.
+`type: "trim"` · Deformer: moves the points of the drawing. · Editor menu: **Cut**.
 
 Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. Animate End from 0 to 1 and the stroke draws itself. Close joins the endpoints with a straight segment, making each remaining contour closed for subsequent effects.
 

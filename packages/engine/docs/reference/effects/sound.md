@@ -1,6 +1,6 @@
 # Sound
 
-`type: "sound"` · Style: changes colours or paint, not the geometry. · Editor menu: **Experimental**.
+`type: "sound"` · Style: changes colours or paint, not the geometry. · Editor menu: **Effect**.
 
 Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. Harder events play louder, larger elements lower (Size pitch), Pitch moves it up or down in semitones, and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
 

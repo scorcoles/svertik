@@ -1,6 +1,6 @@
 # Boolean
 
-`type: "boolean"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Deform**.
+`type: "boolean"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Cut**.
 
 Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. Curves are approximated with straight segments. Union's Bridge (px) also joins elements less than twice that far apart, with joins rounded to that radius, their outer corners kept as they were: a grid of squares fused at the corners.
 

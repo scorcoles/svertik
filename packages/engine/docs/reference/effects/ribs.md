@@ -1,6 +1,6 @@
 # Ribs
 
-`type: "ribs"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Repeat**.
+`type: "ribs"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Cut**.
 
 Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there; where that is nothing (Thickness 0 over flat ground) there is no rib, so a rib starts where something rises. Tilt lays each rib forwards or back about its foot (90°: lying flat; past it, over to the other side), Tilt step adds that much more to each rib from the furthest, and Lean slants them sideways along the cut. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib.
 

@@ -33,6 +33,15 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Fold](effects/fold.md) | `fold` | The drawing as a sheet folded in pleats (a curtain, a fan), soft waves or sharp ones (Profile Sharp: an accordion): Amount is how folded it is, as how much narrower it is seen (0 flat, 50 % half as wide, 1 closed up into its Origin; negative: folded the other way, each crest a crease and each crease a crest), Perspective (crests nearer and taller, creases shorter), Folds how many creases across it (1: folded once, through the Origin), Angle which way and Phase where (animate it to make them travel). |
 | [Path Wrap](effects/pathwrap.md) | `pathwrap` | Wraps the drawing along another object's path (its longest one). |
 | [Morph](effects/morph.md) | `morph` | Morphs this drawing into another object's shape. |
+| [Metaball](effects/metaball.md) | `metaball` | The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. |
+| [Expand](effects/expand.md) | `expand` | Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. |
+| [Inline](effects/inline.md) | `inline` | Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). |
+| [Tunnel](effects/tunnel.md) | `tunnel` | Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. |
+
+### Cut
+
+| Effect | Type | What it does |
+| --- | --- | --- |
 | [Trim](effects/trim.md) | `trim` | Trims paths (draws them): only the part of each path between Start and End (fractions of its length) remains, shifted by Offset; closed paths wrap around. |
 | [Crack](effects/crack.md) | `crack` | Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. |
 | [Radial Cut](effects/radialcut.md) | `radialcut` | Cuts filled shapes into radial sectors like slices of a cake. |
@@ -41,10 +50,9 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Mosaic](effects/mosaic.md) | `mosaic` | Cuts the drawing into tiles on a grid of columns × rows, with a gutter and a rotated grid: rectangles, triangles, hexagons, or one shape per cell (circle, polygon, star or another object). |
 | [Voronoi](effects/voronoi.md) | `voronoi` | Turns filled artwork into jittered Voronoi cells, clipped to its silhouette. |
 | [Boolean](effects/boolean.md) | `boolean` | Boolean operations between elements (a group's children, a Clone's copies…): union, subtract (the front ones cut the back one), intersect or exclude. |
-| [Metaball](effects/metaball.md) | `metaball` | The elements melt together through a smooth union of their two nearest distance fields, keeping multiway junctions stable. |
-| [Expand](effects/expand.md) | `expand` | Moves the outline of each filled shape outwards (positive Amount, with round corners) or inwards (negative: thinner, and parts thinner than twice the amount vanish), following its real outline, holes included. |
-| [Inline](effects/inline.md) | `inline` | Keeps only bands along the inside of each filled shape's outline: Width px wide, Lines of them Gap px apart, following its real outline (holes too). |
-| [Tunnel](effects/tunnel.md) | `tunnel` | Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. |
+| [Separate](effects/separate.md) | `separate` | Each separate figure of a compound path becomes an element of its own, without changing how it looks or the object itself: a logo of four pieces drawn as one Path falls as four bodies under a Gravity with Collisions after it, and Each, Color, Stagger, Explosion and the rest reach each piece. |
+| [Layers](effects/layers.md) | `layers` | Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. |
+| [Ribs](effects/ribs.md) | `ribs` | Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. |
 
 ### Repeat
 
@@ -55,12 +63,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Particles](effects/particles.md) | `particles` | Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. |
 | [Mirror](effects/mirror.md) | `mirror` | Reflects the drawing on an axis at a fraction of its box. |
 | [Fractal](effects/fractal.md) | `fractal` | Repeats the drawing inside itself, smaller each time (an iterated function system): Sierpinski triangle, Sierpinski carpet, a branching tree or a spiral. |
-| [Separate](effects/separate.md) | `separate` | Each separate figure of a compound path becomes an element of its own, without changing how it looks or the object itself: a logo of four pieces drawn as one Path falls as four bodies under a Gravity with Collisions after it, and Each, Color, Stagger, Explosion and the rest reach each piece. |
-| [Keep](effects/keep.md) | `keep` | Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. |
-| [Sort](effects/sort.md) | `sort` | Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. |
 | [Object Fill](effects/objectfill.md) | `objectfill` | Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. |
-| [Layers](effects/layers.md) | `layers` | Cuts the drawing into a stack of layers, one inside the other: the drawing itself at the bottom, then the part of it at least Step px in, twice that, and so on. |
-| [Ribs](effects/ribs.md) | `ribs` | Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. |
 
 ### Draw
 
@@ -85,9 +88,12 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | Effect | Type | What it does |
 | --- | --- | --- |
 | [Event](effects/event.md) | `event` | Applies the effects nested in it to an element when something happens to it, for Decay seconds. |
+| [Sound](effects/sound.md) | `sound` | Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. |
 | [Step](effects/step.md) | `step` | Incremental effector: applies the modifiers nested in it to each element separately, with their numbers multiplied by the element's position. |
 | [Each](effects/each.md) | `each` | Applies the effects nested in it to every element separately (Clone copies, letters, tiles…), with formulas that read the element: element.index, element.count, element.row and element.column (grid), element.u and element.v (0–1 across the grid), element.distance (0 at the centre of the elements, 1 for the furthest), element.random (a fixed 0–1 number per element; Random seed varies it) element.span (grid cells it covers along each side: 2 for a packed 2×2 copy, 1 otherwise), element.ring (its ring in a radial Clone: 1 the innermost, up to Rings), element.speed, element.pressure and element.time (for a Clone along a stroke drawn with the Pencil: how fast it was drawn there in px/s, the pen's pressure 0–1, and when, in s from its start) and element.x and element.y (the centre of the element in px, in the drawing's own coordinates). |
 | [Shape](effects/shapevalues.md) | `shapevalues` | Inside Each, Field, Range or Stagger, on a shape object after a Clone: rebuilds every copy with other values for the shape's own parameters, by name, usually formulas with element.* in Each (Inner = 19 * (1 - element.distance) closes the holes of a donut grid towards the edges). |
+| [Keep](effects/keep.md) | `keep` | Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. |
+| [Sort](effects/sort.md) | `sort` | Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. |
 | [Oscillate](effects/oscillate.md) | `oscillate` | Periodic modulation of nested effects: sine, triangle, square or saw. |
 | [Wiggle](effects/wiggle.md) | `wiggle` | Smooth seeded random modulation of nested effects. |
 | [Pulse](effects/pulse.md) | `pulse` | Repeated pulses of nested effects, from neutral to full strength and back. |
@@ -193,7 +199,6 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Bones](effects/bones.md) | `bones` | A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). |
 | [Rope](effects/rope.md) | `rope` | Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. |
 | [Spirograph](effects/spirograph.md) | `spirograph` | Draws a closed rolling-gear curve inside the input bounds. |
-| [Sound](effects/sound.md) | `sound` | Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. |
 | [Vector Grain](effects/vectorgrain.md) | `vectorgrain` | Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). |
 | [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics), a Rope, a Swarm or Particles. |
 | [Reaction](effects/reaction.md) | `reaction` | A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). |

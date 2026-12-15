@@ -40,7 +40,7 @@
 .sv-group-trigger {
   display: flex;
   align-items: center;
-  gap: var(--sv-space-6);
+  gap: var(--sv-space-4);
   height: 24px;
   padding: 0 var(--sv-space-6);
   font: inherit;

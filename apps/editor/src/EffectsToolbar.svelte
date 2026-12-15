@@ -7,24 +7,43 @@
   import UtilsMenu from './UtilsMenu.svelte';
 
   let { editor }: { editor: Editor } = $props();
-  // Each effect under its menu (menuOf: what it is for). Rigid Body right after Physics: the two go together.
-  const of = (menu: string) => modifierTypes.filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; });
-  const motion = of('Motion').filter((type) => type !== 'rigidbody');
-  motion.splice(motion.indexOf('physics') + 1, 0, ...(registry.get('rigidbody') ? ['rigidbody'] : []));
-  // Deform from the most common to the most specific; any effect not listed goes at the end.
-  const deformOrder = [
-    'transform', 'expand', 'boolean', 'roundcorners', 'simplify', 'trim', 'mosaic', 'rotate3d', 'perspective', 'twist', 'bend', 'wave',
-    'noise', 'roughen', 'spherize', 'taper', 'shear', 'envelope', 'ripple', 'blob', 'spikes', 'melt', 'metaball',
-    'crack', 'partition', 'voronoi', 'radialcut', 'damage', 'gather', 'compress', 'cylinder', 'pathwrap', 'morph', 'bones',
+  // Each effect under its menu (menuOf: what it is for), from the most common to the most specific and what goes
+  // together side by side; any effect not listed goes at the end of its menu.
+  const ORDER = [
+    // Deform
+    'transform', 'rotate3d', 'expand', 'inline', 'roundcorners', 'simplify', 'metaball', 'twist', 'bend', 'wave', 'ripple', 'noise', 'roughen',
+    'spherize', 'gather', 'compress', 'taper', 'shear', 'perspective', 'envelope', 'cylinder', 'fold', 'tunnel', 'blob', 'spikes', 'melt',
+    'pathwrap', 'morph', 'keepbounds',
+    // Cut
+    'boolean', 'trim', 'mosaic', 'partition', 'voronoi', 'crack', 'radialcut', 'damage', 'separate', 'layers', 'ribs',
+    // Repeat
+    'clone', 'mirror', 'objectfill', 'particles', 'echo', 'fractal',
+    // Draw
+    'contour', 'halftone', 'wavelines', 'crosshatch', 'dithering', 'pixelate', 'widthprofile', 'ends', 'connect', 'network', 'weave', 'stringart', 'trace',
+    // Effect
+    'each', 'shapevalues', 'step', 'stagger', 'range', 'field', 'oscillate', 'wiggle', 'pulse', 'shake', 'event', 'sound', 'keep', 'sort', 'life', 'rigidpieces',
+    // Motion
+    'gravity', 'physics', 'rigidbody', 'softbody', 'pin', 'explosion', 'release', 'swarm', 'arrange', 'hop', 'followpath', 'lookat',
+    // Style
+    'color', 'gradient', 'imagefill', 'paint', 'tint', 'opacity', 'mask', 'feather', 'castshadow',
+    // GL
+    'texture', 'relief', 'marble', 'sand', 'flow', 'pixelsorting', 'feedback',
+    // Glitch
+    'slices', 'blocks', 'scanlines', 'streaks', 'rgbsplit',
+    // Filters
+    'blur', 'shadow', 'innershadow', 'glow', 'halo', 'bevel', 'grain', 'ink', 'tone', 'thicken', 'glass', 'displace', 'scrape',
+    // Experimental
+    'cloth', 'wind', 'rope', 'bones', 'reaction', 'spirograph', 'vectorgrain',
   ];
-  const rank = (type: string) => { const i = deformOrder.indexOf(type); return i < 0 ? deformOrder.length : i; };
-  const deform = of('Deform').sort((a, b) => rank(a) - rank(b));
+  const rank = (type: string) => { const i = ORDER.indexOf(type); return i < 0 ? ORDER.length : i; };
+  const of = (menu: string) => modifierTypes.filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; }).sort((a, b) => rank(a) - rank(b));
   const groups = [
-    { label: 'Deform', icon: 'spherize', types: deform },
+    { label: 'Deform', icon: 'spherize', types: of('Deform') },
+    { label: 'Cut', icon: 'partition', types: of('Cut') },
     { label: 'Repeat', icon: 'clone', types: of('Repeat') },
     { label: 'Draw', icon: 'halftone', types: [...of('Draw'), ...autonomousGenerators.map((source) => source.type)] },
     { label: 'Effect', icon: 'step', types: of('Effect') },
-    { label: 'Motion', icon: 'gravity', types: motion },
+    { label: 'Motion', icon: 'gravity', types: of('Motion') },
     { label: 'Style', icon: 'color', types: of('Style') },
     { label: 'Glitch', icon: 'glitch', types: of('Glitch') },
     { label: 'Filters', icon: 'shadow', types: of('Filters') },
@@ -48,6 +67,7 @@
 </nav>
 
 <style>
-  .effects { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sv-space-4) var(--sv-space-8); min-width: 0; overflow: visible; white-space: nowrap; }
+  /* Close together: every menu, GL and Experimental too, beside the document's name in a 1440 px window. */
+  .effects { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sv-space-4) var(--sv-space-2); min-width: 0; overflow: visible; white-space: nowrap; }
   .effects :global(.sv-group-trigger) { flex: none; }
 </style>
