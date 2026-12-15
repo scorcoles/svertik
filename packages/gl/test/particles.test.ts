@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, sampleScene, type Geometry, type SceneV1 } from '@svertik/engine';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
-import { particleBatchOf } from '../src/particles';
+import { editedStill, particleBatchOf } from '../src/particles';
 import { tuning } from '../src/tuning';
 
 const scene = (stack: unknown[], more: Record<string, unknown> = {}): SceneV1 => ({
@@ -57,6 +57,20 @@ describe('svertikGL Particles', () => {
       const burst = particleBatchOf(at(scene([{ ...smoke, params: { ...smoke.params, emission: 'burst' } }]), 1).shapes[0])!.spec;
       expect([burst.stream, burst.interval]).toEqual([false, 0]);
       expect(at(scene([{ ...smoke, params: { ...smoke.params, emission: 'burst' } }]), 5).shapes).toHaveLength(0);
+    } finally { tuning.compute = false; }
+  });
+
+  it('edited while paused: run again when what moves them changes, not for how they look nor while playing', () => {
+    tuning.compute = true;
+    try {
+      const rain = (params: Record<string, unknown>, t = 1) => particleBatchOf(at(scene([{ id: 'wind', type: 'wind', params: { speed: 100 } }, { ...smoke, params: { ...smoke.params, time: t, ...params } }]), 1).shapes[0])!.spec;
+      const was = rain({});
+      expect(editedStill(null, was)).toBe(false);
+      expect(editedStill(was, rain({}))).toBe(false);
+      expect(editedStill(was, rain({ direction: 30 }))).toBe(true);
+      expect(editedStill(was, rain({ area: [1, 0.5] }))).toBe(true);
+      expect(editedStill(was, rain({ size: 0.02, fade: 0.2 }))).toBe(false);
+      expect(editedStill(was, rain({ direction: 30 }, 1.1))).toBe(false);
     } finally { tuning.compute = false; }
   });
 });

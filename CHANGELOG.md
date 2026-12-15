@@ -26,6 +26,7 @@ svertik is alpha software. Save project files regularly.
 - Ribs: no rib where it has no height (Thickness 0 over flat ground), so each rib starts where something rises and Cast Shadow no longer follows flat lines.
 
 ### Fixed
+- Particles on the GPU: changing how they are born or move (Speed, Direction, Area, Wind, Gravity…) while paused shows at once, not only on those born after pressing play.
 - Selecting an effect of an object with thousands of copies no longer freezes the editor: its presets' thumbnails drew every copy, each in SVG; now a few hundred.
 - Reaction: changing Spacing or Pattern starts the pattern again, grown, instead of squashing the old one until it died out (leaving only spirals at the edges).
 - The rail shows the selection's gradient fill or stroke, and edits it there, instead of the colour for new objects.

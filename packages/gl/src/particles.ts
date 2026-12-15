@@ -35,6 +35,8 @@ export interface ParticleSpec {
   key: string;
   count: number;
   time: number;
+  /** The effect's own Time (without the Prewarm): the same one twice is a scene standing still. */
+  clock: number;
   seed: number;
   /** A birth every `interval` seconds (stream), or all at time 0 (burst). */
   stream: boolean;
@@ -138,7 +140,7 @@ export const deferredParticles: ModifierDef<any> = {
     if (!(b.width + b.height > 0)) return whole();
     const extent = Math.max(b.width, b.height);
     const spec: ParticleSpec = {
-      key: ctx.id ?? 'particles', count, time, seed: p.seed, stream, interval: stream ? (p.rate > 0 ? 1 / p.rate : lifetime / count) : 0,
+      key: ctx.id ?? 'particles', count, time, clock: Math.max(0, p.time), seed: p.seed, stream, interval: stream ? (p.rate > 0 ? 1 / p.rate : lifetime / count) : 0,
       lifetime, lifetimeRandom: unit(p.lifetimeRandom), origin: fromFraction(ctx.bounds, p.center),
       area: [Math.max(0, p.area[0]) * (p.referenceSize > 0 ? size : ctx.bounds.width), Math.max(0, p.area[1]) * (p.referenceSize > 0 ? size : ctx.bounds.height)],
       emitter: Math.max(0, EMITTERS.indexOf(p.emitter)), hole: unit(p.hole), outward: p.aim === 'outward', direction: rad(p.direction), spread: rad(Math.min(360, Math.max(0, p.spread))),
@@ -264,9 +266,28 @@ function clock(particles: Particles, spec: ParticleSpec, time: number) {
   u.lag.value = spec.stream ? time - last * spec.interval : time;
 }
 
-/** This frame's values, and what the particles owe; started again when they are new, another emission or time went back or jumped. */
+/** What decides where the particles are: how they are born and what moves them (the rest is only how they are drawn). */
+const MOTION = ['lifetime', 'origin', 'area', 'emitter', 'hole', 'outward', 'direction', 'spread', 'speed', 'speedRandom', 'gravity', 'drift', 'drag', 'swirl', 'wind', 'flow', 'rim'] as const;
+/** Whether two values are the same, lists and objects by what they hold. */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || ArrayBuffer.isView(a)) {
+    const x = a as ArrayLike<unknown>, y = b as ArrayLike<unknown>;
+    if (x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!same(x[i], y[i])) return false;
+    return true;
+  }
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>, names = Object.keys(x);
+  return names.length === Object.keys(y).length && names.every((name) => same(x[name], y[name]));
+}
+/** Edited while the clock stands still: nobody is born to show it, so they are run again with the new values. */
+export const editedStill = (was: ParticleSpec | null, now: ParticleSpec): boolean => !!was && was.clock === now.clock && !MOTION.every((name) => same(was[name], now[name]));
+
+/** This frame's values, and what the particles owe; started again when they are new, another emission, edited while paused, or time went back or jumped. */
 export function updateParticles(particles: Particles, spec: ParticleSpec, tables: NoiseTables): void {
   const u = particles.uniforms, time = Math.max(0, spec.time), started = `${spec.count}|${spec.seed}|${spec.stream}|${spec.interval}`;
+  const edited = editedStill(particles.spec, spec);
   particles.spec = spec;
   u.catch.value = setAir(u, spec.wind, tables);
   u.seed.value = Math.abs(Math.round(spec.seed)) % 65536; u.interval.value = spec.interval; u.lifetime.value = spec.lifetime; u.lifetimeRandom.value = spec.lifetimeRandom;
@@ -284,7 +305,7 @@ export function updateParticles(particles: Particles, spec: ParticleSpec, tables
   if (fluid) updateFluid(fluid, spec.flow!, tables);
   particles.place = false;
   let steps = Math.floor((time - particles.time) / STEP + 1e-6);
-  if (particles.started !== started || time < particles.time - 1e-9 || steps > JUMP) {
+  if (edited || particles.started !== started || time < particles.time - 1e-9 || steps > JUMP) {
     // From as far back as its oldest particle was born (or as far as it catches up): every slot is born again.
     (particles.born.value.array as Float32Array).fill(-1);
     particles.born.value.needsUpdate = true;
