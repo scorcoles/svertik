@@ -131,11 +131,18 @@ export const effectors = new Set(['step', 'each', 'range', 'field', 'stagger', '
 const rigidPieceStyles = new Set(['color', 'tint', 'opacity', 'paint', 'gradient', 'imagefill', 'feather']);
 /** The deformers svertikGL can apply to a picture (packages/gl each.ts `Warp`): those a Halo takes. */
 const pictureWarps = new Set(['spherize', 'twist', 'cylinder', 'wave', 'bend', 'ripple', 'taper', 'shear', 'compress', 'perspective']);
-export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersection']);
+/** The containers that send points through the deformers they hold. */
+const pointHolders = new Set(['keepbounds', 'intersection', 'overlap']);
+/**
+ * The deformers Intersection and Overlap take: those that say where any point goes by itself. The rest of the kind
+ * need the whole path (Round Corners, Roughen, Morph…), its elements (Arrange, Keep…) or a simulation, and would do nothing there.
+ */
+const pointDeformers = new Set(['transform', 'rotate3d', 'spherize', 'twist', 'bend', 'bones', 'taper', 'gather', 'compress', 'shear', 'wave', 'ripple', 'noise', 'melt', 'cylinder', 'perspective', 'fold', 'tunnel', 'envelope', 'pathwrap']);
+export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersection', 'overlap']);
 /**
  * Can `child` go inside `parent`? Selectors can scope time signals to their selected elements. Rigid Pieces
  * also scopes geometry and per-piece style effects; other effectors do not contain effectors. Halo holds filters,
- * Keep Bounds and Intersection deformers.
+ * Keep Bounds, Intersection and Overlap deformers.
  */
 export function canNest(parent: string, child: string): boolean {
   if (child === 'shapevalues') return parent === 'each';
@@ -143,8 +150,9 @@ export function canNest(parent: string, child: string): boolean {
   // Halo holds the filters that apply to the halo alone (not another Halo), and the deformers that warp its picture.
   if (parent === 'halo') return (registry.get(child)?.kind === 'filter' && child !== 'halo') || pictureWarps.has(child);
   if (parent === 'rigidpieces') return registry.get(child)?.kind === 'deformer' || rigidPieceStyles.has(child);
-  // Keep Bounds holds the deformers it keeps inside the box, Intersection those that act on its points (not one another).
-  if (parent === 'keepbounds' || parent === 'intersection') return registry.get(child)?.kind === 'deformer' && child !== 'keepbounds' && child !== 'intersection';
+  // Keep Bounds holds the deformers it keeps inside the box, Intersection and Overlap those that act on their points or area (not one another).
+  if (parent === 'intersection' || parent === 'overlap') return pointDeformers.has(child);
+  if (pointHolders.has(parent)) return registry.get(child)?.kind === 'deformer' && !pointHolders.has(child);
   if (selectors.has(parent) && signalEffectors.has(child)) return true;
   if (effectors.has(parent)) return !effectors.has(child);
   return true;

@@ -224,7 +224,11 @@ For a repeating map, use `from: "stripes"`, `"waves"` or `"grid"` (checkerboard)
 
 ## Intersection (effects on crossings)
 
-`intersection` (Effect menu) puts a point on the path wherever it crosses something, and the deformers in its `children` act on those points alone: `with` `any` (default), `itself`, `below`, `above` or `objects` (ids in `objects`, hidden ones too); `radius` px (0: the point alone with its handles; more: the path around it along, fading); `act` `together` (one drawing) or `each` (around each point); `smooth`, `amount`. `moves` `this` (default), `others` (what it crosses moves and it stays as it is: a frame passing over a text, `with: "below"`) or `both` (the paths stay joined). Use it instead of adding points to a Path by hand. See Intersection in `docs/ENGINE_AND_EFFECTS.md`.
+`intersection` (Effect menu) puts a point on the path wherever it crosses something, and the deformers in its `children` (only those that move any point: Transform, Transform 3D, Twist, Bend, Wave, Ripple, Noise, Spherize, Fold, Path Wrap…; not Round Corners, Roughen, colours or effectors) act on those points alone: `with` `any` (default), `itself`, `below`, `above` or `objects` (ids in `objects`, hidden ones too); `radius` px (0: the point alone with its handles; more: the path around it along, fading); `act` `together` (one drawing) or `each` (around each point); `smooth`, `amount`. `moves` `this` (default), `others` (what it crosses moves and it stays as it is: a frame passing over a text, `with: "below"`) or `both` (the paths stay joined). Use it instead of adding points to a Path by hand. See Intersection in `docs/ENGINE_AND_EFFECTS.md`.
+
+## Overlap (a lens over other objects)
+
+`overlap` (Effect menu) on the object that passes over the others: the deformers in its `children` act on what those objects (`with`: `below` by default, `above`, `any`, `objects`) have inside its outline, and it stays as it is (it may be hidden). They measure on its box (Transform `scale: 1.6`: a magnifying glass); `softness` px fades them towards the edge (0: hard), `amount`. Not clipped to the lens. Intersection acts on the crossings, Overlap on the area, Field › Object on whole elements. See Overlap in `docs/ENGINE_AND_EFFECTS.md`.
 
 ## Pieces and copies per piece
 

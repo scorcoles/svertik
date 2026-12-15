@@ -12,7 +12,7 @@ An experiment by [VERTIK](https://www.vertik.net).
   - **Cut** (into pieces, or part of it away): Boolean, Trim, Mosaic, Partition, Voronoi, Crack, Radial Cut, Damage, Separate, Layers, Ribs.
   - **Repeat:** Clone, Mirror, Object Fill, Particles, Echo, Fractal.
   - **Draw** (new marks and lines from the drawing): Contour, Halftone, Wave Lines, Crosshatch, Dithering, Pixelate, Width Profile, Ends, Connect, Network, Weave, String Art, Trace.
-  - **Effect** (per element): Each (formulas per element; Shape inside it gives each copy its own shape values), Step, Stagger, Range, Field, Oscillate, Wiggle, Pulse, Shake, Event (on an impact, or when an element appears, disappears or changes colour) and Sound (a note per event), Keep, Sort, Intersection (points where the path crosses other objects, or itself, for other effects to act on), Life, Rigid Pieces.
+  - **Effect** (per element): Each (formulas per element; Shape inside it gives each copy its own shape values), Step, Stagger, Range, Field, Oscillate, Wiggle, Pulse, Shake, Event (on an impact, or when an element appears, disappears or changes colour) and Sound (a note per event), Keep, Sort, Intersection (points where the path crosses other objects, or itself, for other effects to act on), Overlap (its object is a lens: effects on what others have inside it), Life, Rigid Pieces.
   - **Motion:** Gravity, Physics, Rigid Body, Soft Body, Pin, Explosion, Release, Swarm, Arrange, Hop, Follow Path, Look At.
   - **Style:** Color, Gradient, Image Fill, Paint, Tint, Opacity, Mask, Feather, Cast Shadow.
   - **GL** (GPU only; shown with svertik → View → GL effects, off by default): Texture, Relief, Marble, Sand, Cloth, Flow, Pixel Sorting, Feedback.

@@ -117,6 +117,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   each: one(() => import('./each'), 'each'),
   shapevalues: one(() => import('./each'), 'shapevalues'),
   intersection: one(() => import('./intersection'), 'intersection'),
+  overlap: one(() => import('./overlap'), 'overlap'),
   separate: one(() => import('./separate'), 'separate'),
   keep: one(() => import('./elements'), 'keep'),
   sort: one(() => import('./elements'), 'sort'),

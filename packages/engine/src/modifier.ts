@@ -463,8 +463,8 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   echo: 'Repeat',
   // Elements by a formula, as Each: which stay, and in which order they are drawn.
   keep: 'Effect', sort: 'Effect',
-  // Points of the path, instead of elements.
-  intersection: 'Effect',
+  // Points of the path, or an area, instead of elements.
+  intersection: 'Effect', overlap: 'Effect',
   // A shadow per element, as geometry.
   castshadow: 'Style',
   // New marks and lines drawn from the drawing (tone, links, curves).

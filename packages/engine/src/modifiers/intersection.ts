@@ -3,6 +3,7 @@ import { invert, type Mat, apply as at } from '../matrix';
 import { linkId } from '../neighbours';
 import { mapPoints, subdivide, type Bounds, type Cubic, type Geometry, type SubPath, type Vec2 } from '../geometry';
 import { defineModifier, type ModifierContext } from '../modifier';
+import { through } from './through';
 import { smooth } from './weighted';
 
 /** The drawing's contours with a point on each crossing, and where the crossings are. */
@@ -23,19 +24,6 @@ function pointed(geo: Geometry, others: readonly SubPath[], itself: boolean): { 
     return changed ? { ...shape, subpaths } : shape;
   });
   return { geo: { ...geo, shapes }, at: marks, points };
-}
-
-/**
- * Where the nested deformers take each point, sent through them as loose points: all of them as the drawing's
- * (`box`), or those of each crossing apart, around it. Null if one of them doesn't keep its points.
- */
-function through(points: Vec2[], box: Bounds, geo: Geometry, ctx: ModifierContext): Vec2[] | null {
-  const children = ctx.children.filter((c) => c.enabled && c.def.kind === 'deformer');
-  let out: Geometry = { viewBox: geo.viewBox, shapes: [{ subpaths: points.map((q) => ({ start: q, segs: [], closed: false })), style: geo.shapes[0]!.style }] };
-  // (`following`: svertikGL's Noise must move these points now, not leave them to the shader.)
-  for (const c of children) out = c.def.apply(out, c.params as never, { ...ctx, id: c.id, bounds: box, children: c.children, final: false, following: ['intersection'] });
-  const moved = out.shapes.flatMap((s) => s.subpaths.map((sp) => sp.start));
-  return moved.length === points.length ? moved : null;
 }
 
 interface Params { act: string; radius: number; smooth: boolean; amount: number }
