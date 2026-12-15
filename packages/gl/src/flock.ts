@@ -2,9 +2,12 @@
 // once. Each copy's place and heading live in a storage buffer that the batch's vertex shader reads (batch.ts), so
 // nothing comes back to the CPU. Same forces and the same values as the engine's, not the same numbers: each one
 // looks at every other (or an even sample of them in a very large flock) instead of a grid's cells.
-import { rng, SWARM_OBSTACLES, SWARM_WALLS, WALL_GAP, WALL_ROOM, type SwarmObstacles } from '@svertik/engine';
-import { Fn, If, Loop, abs, atan, cos, dot, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sin, sqrt, uint, uniform, vec2, vec4 } from 'three/tsl';
+import { rng, SWARM_OBSTACLES, SWARM_WALLS, WALL_GAP, WALL_ROOM, type FlowSpec, type SwarmObstacles, type WindSpec } from '@svertik/engine';
+import { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sin, sqrt, uint, uniform, vec2, vec4 } from 'three/tsl';
 import { Vector2 } from 'three';
+import { airNode, airUniforms, setAir } from './air';
+import { noiseNode, type NoiseTables } from './deform';
+import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -15,6 +18,8 @@ const STEP = 1 / 60;
 const LAG = 8;
 const JUMP = 30;
 const MAX_STEPS = 600;
+/** Steps of the flock one step of the fluid that carries it may cover at most. */
+const FLUID_STRIDE = 4;
 /** Others each one looks at, at most: a larger flock is sampled evenly, another part of it every step. */
 const LOOKS = 4096;
 /** Goals the shader takes. */
@@ -49,6 +54,9 @@ export interface FlockSpec {
   arrive: number;
   clumps: number;
   orient: boolean;
+  /** What carries them besides where they fly: the air of a Wind, or the fluid of a Flow (in its place). */
+  wind?: WindSpec | null;
+  flow?: FlowSpec | null;
 }
 
 export interface Flock {
@@ -63,6 +71,10 @@ export interface Flock {
   obstacles: N;
   walls: N;
   orient: N;
+  /** The speed the air has given each (px/s), and the fluid of a Flow, when there was one as it was made. */
+  carried: N;
+  fluid: Fluid | null;
+  flow: FlowSpec | null;
   /** What a step reads. */
   uniforms: Record<string, N> & { goals: N[] };
   /** One step of the simulation. */
@@ -112,18 +124,22 @@ const patches = (p: N, seed: N): N => {
   return mix(mix(at(vec2(0, 0)), at(vec2(1, 0)), u.x), mix(at(vec2(0, 1)), at(vec2(1, 1)), u.x), u.y);
 };
 
-export function createFlock(key: string, count: number): Flock {
+export function createFlock(key: string, count: number, tables: NoiseTables, grid: [number, number] | null = null): Flock {
+  const carried: N = instancedArray(new Float32Array(count * 2), 'vec2');
+  const fluid = grid ? createFluid(grid[0], grid[1], noiseNode(tables)) : null;
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const home: N = instancedArray(new Float32Array(count * 2), 'vec2');
   const spots: N = instancedArray(new Float32Array(count * 2), 'vec2');
   const obstacles: N = instancedArray(new Float32Array(SWARM_OBSTACLES * 2), 'vec2');
   const walls: N = instancedArray(new Float32Array(SWARM_WALLS * 4), 'vec4');
-  const u = {
+  const u: Record<string, N> & { goals: N[] } = {
+    ...airUniforms(), catch: uniform(0),
     spotted: uniform(0), avoidCount: uniform(0, 'int'), clearance: uniform(0), wallCount: uniform(0, 'int'), wallFilled: uniform(0, 'int'), looks: uniform(0, 'int'),
     goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector2())) as N[],
     goalCount: uniform(0), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
   };
+  const air = fluid ? fluid.at : airNode(u, u.time, noiseNode(tables));
   const looks = Math.min(count, LOOKS), stride = Math.ceil(count / looks);
   const node = Fn(() => {
     const me: N = state.element(instanceIndex);
@@ -195,18 +211,27 @@ export function createFlock(key: string, count: number): Flock {
     // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
     const pace: N = u.speed.mul(STEP).mul(select(u.arrive.greaterThan(0), max(float(0.12), min(float(1), far.div(max(u.arrive, float(1e-6))))), float(1)));
     const move: N = unit.mul(pace).toVar();
+    // Carried: each takes the air's speed at its Catch, besides where it flies.
+    If(u.catch.greaterThan(0), () => {
+      const speed: N = mix(carried.element(instanceIndex), air(p), float(1).sub(exp(u.catch.mul(-STEP)))).toVar();
+      carried.element(instanceIndex).assign(speed);
+      move.addAssign(speed.mul(STEP));
+    });
     // (One that turns too late to miss an outline slides along it.)
     If(u.wallCount.greaterThan(int(0)).and(inside.not()), () => { move.addAssign(away.mul(max(float(0), float(WALL_GAP).sub(gap).sub(dot(move, away))))); });
     state.element(instanceIndex).assign(vec4(p.add(move), unit));
   })().compute(count);
-  return { key, count, state, home, spots, obstacles, walls, orient: uniform(1), uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
+  return { key, count, state, home, spots, obstacles, walls, orient: uniform(1), carried, fluid, flow: null, uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
 }
 
 /** This frame's values, and how many steps to take; started again when it is new, reseeded or time went back. */
-export function updateFlock(flock: Flock, spec: FlockSpec): void {
+export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables): void {
   const u = flock.uniforms, time = Math.max(0, spec.time), started = `${spec.count}|${spec.seed}`;
   flock.orient.value = spec.orient ? 1 : 0;
   flock.steps = 0;
+  flock.flow = flock.fluid ? spec.flow ?? null : null;
+  if (flock.fluid && flock.flow) { updateFluid(flock.fluid, flock.flow, tables); u.catch.value = Math.max(0, flock.flow.catch); }
+  else u.catch.value = setAir(u, spec.wind ?? null, tables);
   if (flock.started !== started || time < flock.time - 1e-9) {
     const random = rng(spec.seed * 7919 + 13);
     const state = flock.state.value.array as Float32Array, home = flock.home.value.array as Float32Array;
@@ -217,6 +242,8 @@ export function updateFlock(flock: Flock, spec: FlockSpec): void {
     }
     flock.state.value.needsUpdate = true;
     flock.home.value.needsUpdate = true;
+    flock.carried.value.needsUpdate = true; // (At rest: its array holds only zeros.)
+    if (flock.fluid && flock.flow) resetFluid(flock.fluid, flock.flow);
     flock.started = started;
     flock.time = 0;
     flock.jumped = false;
@@ -261,8 +288,13 @@ export function updateFlock(flock: Flock, spec: FlockSpec): void {
 
 /** Runs the steps a flock owes (`compute`: the renderer's), its clock moving on with each. */
 export function stepFlock(flock: Flock, compute: (node: unknown) => void): void {
-  for (let k = 0; k < flock.steps; k++) {
+  // The fluid that carries it takes a step every few of its own, as long as all of them (as for Particles): once a
+  // frame while playing.
+  const { fluid, flow, steps } = flock;
+  const stride = Math.max(1, Math.min(FLUID_STRIDE, Math.ceil(steps / (steps > LAG ? 150 : 1))));
+  for (let k = 0; k < steps; k++) {
     flock.time += STEP;
+    if (fluid && flow && k % stride === 0) stepFluid(fluid, flock.time, STEP * Math.min(stride, steps - k), steps > LAG, compute);
     flock.uniforms.time.value = flock.time;
     flock.uniforms.phase.value = Math.round(flock.time / STEP);
     compute(flock.node);

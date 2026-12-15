@@ -2,7 +2,7 @@
 
 `type: "flow"` · Deformer: moves the points of the drawing. · Editor menu: **GL**.
 
-Flow: a fluid that carries the Particles after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). A stream of Speed comes in along Direction and goes around the Obstacles (other objects, by their real outline as they are now, hidden or moving), shedding eddies behind them: Turbulence makes it waver as it comes in, Vorticity keeps the eddies turning. Catch: how fast the particles take its speed. With Particles › Emitter: Object on the same obstacle, ink coming out of a letter and curling round it. SVG, the command line and the CPU particles leave it out.
+Flow: a fluid that carries the Particles or the Swarm after it, simulated on the GPU (svertikGL) on a square grid of Resolution × Resolution cells centred on this drawing, Reach px out on every side (it stays put while the obstacles move or change: put this drawing in the middle of where the fluid should be). A stream of Speed comes in along Direction and goes around the Obstacles (other objects, by their real outline as they are now, hidden or moving), shedding eddies behind them: Turbulence makes it waver as it comes in, Vorticity keeps the eddies turning. Catch: how fast what it carries takes its speed. With Particles › Emitter: Object on the same obstacle, ink coming out of a letter and curling round it. With a Swarm, the copies of a Clone stream around the obstacles. SVG, the command line and the CPU simulations leave it out.
 
 ## Parameters
 

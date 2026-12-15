@@ -33,6 +33,7 @@ import { lookKey, texturePass, updateRelief, updateTexture, type TexturePass } f
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
+import { fluidFits } from './fluid';
 import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
@@ -1001,7 +1002,7 @@ export function createPainter(tag = ''): Painter {
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
-        const fits = (b: BatchBuilt) => b.frame !== frame && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count : !b.flock && b.capacity >= layout.count);
+        const fits = (b: BatchBuilt) => b.frame !== frame && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count && fluidFits(b.flock.fluid, swarm.flow ?? null) : !b.flock && b.capacity >= layout.count);
         let built = pool.find((b) => b.signature === signature && fits(b));
         if (built) reused += layout.count;
         // The same object with another outline (it is being edited, or is seen at another size): its shader stays,
@@ -1025,7 +1026,7 @@ export function createPainter(tag = ''): Painter {
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
-          const flock = swarm ? createFlock(swarm.key, swarm.count) : null;
+          const flock = swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
           const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad);
@@ -1072,7 +1073,7 @@ export function createPainter(tag = ''): Painter {
           built.version = binding.version;
           built.seedsVersion = binding.seedsVersion;
         }
-        if (built.flock && swarm) { updateFlock(built.flock, swarm); flocks.push(built.flock); }
+        if (built.flock && swarm) { updateFlock(built.flock, swarm, tables); flocks.push(built.flock); }
         if (built.settle && settle && built.settleVersion !== settle.version) { (built.settle.array as Float32Array).set(settle.to); built.settle.needsUpdate = true; built.settleVersion = settle.version; }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });

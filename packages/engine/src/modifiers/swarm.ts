@@ -1,8 +1,9 @@
-import { bounds, mapPoints, type Bounds, type Geometry } from '../geometry';
+import { bounds, mapPoints, type Bounds, type Geometry, type WindSpec } from '../geometry';
 import { pointAt, polylines } from '../paths';
 import { defineModifier, deg } from '../modifier';
 import { noise2D, rng } from '../random';
 import { elementsOf, perElement } from './each';
+import { airAt, catchOf } from './wind-field';
 
 /** The simulation's step, in seconds: the same whatever the frame rate. */
 const STEP = 1 / 60;
@@ -24,6 +25,8 @@ interface Flock {
   home: Float64Array;
   at: Float64Array;
   heading: Float64Array;
+  /** The speed the air of a Wind has given it (px/s). */
+  carried: Float64Array;
 }
 
 /** Who is in which cell: the elements in cell order (`order`), and where each cell's start (`start`). */
@@ -199,7 +202,7 @@ export function swarmSpots(ids: unknown, target: ((id: string) => Geometry | nul
  * when it is new, has another number of elements or seed, or time went back). `home`: where each started; `at`:
  * where it is; `heading`: where it heads, in radians. For hosts that place the elements themselves (svertikGL).
  */
-export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null, spots?: Float64Array | null, obstacles?: SwarmObstacles | null): { home: Float64Array; at: Float64Array; heading: Float64Array } {
+export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null, spots?: Float64Array | null, obstacles?: SwarmObstacles | null, winds?: WindSpec[]): { home: Float64Array; at: Float64Array; heading: Float64Array } {
   const n = centres.length / 2;
   const key = `${n}|${p.seed}`;
   const time = Math.max(0, p.time);
@@ -209,9 +212,9 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
     const home = new Float64Array(n * 2), heading = new Float64Array(n);
     for (let i = 0; i < n; i++) { home[i * 2] = centres[i * 2]!; home[i * 2 + 1] = centres[i * 2 + 1]!; heading[i] = random() * 2 * Math.PI; }
     if (flocks.size > 64) flocks.clear();
-    flocks.set(id, (flock = { key, time: 0, home, at: home.slice(), heading }));
+    flocks.set(id, (flock = { key, time: 0, home, at: home.slice(), heading, carried: new Float64Array(n * 2) }));
   }
-  const { home, at, heading } = flock;
+  const { home, at, heading, carried } = flock;
   // Its goals not known yet: it stays where it was, and steps when they are (never towards nothing).
   if (!goals || spots === null || obstacles === null) return flock;
   const own = spots && spots.length === n * 2 ? spots : null;
@@ -238,6 +241,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
   const pace0 = p.speed * STEP;
   const clear = Math.max(0, p.clearance ?? 0), clear2 = clear * clear, points = obstacles?.points, posts = clear > 0 && points ? points.length / 2 : 0;
   const walled = obstacles?.walls.length ? obstacles : null, room = Math.max(WALL_ROOM, clear), wall = new Float64Array(4);
+  // (The air carries them besides where they fly, each taking its speed at Catch.)
+  const taken = winds?.length ? 1 - Math.exp(-catchOf(winds) * STEP) : 0, air: [number, number] = [0, 0];
   while (steps-- > 0) {
     flock.time += STEP;
     if (close) sortInto(close, at, n, reach);
@@ -319,6 +324,12 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
       const pace = arrive > 0 ? pace0 * Math.max(0.12, Math.min(1, far / arrive)) : pace0;
       let vx = Math.cos(rot) * pace, vy = Math.sin(rot) * pace;
+      if (taken > 0) {
+        air[0] = air[1] = 0;
+        airAt(winds!, x, y, flock.time, air);
+        vx += (carried[i * 2]! += (air[0] - carried[i * 2]!) * taken) * STEP;
+        vy += (carried[i * 2 + 1]! += (air[1] - carried[i * 2 + 1]!) * taken) * STEP;
+      }
       // (One that turns too late to miss an outline slides along it.)
       if (walled && !wall[3] && wall[2]! > 1e-9) {
         const nx = wall[0]! / wall[2]!, ny = wall[1]! / wall[2]!, into = WALL_GAP - wall[2]! - (vx * nx + vy * ny);
@@ -337,7 +348,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
  * Separation they steer away from the ones closer than that; Alignment makes each head the way its neighbours
  * within Range do and Cohesion draws it to where they are (a flock that turns together); Arrive slows them near
  * their goal (they fill a cloud around it) and Clumps lets them fly closer in drifting patches (denser zones). Avoid
- * keeps them out of other objects, Clearance px away from their outlines (from the centre of another Swarm's copies). Aim Outline sends each to a spot of its own on the goals' outlines, spread evenly (a ring, a word), which Flow moves along them. Without goals each one circles its own place. It is a
+ * keeps them out of other objects, Clearance px away from their outlines (from the centre of another Swarm's copies). Aim Outline sends each to a spot of its own on the goals' outlines, spread evenly (a ring, a word), which Flow moves along them. Without goals each one circles its own place. A Wind before it (and in svertikGL a Flow)
+ * carries them besides: without goals, Speed is then how hard each pulls back to its place. It is a
  * simulation: it steps on from the frame before, and a step back in time starts it again from the start.
  */
 export const swarm = defineModifier({
@@ -370,7 +382,7 @@ export const swarm = defineModifier({
     const n = centres.length / 2;
     if (!n) return geo;
     const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time)) : undefined;
-    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p, swarmGoals(p.goals, ctx.target), spots, swarmObstacles(p.avoid, ctx.target));
+    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p, swarmGoals(p.goals, ctx.target), spots, swarmObstacles(p.avoid, ctx.target), geo.shapes.find((shape) => shape.wind?.length)?.wind);
     let i = 0;
     return perElement(geo, p.seed, (part) => {
       const k = i++;

@@ -1842,12 +1842,14 @@ export const deferredSwarm: ModifierDef<any> = {
         key: ctx.id ?? 'swarm', count, home: Float32Array.from(centres), goals: goals ? goals.flat() : null, spots, time: p.time, seed: p.seed,
         speed: p.speed, turn: p.turn, twitch: (p.twitch * Math.PI) / 180, separation: p.separation, alignment: p.alignment, cohesion: p.cohesion,
         range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient, obstacles, clearance: p.clearance,
+        // (The first Wind, as Particles; a Flow takes its place.)
+        wind: geo.shapes[0]!.wind?.[0] ?? null, flow: geo.shapes[0]!.flow ?? null,
       };
       flock.anchors = anchorsOf(geo.shapes[0]!.subpaths[0]);
       return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...from, flock, expand: whole } }] };
     }
     if (!was) return whole();
-    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, goals, spots, obstacles);
+    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p as SwarmSettings, goals, spots, obstacles, geo.shapes[0]!.wind);
     let mine = swarmed.get(source);
     if (!mine) swarmed.set(source, (mine = new Map()));
     const key = ctx.id ?? 'swarm';
@@ -1941,23 +1943,24 @@ export const deferredHop: ModifierDef<any> = {
 
 // ── Rope on a Clone's batch ──────────────────────────────────────────────────────────────────────────────────────
 
-const realRope = realOf('rope'), realWind = realOf('wind');
+const realRope = realOf('rope');
 const ropeHomes = new WeakMap<SubPath[], Map<string, { placed: Float64Array; home: Float32Array; colors: Float32Array; version: number }>>();
 let ropeVersions = 0;
 
-/** Wind marks the shapes for the next simulation: the one that stands for a batch too (and its copies, if asked for). */
-export const deferredWind: ModifierDef<any> = {
-  ...realWind,
+/** Wind and Flow mark the shapes for the next simulation: the one that stands for a batch too (and its copies, if asked for). */
+const marking = (real: ModifierDef<any>): ModifierDef<any> => ({
+  ...real,
   batches: true,
   apply(geo, p, ctx) {
-    const made = realWind.apply(geo, p, ctx);
+    const made = real.apply(geo, p, ctx);
     if (made === geo || !made.shapes.some((shape) => eachBatchOf(shape))) return made;
     return { ...made, shapes: made.shapes.map((shape) => {
       const batch = eachBatchOf(shape);
-      return batch ? { ...shape, batch: { ...batch, expand: () => realWind.apply(batch.expand(), p, ctx) } } : shape;
+      return batch ? { ...shape, batch: { ...batch, expand: () => real.apply(batch.expand(), p, ctx) } } : shape;
     }) };
   },
-};
+});
+export const deferredWind = marking(realOf('wind')), deferredFlow = marking(realOf('flow'));
 
 /**
  * The engine's Rope for a Clone's batch of open, stroked paths: with compute shaders each copy is a chain simulated
