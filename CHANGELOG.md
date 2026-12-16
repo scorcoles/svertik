@@ -2,11 +2,10 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.66
 
 ### Added
 - Relief › Mirrors: the surface cut into little flat mirrors, as a disco ball's (Tile, Gap, Tilt), bent with the drawing by the deformers after it; Spots hangs round lights in the studio it reflects. New preset, Disco.
-
 - Intersection (Effect menu): a point on the path wherever it crosses something, and the deformers nested in it act on those points only. With: Any, Itself, Below, Above or the Objects you choose; Radius takes the path around along; Moves says whether this drawing moves, the others where it crosses them (a frame that passes over a text bends it) or both, joined. Its points show on the canvas while it is selected, and in Wire.
 - Overlap (Effect menu): its object becomes a lens, and the deformers nested in it act on what the objects below it (or above, any, or chosen) have inside its outline as it passes over them. Softness fades them towards the edge. Hide self (Intersection too) hides the object and leaves what it does.
 
