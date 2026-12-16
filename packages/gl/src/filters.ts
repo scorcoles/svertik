@@ -25,7 +25,7 @@ import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector3, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { Fn, abs, atan, cos, dot, exp, float, floor, fract, fwidth, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { Fn, abs, asin, atan, cos, dot, exp, float, floor, fract, fwidth, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { sortPixel } from './pixel-sorting';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
@@ -39,7 +39,7 @@ import { createCloth, updateCloth, stepCloth, clothGeometry, clothNodes, gridOf,
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'edges', 'glass', 'bevel', 'reaction', 'feedback', 'cloth']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'edges', 'neon', 'glass', 'bevel', 'reaction', 'feedback', 'cloth']);
 
 /** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
 export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
@@ -74,6 +74,8 @@ export function piecesOf<T>(items: readonly T[], wraps: readonly (readonly strin
 
 /** Samples on each side of a blur or a Thicken: wider ones are sampled further apart. */
 const TAPS = 16;
+/** The most colours of Neon's palette. */
+const NEON_COLORS = 8;
 
 const rgbOf = (value: unknown): { rgb: [number, number, number]; alpha: number } => {
   const c = typeof value === 'string' ? parseColor(value) : null;
@@ -94,9 +96,9 @@ export interface Filters {
    * (`wraps`, see wrapOf). `scale`: canvas pixels per document unit. `view`: the document's rectangle on the
    * canvas (x, y, width, height). `masks`: by mask id, the meshes that draw it (in `scene` too) and their groups.
    * `blends`: the groups that are a shape blending with what is behind it.
-   * The canvas is cleared with the renderer's clear colour first.
+   * The canvas is cleared with the renderer's clear colour first. `into`: painted on that picture instead of the canvas.
    */
-  render(scene: Scene, camera: Camera, meshes: readonly Object3D[], wraps: readonly (readonly string[])[], filters: Record<string, FilterDef>, scale: number, view: [number, number, number, number], masks?: ReadonlyMap<string, MaskMeshes>, blends?: ReadonlyMap<string, Blend>): void;
+  render(scene: Scene, camera: Camera, meshes: readonly Object3D[], wraps: readonly (readonly string[])[], filters: Record<string, FilterDef>, scale: number, view: [number, number, number, number], masks?: ReadonlyMap<string, MaskMeshes>, blends?: ReadonlyMap<string, Blend>, into?: RenderTarget | null): void;
   dispose(): void;
 }
 
@@ -876,6 +878,37 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const under: N = own.mul(shape.z);
     return { src, soft, reach, shape, color, pick, material: material(vec4(clamp(hue, 0, 1).mul(line), line).add(under.mul(float(1).sub(line)))) };
   })();
+  // Neon, first: the picture through a lens as large as the drawing's box (`middle`, its half sides `across` and
+  // `down`, in the document), its brightness read as a colour of the palette (`stops`, `count` of them; `shift` slides
+  // along them and back, `repeat`: how many times they are gone through) or left in its own (`own`). The outline stays the drawing's.
+  const neonTone = (() => {
+    const src = map(), middle = uniform(new Vector2()) as N, across = uniform(new Vector2(1, 0)) as N, down = uniform(new Vector2(0, 1)) as N;
+    const lens = uniform(0) as N, shift = uniform(0) as N, repeat = uniform(1) as N, own = uniform(0) as N, count = uniform(2) as N;
+    const stops = Array.from({ length: NEON_COLORS }, () => uniform(new Vector3()) as N);
+    const here = read(src, at).toVar();
+    const d: N = point.sub(middle);
+    const r: N = clamp(length(vec2(dot(d, across).div(dot(across, across)), dot(d, down).div(dot(down, down)))), 1e-4, 1).toVar();
+    // A ball: the middle larger, what is near the rim pressed together (arcsine, from the radius to the angle).
+    const pull: N = mix(float(1), asin(r).div(r).mul(2 / Math.PI), lens);
+    const seen = read(src, middle.add(d.mul(pull)).sub(frame.xy).div(frame.zw)).toVar();
+    // (Where the lens would look at a hole of the drawing, what is there without it.)
+    const c: N = mix(here.xyz.div(max(here.a, float(1e-4))), seen.xyz.div(max(seen.a, float(1e-4))), seen.a).toVar();
+    // (The picture's 256 levels, told apart by the lines as steps: a grain of one level softens them.)
+    const grain: N = hash(floor(at.div(pixel)), float(5.1)).sub(0.5).div(255);
+    const t: N = dot(c, vec3(0.2126, 0.7152, 0.0722)).add(grain).mul(repeat).add(shift);
+    const along: N = float(1).sub(abs(float(1).sub(fract(t.div(2)).mul(2)))).mul(count.sub(1)).toVar();
+    let ramp: N = stops[0]!;
+    for (let k = 1; k < NEON_COLORS; k++) ramp = mix(ramp, stops[k]!, smoothstep(float(0), float(1), along.sub(k - 1)));
+    return { src, middle, across, down, lens, shift, repeat, own, count, stops, material: material(vec4(clamp(mix(ramp, c, own), 0, 1).mul(here.a), here.a)) };
+  })();
+  // …and after its lines: light along the outline, inside it (`soft`: the drawing, blurred).
+  const neonRim = (() => {
+    const src = map(), shape = map(), soft = map(), color = uniform(new Vector3()) as N, amount = uniform(1) as N;
+    const a: N = read(shape, at).a;
+    const k: N = a.mul(smoothstep(float(0.03), float(0.5), float(1).sub(read(soft, at).a))).mul(amount);
+    const light: N = vec4(color.mul(k), k);
+    return { src, shape, soft, color, amount, material: material(float(1).sub(float(1).sub(read(src, at)).mul(float(1).sub(light)))) };
+  })();
   // Glow › From light, first: what is brighter than the threshold (by its brightest channel), in its own colour; its
   // opacity is how much light there is.
   const brights = (() => {
@@ -1151,6 +1184,40 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     area.points.value = p.area === 'points' ? 1 : 0;
     area.spots.forEach((u: N, i: number) => { const q = s.spots?.[i]; (u.value as Vector4).set(q?.[0] ?? 0, q?.[1] ?? 0, q?.[2] ?? 0, q ? 1 : 0); });
   };
+  /** The picture with what is brighter than `threshold` in it giving off light, `size` px around (Glow › From light). */
+  const lightOf = (input: RenderTarget, size: number, threshold: number, strength: number): RenderTarget => {
+    const sigma = Math.max(0, size) / 2;
+    const bright = take('plain');
+    brights.src.value = input.texture;
+    brights.low.value = Math.max(0, Math.min(1, threshold));
+    run(brights.material, bright);
+    const close = blurred(bright.texture, sigma / 4, sigma / 4), wide = blurred(bright.texture, sigma, sigma);
+    const out = take('plain');
+    lighting.src.value = input.texture;
+    lighting.wide.value = wide.texture;
+    lighting.close.value = close.texture;
+    lighting.amount.value = Math.max(0, strength);
+    run(lighting.material, out);
+    give(close.target); give(wide.target); give(bright);
+    return out;
+  };
+  /** The lines where the picture changes (Edges). `width`: in canvas pixels. */
+  const linesOf = (input: RenderTarget, o: { width: number; strength: number; threshold: number; keep: number; outline: boolean; colors?: unknown; color?: unknown }): RenderTarget => {
+    const width = Math.max(0.5, o.width);
+    // (Smoothed by as much as it looks around: a wide line has no steps in it.)
+    const soft = blurred(input.texture, width / 5, width / 5);
+    const { rgb } = rgbOf(o.color ?? '#ffffff');
+    const out = take('plain');
+    edging.src.value = input.texture;
+    edging.soft.value = soft.texture;
+    edging.reach.value = Math.max(0.5, width / 2);
+    edging.shape.value.set(Math.max(0, o.strength), Math.max(0, Math.min(1, o.threshold)), Math.max(0, Math.min(1, o.keep)), o.outline ? 1 : 0);
+    edging.color.value.set(rgb[0], rgb[1], rgb[2]);
+    edging.pick.value.set(o.colors === 'drawing' || o.colors === 'one' ? 0 : 1, o.colors === 'drawing' ? 1 : 0, o.colors === 'one' ? 1 : 0);
+    run(edging.material, out);
+    give(soft.target);
+    return out;
+  };
   /** The picture of the map the step being worked out reads (Displace › Map › Object), while it is. */
   let mapPicture: RenderTarget | null = null;
   const step = (s: FilterStep, input: RenderTarget, source: RenderTarget, scale: number, view: [number, number, number, number]): RenderTarget => {
@@ -1185,33 +1252,52 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const made = blurOf(input.texture, p, s.rotation, sigma);
       if (made.target) out = made.target;
     } else if (s.type === 'glow' && p.from === 'light') {
-      const sigma = (Math.max(0, num(p.size, 10)) / 2) * scale;
-      const bright = take('plain');
-      brights.src.value = input.texture;
-      brights.low.value = Math.max(0, Math.min(1, num(p.threshold, 0.5)));
-      run(brights.material, bright);
-      const close = blurred(bright.texture, sigma / 4, sigma / 4), wide = blurred(bright.texture, sigma, sigma);
-      out = take('plain');
-      lighting.src.value = input.texture;
-      lighting.wide.value = wide.texture;
-      lighting.close.value = close.texture;
-      lighting.amount.value = Math.max(0, num(p.strength, 0.8));
-      run(lighting.material, out);
-      give(close.target); give(wide.target); give(bright);
+      out = lightOf(input, num(p.size, 10) * scale, num(p.threshold, 0.5), num(p.strength, 0.8));
     } else if (s.type === 'edges') {
-      const width = Math.max(0.5, num(p.width, 2)) * scale;
-      // (Smoothed by as much as it looks around: a wide line has no steps in it.)
-      const soft = blurred(input.texture, width / 5, width / 5);
-      const { rgb } = rgbOf(p.color ?? '#ffffff');
-      out = take('plain');
-      edging.src.value = input.texture;
-      edging.soft.value = soft.texture;
-      edging.reach.value = Math.max(0.5, width / 2);
-      edging.shape.value.set(Math.max(0, num(p.strength, 2)), Math.max(0, Math.min(1, num(p.threshold, 0.02))), Math.max(0, Math.min(1, num(p.keep))), p.outline === false ? 0 : 1);
-      edging.color.value.set(rgb[0], rgb[1], rgb[2]);
-      edging.pick.value.set(p.colors === 'drawing' || p.colors === 'one' ? 0 : 1, p.colors === 'drawing' ? 1 : 0, p.colors === 'one' ? 1 : 0);
-      run(edging.material, out);
-      give(soft.target);
+      out = linesOf(input, { width: num(p.width, 2) * scale, strength: num(p.strength, 2), threshold: num(p.threshold, 0.02), keep: num(p.keep), outline: p.outline !== false, colors: p.colors, color: p.color });
+    } else if (s.type === 'neon' && s.sheet) {
+      const { at: corner, across, down } = s.sheet;
+      const toned = take('plain');
+      neonTone.src.value = input.texture;
+      neonTone.middle.value.set(corner[0] + (across[0] + down[0]) / 2, corner[1] + (across[1] + down[1]) / 2);
+      neonTone.across.value.set(across[0] / 2 || 1e-3, across[1] / 2);
+      neonTone.down.value.set(down[0] / 2, down[1] / 2 || 1e-3);
+      neonTone.lens.value = Math.max(0, Math.min(1, num(p.lens, 0.8)));
+      // (Two is a whole turn, there and back: kept small, however long it has played.)
+      neonTone.shift.value = (((num(p.shift) + num(p.speed) * num(p.time)) % 2) + 2) % 2;
+      neonTone.repeat.value = Math.max(1, num(p.repeat, 1.5));
+      neonTone.own.value = p.coloring === 'drawing' ? 1 : 0;
+      const colors = (Array.isArray(p.colors) && p.colors.length ? p.colors : ['#000000', '#ffffff']).slice(0, NEON_COLORS);
+      neonTone.count.value = colors.length;
+      neonTone.stops.forEach((u: N, i: number) => u.value.set(...rgbOf(colors[Math.min(i, colors.length - 1)]).rgb));
+      run(neonTone.material, toned);
+      // (A level of the picture is a larger step of colour the more times the palette is gone through: not a line.)
+      out = linesOf(toned, { width: num(p.width, 5) * scale, strength: num(p.lines, 3), threshold: p.coloring === 'drawing' ? 0.02 : Math.min(0.2, 0.03 + 0.012 * neonTone.repeat.value), keep: num(p.body, 0.5), outline: false });
+      give(toned);
+      /** The next pass over what there is so far, which is let go. */
+      const then = (next: RenderTarget) => { give(out); out = next; };
+      const rim = Math.max(0, num(p.rim, 14)) * scale;
+      if (rim > 0) {
+        const soft = blurred(input.texture, rim, rim), lit = take('plain');
+        neonRim.src.value = out.texture;
+        neonRim.shape.value = input.texture;
+        neonRim.soft.value = soft.texture;
+        neonRim.color.value.set(...rgbOf(p.rimColor ?? '#a9c4ff').rgb);
+        run(neonRim.material, lit);
+        give(soft.target);
+        then(lit);
+      }
+      const apart = Math.max(0, num(p.split, 3));
+      if (apart > 0) {
+        const shifted = take('plain');
+        rgbSplit.src.value = out.texture;
+        rgbSplit.dir.value.set(apart, 0, Math.SQRT1_2, Math.SQRT1_2);
+        rgbSplit.band.value.set(0, 0, 0, 0);
+        rgbSplit.seeds.value.set(0, 0, 0);
+        run(rgbSplit.material, shifted);
+        then(shifted);
+      }
+      if (num(p.glow, 2.5) > 0) then(lightOf(out, num(p.size, 70) * scale, 0.2, num(p.glow, 2.5)));
     } else if (s.type === 'shadow' || s.type === 'glow') {
       const glow = s.type === 'glow';
       const strength = num(p.strength, 0.8), layers = glow ? Math.max(1, Math.ceil(strength)) : 1;
@@ -1643,8 +1729,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   };
 
   return {
-    render(scene, camera, meshes, wraps, filters, scale, view, masks, blends) {
-      renderer.getDrawingBufferSize(size);
+    render(scene, camera, meshes, wraps, filters, scale, view, masks, blends, into = null) {
+      if (into) size.set(into.width, into.height); else renderer.getDrawingBufferSize(size);
       frame.value.set(...view);
       pixel.value.set(1 / size.x, 1 / size.y);
       tick++;
@@ -1910,8 +1996,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       };
 
       const pieces = piecesOf(meshes, wraps);
-      unclear.set(null, [clearColor, clearAlpha]);
-      compose(pieces, { target: null, rect: whole, clear: [clearColor, clearAlpha] });
+      unclear.set(into, [clearColor, clearAlpha]);
+      compose(pieces, { target: into, rect: whole, clear: [clearColor, clearAlpha] });
       lens.clearViewOffset();
       scene.matrixWorldAutoUpdate = autoUpdate;
       for (const mesh of meshes) mesh.visible = true;
@@ -1935,7 +2021,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, brights, lighting, periodic, displaceMapped, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, neonTone, neonRim, brights, lighting, periodic, displaceMapped, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();

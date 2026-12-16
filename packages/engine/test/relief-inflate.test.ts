@@ -44,3 +44,33 @@ describe('Relief › Lights', () => {
     expect(relief({ lights: 'rgb' }).lights).toBe('rgb');
   });
 });
+
+describe('Relief › Height › Object', () => {
+  const engine = createEngine(builtins);
+  const lit = (params: Record<string, unknown>, stack: unknown[] = []) => engine.evaluateDocument({ version: 1, document: { width: 400, height: 300 }, objects: [
+    { kind: 'shape', id: 'slab', name: 'Slab', shape: 'rectangle', params: { width: 200, height: 100, fill: true, fillColor: '#cccccc' }, transform: { x: 30, y: 0, rotation: 20 }, stack: [...stack, { id: 'r', type: 'relief', params: { height: 'object', source: 'map', ...params } }] },
+    { kind: 'shape', id: 'map', name: 'Map', shape: 'ellipse', visible: false, params: { width: 60, height: 60, fill: true, fillColor: '#ffffff' }, transform: { x: -50, y: 0 }, stack: [{ id: 'b', type: 'blur', params: { amount: 5 } }] },
+  ] } as unknown as SceneV1).geometry;
+
+  it('gives the map placed in the document, with its filters, and lays it on the drawing', () => {
+    const g = lit({}), slab = g.shapes.find((s) => s.node === 'slab')!;
+    expect(slab.relief?.map).toEqual({ key: 'map:local', mapping: 'local', frame: [-100, -50, 200, 100] });
+    expect(slab.texture?.colors).toEqual(['#cccccc', '#cccccc']);
+    const map = g.heights!['map:local']!;
+    map.box.forEach((v, i) => expect(v).toBeCloseTo([-80, -30, 60, 60][i]!, 3));
+    expect(map.shapes[0]!.wrap).toContain('map');
+    expect(g.filters?.map).toBeDefined();
+    // (The map itself stays hidden.)
+    expect(g.shapes.some((s) => s.node === 'map')).toBe(false);
+  });
+  it('in World, its box takes in what its Blur spreads', () => {
+    const g = lit({ mapping: 'world' });
+    expect(g.shapes.find((s) => s.node === 'slab')!.relief?.map).toEqual({ key: 'map:world', mapping: 'world' });
+    expect(g.heights!['map:world']!.box[2]).toBeGreaterThan(64);
+  });
+  it('does nothing over a plain fill with no object chosen', () => {
+    const g = lit({ source: '' });
+    expect(g.heights).toBeUndefined();
+    expect(g.shapes[0]!.relief).toBeUndefined();
+  });
+});

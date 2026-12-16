@@ -2,7 +2,8 @@
 // The pattern and its mapping are the shader's shape (a change makes another); every number is a uniform, so
 // animating Evolution or moving the pattern never builds anything again. Colours are sRGB as they come, as every
 // other paint here (see meshes.ts).
-import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type Mat, type ReliefFill, type Shape, type SubPath, type TextureFill } from '@svertik/engine';
+import { bounds, IDENTITY, invert, multiply, parseColor, parseExpression, type ExpressionTree, type Mat, type ReliefFill, type Shape, type SubPath, type TextureFill } from '@svertik/engine';
+import { heightMapOf, mapHeight, reliefStep } from './height';
 import { inflateField } from './inflate';
 import { DataTexture, HalfFloatType, RGFormat, Vector2, Vector3, Vector4 } from 'three';
 import { If, Fn, abs, atan, attribute, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
@@ -388,7 +389,9 @@ function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
   return go(tree);
 }
 
-export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N; split: N; spots: N; tile: N }
+export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N; split: N; spots: N; tile: N;
+  /** Height › Object: the other object's picture, the points it is laid on → 0–1 across it (two rows), its Repeat, and 1 once there is one. `world`: those points are the document's. */
+  map?: { map: N; across: N; down: N; tiling: N; texels: N; part: N; shown: N; world: boolean } }
 
 /** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
 const FLAT_FIELD = (() => {
@@ -397,8 +400,13 @@ const FLAT_FIELD = (() => {
   return t;
 })();
 
-export function reliefUniforms(): ReliefUniforms {
+/** How a surface is lit: not at all, by its own height, or by another object's (Height › Object), laid on the drawing or in the document. */
+export type ReliefKind = '' | 'own' | 'local' | 'world';
+export const reliefKind = (r: ReliefFill | undefined | null): ReliefKind => (r ? r.map?.mapping ?? 'own' : '');
+
+export function reliefUniforms(kind: ReliefKind = 'own'): ReliefUniforms {
   return {
+    ...(kind === 'local' || kind === 'world' ? { map: { map: texture(FLAT_FIELD), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), tiling: uniform(0), texels: uniform(new Vector2(1, 1)), part: uniform(new Vector2(1, 1)), shown: uniform(0), world: kind === 'world' } } : {}),
     domeRise: uniform(0), dome: uniform(new Vector4(0, 0, 1, 1)), rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
     reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()), horizon: uniform(1), dispersion: uniform(0), split: uniform(0), spots: uniform(0), tile: uniform(new Vector3()),
   };
@@ -426,7 +434,47 @@ function ownOutline(subpaths: readonly SubPath[], back: Mat, local: boolean): re
   return own;
 }
 
-export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: { subpaths: readonly SubPath[]; toLocal: Mat; local?: boolean }): void {
+/**
+ * Where a height map goes: the matrix from it (0–1 across and down) to the points the shader gives it. On the drawing
+ * (its own coordinates, or the document's through `toLocal` undone): where the fill's picture is (`picture`), or
+ * covering its box without distortion. In the document: the map's own box.
+ */
+export function heightPlace(map: NonNullable<ReliefFill['map']>, box: readonly [number, number, number, number], drawing?: ReliefDrawing): Mat | null {
+  if (map.mapping === 'world') return [box[2], 0, 0, box[3], box[0], box[1]];
+  if (drawing?.picture) return drawing.picture;
+  // (Copies: the box of the drawing they share, whose coordinates these are.)
+  const b = map.frame && !drawing?.local ? { x: map.frame[0], y: map.frame[1], width: map.frame[2], height: map.frame[3] } : drawing ? boxOfOutline(drawing.subpaths) : null;
+  if (!b || !(b.width > 0 && b.height > 0)) return null;
+  const k = Math.max(b.width / box[2], b.height / box[3]), w = box[2] * k, h = box[3] * k;
+  const place: Mat = [w, 0, 0, h, b.x + (b.width - w) / 2, b.y + (b.height - h) / 2];
+  return drawing && !drawing.local ? multiply(invert(drawing.toLocal), place) : place;
+}
+
+const outlineBoxes = new WeakMap<readonly SubPath[], ReturnType<typeof bounds>>();
+function boxOfOutline(subpaths: readonly SubPath[]): ReturnType<typeof bounds> {
+  let b = outlineBoxes.get(subpaths);
+  if (!b) outlineBoxes.set(subpaths, (b = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: subpaths as SubPath[], style: {} }] })));
+  return b;
+}
+
+/** `picture`, `tiling`: where the fill's Image Fill has its picture (0–1 → the same points as `toLocal` takes) and its Repeat. */
+export interface ReliefDrawing { subpaths: readonly SubPath[]; toLocal: Mat; local?: boolean; picture?: Mat | null; tiling?: number }
+
+export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: ReliefDrawing): void {
+  if (u.map) {
+    const got = r.map ? heightMapOf(r.map.key) : null;
+    const place = got ? heightPlace(r.map!, got.box, drawing) : null;
+    const back = place && Math.abs(place[0] * place[3] - place[1] * place[2]) > 1e-9 ? invert(place) : null;
+    if (got && back) {
+      u.map.map.value = got.texture;
+      u.map.across.value.set(back[0], back[2], back[4]);
+      u.map.down.value.set(back[1], back[3], back[5]);
+      u.map.texels.value.set(...got.texels);
+      u.map.part.value.set(...got.part);
+      u.map.tiling.value = r.map!.mapping === 'local' && drawing?.picture ? drawing.tiling ?? 0 : 0;
+    }
+    u.map.shown.value = got && back ? 1 : 0;
+  }
   u.depth.value = r.depth;
   const inflate = Math.min(3, Math.max(0, r.inflate ?? 0)), occlusion = Math.min(1, Math.max(0, r.occlusion ?? 0));
   const back = drawing?.toLocal ?? IDENTITY;
@@ -626,18 +674,39 @@ export interface TexturePass {
   update(shape: Shape, opacity: number): void;
 }
 
+/**
+ * A fill under a Relief: where to look for its colour in its own `frame` (`seen`, moved by Parallax) and that colour
+ * lit. The height is the fill's own (`heightAt`, in that frame) or, with a map, the other object's, at `place` (the
+ * point the map is laid on: x, y, 1). The rest as `lit` takes it.
+ */
+export function relieved(u: ReliefUniforms, heightAt: (p: N) => N, frame: N, at: N, place: N, step: N | null = null, local: N | null = null, unbent: Unbent | null = null): { seen: N; lit: (colour: N) => N } {
+  const m = u.map;
+  if (!m) {
+    const seen: N = parallaxed(heightAt, frame, at, u);
+    return { seen, lit: (colour) => lit(colour, heightAt, seen, at, u, step, local, unbent) };
+  }
+  const on: N = vec2(m.across.dot(place), m.down.dot(place)).toVar();
+  const mapped = (q: N): N => mapHeight(m.map, q, m.tiling, m.texels, m.part, m.world).mul(m.shown);
+  const here: N = mapped(on).toVar();
+  return {
+    seen: parallaxed(() => here, frame, at, u),
+    lit: (colour) => lit(colour, mapped, parallaxed(() => here, on, at, u), at, u, reliefStep(m.texels), local, unbent && { ...unbent, across: m.across.xy, down: m.down.xy }),
+  };
+}
+
 /** A single shape's fill painted with its Texture (the pass's other settings in `params`). */
-export function texturePass(fill: TextureFill, params: Record<string, unknown>, relieved = false, copies = false): TexturePass {
-  const u = textureUniforms(), r = reliefUniforms(), opacity = uniform(1) as N;
+export function texturePass(fill: TextureFill, params: Record<string, unknown>, relief: ReliefKind = '', copies = false): TexturePass {
+  const u = textureUniforms(), r = reliefUniforms(relief), opacity = uniform(1) as N;
   // (Copies: the point of their shared drawing, before each copy's matrix; the pattern is laid on that drawing.)
   const world: N = copies ? null : varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N);
   const doc: N = copies ? vec3((varying(attribute('position', 'vec3') as N) as N).xy, 1) : vec3(world.xy.div(world.w), 1);
   const at: N = fill.mapping === 'world' ? doc.xy : vec2(u.across.dot(doc), u.down.dot(doc));
   const material = new MeshBasicNodeMaterial(params as never);
   const heightAt = (q: N): N => patternSample(fill, u, q).height;
-  const seen: N = relieved ? parallaxed(heightAt, at, doc.xy, r) : at;
+  const surface = relief ? relieved(r, heightAt, at, doc.xy, doc) : null;
+  const seen: N = surface?.seen ?? at;
   const { colour } = patternSample(fill, u, seen);
-  material.colorNode = relieved ? lit(colour, heightAt, seen, doc.xy, r) : colour;
+  material.colorNode = surface ? surface.lit(colour) : colour;
   material.opacityNode = opacity;
   return {
     material,

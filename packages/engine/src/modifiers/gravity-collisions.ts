@@ -20,16 +20,23 @@ export interface CollisionBody {
   wind?: WindSpec[];
 }
 /** A body's state: where its centre is, its angle, and how fast both change. */
-export interface State { x: number; y: number; angle: number; vx: number; vy: number; omega: number }
+export interface State {
+  x: number; y: number; angle: number; vx: number; vy: number; omega: number;
+  /** How hard each of its contacts pushed in the step before (by what it touches and which point): where the next step starts from. */
+  held?: Map<string, Held>;
+}
+interface Held { nx: number; ny: number; normal: number; tangent: number; /** The same for the correction of its overlap. */ pushed: number }
 interface Box { x0: number; y0: number; x1: number; y1: number }
 interface Axis { x: number; y: number; min: number; max: number }
 interface Polygon { points: Vec2[]; box: Box; axes: Axis[] }
 interface Placed { index: number; state: State; polygons: () => Polygon[]; hull: Vec2[]; box: Box; im: number; ii: number }
-interface Contact { a: Placed; b?: Placed; nx: number; ny: number; x: number; y: number; depth: number; normal: number; tangent: number; target: number }
+interface Contact { a: Placed; b?: Placed; nx: number; ny: number; x: number; y: number; depth: number; normal: number; tangent: number; target: number; key: string }
 const HZ = 120;
 const INTERVAL = 30;
 /** Share of a contact's overlap corrected per step. */
 const CORRECTION = 0.2;
+/** Sweeps over the overlaps and over the contacts, per step: each goes on from what it found in the step before. */
+const OVERLAP_SWEEPS = 20, CONTACT_SWEEPS = 12;
 const cross = (a: Vec2, b: Vec2, c: Vec2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const area = (ids: number[], points: Vec2[]) => Math.abs(ids.reduce((sum, id, i) => {
   const a = points[id]!, b = points[ids[(i + 1) % ids.length]!]!;
@@ -326,7 +333,8 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
   const initial = (start?: (State | undefined)[]) => bodies.map(({ body, fixed, impulse }, i): State => {
     // A body that takes over from another (when the pieces change) starts where that one left off.
     const given = start?.[i];
-    if (given) return { ...given };
+    // (What it was touching goes by the old bodies' numbers.)
+    if (given) { const { held: _held, ...rest } = given; return rest; }
     const [vx, vy] = fixed ? [0, 0] : impulse?.velocity ?? [0, 0];
     return { x: body.center[0], y: body.center[1], angle: 0, vx, vy, omega: fixed ? 0 : impulse?.spin ?? 0 };
   });
@@ -394,11 +402,12 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     }
     const states = before.map((state, i) => {
       if (bodies[i]!.fixed) return { ...state };
+      const { held: _held, ...moving } = state;
       const [ax, ay] = bodyAccelerations[i]!;
       // A sliver has so little inertia that a contact can set it spinning hundreds of turns a second, and it then
       // never settles (nor lets a pile rest): no body turns faster than MAX_SPIN.
       const omega = Math.max(-MAX_SPIN, Math.min(MAX_SPIN, state.omega));
-      return { ...state, x: state.x + state.vx * dt + ax * dt * dt / 2, y: state.y + state.vy * dt + ay * dt * dt / 2, vx: state.vx + ax * dt, vy: state.vy + ay * dt, omega, angle: state.angle + omega * dt };
+      return { ...moving, x: state.x + state.vx * dt + ax * dt * dt / 2, y: state.y + state.vy * dt + ay * dt * dt / 2, vx: state.vx + ax * dt, vy: state.vy + ay * dt, omega, angle: state.angle + omega * dt };
     });
     holdPins(states);
     stopPins(states);
@@ -407,8 +416,10 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     const solid = index.parts.length > 0;
     const placed = bodies.flatMap((collider, i) => collider.fixed || !(collide || solid || planesOf[i]!.length) ? [] : [place(collider, states[i]!, i)]);
     const contacts: Contact[] = [];
+    /** How many faces of each pair have been met so far. */
+    const met = new Map<number, number>();
     // Overlaps to correct, all together once every contact is known.
-    const overlaps: { a: Placed; b: Placed | undefined; nx: number; ny: number; total: number; goal: number; pushed: number; x: number; y: number }[] = [];
+    const overlaps: { a: Placed; b: Placed | undefined; nx: number; ny: number; total: number; goal: number; pushed: number; x: number; y: number; key: string }[] = [];
     // The hardest hit of each body this step (for Event › Impact): the closing speed where it touched.
     const hits = new Map<number, Impact>();
     // (What a body at rest gains in a step from the pull itself is no hit: a pile would log one per body and step.)
@@ -435,17 +446,23 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
         const [rx, ry] = armOf(body.index, body.state);
         body.state.x = pin.at[0] - rx; body.state.y = pin.at[1] - ry;
       };
+      const nth = met.get(a.index * (bodies.length + 1) + (b ? b.index + 1 : 0)) ?? 0;
+      met.set(a.index * (bodies.length + 1) + (b ? b.index + 1 : 0), nth + 1);
+      /** What this face pushed in the step before at its point `at`, if it still faces the same way. */
+      const keyOf = (at: number) => `${b ? b.index : 'floor'}:${nth}:${at}`;
+      const heldAt = (at: number) => { const held = before[a.index]!.held?.get(keyOf(at)); return held && held.nx * nx + held.ny * ny > 0.95 ? held : undefined; };
       if (pins[a.index] || (b && pins[b.index])) {
         push(a, -correction * a.im);
         if (b) push(b, correction * b.im);
-      } else if (correction > 0) overlaps.push({ a, b, nx, ny, total, goal: correction * total, pushed: 0, x: points[0]![0], y: points[0]![1] });
-      for (const [x, y] of points) {
+      } else if (correction > 0) overlaps.push({ a, b, nx, ny, total, goal: correction * total, pushed: (heldAt(0)?.pushed ?? 0), x: points[0]![0], y: points[0]![1], key: keyOf(0) });
+      points.forEach(([x, y], at) => {
         const avx = a.state.vx - a.state.omega * (y - a.state.y), avy = a.state.vy + a.state.omega * (x - a.state.x);
         const bvx = b ? b.state.vx - b.state.omega * (y - b.state.y) : 0, bvy = b ? b.state.vy + b.state.omega * (x - b.state.x) : 0;
         const closing = (bvx - avx) * nx + (bvy - avy) * ny;
         if (closing < 0) { if (a.im) hit(a.index, -closing, x, y); if (b?.im) hit(b.index, -closing, x, y); }
-        contacts.push({ a, b, nx, ny, x, y, depth, normal: 0, tangent: 0, target: closing < -restitutionThreshold ? -closing * restitution : 0 });
-      }
+        const held = heldAt(at);
+        contacts.push({ a, b, nx, ny, x, y, depth, normal: held?.normal ?? 0, tangent: held?.tangent ?? 0, target: closing < -restitutionThreshold ? -closing * restitution : 0, key: keyOf(at) });
+      });
     };
     // Floors: only hull vertices can touch a plane; the deepest ones (one, or the two ends of a flat face) are contacts.
     for (const a of placed) if (a.im) for (const plane of planesOf[a.index]!) {
@@ -506,7 +523,15 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     };
     const shift = new Float64Array(bodies.length * 2);
     const overlapsAlong = along(overlaps);
-    for (let iteration = 0; iteration < 8; iteration++) for (const o of overlapsAlong[iteration % 2]!) {
+    // What held the pile up in the step before is where this one starts: the weight of a tall pile takes more sweeps
+    // than these to get from its top to the floor, and from nothing each step it would sink into itself.
+    for (const o of overlaps) {
+      if (!o.pushed) continue;
+      const i = o.a.index * 2, j = o.b ? o.b.index * 2 : -1;
+      shift[i] = shift[i]! - o.pushed * o.a.im * o.nx; shift[i + 1] = shift[i + 1]! - o.pushed * o.a.im * o.ny;
+      if (o.b) { shift[j] = shift[j]! + o.pushed * o.b.im * o.nx; shift[j + 1] = shift[j + 1]! + o.pushed * o.b.im * o.ny; }
+    }
+    for (let iteration = 0; iteration < OVERLAP_SWEEPS; iteration++) for (const o of overlapsAlong[iteration % 2]!) {
       const i = o.a.index * 2, j = o.b ? o.b.index * 2 : -1;
       const apart = (j < 0 ? 0 : shift[j]! * o.nx + shift[j + 1]! * o.ny) - shift[i]! * o.nx - shift[i + 1]! * o.ny;
       const pushed = Math.max(0, o.pushed + (o.goal - apart) / o.total), amount = pushed - o.pushed;
@@ -522,7 +547,13 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     const energy = () => involved.reduce((sum, { state, im, ii }) => sum + (state.vx ** 2 + state.vy ** 2) / im + state.omega ** 2 / ii, 0);
     const energyBefore = energy();
     const contactsAlong = along(contacts);
-    for (let iteration = 0; iteration < 12; iteration++) for (const contact of contactsAlong[iteration % 2]!) {
+    for (const { a, b, nx, ny, x, y, normal, tangent } of contacts) {
+      if (!normal && !tangent) continue;
+      const px = nx * normal - ny * tangent, py = ny * normal + nx * tangent;
+      a.state.vx -= px * a.im; a.state.vy -= py * a.im; a.state.omega -= ((x - a.state.x) * py - (y - a.state.y) * px) * a.ii;
+      if (b) { b.state.vx += px * b.im; b.state.vy += py * b.im; b.state.omega += ((x - b.state.x) * py - (y - b.state.y) * px) * b.ii; }
+    }
+    for (let iteration = 0; iteration < CONTACT_SWEEPS; iteration++) for (const contact of contactsAlong[iteration % 2]!) {
       const { a, b, nx, ny, x, y } = contact;
       const rx = x - a.state.x, ry = y - a.state.y, sx = b ? x - b.state.x : 0, sy = b ? y - b.state.y : 0;
       const relative = (ax: number, ay: number) => ((b ? b.state.vx - b.state.omega * sy : 0) - (a.state.vx - a.state.omega * ry)) * ax + ((b ? b.state.vy + b.state.omega * sx : 0) - (a.state.vy + a.state.omega * rx)) * ay;
@@ -553,6 +584,8 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
       }
       stopPins(states);
     }
+    for (const { a, key, nx, ny, normal, tangent } of contacts) if (normal > 0) (a.state.held ??= new Map()).set(key, { nx, ny, normal, tangent, pushed: 0 });
+    for (const { a, key, nx, ny, pushed } of overlaps) if (pushed > 0) { const held = (a.state.held ??= new Map()).get(key); if (held) held.pushed = pushed; else a.state.held.set(key, { nx, ny, normal: 0, tangent: 0, pushed }); }
     const after = energy();
     if (after > energyBefore * (1 + 1e-9) && after > 0) {
       const k = Math.sqrt(energyBefore / after);

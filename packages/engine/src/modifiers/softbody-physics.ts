@@ -37,6 +37,8 @@ export interface SoftPlan {
 }
 interface Solid { polys: Vec2[][]; evenodd: boolean; box: [number, number, number, number] }
 const HZ = 120, INTERVAL = 30, ITERATIONS = 8;
+/** How much of an overlap that was already there is undone at each pass. */
+const PART = 0.03;
 /** A pin's spring at Strength just under 1 (rad/s): about 13 Hz; it scales with Strength. */
 const PIN_RATE = 80;
 /** How much of the air moving along a surface it still catches (a flag catches it broadside). */
@@ -404,6 +406,11 @@ export function softStepper(plan: SoftPlan, p: SoftSettings, targets: Geometry[]
         pos[id * 2 + 1] = pos[id * 2 + 1]! + vel[id * 2 + 1]! * dt;
       }
     }
+    // Bodies that overlap (born on one another) are parted at PART of their depth a step at most, and that move gives
+    // them no speed: `parted` is how far each was carried by it, taken off when the speeds are worked out.
+    const parted = new Float64Array(count * 2);
+    // What each touched point bounces and rubs against moves too: the speed halfway between both bodies' (a wall: 0).
+    const against = new Float64Array(count * 2);
     const project = () => {
       // Nothing to collide with (no Solids, floor or planes): nothing to do.
       if (!touchable) return;
@@ -412,13 +419,13 @@ export function softStepper(plan: SoftPlan, p: SoftSettings, targets: Geometry[]
         const beforeX = x, beforeY = y;
         for (const s of solids) {
           const hit = solidContact(s, x, y, projected[i * 2]!, projected[i * 2 + 1]!, radius[i]!, true);
-          if (hit) { [x, y] = hit; contact[i * 2] = hit[2]; contact[i * 2 + 1] = hit[3]; }
+          if (hit) { [x, y] = hit; against[i * 2] = against[i * 2 + 1] = 0; contact[i * 2] = hit[2]; contact[i * 2 + 1] = hit[3]; }
         }
         const depth = p.floor ? (x - p.floor[0]) * nx + (y - p.floor[1]) * ny + radius[i]! : -Infinity;
-        if (depth > 0) { x -= nx * depth; y -= ny * depth; contact[i * 2] = -nx; contact[i * 2 + 1] = -ny; }
+        if (depth > 0) { x -= nx * depth; y -= ny * depth; against[i * 2] = against[i * 2 + 1] = 0; contact[i * 2] = -nx; contact[i * 2 + 1] = -ny; }
         for (const plane of planes[i]!) {
           const [qx, qy] = plane.normal, below = (x - plane.point[0]) * qx + (y - plane.point[1]) * qy + radius[i]!;
-          if (below > 0) { x -= qx * below; y -= qy * below; contact[i * 2] = -qx; contact[i * 2 + 1] = -qy; }
+          if (below > 0) { x -= qx * below; y -= qy * below; against[i * 2] = against[i * 2 + 1] = 0; contact[i * 2] = -qx; contact[i * 2 + 1] = -qy; }
         }
         contactSpeed[i] = Math.max(contactSpeed[i]!, Math.hypot(x - beforeX, y - beforeY) / dt);
         pos[i * 2] = x; pos[i * 2 + 1] = y;
@@ -484,11 +491,24 @@ export function softStepper(plan: SoftPlan, p: SoftSettings, targets: Geometry[]
         if (!nearest) return;
         const { a, b, t, nx, ny, depth } = nearest, wa = free[a]! * (1 - t), wb = free[b]! * t, sum = free[id]! + wa * (1 - t) + wb * t;
         if (!sum) return;
-        const correction = depth * 0.8 / sum;
+        // How much of the depth they came into each other by in this step: that is a collision, and stops them. The
+        // rest was there before.
+        const came = Math.max(0, -((x - frame.pos[id * 2]! - (pos[a * 2]! - frame.pos[a * 2]!) * (1 - t) - (pos[b * 2]! - frame.pos[b * 2]!) * t) * nx
+          + (y - frame.pos[id * 2 + 1]! - (pos[a * 2 + 1]! - frame.pos[a * 2 + 1]!) * (1 - t) - (pos[b * 2 + 1]! - frame.pos[b * 2 + 1]!) * t) * ny));
+        // (No more than the speeds they had bring them: their links pulling a parted point back in are not a collision.)
+        const meant = Math.max(0, -((vel[id * 2]! * free[id]! - vel[a * 2]! * wa - vel[b * 2]! * wb) * nx + (vel[id * 2 + 1]! * free[id]! - vel[a * 2 + 1]! * wa - vel[b * 2 + 1]! * wb) * ny)) * dt;
+        const struck = Math.min(depth, came, meant), deep = (depth - struck) * PART;
+        const correction = (struck * 0.8 + deep) / sum, apart = deep / sum;
+        const part = (i: number, k: number) => { parted[i * 2] = parted[i * 2]! + nx * k; parted[i * 2 + 1] = parted[i * 2 + 1]! + ny * k; };
+        part(id, apart * free[id]!); part(a, -apart * wa); part(b, -apart * wb);
         pos[id * 2] = pos[id * 2]! + nx * correction * free[id]!; pos[id * 2 + 1] = pos[id * 2 + 1]! + ny * correction * free[id]!;
         pos[a * 2] = pos[a * 2]! - nx * correction * wa; pos[a * 2 + 1] = pos[a * 2 + 1]! - ny * correction * wa;
         pos[b * 2] = pos[b * 2]! - nx * correction * wb; pos[b * 2 + 1] = pos[b * 2 + 1]! - ny * correction * wb;
         contact[id * 2] = nx; contact[id * 2 + 1] = ny;
+        const ux = vel[a * 2]! * (1 - t) + vel[b * 2]! * t, uy = vel[a * 2 + 1]! * (1 - t) + vel[b * 2 + 1]! * t;
+        const half = !free[id] ? 1 : wa || wb ? 0.5 : 0;
+        const mx = vel[id * 2]! * half + ux * (1 - half), my = vel[id * 2 + 1]! * half + uy * (1 - half);
+        for (const i of wa && wb ? [id, a, b] : wa ? [id, a] : wb ? [id, b] : [id]) { against[i * 2] = mx; against[i * 2 + 1] = my; }
         if (wa) { contact[a * 2] = -nx; contact[a * 2 + 1] = -ny; }
         if (wb) { contact[b * 2] = -nx; contact[b * 2 + 1] = -ny; }
       };
@@ -576,14 +596,22 @@ export function softStepper(plan: SoftPlan, p: SoftSettings, targets: Geometry[]
       project();
     }
     const drag = p.damping ? Math.exp(-p.damping * dt) : 1;
+    // (Its links have carried the push to the whole body: it is taken off as the body's, not point by point.)
+    for (const group of plan.groups) {
+      let x = 0, y = 0;
+      for (const id of group.ids) { x += parted[id * 2]!; y += parted[id * 2 + 1]!; }
+      for (const id of group.ids) { parted[id * 2] = x / group.ids.length; parted[id * 2 + 1] = y / group.ids.length; }
+    }
     for (let i = 0; i < count; i++) {
       if (!free[i]) { pos[i * 2] = anchor[i * 2]!; pos[i * 2 + 1] = anchor[i * 2 + 1]!; vel[i * 2] = vel[i * 2 + 1] = 0; continue; }
-      let vx = (pos[i * 2]! - frame.pos[i * 2]!) / dt, vy = (pos[i * 2 + 1]! - frame.pos[i * 2 + 1]!) / dt;
+      let vx = (pos[i * 2]! - frame.pos[i * 2]! - parted[i * 2]!) / dt, vy = (pos[i * 2 + 1]! - frame.pos[i * 2 + 1]! - parted[i * 2 + 1]!) / dt;
       const cx = contact[i * 2]!, cy = contact[i * 2 + 1]!;
       if (cx || cy) {
-        const normal = Math.max(0, vx * cx + vy * cy, -(vel[i * 2]! * cx + vel[i * 2 + 1]! * cy) * clamp(p.bounce));
+        const ax = against[i * 2]!, ay = against[i * 2 + 1]!;
+        vx -= ax; vy -= ay;
+        const normal = Math.max(0, vx * cx + vy * cy, -((vel[i * 2]! - ax) * cx + (vel[i * 2 + 1]! - ay) * cy) * clamp(p.bounce));
         const tangent = (-vx * cy + vy * cx) * (1 - clamp(p.friction));
-        vx = normal * cx - tangent * cy; vy = normal * cy + tangent * cx;
+        vx = normal * cx - tangent * cy + ax; vy = normal * cy + tangent * cx + ay;
       }
       vel[i * 2] = vx * drag; vel[i * 2 + 1] = vy * drag;
     }

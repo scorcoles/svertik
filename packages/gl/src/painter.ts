@@ -13,7 +13,7 @@
 //   mesh, a "sheet": their triangles stay on the GPU, each vertex saying which shape it is of, and a small table
 //   (a row per shape: its matrix and colours) is all that is written each frame. three's cost is per mesh drawn.
 // - Anything else is built for its frame only.
-import { bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, type Geometry, type InstanceRef, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
+import { bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, type Geometry, type InstanceRef, type Mat, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
@@ -29,7 +29,7 @@ import { attachInstances, instanceColor, instanceData, instancePosition, markIns
 import { affine4, localMatrix, project } from './place';
 import { boxOf as gradientBox, gradientOf, gradientPass, updateGradient, type GradientPass } from './gradient';
 import { imagePass, pictureOf, setAdjust, sweepImages, tilingOf, type ImagePass } from './image';
-import { lookKey, texturePass, updateRelief, updateTexture, type TexturePass } from './texture';
+import { lookKey, reliefKind, texturePass, updateRelief, updateTexture, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
@@ -198,7 +198,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       let node: MeshBasicNodeMaterial;
       if (picture) {
         // Copies of a picture: its colour from the picture, where each point of the drawing lies on it.
-        const p = drawing.texture ? texturePass(drawing.texture, materialParams(pass), false, true) : imagePass(materialParams(pass), false, true);
+        const p = drawing.texture ? texturePass(drawing.texture, materialParams(pass), '', true) : imagePass(materialParams(pass), '', true);
         node = p.material;
         picturePass = p;
       } else {
@@ -218,19 +218,19 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
     } else {
       const paint = pass.color && pictured && colourOf === 'fill' ? 'picture' : pass.color && gradients[colourOf] ? 'gradient' : 'plain';
       // (A Texture's pattern and mapping are its shader's shape: meshes are only reused with the same.)
-      const relieved = !!drawing.relief && colourOf === 'fill';
-      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${lookKey(drawing.texture)}:${drawing.texture.mapping}:${!!drawing.relief}` : paint === 'picture' ? `picture:${!!drawing.relief}` : paint === 'gradient' ? `gradient:${relieved}` : paint, pass);
+      const relieved = colourOf === 'fill' ? reliefKind(drawing.relief) : '';
+      const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${lookKey(drawing.texture)}:${drawing.texture.mapping}:${reliefKind(drawing.relief)}` : paint === 'picture' ? `picture:${reliefKind(drawing.relief)}` : paint === 'gradient' ? `gradient:${relieved}` : paint, pass);
       const old = spare.get(kind)?.pop();
       if (old) {
         mesh = old;
         mesh.geometry = geometry;
       } else if (paint === 'picture' && drawing.texture) {
         // A Texture: its pattern worked out per pixel (texture.ts).
-        const p = texturePass(drawing.texture, materialParams(pass), !!drawing.relief);
+        const p = texturePass(drawing.texture, materialParams(pass), reliefKind(drawing.relief));
         mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
         mesh.userData.pass = p;
       } else if (paint === 'picture') {
-        const p = imagePass(materialParams(pass), !!drawing.relief);
+        const p = imagePass(materialParams(pass), reliefKind(drawing.relief));
         mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
         mesh.userData.pass = p;
       } else if (paint === 'gradient') {
@@ -435,7 +435,8 @@ export function createPainter(tag = ''): Painter {
   const dropParticles = (b: { mesh: PassMesh }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); };
   const marbles: GridSim[] = [];
   /** Simulations on a grid (Marble, Sand), by their effect's id: the simulation, its mesh and when it was last drawn. */
-  const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number; bent: string; warps: Uniform[][] }>();
+  const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number; bent: string; warps: Uniform[][]; thrown?: PassMesh }>();
+  const dropMarble = (b: { mesh: PassMesh; thrown?: PassMesh }) => { dropParticles(b); if (b.thrown) dropParticles({ mesh: b.thrown }); };
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
   /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
   const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
@@ -604,7 +605,7 @@ export function createPainter(tag = ''): Painter {
     if (hasStroke && !uniform && !perspective) return plain(shape, scale, opaqueStroke, paints);
     const localWidth = hasStroke ? Math.min(width * 20, width / Math.max(1e-6, s)) : 0;
     const detail = bucket(scale * s);
-    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${shape.texture ? `${lookKey(shape.texture)}:${shape.texture.mapping}` : ''}|${!!shape.relief}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
+    const look = `${style['fill-rule'] ?? ''}|${hasFill}|${hasStroke}|${graded}|${pictured}|${shape.texture ? `${lookKey(shape.texture)}:${shape.texture.mapping}` : ''}|${reliefKind(shape.relief)}|${style['stroke-linejoin'] ?? ''}|${style['stroke-linecap'] ?? ''}|${style['stroke-miterlimit'] ?? ''}|${style['stroke-dasharray'] ?? ''}|${style['stroke-dashoffset'] ?? ''}|${opaqueStroke}`;
     if (!ref && deform && shape.node !== undefined && (crowd.get(shape.node) ?? 0) > CROWD) {
       // (Kept by what it was drawn from, for as long as its Noise and its place are the same.)
       const now = `${whole.elements.join(',')}|${JSON.stringify(deform.params)}|${deform.bounds.x},${deform.bounds.y},${deform.bounds.width},${deform.bounds.height}|${(deform.before ?? IDENTITY).join(',')}`;
@@ -1002,7 +1003,7 @@ export function createPainter(tag = ''): Painter {
         const rel = (tex || pic) ? shape.relief ?? null : null;
         // A gradient fill (a drawing of its own: see plainBatch), painted per pixel.
         const grad = filled && !tex && !pic ? gradientOf(layout.drawing, style.fill) : null;
-        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', !!rel, !!grad].join('|');
+        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', reliefKind(rel), !!grad].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -1026,7 +1027,7 @@ export function createPainter(tag = ''): Painter {
           const capacity = 2 ** Math.ceil(Math.log2(layout.count));
           const buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * program.stride), program.stride);
           buffer.setUsage(DynamicDrawUsage);
-          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, !!rel, preKinds, !!grad);
+          const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, reliefKind(rel), preKinds, !!grad);
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
           if (!strip) return;
@@ -1088,12 +1089,13 @@ export function createPainter(tag = ''): Painter {
         warps.forEach((warp, i) => { if (warp.type === 'noise') { uniforms.warps[i]![5]!.value = tables.row(warp.values[5]!); uniforms.warps[i]![6]!.value = tables.row(warp.values[5]! + 7919); } });
         uniforms.pre.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = pre[i]!.values[j] ?? 0; }));
         if (tex && uniforms.texture) updateTexture(uniforms.texture, tex, undefined, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
-        if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (grad && uniforms.gradient) updateGradient(uniforms.gradient, grad, gradientBox(layout.drawing));
+        let pictureAt: Mat | null = null;
         if (pic && uniforms.picture) {
           // The picture in the copies' drawing (Local) or the document (World): the shape's own frame is not the copies'.
           const u = uniforms.picture, got = pictureOf(pic.href);
           const place = got && got.width ? imageFillMatrix({ ...shape, patternTransform: undefined }, got.width, got.height) : null;
+          pictureAt = place;
           const back = place ? invert(place) : null;
           if (got && back) { u.across.value.set(back[0], back[2], back[4]); u.down.value.set(back[1], back[3], back[5]); u.map.value = got.texture; u.texels.value.set(got.width, got.height); }
           u.shown.value = got && back ? 1 : 0;
@@ -1102,6 +1104,8 @@ export function createPainter(tag = ''): Painter {
           u.under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);
           setAdjust(u.adjust, pic.adjust);
         }
+        // (A picture that stays in the document is not laid on the copies' drawing: the height map covers that one.)
+        if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true, ...(pic && pic.mapping !== 'world' ? { picture: pictureAt, tiling: tilingOf(shape) } : {}) });
         if (rigid) {
           // Each copy's pivot: its drawing's centre; its turn measured a short step away (the engine's mapDeformer).
           const b = rigidPivot(layout.drawing);
@@ -1164,7 +1168,7 @@ export function createPainter(tag = ''): Painter {
         const maxLength = warps.reduce((least, warp) => (Number.isFinite(warp.size) ? Math.min(least, bucket(warp.size / 24)) : least), Infinity);
         const signature = [sourceId(drawing.subpaths), drawing.style['fill-rule'], detail, maxLength].join('|');
         let built = marblePool.get(spec.key);
-        if (built && built.look !== look) { dropParticles(built); marblePool.delete(spec.key); built = undefined; }
+        if (built && built.look !== look) { dropMarble(built); marblePool.delete(spec.key); built = undefined; }
         if (!built || built.signature !== signature) {
           const geometry = copyGeometry(batch.kind === 'marble' ? { ...drawing, marble: batch.spec.fill } : drawing, detail, maxLength, { fill: true, stroke: false });
           if (!geometry) return;
@@ -1198,7 +1202,25 @@ export function createPainter(tag = ''): Painter {
         built.marble.update(spec as never, tables);
         built.marble.outline?.(built.mesh.geometry);
         marbles.push(built.marble);
-        const { mesh } = built;
+        let { mesh } = built;
+        const blast = batch.kind === 'sand' ? batch.blast : undefined, sim = built.marble;
+        if (blast && sim.thrown) {
+          // An Explosion after a Sand: its grains one by one, in flight.
+          if (!built.thrown) {
+            const square = new InstancedBufferGeometry();
+            square.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+            square.setIndex([0, 1, 2, 0, 2, 3]);
+            square.instanceCount = sim.thrown.count;
+            const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: false }) as never);
+            node.positionNode = sim.thrown.position;
+            node.colorNode = sim.thrown.color;
+            built.thrown = new Mesh(square, node as unknown as MeshBasicMaterial) as PassMesh;
+            built.thrown.frustumCulled = false;
+            built.thrown.matrixAutoUpdate = false;
+          }
+          sim.blast!(blast);
+          mesh = built.thrown;
+        }
         closeSheet();
         mesh.renderOrder = order++;
         mesh.matrix.copy(base);
@@ -1465,7 +1487,7 @@ export function createPainter(tag = ''): Painter {
       // (Ropes not drawn for a while are let go: their chains start again if they come back.)
       for (const [key, b] of ropePool) if (frame - b.frame > 120) { dropRopes(b); ropePool.delete(key); }
       for (const [key, b] of particlePool) if (frame - b.frame > 120) { dropParticles(b); particlePool.delete(key); }
-      for (const [key, b] of marblePool) if (frame - b.frame > 120) { dropParticles(b); marblePool.delete(key); }
+      for (const [key, b] of marblePool) if (frame - b.frame > 120) { dropMarble(b); marblePool.delete(key); }
       for (const [key, pool] of batchPools) {
         const live = pool.filter((b) => b.frame === frame);
         for (const b of pool) if (b.frame !== frame) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
@@ -1485,7 +1507,7 @@ export function createPainter(tag = ''): Painter {
       ropePool.clear();
       for (const b of particlePool.values()) dropParticles(b);
       particlePool.clear();
-      for (const b of marblePool.values()) dropParticles(b);
+      for (const b of marblePool.values()) dropMarble(b);
       marblePool.clear();
       transient = [];
       tables.dispose();

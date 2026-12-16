@@ -9,8 +9,12 @@ import { rasterize } from './flow';
 
 /** Cells across a vessel's larger side. */
 const CELLS = 180;
-/** How much of a vessel poured pieces cover once it is full: what lies loose leaves about a quarter in gaps. */
-const PACKED = 0.76;
+/**
+ * How much of a vessel poured pieces cover once it is full. What lies loose leaves about a fifth in gaps, and more
+ * along the walls: the wider the pieces are for it (`reach` of the usual one against its `deepest` place), the less goes in.
+ */
+const FILLS = 0.8, WALLS = 0.5;
+const packedOf = (v: Vessel, reach: number) => FILLS * (1 - WALLS * Math.min(1, reach / Math.max(v.deepest, 1e-6)));
 /** Spots tried for each piece, and how many of the pieces before it it keeps away from. */
 const TRIES = 10;
 const RECENT = 6;
@@ -72,7 +76,8 @@ export type Spot = { x: number; y: number; scale: number } | null;
 
 /** Where each piece comes out, in order. `fill`: how full the vessels get (1: as poured pieces fill them). */
 export function plan(vessels: Vessel[], pieces: Piece[], fill: number, random: (n: number) => number): Spot[] {
-  const state = vessels.map((v) => ({ v, taken: 0, room: v.area * PACKED * fill, level: v.rows - 1, recent: [] as [number, number][] }));
+  const usual = pieces.reduce((sum, p) => sum + p.reach, 0) / Math.max(1, pieces.length);
+  const state = vessels.map((v) => ({ v, taken: 0, packed: packedOf(v, usual), room: v.area * packedOf(v, usual) * fill, level: v.rows - 1, recent: [] as [number, number][] }));
   let drawn = 0;
   return pieces.map((piece) => {
     // Into the one that is least full, so they all rise together.
@@ -83,7 +88,7 @@ export function plan(vessels: Vessel[], pieces: Piece[], fill: number, random: (
     // (Too large for it anywhere: made as large as goes in with some room to fall.)
     const scale = Math.min(1, (v.deepest * 0.85) / Math.max(piece.reach, 1e-6)), reach = piece.reach * scale, area = piece.area * scale * scale;
     if (best.taken + area > best.room) { best.taken = best.room; return null; }
-    const covered = best.taken / PACKED;
+    const covered = best.taken / best.packed;
     best.taken += area;
     while (best.level > 0 && v.below[best.level]! < covered) best.level--;
     const fits = (k: number) => v.depth[k]! >= reach;

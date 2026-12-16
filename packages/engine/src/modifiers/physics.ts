@@ -93,6 +93,11 @@ const piecesOf = (geo: Geometry) => [...groupsOf(geo)].map(([key, list]) => `${k
 // of two nearest its larger side, so what is built never depends on which size came first), and placed and scaled
 // for whoever has it.
 interface Built { body: Body | null; collider: CollisionBody | null }
+/**
+ * How far a piece's outline may be simplified: by its own size. By the whole drawing's (`most`), a small circle among
+ * many would be a coarse polygon, and circles drawn round would look sunk into each other.
+ */
+const fine = (size: number, most: number) => Math.min(most, Math.max(0.25, size * 0.01));
 const forms = new Map<string, Built>();
 const FORMS = 512;
 const solidBodies = new Map<string, CollisionBody | null>();
@@ -107,13 +112,13 @@ function solidOf(solid: Geometry, detail: number): CollisionBody | null {
   return solidBodies.get(key)!;
 }
 
-function builtOf(part: Geometry, fixed: boolean, detail: number): Built {
-  const direct = (): Built => { const body = gravityBody(part); return { body, collider: body ? collisionBody(part, body, fixed, detail, true) : null }; };
+function builtOf(part: Geometry, fixed: boolean, most: number): Built {
+  const b = bounds(part), size = Math.max(b.width, b.height);
+  const direct = (): Built => { const body = gravityBody(part); return { body, collider: body ? collisionBody(part, body, fixed, fine(size, most), true) : null }; };
   // (A line body's thickness is its stroke's, which does not follow its size: built as it is.)
   if (part.shapes.some((shape) => shape.bodyGroup !== undefined)) return direct();
-  const b = bounds(part), size = Math.max(b.width, b.height);
   if (!(size > 1e-6) || !Number.isFinite(size)) return direct();
-  const own = 2 ** Math.round(Math.log2(size)), k = own / size;
+  const own = 2 ** Math.round(Math.log2(size)), k = own / size, detail = fine(own, most);
   // The form: its points as placed at that size, to a thousandth of it, and what else a body reads of its shapes.
   let h1 = 2166136261, h2 = 5381, count = 0;
   const add = (value: number) => { const v = value | 0; h1 = Math.imul(h1 ^ v, 16777619); h2 = (Math.imul(h2, 33) + v) | 0; count++; };
@@ -168,7 +173,10 @@ function layoutOf(geo: Geometry, solids: Geometry[], detail: number): Layout {
       if (collider) { indices.set(parts.length, bodies.length); bodies.push(collider); }
       parts.push({ shapeIndices, key: elementKey, node: shapes[0]?.node, body, collider, box: bounds(part), ...(shapes[0]?.burstSpeed ? { burst: shapes[0].burstSpeed } : {}), ...(shapes[0]?.released ? { released: true } : {}) });
     }
-    for (const solid of solids) { const collider = solidOf(solid, detail); if (collider) bodies.push(collider); }
+    // (What they bump into, as finely as they themselves ask for: the middle one by size.)
+    const sizes = parts.filter((part) => part.collider).map(({ box }) => Math.max(box.width, box.height)).sort((a, b) => a - b);
+    const solidDetail = Math.min(detail, Math.max(0.25, (sizes[sizes.length >> 1] ?? Infinity) * 0.03));
+    for (const solid of solids) { const collider = solidOf(solid, solidDetail); if (collider) bodies.push(collider); }
     layout = { key, pieces: piecesOf(geo), parts, bodies, indices };
     layouts.set(key, layout);
     if (layouts.size > 64) layouts.delete(layouts.keys().next().value!);
@@ -789,7 +797,9 @@ function makeSoftRun(geo: Geometry, key: string, settings: SoftSettings, targets
           const f = fit(j), d = Math.hypot(f.rest[0] - gx, f.rest[1] - gy);
           if (d < distance) { distance = d; best = j; }
         });
-        if (best < 0) return;
+        // (One that comes while the element nearest to it is still there isn't a piece of it: it is born, a Particles'
+        // or a click's, where its drawing puts it.)
+        if (best < 0 || (carried.has(best) && plan.base.shapes[group.paths[0]?.shape ?? -1]?.burstSpeed === undefined)) return;
         const f = fit(best);
         for (const id of group.ids) {
           const qx = plan.rest[id * 2]! - f.rest[0], qy = plan.rest[id * 2 + 1]! - f.rest[1];

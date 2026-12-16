@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, builtins, createEngine, validateScene, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, sampleScene, validateScene, type SceneV1 } from '../src';
 
 const line = '<svg viewBox="-80 -80 160 160"><path d="M-80 0H80" fill="none" stroke="#111111" stroke-width="2"/></svg>';
 const square = '<svg viewBox="-40 -40 80 80"><rect x="-40" y="-40" width="80" height="80" fill="#09fdd1"/></svg>';
@@ -102,5 +102,30 @@ describe('Soft Body', () => {
     const engine = createEngine(builtins);
     engine.evaluateDocument(scene(0.233)); engine.evaluateDocument(scene(2.413)); engine.evaluateDocument(scene(0.118));
     expect(engine.toSVG(scene(2.413))).toBe(createEngine(builtins).toSVG(scene(2.413)));
+  });
+});
+
+describe('Soft Body: bodies born on one another', () => {
+  const speeds = (stack: unknown[], gravity: number, at: number) => {
+    const scene = { version: 1, document: { width: 1200, height: 800 }, animation: { duration: 10, infinite: true, tracks: [] }, objects: [
+      { kind: 'shape', id: 'd', name: 'D', shape: 'ellipse', params: { width: 48, height: 48, fill: true }, stack: [...stack, { id: 's', type: 'softbody', params: {} }, { id: 'g', type: 'gravity', params: { gravity, collisions: true, bounce: 0.3 } }] }] } as unknown as SceneV1;
+    const engine = createEngine(builtins);
+    const frame = (f: number) => new Map(engine.evaluateDocument({ ...sampleScene(scene, f / 30), at: f / 30 } as SceneV1).geometry.shapes.map((s, i) => { const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [s] }); return [s.clone ?? i, [b.x + b.width / 2, b.y + b.height / 2]] as const; }));
+    let before = frame(0), now = before;
+    for (let f = 1; f <= at * 30; f++) { before = now; now = frame(f); }
+    return { now, speed: Math.max(...[...now].map(([k, c]) => { const b = before.get(k) ?? c; return 30 * Math.hypot(c[0]! - b[0]!, c[1]! - b[1]!); })) };
+  };
+  it('are parted without being thrown', () => {
+    // (Six at rest, each 14 px from the next: they used to leave at over 300 px/s.)
+    expect(speeds([{ id: 'c', type: 'clone', params: { mode: 'linear', count: 6, offset: [14 / 48, 0] } }], 0, 2).speed).toBeLessThan(180);
+  });
+  it('a new particle comes out of the emitter, not where the nearest one is', () => {
+    const stream = { id: 'p', type: 'particles', params: { count: 8, lifetime: 8, emission: 'stream', size: 0.5, speed: 0, spin: 0, gravity: 0, sizeRandom: 0, area: [0, 0] } };
+    // (The second, born at 1 s, when the first has fallen.)
+    const { now } = speeds([stream], 0.5, 1);
+    expect(now.size).toBe(2);
+    const heights = [...now.values()].map((c) => c[1]!).sort((a, b) => a - b);
+    expect(Math.abs(heights[0]!)).toBeLessThan(3);
+    expect(heights[1]!).toBeGreaterThan(10);
   });
 });

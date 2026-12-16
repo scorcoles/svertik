@@ -19,4 +19,15 @@ describe('Edges and Glow from light', () => {
       expect(svg).not.toMatch(/NaN|Infinity|undefined/);
     }
   });
+  it('Neon is a GL effect; SVG keeps the drawing, and its lens knows the box as the object is turned', () => {
+    expect(menuOf({ type: 'neon' })).toBe('GL');
+    expect(draw('neon', {})).toContain('feOffset');
+    const scene = { version: 1, objects: [{ kind: 'shape', id: 'o', name: 'O', shape: 'rectangle', params: { width: 200, height: 100 }, transform: { x: 30, y: 10, scale: 1, rotation: 90 }, stack: [{ id: 'f', type: 'neon', params: {} }] }] } as unknown as SceneV1;
+    const step = Object.values(createEngine(builtins).evaluateDocument(scene).geometry.filters ?? {})[0]!.steps![0]!;
+    const { at, across, down } = step.sheet!;
+    expect(at[0] + (across[0] + down[0]) / 2).toBeCloseTo(30);
+    expect(at[1] + (across[1] + down[1]) / 2).toBeCloseTo(10);
+    expect(across[0]).toBeCloseTo(0);
+    expect(across[1]).toBeCloseTo(200);
+  });
 });

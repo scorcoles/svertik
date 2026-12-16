@@ -12,6 +12,7 @@ import type { NoiseTables } from './deform';
 import { deferredWarps, fillable, unpainted, type Warp } from './each';
 import { entry, patternColour, textureUniforms, updateTexture, type TextureLook, type TextureUniforms } from './texture';
 import { tuning } from './tuning';
+import type { Blast } from './sand';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -112,6 +113,9 @@ export interface GridSim {
   /** The drawing's fill mesh (in its own units), for a simulation that keeps its liquid inside it. */
   outline?(geometry: BufferGeometry): void;
   run(compute: (nodes: unknown) => void, renderer?: WebGPURenderer): void;
+  /** Sand under an Explosion: a unit square per cell placed and coloured as its grain flies, and this frame's Explosion. */
+  thrown?: { position: N; color: N; count: number };
+  blast?(by: Blast): void;
 }
 
 /** A Marble as a GridSim. */

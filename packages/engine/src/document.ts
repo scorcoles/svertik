@@ -2,7 +2,7 @@
 
 import { rng } from './random';
 import { interaction } from './interaction';
-import { transformForce, transformPins, transformWinds, bounds, centroid, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type FilterStep, type Geometry, type Shape, type Vec2 } from './geometry';
+import { transformForce, transformPins, transformWinds, bounds, centroid, heightKey, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type FilterStep, type Geometry, type Shape, type Vec2 } from './geometry';
 import { hasPercent } from './units';
 import { importSVG } from './importer';
 import { fontsOf, fontsVersion, hasFont, loadFont } from './fonts';
@@ -32,6 +32,7 @@ import {
 function mapSourcesOf(type: string, q: Record<string, unknown> | undefined): string[] {
   if (!q) return [];
   if (type === 'displace') return q.from === 'object' && typeof q.source === 'string' && q.source ? [q.source] : [];
+  if (type === 'relief') return q.height === 'object' && typeof q.source === 'string' && q.source ? [q.source] : [];
   if (type === 'reaction') return Array.isArray(q.zones) ? q.zones.filter((id): id is string => typeof id === 'string' && !!id) : [];
   return [];
 }
@@ -152,7 +153,7 @@ const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
     : mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
   moved.shapes = moved.shapes.map((shape, i) => {
     let out = placedCopies[i] ?? placeInstance(shape, m);
-    if (shape.imageFill || shape.texture) out = withTags(out, { patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) });
+    if (shape.imageFill || shape.texture || shape.relief) out = withTags(out, { patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) });
     else if (shape.materialTransform) out = withTags(out, { materialTransform: multiply(m, shape.materialTransform) });
     if (shape.local) out = withTags(out, { local: { ...shape.local, matrix: multiply(m, shape.local.matrix) } });
     if (shape.force) out = withTags(out, { force: transformForce(shape.force, m) });
@@ -1000,12 +1001,22 @@ export function createDocumentEvaluator(
 
     // Objects other filters read as a map (Displace › Map › Object), by id.
     const mapIds = new Set<string>();
-    for (const { node } of walkNodes(scene.objects)) {
-      for (const inst of stackOf(node)) {
+    // …and those a Relief reads as its height, with how it lays them.
+    const heightIds = new Map<string, { source: string; mapping: 'local' | 'world' }>();
+    const lookForMaps = (stack: readonly ModifierInstance[]) => {
+      for (const inst of stack) {
         if (inst.enabled === false) continue;
-        for (const id of mapSourcesOf(inst.type, inst.params as Record<string, unknown> | undefined)) mapIds.add(id);
+        const q = inst.params as Record<string, unknown> | undefined;
+        for (const id of mapSourcesOf(inst.type, q)) {
+          mapIds.add(id);
+          if (inst.type !== 'relief') continue;
+          const mapping = q!.mapping === 'world' ? 'world' : 'local';
+          heightIds.set(heightKey(id, mapping), { source: id, mapping });
+        }
+        if (inst.children) lookForMaps(inst.children);
       }
-    }
+    };
+    for (const { node } of walkNodes(scene.objects)) lookForMaps(stackOf(node));
     // A hidden object used as a mask or a map isn't drawn, so its own filters weren't kept: they still need them.
     for (const m of [...masked.values(), ...[...mapIds].map((source) => ({ source }))]) {
       const source = byId.get(m.source);
@@ -1179,7 +1190,8 @@ export function createDocumentEvaluator(
     }
     // Maps (Displace › Map › Object): the other object placed in the document, under its own filters (for a
     // renderer that paints it itself), and as a picture of each filter's area in the markup, over mid grey.
-    if (filters && mapIds.size) {
+    const heights: NonNullable<Geometry['heights']> = {};
+    if (mapIds.size) {
       const mapShapes = new Map<string, Shape[] | null>();
       const shapesOf = (source: string): Shape[] | null => {
         if (!mapShapes.has(source)) {
@@ -1203,7 +1215,22 @@ export function createDocumentEvaluator(
         const map = parts.length ? parts.flat() : null;
         return { ...step, ...(map ? { map } : {}), ...(step.children ? { children: withMaps(step.children) } : {}) };
       });
-      for (const [id, def] of Object.entries(filters)) {
+      for (const [key, { source, mapping }] of heightIds) {
+        const drawn = shapesOf(source);
+        if (!drawn) continue;
+        let b = bounds({ viewBox, shapes: drawn });
+        if (mapping === 'world') {
+          // (Where it is: with its strokes and what its filters, a Blur, spread around it.)
+          const wide = strokeReach(drawn) / 2 + 2;
+          b = { x: b.x - wide, y: b.y - wide, width: b.width + wide * 2, height: b.height + wide * 2 };
+          for (const w of new Set(drawn.flatMap((s) => s.wrap ?? []))) {
+            const f = filters?.[w];
+            if (f && f.kind !== 'mask') b = union([b, { x: f.region[0], y: f.region[1], width: f.region[2], height: f.region[3] }]);
+          }
+        }
+        if (b.width > 0 && b.height > 0) heights[key] = { shapes: drawn, box: [b.x, b.y, b.width, b.height] };
+      }
+      for (const [id, def] of Object.entries(filters ?? {})) {
         if (def.kind === 'mask' || !def.steps) continue;
         let markup = def.markup;
         for (const source of mapIds) {
@@ -1215,7 +1242,7 @@ export function createDocumentEvaluator(
             .replace('<svg ', `<svg width="${Math.max(1, Math.round(w))}" height="${Math.max(1, Math.round(h))}" preserveAspectRatio="none" `);
           markup = markup.split(href).join(`data:image/svg+xml;utf8,${encodeURIComponent(picture)}`);
         }
-        filters[id] = { ...def, markup, steps: withMaps(def.steps) };
+        filters![id] = { ...def, markup, steps: withMaps(def.steps) };
       }
     }
     // Cloth: the sheet (the object's box, with its strokes), the balls that push it and the air it hangs in.
@@ -1246,7 +1273,7 @@ export function createDocumentEvaluator(
       diagnosticMap.set(`${diagnostic.code}:${diagnostic.effectId ?? ''}`, diagnostic);
     }
     const diagnostics = [...diagnosticMap.values()];
-    return { geometry: { viewBox, shapes, ...(filters ? { filters } : {}), ...(scene.background ? { background: scene.background } : {}) }, ...(diagnostics.length ? { diagnostics } : {}), sources: { viewBox, shapes: placedSources }, nodes, geometryOf, resultOf };
+    return { geometry: { viewBox, shapes, ...(filters ? { filters } : {}), ...(Object.keys(heights).length ? { heights } : {}), ...(scene.background ? { background: scene.background } : {}) }, ...(diagnostics.length ? { diagnostics } : {}), sources: { viewBox, shapes: placedSources }, nodes, geometryOf, resultOf };
   }
 
   return { evaluate };
@@ -1496,7 +1523,7 @@ function hashOf(geo: Geometry): number {
       h ^= stringHash(`${s.imageFill.fit}|${s.imageFill.background}|${s.imageFill.mapping}|${s.imageFill.repeat}|${s.imageFill.rotation}`); h = Math.imul(h, 16777619);
       for (const value of [s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.scale, ...s.imageFill.position, ...(s.patternTransform ?? [])]) add(value);
     }
-    if (s.relief) { h ^= stringHash(JSON.stringify(s.relief)); h = Math.imul(h, 16777619); }
+    if (s.relief) { h ^= stringHash(JSON.stringify(s.relief)); h = Math.imul(h, 16777619); if (!s.texture && !s.imageFill) for (const value of s.patternTransform ?? []) add(value); }
     if (s.texture) {
       h ^= stringHash(JSON.stringify(s.texture)); h = Math.imul(h, 16777619);
       for (const value of s.patternTransform ?? []) add(value);

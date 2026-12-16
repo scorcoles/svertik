@@ -8,9 +8,9 @@
 import type { Gradient, Shape } from '@svertik/engine';
 import { invert, parseColor } from '@svertik/engine';
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, RGBAFormat, UnsignedByteType } from 'three';
-import { float, Fn, If, max, min, modelWorldMatrix, mod, positionLocal, pow, sqrt, texture, uniform, varying, vec2, vec4, select, abs } from 'three/tsl';
+import { float, Fn, If, max, min, modelWorldMatrix, mod, positionLocal, pow, sqrt, texture, uniform, varying, vec2, vec3, vec4, select, abs } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { lit, reliefUniforms, updateRelief } from './texture';
+import { relieved, reliefUniforms, updateRelief, type ReliefKind } from './texture';
 
 const URL = /^url\(#?([^)]+)\)$/;
 
@@ -187,8 +187,8 @@ export function updateGradient(u: GradientUniforms, g: Gradient, box: readonly [
 }
 
 /** A colour pass painted with a gradient (the pass's other settings in `params`). */
-export function gradientPass(params: Record<string, unknown>, relieved = false): GradientPass {
-  const r = reliefUniforms();
+export function gradientPass(params: Record<string, unknown>, relief: ReliefKind = ''): GradientPass {
+  const r = reliefUniforms(relief);
   const u = gradientUniforms();
   const opacity = uniform(float(1)) as N;
   // The point in the document: the object's matrix applied, perspective divided.
@@ -196,14 +196,14 @@ export function gradientPass(params: Record<string, unknown>, relieved = false):
   const colour = gradientColour(u, world.xy.div(world.w));
   const material = new MeshBasicNodeMaterial(params as never);
   // Relief: the gradient lit as a flat surface, rounded by Inflate or Dome (it has no height of its own).
-  material.colorNode = relieved ? lit((colour as N).rgb, () => float(0), world.xy.div(world.w), world.xy.div(world.w), r) : (colour as N).rgb;
+  material.colorNode = relief ? relieved(r, () => float(0), world.xy.div(world.w), world.xy.div(world.w), vec3(world.xy.div(world.w), 1)).lit((colour as N).rgb) : (colour as N).rgb;
   material.opacityNode = (colour as N).a.mul(opacity);
   return {
     material,
     update(shape, g, o) {
       updateGradient(u, g, boxOf(shape));
       opacity.value = o;
-      if (relieved && shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]) });
+      if (relief && shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]) });
     },
   };
 }

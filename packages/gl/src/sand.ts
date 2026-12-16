@@ -3,10 +3,10 @@
 // them a cell down, or down and aside when the cell below is taken, in 2×2 blocks whose corners alternate between
 // passes (a Margolus neighbourhood, so every block can be worked out at once). The drawing is a vessel open at the
 // top: a grain inside it never leaves it, one outside moves freely and is lost at the bottom of the grid.
-import { SAND_MASK, builtins, bounds, parseColor, rasterize, type Geometry, type ModifierDef, type SandFill, type Shape, type SubPath } from '@svertik/engine';
-import { Fn, If, cos, float, floor, fract, mix, sin, vec2, instanceIndex, instancedArray, int, max, min, positionLocal, select, storage, uint, uniform, vec4 } from 'three/tsl';
+import { SAND_MASK, builtins, bounds, explosionTravel, parseColor, rasterize, type Geometry, type ModifierDef, type SandFill, type Shape, type SubPath } from '@svertik/engine';
+import { Fn, If, cos, float, floor, fract, length, mix, positionGeometry, sin, varyingProperty, vec2, vec3, instanceIndex, instancedArray, int, max, min, positionLocal, select, storage, uint, uniform, vec4 } from 'three/tsl';
 import { Vector2, Vector3 } from 'three';
-import { fillable, unpainted } from './each';
+import { unpainted } from './each';
 import { tuning } from './tuning';
 import type { GridSim } from './marble';
 
@@ -39,7 +39,12 @@ export interface SandBatch {
   /** The rectangle painted (the grid's box), and where it is. */
   drawing: Shape;
   outline: SubPath[];
+  /** An Explosion after it: every grain thrown from where it is, the falling ones too. */
+  blast?: Blast;
 }
+
+/** An Explosion as the grains take it (modifiers/explosion.ts): its centre, how far it has thrown them and they have fallen (px), the way (a unit vector; null: away from the centre), and the turn (radians), shrink and chaos of each. */
+export interface Blast { center: [number, number]; distance: number; fall: number; way: [number, number] | null; spin: number; shrink: number; chaos: number }
 
 export const sandBatchOf = (shape: Shape | undefined): SandBatch | null => {
   const batch = shape?.batch as SandBatch | undefined;
@@ -47,6 +52,55 @@ export const sandBatchOf = (shape: Shape | undefined): SandBatch | null => {
 };
 
 const realSand = builtins.find((d) => d.type === 'sand')!;
+const realExplosion = builtins.find((d) => d.type === 'explosion')!;
+
+/** Explosion over a Sand left to the GPU throws its grains; over anything else, as the engine's. */
+export const deferredExplosion: ModifierDef<any> = {
+  ...realExplosion,
+  batchesOf: ['sand'],
+  apply(geo, p, ctx) {
+    const batch = geo.shapes.length === 1 ? sandBatchOf(geo.shapes[0]) : null;
+    if (!batch) return realExplosion.apply(geo, p, ctx);
+    const { go, fall, shrunk } = explosionTravel(p as never);
+    if (go === 0) return geo;
+    const b = ctx.bounds, on = (q: readonly [number, number]): [number, number] => [b.x + q[0] * b.width, b.y + q[1] * b.height];
+    const c = on(p.center), to = on(p.to), reach = Math.hypot(to[0] - c[0], to[1] - c[1]), aimed = p.aim === 'vector' && reach > 1e-6;
+    const physical = p.motion === 'impulse', size = Math.max(b.width, b.height) || 1;
+    const blast: Blast = {
+      center: c, distance: physical ? 0 : p.force * (aimed ? reach : size) * go, fall: fall * p.gravity * size, way: aimed ? [(to[0] - c[0]) / reach, (to[1] - c[1]) / reach] : null,
+      spin: physical ? 0 : (p.spin * go * Math.PI) / 180, shrink: p.shrink * shrunk, chaos: p.chaos,
+    };
+    // (The grains may fly anywhere: a filter after it works on the whole document.)
+    return { ...geo, shapes: [{ ...geo.shapes[0]!, batch: { ...batch, blast }, roams: true }] };
+  },
+};
+
+/** The grid each Sand was last given (by its effect's id), and the grain and drop it was for. */
+const grids = new Map<string, { box: [number, number, number, number]; cols: number; rows: number; grain: number; drop: number }>();
+/**
+ * The grid for a Sand that needs `need` (x0, y0, x1, y1): the one it has while the drawing stays on it, since another
+ * is another simulation, which starts again. A drawing that leaves its grid is moving: the new one has room around.
+ */
+function gridOf(key: string, need: [number, number, number, number], grain: number, drop: number): { box: [number, number, number, number]; cols: number; rows: number; grain: number } {
+  const had = grids.get(key);
+  const same = had && had.grain === grain && had.drop === drop;
+  if (same) {
+    const [x, y, w, h] = had.box, e = grain * 1.5;
+    const area = (need[2] - need[0]) * (need[3] - need[1]);
+    if (need[0] >= x - e && need[1] >= y - e && need[2] <= x + w + e && need[3] <= y + h + e && area > w * h * 0.15) return had;
+  }
+  let [x0, y0, x1, y1] = need;
+  const moving = same && x1 > had.box[0] && x0 < had.box[0] + had.box[2] && y1 > had.box[1] && y0 < had.box[1] + had.box[3];
+  if (moving) { const px = (x1 - x0) * 0.35, py = (y1 - y0) * 0.35; x0 -= px; x1 += px; y0 -= py; y1 += py; }
+  let cell = grain;
+  const w = x1 - x0, h = y1 - y0;
+  if ((w / cell) * (h / cell) > MAX_CELLS) cell = Math.sqrt((w * h) / MAX_CELLS);
+  // (A cell aside on each side.)
+  const cols = Math.ceil(w / cell) + 2, rows = Math.ceil(h / cell) + 1;
+  const made = { box: [x0 - cell, y0, cols * cell, rows * cell] as [number, number, number, number], cols, rows, grain, drop };
+  grids.set(key, made);
+  return made;
+}
 /** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind that a Cloth among them reads. */
 const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind']);
 
@@ -60,21 +114,21 @@ export const deferredSand: ModifierDef<any> = {
     const whole = realSand.apply(geo, p, ctx);
     const fill = whole.shapes[0]?.sand;
     if (!ctx.final || !tuning.compute || !fill || !geo.shapes.length) return whole;
-    if (ctx.following?.some((type) => !FILTERS.has(type))) return whole;
+    const after = ctx.following?.filter((type) => !FILTERS.has(type)) ?? [];
+    if (after.length > 1 || (after[0] && after[0] !== 'explosion')) return whole;
     const first = geo.shapes[0]!;
     if (first.batch || first.image || first.imageFill || first.deform?.length) return whole;
     const drawing: Shape = { ...first, subpaths: geo.shapes.flatMap((s) => s.subpaths), style: { ...first.style, fill: fill.color } };
-    if (unpainted(drawing.style.fill) || !fillable(drawing.subpaths, drawing.style['fill-rule'])) return whole;
+    if (unpainted(drawing.style.fill)) return whole;
     const b = bounds({ viewBox: geo.viewBox, shapes: [drawing] });
     if (!(b.width > 0 && b.height > 0)) return whole;
-    // The grid: the drawing and the drop above it, a cell aside on each side.
+    // (Its pieces may overlap, letters that fly across each other: what counts is which cells are inside any.)
+    // The grid: the drawing and the drop above it.
     const x0 = Math.min(b.x, fill.from), x1 = Math.max(b.x + b.width, fill.to);
-    let grain = fill.grain;
-    const w = x1 - x0, h = b.height + fill.drop;
-    if ((w / grain) * (h / grain) > MAX_CELLS) grain = Math.sqrt((w * h) / MAX_CELLS);
-    const cols = Math.ceil(w / grain) + 2, rows = Math.ceil(h / grain) + 1;
-    const box: [number, number, number, number] = [x0 - grain, b.y - fill.drop, cols * grain, rows * grain];
-    const inside = rasterize([{ viewBox: geo.viewBox, shapes: [drawing] } as Geometry], box, cols, rows);
+    const { box, cols, rows } = gridOf(ctx.id ?? 'sand', [x0, b.y - fill.drop, x1, b.y + b.height], fill.grain, fill.drop);
+    const grain = box[2] / cols;
+    const inside = rasterize([geo], box, cols, rows);
+    if (!inside.some((v) => v)) return whole;
     const outline = rectangle(...box);
     const spec: SandSpec = { key: ctx.id ?? 'sand', fill: { ...fill, grain }, box, cols, rows, inside };
     const batch: SandBatch = { kind: 'sand', spec, drawing: { subpaths: outline, style: { fill: fill.color } } as Shape, outline };
@@ -152,6 +206,11 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
       settled.element(i).assign(g);
       g.assign(0);
     });
+    // (The drawing has moved from under it: it falls again.)
+    If(inside.element(i).lessThan(0.5).and(settled.element(i).greaterThan(0.5)), () => {
+      g.assign(settled.element(i));
+      settled.element(i).assign(0);
+    });
     to.element(i).assign(g);
   })().compute(cells);
   const falls = [fall(falling[0], falling[1]), fall(falling[1], falling[0])];
@@ -220,12 +279,56 @@ export function createSand(key: string, cols: number, rows: number): GridSim {
     return vec4(colour.mul(tone).mul(on), on);
   })();
 
+  // Thrown by an Explosion after it: a square per cell, where its grain flies to from where it lies (Explosion's
+  // motion, each grain's draws from its own shade so they stay its own while the sand moves).
+  const b = { center: uniform(new Vector2()), way: uniform(new Vector3()), distance: uniform(0), fall: uniform(0), spin: uniform(0), shrink: uniform(0), chaos: uniform(0) };
+  const tint = varyingProperty('vec3', 'sandTint') as N, on2 = varyingProperty('vec2', 'sandAt') as N;
+  const thrown = Fn(() => {
+    const i: N = int(instanceIndex), sv: N = rest.element(i), fv: N = air.element(i);
+    const v: N = select(sv.greaterThan(0.5), sv, fv.mul(u.falling)).toVar();
+    const t: N = v.sub(1).mul(8).toVar(), index: N = floor(t), shade: N = t.sub(index).toVar();
+    const turn: N = fract(shade.mul(13.7)).mul(Math.PI * 2).mul(u.spin);
+    const stray: N = vec2(fract(shade.mul(71.3)), fract(shade.mul(191.9))).sub(0.5).mul(u.heap).mul(0.9);
+    const size: N = float(1).add(u.heap.mul(float(0.25).add(fract(shade.mul(411.1)).mul(0.45)))).mul(u.grain);
+    const c: N = vec2(float(i.mod(C)), float(i.div(C))).add(0.5).add(stray).mul(u.grain).add(u.origin).toVar();
+    const out: N = c.sub(b.center).toVar(), far: N = length(out), any_: N = fract(shade.mul(89.7)).mul(Math.PI * 2);
+    const away: N = select(far.greaterThan(1e-4), out.div(max(far, float(1e-4)) as N), vec2(cos(any_), sin(any_)));
+    const way: N = select(b.way.z.greaterThan(0.5), b.way.xy, away).toVar();
+    const r1: N = fract(shade.mul(157.3)), r2: N = fract(shade.mul(263.9)), r3: N = fract(shade.mul(337.7)), r4: N = fract(shade.mul(53.1));
+    const dev: N = r1.sub(0.5).mul(b.chaos).mul(1.2);
+    const thrown_: N = vec2(way.x.mul(cos(dev)).sub(way.y.mul(sin(dev))), way.x.mul(sin(dev)).add(way.y.mul(cos(dev)))).mul(b.distance).mul(float(1).sub(b.chaos.mul(0.5)).add(r2.mul(b.chaos)));
+    const spun: N = r3.mul(2).sub(1).mul(b.spin).sub(turn).toVar();
+    const k: N = float(1).sub(b.shrink.mul(float(0.5).add(r4.mul(0.5)))).mul(size);
+    const q: N = positionGeometry.xy;
+    on2.assign((q as N).add(0.5));
+    const tone: N = float(1).add(shade.sub(0.5).mul(u.shade).mul(0.9));
+    let colour: N = u.color;
+    const wrapped: N = index.mod(u.count);
+    u.palette.forEach((hue: N, n: number) => { colour = select(u.mode.greaterThan(0).and(wrapped.equal(n)), hue, colour); });
+    tint.assign((colour as N).mul(tone));
+    const placed: N = vec2(q.x.mul(cos(spun)).sub(q.y.mul(sin(spun))), q.x.mul(sin(spun)).add(q.y.mul(cos(spun)))).mul(k).add(c).add(thrown_).add(vec2(0, b.fall));
+    // (An empty cell: nothing, its corners all in one point.)
+    return vec3(select(v.greaterThan(0.5), placed, u.origin), 0);
+  })();
+  const thrownColor = Fn(() => {
+    const m: N = (floor(on2.mul(SAND_MASK)) as N).clamp(0, SAND_MASK - 1);
+    const covered: N = select(u.shaped.greaterThan(0.5), shapeOf.element(int(m.y).mul(SAND_MASK).add(int(m.x))), float(1));
+    covered.lessThan(0.5).discard();
+    return vec4(tint, 1);
+  })();
+
   const schedule = new Float32Array(SCHEDULE);
   let time = 0, seen = 0, started = '', owed = 0, tick = 0, held: Uint8Array | null = null, heldMask: Uint8Array | null = null, fill: SandFill | null = null;
   const clear = () => { for (const b of [...falling, settled]) { (b.value.array as Float32Array).fill(0); b.value.needsUpdate = true; } };
   return {
     key,
     paint,
+    thrown: { position: thrown, color: thrownColor, count: cells },
+    blast(by: Blast) {
+      b.center.value.set(by.center[0], by.center[1]);
+      b.way.value.set(by.way?.[0] ?? 0, by.way?.[1] ?? 0, by.way ? 1 : 0);
+      b.distance.value = by.distance; b.fall.value = by.fall; b.spin.value = by.spin; b.shrink.value = by.shrink; b.chaos.value = by.chaos;
+    },
     update(spec: SandSpec) {
       fill = spec.fill;
       u.origin.value.set(spec.box[0], spec.box[1]);

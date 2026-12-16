@@ -3,9 +3,10 @@
 // where it falls on the picture from its place in the document.
 import { imageCorners, imageFillMatrix, invert, parseColor, type ImageAdjust, type Mat, type Shape } from '@svertik/engine';
 import { LinearFilter, Texture, Vector2, Vector3, Vector4 } from 'three';
-import { abs, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, modelWorldMatrix, positionLocal, pow, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, max, min, mix, modelWorldMatrix, positionLocal, pow, select, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { lit, parallaxed, reliefUniforms, updateRelief } from './texture';
+import { brightness, reliefStep } from './height';
+import { relieved, reliefUniforms, updateRelief, type ReliefKind } from './texture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -90,22 +91,6 @@ export function sampled(map: N, at: N, tiling: N): { inside: N; texel: N } {
   return { inside: select(tiling.lessThan(0.5), edge, float(1)), texel: map.sample(uv).grad(dFdx(at), dFdy(at)) };
 }
 
-/** The picture's brightness at `at` (0 outside it, without Repeat): Relief's height. */
-export function brightness(map: N, at: N, tiling: N, texels: N): N {
-  // From a softer level of the picture (a step coarser than it shows at, never finer than a texel and a half): the
-  // edges of its pixels, which a lit surface would follow as steps, are smoothed; its colour stays sharp.
-  const footprint: N = max(max(length(dFdx(at).mul(texels)), length(dFdy(at).mul(texels))), float(1));
-  const lod: N = log2(footprint).add(1.5);
-  const wrapped: N = fract(at), turned: N = abs(fract(at.mul(0.5)).mul(2).sub(1)).oneMinus();
-  const uv: N = select(tiling.lessThan(0.5), at.clamp(0, 1), select(tiling.lessThan(1.5), wrapped, turned));
-  const edge: N = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1));
-  const texel: N = map.sample(uv).level(lod);
-  return dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722)).mul(texel.a).mul(select(tiling.lessThan(0.5), edge, float(1)));
-}
-
-/** How far apart a picture's relief is measured (1–0 across it): a pixel and a half of it. */
-export const reliefStep = (texels: N): N => float(1.5).div(max(min(texels.x, texels.y), float(1)));
-
 /** An image's adjustments as the shader takes them (see the engine's ImageAdjust): as they are, nothing changes. */
 export interface AdjustUniforms { rows: N[]; exponent: N; curve: N; post: N }
 
@@ -150,8 +135,8 @@ export interface ImagePass {
 }
 
 /** A colour pass painted with a picture (the pass's other settings in `params`). */
-export function imagePass(params: Record<string, unknown>, relieved = false, copies = false): ImagePass {
-  const r = reliefUniforms();
+export function imagePass(params: Record<string, unknown>, relief: ReliefKind = '', copies = false): ImagePass {
+  const r = reliefUniforms(relief);
   // Document → picture (0–1): u = across · (x, y, 1), v = down · (x, y, 1). `shown`: 1 once the picture is there.
   const across = uniform(new Vector3(1, 0, 0)) as N, down = uniform(new Vector3(0, 1, 0)) as N;
   const shown = uniform(0) as N, opacity = uniform(1) as N, tiling = uniform(0) as N, texels = uniform(new Vector2(1, 1)) as N;
@@ -164,7 +149,8 @@ export function imagePass(params: Record<string, unknown>, relieved = false, cop
   const doc: N = copies ? vec3((varying(attribute('position', 'vec3') as N) as N).xy, 1) : vec3(world.xy.div(world.w), 1);
   const at: N = vec2(across.dot(doc), down.dot(doc));
   const heightAt = (q: N): N => brightness(map, q, tiling, texels).mul(shown);
-  const seen: N = relieved ? parallaxed(heightAt, at, doc.xy, r) : at;
+  const surface = relief ? relieved(r, heightAt, at, doc.xy, doc, reliefStep(texels)) : null;
+  const seen: N = surface?.seen ?? at;
   const { inside: within, texel: raw } = sampled(map, seen, tiling);
   const texel: N = vec4(adjusted(adjust, raw.rgb), raw.a);
   const inside: N = within.mul(shown);
@@ -173,7 +159,7 @@ export function imagePass(params: Record<string, unknown>, relieved = false, cop
   const material = new MeshBasicNodeMaterial(params as never);
   const colour: N = texel.rgb.mul(a).add(under.rgb.mul(b)).div(max(alpha, 1e-5));
   // Relief: the picture's brightness as the height.
-  material.colorNode = relieved ? lit(colour, heightAt, seen, doc.xy, r, reliefStep(texels)) : colour;
+  material.colorNode = surface ? surface.lit(colour) : colour;
   material.opacityNode = alpha.mul(opacity);
   return {
     material,
@@ -192,7 +178,7 @@ export function imagePass(params: Record<string, unknown>, relieved = false, cop
       tiling.value = tilingOf(shape);
       opacity.value = o;
       setAdjust(adjust, shape.image?.adjust ?? shape.imageFill?.adjust);
-      if (shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]) });
+      if (shape.relief) updateRelief(r, shape.relief, { subpaths: shape.subpaths, toLocal: invert(shape.patternTransform ?? [1, 0, 0, 1, 0, 0]), picture: place, tiling: tilingOf(shape) });
       const bg = shape.imageFill ? parseColor(shape.imageFill.background) : null;
       under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0, bg ? bg[3] : 0);
     },

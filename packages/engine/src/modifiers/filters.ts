@@ -934,6 +934,36 @@ export const thicken = defineModifier({
 });
 
 /**
+ * Neon: what is painted (a Texture, a picture, a gradient, a Marble, a whole group) seen through a glass lens, coloured
+ * by its brightness, with lines of light where it changes, a lit rim and a glow. SVG retains the input.
+ */
+export const neon = defineModifier({
+  type: 'neon',
+  label: 'Neon',
+  kind: 'filter',
+  params: {
+    coloring: { type: 'enum', default: 'palette', options: ['palette', 'drawing'] as const, label: 'Coloring', animatable: false },
+    colors: { type: 'palette', default: ['#0a0714', '#3323a8', '#14c79a', '#160d33', '#ff2f86', '#ff9a3d'], label: 'Colors', animatable: false, showIf: { coloring: ['palette'] } },
+    shift: { type: 'number', display: 'percent', default: 0, min: 0, max: 2, step: 0.01, label: 'Shift', showIf: { coloring: ['palette'] } },
+    speed: { type: 'number', display: 'percent', default: 0.15, min: -2, max: 2, step: 0.01, unit: '/s', label: 'Speed', showIf: { coloring: ['palette'] } },
+    time: { type: 'number', default: 0, defaultExpr: 'scene.time', idleWhen: { speed: 0 }, min: 0, step: 0.01, unit: 's', label: 'Time', random: false, ramp: false, showIf: { coloring: ['palette'] } },
+    repeat: { type: 'number', default: 1.5, min: 1, max: 20, step: 0.1, label: 'Repeat', showIf: { coloring: ['palette'] } },
+    body: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Body' },
+    lens: { type: 'number', display: 'percent', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Lens' },
+    lines: { type: 'number', default: 3, min: 0, max: 20, step: 0.1, label: 'Strength', group: 'Lines' },
+    width: { type: 'number', default: 5, min: 0.5, max: 40, step: 0.5, unit: 'px', label: 'Width', group: 'Lines' },
+    split: { type: 'number', default: 3, min: 0, max: 40, step: 0.5, unit: 'px', label: 'RGB split', group: 'Lines' },
+    rim: { type: 'number', default: 14, min: 0, max: 60, step: 0.5, unit: 'px', label: 'Width', group: 'Rim' },
+    rimColor: { type: 'color', default: '#a9c4ff', solid: true, label: 'Color', group: 'Rim' },
+    glow: { type: 'number', display: 'percent', default: 2.5, min: 0, max: 6, step: 0.01, label: 'Strength', group: 'Glow' },
+    size: { type: 'number', default: 70, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Size', group: 'Glow' },
+  },
+  apply: same,
+  filter: (_p, { input, out }) => `<feOffset in="${input}" dx="0" dy="0" result="${out}"/>`,
+  filterPad: (p) => (p.glow > 0 ? Math.max(0, p.size) * 1.5 : 0) + Math.max(0, p.split) + 2,
+});
+
+/**
  * Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in
  * another) or invert the colours. Whole or only in an area.
  */

@@ -251,7 +251,16 @@ export interface ReliefFill {
   tile?: number; gap?: number; tilt?: number;
   /** Parallax: px the highest parts shift against the lowest, as seen from `view` (degrees, the direction it is seen from). */
   parallax: number; view: number;
+  /**
+   * The height taken from another object (Geometry.heights[key]) instead of from what paints the fill. `local`: laid
+   * on the drawing (where its Image Fill's picture is, or covering `frame`, a box in the drawing's own coordinates:
+   * x, y, width, height); `world`: where that object is in the document.
+   */
+  map?: { key: string; mapping: 'local' | 'world'; frame?: [number, number, number, number] };
 }
+
+/** An object read as a height, as `Geometry.heights` has it. */
+export const heightKey = (source: string, mapping: 'local' | 'world'): string => `${source}:${mapping}`;
 
 /** See Shape.texture (modifiers/texture.ts). */
 export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'contours', 'dots', 'smoke', 'marble', 'wood', 'caustics', 'glitter', 'bubbles', 'custom'] as const;
@@ -463,7 +472,7 @@ export interface FilterStep {
    * the filters they carry (`wrap`), for a renderer that paints them itself.
    */
   map?: Shape[];
-  /** Cloth: the drawing's box in the document (its strokes included), as its top left corner and its two sides. */
+  /** Cloth: the drawing's box in the document (its strokes included; Neon: without them), as its top left corner and its two sides. */
   sheet?: { at: Vec2; across: Vec2; down: Vec2 };
   /** Cloth: the balls that push it, [x, y, radius], and the air it hangs in. */
   bodies?: [number, number, number][];
@@ -548,6 +557,8 @@ export interface Geometry {
   viewBox: [number, number, number, number];
   /** SVG filters (shadow, blur…) of the objects that have them, by id. See `Shape.wrap`. */
   filters?: Record<string, FilterDef>;
+  /** The objects Reliefs read as a height (ReliefFill.map), by key, placed in the document, and the box each takes. */
+  heights?: Record<string, { shapes: Shape[]; box: [number, number, number, number] }>;
   /** The scene's background colour (only on a whole document's geometry). Static exports draw it. */
   background?: string;
   /**

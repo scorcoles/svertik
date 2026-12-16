@@ -194,7 +194,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     const isFinal = (inst: ModifierInstance, i: number) => !!inst.final && stack.every((other, j) => {
       if (other === inst || other.enabled === false) return true;
       const def = registry.get(other.type);
-      return !def?.mask && (j < i || def?.kind === 'filter' || !!def?.batches);
+      return !def?.mask && (j < i || def?.kind === 'filter' || !!def?.batches || !!def?.batchesOf?.includes(inst.type));
     });
     const isLast = (inst: ModifierInstance, i: number) => isFinal(inst, i) && !inst.seeThrough && stack.slice(i + 1).every((other) => other.enabled === false || other.type === 'wind' || registry.get(other.type)?.kind === 'filter');
     stack.forEach((inst, i) => {

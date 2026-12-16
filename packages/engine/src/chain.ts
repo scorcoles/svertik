@@ -34,6 +34,12 @@ function withPoints(f: ChainFilter): ChainFilter {
   };
 }
 
+/** The object's box in the document, turned as it is: its top left corner and its two sides (Neon's lens). */
+function sheetOf(place: FilterPlace): FilterStep['sheet'] {
+  const at = place.point(0, 0), right = place.point(1, 0), low = place.point(0, 1);
+  return { at: [at[0], at[1]], across: [right[0] - at[0], right[1] - at[1]], down: [low[0] - at[0], low[1] - at[1]] };
+}
+
 /** The chain of a list of filters (with their parameters resolved), or null if there are none. */
 export function chainFrom(list: ChainFilter[]): FilterChain | null {
   // (Each list's points are resolved once: done again, their shares would be read as amounts.)
@@ -83,6 +89,7 @@ export function chainFrom(list: ChainFilter[]): FilterChain | null {
           : {}),
         ...(f.params.area === 'points' && Array.isArray(f.params.points) ? { spots: spotsOf(f.params.points, place) } : {}),
         ...(nested.length ? { children: nested } : {}),
+        ...(f.def.type === 'neon' ? { sheet: sheetOf(place) } : {}),
       } as FilterStep;
     });
   return {

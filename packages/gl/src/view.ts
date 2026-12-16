@@ -3,9 +3,10 @@
 // written or tested for), and whoever asked paints as SVG. An orthographic camera on the frame's viewBox, with y
 // pointing down as in SVG.
 import { parseColor, type Geometry, type Shape } from '@svertik/engine';
-import { Color, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
-import { BasicNodeLibrary, Renderer, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
+import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
+import { BasicNodeLibrary, Renderer, RenderTarget, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
 import { createFilters, mapKey, type Blend, type MaskMeshes } from './filters';
+import { useHeights, type HeightMap } from './height';
 import { onImage } from './image';
 import { readFlockPlaces, stepFlock } from './flock';
 import { stepParticles } from './particles';
@@ -42,6 +43,18 @@ export interface GLViewOptions {
   wavePieces?: number;
 }
 
+/** How many pixels an object read as a height takes across its longest side: at least when it is laid on a drawing, and at most. */
+const HEIGHT_LEAST = 1024, HEIGHT_MOST = 2048;
+
+/** (In half floats: a light follows the steps of eight bits. With its softer levels, which Relief reads.) */
+function heightTarget(width: number, height: number): RenderTarget {
+  const t = new RenderTarget(width, height, { samples: 4, depthBuffer: true, stencilBuffer: true, type: HalfFloatType });
+  t.texture.generateMipmaps = true;
+  t.texture.minFilter = LinearMipmapLinearFilter;
+  t.texture.magFilter = LinearFilter;
+  return t;
+}
+
 export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOptions = {}): Promise<GLView> {
   tuning.fastNoise = !!options.fastNoise;
   tuning.wavePieces = options.wavePieces && options.wavePieces >= 2 ? options.wavePieces : 8;
@@ -67,6 +80,97 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   // What draws each mask in use (its shapes come apart from the frame's): a painter each, kept while it is used.
   const maskPainters = new Map<string, Painter>();
   let width = 0, height = 0;
+
+  /** What paints a drawing: its scene and camera, its painter, and those of the masks and maps it uses. */
+  interface Painting { scene: Scene; camera: OrthographicCamera; painter: Painter; maskPainters: Map<string, Painter> }
+  /** Paints what `painter` has laid out of `geo` on the canvas, or on the picture `into`. With filters or masks it goes in pieces (see filters.ts); without, at once. */
+  const paint = (geo: Pick<Geometry, 'viewBox' | 'filters'>, { scene, camera, painter, maskPainters }: Painting, scale: number, view: [number, number, number, number], into: RenderTarget | null, stats: PainterStats) => {
+    const meshes = painter.group.children;
+    const wrapsOf = (list: readonly { userData: Record<string, unknown> }[]) => list.map((mesh) => mesh.userData.wrap as string[]);
+    const wraps = wrapsOf(meshes);
+    const grouped = options.filters !== 'off' && wraps.some((w) => w.length);
+    const blends = new Map<string, Blend>(painter.blends);
+    // The masks the frame uses, and those that those use.
+    const masks = new Map<string, MaskMeshes>();
+    const need = (list: readonly string[][]) => {
+      for (const wrap of list) for (const id of wrap) {
+        // What a mask draws, and the other objects its filters read as maps (Displace › Map › Object).
+        const drawings: [string, Shape[]][] = [];
+        const def = geo.filters?.[id]?.mask;
+        if (def) drawings.push([id, def.shapes]);
+        geo.filters?.[id]?.steps?.forEach((s, i) => { if (s.map) drawings.push([mapKey(id, i), s.map]); });
+        for (const [key, shapes] of drawings) {
+          if (masks.has(key)) continue;
+          let own = maskPainters.get(key);
+          if (!own) {
+            maskPainters.set(key, (own = createPainter(`${key}/`)));
+            scene.add(own.group);
+          }
+          const made = own.update({ viewBox: geo.viewBox, shapes, filters: geo.filters }, scale);
+          stats.built += made.built;
+          stats.kept += made.kept;
+          for (const [k, blend] of own.blends) blends.set(k, blend);
+          const drawn = [...own.group.children], inner = wrapsOf(drawn);
+          masks.set(key, { meshes: drawn, wraps: inner });
+          need(inner);
+        }
+      }
+    };
+    if (grouped) need(wraps);
+    for (const [id, own] of maskPainters) {
+      if (masks.has(id)) continue;
+      scene.remove(own.group);
+      own.dispose();
+      maskPainters.delete(id);
+    }
+    if (grouped) filters.render(scene, camera, meshes, wraps, geo.filters ?? {}, scale, view, masks, blends, into);
+    else {
+      if (into) renderer.setRenderTarget(into);
+      renderer.render(scene, camera);
+      if (into) renderer.setRenderTarget(null);
+    }
+  };
+
+  // Relief › Height › Object: what paints each object read as a height, on a picture of its own, kept while it is used.
+  interface Height extends Painting { target: RenderTarget }
+  const heights = new Map<string, Height>();
+  const dropHeight = (key: string, h: Height) => {
+    h.painter.dispose();
+    for (const own of h.maskPainters.values()) own.dispose();
+    h.target.dispose();
+    heights.delete(key);
+  };
+  /** The sides a height's picture comes in: few, so that one that grows or turns keeps the same while it can. */
+  const side = (n: number) => 2 ** Math.ceil(Math.log2(Math.min(HEIGHT_MOST, Math.max(16, n))));
+  const paintHeights = (geo: Geometry, scale: number) => {
+    useHeights(null);
+    for (const [key, h] of heights) if (!geo.heights?.[key]) dropHeight(key, h);
+    if (!geo.heights) return;
+    const maps = new Map<string, HeightMap>();
+    renderer.setClearColor(0x000000, 0);
+    for (const [key, { shapes, box }] of Object.entries(geo.heights)) {
+      const [x, y, w, h] = box, longest = Math.max(w, h);
+      // As sharp as it is seen where it stays in the document; laid on a drawing, which may be larger than it, at least HEIGHT_LEAST across.
+      const sharp = Math.min(HEIGHT_MOST / longest, key.endsWith(':local') ? Math.max(scale, HEIGHT_LEAST / longest) : scale);
+      const across = side(w * sharp), down = side(h * sharp);
+      let held = heights.get(key);
+      if (held && (held.target.width !== across || held.target.height !== down)) { held.target.dispose(); held.target = heightTarget(across, down); }
+      if (!held) {
+        const own = createPainter(`${key}/`), where = new Scene();
+        where.add(own.group);
+        heights.set(key, (held = { scene: where, camera: new OrthographicCamera(0, 1, 0, 1, -1000, 1000), painter: own, maskPainters: new Map(), target: heightTarget(across, down) }));
+      }
+      const view: [number, number, number, number] = [x, y, across / sharp, down / sharp];
+      const { camera, painter } = held;
+      camera.left = x; camera.right = x + view[2]; camera.top = y; camera.bottom = y + view[3];
+      camera.updateProjectionMatrix();
+      const drawn = { viewBox: view, shapes, filters: geo.filters };
+      const stats = painter.update(drawn, sharp);
+      paint(drawn, held, sharp, view, held.target, stats);
+      maps.set(key, { texture: held.target.texture, box, part: [(w * sharp) / across, (h * sharp) / down], texels: [w * sharp, h * sharp] });
+    }
+    useHeights(maps);
+  };
 
   const resize = (pixels?: { width: number; height: number }) => {
     const rect = pixels ?? canvas.getBoundingClientRect();
@@ -96,6 +200,10 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       if (rgba) renderer.setClearColor(new Color().setRGB(rgba[0] / 255, rgba[1] / 255, rgba[2] / 255, LinearSRGBColorSpace), rgba[3]);
       else renderer.setClearColor(0x000000, 0);
       const scale = fit * renderer.getPixelRatio();
+      // The objects Reliefs read as a height go first, each on a picture of its own.
+      const clear = rgba ? ([renderer.getClearColor(new Color()), rgba[3]] as const) : null;
+      paintHeights(geo, scale);
+      if (clear) renderer.setClearColor(clear[0], clear[1]); else renderer.setClearColor(0x000000, 0);
       const stats = painter.update(geo, scale);
       // The simulations the frame reads take their steps first (flock.ts).
       for (const flock of painter.flocks) stepFlock(flock, (node) => { void renderer.compute(node as never); });
@@ -104,47 +212,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       for (const particles of painter.particles) stepParticles(particles, (node) => { void renderer.compute(node as never); });
       for (const sim of painter.marbles) sim.run((node) => { void renderer.compute(node as never); }, renderer);
       for (const ropes of painter.ropes) stepRopes(ropes, (node) => { void renderer.compute(node as never); });
-      // With filters or masks, the frame is painted in pieces (see filters.ts); without, at once.
-      const meshes = painter.group.children;
-      const wrapsOf = (list: readonly { userData: Record<string, unknown> }[]) => list.map((mesh) => mesh.userData.wrap as string[]);
-      const wraps = wrapsOf(meshes);
-      const grouped = options.filters !== 'off' && wraps.some((w) => w.length);
-      const blends = new Map<string, Blend>(painter.blends);
-      // The masks the frame uses, and those that those use.
-      const masks = new Map<string, MaskMeshes>();
-      const need = (list: readonly string[][]) => {
-        for (const wrap of list) for (const id of wrap) {
-          // What a mask draws, and the other objects its filters read as maps (Displace › Map › Object).
-          const drawings: [string, Shape[]][] = [];
-          const def = geo.filters?.[id]?.mask;
-          if (def) drawings.push([id, def.shapes]);
-          geo.filters?.[id]?.steps?.forEach((s, i) => { if (s.map) drawings.push([mapKey(id, i), s.map]); });
-          for (const [key, shapes] of drawings) {
-            if (masks.has(key)) continue;
-            let own = maskPainters.get(key);
-            if (!own) {
-              maskPainters.set(key, (own = createPainter(`${key}/`)));
-              scene.add(own.group);
-            }
-            const made = own.update({ viewBox: geo.viewBox, shapes, filters: geo.filters }, scale);
-            stats.built += made.built;
-            stats.kept += made.kept;
-            for (const [k, blend] of own.blends) blends.set(k, blend);
-            const drawn = [...own.group.children], inner = wrapsOf(drawn);
-            masks.set(key, { meshes: drawn, wraps: inner });
-            need(inner);
-          }
-        }
-      };
-      if (grouped) need(wraps);
-      for (const [id, own] of maskPainters) {
-        if (masks.has(id)) continue;
-        scene.remove(own.group);
-        own.dispose();
-        maskPainters.delete(id);
-      }
-      if (grouped) filters.render(scene, camera, meshes, wraps, geo.filters ?? {}, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], masks, blends);
-      else renderer.render(scene, camera);
+      paint(geo, { scene, camera, painter, maskPainters }, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], null, stats);
       return { ms: performance.now() - t0, ...stats };
     },
     resize: (pixels) => resize(pixels),
@@ -159,6 +227,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       arrived();
       last = null;
       painter.dispose();
+      for (const [key, h] of heights) dropHeight(key, h);
       for (const own of maskPainters.values()) own.dispose();
       filters.dispose();
       renderer.dispose();

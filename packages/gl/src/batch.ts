@@ -7,8 +7,9 @@ import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
 import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, normalize, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
-import { lit, parallaxed, patternSample, reliefUniforms, textureUniforms, type ReliefUniforms, type TextureLook, type TextureUniforms, type Unbent } from './texture';
-import { adjusted, adjustUniforms, brightness, reliefStep, sampled, type AdjustUniforms } from './image';
+import { brightness, reliefStep } from './height';
+import { patternSample, relieved, reliefUniforms, textureUniforms, type ReliefKind, type ReliefUniforms, type TextureLook, type TextureUniforms, type Unbent } from './texture';
+import { adjusted, adjustUniforms, sampled, type AdjustUniforms } from './image';
 import { gradientColour, gradientUniforms, type GradientUniforms } from './gradient';
 import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
@@ -57,9 +58,9 @@ export interface BatchUniforms {
   relief?: ReliefUniforms;
 }
 
-export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relieved = false, pre: readonly string[] = [], graded = false): BatchUniforms {
+export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relief: ReliefKind = '', pre: readonly string[] = [], graded = false): BatchUniforms {
   return {
-    ...(relieved ? { relief: reliefUniforms() } : {}),
+    ...(relief ? { relief: reliefUniforms(relief) } : {}),
     ...(textured ? { texture: textureUniforms() } : {}),
     ...(graded ? { gradient: gradientUniforms() } : {}),
     ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0), texels: uniform(new Vector2(1, 1)), adjust: adjustUniforms() } } : {}),
@@ -607,6 +608,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   // Where a pixel is in the document (Relief's light stays there).
   let docPos: N = null;
   const docAt = (): N => { if (!docPos) { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); docPos = w.xy.div(w.w); } return docPos; };
+  // (Where a Relief's height map is laid: the copies' shared drawing, or the document.)
+  const reliefOn = (): N => (uniforms.relief?.map?.world ? vec3(docAt(), 1) : vec3(varying((attribute('position', 'vec3') as N).xy) as N, 1));
   const bent = (across: N | null, down: N | null): Unbent | null => (mirrored
     ? { x: (modelWorldMatrix as N).mul(vec4(mirrorX, 0, 0)).xy, y: (modelWorldMatrix as N).mul(vec4(mirrorY, 0, 0)).xy, across: across ?? vec2(1, 0), down: down ?? vec2(0, 1) }
     : null);
@@ -618,9 +621,10 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       : varying((attribute('position', 'vec3') as N).xy);
     const tex = uniforms.texture, rel = uniforms.relief;
     const heightAt = (q: N): N => patternSample(texture, tex, q).height;
-    const seen: N = rel ? parallaxed(heightAt, at, docAt(), rel) : at;
+    const surface = rel ? relieved(rel, heightAt, at, docAt(), reliefOn(), null, varying((attribute('position', 'vec3') as N).xy), texture.mapping === 'world' && !rel.map ? null : bent(null, null)) : null;
+    const seen: N = surface?.seen ?? at;
     const { colour } = patternSample(texture, tex, seen);
-    shown = mix(rel ? lit(colour, heightAt, seen, docAt(), rel, null, varying((attribute('position', 'vec3') as N).xy), texture.mapping === 'world' ? null : bent(null, null)) : colour, shown, varying(layer));
+    shown = mix(surface ? surface.lit(colour) : colour, shown, varying(layer));
   }
   let seen: N = varying(opacity) as N;
   if (graded && uniforms.gradient) {
@@ -639,12 +643,13 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       : vec3(varying((attribute('position', 'vec3') as N).xy) as N, 1);
     const flat: N = vec2(u.across.dot(where), u.down.dot(where)).toVar();
     const heightAt = (q: N): N => brightness(u.map, q, u.tiling, u.texels).mul(u.shown);
-    const uv: N = uniforms.relief ? parallaxed(heightAt, flat, docAt(), uniforms.relief) : flat;
+    const surface = uniforms.relief ? relieved(uniforms.relief, heightAt, flat, docAt(), reliefOn(), reliefStep(u.texels), varying((attribute('position', 'vec3') as N).xy), picture === 'world' && !uniforms.relief.map ? null : bent(u.across.xy, u.down.xy)) : null;
+    const uv: N = surface?.seen ?? flat;
     const { inside, texel } = sampled(u.map, uv, u.tiling);
     const a: N = texel.a.mul(inside).mul(u.shown), b: N = u.under.w.mul(float(1).sub(a)), alpha: N = a.add(b);
     const fillLayer: N = float(1).sub(varying(layer) as N);
     const colour: N = adjusted(u.adjust, texel.rgb).mul(a).add(u.under.xyz.mul(b)).div(max(alpha, 1e-5));
-    shown = mix(shown, uniforms.relief ? lit(colour, heightAt, uv, docAt(), uniforms.relief, reliefStep(u.texels), varying((attribute('position', 'vec3') as N).xy), picture === 'world' ? null : bent(u.across.xy, u.down.xy)) : colour, fillLayer);
+    shown = mix(shown, surface ? surface.lit(colour) : colour, fillLayer);
     seen = seen.mul(mix(float(1), alpha, fillLayer));
   }
   /**

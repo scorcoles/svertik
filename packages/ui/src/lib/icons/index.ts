@@ -27,6 +27,7 @@ export const icons = {
   grain: 'M3 3h1v1h-1z M7 2h1v1h-1z M12 3h1v1h-1z M5 6h1v1h-1z M10 6h1v1h-1z M2 9h1v1h-1z M7 9h1v1h-1z M13 9h1v1h-1z M4 12h1v1h-1z M9 12h1v1h-1z M12 13h1v1h-1z',
   // Glass: a pane of ribs, a line bent where it crosses them.
   scrape: 'M2 3h4v10H2z M6 4h8 M6 7h6 M6 9h8 M6 12h5',
+  neon: 'M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0 -12 M5 4c4 2 0 6 4 9 M9 3c4 3 1 5 3 8',
   edges: 'M2 11c3 0 3-7 6-7s3 7 6 7 M2 14c4 0 4-7 6-7s2 7 6 7',
   pixelsorting: 'M2 3h3 M7 3h7 M2 6h7 M11 6h3 M2 9h2 M6 9h8 M2 12h9 M13 12h1',
   glass: 'M1.5 1.5h13v13h-13z M5.5 1.5v13 M10 1.5v13 M1.5 9l2-2 2 2 2-2 2.5 2 2-2 2.5 2',

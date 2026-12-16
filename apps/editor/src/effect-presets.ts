@@ -106,6 +106,8 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Blast'), params: { amount: 1, force: 1.6, spin: 360, chaos: 0.8 } },
     { name: t('Drift'), params: { amount: 0.6, force: 0.3, spin: 30, shrink: 0, chaos: 0.2 } },
     { name: t('Boom'), params: { amount: fx('easeOut(clamp(scene.time / 1.5, 0, 1))', 1), force: 1.2, spin: 180 } },
+    { name: t('Inertia'), tip: t('Thrown at Start, they fly on by themselves'), params: { motion: 'inertia', start: 1, force: 0.8, drag: 0.3, gravity: 0, spin: 180 } },
+    { name: t('Fireworks'), params: { motion: 'inertia', start: 1, force: 1.4, drag: 1.5, gravity: 0.5, spin: 180, chaos: 0.8 } },
   ],
   mosaic: [
     { name: t('Tiles'), params: { columns: 10, rows: 10, gutter: [3, 3] } },
@@ -456,6 +458,14 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Open out'), params: { angle: 90, amount: 60, both: true } },
     { name: t('Moving seam'), params: { angle: -45, amount: 70, offset: fx('45 * sin(scene.time * 2)') } },
   ],
+  neon: [
+    { name: t('Glass ball'), params: {} },
+    { name: t('Colors passing'), tip: t('Whole areas change colour, fast'), params: { speed: 0.5 } },
+    { name: t('Nested threads'), tip: t('Lines inside lines, for smooth gradients'), params: { repeat: 6, width: 3 } },
+    { name: t('Embers'), params: { colors: ['#0c0503', '#3a0d08', '#d8401f', '#ffb347'], rimColor: '#ffb08a' } },
+    { name: t('Own colors'), tip: t('The colours of the drawing itself'), params: { coloring: 'drawing', body: 0.7 } },
+    { name: t('Flat'), tip: t('Without the lens: for letters and wide drawings'), params: { lens: 0, rim: 5 } },
+  ],
   edges: [
     { name: t('Threads'), tip: t('Thin lines in the colours of the change'), params: { width: 1.5, strength: 3 } },
     { name: t('Neon tubes'), params: { width: 8, strength: 3, threshold: 0.05 } },
@@ -515,7 +525,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints (or paints in full: Glass's rings, Fold's light): their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['pixelsorting', 'edges', 'texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
+export const GPU_PRESETS = new Set(['pixelsorting', 'edges', 'neon', 'texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,

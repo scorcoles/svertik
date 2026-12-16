@@ -7,6 +7,10 @@ svertik is alpha software. Save project files regularly.
 ### Added
 - Clone: Direction. A grid can grow from the drawing towards a side or a corner, and a line on from it (Forward), with the drawing staying where it is.
 - Edges (GL): a filter that leaves only the lines where the picture changes, in the colours of the change, the drawing's or one of yours.
+- Neon (GL): put it after a Texture, an Image Fill, a gradient or a Marble and it becomes a glass ball of light: coloured by its brightness with your palette, bent by a lens, with lines of light where it changes, a lit rim and a glow.
+- Relief: Height › Object. The relief comes from another object (a picture, a text, a Texture, a gradient), over any fill: the colour from one place, the bumps from another.
+- Sand: an Explosion after it throws its grains one by one. With an Explosion (or anything else that moves the drawing) before it, the sand no longer starts again every frame: it spills and fills the pieces where they go.
+- Explosion: Motion › Inertia. Thrown at the second you say, the pieces fly on by themselves instead of stopping, with Drag and Gravity. Force goes up to 1000 % (it was 300 %).
 - Glow: From › Light. What is bright in the drawing glows in its own colour. Size now reaches 200 px.
 - Marble: the deformers after it (Spherize, Twist, Wave, Noise, Bend, Fold…) bend its liquid instead of leaving it in one flat colour.
 - Release: From › Into. Pour the pieces into other objects (the letters of a logo): they are shared out by size, come out inside each one and fill it. The Gravity or Physics after it keeps them in, with no Solids to set up.
@@ -14,7 +18,8 @@ svertik is alpha software. Save project files regularly.
 - Faster on the GPU, looking the same: Marble's paint (the less Detail and Shine it has on, the lighter), Textures without Warp, and wide blurs (Blur, Shadow, Glow).
 
 ### Fixed
-- Gravity and Physics: tall piles no longer sink into themselves, and piles with many bodies at rest are several times faster.
+- Gravity and Physics: tall piles no longer sink into themselves, small pieces of a large drawing collide as they are drawn (circles were coarse polygons), and piles with many bodies at rest are several times faster.
+- Soft Body with Particles: particles born on top of one another are parted gently instead of shooting off to the walls, new ones appear at the emitter and not where the nearest one is, and two soft bodies that meet bounce off each other's motion.
 - Toolbar: the Fill and Stroke swatches keep their size when the paint is a gradient.
 - Object Fill: what it packed goes with the container when it turns, flips or grows, instead of being worked out again every frame. With Turn at 0, the copies of a turned container now turn with it.
 
