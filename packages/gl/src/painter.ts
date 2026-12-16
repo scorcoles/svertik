@@ -870,12 +870,14 @@ export function createPainter(tag = ''): Painter {
         if (batch.ropes) {
           // A Rope's chains (ropes.ts): simulated on the GPU, each drawn as a ribbon along its nodes.
           const spec = batch.ropes, flat = !perspective;
+          // (Room for more than there are: a count that changes every frame doesn't build them again each time.)
+          const room = 2 ** Math.ceil(Math.log2(Math.max(1, spec.count)));
           if (!paints.stroke) return;
-          const look = `${spec.count}|${spec.nodes}|${flat}`;
+          const look = `${room}|${spec.nodes}|${flat}`;
           let built = ropePool.get(spec.key);
           if (built && built.look !== look) { dropRopes(built); built = undefined; }
           if (!built) {
-            const sim = createRopes(spec.key, spec.count, spec.nodes, tables), uniforms = ropeUniforms(), nodes = ropeNodes(sim, uniforms);
+            const sim = createRopes(spec.key, room, spec.nodes, tables), uniforms = ropeUniforms(), nodes = ropeNodes(sim, uniforms);
             const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
             node.positionNode = nodes.position;
             node.colorNode = nodes.color;

@@ -355,6 +355,13 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Dense'), params: { points: 200, skip: 73 } },
     { name: t('Turning'), params: { phase: fx('scene.time * 20') } },
   ],
+  spiderweb: [
+    { name: t('Orb'), params: {} },
+    { name: t('Neat'), params: { irregularity: 0, sag: 0.15 } },
+    { name: t('Old'), params: { irregularity: 0.9, sag: 0.2, turns: 8 } },
+    { name: t('Off centre'), params: { center: [0.35, 0.3], spokes: 24 } },
+    { name: t('Tangle'), params: { web: 'tangle', irregularity: 0.6 } },
+  ],
   wavelines: [
     { name: t('Ridges'), params: { spacing: 10, amplitude: 40, invert: true } },
     { name: t('Calm'), params: { amplitude: 8, wavelength: 300, invert: true } },

@@ -312,7 +312,7 @@ describe('svertikGL Each', () => {
       expect(ropePainter.ropes).toHaveLength(1);
       expect(ropePainter.ropes[0]!.plan!.steps).toBeGreaterThan(0);
       ropePainter.dispose();
-      // Many loose lines (String Art's), too: each a chain. Not while they move, nor with an effect after it that needs them.
+      // Many loose lines (String Art's), too: each a chain. Not with an effect after it that needs them.
       const art = (phase: number, time: number, after: unknown[] = []) => ({ version: 1, document: { width: 400, height: 400 }, objects: [{ kind: 'shape', id: 'o', name: 'O', shape: 'ellipse', params: { width: 300, height: 300, fill: true, fillColor: '#00ff00' }, stack: [
         { id: 'sa', type: 'stringart', params: { points: 40, skip: 13, phase, inside: false } },
         { id: 'art-air', type: 'wind', params: { speed: 100, catch: 2 } },
@@ -325,8 +325,12 @@ describe('svertikGL Each', () => {
       expect(strings.wind!.velocity[0]).toBeCloseTo(100, 6);
       close(Array.from(strings.colors.slice(0, 3)), [0, 1, 0], 4);
       expect(eachBatchOf(loose.shapes[0])!.expand().shapes).toHaveLength(40);
-      expect(at(artists, art(5, 0.2), 0.2).shapes).toHaveLength(40);
-      expect(at(artists, art(5, 0.3), 0.3).shapes).toHaveLength(1);
+      // (While they move the engine runs them, and they are drawn the same way.)
+      const turned = at(artists, art(5, 0.2), 0.2), run = eachBatchOf(turned.shapes[0])!;
+      expect(run.ropes!.placed).toBe(true);
+      const tenth = run.expand().shapes[10]!.subpaths[0]!;
+      close(Array.from(run.ropes!.home.slice(10 * 22 + 10, 10 * 22 + 12)), [...tenth.segs[4]!.p], 3);
+      expect(eachBatchOf(at(artists, art(5, 0.3), 0.3).shapes[0])!.ropes!.placed).toBeUndefined();
       expect(at(gpu(), art(0, 0.1, [{ id: 'g', type: 'gradient', params: {} }]), 0.1).shapes.some((shape) => eachBatchOf(shape))).toBe(false);
       // With Resize, which the shader doesn't do, the copies are the engine's.
       const grown = JSON.parse(JSON.stringify(landing).replace('"resize":false', '"resize":true').replace('sw-land', 'sw-grow')) as SceneV1;

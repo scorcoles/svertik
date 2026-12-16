@@ -76,6 +76,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Network](effects/network.md) | `network` | Draws elastic links between the shapes while leaving them in place. |
 | [Weave](effects/weave.md) | `weave` | At every crossing between open stroked paths, alternates which path passes over and cuts a small gap into the path underneath. |
 | [String Art](effects/stringart.md) | `stringart` | Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. |
+| [Spider Web](effects/spiderweb.md) | `spiderweb` | Spins a spider's web inside each closed figure, every thread an open line and an element of its own. |
 | [Trace](effects/trace.md) | `trace` | A trail: the drawing becomes the path another object's center followed during the last `length` seconds of the animation, keeping its style. |
 | [Halftone](effects/halftone.md) | `halftone` | A halftone screen: the drawing sampled on a rotated grid where each cell becomes a mark (circle, square, diamond, line or ring) sized by the tone. |
 | [Crosshatch](effects/crosshatch.md) | `crosshatch` | Pen-drawing shading with parallel lines: up to four layers of hatching (at Angle, then +90°, +45° and −45°), each drawn only where the tone is darker than its threshold, so dark areas get denser cross-hatching. |

@@ -47,6 +47,18 @@ describe('rope', () => {
     expect(Math.abs(held[held.length - 1]![1])).toBeLessThan(hung[hung.length - 1]![1] / 4);
   });
 
+  it('Slack: a straight line hangs with that much more length; Elastic: it stretches under its weight', () => {
+    const line = (end: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 100 120"><path d="M0 0L${end} 0" stroke="#000" fill="none"/></svg>`;
+    const length = (p: readonly (readonly [number, number])[]) => p.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] - p[i]![0], q[1] - p[i]![1]), 0);
+    const loose = nodes(3, { slack: 0.4 }, line(91));
+    expect(length(loose) / 91).toBeCloseTo(1.4, 1);
+    expect(loose[12]![1]).toBeGreaterThan(25);
+    expect(length(nodes(3, {}, line(92))) / 92).toBeCloseTo(1, 1);
+    const some = length(nodes(3, { elastic: 0.4, pin: 'start' }, line(93))) / 93, more = length(nodes(3, { elastic: 0.9, pin: 'start' }, line(94))) / 94;
+    expect(some).toBeGreaterThan(1.05);
+    expect(more).toBeGreaterThan(some);
+  });
+
   it('settles a drawn hump into its rest shape before time 0', () => {
     const hump = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 100 120"><path d="M0 0C20 -80 80 -80 100 0" stroke="#000" fill="none"/></svg>';
     expect(nodes(0, { settle: 3 }, hump)[12]![1]).toBeGreaterThan(20);

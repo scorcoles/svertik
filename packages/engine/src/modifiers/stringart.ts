@@ -4,7 +4,7 @@ import { defineModifier } from '../modifier';
 import { figures } from './separate';
 
 /** The parts of the chord a–b inside a figure (its outline and holes as polygons). `size`: shorter ones than a sliver of it are left out. */
-function within(a: Vec2, b: Vec2, polys: Vec2[][], size: number): [Vec2, Vec2][] {
+export function within(a: Vec2, b: Vec2, polys: Vec2[][], size: number): [Vec2, Vec2][] {
   const dx = b[0] - a[0], dy = b[1] - a[1], cuts = [0, 1];
   for (const poly of polys) for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const p = poly[j]!, q = poly[i]!;

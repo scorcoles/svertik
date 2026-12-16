@@ -19,7 +19,7 @@
     // Repeat
     'clone', 'mirror', 'objectfill', 'particles', 'echo', 'fractal',
     // Draw
-    'contour', 'halftone', 'wavelines', 'crosshatch', 'dithering', 'pixelate', 'widthprofile', 'ends', 'connect', 'network', 'weave', 'stringart', 'trace',
+    'contour', 'halftone', 'wavelines', 'crosshatch', 'dithering', 'pixelate', 'widthprofile', 'ends', 'connect', 'network', 'weave', 'stringart', 'spiderweb', 'trace',
     // Effect
     'each', 'shapevalues', 'step', 'stagger', 'range', 'field', 'oscillate', 'wiggle', 'pulse', 'shake', 'event', 'sound', 'keep', 'sort', 'intersection', 'overlap', 'life', 'rigidpieces',
     // Motion

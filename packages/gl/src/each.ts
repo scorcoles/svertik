@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP,
+  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -1994,7 +1994,7 @@ const ropeForces = (p: any, ctx: ModifierContext, wind: RopeSpec['wind']) => {
   const [px, py] = p.space === 'scene' ? p.pointer : fromFraction(ctx.bounds, p.pointer);
   return {
     time: p.time, gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)),
-    free: p.pin === 'start', keep: keep * keep * ROPE_KEEP, pointer: [px, py, Math.max(0, p.radius) * size] as [number, number, number], settle: Math.max(0, p.settle), wind,
+    free: p.pin === 'start', keep: keep * keep * ROPE_KEEP, slack: Math.max(0, p.slack ?? 0), grip: ropeGrip(p.elastic ?? 0, Math.max(1, Math.round(p.stiffness))), pointer: [px, py, Math.max(0, p.radius) * size] as [number, number, number], settle: Math.max(0, p.settle), wind,
   };
 };
 
@@ -2010,7 +2010,8 @@ const afterLines = new Set(['ends', 'wind', ...builtins.filter((d) => d.kind ===
 
 /**
  * Many loose lines of one look (String Art's, a Path of many open contours) as chains for the GPU, as a Clone's copies.
- * Lines that move from frame to frame stay with the engine, which starts their chains again. Null: not such lines.
+ * Lines that move from frame to frame are run by the engine, which starts their chains again, and only drawn there
+ * (so they look the same). Null: not such lines.
  */
 function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => Geometry): Geometry | null {
   const first = geo.shapes[0];
@@ -2055,12 +2056,21 @@ function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => G
     if (!held && looseLines.size > 32) looseLines.clear();
     looseLines.set(key, (held = { home, colors, version: ++ropeVersions, time: p.time, moving: !!held && held.time !== p.time && !alike(held.home, home) }));
   }
-  if (held.moving) return null;
   const made = plainBatch({ ...first, subpaths: [], packed: { source: UNIT_LINE, matrices, box: [x0, y0, x1, y1] } }, key, expand);
   if (!made) return null;
   const { data, program } = made.batch.binding;
   inks.forEach((ink, i) => data.set(ink, i * program.stride + COPY.color));
-  const ropes: RopeSpec = { key, count, nodes, home: held.home, colors: held.colors, version: held.version, ...ropeForces(p, ctx, first.wind?.[0] ?? null) };
+  let at = held.home, version = held.version;
+  if (held.moving) {
+    at = new Float32Array(home.length);
+    let o = 0;
+    for (const shape of expand().shapes) for (const sp of shape.subpaths) {
+      at[o++] = sp.start[0]; at[o++] = sp.start[1];
+      for (const seg of sp.segs) { at[o++] = seg.p[0]; at[o++] = seg.p[1]; }
+    }
+    version = ++ropeVersions;
+  }
+  const ropes: RopeSpec = { key, count, nodes, home: at, colors: held.colors, version, ...(held.moving ? { placed: true } : {}), ...ropeForces(p, ctx, first.wind?.[0] ?? null) };
   return { ...geo, shapes: [{ ...paintsOf(first), subpaths: made.outline, style: first.style, batch: { ...made.batch, ropes } }] };
 }
 

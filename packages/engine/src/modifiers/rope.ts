@@ -89,7 +89,11 @@ function build(geo: Geometry, segments: number): Place[] {
   return ropes;
 }
 
-interface Forces { gravity: number; damping: number; iterations: number; /** The far end hangs free. */ free?: boolean; /** Pull of each node towards where it was drawn (1/s²). */ keep?: number }
+interface Forces { gravity: number; damping: number; iterations: number; /** The far end hangs free. */ free?: boolean; /** Pull of each node towards where it was drawn (1/s²). */ keep?: number; /** How much longer than drawn each link is (a fraction of it). */ slack: number; /** ropeGrip */ grip: number }
+/** What is left of each link's correction per step at Elastic 1 (a spring: the less, the further it stretches). */
+const SOFTEST = 0.03;
+/** How much of a link's error each of the `iterations` passes of a step takes away, for Elastic 0–1 (0: all of it). */
+export const ropeGrip = (elastic: number, iterations: number) => (elastic > 0 ? 1 - Math.pow(1 - Math.pow(SOFTEST, Math.min(1, elastic)), 1 / iterations) : 1);
 /** Keep shape at 1: a node a px away from its drawn place is pulled back this hard (px/s² per px). */
 export const ROPE_KEEP = 240;
 export const ROPE_STEP = 1 / 120;
@@ -115,7 +119,7 @@ function step(ropes: Place[], t: number, f: Forces, ptr: [number, number, number
     // Only ropes with a node near the obstacle (before the step) need the contact test.
     let near = false;
     if (pr > 0) for (let i = 1; i < end; i++) {
-      const dx = pos[i * 2]! - px, dy = pos[i * 2 + 1]! - py, reach = pr + 3 * link;
+      const dx = pos[i * 2]! - px, dy = pos[i * 2 + 1]! - py, reach = pr + 3 * link * (1 + f.slack);
       if (dx * dx + dy * dy < reach * reach) { near = true; break; }
     }
     for (let i = 1; i < end; i++) {
@@ -141,7 +145,10 @@ function step(ropes: Place[], t: number, f: Forces, ptr: [number, number, number
       for (let i = 0; i < n - 1; i++) {
         const dx = pos[i * 2 + 2]! - pos[i * 2]!, dy = pos[i * 2 + 3]! - pos[i * 2 + 1]!;
         const d = Math.sqrt(dx * dx + dy * dy) || 1e-9;
-        const k = (d - rest[i]!) / d;
+        const full = rest[i]! * (1 + f.slack);
+        // (A rope with slack only pulls: its links may be shorter while it falls.)
+        if (f.slack > 0 && d < full) continue;
+        const k = (d - full) / d * f.grip;
         // A pinned end doesn't move: the link moves only its free end (fully), or both (half each).
         const last = i === n - 2 && !f.free;
         const wa = i === 0 ? 0 : last ? 1 : 0.5, wb = last ? 0 : i === 0 ? 1 : 0.5;
@@ -180,7 +187,7 @@ function toCubics(pos: Float64Array): { start: Vec2; segs: Cubic[] } {
 /**
  * Rope: open paths hang as ropes pinned at both ends, or at their start only (Pinned: a hair, a tentacle), and
  * pulled back to their drawn shape as much as Keep shape says. Gravity (fraction of the drawing size per s²), Damping
- * and Stiffness shape the chain, and a Wind before it blows it; Pointer and Radius place a round obstacle that pushes it. Bind
+ * and Stiffness shape the chain, Slack makes it longer than drawn and Elastic lets it stretch, and a Wind before it blows it; Pointer and Radius place a round obstacle that pushes it. Bind
  * Time to the scene clock. Closed paths are left alone.
  */
 export const rope = defineModifier({
@@ -193,6 +200,8 @@ export const rope = defineModifier({
     damping: { type: 'number', default: 0.8, min: 0, max: 20, step: 0.05, label: 'Damping', ramp: false },
     stiffness: { type: 'number', default: 14, min: 1, max: 60, step: 1, label: 'Stiffness', animatable: false, ramp: false },
     segments: { type: 'number', default: 24, min: 4, max: 120, step: 1, label: 'Segments', animatable: false, ramp: false },
+    slack: { type: 'number', display: 'percent', default: 0, min: 0, max: 2, step: 0.01, label: 'Slack', ramp: false },
+    elastic: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Elastic', ramp: false },
     pin: { type: 'enum', default: 'both', options: ['both', 'start'] as const, label: 'Pinned', animatable: false },
     keep: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Keep shape', ramp: false },
     pointer: { type: 'point', default: [-2, -2], unit: 'fraction', label: 'Pointer', group: 'Pointer' },
@@ -210,7 +219,7 @@ export const rope = defineModifier({
     let st = byKey.get(key) ?? bySignature.get(sigKey);
     const size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
     const keep = Math.max(0, Math.min(1, p.keep ?? 0));
-    const forces: Forces = { gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)), free: p.pin === 'start', keep: keep * keep * ROPE_KEEP };
+    const forces: Forces = { gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)), free: p.pin === 'start', keep: keep * keep * ROPE_KEEP, slack: Math.max(0, p.slack ?? 0), grip: ropeGrip(p.elastic ?? 0, Math.max(1, Math.round(p.stiffness))) };
     const winds = geo.shapes.map((shape) => shape.wind);
     // `scene`: the pointer is in the rope's own coordinates (px), as scene.mouse.posX / posY give it.
     const [fx, fy] = p.space === 'scene' ? p.pointer : fromFraction(ctx.bounds, p.pointer);

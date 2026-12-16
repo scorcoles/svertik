@@ -89,6 +89,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   network: one(() => import('./network'), 'network'),
   spirograph: one(() => import('./spirograph'), 'spirograph'),
   stringart: one(() => import('./stringart'), 'stringart'),
+  spiderweb: one(() => import('./spiderweb'), 'spiderweb'),
   weave: one(() => import('./weave'), 'weave'),
   // Effect (per element)
   gravity: one(() => import('./gravity'), 'gravity'),

@@ -471,7 +471,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   castshadow: 'Style',
   // New marks and lines drawn from the drawing (tone, links, curves).
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
-  network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', connect: 'Draw', trace: 'Draw',
+  network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', spiderweb: 'Draw', connect: 'Draw', trace: 'Draw',
   // Cutting the drawing into pieces, or part of it away.
   boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut',
   // Remaking its outline.

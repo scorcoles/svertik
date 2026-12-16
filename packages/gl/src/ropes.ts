@@ -32,6 +32,8 @@ export interface RopeSpec {
   /** Each node as drawn (x, y), rope after rope; `version` changes when they do. */
   home: Float32Array;
   version: number;
+  /** The nodes are where the ropes are now (the engine ran them): they are only drawn. */
+  placed?: boolean;
   /** Each rope's colour (r, g, b in 0–1). */
   colors: Float32Array;
   time: number;
@@ -41,6 +43,9 @@ export interface RopeSpec {
   iterations: number;
   /** The far end hangs free. */
   free: boolean;
+  /** How much longer than drawn each link is, and how much of its error a pass takes away (the engine's ropeGrip). */
+  slack: number;
+  grip: number;
   /** Pull towards the drawn shape (1/s²). */
   keep: number;
   /** The round obstacle: x, y, radius. */
@@ -79,7 +84,7 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
   const home: N = instancedArray(new Float32Array(total * 2), 'vec2');
   const colors: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const u = {
-    gravity: uniform(0), keepSpeed: uniform(1), iterations: uniform(1), free: uniform(0), keep: uniform(0), time: uniform(0),
+    gravity: uniform(0), keepSpeed: uniform(1), iterations: uniform(1), free: uniform(0), keep: uniform(0), slack: uniform(0), grip: uniform(1), time: uniform(0),
     pointer: uniform(new Vector3()),
     wind: uniform(new Vector2()), steady: uniform(1), gust: uniform(0), gustRate: uniform(0), turbulence: uniform(0), eddy: uniform(1), catch: uniform(0), row: uniform(0), from: uniform(new Vector2()), radial: uniform(0),
   } as Record<string, N>;
@@ -111,8 +116,10 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
       Loop({ start: int(0), end: int(nodes - 1), type: 'int', condition: '<' }, ({ i }: { i: N }) => {
         const a: N = at(i).toVar(), b: N = at(i.add(1)).toVar();
         const d: N = b.xy.sub(a.xy).toVar(), far: N = max(length(d), float(1e-9)).toVar();
-        const rest: N = length(home.element(base.add(i).add(1)).sub(home.element(base.add(i))));
-        const k: N = d.mul(far.sub(rest).div(far)).toVar();
+        const rest: N = length(home.element(base.add(i).add(1)).sub(home.element(base.add(i)))).mul(u.slack.add(1)).toVar();
+        // (A rope with slack only pulls: its links may be shorter while it falls.)
+        const loose: N = u.slack.greaterThan(0).and(far.lessThan(rest));
+        const k: N = d.mul(select(loose, float(0), far.sub(rest).div(far).mul(u.grip))).toVar();
         // A pinned end doesn't move: the link moves only its free end (fully), or both (half each).
         const last: N = i.equal(int(nodes - 2)).and(u.free.lessThan(0.5));
         const wa: N = select(i.equal(int(0)), float(0), select(last, float(1), float(0.5))), wb: N = select(last, float(0), select(i.equal(int(0)), float(1), float(0.5)));
@@ -140,8 +147,10 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
 
 /** This frame's values and what the ropes owe; started again when they are new or time went back or jumped. */
 export function updateRopes(ropes: Ropes, spec: RopeSpec, tables: NoiseTables): void {
-  const time = Math.max(0, spec.time), started = `${spec.count}|${spec.nodes}|${spec.free}|${spec.settle}`;
+  const time = Math.max(0, spec.time), started = `${spec.count}|${spec.nodes}|${spec.free}|${spec.settle}|${!!spec.placed}`;
   ropes.plan = null;
+  ropes.uniforms.slack!.value = spec.placed ? 0 : spec.slack;
+  const placed = !!spec.placed && ropes.homeVersion !== spec.version;
   if (ropes.homeVersion !== spec.version) {
     (ropes.home.value.array as Float32Array).set(spec.home);
     ropes.home.value.needsUpdate = true;
@@ -150,7 +159,7 @@ export function updateRopes(ropes: Ropes, spec: RopeSpec, tables: NoiseTables): 
     ropes.homeVersion = spec.version;
   }
   let settle = 0;
-  if (ropes.started !== started || time < ropes.time - STEP || time - ropes.time > MAX_ADVANCE) {
+  if (placed || ropes.started !== started || time < ropes.time - STEP || time - ropes.time > MAX_ADVANCE) {
     const state = ropes.state.value.array as Float32Array;
     for (let i = 0, n = spec.count * spec.nodes; i < n; i++) {
       const x = spec.home[i * 2]!, y = spec.home[i * 2 + 1]!;
@@ -161,8 +170,10 @@ export function updateRopes(ropes: Ropes, spec: RopeSpec, tables: NoiseTables): 
     // (From time 0 near the start, as the engine's: the document's Head start.)
     ropes.time = time <= FROM_START ? 0 : Math.max(0, time - WARMUP);
     ropes.pointer = spec.pointer;
+    if (spec.placed) ropes.time = time;
     settle = Math.min(MAX_SETTLE, Math.round(Math.max(0, spec.settle) / STEP));
   }
+  if (spec.placed) return;
   const steps = Math.floor((time - ropes.time) / STEP + 1e-6);
   if (steps <= 0 && !settle) return;
   const wind = spec.wind;
@@ -175,7 +186,7 @@ export function stepRopes(ropes: Ropes, compute: (node: unknown) => void): void 
   const plan = ropes.plan;
   if (!plan) return;
   const u = ropes.uniforms, { spec } = plan, wind = spec.wind;
-  u.gravity.value = spec.gravity; u.iterations.value = spec.iterations; u.free.value = spec.free ? 1 : 0; u.keep.value = spec.keep;
+  u.gravity.value = spec.gravity; u.iterations.value = spec.iterations; u.free.value = spec.free ? 1 : 0; u.keep.value = spec.keep; u.grip.value = spec.grip;
   if (wind) {
     (u.wind.value as Vector2).set(wind.velocity[0], wind.velocity[1]);
     u.steady.value = wind.steady ?? 1; placeAir(u, wind);
@@ -269,7 +280,7 @@ export function ropeNodes(ropes: Ropes, uniforms: RopeUniforms): { position: N; 
     // (The rows beyond the ends: straight on from them.)
     const beyond: N = select(where.y.lessThan(0), margin.negate(), select(where.y.greaterThan(1), margin, float(0))).toVar();
     // Its links are all as long as drawn (the chain doesn't stretch).
-    const rest: N = length(home.element(base.add(1)).sub(home.element(base))).toVar();
+    const rest: N = length(home.element(base.add(1)).sub(home.element(base))).mul(ropes.uniforms.slack!.add(1)).toVar();
     run.assign(float(link).add(t).mul(rest).add(beyond));
     whole.assign(rest.mul(nodes - 1));
     across.assign(where.z.mul(drawn.mul(0.5).add(1)));

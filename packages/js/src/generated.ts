@@ -763,6 +763,10 @@ export interface RopeParams {
   stiffness?: Num;
   /** Segments. Default 24. 4 to 120. */
   segments?: Num;
+  /** Slack. Default 0. 0 to 2. */
+  slack?: Num;
+  /** Elastic. Default 0. 0 to 1. */
+  elastic?: Num;
   /** Pinned. Default "both". */
   pin?: "both" | "start";
   /** Keep shape. Default 0. 0 to 1. */
@@ -777,7 +781,7 @@ export interface RopeParams {
   settle?: Num;
 }
 
-/** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
+/** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Slack gives each rope that much more length than it was drawn with, so a straight line has something to fall and hang with; Elastic lets it stretch under its own weight and spring back. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
 export function rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): Effect<RopeParams>;
 export function rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): Effect<RopeParams>;
 export function rope(...args: unknown[]): Effect<RopeParams> { return effect<RopeParams>("rope", ...(args as [])); }
@@ -1297,6 +1301,30 @@ export interface StringArtParams {
 export function stringArt(params?: StringArtParams, ...rest: EffectRest<StringArtParams>): Effect<StringArtParams>;
 export function stringArt(name: string, params?: StringArtParams, ...rest: EffectRest<StringArtParams>): Effect<StringArtParams>;
 export function stringArt(...args: unknown[]): Effect<StringArtParams> { return effect<StringArtParams>("stringart", ...(args as [])); }
+
+export interface SpiderWebParams {
+  /** Type. Default "orb". */
+  web?: "orb" | "tangle";
+  /** Spokes. Default 18. 3 to 64. Only when web is orb. */
+  spokes?: Num;
+  /** Turns. Default 12. 1 to 40. Only when web is orb. */
+  turns?: Num;
+  /** Threads. Default 80. 2 to 400. Only when web is tangle. */
+  threads?: Num;
+  /** Sag. Default 0.12. 0 to 0.5. */
+  sag?: Num;
+  /** Irregularity. Default 0.25. 0 to 1. */
+  irregularity?: Num;
+  /** Center. Default [0.5,0.5]. In fractions of the size. Only when web is orb. */
+  center?: [Num, Num];
+  /** Seed. Default 1. */
+  seed?: Num;
+}
+
+/** Spider Web. Spins a spider's web inside each closed figure, every thread an open line and an element of its own. Orb: Spokes threads out of Center (a fraction of the figure's box) to the outline and a spiral of Turns across them, each stretch bowed towards the centre by Sag. Tangle: Threads hung from side to side and from one another, as in a corner, dropping by Sag. Irregularity moves them off their regular places and Seed draws another web. The threads are cut at the outline. A Gradient colours them, and a Rope after it lets each one hang and swing on its own. */
+export function spiderWeb(params?: SpiderWebParams, ...rest: EffectRest<SpiderWebParams>): Effect<SpiderWebParams>;
+export function spiderWeb(name: string, params?: SpiderWebParams, ...rest: EffectRest<SpiderWebParams>): Effect<SpiderWebParams>;
+export function spiderWeb(...args: unknown[]): Effect<SpiderWebParams> { return effect<SpiderWebParams>("spiderweb", ...(args as [])); }
 
 export interface SpirographParams {
   /** Gear. Default "hypo". */
@@ -3984,7 +4012,7 @@ declare module './core' {
     /** Compress. Crowds the drawing towards a center line along one axis (Strength > 0) or spreads it away from it (Strength < 0); both ends of the box stay put and the order of points is kept. The center goes from Start at one edge (top for axis x, left for axis y) to End at the other (fractions across the axis). With Rigid Pieces first, evenly spaced marks keep their shape and pile into a solid bar at the center, so a Clone grid gets a dense band that can sweep diagonally row by row. */
     compress(params?: CompressParams, ...rest: EffectRest<CompressParams>): this;
     compress(name: string, params?: CompressParams, ...rest: EffectRest<CompressParams>): this;
-    /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
+    /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Slack gives each rope that much more length than it was drawn with, so a straight line has something to fall and hang with; Elastic lets it stretch under its own weight and spring back. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; keep Rope first in the stack (after a Wind), as it keeps its state between frames. Closed paths are left alone. */
     rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     /** Ends. A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. */
@@ -4059,6 +4087,9 @@ declare module './core' {
     /** String Art. Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. Points controls the sampling resolution, Skip changes the star pattern and Phase shifts where sampling begins. Inside cuts the strings at the outline, so they stay within the drawing (none across a hollow or a hole); off, they go straight from point to point. */
     stringArt(params?: StringArtParams, ...rest: EffectRest<StringArtParams>): this;
     stringArt(name: string, params?: StringArtParams, ...rest: EffectRest<StringArtParams>): this;
+    /** Spider Web. Spins a spider's web inside each closed figure, every thread an open line and an element of its own. Orb: Spokes threads out of Center (a fraction of the figure's box) to the outline and a spiral of Turns across them, each stretch bowed towards the centre by Sag. Tangle: Threads hung from side to side and from one another, as in a corner, dropping by Sag. Irregularity moves them off their regular places and Seed draws another web. The threads are cut at the outline. A Gradient colours them, and a Rope after it lets each one hang and swing on its own. */
+    spiderWeb(params?: SpiderWebParams, ...rest: EffectRest<SpiderWebParams>): this;
+    spiderWeb(name: string, params?: SpiderWebParams, ...rest: EffectRest<SpiderWebParams>): this;
     /** Spirograph. Draws a closed rolling-gear curve inside the input bounds. Hypo rolls a wheel inside a ring; Epi rolls it outside. Ring teeth and Wheel teeth determine the gear ratio, Pen offset moves the drawing point away from the wheel centre, and Detail controls curve resolution. */
     spirograph(params?: SpirographParams, ...rest: EffectRest<SpirographParams>): this;
     spirograph(name: string, params?: SpirographParams, ...rest: EffectRest<SpirographParams>): this;
@@ -4433,6 +4464,7 @@ export const EFFECT_METHODS = {
   network: "network",
   weave: "weave",
   stringArt: "stringart",
+  spiderWeb: "spiderweb",
   spirograph: "spirograph",
   trace: "trace",
   echo: "echo",

@@ -4,6 +4,10 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+- Spider Web (Draw): a web inside each closed figure, Orb (spokes and a spiral) or Tangle (threads hung from side to side and from one another); each thread an element.
+- Rope: Slack (more length than drawn, to fall and hang) and Elastic (it stretches under its own weight and springs back).
+
 ### Changed
 - svertikGL: a Rope on many loose lines that stand still (String Art's, a Path with many open contours) is simulated and drawn on the GPU, as after a Clone.
 - Wind is out of Experimental: it is in the Motion menu, with the simulations it blows on.
