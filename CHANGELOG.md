@@ -5,6 +5,7 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Changed
+- svertikGL: a Rope on many loose lines that stand still (String Art's, a Path with many open contours) is simulated and drawn on the GPU, as after a Clone.
 - Wind is out of Experimental: it is in the Motion menu, with the simulations it blows on.
 - String Art › Inside (on): the strings are cut at the outline, so on a concave drawing, a letter or a shape with holes they stay within it instead of crossing the gaps. Off, as before.
 - Gradient on lines alone (String Art, Wave Lines, an open path with no fill) paints their stroke, whatever Apply to says: they have no fill to paint.

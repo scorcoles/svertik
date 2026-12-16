@@ -1988,8 +1988,84 @@ const marking = (real: ModifierDef<any>, by: 'wind' | 'flow'): ModifierDef<any> 
 });
 export const deferredWind = marking(realOf('wind'), 'wind'), deferredFlow = marking(realOf('flow'), 'flow');
 
+/** What a Rope runs with on the GPU besides its chains. */
+const ropeForces = (p: any, ctx: ModifierContext, wind: RopeSpec['wind']) => {
+  const size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1, keep = Math.max(0, Math.min(1, p.keep ?? 0));
+  const [px, py] = p.space === 'scene' ? p.pointer : fromFraction(ctx.bounds, p.pointer);
+  return {
+    time: p.time, gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)),
+    free: p.pin === 'start', keep: keep * keep * ROPE_KEEP, pointer: [px, py, Math.max(0, p.radius) * size] as [number, number, number], settle: Math.max(0, p.settle), wind,
+  };
+};
+
+/** A line of length 1: what each loose line is a copy of, for what only needs to know where it is. */
+const UNIT_LINE: SubPath[] = [{ start: [0, 0], closed: false, segs: [{ c1: [1 / 3, 0], c2: [2 / 3, 0], p: [1, 0] }] }];
+/** Each line's nodes as drawn, by how many. */
+const lineNodes = new WeakMap<SubPath, { nodes: number; at: Float32Array }>();
+/** Each Rope's loose lines at the last frame: whether they stand still. */
+const looseLines = new Map<string, { home: Float32Array; colors: Float32Array; version: number; time: number; moving: boolean }>();
+const alike = (a: Float32Array, b: Float32Array) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+/** After a Rope on loose lines, only what works on the whole drawing (filters) and Ends. */
+const afterLines = new Set(['ends', 'wind', ...builtins.filter((d) => d.kind === 'filter').map((d) => d.type)]);
+
 /**
- * The engine's Rope for a Clone's batch of open, stroked paths: with compute shaders each copy is a chain simulated
+ * Many loose lines of one look (String Art's, a Path of many open contours) as chains for the GPU, as a Clone's copies.
+ * Lines that move from frame to frame stay with the engine, which starts their chains again. Null: not such lines.
+ */
+function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => Geometry): Geometry | null {
+  const first = geo.shapes[0];
+  if (!tuning.compute || !ctx.final || !first || ctx.following?.some((type) => !afterLines.has(type))) return null;
+  const { stroke: _stroke, ...look } = first.style, lookKey = JSON.stringify(look), windKey = JSON.stringify(first.wind ?? []);
+  if (!unpainted(first.style.fill) || (first.wind?.length ?? 0) > 1) return null;
+  const lines: SubPath[] = [], inks: RGB[] = [];
+  let alpha = -1;
+  for (const shape of geo.shapes) {
+    if (shape.batch || shape.packed || shape.wrap || shape.gradients?.length || shape.image || shape.deform?.length || shape.softBody || shape.flow) return null;
+    const { stroke, ...rest } = shape.style, ink = unpainted(stroke) ? null : parseColor(stroke);
+    if (!ink || (alpha >= 0 && ink[3] !== alpha)) return null;
+    if (shape !== first && (JSON.stringify(rest) !== lookKey || JSON.stringify(shape.wind ?? []) !== windKey)) return null;
+    alpha = ink[3];
+    for (const sp of shape.subpaths) {
+      if (sp.closed || !sp.segs.length) return null;
+      lines.push(sp); inks.push([ink[0] / 255, ink[1] / 255, ink[2] / 255]);
+    }
+  }
+  const count = lines.length;
+  if (count < MIN_COPIES) return null;
+  const segments = Math.max(4, Math.min(120, Math.round(p.segments))), nodes = segments + 1, key = ctx.id ?? 'rope';
+  const home = new Float32Array(count * nodes * 2), colors = new Float32Array(count * 4), matrices = new Float64Array(count * 6);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  lines.forEach((sp, i) => {
+    let own = lineNodes.get(sp);
+    if (own?.nodes !== nodes) lineNodes.set(sp, (own = { nodes, at: Float32Array.from(ropePoints(sp, segments).flat()) }));
+    home.set(own!.at, i * nodes * 2);
+    colors.set(inks[i]!, i * 4);
+    const end = sp.segs[sp.segs.length - 1]!.p, dx = end[0] - sp.start[0], dy = end[1] - sp.start[1];
+    matrices.set([dx, dy, -dy, dx, sp.start[0], sp.start[1]], i * 6);
+  });
+  for (let i = 0; i < home.length; i += 2) {
+    const x = home[i]!, y = home[i + 1]!;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  let held = looseLines.get(key);
+  if (held && alike(held.home, home) && alike(held.colors, colors)) {
+    if (held.time !== p.time) held.moving = false;
+    held.time = p.time;
+  } else {
+    if (!held && looseLines.size > 32) looseLines.clear();
+    looseLines.set(key, (held = { home, colors, version: ++ropeVersions, time: p.time, moving: !!held && held.time !== p.time && !alike(held.home, home) }));
+  }
+  if (held.moving) return null;
+  const made = plainBatch({ ...first, subpaths: [], packed: { source: UNIT_LINE, matrices, box: [x0, y0, x1, y1] } }, key, expand);
+  if (!made) return null;
+  const { data, program } = made.batch.binding;
+  inks.forEach((ink, i) => data.set(ink, i * program.stride + COPY.color));
+  const ropes: RopeSpec = { key, count, nodes, home: held.home, colors: held.colors, version: held.version, ...ropeForces(p, ctx, first.wind?.[0] ?? null) };
+  return { ...geo, shapes: [{ ...paintsOf(first), subpaths: made.outline, style: first.style, batch: { ...made.batch, ropes } }] };
+}
+
+/**
+ * The engine's Rope for a Clone's batch of open, stroked paths (or many loose lines, see `looseRopes`): with compute shaders each copy is a chain simulated
  * and drawn on the GPU (ropes.ts), and here only where each one's nodes are drawn and the frame's values are
  * worked out. Anything else (a fill, closed paths, an Each's copies, several Winds): the engine's shapes.
  */
@@ -2000,6 +2076,7 @@ export const deferredRope: ModifierDef<any> = {
     const first = geo.shapes.map((shape) => eachBatchOf(shape)).find((batch) => batch);
     let made: Geometry | undefined;
     const whole = () => (made ??= realRope.apply(first ? first.expand() : geo, p, ctx));
+    if (!first) return looseRopes(geo, p, ctx, whole) ?? whole();
     const from = geo.shapes.length === 1 ? first : null, standing = geo.shapes[0]!;
     if (!from || !tuning.compute || !from.plain || from.flock || from.ropes || from.warps?.length || from.tints?.length || from.weave) return whole();
     const { binding } = from, { layout, program } = binding, placed = layout.placed, source = layout.drawing.subpaths;
@@ -2032,14 +2109,7 @@ export const deferredRope: ModifierDef<any> = {
       if (colors[o] !== v) { colors[o] = v; recoloured = true; }
     }
     if (recoloured) held!.version = ++ropeVersions;
-    const size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
-    const [px, py] = p.space === 'scene' ? p.pointer : fromFraction(ctx.bounds, p.pointer);
-    const keep = Math.max(0, Math.min(1, p.keep ?? 0));
-    const ropes: RopeSpec = {
-      key, count, nodes, home: held!.home, colors, version: held!.version, time: p.time,
-      gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)),
-      free: p.pin === 'start', keep: keep * keep * ROPE_KEEP, pointer: [px, py, Math.max(0, p.radius) * size], settle: Math.max(0, p.settle), wind: winds[0] ?? null,
-    };
+    const ropes: RopeSpec = { key, count, nodes, home: held!.home, colors, version: held!.version, ...ropeForces(p, ctx, winds[0] ?? null) };
     return { viewBox: geo.viewBox, shapes: [{ ...standing, batch: { ...from, ropes, expand: whole } }] };
   },
 };
