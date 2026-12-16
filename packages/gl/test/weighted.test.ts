@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, multiply, parseColor, sampleScene, type Geometry, type SceneV1, type Shape } from '@svertik/engine';
-import { copyOf, eachBatchOf } from '../src/each';
+import { copyOf, eachBatchOf, opacityOf } from '../src/each';
+import { createNoiseTables } from '../src/deform';
 import { glModifiers } from '../src/modifiers';
 
 const N = 24;
@@ -49,6 +50,29 @@ describe('svertikGL Range, Field, Stagger and Arrange', () => {
     same(scene([field({ shape: 'noise', frequency: 5, coverage: 0.6, softness: 1, speed: 0.5 })]), [0, 0.4, 1.7]);
   });
 
+  it('Fields › Noise are weighed by the shader: nothing is written per copy from frame to frame', () => {
+    const noise = (id: string, params: Record<string, unknown>, children: unknown[] = []) => ({ id, type: 'field', params: { shape: 'noise', frequency: 6, speed: 0.7, seed: 3, ...params }, children });
+    const times = [0, 0.5, 1.6, 4.1];
+    for (const blend of ['add', 'subtract', 'multiply', 'min', 'max']) {
+      same(scene([noise('a', { coverage: 0.6, softness: 0.8, invert: true }), noise('b', { coverage: 0.4, softness: 0.3, curve: 'linear', amount: 0.7, blend }, [move])]), times);
+    }
+    same(scene([noise('a', { coverage: 1, softness: 0 }, [move])]), times);
+    const ring = scene([noise('a', { coverage: 0.6, softness: 0, invert: true }), noise('b', { coverage: 0.3, softness: 0, blend: 'max' }, [{ id: 'o', type: 'opacity', params: { opacity: 0 } }])], { duration: 9, fps: 30, tracks: [] });
+    const a = gpu(), b = cpu(), first = eachBatchOf(at(a, ring, 0).shapes[0])!, version = first.binding.version;
+    expect(first.binding.program.patches).toHaveLength(2);
+    expect(first.binding.program.weight).toBe(-1);
+    const seen = new Set<string>();
+    for (const t of times) {
+      const batch = eachBatchOf(at(a, ring, t).shapes[0])!, shapes = at(b, ring, t).shapes;
+      const shown = shapes.map((shape) => Number(shape.style.opacity ?? 1));
+      expect(shapes.map((_, i) => opacityOf(batch, i))).toEqual(shown);
+      expect(batch.binding).toBe(first.binding);
+      expect(batch.binding.version).toBe(version);
+      seen.add(shown.join());
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
   it('with Blend after another Field, and a wake (Decay) as time goes by', () => {
     const first = { id: 'a', type: 'field', params: { shape: 'box', center: [0.25, 0.5], width: 0.5, height: 3, softness: 0.3 }, children: [] };
     same(scene([first, field({ shape: 'linear', center: [0.2, 0.5], distance: 0.2, blend: 'multiply' })]), [0]);
@@ -92,5 +116,17 @@ describe('svertikGL Range, Field, Stagger and Arrange', () => {
       const copy = copyOf(batch, i);
       (batch.binding.layout.fill ? copy.fill : copy.stroke).forEach((v, k) => expect(v).toBeCloseTo(want[k]!, 4));
     });
+  });
+});
+
+describe('the noise tables', () => {
+  it('give the row of the seed unused for longest to a new one once they are full', () => {
+    const tables = createNoiseTables(3);
+    const [a, b, c] = [tables.row(1), tables.row(2), tables.row(3)];
+    expect(new Set([a, b, c]).size).toBe(3);
+    expect(tables.row(1)).toBe(a);
+    expect(tables.row(4)).toBe(b);
+    expect(tables.row(1)).toBe(a);
+    expect(tables.row(2)).toBe(c);
   });
 });

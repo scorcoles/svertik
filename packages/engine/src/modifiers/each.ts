@@ -43,7 +43,7 @@ export const each = defineModifier({
       const out = visitOne(part, element, box);
       if (parts && input.length) parts.made.set(input[0]!, { shapes: input, element: elementKey, out });
       return out;
-    });
+    }, true);
     function visitOne(part: Geometry, element: ElementValues, box: Bounds): Geometry {
       const key = reads ? reads.map((f) => element[f]).join(',') : '';
       const on = where !== undefined ? Number(evaluateForElement({ where }, element, ctx.expressions).where) : p.where;
@@ -188,13 +188,16 @@ export function elementsOf(geo: Geometry, seed: number): DrawingElement[] {
  * Runs `visit` on every element of the drawing (see `elementsOf`) and puts the results back in order, each
  * keeping its element number. Shared by Each and Event.
  */
-export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number, box: Bounds) => Geometry): Geometry {
+export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, element: ElementValues, key: number, box: Bounds) => Geometry, pieces = false): Geometry {
   const tagged = geo.shapes.some((s) => s.clone !== undefined);
   // Each element's shapes come back where the element was drawn (Echo puts its higher numbers behind).
   const first = new Map<number, number>();
   geo.shapes.forEach((s, i) => { const k = tagged ? (s.clone ?? -1) : i; if (!first.has(k)) first.set(k, i); });
   const done: { at: number; shapes: Shape[] }[] = [];
-  let inner = geo.inner;
+  // Numbers no element has, for the pieces (see below).
+  let fresh = 1 + geo.shapes.reduce((most, s) => Math.max(most, s.clone ?? -1), -1);
+  let inner = geo.inner, broken = false;
+  const said = new Map((geo.diagnostics ?? []).map((d) => [`${d.code}|${d.effectId}`, d]));
   for (const { key, shapes, element, box } of elementsOf(geo, seed)) {
     const out: Shape[] = [];
     done.push({ at: first.get(key) ?? 0, shapes: out });
@@ -202,6 +205,15 @@ export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, 
     const whole = shapes.some((s) => s.part !== undefined);
     const inside = whole ? shapes.map((s) => ({ ...s, clone: s.part ?? 0 })) : shapes;
     const part = visit({ viewBox: geo.viewBox, shapes: inside }, element, key, box);
+    for (const d of part.diagnostics ?? []) said.set(`${d.code}|${d.effectId}`, d);
+    const own = pieces ? new Set(part.shapes.map((s) => s.clone)) : null;
+    if (own && own.size > new Set(inside.map((s) => s.clone)).size) {
+      // Broken into elements of its own (Voronoi, Crack, Clone…): they are the elements from here on.
+      broken = true;
+      const numbers = new Map([...own].map((clone) => [clone, fresh++]));
+      for (const s of part.shapes) out.push({ ...s, clone: numbers.get(s.clone)!, part: undefined });
+      continue;
+    }
     for (const s of part.shapes) {
       if (!tagged) out.push(s);
       else if (whole) out.push({ ...s, clone: key, ...(s.clone !== undefined ? { part: s.clone } : {}) });
@@ -210,8 +222,14 @@ export function perElement(geo: Geometry, seed: number, visit: (part: Geometry, 
     if (part.inner) inner = { ...inner, ...part.inner };
   }
   const out = done.sort((a, b) => a.at - b.at).flatMap((d) => d.shapes);
+  if (broken) {
+    // All numbered again, in the order of the elements they come from, the whole ones among them.
+    const numbers = new Map<number | Shape, number>();
+    const next = (id: number | Shape) => { let n = numbers.get(id); if (n === undefined) numbers.set(id, (n = numbers.size)); return n; };
+    out.forEach((s, i) => { if (!tagged || (s.clone ?? -1) >= 0) out[i] = { ...s, clone: next(s.clone ?? s) }; });
+  }
   const untouched = tagged ? geo.shapes.filter((s) => (s.clone ?? -1) < 0) : [];
-  return { viewBox: geo.viewBox, shapes: [...out, ...untouched], ...(inner ? { inner } : {}) };
+  return { viewBox: geo.viewBox, shapes: [...out, ...untouched], ...(inner ? { inner } : {}), ...(said.size ? { diagnostics: [...said.values()] } : {}) };
 }
 
 /** The context of the nested effect at `i`: what follows it there, then what follows its container. */

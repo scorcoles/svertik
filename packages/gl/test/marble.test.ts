@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { builtins, createEngine, type SceneV1 } from '@svertik/engine';
-import { marbleBatchOf } from '../src/marble';
+import { LIQUIDS, marbleBatchOf } from '../src/marble';
 import { glModifiers } from '../src/modifiers';
 import { tuning } from '../src/tuning';
 
@@ -27,5 +27,16 @@ describe('Marble', () => {
     expect(marbleBatchOf(drawn({ id: 'n', type: 'noise', params: { amount: 0.1 } }))!.warps).toHaveLength(1);
     expect(marbleBatchOf(drawn({ id: 's', type: 'spherize', params: { strength: 0 } }))!.warps).toBeUndefined();
     expect(marbleBatchOf(drawn({ id: 'v', type: 'voronoi', params: {} }))).toBeNull();
+  });
+  it('gives every element of an Each a liquid of its own, and says so when there are too many', () => {
+    const made = (columns: number) => createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 100, height: 60, fill: true }, stack: [
+      { id: 'c', type: 'clone', params: { mode: 'grid', columns, rows: 2 } },
+      { id: 'e', type: 'each', params: {}, children: [{ id: 'v', type: 'voronoi', params: {} }, { id: 'm', type: 'marble', params: {} }] }] }] } as unknown as SceneV1);
+    const specs = made(3).geometry.shapes.map((shape) => marbleBatchOf(shape)!.spec);
+    expect(specs).toHaveLength(6);
+    expect(new Set(specs.map((spec) => spec.key)).size).toBe(6);
+    const many = made(13);
+    expect(many.geometry.shapes.some((shape) => marbleBatchOf(shape))).toBe(false);
+    expect(many.diagnostics).toEqual([{ code: 'liquids', effectId: 'e', message: LIQUIDS }]);
   });
 });

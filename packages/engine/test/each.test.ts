@@ -141,6 +141,25 @@ describe('Each › Where, and the parts of a copy', () => {
   });
 });
 
+describe('Each that breaks its elements', () => {
+  const broken = (after: unknown[]) => createEngine(builtins).evaluateDocument(grid([], [clone,
+    { id: 'e', type: 'each', params: { where: { $expr: 'step(1, element.index)', fallback: 1 } }, children: [{ id: 'v', type: 'voronoi', params: { spacing: 12, seed: { $expr: 'element.index', fallback: 1 } } }] }, ...after])).geometry.shapes;
+
+  it('leaves the pieces as the elements of what follows, the copies left out whole', () => {
+    const pieces = broken([]);
+    expect(pieces.length).toBeGreaterThan(20);
+    expect(pieces.map((s) => s.clone)).toEqual(pieces.map((_, i) => i));
+    const tinted = broken([{ id: 'f', type: 'each', params: {}, children: [{ id: 't', type: 'texture', params: { evolution: { $expr: 'element.index', fallback: 0 } } }] }]);
+    expect(tinted.map((s) => s.texture!.evolution)).toEqual(pieces.map((_, i) => i));
+  });
+
+  it('in the same Each, what comes after still reads the copy', () => {
+    const shapes = createEngine(builtins).evaluateDocument(grid([], [clone, { id: 'e', type: 'each', params: {}, children: [
+      { id: 'v', type: 'voronoi', params: { spacing: 12 } }, { id: 't', type: 'texture', params: { evolution: { $expr: 'element.index', fallback: 0 } } }] }])).geometry.shapes;
+    expect(new Set(shapes.map((s) => s.texture!.evolution)).size).toBe(9);
+  });
+});
+
 describe('liftNodeEach', () => {
   it('turns a 0.0.8 node-level each into Each › Shape right after the Clone', async () => {
     const { liftNodeEach } = await import('../src');

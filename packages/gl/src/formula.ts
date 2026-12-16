@@ -15,7 +15,7 @@
 // The result is a small tree of operations (`Op`) with two readers: `formulaNode` (TSL, for the shader) and
 // `evaluateFormula` (the same steps in 32-bit floats on the CPU, what the tests compare with the engine).
 import {
-  ELEMENT_FIELDS, evaluateTree, isNumericExpression, parseExpression,
+  ELEMENT_FIELDS, evaluateTree, isNumericExpression, noise2D, parseExpression,
   type ElementValues, type ExpressionContext, type ExpressionTree, type NumericExpression,
 } from '@svertik/engine';
 import { abs, atan, ceil, cos, exp, float, floor, max, min, pow, select, sin, sqrt, tan, trunc } from 'three/tsl';
@@ -40,8 +40,15 @@ export type Op =
   | { op: 'column'; slot: number }
   | { op: 'element'; field: ElementField }
   | { op: 'neg'; a: Op }
+  /** `a`, kept for an element while its values are asked for: for a costly part read in several places. */
+  | { op: 'once'; a: Op }
   | { op: '+' | '-' | '*' | '/' | '%' | 'pow'; a: Op; b: Op }
-  | { op: 'call'; name: GpuFunction; args: Op[] };
+  | { op: 'call'; name: GpuFunction; args: Op[] }
+  /**
+   * The engine's noise2D at (x, y), its seed in two frame slots (seed × 7919 + step; `next`: the one after): for the
+   * shader the painter puts in them the rows of that pattern's table and of the next one's.
+   */
+  | { op: 'patch'; x: Op; y: Op; seed: number; step: number; next: boolean };
 
 /** A compiled formula. While its frame value `valid` is 0 (a part of it failed), it is its `fallback`. */
 export interface Formula {
@@ -121,10 +128,10 @@ const BARE: ExpressionContext = { time: 0, frame: 0, fps: 30, duration: 0, progr
 /** What a reserved column holds until its owner writes it. */
 const ZERO = parseExpression('0');
 
-/** `formula` as far from `neutral` as the element's weight (a column) says: Range, Field and Stagger's nested effects. */
-export function weightedBy(formula: Formula, neutral: number, slot: number): Formula {
+/** `formula` as far from `neutral` as the element's weight says: Range, Field and Stagger's nested effects. */
+export function weightedBy(formula: Formula, neutral: number, weight: Op): Formula {
   const n: Op = { op: 'const', value: neutral };
-  return { ...formula, root: { op: '+', a: n, b: { op: '*', a: { op: '-', a: formula.root, b: n }, b: { op: 'column', slot } } }, fallback: neutral };
+  return { ...formula, root: { op: '+', a: n, b: { op: '*', a: { op: '-', a: formula.root, b: n }, b: weight } }, fallback: neutral };
 }
 
 export function createFormulas(): Formulas {
@@ -282,6 +289,7 @@ export function evaluateFormula(formula: Formula, values: FormulaValues): number
   return run(values);
 }
 
+const once = new WeakMap<Op, Run>();
 function runOf(op: Op): Run {
   switch (op.op) {
     case 'const': { const value = f(op.value); return () => value; }
@@ -289,8 +297,18 @@ function runOf(op: Op): Run {
     case 'column': { const { slot } = op; return (v) => f(v.column(slot)); }
     case 'element': { const { field } = op; return (v) => f(v.element[field]); }
     case 'neg': { const a = runOf(op.a); return (v) => -a(v); }
+    case 'once': {
+      let run = once.get(op);
+      if (!run) {
+        const a = runOf(op.a);
+        let of: FormulaValues | null = null, was = 0;
+        once.set(op, (run = (v) => { if (v !== of) { was = a(v); of = v; } return was; }));
+      }
+      return run;
+    }
     case 'pow': return powerOf(runOf(op.a), op.b);
     case 'call': return callOf(op.name, op.args);
+    case 'patch': { const x = runOf(op.x), y = runOf(op.y), { seed, step, next } = op; return (v) => f(noise2D(v.frame[seed]! * 7919 + v.frame[step]! + (next ? 1 : 0))(x(v), y(v))); }
   }
   const a = runOf(op.a), b = runOf(op.b);
   switch (op.op) {
@@ -360,22 +378,31 @@ export interface FormulaNodes {
   frame: (slot: number) => N;
   column: (slot: number) => N;
   element: (field: ElementField) => N;
+  /** The engine's noise through the table in `row`. */
+  noise?: (x: N, y: N, row: N) => N;
 }
 
 /** A compiled formula as a TSL node (a float). */
 export function formulaNode(formula: Formula, nodes: FormulaNodes): N {
-  const value = opNode(formula.root, nodes);
+  const value = opNode(formula.root, nodes, new Map());
   return formula.valid < 0 ? value : select(nodes.frame(formula.valid).greaterThan(0.5), value, float(formula.fallback));
 }
 
-function opNode(op: Op, nodes: FormulaNodes): N {
-  const go = (o: Op): N => opNode(o, nodes);
+/** (`made`: a part read twice in a formula is worked out once.) */
+function opNode(op: Op, nodes: FormulaNodes, made: Map<Op, N>): N {
+  let node = made.get(op);
+  if (!node) made.set(op, (node = makeNode(op, nodes, (o) => opNode(o, nodes, made))));
+  return node;
+}
+
+function makeNode(op: Op, nodes: FormulaNodes, go: (o: Op) => N): N {
   switch (op.op) {
     case 'const': return float(op.value);
     case 'frame': return nodes.frame(op.slot);
     case 'column': return nodes.column(op.slot);
     case 'element': return nodes.element(op.field);
     case 'neg': return go(op.a).negate();
+    case 'once': return go(op.a);
     case '+': return go(op.a).add(go(op.b));
     case '-': return go(op.a).sub(go(op.b));
     case '*': return go(op.a).mul(go(op.b));
@@ -384,6 +411,7 @@ function opNode(op: Op, nodes: FormulaNodes): N {
     case '%': { const a = go(op.a), b = go(op.b); return a.sub(b.mul(trunc(a.div(b)))); }
     case 'pow': return powerNode(go(op.a), op.b, go);
     case 'call': return callNode(op.name, op.args, go);
+    case 'patch': return nodes.noise!(go(op.x), go(op.y), nodes.frame(op.next ? op.step : op.seed));
   }
 }
 

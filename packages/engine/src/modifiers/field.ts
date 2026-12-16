@@ -2,7 +2,7 @@ import { brightnessAt } from '../brightness';
 import { bounds, flatten, insidePolygons, type Geometry, type Vec2 } from '../geometry';
 import { ease, type Ease } from '../animation';
 import { apply } from '../matrix';
-import { defineModifier, fromFraction } from '../modifier';
+import { defineModifier, fromFraction, type FieldPatch } from '../modifier';
 import { noise2D } from '../random';
 import { applyWeighted, keyFor, smooth, weightsBefore } from './weighted';
 
@@ -51,6 +51,9 @@ function wakeOf(id: string, time: number): { now: Map<number, number>; before: M
 
 /** How the weight crosses the soft edge: Smooth (the usual one) or one of the timeline's curves. */
 const CURVES = ['smooth', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'expo-in', 'expo-out', 'bounce-out'] as const;
+
+/** More Fields than these in a row are weighed by the engine. */
+const MOST_PATCHES = 4;
 
 export const field = defineModifier({
   type: 'field',
@@ -173,7 +176,15 @@ export const field = defineModifier({
     };
     const earlier = p.blend === 'normal' ? undefined : weightsBefore(geo, ctx.id);
     const wake = p.decay > 0 ? wakeOf(`${ctx.id ?? ''}|${p.unit}|${space ? space.world.join(',') : ''}`, p.time) : null;
-    return applyWeighted(
+    // A Noise by each element's centre is a rule a renderer can follow by itself, after others that are too.
+    let patches: FieldPatch[] | undefined;
+    if (patterns && p.contain === 'center' && p.unit === 'elements' && !space && !wake && (p.curve === 'smooth' || p.curve === 'linear') && (!earlier || (earlier.patches && earlier.patches.length < MOST_PATCHES))) {
+      patches = [...(earlier?.patches ?? []), {
+        seed: p.seed, step, between, x: b.x, y: b.y, frequency: f, share, inner: 1 - Math.max(0, Math.min(1, p.softness)), amount: p.amount,
+        curve: p.curve, invert: p.invert, blend: (earlier ? p.blend : 'normal') as FieldPatch['blend'],
+      }];
+    }
+    const made = applyWeighted(
       geo,
       ctx,
       keyFor(geo, p.unit),
@@ -187,7 +198,7 @@ export const field = defineModifier({
         }
         const own = reach * p.amount;
         // What the Field before left on this element; the first Field of a stack has nothing to blend with.
-        const before = earlier?.get(part.shapes[0]!);
+        const before = earlier?.weights().get(part.shapes[0]!);
         if (before === undefined) return own;
         switch (p.blend) {
           case 'add': return before + own;
@@ -201,6 +212,10 @@ export const field = defineModifier({
       [0, 1],
       undefined,
       true,
+      patches,
     );
+    // (A wake is of every frame: what each element had in this one is worked out even if nothing asks for it.)
+    if (wake && made === geo) weightsBefore(geo, undefined)?.weights();
+    return made;
   },
 });

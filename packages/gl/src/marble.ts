@@ -68,6 +68,10 @@ const outlines = new WeakMap<Geometry, SubPath[]>();
 /** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind that a Cloth among them reads. */
 const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind']);
 
+/** More liquids than this in one Each are not simulated: each has shaders of its own to build. */
+export const MOST_LIQUIDS = 24;
+export const LIQUIDS = 'Too many elements for a Marble each (24 at most). Take it out of the Each and put it after it: one liquid for all of them.';
+
 /** Marble left to the GPU when it is the last thing done to the drawing and compute shaders run. */
 export const deferredMarble: ModifierDef<any> = {
   ...realMarble,
@@ -75,6 +79,9 @@ export const deferredMarble: ModifierDef<any> = {
     const whole = realMarble.apply(geo, p, ctx);
     const fill = whole.shapes[0]?.marble;
     if (!ctx.final || !tuning.compute || !fill || !geo.shapes.length) return whole;
+    // In an Each, every element has a liquid of its own, all of them together on as many cells as one would have.
+    const alone = ctx.element ?? { index: 0, count: 1 };
+    if (alone.count > MOST_LIQUIDS) return { ...whole, diagnostics: [...(whole.diagnostics ?? []), { code: 'liquids', effectId: ctx.id, message: LIQUIDS }] };
     // (Filters after it work on the painted result, and the GPU's deformers bend it: it stays on the GPU.)
     if (ctx.following?.some((type) => !FILTERS.has(type) && type !== 'noise' && !(type in deferredWarps))) return whole;
     const first = geo.shapes[0]!;
@@ -86,12 +93,12 @@ export const deferredMarble: ModifierDef<any> = {
     if (unpainted(drawing.style.fill) || !fillable(drawing.subpaths, drawing.style['fill-rule'])) return whole;
     const b = bounds({ viewBox: geo.viewBox, shapes: [drawing] });
     if (!(b.width > 0 && b.height > 0)) return whole;
-    const cell = Math.max(b.width, b.height) / fill.resolution;
+    const cell = Math.max(b.width, b.height) / Math.max(64, fill.resolution / Math.sqrt(alone.count));
     let cols = Math.ceil(b.width / cell) + 4, rows = Math.ceil(b.height / cell) + 4;
     // The grid it already has, while the drawing still fits it well: its size is the simulation's (a new one is
     // compiled and its inks start again), so a drawing that changes shape (an animated Metaball) keeps its liquid.
     // The grid's box then grows along its spare side, around the drawing.
-    const key = ctx.id ?? 'marble', had = grids.get(key);
+    const key = `${ctx.id ?? 'marble'}${ctx.element ? `#${alone.index}` : ''}`, had = grids.get(key);
     if (had && Math.max(had.cols, had.rows) === Math.max(cols, rows) && cols <= had.cols && rows <= had.rows && cols * rows >= 0.4 * had.cols * had.rows) ({ cols, rows } = had);
     else grids.set(key, { cols, rows });
     const box: [number, number, number, number] = [b.x + b.width / 2 - (cols * cell) / 2, b.y + b.height / 2 - (rows * cell) / 2, cols * cell, rows * cell];

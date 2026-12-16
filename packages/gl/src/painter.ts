@@ -448,6 +448,8 @@ export function createPainter(tag = ''): Painter {
   const valid = new WeakMap<Shape, InstanceRef | null>();
   const boxes = new WeakMap<SubPath[], [number, number, number, number]>();
   const tables = createNoiseTables();
+  // Fields › Noise change their patterns as time goes by: tables of their own, whose rows are used again.
+  const patchTables = createNoiseTables(1024);
   let transient: Built[] = [];
   const spare = new Map<string, PassMesh[]>();
   let frame = 0;
@@ -954,7 +956,7 @@ export function createPainter(tag = ''): Painter {
         const sizeOf = (copy: ReturnType<typeof copyOf>) => scale2D(multiply(copy.after as Mat2D, copy.before as Mat2D)) * Math.max(copy.stretch[0], copy.stretch[1]);
         const samples = Math.min(SAMPLES, layout.count);
         for (let k = 0; k < samples; k++) {
-          const copy = copyOf(batch, samples > 1 ? Math.round((k * (layout.count - 1)) / (samples - 1)) : 0);
+          const copy = copyOf(batch, samples > 1 ? Math.round((k * (layout.count - 1)) / (samples - 1)) : 0, true);
           const stretched = Math.max(copy.stretch[0], copy.stretch[1]);
           largest = Math.max(largest, sizeOf(copy));
           if (copy.noise) {
@@ -976,7 +978,7 @@ export function createPainter(tag = ''): Painter {
           }
           const k = sweep.next, end = Math.min(layout.count, (k + 1) * SWEEP);
           let most = 0;
-          for (let i = k * SWEEP; i < end; i++) most = Math.max(most, sizeOf(copyOf(batch, i)));
+          for (let i = k * SWEEP; i < end; i++) most = Math.max(most, sizeOf(copyOf(batch, i, true)));
           sweep.largest[k] = most;
           sweep.next = (k + 1) % stretches;
           for (const size of sweep.largest) largest = Math.max(largest, size);
@@ -1003,7 +1005,7 @@ export function createPainter(tag = ''): Painter {
         const rel = (tex || pic) ? shape.relief ?? null : null;
         // A gradient fill (a drawing of its own: see plainBatch), painted per pixel.
         const grad = filled && !tex && !pic ? gradientOf(layout.drawing, style.fill) : null;
-        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', reliefKind(rel), !!grad].join('|');
+        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}:${tex.copyStep ? 'step' : ''}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', reliefKind(rel), !!grad].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
@@ -1034,7 +1036,7 @@ export function createPainter(tag = ''): Painter {
           const flock = swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping, stepped: !!tex.copyStep } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad, patchTables);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -1082,6 +1084,12 @@ export function createPainter(tag = ''): Painter {
         if (built.settle && settle && built.settleVersion !== settle.version) { (built.settle.array as Float32Array).set(settle.to); built.settle.needsUpdate = true; built.settleVersion = settle.version; }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
+        // (A Field › Noise's two patterns: their rows in place of its seed.)
+        for (const [seed, step] of program.patches) {
+          const first = batch.frame[seed]! * 7919 + batch.frame[step]!;
+          uniforms.frame[seed]!.value = patchTables.row(first);
+          uniforms.frame[step]!.value = patchTables.row(first + 1);
+        }
         uniforms.stretch.forEach((u, i) => { u.value = binding.stretch[i]; });
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
@@ -1511,6 +1519,7 @@ export function createPainter(tag = ''): Painter {
       marblePool.clear();
       transient = [];
       tables.dispose();
+      patchTables.dispose();
       for (const sheet of sheets) { sheet.mesh.geometry.dispose(); sheet.mesh.material.dispose(); sheet.table.value.dispose(); }
       sheets.length = 0;
       group.clear();

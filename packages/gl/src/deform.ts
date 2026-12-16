@@ -54,7 +54,11 @@ export interface NoiseTables {
   dispose(): void;
 }
 
-export function createNoiseTables(): NoiseTables {
+/**
+ * `most`: the most seeds it holds; past them the one unused for longest gives its row to the new one (for seeds that
+ * go by with time, asked for every frame they are used in).
+ */
+export function createNoiseTables(most = Infinity): NoiseTables {
   let rows = 64;
   let data = new Float32Array(256 * rows);
   let tex = make();
@@ -70,8 +74,15 @@ export function createNoiseTables(): NoiseTables {
     node,
     row(seed) {
       let r = index.get(seed);
-      if (r !== undefined) return r;
-      r = index.size;
+      if (r !== undefined) {
+        if (most < Infinity) { index.delete(seed); index.set(seed, r); }
+        return r;
+      }
+      if (index.size >= most) {
+        const [oldest, its] = index.entries().next().value!;
+        index.delete(oldest);
+        r = its;
+      } else r = index.size;
       if (r >= rows) {
         rows *= 2;
         const grown = new Float32Array(256 * rows);

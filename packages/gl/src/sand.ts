@@ -125,12 +125,14 @@ export const deferredSand: ModifierDef<any> = {
     // (Its pieces may overlap, letters that fly across each other: what counts is which cells are inside any.)
     // The grid: the drawing and the drop above it.
     const x0 = Math.min(b.x, fill.from), x1 = Math.max(b.x + b.width, fill.to);
-    const { box, cols, rows } = gridOf(ctx.id ?? 'sand', [x0, b.y - fill.drop, x1, b.y + b.height], fill.grain, fill.drop);
+    // (In an Each, every element its own.)
+    const key = `${ctx.id ?? 'sand'}${ctx.element ? `#${ctx.element.index}` : ''}`;
+    const { box, cols, rows } = gridOf(key, [x0, b.y - fill.drop, x1, b.y + b.height], fill.grain, fill.drop);
     const grain = box[2] / cols;
     const inside = rasterize([geo], box, cols, rows);
     if (!inside.some((v) => v)) return whole;
     const outline = rectangle(...box);
-    const spec: SandSpec = { key: ctx.id ?? 'sand', fill: { ...fill, grain }, box, cols, rows, inside };
+    const spec: SandSpec = { key, fill: { ...fill, grain }, box, cols, rows, inside };
     const batch: SandBatch = { kind: 'sand', spec, drawing: { subpaths: outline, style: { fill: fill.color } } as Shape, outline };
     return { viewBox: geo.viewBox, shapes: [{ subpaths: outline, style: drawing.style, batch }], ...(geo.filters ? { filters: geo.filters } : {}) };
   },

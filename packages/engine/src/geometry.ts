@@ -263,7 +263,7 @@ export interface ReliefFill {
 export const heightKey = (source: string, mapping: 'local' | 'world'): string => `${source}:${mapping}`;
 
 /** See Shape.texture (modifiers/texture.ts). */
-export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'contours', 'dots', 'smoke', 'marble', 'wood', 'caustics', 'glitter', 'bubbles', 'custom'] as const;
+export const TEXTURE_PATTERNS = ['checker', 'noise', 'voronoi', 'stripes', 'rings', 'contours', 'dots', 'smoke', 'marble', 'wood', 'strata', 'caustics', 'glitter', 'bubbles', 'custom'] as const;
 
 export interface TextureFill {
   pattern: (typeof TEXTURE_PATTERNS)[number];
@@ -273,6 +273,8 @@ export interface TextureFill {
   /** #rrggbb, at least one. */
   colors: string[];
   seed: number; evolution: number; contrast: number; jitter: number; edge: number;
+  /** Evolution each copy adds to that of the one before, on a shape that stands for many (`batch`); absent: none. */
+  copyStep?: number;
   /** Stripes and Rings: how wide the lines are; Dots: how big; Glitter: how many flakes; Caustics: how wide the light (0–1). */
   amount: number;
   /** Noise that bends the pattern (in cells) and how fine it is: a checker or stripes turned liquid. */
@@ -284,6 +286,8 @@ export interface TextureFill {
    * Inflate membrane: hills) and how many before a flat top (0: all the way).
    */
   source?: 'distance' | 'inflate'; levels?: number;
+  /** Strata: how many lines, how much of the finest ones (0–1) and how drawn out the curves are (0–1). */
+  lines?: number; detail?: number; stretch?: number;
 }
 
 export interface Shape {
@@ -295,7 +299,7 @@ export interface Shape {
    * Copies of one drawing, packed (see ModifierContext.packed): the drawing and six numbers per copy, its matrix.
    * `box`: around them all (x0, y0, x1, y1). A shape with this has no points of its own.
    */
-  packed?: { source: SubPath[]; matrices: Float64Array; box: [number, number, number, number]; /** Each copy's grid row and column (−1 off a grid), in pairs. */ cells?: Int32Array };
+  packed?: { source: SubPath[]; matrices: Float64Array; box: [number, number, number, number]; /** Each copy's grid row and column (−1 off a grid), in pairs. */ cells?: Int32Array; /** How many copies in a row make one element (Morph's steps); absent: each is its own. */ per?: number };
   /**
    * This shape stands for many that the renderer draws itself (svertikGL's Each on the GPU): what it needs to,
    * the renderer's own. Its outline is only the box around them. Only from an effect told its result is `final`.

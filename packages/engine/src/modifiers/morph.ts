@@ -1,10 +1,11 @@
 import { mixColor, parseColor, toHex } from '../color';
-import { flatten, line, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
+import { bounds, flatten, line, placedCopy, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
+import { apply, IDENTITY, multiply, type Mat } from '../matrix';
 import { defineModifier } from '../modifier';
 
 /**
- * Morph: from this drawing to the shape of another object. Paths are paired (the largest with the
- * largest…), resampled to the same number of points along their length and interpolated.
+ * Morph: from this drawing to the shape of another object. Elements (Clone copies, letters…) are paired in their
+ * order, the first with the first, and their paths the largest with the largest; paths are resampled to the same number of points along their length and interpolated.
  * If one has more paths than the other, the extra ones grow from (or shrink to) a point. The fill
  * also goes from one colour to the other. `amount` from 0 to 1: to animate it.
  * With `steps`: the original, `steps` in-between shapes and the target, each one
@@ -26,48 +27,164 @@ export const morph = defineModifier({
     if (!target) return geo;
     const T = Math.max(0, Math.min(1, p.amount));
     const n = Math.max(16, Math.round(p.points));
-    type Item = { pts: Vec2[]; shape: Shape; area: number };
-    const items = (g: Geometry): Item[] =>
-      g.shapes
-        .flatMap((shape) => shape.subpaths.map((sp) => ({ pts: resample(sp, n), shape })))
-        .filter((x) => x.pts.length)
-        .map((x) => ({ ...x, area: Math.abs(areaOf(x.pts)) }))
-        .sort((a, b) => b.area - a.area);
-    const A = items(geo), B = items(target);
-    if (!A.length || !B.length) return geo;
-    const count = Math.max(A.length, B.length);
-    const lastA = A[A.length - 1]!;
-    // Pairs, once: where each point comes from and where it goes.
-    const pairs = Array.from({ length: count }, (_, i) => {
-      const a = A[i], b = B[i];
-      // What has no pair grows or shrinks at the centre of its smallest counterpart.
-      const pa = a ? a.pts : collapse(b!.pts, centroid(lastA.pts));
-      const pbRaw = b ? b.pts : collapse(a!.pts, centroid(B[B.length - 1]!.pts));
-      return { pa, pb: align(pa, pbRaw), owner: (a ?? lastA).shape };
-    });
+    const pairs = pairsOf(geo, target, n);
+    if (!pairs) return geo;
     const fillOf = (s: Shape) => parseColor(s.style.fill ?? '#000000');
-    const at = (t: number, clone?: number): Shape[] => {
-      const byShape = new Map<Shape, SubPath[]>();
-      for (const { pa, pb, owner } of pairs) {
-        const pts = pa.map((q, k) => [q[0] + (pb[k]![0] - q[0]) * t, q[1] + (pb[k]![1] - q[1]) * t] as Vec2);
-        const segs = pts.map((q, k) => line(q, pts[(k + 1) % pts.length]!));
-        byShape.set(owner, [...(byShape.get(owner) ?? []), { start: pts[0]!, segs, closed: true }]);
+    const at = (t: number, clone?: number): Shape[] => pairs.map(({ shape, to, paths, whole }) => {
+      let style = shape.style;
+      if (p.colors) {
+        const ca = fillOf(shape), cb = fillOf(to);
+        if (ca && cb && shape.style.fill !== 'none') style = { ...style, fill: toHex(mixColor(ca, cb, t)) };
       }
-      return [...byShape].map(([shape, subpaths]) => {
-        let style = shape.style;
-        if (p.colors) {
-          const ca = fillOf(shape), cb = fillOf(B[0]!.shape);
-          if (ca && cb && shape.style.fill !== 'none') style = { ...style, fill: toHex(mixColor(ca, cb, t)) };
+      const { subpaths: _subpaths, instance, ...rest } = shape;
+      const own = { ...rest, style, ...(clone !== undefined ? { clone } : {}) };
+      if (whole) {
+        // The same outline placed elsewhere: its own curves moved, a copy the renderer draws as one.
+        const m = IDENTITY.map((v, k) => v + (whole[k]! - v) * t) as Mat;
+        if (Math.abs(m[0] * m[3] - m[1] * m[2]) > 1e-9) {
+          return placedCopy({
+            ...own,
+            instance: instance ? { source: instance.source, matrix: multiply(m, instance.matrix) } : { source: shape.subpaths, matrix: m },
+            ...(shape.materialTransform ? { materialTransform: multiply(m, shape.materialTransform) } : {}),
+          }, shape.subpaths, m, true);
         }
-        return { ...shape, style, subpaths, ...(clone !== undefined ? { clone } : {}) };
-      });
-    };
+      }
+      return { ...own, subpaths: paths.map(({ pa, pb }): SubPath => {
+        const pts = pa.map((q, k) => [q[0] + (pb[k]![0] - q[0]) * t, q[1] + (pb[k]![1] - q[1]) * t] as Vec2);
+        return { start: pts[0]!, segs: pts.map((q, k) => line(q, pts[(k + 1) % pts.length]!)), closed: true };
+      }) };
+    });
     const steps = Math.max(0, Math.round(p.steps));
+    const packed = ctx.packed && steps ? packedSteps(pairs, steps, T, p.colors) : null;
+    if (packed) return { viewBox: geo.viewBox, shapes: [packed] };
     // Without steps: one shape at `amount`. With steps: the whole sequence, from the original (0) up to `amount`.
     const out: Shape[] = steps === 0 ? at(T) : Array.from({ length: steps + 2 }, (_, i) => at((i / (steps + 1)) * T, i)).flat();
     return { viewBox: geo.viewBox, shapes: out };
   },
 });
+
+/**
+ * The whole sequence packed, for a renderer that draws the copies itself (see ModifierContext.packed): when every
+ * shape is the same drawing in the same colours, only placed elsewhere at each step. Null otherwise.
+ */
+function packedSteps(pairs: Pair[], steps: number, T: number, colors: boolean): Shape | null {
+  const placed = pairs.map(({ shape, whole }) => (whole ? shape.instance ?? { source: shape.subpaths, matrix: IDENTITY } : null));
+  const first = pairs[0]!.shape, source = placed[0]?.source;
+  if (!source || first.imageFill || first.texture || first.image || first.gradients) return null;
+  const look = JSON.stringify([first.style, first.wrap]), fill = first.style.fill ?? '#000000';
+  for (const [i, { shape, to }] of pairs.entries()) {
+    if (placed[i]?.source !== source || JSON.stringify([shape.style, shape.wrap]) !== look) return null;
+    if (colors && fill !== 'none' && (to.style.fill ?? '#000000') !== fill) return null;
+  }
+  const per = pairs.length, matrices = new Float64Array((steps + 2) * per * 6);
+  const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [{ subpaths: source, style: {} }] });
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  let o = 0;
+  for (let s = 0; s < steps + 2; s++) {
+    const t = (s / (steps + 1)) * T;
+    for (let i = 0; i < per; i++) {
+      const { whole } = pairs[i]!;
+      const m = multiply(IDENTITY.map((v, k) => v + (whole![k]! - v) * t) as Mat, placed[i]!.matrix);
+      for (let k = 0; k < 6; k++) matrices[o++] = m[k]!;
+      for (let c = 0; c < 4; c++) {
+        const [x, y] = apply(m, [b.x + (c & 1) * b.width, b.y + (c >> 1) * b.height]);
+        box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+      }
+    }
+  }
+  const { subpaths: _s, instance: _i, clone: _c, materialTransform: _m, ...rest } = first;
+  return { ...rest, subpaths: [], packed: { source, matrices, box, per } };
+}
+
+interface Item { pts: Vec2[]; shape: Shape; area: number }
+/** A shape of the drawing: where its paths' points come from and go, the shape it takes its colour from. */
+interface Pair {
+  shape: Shape; to: Shape; paths: { pa: Vec2[]; pb: Vec2[] }[];
+  /** The whole shape only moves, turns or stretches: the matrix that takes it there. */
+  whole: Mat | null;
+}
+
+// The pairs of two drawings, kept while neither changes (Amount may be animated over them).
+const known = new WeakMap<Geometry, { target: Geometry; n: number; pairs: Pair[] | null }>();
+
+function pairsOf(geo: Geometry, target: Geometry, n: number): Pair[] | null {
+  const held = known.get(geo);
+  if (held?.target === target && held.n === n) return held.pairs;
+  const pairs = makePairs(geo, target, n);
+  known.set(geo, { target, n, pairs });
+  return pairs;
+}
+
+function makePairs(geo: Geometry, target: Geometry, n: number): Pair[] | null {
+  let from = elements(geo, n), to = elements(target, n);
+  // Elements go one with another in order; a drawing that is not made of them pairs all its paths.
+  if (from.length < 2 || to.length < 2) { from = [bySize(from.flat())]; to = [bySize(to.flat())]; }
+  if (!from[0]?.length || !to[0]?.length) return null;
+  const made = new Map<Shape, Pair>();
+  for (let e = 0; e < Math.max(from.length, to.length); e++) {
+    const A = from[e], B = to[e];
+    const lastA = (A ?? from[from.length - 1]!).at(-1)!, lastB = (B ?? to[to.length - 1]!).at(-1)!;
+    for (let i = 0; i < Math.max(A?.length ?? 0, B?.length ?? 0); i++) {
+      const a = A?.[i], b = B?.[i];
+      // What has no pair grows or shrinks at the centre of its smallest counterpart.
+      const pa = a ? a.pts : collapse(b!.pts, centroid(lastA.pts));
+      const pb = align(pa, b ? b.pts : collapse(a!.pts, centroid(lastB.pts)));
+      const owner = (a ?? lastA).shape;
+      const pair = made.get(owner);
+      if (pair) pair.paths.push({ pa, pb });
+      else made.set(owner, { shape: owner, to: (b ?? lastB).shape, paths: [{ pa, pb }], whole: null });
+    }
+  }
+  for (const pair of made.values()) if (pair.paths.length === pair.shape.subpaths.length) pair.whole = placement(pair.paths);
+  return [...made.values()];
+}
+
+/** The paths of each element in the order of the elements (all of them in one without any), the largest first. */
+function elements(geo: Geometry, n: number): Item[][] {
+  const byKey = new Map<number, Item[]>();
+  for (const shape of geo.shapes) for (const sp of shape.subpaths) {
+    const pts = resample(sp, n);
+    if (!pts.length) continue;
+    const key = shape.clone ?? -1, list = byKey.get(key), item = { pts, shape, area: Math.abs(areaOf(pts)) };
+    if (list) list.push(item); else byKey.set(key, [item]);
+  }
+  return [...byKey].sort((a, b) => a[0] - b[0]).map(([, items]) => bySize(items));
+}
+
+/** The largest first; those of one size (but for rounding) in the order they came. */
+function bySize(items: Item[]): Item[] {
+  const sorted = items.map((item, order) => ({ item, order })).sort((a, b) => b.item.area - a.item.area);
+  const out: Item[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i + 1;
+    while (j < sorted.length && sorted[j]!.item.area >= sorted[i]!.item.area * (1 - 1e-6)) j++;
+    out.push(...sorted.slice(i, j).sort((a, b) => a.order - b.order).map(({ item }) => item));
+    i = j;
+  }
+  return out;
+}
+
+/** The matrix that takes every point to its pair, or null when none does (a least-squares fit, then checked). */
+function placement(paths: Pair['paths']): Mat | null {
+  let count = 0, mx = 0, my = 0, ux = 0, uy = 0;
+  for (const { pa, pb } of paths) pa.forEach((p, i) => { const q = pb[i]!; count++; mx += p[0]; my += p[1]; ux += q[0]; uy += q[1]; });
+  mx /= count; my /= count; ux /= count; uy /= count;
+  let xx = 0, xy = 0, yy = 0, xu = 0, yu = 0, xv = 0, yv = 0;
+  for (const { pa, pb } of paths) pa.forEach((p, i) => {
+    const x = p[0] - mx, y = p[1] - my, u = pb[i]![0] - ux, v = pb[i]![1] - uy;
+    xx += x * x; xy += x * y; yy += y * y; xu += x * u; yu += y * u; xv += x * v; yv += y * v;
+  });
+  const det = xx * yy - xy * xy;
+  if (!(det > 1e-9 * (xx + yy) ** 2)) return null;
+  const a = (xu * yy - yu * xy) / det, c = (yu * xx - xu * xy) / det, b = (xv * yy - yv * xy) / det, d = (yv * xx - xv * xy) / det;
+  const e = ux - a * mx - c * my, f = uy - b * mx - d * my;
+  const off = Math.max(1e-3, Math.sqrt((xx + yy) / count) * 1e-3);
+  for (const { pa, pb } of paths) for (let i = 0; i < pa.length; i++) {
+    const [x, y] = pa[i]!, q = pb[i]!;
+    if (Math.abs(a * x + c * y + e - q[0]) > off || Math.abs(b * x + d * y + f - q[1]) > off) return null;
+  }
+  return [a, b, c, d, e, f];
+}
 
 /** n points spread along the path's length (closed or not). */
 function resample(sp: SubPath, n: number): Vec2[] {
@@ -95,9 +212,10 @@ function align(a: Vec2[], b: Vec2[]): Vec2[] {
   const n = a.length;
   const sameDir = Math.sign(areaOf(a)) === Math.sign(areaOf(b)) || areaOf(b) === 0;
   const base = sameDir ? b : [...b].reverse();
+  // (Every point: with some of them, how far apart the two are and their sizes would weigh in the choice.)
   const cost = (off: number) => {
     let s = 0;
-    for (let k = 0; k < n; k += 4) {
+    for (let k = 0; k < n; k++) {
       const q = base[(k + off) % n]!, r = a[k]!;
       s += (q[0] - r[0]) ** 2 + (q[1] - r[1]) ** 2;
     }

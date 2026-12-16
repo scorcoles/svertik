@@ -12,6 +12,7 @@
   import { labelsOf } from './rich-text';
   import ThisValues from './ThisValues.svelte';
   import PresetStrip from './PresetStrip.svelte';
+  import PatternGallery from './PatternGallery.svelte';
   import MeshField from './MeshField.svelte';
   import { categoryOf } from './command';
 
@@ -74,11 +75,24 @@
     for (const parent of modifierPath) Object.assign(values, numericProps(parent.params), numericProps(parent.props));
     return values;
   });
-  async function copyPropReference(name: string) {
-    const reference = `props.${name}`;
+  /** What an Each gives the formulas in it, the ones of any Clone (the rest are in the formula editor's suggestions). */
+  const copyValues = $derived([
+    { name: 'index', about: t('Its order, from 0') },
+    { name: 'count', about: t('How many there are') },
+    { name: 'row', about: t('Grid row, from 0') },
+    { name: 'column', about: t('Grid column, from 0') },
+    { name: 'u', about: t('Across, 0 to 1') },
+    { name: 'v', about: t('Down, 0 to 1') },
+    { name: 'distance', about: t('Centre 0, furthest 1') },
+    { name: 'random', about: t('Its own, 0 to 1') },
+    { name: 'x', about: t('Its centre, px') },
+    { name: 'y', about: t('Its centre, px') },
+  ]);
+  const copyPropReference = (name: string) => copyReference(`props.${name}`);
+  async function copyReference(reference: string) {
     try {
       await navigator.clipboard.writeText(reference);
-      editor.notice = `Copied ${reference}`;
+      editor.notice = t('Copied {reference}', { reference });
     } catch {
       editor.notice = t('Use {reference} in a formula', { reference });
     }
@@ -137,7 +151,9 @@
   const mesh = $derived(m ? MESH[m.type] : undefined);
   let meshNumbers = $state(false);
   const meshDefaults = $derived(Object.fromEntries((mesh?.names ?? []).map((n) => [n, (def?.params[n]?.default ?? [0, 0]) as [number, number]])));
-  const mainShown = $derived(mesh && !meshNumbers ? main.filter(([name]) => !mesh.names.includes(name)) : main);
+  // Texture's patterns are chosen from pictures where the canvas paints with the GPU (without it they would all be plain).
+  const patterns = $derived(m?.type === 'texture' && editor.canvasRenderer === 'gl');
+  const mainShown = $derived(mesh && !meshNumbers ? main.filter(([name]) => !mesh.names.includes(name)) : patterns ? main.filter(([name]) => name !== 'pattern') : main);
   const help = $derived.by(() => {
     if (!m || !def) return '';
     if (editor.currentParent?.type === 'wiggle' && m.type === 'transform') return t('Wiggle rotates and scales around this Transform pivot. Drag the Pivot handle to change its center of action.');
@@ -188,6 +204,7 @@
                 onchange={(values) => editor.setFreeParams(m.id, values)} />
             {/if}
             {#if mesh?.kind === 'perspective'}{@render meshEditor()}{/if}
+            {#if patterns}<PatternGallery {editor} value={String(m.params?.pattern ?? def.params.pattern?.default)} values={(m.params ?? {}) as Record<string, unknown>} onchange={(pattern) => { editor.setParam('pattern', pattern); editor.flush(); }} />{/if}
             <ParamList swatches={editor.docColors} params={mainShown} {schema} values={m.params} pickedPoint={editor.pickedPoint} onpickpoint={(i) => editor.pickPoint(i)} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />
             {#each groups as [group, entries] (group)}
               <!-- Advanced: rarely changed (an effect's own clock, its seed), so it starts folded. -->
@@ -218,6 +235,15 @@
             <dt>{t('Category')}</dt><dd>{categoryOf(def)}</dd>
             <dt>{t('Id')}</dt><dd>{m.id}</dd>
           </dl>
+          {#if m.type === 'each' || editor.currentParent?.type === 'each'}
+            <section class="incoming-info" aria-label={t('Values of each copy')}>
+              <h3>{t('Values of each copy')}</h3>
+              <p class="incoming-note">{m.type === 'each' ? t('For formulas of the effects inside this Each. Click one to copy it.') : t('For this effect’s formulas, inside the Each. Click one to copy it.')}</p>
+              {#each copyValues as { name, about } (name)}
+                <div class="incoming-row"><button class="prop-reference" type="button" title={t('Copy {reference}', { reference: `element.${name}` })} onclick={() => void copyReference(`element.${name}`)}>element.{name}</button><span>{about}</span></div>
+              {/each}
+            </section>
+          {/if}
           <section class="incoming-info" aria-label={t('Values for formulas')}>
             <h3>{t('Values for formulas')}</h3>
             <ThisValues schema={def.params ?? {}} values={m.params} oncopied={(message) => (editor.notice = message)} />
@@ -261,6 +287,7 @@
   .about { padding: var(--sv-space-12); }
   .info.ruled { margin: 0 var(--sv-space-12); padding: var(--sv-space-12) 0; border-top: var(--sv-border-1) solid var(--sv-rule-default); }
   .incoming-info { margin: 0; padding: 0 var(--sv-space-12) var(--sv-space-12); }
+  .incoming-note { margin: 0 0 var(--sv-space-6); color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .incoming-info h3 { margin: var(--sv-space-4) 0 var(--sv-space-8); padding-top: var(--sv-space-8); color: var(--sv-text-secondary); border-top: var(--sv-border-1) solid var(--sv-rule-default); font: inherit; }
   .incoming-row { display: flex; justify-content: space-between; gap: var(--sv-space-8); min-height: 20px; align-items: center; }
   .incoming-row span { color: var(--sv-text-primary); text-align: right; }

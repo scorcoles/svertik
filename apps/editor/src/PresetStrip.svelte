@@ -8,7 +8,7 @@
   import { bounds, createEngine, menuOf, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type Geometry, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
   import { registry, stageBackground, type Editor } from './editor.svelte';
-  import { createGLFrames, type GLFrames } from './gl-painter';
+  import { shareGLFrames, type GLFrames } from './gl-painter';
   import { EFFECT_PRESETS, GPU_PRESETS, PRESET_ZOOM, SHAPE_PRESETS, keptByShapes, matchesPreset, presetValues, type EffectPreset } from './effect-presets';
 
   let { editor, shape = false }: { editor: Editor; shape?: boolean } = $props();
@@ -78,13 +78,14 @@
   }
 
   // Effects only the GPU paints (a Texture): their thumbnails drawn by a svertikGL of their own, when the canvas uses it.
-  let gl: GLFrames | null = null, glStarting: Promise<GLFrames | null> | null = null;
+  let gl: GLFrames | null = null, glShare: ReturnType<typeof shareGLFrames> | null = null;
   const onGpu = $derived(!!m && GPU_PRESETS.has(m.type) && editor.canvasRenderer === 'gl');
   $effect(() => {
-    if (!onGpu || glStarting) return;
-    glStarting = createGLFrames(builtins).then((made) => { gl = made; glEngine = made ? createEngine(made.effects) : null; presets.forEach((_, i) => draw(i, STILL)); return made; });
+    if (!onGpu || glShare) return;
+    const share = (glShare = shareGLFrames(builtins));
+    void share.frames.then((made) => { if (glShare !== share) return; gl = made; glEngine = made ? createEngine(made.effects) : null; presets.forEach((_, i) => draw(i, STILL)); });
   });
-  $effect(() => () => { gl?.dispose(); gl = null; glEngine = null; });
+  $effect(() => () => { glShare?.release(); glShare = null; gl = null; glEngine = null; });
   const THUMB = 160;
 
   function draw(i: number, at: number) {

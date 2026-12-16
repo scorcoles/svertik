@@ -7,11 +7,11 @@ import { blendParam, laid, paintOpacityParam } from './laid';
 
 const PATTERNS = TEXTURE_PATTERNS;
 /** The patterns made of a value that runs across the colours (Contrast steepens it). */
-const RAMPS = ['noise', 'smoke', 'marble', 'wood', 'bubbles', 'custom'] as const;
+const RAMPS = ['noise', 'smoke', 'marble', 'wood', 'strata', 'bubbles', 'custom'] as const;
 
 /**
  * Texture: a procedural pattern painted inside every filled path, worked out per pixel by svertikGL (Checker, Noise,
- * Voronoi, Stripes, Rings, Contours, Dots, Smoke, Marble, Wood, Caustics, Glitter, or Custom: a formula of your own), in the
+ * Voronoi, Stripes, Rings, Contours, Dots, Smoke, Marble, Wood, Strata, Caustics, Glitter, or Custom: a formula of your own), in the
  * colours of its list. Warp bends any of them with noise; Evolution makes them move. Local: in the drawing's own frame, so it goes along with each shape
  * (each Clone copy its own); World: in document coordinates, one pattern the shapes are windows on. SVG and other
  * exports draw the fill colour instead.
@@ -30,11 +30,15 @@ export const texture = defineModifier({
     formula: { type: 'text', default: '0.5 + 0.5 * sin(pixel.x * 6 + noise2(pixel.x, pixel.y, pixel.t) * 3)', label: 'Formula', code: 'formula', showIf: { pattern: ['custom'] } },
     source: { type: 'enum', default: 'distance', options: ['distance', 'inflate'] as const, label: 'Source', animatable: false, showIf: { pattern: ['contours'] } },
     levels: { type: 'number', default: 0, min: 0, max: 64, step: 1, label: 'Levels', showIf: { pattern: ['contours'] } },
+    lines: { type: 'number', default: 24, min: 1, max: 200, step: 1, label: 'Lines', showIf: { pattern: ['strata'] } },
+    detail: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Detail', showIf: { pattern: ['strata'] } },
+    stretch: { type: 'number', display: 'percent', default: 0.65, min: 0, max: 1, step: 0.01, label: 'Stretch', showIf: { pattern: ['strata'] } },
     contrast: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Contrast', showIf: { pattern: [...RAMPS] } },
     amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { pattern: ['stripes', 'rings', 'contours', 'dots', 'caustics', 'glitter'] } },
     jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi', 'caustics', 'bubbles'] } },
     edge: { type: 'number', default: 2, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Edge', showIf: { pattern: ['voronoi'] } },
     evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution' },
+    copyStep: { type: 'number', default: 0, step: 0.001, label: 'Per copy' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, label: 'Seed' },
     warp: { type: 'number', default: 0, min: 0, max: 4, step: 0.01, label: 'Warp', group: 'Warp' },
     warpScale: { type: 'number', default: 0.5, min: 0.02, max: 8, step: 0.01, label: 'Warp size', group: 'Warp' },
@@ -52,9 +56,23 @@ export const texture = defineModifier({
       ...(p.pattern === 'contours' ? {
         source: p.source as 'distance' | 'inflate', levels: Math.max(0, Math.round(p.levels)),
       } : {}),
+      ...(p.pattern === 'strata' ? { lines: Math.max(0, p.lines), detail: Math.min(1, Math.max(0, p.detail)), stretch: Math.min(1, Math.max(0, p.stretch)) } : {}),
       amount: Math.min(1, Math.max(0, p.amount)), warp: Math.max(0, p.warp), warpScale: Math.max(0.02, p.warpScale),
       // A formula that doesn't read as one paints like Noise would at its middle (the shader gets none).
       ...(p.pattern === 'custom' && validFormula(p.formula) ? { formula: String(p.formula) } : {}),
+    };
+    // Per copy: each copy (element) of a Clone or an Echo further into the pattern's evolution than the one before.
+    const { copyStep } = p, places = new Map<number, number>();
+    if (copyStep) [...new Set(geo.shapes.flatMap((shape) => shape.clone ?? []))].sort((a, b) => a - b).forEach((key, i) => places.set(key, i));
+    const fills = new Map<number, typeof fill>();
+    const fillOf = (shape: Shape) => {
+      if (!copyStep) return fill;
+      // (A shape that stands for all the copies: the renderer takes each one's step.)
+      if (shape.batch) return { ...fill, copyStep };
+      const place = shape.clone === undefined ? 0 : places.get(shape.clone)!;
+      let own = fills.get(place);
+      if (!own) fills.set(place, (own = { ...fill, evolution: fill.evolution + place * copyStep }));
+      return own;
     };
     const shapes = geo.shapes.flatMap((shape): Shape[] => {
       if ((shape.style.fill ?? 'black') === 'none') return [shape];
@@ -63,7 +81,7 @@ export const texture = defineModifier({
       return laid(shape, {
         ...painted,
         ...(materialTransform ? { patternTransform: multiply(materialTransform, shape.patternTransform ?? IDENTITY) } : {}),
-        texture: fill,
+        texture: fillOf(shape),
       }, p.blend, 'texture', 'fill', p.opacity);
     });
     return { viewBox: geo.viewBox, shapes };

@@ -2,7 +2,7 @@
 
 `type: "morph"` · Deformer: moves the points of the drawing. · Editor menu: **Deform**.
 
-Morphs this drawing into another object's shape. Paths are paired (largest with largest), resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements.
+Morphs this drawing into another object's shape. Elements (Clone copies, letters) are paired in their order, the first with the first, and their paths the largest with the largest, resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements.
 
 ## Parameters
 

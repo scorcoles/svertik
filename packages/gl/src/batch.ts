@@ -334,7 +334,7 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world' }) | null = null, picture: 'local' | 'world' | null = null, pre: readonly string[] = [], graded = false): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world'; stepped?: boolean }) | null = null, picture: 'local' | 'world' | null = null, pre: readonly string[] = [], graded = false, patchTables: NoiseTables = tables): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
@@ -350,6 +350,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     // A copy's centre is its box's: no floats of its own.
     element: (field) => (field === 'x' ? part(COPY.box).add(part(COPY.box + 2).mul(0.5)) : field === 'y' ? part(COPY.box + 1).add(part(COPY.box + 3).mul(0.5)) : part(elementSlot(field as Parameters<typeof elementSlot>[0]))),
   };
+  if (program.patches.length) nodes.noise = noiseNode(patchTables);
   const value = (formula: Formula): N => formulaNode(formula, nodes);
   /** 0 on the fill's vertices, 1 on the stroke's. */
   const layer: N = (attribute('push', 'vec3') as N).z;
@@ -619,7 +620,9 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     const at: N = texture.mapping === 'world'
       ? (() => { const w: N = varying((modelWorldMatrix as N).mul(vec4((position as N).xy, 0, 1))); return w.xy.div(w.w); })()
       : varying((attribute('position', 'vec3') as N).xy);
-    const tex = uniforms.texture, rel = uniforms.relief;
+    // (Per copy: each one further into the evolution than the one before.)
+    const own = uniforms.texture, rel = uniforms.relief;
+    const tex = texture.stepped ? { ...own, evolution: own.evolution.add((varying(part(elementSlot('index'))) as N).mul(own.copyStep)) } : own;
     const heightAt = (q: N): N => patternSample(texture, tex, q).height;
     const surface = rel ? relieved(rel, heightAt, at, docAt(), reliefOn(), null, varying((attribute('position', 'vec3') as N).xy), texture.mapping === 'world' && !rel.map ? null : bent(null, null)) : null;
     const seen: N = surface?.seen ?? at;

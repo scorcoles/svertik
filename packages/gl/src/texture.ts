@@ -16,7 +16,7 @@ type N = any;
 export const MAX_TEXTURE_COLORS = 8;
 
 export interface TextureUniforms {
-  size: N; rotation: N; offset: N; seed: N; evolution: N; contrast: N; jitter: N; edge: N; amount: N; warp: N; warpScale: N; count: N; colors: N[];
+  size: N; rotation: N; offset: N; seed: N; evolution: N; copyStep: N; contrast: N; jitter: N; edge: N; amount: N; warp: N; warpScale: N; count: N; colors: N[];
   /** Local mapping on a single shape: document → its own frame (the inverse of its patternTransform), two rows. */
   across: N; down: N;
   /** A Custom formula's pixel.d: the drawing's distance field (as Relief › Inflate's) over its box, in its own frame. */
@@ -25,6 +25,8 @@ export interface TextureUniforms {
   fieldDepth: N; fieldHeight: N;
   /** Contours: Levels (its Source is the shader's shape). */
   levels: N;
+  /** Strata: Lines, Detail, Stretch. */
+  strata: N;
 }
 
 /** Whether a look reads how far inside the outline each point is (Contours, or a Custom formula with pixel.d). */
@@ -32,12 +34,12 @@ const readsDepth = (look: TextureLook): boolean => look.pattern === 'contours' |
 
 export function textureUniforms(): TextureUniforms {
   return {
-    size: uniform(40), rotation: uniform(0), offset: uniform(new Vector2()), seed: uniform(1), evolution: uniform(0),
+    size: uniform(40), rotation: uniform(0), offset: uniform(new Vector2()), seed: uniform(1), evolution: uniform(0), copyStep: uniform(0),
     contrast: uniform(1), jitter: uniform(1), edge: uniform(0), amount: uniform(0.5), warp: uniform(0), warpScale: uniform(0.5), count: uniform(1),
     colors: Array.from({ length: MAX_TEXTURE_COLORS }, () => uniform(new Vector3())),
     across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)),
     field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)), fieldDepth: uniform(0), fieldHeight: uniform(0),
-    levels: uniform(0),
+    levels: uniform(0), strata: uniform(new Vector3(24, 0.5, 0.65)),
   };
 }
 
@@ -52,6 +54,7 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
   u.offset.value.set(fill.offset[0], fill.offset[1]);
   u.seed.value = fill.seed;
   u.evolution.value = fill.evolution;
+  u.copyStep.value = fill.copyStep ?? 0;
   u.contrast.value = fill.contrast;
   u.jitter.value = fill.jitter;
   u.edge.value = fill.edge;
@@ -77,6 +80,7 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
   u.fieldDepth.value = field?.depth ?? 0;
   u.fieldHeight.value = field?.height ?? 0;
   u.levels.value = fill.levels ?? 0;
+  u.strata.value.set(fill.lines ?? 24, fill.detail ?? 0.5, fill.stretch ?? 0.65);
 }
 
 const hash = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
@@ -89,6 +93,12 @@ function noise3(p: N): N {
   const at = (x: number, y: number, z: number): N => hash3(i.add(vec3(x, y, z)));
   const lerpX = (y: number, z: number): N => mix(at(0, y, z), at(1, y, z), s.x);
   return mix(mix(lerpX(0, 0), lerpX(1, 0), s.y), mix(lerpX(0, 1), lerpX(1, 1), s.y), s.z);
+}
+
+/** Smooth noise along a line, 0–1; `k` picks another one. */
+function noise1(x: N, k: N): N {
+  const i: N = floor(x).toVar(), f: N = fract(x).toVar();
+  return mix(hash(vec2(i, k)), hash(vec2(i.add(1), k)), f.mul(f).mul(f.mul(-2).add(3)));
 }
 
 /** Entry `i` of the list (floored, kept within it). */
@@ -222,6 +232,20 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
       const rings: N = fract(length(vec2(q.y, q.x.mul(0.08))).add(n.mul(1.4)));
       const grain: N = noise3(vec3(seeded.mul(vec2(0.6, 24)), t)).mul(0.25);
       const v: N = smoothstep(0, 0.8, rings).mul(0.75).add(grain).toVar();
+      return { colour: ramp(u, contrasted(u, v)), height: contrasted(u, v) };
+    }
+    case 'strata': {
+      // Lines that follow the level curves of a smooth relief: noise read by the relief's height, not by the place, at
+      // finer and finer scales (the broad light and dark zones, the lines, and Detail's threads).
+      const across: N = vec2(seeded.x, seeded.y.mul(float(1).sub(u.strata.z.mul(0.95))));
+      const level: N = noise3(vec3(across, t)).toVar();
+      const slope: N = max(abs(dFdx(level)), abs(dFdy(level))).toVar();
+      // (A scale finer than the pixels fades out instead of sparkling.)
+      const layer = (times: number, weight: N | number, k: number): N => {
+        const f: N = u.strata.x.mul(times).toVar();
+        return noise1(level.mul(f), u.seed.mul(3.7).add(k)).sub(0.5).mul(weight).mul(float(1).sub(smoothstep(0.35, 1, slope.mul(f))));
+      };
+      const v: N = layer(1 / 3, 0.7, 1.3).add(layer(2, 0.4, 5.1)).add(layer(6.6, u.strata.y.mul(0.8), 9.7)).add(layer(16.6, u.strata.y.mul(0.56), 17.9)).add(0.5).toVar();
       return { colour: ramp(u, contrasted(u, v)), height: contrasted(u, v) };
     }
     case 'stripes':

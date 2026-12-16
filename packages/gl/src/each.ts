@@ -16,7 +16,7 @@ import {
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
-import { spherized, tunnelPoint, tunnelValues } from '@svertik/engine';
+import { spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
 import { flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
@@ -57,6 +57,8 @@ export interface EachProgram {
   noise: (EachStep & { type: 'noise' }) | null;
   /** Floats per copy (see COPY). */
   stride: number;
+  /** The frame slots of its Fields' noise seeds (see the formulas' `patch`), in pairs. */
+  patches: [seed: number, step: number][];
   /** The column that holds each copy's weight (Range, Field, Stagger), or -1. */
   weight: number;
   /** Arrange nested in it: where each copy's move is kept (four columns from `slot`: x, y, turn, growth). */
@@ -146,12 +148,40 @@ function smooth(source: SubPath[]): boolean {
   return true;
 }
 
+/** What of a Field › Noise is in the shader itself; its numbers are the frame's (`scene.custom.p0_share`…). */
+type PatchLook = Pick<FieldPatch, 'curve' | 'invert' | 'blend'>;
+const PATCH_NUMBERS = ['seed', 'step', 'between', 'x', 'y', 'frequency', 'share', 'inner', 'range', 'amount'] as const;
+
+/** An element's weight by Fields › Noise in a row, as field.ts works it out, from where its centre is. */
+function patchWeight(formulas: Formulas, looks: readonly PatchLook[], seeds: EachProgram['patches']): Op {
+  const num = (value: number): Op => ({ op: 'const', value });
+  const bin = (op: '+' | '-' | '*' | '/', a: Op, b: Op): Op => ({ op, a, b });
+  const call = (name: 'clamp' | 'max' | 'min' | 'step' | 'smoothstep', ...args: Op[]): Op => ({ op: 'call', name, args });
+  const read = ($expr: string): Op => formulas.add({ $expr, fallback: 0 })!.root;
+  const unit = (a: Op) => call('clamp', a, num(0), num(1));
+  let before: Op | null = null;
+  looks.forEach((look, i) => {
+    const at = Object.fromEntries(PATCH_NUMBERS.map((name) => [name, read(`scene.custom.p${i}_${name}`)])) as Record<(typeof PATCH_NUMBERS)[number], Op>;
+    const seed = (at.seed as Op & { op: 'frame' }).slot, step = (at.step as Op & { op: 'frame' }).slot;
+    seeds.push([seed, step]);
+    const x = bin('*', bin('-', read('element.x'), at.x), at.frequency), y = bin('*', bin('-', read('element.y'), at.y), at.frequency);
+    const n = bin('+', bin('*', { op: 'patch', x, y, seed, step, next: false }, bin('-', num(1), at.between)), bin('*', { op: 'patch', x, y, seed, step, next: true }, at.between));
+    const d: Op = { op: 'once', a: bin('/', bin('-', num(1), unit(bin('+', num(0.5), bin('*', n, num(1.2))))), at.share) };
+    const t = bin('/', bin('-', num(1), d), at.range);
+    const w = call('max', call('step', d, at.inner), look.curve === 'smooth' ? call('smoothstep', num(0), num(1), t) : unit(t));
+    const own = bin('*', look.invert ? bin('-', num(1), w) : w, at.amount);
+    before = unit(!before ? own : look.blend === 'add' ? bin('+', before, own) : look.blend === 'subtract' ? bin('-', before, own) : look.blend === 'multiply' ? bin('*', before, own) : call(look.blend === 'min' ? 'min' : 'max', before, own));
+  });
+  return { op: 'once', a: before! };
+}
+
 function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): EachProgram | null {
   const formulas = createFormulas();
   const steps: EachStep[] = [];
   const fixedColors: ResolvedModifier[] = [];
   let noise: EachProgram['noise'] = null;
-  let weight = -1;
+  let weight = -1, rule: Op | null = null;
+  const patches: EachProgram['patches'] = [];
   const arranges: EachProgram['arranges'] = [];
   // A value marked `weighted` (see weighGL) goes from that neutral to itself by the copy's weight.
   const add = (value: unknown) => {
@@ -159,8 +189,10 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
     const formula = formulas.add(value);
     const neutral = (value as { weighted?: number } | null)?.weighted;
     if (!formula || typeof neutral !== 'number') return formula;
+    const own = (value as { patches?: PatchLook[] }).patches;
+    if (own) return weightedBy(formula, neutral, (rule ??= patchWeight(formulas, own, patches)));
     if (weight < 0) weight = formulas.reserve();
-    return weightedBy(formula, neutral, weight);
+    return weightedBy(formula, neutral, { op: 'column', slot: weight });
   };
   for (const child of children) {
     if (!child.enabled) continue;
@@ -242,7 +274,7 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
   }
   // A draw has 16 vertex attributes: the copy's own seven, the drawing's two, and the columns four at a time.
   if (formulas.columns > 28) return null;
-  return { formulas, steps, fixedColors, noise, stride: COPY.columns + 4 * Math.ceil(formulas.columns / 4), weight, arranges };
+  return { formulas, steps, fixedColors, noise, stride: COPY.columns + 4 * Math.ceil(formulas.columns / 4), weight, patches, arranges };
 }
 
 /** The copies an Each works on, as the GPU needs them. Kept while its input (what Clone made) is the same object. */
@@ -587,7 +619,7 @@ const unit = (paint: string): RGB => { const c = parseColor(paint); return c ? [
 
 const wrapped = (index: number, n: number) => { const k = Number.isFinite(index) ? Math.floor(index) : 0; return ((k % n) + n) % n; };
 
-export function copyOf(batch: EachBatch, i: number): EachCopy {
+export function copyOf(batch: EachBatch, i: number, placeOnly = false): EachCopy {
   const { binding, frame } = batch;
   const { layout, program, data } = binding;
   const values = valuesOf(binding, frame, i);
@@ -603,6 +635,7 @@ export function copyOf(batch: EachBatch, i: number): EachCopy {
   const paints = { fill: binding.fills[i]!, stroke: binding.strokes[i]! };
   let opacity = 1;
   for (const step of program.steps) {
+    if (placeOnly && (step.type === 'opacity' || step.type === 'shift' || step.type === 'palette')) continue;
     if (step.type === 'transform') {
       const px = box.x + value(step.pivot[0]) * box.width, py = box.y + value(step.pivot[1]) * box.height;
       const turn = (value(step.rotation) * Math.PI) / 180, scale = value(step.scale);
@@ -700,11 +733,14 @@ export const deferredEach: ModifierDef<any> = {
  * comes into each copy's own by the copy's weight (see weighGL). Solid keeps its colour; the others, the Color itself.
  */
 interface WeightedSolid { color?: [number, number, number, number]; child?: ResolvedModifier; target: 'fill' | 'stroke' | 'both' }
-function weightedChildren(children: readonly ResolvedModifier[]): { children: ResolvedModifier[]; custom: Record<string, number>; solids: WeightedSolid[] } | null {
+function weightedChildren(children: readonly ResolvedModifier[], patches?: readonly FieldPatch[]): { children: ResolvedModifier[]; custom: Record<string, number>; solids: WeightedSolid[] } | null {
   const custom: Record<string, number> = {};
   const out: ResolvedModifier[] = [];
   const solids: WeightedSolid[] = [];
   let k = 0;
+  // The weight as a rule: its numbers the frame's, the rest in the shader.
+  const looks = patches?.map(({ curve, invert, blend }): PatchLook => ({ curve, invert, blend }));
+  patches?.forEach((patch, i) => { for (const name of PATCH_NUMBERS) custom[`p${i}_${name}`] = name === 'range' ? 1 - patch.inner || 1 : patch[name]; });
   for (const child of children) {
     if (!child.enabled) continue;
     const type = child.def.type;
@@ -727,8 +763,10 @@ function weightedChildren(children: readonly ResolvedModifier[]): { children: Re
       if ((spec.type !== 'number' && spec.type !== 'angle') || spec.ramp === false || typeof value !== 'number') continue;
       if (type === 'color' && name !== 'hue' && name !== 'saturation' && name !== 'lightness') continue;
       const key = `w${k++}`, neutral = spec.neutral ?? 0;
+      // (What does nothing at any weight needs none: each reading of a rule is noise per vertex.)
+      if (looks && value === neutral) continue;
       custom[key] = value;
-      params[name] = { $expr: `scene.custom.${key}`, fallback: neutral, weighted: neutral };
+      params[name] = { $expr: `scene.custom.${key}`, fallback: neutral, weighted: neutral, ...(looks ? { patches: looks } : {}) };
     }
     out.push({ ...child, params });
   }
@@ -836,7 +874,17 @@ function arranged(batches: EachBatch[], geo: Geometry, ctx: ModifierContext, amo
 const drawn = (geo: Geometry, batches: EachBatch[]): Geometry => ({ viewBox: geo.viewBox, shapes: batches.map((batch) => ({ subpaths: batch.binding.layout.outline, style: batch.binding.layout.drawing.style, batch })) });
 
 /** Range, Field and Stagger's nested effects by weight, for the engine's `ctx.weigh`. */
-export const weighGL: NonNullable<ModifierContext['weigh']> = (geo, ctx, keyOf, weightOf, amount, limits, cpu) => {
+export const weighGL: NonNullable<ModifierContext['weigh']> = (geo, ctx, keyOf, weightOf, amount, limits, cpu, patches) => {
+  // Field › Noise: the shader works out each copy's weight, nothing per copy here. (A whole colour is mixed in by
+  // the CPU; a seed must go through the shader's 32-bit numbers as it is.)
+  if (patches?.length && amount === 1 && patches.every((patch) => Math.fround(patch.seed) === patch.seed && Math.abs(patch.step) < 2 ** 24)) {
+    const ruled = weightedChildren(ctx.children, patches);
+    if (ruled && !ruled.solids.length) {
+      let expanded: Geometry | undefined;
+      const batches = batchesOf(geo, 1, { ...ctx, children: ruled.children, expressions: { ...BARE, custom: ruled.custom }, rebuild: undefined }, () => (expanded ??= cpu()));
+      if (batches && arranged(batches, geo, ctx)) return drawn(geo, batches);
+    }
+  }
   const prepared = weightedChildren(ctx.children);
   if (!prepared) return null;
   const context: ExpressionContext = { ...BARE, custom: prepared.custom };
@@ -1053,6 +1101,7 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
       if (Math.abs(sx - sy) > 1e-4 * Math.max(sx, sy) || Math.abs(a * c + b * d) > 1e-4 * sx * sy) return null;
     }
     data[o] = a; data[o + 1] = b; data[o + 2] = c; data[o + 3] = d; data[o + 4] = placed[m + 4]!; data[o + 5] = placed[m + 5]!;
+    data[o + COPY.element] = Math.floor(i / (packed.per ?? 1));
     data[o + COPY.color] = kr; data[o + COPY.color + 1] = kg; data[o + COPY.color + 2] = kb;
     data[o + COPY.fill] = fr; data[o + COPY.fill + 1] = fg; data[o + COPY.fill + 2] = fb;
   }
@@ -1099,6 +1148,20 @@ export const deferredClone: ModifierDef<any> = {
       }
     }
     const out = plainBatches(made.shapes, ctx.id ?? '', shapes);
+    return out ? { viewBox: made.viewBox, shapes: out } : shapes();
+  },
+};
+
+const realMorph = builtins.find((d) => d.type === 'morph')!;
+/** Morph's steps when they are one drawing placed along the way: one draw, as a Clone's copies. */
+export const deferredMorph: ModifierDef<any> = {
+  ...realMorph,
+  apply(geo, p, ctx) {
+    const shapes = () => realMorph.apply(geo, p, ctx);
+    if (!ctx.final) return shapes();
+    const made = realMorph.apply(geo, p, { ...ctx, packed: true });
+    if (!made.shapes.some((shape) => shape.packed)) return made;
+    const out = plainBatches(made.shapes, ctx.id ?? 'morph', shapes);
     return out ? { viewBox: made.viewBox, shapes: out } : shapes();
   },
 };

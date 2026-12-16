@@ -102,3 +102,26 @@ export async function createGLFrames(effects: readonly ModifierDef<any>[]): Prom
     return null;
   }
 }
+
+/** One painter for all the small pictures of the panels (presets, patterns): each would otherwise start a GPU view of its own. */
+let shared: { frames: Promise<GLFrames | null>; users: number } | null = null;
+
+/** The panels' painter, started by the first to ask and let go by the last. Paint and read its canvas in one go: others use it too. */
+export function shareGLFrames(effects: readonly ModifierDef<any>[]): { frames: Promise<GLFrames | null>; release(): void } {
+  const mine = (shared ??= { frames: createGLFrames(effects), users: 0 });
+  mine.users++;
+  let held = true;
+  return {
+    frames: mine.frames,
+    release() {
+      if (!held) return;
+      held = false;
+      // (A moment later: choosing another effect lets go and asks again at once.)
+      setTimeout(() => {
+        if (--mine.users > 0) return;
+        if (shared === mine) shared = null;
+        void mine.frames.then((made) => made?.dispose());
+      }, 1000);
+    },
+  };
+}

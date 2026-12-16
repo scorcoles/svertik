@@ -2,6 +2,20 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+- Texture: Strata. Fine lines that follow the curves of a smooth relief, as in agate or layered rock: Lines, Detail and Stretch.
+- Texture: its patterns are chosen from a gallery, each painted in the colours of the effect and moving under the pointer, instead of from a list of names.
+- Texture: Per copy, under Evolution. Each copy of a Clone (or step of a Morph) is a little further into the pattern than the one before: copies that shrink one behind another become tubes whose colours run inwards.
+- Each, and the effects inside it, list the values of each copy (element.index, element.count, element.row…) in their Info tab; a click copies one.
+
+### Changed
+- Each: the pieces an effect inside it makes (Voronoi, Crack, Partition…) are the elements of what follows, so a second Each goes piece by piece.
+- Marble and Sand inside an Each: every copy has its own. Before, they shared one and only the last copy was drawn.
+- Field: Noise is worked out on the GPU (several in a row too), so large grids that change with it take far less time per frame. It looks the same.
+- Morph: Clone copies and letters go each to the one in its place (the first to the first) instead of at random among those of one size. Paths that only move, turn or change size keep their own curves and are far faster, and Steps between two grids of one drawing in one colour are a single draw on the GPU.
+
 ## 0.0.69
 
 ### Added

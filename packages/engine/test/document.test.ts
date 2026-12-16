@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, builtins, createEngine, isScene, renderInto, type Geometry, type SceneV1 } from '../src';
+import { bounds, builtins, createEngine, isScene, renderInto, type Geometry, type SceneV1, type Shape } from '../src';
 
 const rect = (w: number, h: number, fill = '#000') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${fill}"/></svg>`;
@@ -331,6 +331,31 @@ describe('morph and explosion', () => {
     expect(aimed.y).toBeCloseTo(before.y);
     expect(aimed.width).toBeCloseTo(before.width);
     expect(aimed.height).toBeCloseTo(before.height);
+  });
+});
+
+describe('morph between grids', () => {
+  const grid = (id: string, radius: number, spacing: number, stack: unknown[] = [], extra = {}) => ({
+    kind: 'shape', id, name: id, shape: 'ellipse', params: { width: radius * 2, height: radius * 2 }, ...extra,
+    stack: [{ id: `${id}-g`, type: 'clone', params: { mode: 'grid', columns: 8, rows: 4, cell: 'fixed', cellSize: [spacing, spacing], cellFit: 'none', spacing: [1, 1] } }, ...stack],
+  });
+  const shapesOf = (params: object) => engine().evaluateDocument({ version: 1, objects: [
+    grid('a', 40, 93.7, [{ id: 'm', type: 'morph', params: { target: 'b', ...params } }]),
+    grid('b', 23.1, 51.3, [], { visible: false }),
+  ] } as unknown as SceneV1).geometry.shapes;
+  const centre = (s: Shape) => { const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [s] }); return [b.x + b.width / 2, b.y + b.height / 2, b.width / 2] as const; };
+
+  it('pairs each copy with the one in its place, the same curves placed', () => {
+    const start = shapesOf({ amount: 0 }).map(centre), half = shapesOf({ amount: 0.5 }), end = shapesOf({ amount: 1 }).map(centre);
+    expect(start).toHaveLength(32);
+    start.forEach(([x, y], i) => {
+      expect(end[i]![0]).toBeCloseTo(x * 51.3 / 93.7, 2);
+      expect(end[i]![1]).toBeCloseTo(y * 51.3 / 93.7, 2);
+      expect(end[i]![2]).toBeCloseTo(23.1, 1);
+    });
+    // All of them copies of one drawing, for the renderer to draw as one.
+    expect(new Set(half.map((s) => s.instance?.source)).size).toBe(1);
+    expect(half[0]!.subpaths[0]!.segs.length).toBeLessThan(10);
   });
 });
 

@@ -123,6 +123,22 @@ export interface ResolvedModifier {
   children: ResolvedModifier[];
 }
 
+/**
+ * A Field › Noise as numbers: the weight it gives an element from where its centre is. Several make one weight, each
+ * meeting the one before by its `blend` (kept within 0–1 at each step), as Fields in a row do.
+ */
+export interface FieldPatch {
+  /** Its two patterns are noise2D(seed × 7919 + step) and the next one, crossed over by `between` (0–1). */
+  seed: number; step: number; between: number;
+  /** Where the pattern starts (px) and how many of its cells there are in a px. */
+  x: number; y: number; frequency: number;
+  /** Coverage, where its soft edge starts (1: a hard one) and Amount. */
+  share: number; inner: number; amount: number;
+  curve: 'smooth' | 'linear';
+  invert: boolean;
+  blend: 'normal' | 'add' | 'subtract' | 'multiply' | 'min' | 'max';
+}
+
 export interface ModifierContext {
   /** Saved effect identity, for diagnostic element-selection provenance. */
   id?: string;
@@ -165,9 +181,10 @@ export interface ModifierContext {
   /**
    * A renderer's own way of applying nested effects by weight (Range, Field, Stagger), when it is left their result
    * (`final`): given how elements are keyed and weighed, it returns what it will draw, or null to leave it to the
-   * engine. `cpu` is the engine's result, for what can't work with the renderer's.
+   * engine. `cpu` is the engine's result, for what can't work with the renderer's. `patches`: the same weights as a
+   * rule of where each element's centre is, when they are one (Field › Noise), for a renderer that works them out itself.
    */
-  weigh?: (geo: Geometry, ctx: ModifierContext, keyOf: (s: Shape, i: number) => number, weightOf: (key: number, index: number, count: number, part: Geometry) => number, amount: number, limits: [number, number], cpu: () => Geometry) => Geometry | null;
+  weigh?: (geo: Geometry, ctx: ModifierContext, keyOf: (s: Shape, i: number) => number, weightOf: (key: number, index: number, count: number, part: Geometry) => number, amount: number, limits: [number, number], cpu: () => Geometry, patches?: readonly FieldPatch[]) => Geometry | null;
   /** Inside a Range, Field, Stagger or Each: which element this is of how many (Arrange pairs it by its order). */
   element?: { index: number; count: number };
   /** Inside a group with Physics: that Physics owns the simulation (Gravity hands it its forces). */
