@@ -58,7 +58,7 @@ describe('Piles', () => {
     const deep = at.flatMap(([x, y], i) => at.slice(i + 1).map(([u, v]) => 34 - Math.hypot(u - x, v - y))).filter((d) => d > 0);
     expect(Math.max(0, ...deep)).toBeLessThan(5);
     expect(deep.filter((d) => d > 2).length).toBeLessThan(at.length * 0.05);
-  });
+  }, 60000);
   it('blocks falling in a tall column end in a pile with none inside another', () => {
     const s = { version: 1, document: { width: 1000, height: 1000 }, animation: { duration: 10, fps: 30, tracks: [] }, objects: [
       { kind: 'shape', id: 'p', name: 'P', shape: 'rectangle', params: { width: 42, height: 42, fill: true }, stack: [

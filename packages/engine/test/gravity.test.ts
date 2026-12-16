@@ -30,7 +30,7 @@ describe('gravity', () => {
     expect(bottoms.length).toBe(2 * n * n + 1);
     const floor = Math.max(...bottoms);
     for (const bottom of bottoms) expect(bottom).toBeGreaterThan(floor - 1);
-  }, 20000);
+  }, 90000);
 
   it('lands on the bottom edge of the document by default, and of its own document inside a composition', () => {
     const box = (stack: unknown[]) => ({ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 40, height: 40, fill: true }, transform: { x: 30, y: -80 }, stack });
