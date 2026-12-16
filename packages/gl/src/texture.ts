@@ -718,6 +718,14 @@ export function relieved(u: ReliefUniforms, heightAt: (p: N) => N, frame: N, at:
   };
 }
 
+/** A paint worked out at any point of its drawing (a Marble's liquid), lit by a Relief: its colour node. `step`: how far apart (px) its slope is read, what it is known at. */
+export function reliefOver(u: ReliefUniforms, ink: { colour(at: N): N; height(at: N): N; step: N }): N {
+  const own: N = varying((attribute('position', 'vec3') as N).xy) as N;
+  const world: N = varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N), doc: N = world.xy.div(world.w);
+  const surface = relieved(u, ink.height, own, doc, vec3(u.map?.world ? doc : own, 1), ink.step, own);
+  return surface.lit(ink.colour(surface.seen));
+}
+
 /** A single shape's fill painted with its Texture (the pass's other settings in `params`). */
 export function texturePass(fill: TextureFill, params: Record<string, unknown>, relief: ReliefKind = '', copies = false): TexturePass {
   const u = textureUniforms(), r = reliefUniforms(relief), opacity = uniform(1) as N;

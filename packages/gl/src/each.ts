@@ -1771,8 +1771,21 @@ export const deferredImageFill: ModifierDef<any> = {
 
 /** Texture after a Clone or an Each left to the GPU: it only names the pattern on the shape that stands for the copies (texture.ts paints it). */
 export const deferredTexture: ModifierDef<any> = { ...realOf('texture'), batches: true };
-/** Relief over that Texture or Image Fill: it only names its light on the shape too. */
-export const deferredRelief: ModifierDef<any> = { ...realOf('relief'), batches: true };
+/**
+ * Relief over that Texture or Image Fill: it only names its light on the shape too. Over a Marble's liquid as well
+ * (asked of the engine as over a picture, whatever the light: the liquid is painted per pixel).
+ */
+export const deferredRelief: ModifierDef<any> = {
+  ...realOf('relief'),
+  batches: true,
+  apply(geo, p, ctx) {
+    const liquid = (shape: Shape) => (shape.batch as MarbleBatch | undefined)?.kind === 'marble';
+    if (!geo.shapes.some(liquid)) return realOf('relief').apply(geo, p, ctx);
+    const painted = { href: '', x: 0, y: 0, width: 1, height: 1 } as unknown as Shape['imageFill'];
+    const out = realOf('relief').apply({ ...geo, shapes: geo.shapes.map((shape) => (liquid(shape) ? { ...shape, imageFill: painted } : shape)) }, p, ctx);
+    return { ...out, shapes: out.shapes.map((shape) => { if (!liquid(shape)) return shape; const { imageFill: _painted, ...rest } = shape; return rest; }) };
+  },
+};
 
 /**
  * The warps of a container's deformers for the shader, a Keep Bounds (Edges) nested in it too (with its brackets); undefined when one of them is something the shader can't do.

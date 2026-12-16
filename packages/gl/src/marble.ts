@@ -83,7 +83,7 @@ export const deferredMarble: ModifierDef<any> = {
     const alone = ctx.element ?? { index: 0, count: 1 };
     if (alone.count > MOST_LIQUIDS) return { ...whole, diagnostics: [...(whole.diagnostics ?? []), { code: 'liquids', effectId: ctx.id, message: LIQUIDS }] };
     // (Filters after it work on the painted result, and the GPU's deformers bend it: it stays on the GPU.)
-    if (ctx.following?.some((type) => !FILTERS.has(type) && type !== 'noise' && !(type in deferredWarps))) return whole;
+    if (ctx.following?.some((type) => !FILTERS.has(type) && type !== 'noise' && type !== 'relief' && !(type in deferredWarps))) return whole;
     const first = geo.shapes[0]!;
     if (first.batch || first.image || first.imageFill || first.deform?.length) return whole;
     // The drawing: every shape's outlines together, filled as the first one is.
@@ -116,6 +116,8 @@ export interface GridSim {
   key: string;
   /** The paint's colour node. */
   paint: N;
+  /** The same at a point of the drawing, and how light the ink is there (0–1: its height under a Relief). */
+  inks?: { colour(at: N): N; height(at: N): N; step: N };
   update(spec: never, tables: NoiseTables): void;
   /** The drawing's fill mesh (in its own units), for a simulation that keeps its liquid inside it. */
   outline?(geometry: BufferGeometry): void;
@@ -129,7 +131,7 @@ export interface GridSim {
 export function marbleSim(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N, start?: TextureLook): GridSim {
   const marble = createMarble(key, cols, rows, noise, start);
   return {
-    key, paint: marble.paint,
+    key, paint: marble.paint, inks: marble.inks,
     update: (spec: MarbleSpec, tables: NoiseTables) => updateMarble(marble, spec, tables),
     outline: (geometry) => { if (marble.walls.mesh.geometry !== geometry) { marble.walls.mesh.geometry = geometry; marble.walls.drawn = ''; } },
     run: (compute, renderer) => { if (renderer) drawWalls(marble, renderer); stepMarble(marble, compute); },
@@ -163,6 +165,7 @@ export interface Marble {
   tex: TextureUniforms | null;
   /** The paint's colour node: the inks at the pixel, lit. */
   paint: N;
+  inks: NonNullable<GridSim['inks']>;
 }
 
 const rgb = (hex: string): [number, number, number] => { const c = parseColor(hex) ?? [0, 0, 0, 1]; return [c[0] / 255, c[1] / 255, c[2] / 255]; };
@@ -323,11 +326,12 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
     const soft: N = max(abs(dFdx(at.w)).add(abs(dFdy(at.w))), float(1e-3));
     return mix(patternColour(start, tex, at.xy), entry(tex, at.z.add(0.5)), smoothstep(float(0.5).sub(soft), float(0.5).add(soft), at.w));
   };
-  const paint = Fn(() => {
+  const luma = (v: N): N => dot(v, vec3(0.3, 0.59, 0.11));
+  const gridAt = (at: N): N => at.sub(u.origin).div(u.cell).sub(0.5);
+  const paintAt = (at: N): N => Fn(() => {
     // (Where the pixel is in the drawing before any deformer: the position as given, not as moved.)
-    const g: N = positionGeometry.xy.sub(u.origin).div(u.cell).sub(0.5).toVar();
+    const g: N = gridAt(at).toVar();
     const ink: N = look(g).toVar();
-    const luma = (v: N): N => dot(v, vec3(0.3, 0.59, 0.11));
     // (The inks beside the pixel are read only for what is on: each is the whole pattern once more.)
     If(u.detail.greaterThan(0), () => {
       const r: N = look(g.add(vec2(1, 0))), l: N = look(g.sub(vec2(1, 0))), d: N = look(g.add(vec2(0, 1))), t: N = look(g.sub(vec2(0, 1)));
@@ -348,11 +352,13 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
     });
     return ink;
   })();
+  const paint = paintAt(positionGeometry.xy);
+  const inks = { colour: paintAt, height: (at: N): N => luma(look(gridAt(at))), step: u.cell };
   return {
     key, cols, rows, uniforms: u, velocity, pressure, walls, dye,
     tex,
     steps: { velocity: [advect, spin, confine, diverge], jacobi: [jacobi(P, Q), jacobi(Q, P)], project, dye: tex ? [forward, correct, keep] : [forward, backward, correct, keep] },
-    time: 0, started: '', owed: 0, quick: false, spec: null, drops: new Map(), paint,
+    time: 0, started: '', owed: 0, quick: false, spec: null, drops: new Map(), paint, inks,
   };
 }
 

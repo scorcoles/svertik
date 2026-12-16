@@ -39,4 +39,11 @@ describe('Marble', () => {
     expect(many.geometry.shapes.some((shape) => marbleBatchOf(shape))).toBe(false);
     expect(many.diagnostics).toEqual([{ code: 'liquids', effectId: 'e', message: LIQUIDS }]);
   });
+  it('keeps its liquid under a Relief, in an Each and after it', () => {
+    const relief = { id: 'r', type: 'relief', params: { inflate: 0.5 } }, marble = { id: 'm', type: 'marble', params: {} };
+    const made = (...stack: object[]) => createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 100, height: 60, fill: true }, stack: [{ id: 'c', type: 'clone', params: { mode: 'grid', columns: 2, rows: 1 } }, ...stack] }] } as unknown as SceneV1).geometry.shapes;
+    for (const shapes of [made({ id: 'e', type: 'each', params: {}, children: [marble, relief] }), made({ id: 'e', type: 'each', params: {}, children: [marble] }, relief), made(marble, relief)]) {
+      for (const shape of shapes) { expect(marbleBatchOf(shape)).not.toBeNull(); expect(shape.relief).toMatchObject({ inflate: 0.5 }); expect(shape.imageFill).toBeUndefined(); }
+    }
+  });
 });

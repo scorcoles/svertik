@@ -51,13 +51,18 @@ function keyOf(subpaths: readonly SubPath[]): string {
 const BUDGET = 12;
 // (A frame is painted in one go: the time spent is counted until the page gets its turn again.)
 let spent = 0, counting = false;
+/** How many changing drawings this frame asked a field for, and the frame before: many at once are made coarser. */
+let asked = 0, crowd = 0;
 const spare = (_t: number): boolean => {
   if (!counting) {
     counting = true;
-    setTimeout(() => { counting = false; spent = 0; }, 0);
+    setTimeout(() => { counting = false; spent = 0; crowd = asked; asked = 0; }, 0);
   }
+  asked++;
   return spent < BUDGET;
 };
+/** The detail of a field made while its drawing changes: half, or a quarter when several change at once. */
+const moving = (size: number): number => Math.max(MIN_SIZE, size / (Math.max(crowd, asked) > 3 ? 4 : 2));
 /** The last field made for an outline of each rough look (its size, pieces and a few points, coarsely). */
 const bySketch = new Map<string, InflateField | null>();
 function sketchOf(moved: readonly SubPath[], size: number, swell: boolean): string {
@@ -105,7 +110,7 @@ function keep(key: string, field: InflateField | null) {
 
 /**
  * While the drawing changes frame after frame (its shape being edited: each frame a new outline), its fields are
- * made at half the detail, four times sooner; once it has been still for `SETTLE` ms, the last one is made in full
+ * made at half the detail, four times sooner (a quarter when several drawings change at once); once it has been still for `SETTLE` ms, the last one is made in full
  * and painted again.
  */
 const SETTLE = 250;
@@ -166,14 +171,14 @@ export function inflateField(subpaths: readonly SubPath[], swell = true): Inflat
     lastMade = t;
     if (!spare(t)) {
       // (Out of time this frame: an outline like it, or none, until its own is made.)
-      field = bySketch.get(sketchOf(moved, size, swell)) ?? bySketch.get(sketchOf(moved, Math.max(MIN_SIZE, size / 2), swell)) ?? null;
+      field = bySketch.get(sketchOf(moved, size, swell)) ?? bySketch.get(sketchOf(moved, moving(size), swell)) ?? null;
       coarse = true;
       if (owed.size > 256) owed.clear();
       owed.set(key, { moved, size, swell, at: t });
       settling ??= setTimeout(settle, SETTLE);
     } else if (busy) {
       // Changing: half the detail now, the full field once it stops.
-      const small = Math.max(MIN_SIZE, size / 2), smallKey = `${small}${swell ? 's' : 'd'}:${keyOf(moved)}`;
+      const small = moving(size), smallKey = `${small}${swell ? 's' : 'd'}:${keyOf(moved)}`;
       field = byKey.get(smallKey);
       if (field === undefined) keep(smallKey, (field = made(moved, small, swell)));
       coarse = true;

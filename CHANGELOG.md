@@ -13,6 +13,8 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 - Each: the pieces an effect inside it makes (Voronoi, Crack, Partition…) are the elements of what follows, so a second Each goes piece by piece.
 - Marble and Sand inside an Each: every copy has its own. Before, they shared one and only the last copy was drawn.
+- Relief after a Marble lights its liquid, which runs on: with Inflate, balls of glass. Before, the Marble was left in one flat colour.
+- Relief › Inflate: its surface is worked out about 3 times faster, and coarser while several drawings change at once.
 - Field: Noise is worked out on the GPU (several in a row too), so large grids that change with it take far less time per frame. It looks the same.
 - Morph: Clone copies and letters go each to the one in its place (the first to the first) instead of at random among those of one size. Paths that only move, turn or change size keep their own curves and are far faster, and Steps between two grids of one drawing in one colour are a single draw on the GPU.
 

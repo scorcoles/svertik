@@ -9,7 +9,7 @@ import type { SubPath, Vec2 } from './geometry';
 const MIN_SIZE = 32, MAX_SIZE = 256;
 
 /**
- * The drawing's outline as straight edges: each cubic in as many steps as its size in texels asks (`texel`: px a
+ * The drawing's outline as straight edges: each cubic in steps of two texels (`texel`: px a
  * texel), from 1 to 16 (a Twist's hundreds of short pieces are a few edges each, not sixteen).
  */
 function edgesOf(subpaths: readonly SubPath[], texel: number): [number, number, number, number][] {
@@ -20,7 +20,7 @@ function edgesOf(subpaths: readonly SubPath[], texel: number): [number, number, 
     for (const s of sp.segs) {
       // (The control polygon's length: never shorter than the curve.)
       const reach = Math.hypot(s.c1[0] - p[0], s.c1[1] - p[1]) + Math.hypot(s.c2[0] - s.c1[0], s.c2[1] - s.c1[1]) + Math.hypot(s.p[0] - s.c2[0], s.p[1] - s.c2[1]);
-      const steps = Math.max(1, Math.min(16, Math.ceil(reach / Math.max(texel, 1e-9))));
+      const steps = Math.max(1, Math.min(16, Math.ceil(reach / Math.max(2 * texel, 1e-9))));
       let ax = p[0], ay = p[1];
       for (let k = 1; k <= steps; k++) {
         const t = k / steps, m = 1 - t;
@@ -68,113 +68,93 @@ export function fieldValues(subpaths: readonly SubPath[], size?: number, swell =
   const width = inner.w + 2 * margin, height = inner.h + 2 * margin;
   const cw = w / inner.w, ch = h / inner.h;
   const box: [number, number, number, number] = [x0 - margin * cw, y0 - margin * ch, width * cw, height * ch];
-  // The edges in a grid of cells over the box, each in every cell its own box touches. Each cell then keeps the
-  // edges that can be the nearest to any of its texels: those within its centre's distance from the outline plus
-  // twice its half diagonal (no texel of the cell is further than that from its nearest edge, nor that edge
-  // further from the centre); its texels look only at those.
-  const CELL = 16;
-  const gw = Math.ceil(width / CELL), gh = Math.ceil(height / CELL), sx = box[2] / gw, sy = box[3] / gh;
-  const cells: number[][] = Array.from({ length: gw * gh }, () => []);
-  const col = (x: number) => Math.max(0, Math.min(gw - 1, Math.floor((x - box[0]) / sx)));
-  const row = (y: number) => Math.max(0, Math.min(gh - 1, Math.floor((y - box[1]) / sy)));
-  edges.forEach(([ax, ay, bx, by], e) => {
-    for (let cj = row(Math.min(ay, by)); cj <= row(Math.max(ay, by)); cj++) for (let ci = col(Math.min(ax, bx)); ci <= col(Math.max(ax, bx)); ci++) cells[cj * gw + ci]!.push(e);
-  });
-  // (Flat: each edge's start, its run and 1 / its squared length, five numbers.)
-  const flat = new Float64Array(edges.length * 5);
-  edges.forEach(([ax, ay, bx, by], e) => {
-    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
-    flat.set([ax, ay, dx, dy, len > 0 ? 1 / len : 0], e * 5);
-  });
-  const toEdge = (e: number, x: number, y: number) => {
-    const o = e * 5, px = x - flat[o]!, py = y - flat[o + 1]!, dx = flat[o + 2]!, dy = flat[o + 3]!;
-    let t = (px * dx + py * dy) * flat[o + 4]!;
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const ex = t * dx - px, ey = t * dy - py;
-    return ex * ex + ey * ey;
-  };
-  const ring = Math.min(sx, sy), all = Math.max(gw, gh);
-  /** The edges in the cells of rings `from` to `to` around (ci, cj), each once (`seen` marks them with `mark`). */
-  const around = (ci: number, cj: number, from: number, to: number, visit: (e: number) => void) => {
-    for (let r = from; r <= to; r++) for (let jj = cj - r; jj <= cj + r; jj++) {
-      if (jj < 0 || jj >= gh) continue;
-      const rim = jj === cj - r || jj === cj + r;
-      for (let ii = ci - r; ii <= ci + r; ii += rim || r === 0 ? 1 : 2 * r) {
-        if (ii >= 0 && ii < gw) for (const e of cells[jj * gw + ii]!) visit(e);
-      }
-    }
-  };
-  const seen = new Int32Array(edges.length).fill(-1);
-  const half = Math.hypot(sx, sy) / 2;
-  const nearby: number[][] = [];
-  for (let cj = 0; cj < gh; cj++) for (let ci = 0; ci < gw; ci++) {
-    const cx = box[0] + (ci + 0.5) * sx, cy = box[1] + (cj + 0.5) * sy;
-    // The centre's distance from the outline: ring after ring, until no edge further out can be nearer.
-    let best = Infinity;
-    for (let r = 0; r <= all; r++) {
-      around(ci, cj, r, r, (e) => { best = Math.min(best, toEdge(e, cx, cy)); });
-      if (best <= (r * ring) ** 2) break;
-    }
-    const reach = Math.sqrt(best) + 2 * half, mark = cj * gw + ci, list: number[] = [];
-    around(ci, cj, 0, Math.min(all, Math.ceil(reach / ring) + 1), (e) => {
-      if (seen[e] === mark) return;
-      seen[e] = mark;
-      if (toEdge(e, cx, cy) <= reach * reach) list.push(e);
-    });
-    nearby.push(list);
-  }
-  // Then finer cells (a quarter of a coarse one across), each from its coarse cell's edges: the edges nearest to its
-  // texels are among those, and fewer of them can be.
-  const FINE = 4;
-  const fw = gw * FINE, fh = gh * FINE, fx = sx / FINE, fy = sy / FINE, fineHalf = half / FINE;
-  const fine: number[][] = new Array(fw * fh);
-  for (let fj = 0; fj < fh; fj++) for (let fi = 0; fi < fw; fi++) {
-    const cx = box[0] + (fi + 0.5) * fx, cy = box[1] + (fj + 0.5) * fy;
-    const from = nearby[Math.floor(fj / FINE) * gw + Math.floor(fi / FINE)]!;
-    let best = Infinity;
-    for (let n = 0; n < from.length; n++) { const d2 = toEdge(from[n]!, cx, cy); if (d2 < best) best = d2; }
-    const reach = Math.sqrt(best) + 2 * fineHalf, list: number[] = [];
-    for (let n = 0; n < from.length; n++) if (toEdge(from[n]!, cx, cy) <= reach * reach) list.push(from[n]!);
-    fine[fj * fw + fi] = list;
-  }
-  const dist = new Float32Array(width * height);
-  const crossings: [number, number][] = [];
-  let deepest = 0;
-  for (let j = 0; j < height; j++) {
-    const y = box[1] + (j + 0.5) * box[3] / height;
-    // Inside: the non-zero winding of a ray to the right, from where the row crosses the outline (each crossing
-    // counts for the texels left of it: up +1, down −1).
-    crossings.length = 0;
-    for (const [ax, ay, bx, by] of edges) {
-      if (ay <= y ? by > y : by <= y) crossings.push([ax + (bx - ax) * (y - ay) / (by - ay), ay <= y ? 1 : -1]);
-    }
-    crossings.sort((p, q) => p[0] - q[0]);
-    let next = 0, winding = 0;
-    for (const [, d] of crossings) winding += d;
-    const fj = Math.max(0, Math.min(fh - 1, Math.floor((y - box[1]) / fy)));
-    for (let i = 0; i < width; i++) {
-      const x = box[0] + (i + 0.5) * box[2] / width;
-      while (next < crossings.length && crossings[next]![0] <= x) winding -= crossings[next++]![1];
-      let best = Infinity;
-      const list = fine[fj * fw + Math.max(0, Math.min(fw - 1, Math.floor((x - box[0]) / fx)))]!;
-      for (let n = 0; n < list.length; n++) { const d2 = toEdge(list[n]!, x, y); if (d2 < best) best = d2; }
-      const d = Math.sqrt(best) * (winding !== 0 ? 1 : -1);
-      dist[j * width + i] = d;
-      deepest = Math.max(deepest, d);
-    }
-  }
+  const { dist, deepest } = distances(edges, width, height, box);
   if (!(deepest > 0)) return null;
   // Softened, so the ridges a distance has along the middle of a stroke and from each corner of the outline round off:
   // the inside's distance only (outside counted as 0), so a narrow point keeps rising into the drawing. Held at
   // most at the exact distance, which near the outline is less: there the outline is where it really is (and
   // outside, the exact negative distance).
-  const inside = dist.map((d) => Math.max(0, d));
+  const inside = new Float32Array(dist.length);
+  for (let k = 0; k < inside.length; k++) inside[k] = dist[k]! > 0 ? dist[k]! : 0;
   const soft = blurred(inside, width, height, radius);
   const values = new Float32Array(width * height);
   for (let k = 0; k < values.length; k++) values[k] = Math.max(-1, Math.min(1, Math.min(dist[k]!, soft[k]!) / deepest));
   if (!swell) return { values, distance: dist, swell: new Float32Array(0), width, height, box, depth: deepest, top: 0 };
   const blown = membrane(dist, width, height, (cw + ch) / 2);
   return { values, distance: dist, swell: blown.swell, width, height, box, depth: deepest, top: blown.top };
+}
+
+/**
+ * Each texel's signed distance from the outline (px, negative outside) and the deepest one's. Worked out exactly in
+ * a band about each edge, which then hands its edge on from texel to texel (the nearest edge of a texel is nearly
+ * always that of one beside it): the cost follows the texels, not the texels times the edges.
+ */
+function distances(edges: readonly [number, number, number, number][], width: number, height: number, box: readonly [number, number, number, number]): { dist: Float32Array<ArrayBuffer>; deepest: number } {
+  const n = width * height, cw = box[2] / width, ch = box[3] / height, x0 = box[0] + cw / 2, y0 = box[1] + ch / 2;
+  // (Flat: each edge's start, its run and 1 / its squared length, five numbers.)
+  const flat = new Float64Array(edges.length * 5);
+  const best = new Float64Array(n).fill(Infinity), near = new Int32Array(n).fill(-1);
+  /** The crossings of each row with the outline, at the first texel past each (non-zero winding, a ray to the right). */
+  const turns = new Int32Array((width + 1) * height);
+  for (let e = 0; e < edges.length; e++) {
+    const [ax, ay, bx, by] = edges[e]!, dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy, inv = len > 0 ? 1 / len : 0, o = e * 5;
+    flat[o] = ax; flat[o + 1] = ay; flat[o + 2] = dx; flat[o + 3] = dy; flat[o + 4] = inv;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / cw) - 1), i1 = Math.min(width - 1, Math.ceil((Math.max(ax, bx) - x0) / cw) + 1);
+    const j0 = Math.max(0, Math.floor((Math.min(ay, by) - y0) / ch) - 1), j1 = Math.min(height - 1, Math.ceil((Math.max(ay, by) - y0) / ch) + 1);
+    for (let j = j0; j <= j1; j++) {
+      const y = y0 + j * ch, py = y - ay;
+      if (ay <= y ? by > y : by <= y) {
+        const past = Math.max(0, Math.min(width, Math.ceil((ax + (dx * (y - ay)) / dy - x0) / cw)));
+        turns[j * (width + 1) + past]! += ay <= y ? 1 : -1;
+      }
+      for (let i = i0; i <= i1; i++) {
+        const px = x0 + i * cw - ax;
+        let t = (px * dx + py * dy) * inv;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = t * dx - px, ey = t * dy - py, d2 = ex * ex + ey * ey, k = j * width + i;
+        if (d2 < best[k]!) { best[k] = d2; near[k] = e; }
+      }
+    }
+  }
+  /** Texel k (at i, j) tries the edge of the texel `from`. */
+  const take = (k: number, i: number, j: number, from: number) => {
+    const e = near[from]!;
+    if (e < 0 || e === near[k]) return;
+    const o = e * 5, dx = flat[o + 2]!, dy = flat[o + 3]!, px = x0 + i * cw - flat[o]!, py = y0 + j * ch - flat[o + 1]!;
+    let t = (px * dx + py * dy) * flat[o + 4]!;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = t * dx - px, ey = t * dy - py, d2 = ex * ex + ey * ey;
+    if (d2 < best[k]!) { best[k] = d2; near[k] = e; }
+  };
+  // Down and back up: each row from the one before it, then along it both ways.
+  const last = width - 1;
+  const row = (j: number, before: number) => {
+    const o = j * width;
+    if (before >= 0 && before < height) {
+      const b = before * width;
+      for (let i = 0; i < width; i++) {
+        take(o + i, i, j, b + i);
+        if (i > 0) take(o + i, i, j, b + i - 1);
+        if (i < last) take(o + i, i, j, b + i + 1);
+      }
+    }
+    for (let i = 1; i < width; i++) take(o + i, i, j, o + i - 1);
+    for (let i = last - 1; i >= 0; i--) take(o + i, i, j, o + i + 1);
+  };
+  for (let j = 0; j < height; j++) row(j, j - 1);
+  for (let j = height - 1; j >= 0; j--) row(j, j + 1);
+  const dist = new Float32Array(n);
+  let deepest = 0;
+  for (let j = 0; j < height; j++) {
+    let winding = 0;
+    for (let i = width - 1; i >= 0; i--) {
+      winding += turns[j * (width + 1) + i + 1]!;
+      const k = j * width + i, d = Math.sqrt(best[k]!);
+      dist[k] = winding !== 0 ? d : -d;
+      if (winding !== 0 && d > deepest) deepest = d;
+    }
+  }
+  return { dist, deepest };
 }
 
 /**
@@ -186,6 +166,7 @@ export function fieldValues(subpaths: readonly SubPath[], size?: number, swell =
  * on from the outline at its slope there, so read between texels it still puts the outline where it is) and the
  * top's height (px). `dist`: the signed distance per texel, `step` px a texel.
  */
+const OMEGA = 1.85, SETTLED = 2e-4;
 function membrane(dist: Float32Array, width: number, height: number, step: number): { swell: Float32Array; top: number } {
   // Levels: halving until the grid is a few texels across.
   const levels: { w: number; h: number; f: number }[] = [];
@@ -194,31 +175,52 @@ function membrane(dist: Float32Array, width: number, height: number, step: numbe
     levels.push({ w, h, f });
     if (Math.min(w, h) <= 12) break;
   }
+  // (Each level with an empty cell all round, so a cell's neighbours need no checking.)
   let h: Float64Array = new Float64Array(0), prev: { w: number; h: number } | null = null;
   for (let l = levels.length - 1; l >= 0; l--) {
-    const { w, h: hh, f } = levels[l]!;
-    // Inside where the texel nearest each cell's middle is.
-    const inside = new Uint8Array(w * hh);
-    for (let j = 0; j < hh; j++) for (let i = 0; i < w; i++) {
-      const x = Math.min(width - 1, Math.floor((i + 0.5) * f)), y = Math.min(height - 1, Math.floor((j + 0.5) * f));
-      inside[j * w + i] = dist[y * width + x]! > 0 ? 1 : 0;
-    }
-    const next = new Float64Array(w * hh);
-    // From the level below, each cell its parent's value.
-    if (prev) for (let j = 0; j < hh; j++) for (let i = 0; i < w; i++) {
-      if (inside[j * w + i]) next[j * w + i] = h[Math.min(prev.h - 1, j >> 1) * prev.w + Math.min(prev.w - 1, i >> 1)]!;
+    const { w, h: hh, f } = levels[l]!, across = w + 2;
+    const next = new Float64Array(across * (hh + 2)), cells = new Int32Array(w * hh);
+    let count = 0;
+    for (let j = 0; j < hh; j++) {
+      const y = Math.min(height - 1, Math.floor((j + 0.5) * f)) * width;
+      for (let i = 0; i < w; i++) {
+        // Inside where the texel nearest each cell's middle is; from the level below, its parent's value softened with those beside it.
+        if (!(dist[y + Math.min(width - 1, Math.floor((i + 0.5) * f))]! > 0)) continue;
+        const k = (j + 1) * across + i + 1;
+        cells[count++] = k;
+        if (prev) {
+          const up = prev.w + 2, q = (Math.min(prev.h - 1, j >> 1) + 1) * up + Math.min(prev.w - 1, i >> 1) + 1, di = i & 1 ? 1 : -1, dj = j & 1 ? up : -up;
+          next[k] = (h[q]! * 9 + (h[q + di]! + h[q + dj]!) * 3 + h[q + di + dj]!) / 16;
+        }
+      }
     }
     h = next;
-    const c2 = (step * f) ** 2, omega = 1.85;
-    const sweeps = l === levels.length - 1 ? 400 : 60;
-    for (let n = 0; n < sweeps; n++) for (let j = 0; j < hh; j++) for (let i = 0; i < w; i++) {
-      const k = j * w + i;
-      if (!inside[k]) continue;
-      const sum = (i > 0 ? h[k - 1]! : 0) + (i < w - 1 ? h[k + 1]! : 0) + (j > 0 ? h[k - w]! : 0) + (j < hh - 1 ? h[k + w]! : 0);
-      h[k] = h[k]! + omega * ((sum + c2) / 4 - h[k]!);
+    const c2 = (step * f) ** 2, sweeps = l === levels.length - 1 ? 400 : 60;
+    // Until a sweep changes nothing that shows (a small part of the top), or as many as there may be.
+    for (let n = 0; n < sweeps; n++) {
+      // (The cell just done comes in last: the rest is worked out without waiting for it, several times faster.)
+      let left = 0, at = -1;
+      for (let c = 0; c < count; c++) {
+        const k = cells[c]!, rest = h[k]! * (1 - OMEGA) + (h[k + 1]! + h[k - across]! + h[k + across]! + c2) * (OMEGA / 4);
+        left = rest + (k === at + 1 ? left : 0) * (OMEGA / 4);
+        h[k] = left;
+        at = k;
+      }
+      if (n % 4 !== 3) continue;
+      let change = 0, most = 0;
+      for (let c = 0; c < count; c++) {
+        const k = cells[c]!, d = Math.abs((h[k - 1]! + h[k + 1]! + h[k - across]! + h[k + across]! + c2) * 0.25 - h[k]!);
+        if (d > change) change = d;
+        if (h[k]! > most) most = h[k]!;
+      }
+      if (change <= most * SETTLED) break;
     }
     prev = { w, h: hh };
   }
+  // (Without that border.)
+  const solved = new Float64Array(width * height);
+  for (let j = 0; j < height; j++) solved.set(h.subarray((j + 1) * (width + 2) + 1, (j + 1) * (width + 2) + 1 + width), j * width);
+  h = solved;
   // Height = √(4h): a disc of radius R gives √(R² − r²), a sphere.
   let most = 0;
   for (let k = 0; k < h.length; k++) most = Math.max(most, h[k]!);
@@ -258,19 +260,23 @@ function membrane(dist: Float32Array, width: number, height: number, step: numbe
   return { swell, top: Math.sqrt(4 * top) };
 }
 
-/** The largest of `src` within `radius` texels (a square around each), across then down. */
+/** The largest of `src` (0 at least) within `radius` texels (a square around each), across then down. */
 function widest(src: Float32Array, width: number, height: number, radius: number): Float32Array<ArrayBuffer> {
-  const a = new Float32Array(src.length), b = new Float32Array(src.length);
-  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-    let m = -Infinity;
-    for (let x = Math.max(0, i - radius); x <= Math.min(width - 1, i + radius); x++) m = Math.max(m, src[j * width + x]!);
-    a[j * width + i] = m;
-  }
-  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-    let m = -Infinity;
-    for (let y = Math.max(0, j - radius); y <= Math.min(height - 1, j + radius); y++) m = Math.max(m, a[y * width + i]!);
-    b[j * width + i] = Math.max(0, m);
-  }
+  const a = new Float32Array(src.length), b = new Float32Array(src.length), span = 2 * radius + 1;
+  const longest = Math.max(width, height) + 2 * radius, before = new Float32Array(longest), after = new Float32Array(longest);
+  // (The largest so far from each end of blocks as long as the window: any window is the end of one and the start of the next.)
+  const pass = (from: Float32Array, to: Float32Array, count: number, stride: number, n: number, step: number) => {
+    const all = n + 2 * radius;
+    for (let c = 0; c < count; c++) {
+      const o = c * stride;
+      const at = (q: number) => { const i = q - radius; return i >= 0 && i < n ? Math.max(0, from[o + i * step]!) : 0; };
+      for (let q = 0; q < all; q++) before[q] = q % span === 0 ? at(q) : Math.max(before[q - 1]!, at(q));
+      for (let q = all - 1; q >= 0; q--) after[q] = q === all - 1 || (q + 1) % span === 0 ? at(q) : Math.max(after[q + 1]!, at(q));
+      for (let i = 0; i < n; i++) to[o + i * step] = Math.max(after[i]!, before[i + span - 1]!);
+    }
+  };
+  pass(src, a, height, width, width, 1);
+  pass(a, b, width, 1, height, width);
   return b;
 }
 
