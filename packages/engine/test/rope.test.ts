@@ -131,3 +131,19 @@ describe('rope held by Pin', () => {
     expect(pts.at(-1)![1]).toBeGreaterThan(60);
   });
 });
+
+it('goes on as its lines change: no start again, and a single frame moves little', () => {
+  const engine = createEngine(builtins);
+  const at = (time: number) => engine.evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'o', name: 'O', shape: 'ellipse', params: { width: 200, height: 200, fill: true }, stack: [
+    { id: 'w', type: 'wavelines', params: { time } }, { id: 'carry-r', type: 'rope', params: { time, slack: 0.1 } },
+  ] }] } as unknown as SceneV1).geometry.shapes.flatMap((s) => s.subpaths);
+  const middle = (subs: ReturnType<typeof at>) => subs.map((sp) => sp.segs[sp.segs.length >> 1]!.p).filter((q) => Math.abs(q[0]) < 12);
+  let before = middle(at(1)), most = 0;
+  for (let f = 1; f <= 60; f++) {
+    const now = middle(at(1 + f / 60));
+    for (const q of now) most = Math.max(most, Math.min(...before.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1]))));
+    before = now;
+  }
+  expect(most).toBeGreaterThan(0.05);
+  expect(most).toBeLessThan(6);
+});

@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Changed
+- Rope goes on when its lines change while playing (Wave Lines, an animated String Art, a Path whose points move): each line keeps swinging as it was instead of starting again every frame, and it is several times faster.
+
 ## 0.0.67
 
 ### Added

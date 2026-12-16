@@ -7,9 +7,9 @@ import { piecesOf, reversed, type Piece, type Pieces } from './rope-pins';
 // (their rest length is the one of the drawn path, so a path that is already a catenary stays at rest),
 // gravity, the air of a Wind before it, and a round obstacle (the pointer) that pushes the links out of its way.
 //
-// It is stateful: the chain is stepped forward from the last time it was shown, and the state lives in a
-// WeakMap keyed by the input geometry, so it needs a stable input (put Rope first in the stack, or on a
-// source that does not change). A jump back in time, or a long jump forward, restarts the chain at rest
+// It is stateful: the chain is stepped forward from the last time it was shown. The state lives in a WeakMap keyed
+// by the input geometry; when the lines themselves change while time runs (Wave Lines, an animated String Art),
+// each one goes on from the chain of the line nearest to it a frame before (`carried`). A jump back in time, or a long jump forward, restarts the chain at rest
 // a couple of seconds before the asked time and replays it with the current pointer.
 
 const STEP = 1 / 120;
@@ -33,6 +33,8 @@ interface Place { shape: number; rope: Rope; /** Its far end hangs free. */ free
 
 interface State {
   t: number;
+  /** The time it was last asked for (`t` goes by whole steps). */
+  shown: number;
   /** The pointer (x, y, radius) at the last step; interpolated to the new one. */
   pointer: [number, number, number];
   ropes: Place[];
@@ -44,6 +46,41 @@ const states = new WeakMap<Geometry, Map<string, State>>();
 const pieces = new WeakMap<Geometry, Map<string, Pieces>>();
 const bySignature = new Map<string, State>();
 const MAX_SIGNATURES = 8;
+
+/** Each Rope's chains as last shown, by effect (and element): a few, as the same effect may be evaluated at several times (onion skin) or for several instances. */
+const live = new Map<string, State[]>();
+const MAX_LIVE = 4;
+/** Lines that changed go on from the chains of at most this long before (seconds): more is a jump. */
+const CARRY = 0.5;
+
+/** How far apart the ends of two ropes are, as drawn (px², the two added). */
+function apart(a: Rope, b: Rope): number {
+  const p = a.home, q = b.home, i = p.length - 2, j = q.length - 2;
+  return (p[0]! - q[0]!) ** 2 + (p[1]! - q[1]!) ** 2 + (p[i]! - q[j]!) ** 2 + (p[i + 1]! - q[j + 1]!) ** 2;
+}
+
+/** The chains of a frame before under the lines as they are now: each takes up the movement of the nearest one. */
+function carried(before: readonly Place[], now: Place[]): Place[] {
+  let next = 0;
+  for (const { rope } of now) {
+    const near = (j: number) => j < before.length && apart(rope, before[j]!.rope) <= (2 * rope.link) ** 2;
+    // (Mostly the same lines in the same order; otherwise, the nearest of all.)
+    let best = near(next) ? next : near(next + 1) ? next + 1 : -1;
+    if (best < 0) {
+      let least = Infinity;
+      before.forEach((old, j) => { const d = apart(rope, old.rope); if (d < least) { least = d; best = j; } });
+    }
+    next = best + 1;
+    const old = before[best]!.rope, far = apart(rope, old) > (8 * rope.link) ** 2;
+    // A line that is new there: the shape the nearest one has taken, from its own place.
+    for (let i = 0; i < rope.pos.length; i++) {
+      const shift = far ? rope.home[i]! - old.home[i]! : 0;
+      rope.pos[i] = old.pos[i]! + shift;
+      rope.prev[i] = old.prev[i]! + shift;
+    }
+  }
+  return now;
+}
 
 /** A cheap fingerprint of the ropes: their count, ends, middle and number of segments. */
 function signature(ropes: readonly Piece[]): string {
@@ -223,6 +260,7 @@ export const rope = defineModifier({
     const { ropes, cut } = parts;
     const sigKey = `${signature(ropes)}|${key}|${Math.round(Math.max(0, p.settle) * 100)}`;
     let st = byKey.get(key) ?? bySignature.get(sigKey);
+    const liveKey = `${ctx.id ?? ''}|${ctx.element?.index ?? ''}|${key}`, mine = ctx.id ? live.get(liveKey) ?? [] : [];
     const size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
     const keep = Math.max(0, Math.min(1, p.keep ?? 0));
     const forces: Forces = { gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)), keep: keep * keep * ROPE_KEEP, slack: Math.max(0, p.slack ?? 0), grip: ropeGrip(p.elastic ?? 0, Math.max(1, Math.round(p.stiffness))) };
@@ -231,8 +269,18 @@ export const rope = defineModifier({
     const [fx, fy] = p.space === 'scene' ? p.pointer : fromFraction(ctx.bounds, p.pointer);
     const target: [number, number, number] = [fx, fy, Math.max(0, p.radius) * size];
     const time = Math.max(0, p.time);
+    // Other lines than a frame before: their chains go on.
+    const running = mine.filter((s) => s.shown < time && time - s.shown <= CARRY && s.ropes.length && s.shown > (st?.shown ?? -1)).sort((a, b) => b.shown - a.shown);
+    if (running.length && ropes.length) {
+      const made = build(ropes, segments), latest = running.filter((s) => s.shown === running[0]!.shown);
+      const last = latest.length > 1 ? latest.reduce((a, b) => (apart(made[0]!.rope, b.ropes[0]!.rope) < apart(made[0]!.rope, a.ropes[0]!.rope) ? b : a)) : latest[0]!;
+      st = { t: last.t, shown: last.shown, pointer: last.pointer, ropes: carried(last.ropes, made) };
+      mine.splice(mine.indexOf(last), 1);
+      bySignature.set(sigKey, st);
+      if (bySignature.size > MAX_SIGNATURES) bySignature.delete(bySignature.keys().next().value!);
+    }
     if (!st || time < st.t - STEP || time - st.t > MAX_ADVANCE) {
-      st = { t: time <= FROM_START ? 0 : Math.max(0, time - WARMUP), pointer: target, ropes: build(ropes, segments) };
+      st = { t: time <= FROM_START ? 0 : Math.max(0, time - WARMUP), shown: time, pointer: target, ropes: build(ropes, segments) };
       // Settle: the drawn pose falls into its rest shape (heavily damped, no wind, no pointer) before time 0.
       const calm: Forces = { ...forces, damping: Math.max(forces.damping, 2.5) };
       for (let s = Math.round(Math.max(0, p.settle) / STEP); s > 0; s--) step(st.ropes, 0, calm, [0, 0, 0]);
@@ -241,11 +289,25 @@ export const rope = defineModifier({
       if (bySignature.size > MAX_SIGNATURES) bySignature.delete(bySignature.keys().next().value!);
     }
     byKey.set(key, st);
+    st.shown = time;
+    if (ctx.id && mine[0] !== st) {
+      const at = mine.indexOf(st);
+      if (at >= 0) mine.splice(at, 1);
+      mine.unshift(st);
+      mine.length = Math.min(mine.length, MAX_LIVE);
+      if (live.size > 256 && !live.has(liveKey)) live.clear();
+      live.set(liveKey, mine);
+    }
     const steps = Math.floor((time - st.t) / STEP + 1e-6);
     const from = st.pointer;
     for (let s = 1; s <= steps; s++) {
       const u = s / steps;
       st.t += STEP;
+      // Where a line is held has moved: its ends get there over the frame's steps.
+      for (const { rope: { pos, prev, home }, free } of st.ropes) {
+        const left = steps - s + 1, end = pos.length - 2;
+        for (const i of free ? [0, 1] : [0, 1, end, end + 1]) if (pos[i] !== home[i]) prev[i] = pos[i] = left === 1 ? home[i]! : pos[i]! + (home[i]! - pos[i]!) / left;
+      }
       step(st.ropes, st.t, forces, [from[0] + (target[0] - from[0]) * u, from[1] + (target[1] - from[1]) * u, from[2] + (target[2] - from[2]) * u], winds);
     }
     if (steps > 0) st.pointer = target;

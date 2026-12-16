@@ -2003,15 +2003,17 @@ const UNIT_LINE: SubPath[] = [{ start: [0, 0], closed: false, segs: [{ c1: [1 / 
 /** Each line's nodes as drawn, by how many. */
 const lineNodes = new WeakMap<SubPath, { nodes: number; at: Float32Array }>();
 /** Each Rope's loose lines at the last frame: whether they stand still. */
-const looseLines = new Map<string, { home: Float32Array; colors: Float32Array; version: number; time: number; moving: boolean }>();
+const looseLines = new Map<string, { home: Float32Array; colors: Float32Array; version: number; time: number; moving: boolean; /** When they last moved. */ moved: number }>();
+/** Lines that moved are the engine's until they have stood still this long (seconds): some move a step every few frames. */
+const STILL = 1;
 const alike = (a: Float32Array, b: Float32Array) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 /** After a Rope on loose lines, only what works on the whole drawing (filters) and Ends. */
 const afterLines = new Set(['ends', 'wind', ...builtins.filter((d) => d.kind === 'filter').map((d) => d.type)]);
 
 /**
  * Many loose lines of one look (String Art's, a Path of many open contours) as chains for the GPU, as a Clone's copies.
- * Lines that move from frame to frame are run by the engine, which starts their chains again, and only drawn there
- * (so they look the same). Null: not such lines.
+ * Lines that move from frame to frame are run by the engine, where each chain goes on as its line changes, and only
+ * drawn there (so they look the same). Null: not such lines.
  */
 function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => Geometry): Geometry | null {
   const first = geo.shapes[0];
@@ -2050,11 +2052,12 @@ function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => G
   }
   let held = looseLines.get(key);
   if (held && alike(held.home, home) && alike(held.colors, colors)) {
-    if (held.time !== p.time) held.moving = false;
+    if (p.time < held.time || p.time - held.moved > STILL) held.moving = false;
     held.time = p.time;
   } else {
     if (!held && looseLines.size > 32) looseLines.clear();
-    looseLines.set(key, (held = { home, colors, version: ++ropeVersions, time: p.time, moving: !!held && held.time !== p.time && !alike(held.home, home) }));
+    const moving = !!held && held.time !== p.time && !alike(held.home, home);
+    looseLines.set(key, (held = { home, colors, version: ++ropeVersions, time: p.time, moving, moved: moving ? p.time : -Infinity }));
   }
   const made = plainBatch({ ...first, subpaths: [], packed: { source: UNIT_LINE, matrices, box: [x0, y0, x1, y1] } }, key, expand);
   if (!made) return null;

@@ -330,7 +330,9 @@ describe('svertikGL Each', () => {
       expect(run.ropes!.placed).toBe(true);
       const tenth = run.expand().shapes[10]!.subpaths[0]!;
       close(Array.from(run.ropes!.home.slice(10 * 22 + 10, 10 * 22 + 12)), [...tenth.segs[4]!.p], 3);
-      expect(eachBatchOf(at(artists, art(5, 0.3), 0.3).shapes[0])!.ropes!.placed).toBeUndefined();
+      // (And until they have stood still for a second: some move a step every few frames.)
+      expect(eachBatchOf(at(artists, art(5, 0.3), 0.3).shapes[0])!.ropes!.placed).toBe(true);
+      expect(eachBatchOf(at(artists, art(5, 1.3), 1.3).shapes[0])!.ropes!.placed).toBeUndefined();
       expect(at(gpu(), art(0, 0.1, [{ id: 'g', type: 'gradient', params: {} }]), 0.1).shapes.some((shape) => eachBatchOf(shape))).toBe(false);
       // With Resize, which the shader doesn't do, the copies are the engine's.
       const grown = JSON.parse(JSON.stringify(landing).replace('"resize":false', '"resize":true').replace('sw-land', 'sw-grow')) as SceneV1;
