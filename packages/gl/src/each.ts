@@ -2021,7 +2021,7 @@ function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => G
   const lines: SubPath[] = [], inks: RGB[] = [];
   let alpha = -1;
   for (const shape of geo.shapes) {
-    if (shape.batch || shape.packed || shape.wrap || shape.gradients?.length || shape.image || shape.deform?.length || shape.softBody || shape.flow) return null;
+    if (shape.batch || shape.packed || shape.wrap || shape.gradients?.length || shape.image || shape.deform?.length || shape.softBody || shape.flow || shape.pins?.length) return null;
     const { stroke, ...rest } = shape.style, ink = unpainted(stroke) ? null : parseColor(stroke);
     if (!ink || (alpha >= 0 && ink[3] !== alpha)) return null;
     if (shape !== first && (JSON.stringify(rest) !== lookKey || JSON.stringify(shape.wind ?? []) !== windKey)) return null;

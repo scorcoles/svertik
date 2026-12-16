@@ -1,6 +1,7 @@
 import { flatten, type Cubic, type Geometry, type SubPath, type Vec2, type WindSpec } from '../geometry';
 import { airAt } from './wind-field';
 import { defineModifier, fromFraction } from '../modifier';
+import { piecesOf, reversed, type Piece, type Pieces } from './rope-pins';
 
 // Rope: every open path becomes a hanging rope pinned at its two ends. A Verlet chain of equal-ish links
 // (their rest length is the one of the drawn path, so a path that is already a catenary stays at rest),
@@ -28,7 +29,7 @@ interface Rope {
   link: number;
 }
 
-interface Place { shape: number; sub: number; rope: Rope }
+interface Place { shape: number; rope: Rope; /** Its far end hangs free. */ free: boolean }
 
 interface State {
   t: number;
@@ -40,15 +41,17 @@ interface State {
 // By identity when the input is the same object, otherwise by a structural signature (a stack upstream of
 // Rope, such as Clone, hands over a new object every frame with the same paths).
 const states = new WeakMap<Geometry, Map<string, State>>();
+const pieces = new WeakMap<Geometry, Map<string, Pieces>>();
 const bySignature = new Map<string, State>();
 const MAX_SIGNATURES = 8;
 
-/** A cheap fingerprint of the open paths: their count, ends and number of segments. */
-function signature(geo: Geometry): string {
+/** A cheap fingerprint of the ropes: their count, ends, middle and number of segments. */
+function signature(ropes: readonly Piece[]): string {
   let h = 17, n = 0;
-  for (const shape of geo.shapes) for (const sp of shape.subpaths) {
+  for (const { path: sp } of ropes) {
+    const middle = sp.segs[sp.segs.length >> 1]?.c1 ?? sp.start;
     const last = sp.segs.length ? sp.segs[sp.segs.length - 1]!.p : sp.start;
-    h = (Math.imul(h, 31) + Math.round(sp.start[0] * 4) + Math.imul(Math.round(sp.start[1] * 4), 7) + Math.imul(Math.round(last[0] * 4), 13) + Math.imul(Math.round(last[1] * 4), 19) + sp.segs.length) | 0;
+    h = (Math.imul(h, 31) + Math.round(sp.start[0] * 4) + Math.imul(Math.round(sp.start[1] * 4), 7) + Math.imul(Math.round(last[0] * 4), 13) + Math.imul(Math.round(last[1] * 4), 19) + Math.imul(Math.round(middle[0] * 4), 23) + Math.imul(Math.round(middle[1] * 4), 29) + sp.segs.length) | 0;
     n++;
   }
   return `${n}:${h}`;
@@ -75,21 +78,18 @@ function resample(pts: Vec2[], n: number): Vec2[] {
 /** A path as a rope's nodes: `segments` + 1 points, equally spaced along it (for hosts that run the chain themselves: svertikGL). */
 export const ropePoints = (sp: SubPath, segments: number): Vec2[] => resample(flatten(sp, 8), segments + 1);
 
-function build(geo: Geometry, segments: number): Place[] {
-  const ropes: Place[] = [];
-  geo.shapes.forEach((shape, si) => shape.subpaths.forEach((sp, pi) => {
-    if (sp.closed || !sp.segs.length) return;
-    const pts = resample(flatten(sp, 8), segments + 1);
+function build(pieces: readonly Piece[], segments: number): Place[] {
+  return pieces.map(({ shape, path, free }) => {
+    const pts = resample(flatten(path, 8), segments + 1);
     const n = pts.length;
     const pos = new Float64Array(n * 2), rest = new Float64Array(n - 1);
     pts.forEach(([x, y], i) => { pos[i * 2] = x; pos[i * 2 + 1] = y; });
     for (let i = 0; i < n - 1; i++) rest[i] = Math.hypot(pos[i * 2 + 2]! - pos[i * 2]!, pos[i * 2 + 3]! - pos[i * 2 + 1]!);
-    ropes.push({ shape: si, sub: pi, rope: { pos, prev: pos.slice(), home: pos.slice(), rest, link: Math.max(...rest) } });
-  }));
-  return ropes;
+    return { shape, free, rope: { pos, prev: pos.slice(), home: pos.slice(), rest, link: Math.max(...rest) } };
+  });
 }
 
-interface Forces { gravity: number; damping: number; iterations: number; /** The far end hangs free. */ free?: boolean; /** Pull of each node towards where it was drawn (1/s²). */ keep?: number; /** How much longer than drawn each link is (a fraction of it). */ slack: number; /** ropeGrip */ grip: number }
+interface Forces { gravity: number; damping: number; iterations: number; /** Pull of each node towards where it was drawn (1/s²). */ keep?: number; /** How much longer than drawn each link is (a fraction of it). */ slack: number; /** ropeGrip */ grip: number }
 /** What is left of each link's correction per step at Elastic 1 (a spring: the less, the further it stretches). */
 const SOFTEST = 0.03;
 /** How much of a link's error each of the `iterations` passes of a step takes away, for Elastic 0–1 (0: all of it). */
@@ -108,11 +108,11 @@ function step(ropes: Place[], t: number, f: Forces, ptr: [number, number, number
   const [px, py, pr] = ptr;
   const pr2 = pr * pr;
   const air: [number, number] = [0, 0];
-  ropes.forEach(({ rope, shape }) => {
+  ropes.forEach(({ rope, shape, free }) => {
     const { pos, prev, home, rest, link } = rope;
     const n = pos.length / 2;
     // The nodes that move: all but the first, and but the last when it is pinned too.
-    const end = f.free ? n : n - 1, keepShape = f.keep ?? 0;
+    const end = free ? n : n - 1, keepShape = f.keep ?? 0;
     const wind = winds[shape];
     let k = 0;
     for (const w of wind ?? []) k = Math.max(k, w.catch);
@@ -150,7 +150,7 @@ function step(ropes: Place[], t: number, f: Forces, ptr: [number, number, number
         if (f.slack > 0 && d < full) continue;
         const k = (d - full) / d * f.grip;
         // A pinned end doesn't move: the link moves only its free end (fully), or both (half each).
-        const last = i === n - 2 && !f.free;
+        const last = i === n - 2 && !free;
         const wa = i === 0 ? 0 : last ? 1 : 0.5, wb = last ? 0 : i === 0 ? 1 : 0.5;
         pos[i * 2] = pos[i * 2]! + dx * k * wa; pos[i * 2 + 1] = pos[i * 2 + 1]! + dy * k * wa;
         pos[i * 2 + 2] = pos[i * 2 + 2]! - dx * k * wb; pos[i * 2 + 3] = pos[i * 2 + 3]! - dy * k * wb;
@@ -188,7 +188,8 @@ function toCubics(pos: Float64Array): { start: Vec2; segs: Cubic[] } {
  * Rope: open paths hang as ropes pinned at both ends, or at their start only (Pinned: a hair, a tentacle), and
  * pulled back to their drawn shape as much as Keep shape says. Gravity (fraction of the drawing size per s²), Damping
  * and Stiffness shape the chain, Slack makes it longer than drawn and Elastic lets it stretch, and a Wind before it blows it; Pointer and Radius place a round obstacle that pushes it. Bind
- * Time to the scene clock. Closed paths are left alone.
+ * Time to the scene clock. A Pin before it holds the paths, closed ones too, at its points: each stretch between them is
+ * a rope (rope-pins.ts). Closed paths no Pin holds are left alone.
  */
 export const rope = defineModifier({
   type: 'rope',
@@ -215,18 +216,23 @@ export const rope = defineModifier({
     const key = `${segments}|${p.pin}`;
     let byKey = states.get(geo);
     if (!byKey) states.set(geo, (byKey = new Map()));
-    const sigKey = `${signature(geo)}|${key}|${Math.round(Math.max(0, p.settle) * 100)}`;
+    let own = pieces.get(geo);
+    if (!own) pieces.set(geo, (own = new Map()));
+    let parts = own.get(p.pin);
+    if (!parts) own.set(p.pin, (parts = piecesOf(geo, p.pin === 'start')));
+    const { ropes, cut } = parts;
+    const sigKey = `${signature(ropes)}|${key}|${Math.round(Math.max(0, p.settle) * 100)}`;
     let st = byKey.get(key) ?? bySignature.get(sigKey);
     const size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
     const keep = Math.max(0, Math.min(1, p.keep ?? 0));
-    const forces: Forces = { gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)), free: p.pin === 'start', keep: keep * keep * ROPE_KEEP, slack: Math.max(0, p.slack ?? 0), grip: ropeGrip(p.elastic ?? 0, Math.max(1, Math.round(p.stiffness))) };
+    const forces: Forces = { gravity: Math.max(0, p.gravity) * size, damping: Math.max(0, p.damping), iterations: Math.max(1, Math.round(p.stiffness)), keep: keep * keep * ROPE_KEEP, slack: Math.max(0, p.slack ?? 0), grip: ropeGrip(p.elastic ?? 0, Math.max(1, Math.round(p.stiffness))) };
     const winds = geo.shapes.map((shape) => shape.wind);
     // `scene`: the pointer is in the rope's own coordinates (px), as scene.mouse.posX / posY give it.
     const [fx, fy] = p.space === 'scene' ? p.pointer : fromFraction(ctx.bounds, p.pointer);
     const target: [number, number, number] = [fx, fy, Math.max(0, p.radius) * size];
     const time = Math.max(0, p.time);
     if (!st || time < st.t - STEP || time - st.t > MAX_ADVANCE) {
-      st = { t: time <= FROM_START ? 0 : Math.max(0, time - WARMUP), pointer: target, ropes: build(geo, segments) };
+      st = { t: time <= FROM_START ? 0 : Math.max(0, time - WARMUP), pointer: target, ropes: build(ropes, segments) };
       // Settle: the drawn pose falls into its rest shape (heavily damped, no wind, no pointer) before time 0.
       const calm: Forces = { ...forces, damping: Math.max(forces.damping, 2.5) };
       for (let s = Math.round(Math.max(0, p.settle) / STEP); s > 0; s--) step(st.ropes, 0, calm, [0, 0, 0]);
@@ -243,15 +249,20 @@ export const rope = defineModifier({
       step(st.ropes, st.t, forces, [from[0] + (target[0] - from[0]) * u, from[1] + (target[1] - from[1]) * u, from[2] + (target[2] - from[2]) * u], winds);
     }
     if (steps > 0) st.pointer = target;
-    const placed = new Map<string, Rope>();
-    for (const r of st.ropes) placed.set(`${r.shape}:${r.sub}`, r.rope);
+    const placed = new Map<string, number>();
+    ropes.forEach((r, i) => { if (!cut.has(`${r.shape}:${r.sub}`)) placed.set(`${r.shape}:${r.sub}`, i); });
+    const now = st.ropes;
     return {
       ...geo,
       shapes: geo.shapes.map((shape, si) => ({
         ...shape,
         subpaths: shape.subpaths.map((sp, pi) => {
-          const r = placed.get(`${si}:${pi}`);
-          return r ? { ...sp, ...toCubics(r.pos) } : sp;
+          const i = placed.get(`${si}:${pi}`), stretches = cut.get(`${si}:${pi}`);
+          if (i !== undefined) return { ...sp, ...toCubics(now[i]!.rope.pos) };
+          if (!stretches?.length) return sp;
+          // Cut by Pins: its stretches one after another again, so it is still one path (and filled, if it was).
+          const drawn = stretches.map((s) => { if (typeof s !== 'number') return s; const made = toCubics(now[s]!.rope.pos); return ropes[s]!.reversed ? reversed(made) : made; });
+          return { ...sp, start: drawn[0]!.start, segs: drawn.flatMap((s) => s.segs) };
         }),
       })),
     };

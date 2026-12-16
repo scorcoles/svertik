@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, type StackInput } from '../src';
+import { builtins, createEngine, type SceneV1, type StackInput } from '../src';
 
 // One open path: a straight horizontal line pinned at (0,0) and (100,0), with some slack drawn as a sag.
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M0 0C20 60 80 60 100 0" stroke="#000" fill="none"/></svg>';
@@ -87,5 +87,47 @@ describe('rope', () => {
     const hump = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 103 120"><path d="M0 0C20 -80 80 -80 103 0" stroke="#000" fill="none"/></svg>';
     const pts = nodes(0.5, { pointer: [51, -50], radius: 0.2, space: 'scene' }, hump);
     for (const [x, y] of pts.slice(1, -1)) expect(Math.hypot(x - 51, y + 50)).toBeGreaterThanOrEqual(19);
+  });
+});
+
+describe('rope held by Pin', () => {
+  const hung = (points: number[][], pin: Record<string, unknown> = {}, shape = 'ellipse', rope: Record<string, unknown> = {}) => {
+    const engine = createEngine(builtins);
+    const at = (time: number) => engine.evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'o', name: 'O', shape, params: { width: 200, height: 200, length: 200, fill: true, fillColor: '#ff0000', stroke: true }, stack: [
+      ...(points.length || pin.ends ? [{ id: 'p', type: 'pin', params: { points, radius: 0, ...pin } }] : []), { id: 'r', type: 'rope', params: { time, ...rope } },
+    ] }] } as unknown as SceneV1).geometry.shapes[0]!;
+    let shape_ = at(0);
+    for (let f = 1; f <= 60; f++) shape_ = at(f / 20);
+    const sp = shape_.subpaths[0]!;
+    return { sp, style: shape_.style, pts: [sp.start, ...sp.segs.map((g) => g.p)] };
+  };
+  const near = (pts: readonly (readonly [number, number])[], x: number, y: number) => Math.min(...pts.map((q) => Math.hypot(q[0] - x, q[1] - y)));
+  const low = (pts: readonly (readonly [number, number])[]) => Math.max(...pts.map((q) => q[1]));
+
+  it('a closed path hangs whole from one point, still closed and filled; from none it stays', () => {
+    expect(low(hung([]).pts)).toBeCloseTo(100, 3);
+    const { sp, pts, style } = hung([[0.5, 0]]);
+    expect(sp.closed).toBe(true);
+    expect(style.fill).toBe('#ff0000');
+    expect(near(pts, 0, -100)).toBeLessThan(0.01);
+    // (The loop, folded: half its length below the point.)
+    expect(low(pts)).toBeGreaterThan(180);
+    expect(Math.hypot(sp.segs.at(-1)!.p[0] - sp.start[0], sp.segs.at(-1)!.p[1] - sp.start[1])).toBeLessThan(1e-6);
+  });
+  it('each stretch between two points is a rope of its own, and what the Radius covers stays as drawn', () => {
+    const two = hung([[0, 0.5], [1, 0.5]]);
+    expect(near(two.pts, -100, 0)).toBeLessThan(0.01);
+    expect(near(two.pts, 100, 0)).toBeLessThan(0.01);
+    expect(two.pts.every((q) => q[1] > -5)).toBe(true);
+    const wide = hung([[0.5, 0]], { radius: 0.2 });
+    expect(near(wide.pts, 0, -100)).toBeLessThan(0.01);
+    expect(Math.abs(wide.pts.filter((q) => q[1] < -80).length)).toBeGreaterThan(2);
+  });
+  it('an open path hangs from its pins alone: both its ends fall from a point in the middle', () => {
+    const { pts, sp } = hung([[0.5, 0.5]], {}, 'line', { damping: 3 });
+    expect(sp.closed).toBe(false);
+    expect(near(pts, 0, 0)).toBeLessThan(0.01);
+    expect(pts[0]![1]).toBeGreaterThan(60);
+    expect(pts.at(-1)![1]).toBeGreaterThan(60);
   });
 });
