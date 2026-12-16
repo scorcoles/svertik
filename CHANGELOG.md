@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+- Clone: Direction. A grid can grow from the drawing towards a side or a corner, and a line on from it (Forward), with the drawing staying where it is.
+
 ## 0.0.68
 
 ### Changed

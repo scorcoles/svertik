@@ -185,6 +185,8 @@ A camera is an object, `{ "kind": "camera", "id": "cam", "name": "Camera", "stac
 
 ## Clone lattices (tilings with no gaps)
 
+Clone's copies spread around the drawing; to grow one way with the drawing staying put, a grid takes `direction` (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`; `center` by default: `s` and animated `rows` add rows below it) and a line `lineDirection: "forward"` (on along `offset`).
+
 Clone's Grid mode takes `lattice`: `square` (default), `brick` (every other row half a cell along), `hexagon` (as brick, rows 3/4 of a cell apart: a Polygon of 6 sides fits) or `triangle` (copies half a cell apart, every other one turned half a turn: a Polygon of 3 sides fits). With `spacing: [1, 1]` fitting tiles leave no gaps; each copy is an element (`element.row`, `element.column`) and the whole stays one draw on the GPU.
 
 ## Object Fill (packing copies into a shape)

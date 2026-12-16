@@ -7,7 +7,7 @@ import { IDENTITY, multiply, type Mat } from '../matrix';
 
 /**
  * Duplicates the drawing: in a grid, a circle or a line.
- * The copies spread around the original and the viewBox grows to fit them.
+ * The copies spread around the original, or from it towards a side (Direction), and the viewBox grows to fit them.
  * In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed).
  */
 export const clone = defineModifier({
@@ -20,6 +20,8 @@ export const clone = defineModifier({
     count: { type: 'number', default: 6, min: 1, max: 256, step: 1, label: 'Count', ramp: false, random: [3, 16], showIf: { mode: ['radial', 'linear', 'object'] } },
     columns: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', pair: 'rows', random: [2, 8] },
     rows: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', random: [2, 8] },
+    // Which way the grid grows from the drawing: around it, or towards a side or a corner, the drawing staying put.
+    direction: { type: 'enum', default: 'center', options: ['nw', 'n', 'ne', 'w', 'center', 'e', 'sw', 's', 'se'] as const, group: 'Grid', label: 'Direction', animatable: false },
     // How the cells are laid: square; brick (every other row half a cell along); hexagonal (as brick, rows 3/4 of a
     // cell apart: hexagons with a vertex up fit); triangular (half a cell apart, every other copy turned half a
     // turn: triangles with a vertex up fit). With Spacing 1, fitting tiles leave no gaps.
@@ -47,6 +49,8 @@ export const clone = defineModifier({
     align: { type: 'boolean', default: true, label: 'Align' },
     startAngle: { type: 'angle', default: 0, group: 'Radial', label: 'Start' },
     offset: { type: 'point', default: [1.1, 0], unit: 'fraction', group: 'Linear', label: 'Offset', handle: false },
+    // Around the drawing, or on from it: it is the first one and stays put.
+    lineDirection: { type: 'enum', default: 'both', options: ['both', 'forward'] as const, group: 'Linear', label: 'Direction', animatable: false },
     scaleStep: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, group: 'Linear', label: 'Scale step' },
     rotateStep: { type: 'angle', default: 0, group: 'Linear', label: 'Rotate step' },
     even: { type: 'boolean', default: false, group: 'Linear', label: 'Even gaps', animatable: false },
@@ -84,6 +88,10 @@ export const clone = defineModifier({
     if (p.mode === 'grid') {
       const cols = Math.max(1, Math.round(p.columns));
       const rows = Math.max(1, Math.round(p.rows));
+      // The cell the drawing is in, across and down: the middle one, or the one at the side the grid grows from.
+      const towards = p.direction === 'center' ? '' : p.direction;
+      const own = { c: towards.includes('e') ? 0 : towards.includes('w') ? cols - 1 : null, r: towards.includes('s') ? 0 : towards.includes('n') ? rows - 1 : null };
+      const across0 = own.c ?? (cols - 1) / 2, down0 = own.r ?? (rows - 1) / 2;
       if (p.packLarge === '2x2') {
         // Shuffle candidate cells so large tiles are spread through the grid, then reserve
         // their 2×2 footprint before placing another copy. Unreserved cells become normal tiles.
@@ -102,7 +110,7 @@ export const clone = defineModifier({
           // 2 cells across are 2·W + gap wide (not 2·W).
           const sx = (cellWidth * W + (cellWidth - 1) * p.gap) / (W || 1);
           const sy = (cellHeight * H + (cellHeight - 1) * p.gap) / (H || 1);
-          copies.push({ dx: (gx - (cols - 1) / 2) * (W + p.gap), dy: (gy - (rows - 1) / 2) * (H + p.gap), rot: 0, scale: sx, sy, cells: cellWidth * cellHeight, span: cellWidth, row: r, column: c });
+          copies.push({ dx: (gx - across0) * (W + p.gap), dy: (gy - down0) * (H + p.gap), rot: 0, scale: sx, sy, cells: cellWidth * cellHeight, span: cellWidth, row: r, column: c });
         };
         const targetLarge = Math.round((cols * rows * p.largeRatio) / (1 + 3 * p.largeRatio));
         let largeCount = 0;
@@ -126,9 +134,10 @@ export const clone = defineModifier({
         const down = (lattice === 'hexagon' ? 0.75 : 1) * p.spacing[1] * H;
         const shifted = lattice === 'brick' || lattice === 'hexagon';
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-          const along = shifted ? ((r % 2) - 0.5) * 0.5 * across : 0;
-          const turned = lattice === 'triangle' && (r + c) % 2 === 1;
-          copies.push({ dx: (c - (cols - 1) / 2) * across + along, dy: (r - (rows - 1) / 2) * down, rot: turned ? Math.PI : 0, scale: 1, row: r, column: c });
+          // (Its own cell is where the drawing is, and upright.)
+          const along = shifted ? ((r % 2) - (own.c === null ? 0.5 : (own.r ?? 0) % 2)) * 0.5 * across : 0;
+          const turned = lattice === 'triangle' && (r + c + (own.r ?? 0) + (own.c ?? 0)) % 2 === 1;
+          copies.push({ dx: (c - across0) * across + along, dy: (r - down0) * down, rot: turned ? Math.PI : 0, scale: 1, row: r, column: c });
         }
       }
       if (p.fill < 1) fillGrid(copies, p.fill, p.fillDirection, p.fillAngle, p.fillSeed);
@@ -226,18 +235,18 @@ export const clone = defineModifier({
       const d = Math.hypot(ox, oy);
       if (p.even && d > 0 && n > 1) {
         // Equal gaps between copies of different sizes: each step is the gap (the scale-1 one)
-        // plus half a copy on each side, at its scale. Then the whole set is centred.
+        // plus half a copy on each side, at its scale. Then the whole set is centred (or goes on from the first).
         const [ux, uy] = [ox / d, oy / d];
         const extent = Math.abs(ux) * b.width + Math.abs(uy) * b.height;
         const gap = d - extent;
         const scales = Array.from({ length: n }, (_, i) => Math.pow(p.scaleStep, i));
         const pos = [0];
         for (let i = 1; i < n; i++) pos.push(pos[i - 1]! + gap + (extent * (scales[i - 1]! + scales[i]!)) / 2);
-        const mid = (pos[0]! + pos[n - 1]!) / 2;
+        const mid = p.lineDirection === 'forward' ? 0 : (pos[0]! + pos[n - 1]!) / 2;
         for (let i = 0; i < n; i++) copies.push({ dx: ux * (pos[i]! - mid), dy: uy * (pos[i]! - mid), rot: deg(p.rotateStep) * i, scale: scales[i]! });
       } else {
         for (let i = 0; i < n; i++) {
-          const t = i - (n - 1) / 2;
+          const t = p.lineDirection === 'forward' ? i : i - (n - 1) / 2;
           copies.push({ dx: t * ox, dy: t * oy, rot: deg(p.rotateStep) * i, scale: Math.pow(p.scaleStep, i) });
         }
       }

@@ -2,7 +2,7 @@
 
 `type: "clone"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Repeat**.
 
-Duplicates the drawing in a grid, concentric rings or a line, around the original. Grid › Lattice lays the cells square, Brick (every other row half a cell along), Hexagon (as Brick, rows 3/4 of a cell apart: hexagons with a vertex up fit) or Triangle (copies half a cell apart, every other one turned half a turn: triangles with a vertex up fit); with Spacing 1, fitting tiles leave no gaps. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. Cell Fixed gives the cells a size of their own (Cell size, px) instead of the size of the drawing, and fits each copy into its cell by its own box (each drawing of a Random Instance as it is): Contain, whole and in proportion; Cover, filling the cell (what is left over is not cut); Stretch, to the shape of the cell; None, as it is, centred. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii, and Per ring adds that many copies in each ring outwards (Count 4 and Per ring 1: 4, 5, 6…); a Count formula may read this.ring (1 the innermost) for any other rule. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. In Object mode, on an outline or its vertices, the Pivot is also the point of each copy that sits on the target: a line pivoted at its root grows out of the outline (hair, spines, grass).
+Duplicates the drawing in a grid, concentric rings or a line, around the original. Direction is which way the copies go from the drawing: in Grid, around it (the centre) or towards a side or a corner, the drawing staying where it is (down: more Rows only add rows below it); in Linear, Both around it or Forward along Offset, the drawing first. Grid › Lattice lays the cells square, Brick (every other row half a cell along), Hexagon (as Brick, rows 3/4 of a cell apart: hexagons with a vertex up fit) or Triangle (copies half a cell apart, every other one turned half a turn: triangles with a vertex up fit); with Spacing 1, fitting tiles leave no gaps. Grid can pack 2×2 large copies by reserving their cells, so the copies do not overlap; Gap sets the clear space between cells, Big / normal sets their share and Seed shuffles their placement. Cell Fixed gives the cells a size of their own (Cell size, px) instead of the size of the drawing, and fits each copy into its cell by its own box (each drawing of a Random Instance as it is): Contain, whole and in proportion; Cover, filling the cell (what is left over is not cut); Stretch, to the shape of the cell; None, as it is, centred. In Radial, Count copies are placed on each of Rings circles; Ring spacing controls the distance between radii, and Per ring adds that many copies in each ring outwards (Count 4 and Per ring 1: 4, 5, 6…); a Count formula may read this.ring (1 the innermost) for any other rule. In `object` mode, on another object: along its outline, on its vertices or inside it (random, with a seed). Each copy is an element. Fill keeps a share of the grid cells (a 2×2 copy counts as four): at random with Fill direction 0, or growing from the side Fill angle points to (90° is the bottom) towards 1, with a ragged edge; Fill seed varies it. Inside can also put one copy per piece of the object (Per piece: its elements, e.g. Partition, Voronoi or Mosaic pieces), at the piece's centre or resting on one of its sides picked as a random direction, so an animated piece keeps the same side (Anchor Edge: its top points into the piece, the bottom of its box Margin px from that side); Orient turns a centred copy upright, at random or parallel to one of its piece's sides; Fit scales each copy to the largest size whose outline fits inside its piece with Margin to every edge (centred, at the spot where it fits largest), and Share leaves some pieces empty. Variation moves, scales and turns each copy at random; Pivot is the point of the drawing (a fraction of its box, its centre by default) that the scale and the turn leave in place: at an end of a line cloned around a centre, strands of different lengths and angles that all start there. In Object mode, on an outline or its vertices, the Pivot is also the point of each copy that sits on the target: a line pivoted at its root grows out of the outline (hair, spines, grass).
 
 ## Parameters
 
@@ -12,6 +12,7 @@ Duplicates the drawing in a grid, concentric rings or a line, around the origina
 | `count` | number | `6` | min 1, max 256, step 1 | only when `mode` is `radial` or `linear` or `object` |
 | `columns` | number | `3` | min 1, max 256, step 1 | group: Grid |
 | `rows` | number | `3` | min 1, max 256, step 1 | group: Grid |
+| `direction` | enum | `"center"` | `nw`, `n`, `ne`, `w`, `center`, `e`, `sw`, `s`, `se` | not animatable; group: Grid |
 | `lattice` | enum | `"square"` | `square`, `brick`, `hexagon`, `triangle` | not animatable; only when `packLarge` is `off`; group: Grid |
 | `spacing` | point | `[1.1,1.1]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `packLarge` is `off`; group: Grid |
 | `packLarge` | enum | `"off"` | `off`, `2x2` | not animatable; group: Grid; label: Pack large copies |
@@ -32,6 +33,7 @@ Duplicates the drawing in a grid, concentric rings or a line, around the origina
 | `align` | boolean | `true` |  |  |
 | `startAngle` | angle | `0` | degrees | group: Radial; label: Start |
 | `offset` | point | `[1.1,0]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Linear |
+| `lineDirection` | enum | `"both"` | `both`, `forward` | not animatable; group: Linear; label: Direction |
 | `scaleStep` | number | `1` | min 0, max 2, step 0.01 | group: Linear; label: Scale step |
 | `rotateStep` | angle | `0` | degrees | group: Linear; label: Rotate step |
 | `even` | boolean | `false` |  | not animatable; group: Linear; label: Even gaps |
@@ -66,6 +68,7 @@ Inside a node's `stack` (effects run top to bottom):
     "count": 6,
     "columns": 3,
     "rows": 3,
+    "direction": "center",
     "lattice": "square",
     "spacing": [
       1.1,
@@ -95,6 +98,7 @@ Inside a node's `stack` (effects run top to bottom):
       1.1,
       0
     ],
+    "lineDirection": "both",
     "scaleStep": 1,
     "rotateStep": 0,
     "even": false,

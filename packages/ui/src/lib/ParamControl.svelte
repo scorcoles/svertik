@@ -115,7 +115,7 @@
   const icons = $derived(spec.type === 'enum' && spec.options.every((o) => WAVE_ICONS[o]) ? WAVE_ICONS : ICONS);
   // Buttons instead of a dropdown: with few options, or if all of them have an icon.
   const segmented = $derived(spec.type === 'enum' && (spec.options.length <= 3 || spec.options.every((o) => icons[o])));
-  const pivotSelector = $derived(spec.type === 'enum' && name === 'pivot' && spec.options.length === 9 && spec.options.includes('center') && spec.options.includes('nw') && spec.options.includes('se'));
+  const pivotSelector = $derived(spec.type === 'enum' && spec.options.length === 9 && spec.options.includes('center') && spec.options.includes('nw') && spec.options.includes('se'));
   // Rows of a list (points, palette colours) moved by their handle, or with Alt+↑/↓ from inside the row: the row
   // dragged and where it would go (before the row of that index; the list's length: at the end).
   let dragging = $state<number | null>(null), dropAt = $state<number | null>(null);
