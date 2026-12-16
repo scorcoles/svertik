@@ -14,6 +14,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 - Gravity and Physics: tall piles no longer sink into themselves, and piles with many bodies at rest are several times faster.
+- Toolbar: the Fill and Stroke swatches keep their size when the paint is a gradient.
 - Object Fill: what it packed goes with the container when it turns, flips or grows, instead of being worked out again every frame. With Turn at 0, the copies of a turned container now turn with it.
 
 ## 0.0.68
