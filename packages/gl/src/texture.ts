@@ -5,7 +5,7 @@
 import { IDENTITY, invert, parseColor, parseExpression, type ExpressionTree, type Mat, type ReliefFill, type Shape, type SubPath, type TextureFill } from '@svertik/engine';
 import { inflateField } from './inflate';
 import { DataTexture, HalfFloatType, RGFormat, Vector2, Vector3, Vector4 } from 'three';
-import { abs, atan, attribute, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { If, Fn, abs, atan, attribute, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -171,7 +171,12 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
   const t: N = u.evolution.toVar();
   // Warp: noise pushes each point some cells aside (none at 0), so straight lines and squares turn liquid.
   const w: N = flat.mul(u.warpScale).add(vec2(u.seed.mul(5.3), u.seed.mul(2.9))).toVar();
-  const push: N = vec2(noise3(vec3(w, t.mul(0.3))), noise3(vec3(w.add(vec2(31.7, 11.3)), t.mul(0.3).add(7.7)))).sub(0.5).mul(u.warp.mul(2)).toVar();
+  // (Worked out only when there is some: two noises a sample are most of a plain pattern's cost.)
+  const push: N = Fn(() => {
+    const by: N = vec2(0, 0).toVar();
+    If(u.warp.greaterThan(0), () => { by.assign(vec2(noise3(vec3(w, t.mul(0.3))), noise3(vec3(w.add(vec2(31.7, 11.3)), t.mul(0.3).add(7.7)))).sub(0.5).mul(u.warp.mul(2))); });
+    return by;
+  })().toVar();
   const q: N = flat.add(push).toVar();
   // How much of a cell a pixel covers, for edges that stay soft without blurring.
   const aa: N = max(max(length(dFdx(flat)), length(dFdy(flat))), float(1e-4)).toVar();

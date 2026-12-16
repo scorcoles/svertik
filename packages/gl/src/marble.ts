@@ -5,7 +5,7 @@
 // a colour per cell carried by the liquid with MacCormack's correction, so their threads stay sharp; the paint
 // reads them per pixel and lights them as a wet surface.
 import { OUTLINE_SAMPLES, IDENTITY, areaSamples, bounds, builtins, noise2D, parseColor, type Geometry, type MarbleFill, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
-import { Fn, abs, dFdx, dFdy, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionGeometry, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, dFdx, dFdy, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionGeometry, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { NoiseTables } from './deform';
@@ -316,20 +316,26 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
     // (Where the pixel is in the drawing before any deformer: the position as given, not as moved.)
     const g: N = positionGeometry.xy.sub(u.origin).div(u.cell).sub(0.5).toVar();
     const ink: N = look(g).toVar();
-    const r: N = look(g.add(vec2(1, 0))), l: N = look(g.sub(vec2(1, 0))), d: N = look(g.add(vec2(0, 1))), t: N = look(g.sub(vec2(0, 1)));
     const luma = (v: N): N => dot(v, vec3(0.3, 0.59, 0.11));
-    // Where inks meet: a thread, darker as Detail says.
-    const meet: N = length(r.sub(l)).add(length(d.sub(t))).toVar();
-    ink.mulAssign(float(1).sub(u.detail.mul(0.55).mul(smoothstep(0.15, 0.9, meet))));
-    // A liquid's surface: almost flat, with soft swells where the inks change (read wide, so no edge stands out
-    // as carved), that mirror a soft window light and show a faint sheen towards the edges of the swells.
-    const R: N = look(g.add(vec2(3, 0))), L: N = look(g.sub(vec2(3, 0))), Dn: N = look(g.add(vec2(0, 3))), T: N = look(g.sub(vec2(0, 3)));
-    const n: N = normalize(vec3(luma(L).sub(luma(R)).mul(0.6), luma(T).sub(luma(Dn)).mul(0.6), 1));
-    const light: N = normalize(vec3(-0.35, -0.55, 0.76)), half: N = normalize(light.add(vec3(0, 0, 1)));
+    // (The inks beside the pixel are read only for what is on: each is the whole pattern once more.)
+    If(u.detail.greaterThan(0), () => {
+      const r: N = look(g.add(vec2(1, 0))), l: N = look(g.sub(vec2(1, 0))), d: N = look(g.add(vec2(0, 1))), t: N = look(g.sub(vec2(0, 1)));
+      // Where inks meet: a thread, darker as Detail says.
+      const meet: N = length(r.sub(l)).add(length(d.sub(t))).toVar();
+      ink.mulAssign(float(1).sub(u.detail.mul(0.55).mul(smoothstep(0.15, 0.9, meet))));
+    });
     // (Without Shine the inks are flat, their colours as given.)
-    const lit: N = ink.mul(mix(float(1), float(0.94).add(dot(n, light).sub(light.z).mul(0.5)), u.shine.mul(5).min(1)));
-    const gloss: N = pow(max(dot(n, half), float(0)), float(160)).mul(0.75).add(pow(max(dot(n, half), float(0)), float(12)).mul(0.08));
-    return lit.add(gloss.mul(u.shine));
+    If(u.shine.greaterThan(0), () => {
+      // A liquid's surface: almost flat, with soft swells where the inks change (read wide, so no edge stands out
+      // as carved), that mirror a soft window light and show a faint sheen towards the edges of the swells.
+      const R: N = look(g.add(vec2(3, 0))), L: N = look(g.sub(vec2(3, 0))), Dn: N = look(g.add(vec2(0, 3))), T: N = look(g.sub(vec2(0, 3)));
+      const n: N = normalize(vec3(luma(L).sub(luma(R)).mul(0.6), luma(T).sub(luma(Dn)).mul(0.6), 1));
+      const light: N = normalize(vec3(-0.35, -0.55, 0.76)), half: N = normalize(light.add(vec3(0, 0, 1)));
+      const lit: N = ink.mul(mix(float(1), float(0.94).add(dot(n, light).sub(light.z).mul(0.5)), u.shine.mul(5).min(1)));
+      const gloss: N = pow(max(dot(n, half), float(0)), float(160)).mul(0.75).add(pow(max(dot(n, half), float(0)), float(12)).mul(0.08));
+      ink.assign(lit.add(gloss.mul(u.shine)));
+    });
+    return ink;
   })();
   return {
     key, cols, rows, uniforms: u, velocity, pressure, walls, dye,

@@ -9,6 +9,7 @@ svertik is alpha software. Save project files regularly.
 - Edges (GL): a filter that leaves only the lines where the picture changes, in the colours of the change, the drawing's or one of yours.
 - Glow: From › Light. What is bright in the drawing glows in its own colour. Size now reaches 200 px.
 - Marble: the deformers after it (Spherize, Twist, Wave, Noise, Bend, Fold…) bend its liquid instead of leaving it in one flat colour.
+- Faster on the GPU, looking the same: Marble's paint (the less Detail and Shine it has on, the lighter), Textures without Warp, and wide blurs (Blur, Shadow, Glow).
 
 ## 0.0.68
 

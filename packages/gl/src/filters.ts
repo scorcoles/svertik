@@ -120,20 +120,20 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   /**
    * `painted`: for shapes, smoothed; `flat`: for shapes, not smoothed (only read); `plain`: for passes; `field`:
    * for passes that keep numbers and not colours (distances in pixels), read as they are, at half the size; `fine`:
-   * the same at full size.
+   * the same at full size. `shrink`: that many times smaller (what a wide blur works on).
    */
-  const take = (kind: 'painted' | 'flat' | 'plain' | 'field' | 'fine'): RenderTarget => {
+  const take = (kind: 'painted' | 'flat' | 'plain' | 'field' | 'fine', shrink = 1): RenderTarget => {
     const samples = kind === 'painted' ? 4 : 0;
     // (A field is kept at half the size: a quarter of the work, and what reads it puts the detail back.)
-    const half = kind === 'field' ? 2 : 1, numbers = kind === 'field' || kind === 'fine';
-    const key = `${kind}:${space[2]}x${space[3]}:${samples}`;
+    const half = kind === 'field' ? 2 : shrink, numbers = kind === 'field' || kind === 'fine';
+    const key = `${kind}:${space[2]}x${space[3]}:${samples}:${half}`;
     let target = free.get(key)?.pop();
     if (!target) {
       target = numbers
         ? new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false, type: HalfFloatType })
         : kind !== 'plain'
           ? new RenderTarget(space[2], space[3], { samples, depthBuffer: true, stencilBuffer: true })
-          : new RenderTarget(space[2], space[3], { depthBuffer: false });
+          : new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false });
       target.texture.minFilter = target.texture.magFilter = numbers ? NearestFilter : LinearFilter;
       target.texture.generateMipmaps = false;
       all.set(target, { key, used: tick });
@@ -895,8 +895,21 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   /** A picture blurred by `sx`, `sy` (deviations in canvas pixels). Takes a new picture when it does anything. */
   const blurred = (input: Texture, sx: number, sy: number): { texture: Texture; target: RenderTarget | null } => {
     let current = input, held: RenderTarget | null = null;
-    for (const [sigma, axis] of [[sx, 0], [sy, 1]] as const) {
-      if (!(sigma > 0.05)) continue;
+    // A wide one, even both ways, on a picture halved until the blur is some pixels wide there: nothing finer is left
+    // in it, and it is a fraction of the work. (Halved step by step, each pixel the mean of four: a thin bright line
+    // isn't lost between samples.)
+    const shrink = sx !== sy || sx < 8 ? 1 : sx < 16 ? 2 : sx < 32 ? 4 : 8;
+    for (let k = 2; k <= shrink; k *= 2) {
+      const out = take('plain', k);
+      copy.src.value = current;
+      run(copy.material, out);
+      give(held);
+      held = out;
+      current = out.texture;
+    }
+    for (const [wide, axis] of [[sx, 0], [sy, 1]] as const) {
+      if (!(wide > 0.05)) continue;
+      const sigma = wide / shrink;
       // A wide blur reads the picture every few pixels, which leaves a hard edge as faint steps that far apart:
       // done in two goes then (two blurs of sigma / √2 are one of sigma), the second with its samples spaced
       // otherwise, so its steps fall between the first's.
@@ -904,9 +917,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const each = sigma / Math.sqrt(rounds);
       for (let round = 0; round < rounds; round++) {
         const gap = Math.max(1, ((3 * each) / TAPS) * (round ? 0.83 : 1));
-        const out = take('plain');
+        const out = take('plain', shrink);
         blur.src.value = current;
-        blur.step.value.set(axis ? 0 : gap / size.x, axis ? gap / size.y : 0);
+        blur.step.value.set(axis ? 0 : (gap * shrink) / size.x, axis ? (gap * shrink) / size.y : 0);
         blur.spread.value = each / gap;
         run(blur.material, out);
         give(held);
