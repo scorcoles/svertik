@@ -10,6 +10,7 @@ svertik is alpha software. Save project files regularly.
 - Glow: From › Light. What is bright in the drawing glows in its own colour. Size now reaches 200 px.
 - Marble: the deformers after it (Spherize, Twist, Wave, Noise, Bend, Fold…) bend its liquid instead of leaving it in one flat colour.
 - Release: From › Into. Pour the pieces into other objects (the letters of a logo): they are shared out by size, come out inside each one and fill it. The Gravity or Physics after it keeps them in, with no Solids to set up.
+- ⌘0 fits the document in the canvas, as the Fit button (⇧1 still works).
 - Faster on the GPU, looking the same: Marble's paint (the less Detail and Shine it has on, the lighter), Textures without Warp, and wide blurs (Blur, Shadow, Glow).
 
 ### Fixed

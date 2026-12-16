@@ -1028,7 +1028,7 @@
       <!-- Three groups, left to right: the canvas view, time, and the panels. -->
       <div class="canvas-status status-group" role="group" aria-label={t('Canvas view')}>
         <span class="pct" title={t('Zoom (wheel or pinch)')}>{canvasStatus.percent}%</span>
-        <button type="button" onclick={canvasStatus.fit} title={t('Fit (⇧1)')}>{t('Fit')}</button>
+        <button type="button" onclick={canvasStatus.fit} title={t('Fit (⌘0)')}>{t('Fit')}</button>
         <button type="button" onclick={canvasStatus.actualSize} title="100% (⇧0)">100%</button>
         <button type="button" class="redraw" onclick={canvasStatus.redraw} title={t('Redraw everything')} aria-label={t('Redraw')}>↻</button>
         <button type="button" class="size" title={t('Document: size and canvas')} onclick={showDocumentTab}>{canvasStatus.width} × {canvasStatus.height}</button>

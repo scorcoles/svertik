@@ -46,7 +46,7 @@
         ['W', 'Toggle Wire view (canvas focused)'],
         ['V  or  Esc', 'Select tool'],
         ['Space + drag', 'Pan'],
-        ['⇧1', 'Zoom to fit'],
+        ['⌘0 / ⇧1', 'Zoom to fit'],
         ['⇧0', 'Actual size'],
         ['Enter', 'Edit the selected text or Path'],
         ['N', 'Point editing tool'],

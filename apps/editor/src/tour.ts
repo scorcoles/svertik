@@ -13,7 +13,7 @@ export const TOUR: TourStep[] = [
   {
     target: 'section.canvas',
     title: t('The canvas'),
-    body: t('Your scene. Click to select, drag to move. Wheel or pinch to zoom, ⇧1 fits the document.'),
+    body: t('Your scene. Click to select, drag to move. Wheel or pinch to zoom, ⌘0 fits the document.'),
   },
   {
     target: 'nav.rail',

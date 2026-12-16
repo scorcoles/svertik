@@ -165,7 +165,7 @@
   function updateWirePatterns() { if (result) refreshWirePatterns(result, editor.showWire); }
   let dropping = $state(false);
   /**
-   * Canvas framing, in document coordinates. Set on opening and with Fit (⇧1);
+   * Canvas framing, in document coordinates. Set on opening and with Fit (⌘0);
    * moving or deforming does not change it, so the canvas does not jump while editing.
    */
   let viewBox = $state<[number, number, number, number]>([0, 0, 1, 1]);
@@ -522,6 +522,8 @@
     }
   }
   function keydown(e: KeyboardEvent) {
+    // ⌘0: the Fit button, also while typing in a field (the browser would reset its own zoom).
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.code === 'Digit0' || e.code === 'Numpad0') && editor.scene && !editor.presenting) { e.preventDefault(); refit(); return; }
     if (typing(e) || !editor.scene || editor.presenting) return;
     if (e.key === 'Escape' && editor.resizingDocument) { editor.resizingDocument = false; e.preventDefault(); }
     else if (e.key === 'Escape' && donutPicking) { donutPicking(); e.preventDefault(); }
