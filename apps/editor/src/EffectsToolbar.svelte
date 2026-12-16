@@ -23,7 +23,7 @@
     // Effect
     'each', 'shapevalues', 'step', 'stagger', 'range', 'field', 'oscillate', 'wiggle', 'pulse', 'shake', 'event', 'sound', 'keep', 'sort', 'intersection', 'overlap', 'life', 'rigidpieces',
     // Motion
-    'gravity', 'physics', 'rigidbody', 'softbody', 'pin', 'explosion', 'release', 'swarm', 'arrange', 'hop', 'followpath', 'lookat',
+    'gravity', 'physics', 'rigidbody', 'softbody', 'pin', 'wind', 'explosion', 'release', 'swarm', 'arrange', 'hop', 'followpath', 'lookat',
     // Style
     'color', 'gradient', 'imagefill', 'paint', 'tint', 'opacity', 'mask', 'feather', 'castshadow',
     // GL
@@ -33,7 +33,7 @@
     // Filters
     'blur', 'shadow', 'innershadow', 'glow', 'halo', 'bevel', 'grain', 'ink', 'tone', 'thicken', 'glass', 'displace', 'scrape',
     // Experimental
-    'wind', 'rope', 'bones', 'reaction', 'spirograph', 'vectorgrain',
+    'rope', 'bones', 'reaction', 'spirograph', 'vectorgrain',
   ];
   const rank = (type: string) => { const i = ORDER.indexOf(type); return i < 0 ? ORDER.length : i; };
   const of = (menu: string) => modifierTypes.filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; }).sort((a, b) => rank(a) - rank(b));

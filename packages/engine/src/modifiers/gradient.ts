@@ -88,7 +88,7 @@ export const gradient = defineModifier({
     const whole = geo.shapes.length > 1 ? bounds(geo) : null;
     // (Only when nothing after it works on them one by one, and overlapping lines don't show through.)
     const opaque = p.opacity >= 1 && (!p.blend || p.blend === 'normal') && g.stops.every((stop) => (stop.opacity ?? 1) >= 1);
-    const shapes = ctx.final && !ctx.following?.length && opaque ? joined(geo.shapes) : geo.shapes;
+    const shapes = ctx.last && opaque ? joined(geo.shapes) : geo.shapes;
     return {
       viewBox: geo.viewBox,
       shapes: shapes.flatMap((s) => {

@@ -120,6 +120,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Gravity](effects/gravity.md) | `gravity` | Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. |
 | [Soft Body](effects/softbody.md) | `softbody` | Elastic material for open fibres and closed bodies. |
 | [Pin](effects/pin.md) | `pin` | Holds points of the drawing while the next simulation moves the rest: a following Gravity, or the Physics of an enclosing group. |
+| [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics), a Rope, a Swarm or Particles. |
 | [Physics](effects/physics.md) | `physics` | A 2D dynamics simulation for the children of a group: each element is a rigid body, or elastic when it carries Soft Body. |
 | [Rigid Body](effects/rigidbody.md) | `rigidbody` | How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). |
 
@@ -203,7 +204,6 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Rope](effects/rope.md) | `rope` | Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. |
 | [Spirograph](effects/spirograph.md) | `spirograph` | Draws a closed rolling-gear curve inside the input bounds. |
 | [Vector Grain](effects/vectorgrain.md) | `vectorgrain` | Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). |
-| [Wind](effects/wind.md) | `wind` | Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics), a Rope, a Swarm or Particles. |
 | [Reaction](effects/reaction.md) | `reaction` | A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). |
 
 ## Primitives

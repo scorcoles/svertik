@@ -33,8 +33,11 @@ describe('String Art', () => {
     expect(many.every((s) => s.style.stroke!.startsWith('url(') && s.style.fill === 'none')).toBe(true);
     expect(one).toHaveLength(1);
     expect(one[0]!.subpaths.map((sp) => sp.start)).toEqual(many.flatMap((s) => s.subpaths.map((sp) => sp.start)));
+    const add = (effect: unknown) => (scene.objects[0] as unknown as { stack: unknown[] }).stack.push(effect);
+    add({ id: 'b', type: 'blur', params: {} });
+    expect(shapes(true)).toHaveLength(1);
     // An effect after it still has them one by one.
-    (scene.objects[0] as { stack: unknown[] }).stack.push({ id: 'c', type: 'stagger', params: { progress: 0.5 }, children: [{ id: 't', type: 'transform', params: { x: 5 } }] });
+    add({ id: 'c', type: 'stagger', params: { progress: 0.5 }, children: [{ id: 't', type: 'transform', params: { x: 5 } }] });
     expect(shapes(true).length).toBe(many.length);
   });
 });

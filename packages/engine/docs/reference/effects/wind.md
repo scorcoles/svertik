@@ -1,6 +1,6 @@
 # Wind
 
-`type: "wind"` · Deformer: moves the points of the drawing. · Editor menu: **Experimental**.
+`type: "wind"` · Deformer: moves the points of the drawing. · Editor menu: **Motion**.
 
 Air blowing through the drawing, for the next simulation: a following Gravity, the Physics of an enclosing group (on a child, or on the group before Physics), a Rope, a Swarm or Particles. Direction and Speed (px/s) are its mean velocity. Gusts make the speed rise and drop over time, about Gust rate times per second, never blowing backwards; Turbulence bends its speed and direction from place to place, in eddies of Eddy size that travel with the wind. Steady is how much of that mean velocity pushes, and how much the eddies travel with it: at 0 the air only stirs, with its gusts and eddies, carries nothing away, and its eddies stay where they are, changing there (smoke that curls, dust that crumples in place). With Aim: Outward the air blows out of Center instead of one way, and Direction is measured from the line out of it at each place (0 away from it, 90 around it, 180 towards it): a blast, a whirl or a drain, with eddies that stay in place. Catch is how fast what it carries takes the air's speed (per second): what it moves tends to that speed instead of accelerating for ever. Fibres, outlines and ropes catch it across their surface (hardly along it), so a ribbon or a cord waves; a rigid body is dragged by the air at its centre. Several Winds add up. Changes no geometry by itself. Deterministic: the same Seed and time give the same air, in Play and exports.
 
