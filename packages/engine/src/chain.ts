@@ -76,6 +76,7 @@ export function chainFrom(list: ChainFilter[]): FilterChain | null {
         params: f.params,
         size: place.size,
         rotation: place.rotation,
+        ...(place.bare ? { bare: true } : {}),
         // (A filter over the whole document measures its Center in it: Feedback turns about a point of the page.)
         ...(Array.isArray(center) && typeof center[0] === 'number' && typeof center[1] === 'number'
           ? { center: f.def.page && place.region ? [place.region[0] + center[0] * place.region[2], place.region[1] + center[1] * place.region[3]] as [number, number] : place.point(center[0], center[1]) }

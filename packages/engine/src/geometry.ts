@@ -446,6 +446,8 @@ export interface FilterStep {
   size: number;
   rotation: number;
   center?: readonly [number, number];
+  /** What it filters is lines alone, with no fill anywhere: Glass bends the lines themselves, as there is no surface to bend within. */
+  bare?: boolean;
   /** Area › Points: each point in the document and its amount (0–1). */
   spots?: readonly (readonly [number, number, number])[];
   /** The effects nested in this one (Halo: those that apply to the halo alone), in order: filters and deformers. */

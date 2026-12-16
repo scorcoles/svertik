@@ -1017,6 +1017,8 @@ export function createDocumentEvaluator(
       for (const s of list) if (s.style.stroke && s.style.stroke !== 'none') r = Math.max(r, Number(s.style['stroke-width'] ?? 1) || 0);
       return r;
     };
+    // Lines alone, with no fill anywhere (see FilterStep.bare). By their style: reading the paths would make a GPU batch's.
+    const areBare = (list: Shape[]) => list.length > 0 && list.every((s) => s.style.fill === 'none' && !!s.style.stroke && s.style.stroke !== 'none');
     let filters: Record<string, FilterDef> | undefined;
     for (const [id, f] of fx) {
       const info = nodes.get(id);
@@ -1029,7 +1031,8 @@ export function createDocumentEvaluator(
       const hasMirrorBranches = filtered.some((shape) => shape.filterRegion !== undefined);
       const m = info.matrix, r = info.refs?.[''] ?? info.bounds;
       const scale = Math.hypot(m[0], m[1]);
-      const placeFor = (region: [number, number, number, number]) => ({
+      const placeFor = (region: [number, number, number, number], of: Shape[]) => ({
+        bare: areBare(of),
         point: (fx: number, fy: number) => apply(m, [r.x + fx * r.width, r.y + fy * r.height]),
         size: Math.max(r.width, r.height) * scale,
         rotation: (Math.atan2(m[1], m[0]) * 180) / Math.PI,
@@ -1045,7 +1048,7 @@ export function createDocumentEvaluator(
         const b = page ? union([page, bounds({ viewBox: [0, 0, 0, 0], shapes: filtered })]) : filtered.length ? bounds({ viewBox: [0, 0, 0, 0], shapes: filtered }) : info.box;
         const pad = f.padFor(b) + strokeReach(filtered);
         const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
-        (filters ??= {})[id] = { markup: f.markup(id, placeFor(region)), region, steps: f.steps(placeFor(region)) };
+        (filters ??= {})[id] = { markup: f.markup(id, placeFor(region, filtered)), region, steps: f.steps(placeFor(region, filtered)) };
         continue;
       }
       const groups = new Map<string, Shape[]>();
@@ -1066,7 +1069,7 @@ export function createDocumentEvaluator(
         const b = bounds({ viewBox: [0, 0, 0, 0], shapes: group });
         const pad = f.padFor(b) + strokeReach(group);
         const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
-        (filters ??= {})[filterId] = { markup: f.markup(filterId, placeFor(region)), region, steps: f.steps(placeFor(region)) };
+        (filters ??= {})[filterId] = { markup: f.markup(filterId, placeFor(region, group)), region, steps: f.steps(placeFor(region, group)) };
       }
     }
     // Inner ones: their area, that of the shapes that carry them (already in the document) plus their reach;
@@ -1080,6 +1083,7 @@ export function createDocumentEvaluator(
       const region: [number, number, number, number] = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad];
       const m = info.matrix, r = f.ref;
       const place = {
+        bare: areBare(mine),
         point: (fx: number, fy: number) => apply(m, [r.x + fx * r.width, r.y + fy * r.height]),
         size: Math.max(r.width, r.height) * Math.hypot(m[0], m[1]),
         rotation: (Math.atan2(m[1], m[0]) * 180) / Math.PI,

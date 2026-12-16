@@ -36,4 +36,16 @@ describe('Glass', () => {
     expect(map(engine.toSVG(scene(33, 0)))).toBe(map(engine.toSVG(scene(0, 0))));
     expect(map(engine.toSVG(scene(0, 7)))).toBe(map(engine.toSVG(scene(0, 0))));
   });
+
+  it('bends the lines themselves on a drawing of lines alone, and within the drawing when anything is filled', () => {
+    const bare = (stack: unknown[], fill = true) => {
+      const base = scene({}), shape = base.objects[0] as unknown as { params: Record<string, unknown>; stack: unknown[] };
+      shape.params = { ...shape.params, fill, stroke: true };
+      shape.stack = [...stack, ...shape.stack];
+      return Object.values(createEngine(builtins, { locals: true }).evaluateDocument(base).geometry.filters ?? {})[0]!.steps![0]!.bare;
+    };
+    expect(bare([])).toBeUndefined();
+    expect(bare([], false)).toBe(true);
+    expect(bare([{ id: 's', type: 'stringart', params: {} }, { id: 'r', type: 'rope', params: {} }])).toBe(true);
+  });
 });

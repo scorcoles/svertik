@@ -315,6 +315,8 @@ export interface ModifierDef<P extends ParamSchema = ParamSchema> {
 
 /** Where the object a filter applies to is, in the document. */
 export interface FilterPlace {
+  /** What is filtered is lines alone, with no fill anywhere. */
+  bare?: boolean;
   /** A point of the object in fractions of its box (0–1), already in the document (with its rotation and scale). */
   point(fx: number, fy: number): readonly [number, number];
   /** The size of the object (its longest side), in the document: for relative measures. */

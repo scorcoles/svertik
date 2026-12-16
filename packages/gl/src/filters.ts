@@ -730,7 +730,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // 1 rings, 2 spokes) and how many spokes; for spokes `rib.w` is the glass's turn (radians) instead of its offset.
   const glassPass = (() => {
     const src = map(), rib = uniform(new Vector4(1, 0, 40, 0)) as N, bend = uniform(new Vector4(1, 0, 0, 0)) as N, toUv = uniform(new Vector2()) as N, lens = uniform(1) as N;
-    const shape = uniform(new Vector4(0, 0, 0, 0)) as N, form = uniform(new Vector2(0, 24)) as N;
+    const shape = uniform(new Vector4(0, 0, 0, 0)) as N, form = uniform(new Vector2(0, 24)) as N, bare = uniform(0) as N;
     const centre: N = shape.yz;
     const ringed: N = form.x.equal(1), spoked: N = form.x.equal(2);
     const rel: N = point.sub(centre), radius: N = length(rel).toVar();
@@ -791,7 +791,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const plain: N = mine.xyz.div(max(mine.a, float(1e-5)));
     const channel = (c: N, w: N, m: N): N => mix(m, c.div(max(w, float(1e-5))), clamp(w.mul(4).sub(2), 0, 1));
     const colour: N = vec3(channel(r.x, r.w, plain.x), channel(g.y, g.w, plain.y), channel(b.z, b.w, plain.z));
-    return { src, rib, bend, toUv, lens, shape, form, material: material(vec4(colour.mul(mine.a), mine.a)) };
+    // Lines alone have no surface to bend within: the lines themselves are bent, and what is between them stays clear.
+    const lines: N = vec4(r.x, g.y, b.z, r.w.add(g.w).add(b.w).div(3));
+    return { src, rib, bend, toUv, lens, shape, form, bare, material: material(mix(vec4(colour.mul(mine.a), mine.a), lines, bare)) };
   })();
   // Glass › Blocks: a grid of square lenses (glass blocks), each one bending what is behind it both ways by the
   // profile, and with Bulge magnifying it about its own middle. Glass's own uniforms: `rib` (the grid's turn, the
@@ -831,7 +833,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const mine: N = own.xyz.div(max(own.a, float(1e-5)));
     const channel = (c: N, w: N, m: N): N => mix(m, c.div(max(w, float(1e-5))), clamp(w.mul(4).sub(2), 0, 1));
     const colour: N = vec3(channel(r.x, r.w, mine.x), channel(g.y, g.w, mine.y), channel(b.z, b.w, mine.z));
-    return { material: material(vec4(colour.mul(own.a), own.a)) };
+    const lines: N = vec4(r.x, g.y, b.z, r.w.add(g.w).add(b.w).div(3));
+    return { material: material(mix(vec4(colour.mul(own.a), own.a), lines, glassPass.bare)) };
   })();
   // Bevel: light and shade from the slope of `height` (the drawing's opacity, blurred). `light`: its direction;
   // `shape`: how much it stands out, strength, shine, shininess; `flat`: what a flat area is lit by (kept as it is).
@@ -1354,6 +1357,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       glassPass.rib.value.set(Math.cos(turn), Math.sin(turn), Math.max(2, num(p.width, 40)), spokes ? turn : num(p.offset));
       glassPass.bend.value.set(num(p.refraction, 1), num(p.shift), Math.max(0, num(p.dispersion, 0.15)), Math.max(0, num(p.frost)) / 2);
       glassPass.toUv.value.set(scale / size.x, scale / size.y);
+      glassPass.bare.value = s.bare ? 1 : 0;
       glassPass.lens.value = p.profile === 'wedge' ? 0 : 1;
       glassPass.form.value.set(p.layout === 'rings' ? 1 : spokes ? 2 : 0, Math.max(2, Math.round(num(p.spokes, 24))));
       // Taper: each rib that much narrower than the one before it, over one rib's width; about the Center (the

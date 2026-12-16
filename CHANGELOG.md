@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.67
 
 ### Added
 - Rope reads a Pin before it: each stretch between one held point and the next is a rope, on closed paths too, which keep their fill.
@@ -21,6 +21,7 @@ svertik is alpha software. Save project files regularly.
 - Gradient on lines alone (String Art, Wave Lines, an open path with no fill) paints their stroke, whatever Apply to says: they have no fill to paint.
 
 ### Fixed
+- svertikGL: Glass on lines alone (String Art, Spider Web, ropes, an outline with no fill) bends the lines; it changed nothing on them.
 - Selecting an effect after editing a Path's points shows its handles on the canvas again.
 - A Gradient over many lines (String Art) is one draw on the GPU instead of one per line: several times faster.
 
