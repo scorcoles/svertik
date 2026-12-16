@@ -208,7 +208,7 @@ For a repeating map, use `from: "stripes"`, `"waves"` or `"grid"` (checkerboard)
 
 - `edges` (Edges, GL, WebGPU only; SVG and CLI keep the drawing) leaves only the lines where the painted result changes: `width` px, `strength`, `threshold`, `colors` (`difference`, `drawing`, `one` with `color`), `outline` and `keep` (0–1: how much of the drawing stays under the lines). Over a photo, a Marble, a Texture or a gradient.
 - `glow` takes `from: "light"`: what is brighter than `threshold` gives off light of its own colour, `size` px around (SVG too). `from: "shape"` (default) is the one-colour halo.
-- Neon: a group of drawings (a Marble, and a stroked outline as its rim) with Edges, RGB Split and Glow `from: "light"` in its stack, over a dark `background`. A Marble keeps its liquid only if nothing but filters follow it: a Spherize after it leaves it flat.
+- Neon: a group of drawings (a Marble, and a stroked outline as its rim) with Edges, RGB Split and Glow `from: "light"` in its stack, over a dark `background`. A Spherize right after the Marble makes it a ball: the GPU's deformers (Spherize, Twist, Wave, Noise, Bend, Fold…) bend its painted liquid, which runs on as it was. Other effects that change the drawing after it, Relief too, leave it in its first colour.
 
 ## Echo (the drawing as it was)
 

@@ -689,7 +689,7 @@ function refine(points: number[], index: number[], limit: number, edge: number):
  */
 export function copyGeometry(shape: Shape, scale: number, maxLength: number, parts: { fill: boolean; stroke: boolean }): BufferGeometry | null {
   // (A picture or a pattern bent by the warps shows the triangles it is cut into: inside, as fine as its outline.)
-  const fill = parts.fill ? fillMesh(shape, scale, maxLength, false, MAX_CHECKED, !Number.isFinite(maxLength) ? INNER : shape.imageFill ? PICTURE_INNER : shape.texture ? TEXTURE_INNER : INNER) : null;
+  const fill = parts.fill ? fillMesh(shape, scale, maxLength, false, MAX_CHECKED, !Number.isFinite(maxLength) ? INNER : shape.imageFill || shape.marble ? PICTURE_INNER : shape.texture ? TEXTURE_INNER : INNER) : null;
   const stroke = parts.stroke ? strokeFrame(shape, scale, maxLength) : null;
   if (!fill && !stroke) return null;
   const filled = fill ? fill.points.length / 2 : 0, stroked = stroke ? stroke.getAttribute('center').count : 0;

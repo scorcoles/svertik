@@ -8,6 +8,7 @@ svertik is alpha software. Save project files regularly.
 - Clone: Direction. A grid can grow from the drawing towards a side or a corner, and a line on from it (Forward), with the drawing staying where it is.
 - Edges (GL): a filter that leaves only the lines where the picture changes, in the colours of the change, the drawing's or one of yours.
 - Glow: From › Light. What is bright in the drawing glows in its own colour. Size now reaches 200 px.
+- Marble: the deformers after it (Spherize, Twist, Wave, Noise, Bend, Fold…) bend its liquid instead of leaving it in one flat colour.
 
 ## 0.0.68
 

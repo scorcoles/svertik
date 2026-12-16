@@ -18,4 +18,14 @@ describe('Marble', () => {
     expect(fill.start).toMatchObject({ pattern: 'stripes', size: 20, amount: 0.3, rotation: 90, colors: ['#000000', '#ffffff'] });
     expect(fill.stir).toEqual({ at: [100, -50], radius: 50, spread: 10 });
   });
+  it('keeps its liquid under the deformers the GPU does, which bend it as painted', () => {
+    const drawn = (...after: object[]) => createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ version: 1, document: { width: 800, height: 600 }, objects: [{ kind: 'shape', id: 'o', name: 'o', shape: 'rectangle', params: { width: 200, height: 200, fill: true }, stack: [{ id: 'm', type: 'marble', params: {} }, ...after] }] } as unknown as SceneV1).geometry.shapes[0];
+    const lens = marbleBatchOf(drawn({ id: 's', type: 'spherize', params: { strength: 0.9 } }, { id: 't', type: 'twist', params: { angle: 40 } }, { id: 'b', type: 'blur', params: { amount: 2 } }))!;
+    expect(lens.warps!.map((warp) => warp.type)).toEqual(['spherize', 'twist']);
+    // (The liquid's own grid stays that of the drawing as it was.)
+    expect(lens.spec.box).toEqual(marbleBatchOf(drawn())!.spec.box);
+    expect(marbleBatchOf(drawn({ id: 'n', type: 'noise', params: { amount: 0.1 } }))!.warps).toHaveLength(1);
+    expect(marbleBatchOf(drawn({ id: 's', type: 'spherize', params: { strength: 0 } }))!.warps).toBeUndefined();
+    expect(marbleBatchOf(drawn({ id: 'v', type: 'voronoi', params: {} }))).toBeNull();
+  });
 });

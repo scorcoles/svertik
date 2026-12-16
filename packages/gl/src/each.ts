@@ -10,6 +10,7 @@
 // with Transform (uniform scale), Noise (one), Color, Opacity and Shape nested in it. Shape (the engine's
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
+import type { MarbleBatch } from './marble';
 import {
   IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
@@ -1580,6 +1581,14 @@ function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => 
 function withWarps(geo: Geometry, found: Warp[] | null | undefined, none: boolean, type: string, ctx: ModifierContext, run: (geo: Geometry) => Geometry): Geometry {
   if (none) return geo;
   const shapes = geo.shapes;
+  // A Marble's liquid runs on as it is, and the painted result is what bends (painter.ts drawMarble). (A warp the
+  // shader can't do, a Perspective shut flat, leaves it as it was.)
+  const marbled = shapes.length === 1 ? shapes[0]!.batch as MarbleBatch | undefined : undefined;
+  if (marbled?.kind === 'marble') {
+    if (!found) return geo;
+    const outline = warpedBox(shapes[0]!.subpaths, found);
+    return { ...geo, shapes: [{ ...shapes[0]!, subpaths: outline, batch: { ...marbled, outline, warps: [...(marbled.warps ?? []), ...found] } satisfies MarbleBatch }] };
+  }
   let whole: Geometry | undefined;
   if (found && shapes.length && !shapes.some((shape) => eachBatchOf(shape))) {
     // Ordinary shapes: each a batch of one, if nothing else reads them and they can be drawn so.
@@ -2162,7 +2171,8 @@ export const copiesNoise = (other: ModifierDef<any>): ModifierDef<any> => ({
   ...other,
   batches: true,
   apply(geo, p, ctx) {
-    if (!geo.shapes.length || !geo.shapes.every((shape) => eachBatchOf(shape))) return other.apply(geo, p, ctx);
+    const marbled = (geo.shapes[0]?.batch as MarbleBatch | undefined)?.kind === 'marble';
+    if (!geo.shapes.length || (!marbled && !geo.shapes.every((shape) => eachBatchOf(shape)))) return other.apply(geo, p, ctx);
     const b = ctx.bounds, size = Math.max(b.width, b.height), amount = p.amount * size;
     const found: Warp | null = amount && size > 0 ? { type: 'noise', values: [amount, p.scale / size, p.evolution, b.x, b.y, p.seed], size: size / Math.max(0.1, p.scale) } : null;
     return withWarps(geo, found ? [found] : null, found === null, 'noise', ctx, (g) => other.apply(g, p, ctx));

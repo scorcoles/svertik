@@ -20,7 +20,7 @@ import {
   type MeshBasicMaterial,
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, instancedDynamicBufferAttribute, int, ivec2, mix, texture, varying, vec3 } from 'three/tsl';
+import { Fn, attribute, instancedDynamicBufferAttribute, int, ivec2, mix, positionGeometry, texture, uniform, varying, vec3 } from 'three/tsl';
 import { createNoiseTables, noiseNode, type NoiseTables } from './deform';
 import { marbleBatchOf, marbleSim, type GridSim, type MarbleBatch } from './marble';
 import { createSand, sandBatchOf, type SandBatch } from './sand';
@@ -34,7 +34,7 @@ import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
 import { fluidFits } from './fluid';
-import { DEPTH_STEP, batchNodes, batchUniforms, type BatchUniforms } from './batch';
+import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
 import { wrapOf, type Blend } from './filters';
@@ -129,6 +129,8 @@ function moved(from: Shape['subpaths'], to: Shape['subpaths']): Mat2D | null {
 }
 
 /** Detail in steps of √2: a small change of size doesn't rebuild a shape. */
+/** A uniform's number, as it is set each frame. */
+interface Uniform { value: number }
 const bucket = (scale: number) => 2 ** (Math.round(Math.log2(Math.max(1e-6, scale)) * 2) / 2);
 const WHITE = new Color(1, 1, 1);
 /** The shortest piece of an outline the GPU bends (Noise), in screen pixels. */
@@ -433,7 +435,7 @@ export function createPainter(tag = ''): Painter {
   const dropParticles = (b: { mesh: PassMesh }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); };
   const marbles: GridSim[] = [];
   /** Simulations on a grid (Marble, Sand), by their effect's id: the simulation, its mesh and when it was last drawn. */
-  const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number }>();
+  const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number; bent: string; warps: Uniform[][] }>();
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
   /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
   const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
@@ -1138,6 +1140,14 @@ export function createPainter(tag = ''): Painter {
         batches++;
       };
 
+      /** A liquid's paint, its drawing bent by `kinds` (the deformers after it, their numbers in `us`). */
+      const marbleMaterial = (paint: unknown, kinds: readonly string[], us: Uniform[][]): MeshBasicMaterial => {
+        const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: false }) as never);
+        node.colorNode = paint as never;
+        if (kinds.length) node.positionNode = Fn(() => { const [x, y] = warpedAll(kinds, us as never, positionGeometry.x, positionGeometry.y, tables); return vec3(x as never, y as never, 0); })() as never;
+        return node as unknown as MeshBasicMaterial;
+      };
+
       /** Paints a Marble left to the GPU (marble.ts): `shape` stands for its drawing, filled with the liquid's inks. */
       const drawMarble = (shape: Shape, batch: MarbleBatch | SandBatch) => {
         const { spec, drawing } = batch;
@@ -1149,11 +1159,14 @@ export function createPainter(tag = ''): Painter {
         const detail = bucket(scale * baseScale);
         const start = batch.kind === 'marble' ? batch.spec.fill.start : undefined;
         const look = `${batch.kind}|${spec.cols}x${spec.rows}|${start ? lookKey(start) : ''}`;
-        const signature = [sourceId(drawing.subpaths), drawing.style['fill-rule'], detail].join('|');
+        // Deformers after a Marble bend it as it is painted: cut in pieces short enough to follow them.
+        const warps = batch.kind === 'marble' ? batch.warps ?? [] : [], kinds = warps.map((warp) => warp.type), bent = kinds.join();
+        const maxLength = warps.reduce((least, warp) => (Number.isFinite(warp.size) ? Math.min(least, bucket(warp.size / 24)) : least), Infinity);
+        const signature = [sourceId(drawing.subpaths), drawing.style['fill-rule'], detail, maxLength].join('|');
         let built = marblePool.get(spec.key);
         if (built && built.look !== look) { dropParticles(built); marblePool.delete(spec.key); built = undefined; }
         if (!built || built.signature !== signature) {
-          const geometry = copyGeometry(drawing, detail, Infinity, { fill: true, stroke: false });
+          const geometry = copyGeometry(batch.kind === 'marble' ? { ...drawing, marble: batch.spec.fill } : drawing, detail, maxLength, { fill: true, stroke: false });
           if (!geometry) return;
           if (built) {
             built.mesh.geometry.dispose();
@@ -1161,17 +1174,27 @@ export function createPainter(tag = ''): Painter {
             built.signature = signature;
           } else {
             const marble = batch.kind === 'sand' ? createSand(spec.key, spec.cols, spec.rows) : marbleSim(spec.key, spec.cols, spec.rows, noiseNode(tables), start);
-            const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: false }) as never);
-            node.colorNode = marble.paint;
-            const mesh: PassMesh = new Mesh(geometry, node as unknown as MeshBasicMaterial);
+            const mesh: PassMesh = new Mesh(geometry, marbleMaterial(marble.paint, [], []));
             mesh.frustumCulled = false;
             mesh.matrixAutoUpdate = false;
-            marblePool.set(spec.key, (built = { marble, mesh, look, signature, frame: 0 }));
+            marblePool.set(spec.key, (built = { marble, mesh, look, signature, frame: 0, bent: '', warps: [] }));
           }
           made++;
         }
+        // (Other deformers: another material, the liquid runs on.)
+        if (built.bent !== bent) {
+          built.mesh.material.dispose();
+          built.warps = warps.map(() => Array.from({ length: 8 }, () => uniform(0) as unknown as Uniform));
+          built.mesh.material = marbleMaterial(built.marble.paint, kinds, built.warps);
+          built.bent = bent;
+        }
         if (built.frame === frame) return;
         built.frame = frame;
+        built.warps.forEach((us, i) => {
+          const { type, values } = warps[i]!;
+          us.forEach((u, j) => { u.value = values[j] ?? 0; });
+          if (type === 'noise') { us[5]!.value = tables.row(values[5]!); us[6]!.value = tables.row(values[5]! + 7919); }
+        });
         built.marble.update(spec as never, tables);
         built.marble.outline?.(built.mesh.geometry);
         marbles.push(built.marble);

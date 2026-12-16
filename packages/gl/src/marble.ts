@@ -5,11 +5,11 @@
 // a colour per cell carried by the liquid with MacCormack's correction, so their threads stay sharp; the paint
 // reads them per pixel and lights them as a wet surface.
 import { OUTLINE_SAMPLES, IDENTITY, areaSamples, bounds, builtins, noise2D, parseColor, type Geometry, type MarbleFill, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
-import { Fn, abs, dFdx, dFdy, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionLocal, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, dFdx, dFdy, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionGeometry, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { NoiseTables } from './deform';
-import { fillable, unpainted } from './each';
+import { deferredWarps, fillable, unpainted, type Warp } from './each';
 import { entry, patternColour, textureUniforms, updateTexture, type TextureLook, type TextureUniforms } from './texture';
 import { tuning } from './tuning';
 
@@ -50,6 +50,8 @@ export interface MarbleBatch {
   spec: MarbleSpec;
   drawing: Shape;
   outline: SubPath[];
+  /** Deformers after it: they bend the painted liquid, which runs on inside the drawing as it was. */
+  warps?: Warp[];
 }
 
 export const marbleBatchOf = (shape: Shape | undefined): MarbleBatch | null => {
@@ -60,6 +62,8 @@ export const marbleBatchOf = (shape: Shape | undefined): MarbleBatch | null => {
 const realMarble = builtins.find((d) => d.type === 'marble')!;
 /** The grid each Marble was last given (by its effect's id). */
 const grids = new Map<string, { cols: number; rows: number }>();
+/** Every outline of a drawing, together: the same list while the drawing is the same, so its mesh isn't made again each frame. */
+const outlines = new WeakMap<Geometry, SubPath[]>();
 /** What may come after it and leave it on the GPU: filters (they work on the painted result), and the Wind that a Cloth among them reads. */
 const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) => d.type), 'wind']);
 
@@ -70,12 +74,14 @@ export const deferredMarble: ModifierDef<any> = {
     const whole = realMarble.apply(geo, p, ctx);
     const fill = whole.shapes[0]?.marble;
     if (!ctx.final || !tuning.compute || !fill || !geo.shapes.length) return whole;
-    // (Filters after it work on the painted result: it stays on the GPU.)
-    if (ctx.following?.some((type) => !FILTERS.has(type))) return whole;
+    // (Filters after it work on the painted result, and the GPU's deformers bend it: it stays on the GPU.)
+    if (ctx.following?.some((type) => !FILTERS.has(type) && type !== 'noise' && !(type in deferredWarps))) return whole;
     const first = geo.shapes[0]!;
     if (first.batch || first.image || first.imageFill || first.deform?.length) return whole;
     // The drawing: every shape's outlines together, filled as the first one is.
-    const drawing: Shape = { ...first, subpaths: geo.shapes.flatMap((s) => s.subpaths), style: { ...first.style, fill: fill.colors[0]! } };
+    let joined = outlines.get(geo);
+    if (!joined) outlines.set(geo, (joined = geo.shapes.length === 1 ? first.subpaths : geo.shapes.flatMap((s) => s.subpaths)));
+    const drawing: Shape = { ...first, subpaths: joined, style: { ...first.style, fill: fill.colors[0]! } };
     if (unpainted(drawing.style.fill) || !fillable(drawing.subpaths, drawing.style['fill-rule'])) return whole;
     const b = bounds({ viewBox: geo.viewBox, shapes: [drawing] });
     if (!(b.width > 0 && b.height > 0)) return whole;
@@ -307,7 +313,8 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
     return mix(patternColour(start, tex, at.xy), entry(tex, at.z.add(0.5)), smoothstep(float(0.5).sub(soft), float(0.5).add(soft), at.w));
   };
   const paint = Fn(() => {
-    const g: N = positionLocal.xy.sub(u.origin).div(u.cell).sub(0.5).toVar();
+    // (Where the pixel is in the drawing before any deformer: the position as given, not as moved.)
+    const g: N = positionGeometry.xy.sub(u.origin).div(u.cell).sub(0.5).toVar();
     const ink: N = look(g).toVar();
     const r: N = look(g.add(vec2(1, 0))), l: N = look(g.sub(vec2(1, 0))), d: N = look(g.add(vec2(0, 1))), t: N = look(g.sub(vec2(0, 1)));
     const luma = (v: N): N => dot(v, vec3(0.3, 0.59, 0.11));
