@@ -63,9 +63,12 @@ function apart(a: Rope, b: Rope): number {
 function carried(before: readonly Place[], now: Place[]): Place[] {
   let next = 0;
   for (const { rope } of now) {
-    const near = (j: number) => j < before.length && apart(rope, before[j]!.rope) <= (2 * rope.link) ** 2;
-    // (Mostly the same lines in the same order; otherwise, the nearest of all.)
-    let best = near(next) ? next : near(next + 1) ? next + 1 : -1;
+    // (Mostly the same lines in the same order: the nearest of those around its place; otherwise, the nearest of all.)
+    let best = -1, close = (2 * rope.link) ** 2;
+    for (let j = Math.max(0, next - 2); j <= Math.min(before.length - 1, next + 2); j++) {
+      const d = apart(rope, before[j]!.rope);
+      if (d < close) { close = d; best = j; }
+    }
     if (best < 0) {
       let least = Infinity;
       before.forEach((old, j) => { const d = apart(rope, old.rope); if (d < least) { least = d; best = j; } });

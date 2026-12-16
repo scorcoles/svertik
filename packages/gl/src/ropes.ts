@@ -292,14 +292,16 @@ export function ropeNodes(ropes: Ropes, uniforms: RopeUniforms): { position: N; 
   // a round one turns into a half disc. A stroke thinner than a pixel is drawn a pixel wide and as much fainter,
   // so many thin lines side by side make no moiré.
   const cover: N = Fn(() => {
-    const out: N = max(max(run.negate(), run.sub(whole)), float(0)).toVar();
+    // (Negative inside the ink: how far in. A butt cap fades over the pixel at the edge, half in and half out of it.)
+    const out: N = max(run.negate(), run.sub(whole)).toVar();
     const period: N = uniforms.dash.add(uniforms.gap);
     If(uniforms.gap.greaterThan(0).and(period.greaterThan(1e-6)), () => {
       const m: N = run.add(uniforms.offset).mod(period).toVar();
-      out.assign(max(out, select(m.lessThanEqual(uniforms.dash), float(0), min(m.sub(uniforms.dash), period.sub(m)))));
+      out.assign(max(out, select(m.lessThanEqual(uniforms.dash), max(m.negate(), m.sub(uniforms.dash)), min(m.sub(uniforms.dash), period.sub(m)))));
     });
     const far: N = out.mul(uniforms.scale).toVar(), half: N = drawn.mul(0.5);
-    const rounded: N = half.add(0.5).sub(sqrt(far.mul(far).add(across.mul(across)))).clamp(0, 1);
+    const past: N = max(far, float(0));
+    const rounded: N = half.add(0.5).sub(sqrt(past.mul(past).add(across.mul(across)))).clamp(0, 1);
     const cut: N = half.add(0.5).sub(across.abs()).clamp(0, 1).mul(float(0.5).sub(far).clamp(0, 1));
     return select(uniforms.round.greaterThan(0.5), rounded, cut).mul(wide.div(drawn));
   })();
