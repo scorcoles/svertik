@@ -144,6 +144,8 @@
   });
   $effect(() => {
     void objectKey; void presets;
+    // (Not while a value is being dragged: once it is let go.)
+    if (editor.adjusting) return;
     const timer = setTimeout(() => presets.forEach((_, i) => { if (i !== hovered) draw(i, STILL); }), 200);
     return () => clearTimeout(timer);
   });
