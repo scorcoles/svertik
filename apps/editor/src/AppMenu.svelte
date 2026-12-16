@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The «svertik» menu: new, open, save, export, share, the demos, the view options and the language. The only place to export from.
+  // The «svertik» menu: new, open, save, fork, export, share, the demos, the view options and the language. The only place to export from.
   import { DropdownMenu } from 'bits-ui';
   import DemoItems from './DemoItems.svelte';
   import ViewItems from './ViewItems.svelte';
@@ -59,6 +59,7 @@
     { label: t('Open project or import SVG…'), icon: 'import', key: '⌘O', run: onopen },
     { label: t('Save project'), icon: 'save', key: '⌘S', run: onsave, needs: true },
     ...(onsaveas ? [{ label: t('Save as…'), icon: 'save' as const, key: '⇧⌘S', run: onsaveas, needs: true }] : []),
+    { label: t('Fork in a new tab'), icon: 'copy', run: () => void editor.forkInNewTab(), needs: true },
     'export',
     { label: t('Share link'), icon: 'share', run: onshare, needs: true },
     { label: t('Copy for AI agent'), icon: 'copy', run: copyForAgent, needs: true },

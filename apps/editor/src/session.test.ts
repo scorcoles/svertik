@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SceneV1 } from '@svertik/engine/scene';
 import { Editor } from './editor.svelte';
 import { encodeState } from './share';
+import { memoryStore } from './recents';
 
 const scene = (fillColor: string): SceneV1 => ({
   version: 1,
@@ -80,6 +81,38 @@ describe('session autosave', () => {
     expect(await e.loadFromURL()).toBe(true);
     expect(fill(e)).toBe('#123456');
     expect(location.hash).toBe('#s=not-a-scene');
+  });
+
+  it('forks the scene into a new tab, each with its own entry from then on', async () => {
+    const store = memoryStore(), a = new Editor();
+    a.recents = store;
+    a.scene = scene('#ff0000');
+    a.name = 'Boxes';
+    a.record(true);
+    await a.saveSession();
+    const own = a.recentId, tab = { opener: window as unknown, location: { href: '' }, close: vi.fn() };
+    vi.stubGlobal('open', vi.fn(() => tab));
+    await a.forkInNewTab();
+    expect(tab.opener).toBeNull();
+    expect(a.recentId).toBe(own);
+
+    history.replaceState(null, '', new URL(tab.location.href).hash);
+    const b = new Editor();
+    b.recents = store;
+    expect(await b.loadFromURL()).toBe(true);
+    expect(fill(b)).toBe('#ff0000');
+    expect(b.name).toBe('Boxes copy');
+    expect(b.recentId).not.toBe(own);
+    expect(location.hash).toBe('');
+    expect((await store.list()).map((r) => r.name).sort()).toEqual(['Boxes', 'Boxes copy']);
+  });
+
+  it('a blocked pop-up says so', async () => {
+    const e = new Editor();
+    e.scene = scene('#ff0000');
+    vi.stubGlobal('open', vi.fn(() => null));
+    await e.forkInNewTab();
+    expect(e.notice).toContain('blocked');
   });
 
   it('nothing to open: no link and no autosave', async () => {

@@ -4483,6 +4483,31 @@ export class Editor {
     if (recent.saved) this.markSaved();
     return true;
   }
+  /**
+   * Fork: a copy of the scene in a new tab, with its own name and its own entry among the recent ones, so from then on
+   * each tab goes its way. It travels through the recent scenes (any size, nothing leaves the browser).
+   */
+  async forkInNewTab(): Promise<void> {
+    if (!this.scene) return;
+    // Opened inside the click, before anything async, or the browser blocks it.
+    const tab = window.open('', '_blank');
+    if (!tab) {
+      this.notice = t('The browser blocked the new tab: allow pop-ups for this page and try again.');
+      return;
+    }
+    try {
+      this.flush();
+      const name = t('{name} copy', { name: this.name });
+      const state = await encodeState({ scene: $state.snapshot(this.#rootScene) as SceneV1, name, script: this.script });
+      const id = `${Date.now().toString(36)}-${uid()}`;
+      await remember(this.recents, { id, name, updated: Date.now(), state, saved: false });
+      tab.opener = null;
+      tab.location.href = `${location.origin}${location.pathname}${location.search}#f=${id}`;
+    } catch {
+      tab.close();
+      this.notice = t('Could not copy the scene to a new tab.');
+    }
+  }
   /** This scene's own entry (the menu doesn't offer to open what is already open). */
   get recentId(): string { return this.#recentId; }
   forgetRecent(id: string): Promise<void> {
@@ -4517,6 +4542,15 @@ export class Editor {
    * and then cleared from it, or else this tab's autosave. False if there is neither.
    */
   async loadFromURL() {
+    // A fork (see forkInNewTab): its entry among the recent scenes.
+    const fork = location.hash.match(/^#f=([\w-]+)$/)?.[1];
+    if (fork) {
+      history.replaceState(history.state, '', `${location.pathname}${location.search}`);
+      const recent = (await this.recents.list().catch(() => [])).find((r) => r.id === fork);
+      if (recent && (await this.openRecent(recent))) return true;
+      // (Not there: the autosave this tab got from the other, if any, under an entry of its own.)
+      this.#newRecent();
+    }
     let found = await stateFromHash(location.hash);
     const fromLink = !!found;
     // A link that worked leaves the address bar; one that failed stays, so it can be retried.

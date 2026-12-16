@@ -5,6 +5,7 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Added
+- svertik menu → Fork in a new tab: a copy of the scene in another tab, with its own name and its own recent entry.
 - Spider Web (Draw): a web inside each closed figure, Orb (spokes and a spiral) or Tangle (threads hung from side to side and from one another); each thread an element.
 - Rope: Slack (more length than drawn, to fall and hang) and Elastic (it stretches under its own weight and springs back).
 
