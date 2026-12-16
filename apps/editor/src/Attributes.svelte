@@ -8,6 +8,8 @@
   import VariableList from './VariableList.svelte';
   import ShapeValues from './ShapeValues.svelte';
   import InfoTip from './InfoTip.svelte';
+  import RichText from './RichText.svelte';
+  import { labelsOf } from './rich-text';
   import ThisValues from './ThisValues.svelte';
   import PresetStrip from './PresetStrip.svelte';
   import MeshField from './MeshField.svelte';
@@ -15,7 +17,6 @@
 
   let { editor, onreplace }: { editor: Editor; onreplace: () => void } = $props();
   let tab = $state('Params');
-  let aboutExpanded = $state(false);
   let panel = $state<HTMLElement>();
   // When the selection changes: back to the top and to Params (otherwise a short panel could end up
   // out of view because of the previous scroll, or open on the Info tab).
@@ -25,7 +26,6 @@
     if (id === shown) return;
     shown = id;
     tab = 'Params';
-    aboutExpanded = false;
     if (panel) panel.scrollTop = 0;
   });
   const m = $derived(editor.current);
@@ -212,11 +212,8 @@
           </div>
         {:else}
           {@const about = effectDescriptions[m.type] ? t(effectDescriptions[m.type]!) : undefined}
-          <dl class="info">
-            {#if about}
-              <dt>{t('About')}</dt><dd class="about" class:expanded={aboutExpanded}>{about}</dd>
-              {#if about.length > 180}<dt></dt><dd class="about-actions"><button type="button" onclick={() => (aboutExpanded = !aboutExpanded)}>{aboutExpanded ? t('Show less') : t('View all')}</button></dd>{/if}
-            {/if}
+          {#if about}<div class="about"><RichText text={about} labels={labelsOf(def.params ?? {})} /></div>{/if}
+          <dl class="info" class:ruled={about}>
             <dt>{t('Type')}</dt><dd>{m.type}</dd>
             <dt>{t('Category')}</dt><dd>{categoryOf(def)}</dd>
             <dt>{t('Id')}</dt><dd>{m.id}</dd>
@@ -261,9 +258,8 @@
   .info { display: grid; grid-template-columns: 100px 1fr; gap: var(--sv-space-6) var(--sv-space-8); margin: 0; padding: var(--sv-space-12); }
   .info dt { color: var(--sv-text-secondary); text-align: left; }
   .info dd { margin: 0; color: var(--sv-text-primary); }
-  .info .about { color: var(--sv-text-secondary); line-height: 1.5; }
-  .info .about:not(.expanded) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; line-clamp: 6; -webkit-line-clamp: 6; }
-  .about-actions button { padding: 0; color: var(--sv-accent-text); background: none; border: 0; font: inherit; cursor: pointer; }
+  .about { padding: var(--sv-space-12); }
+  .info.ruled { margin: 0 var(--sv-space-12); padding: var(--sv-space-12) 0; border-top: var(--sv-border-1) solid var(--sv-rule-default); }
   .incoming-info { margin: 0; padding: 0 var(--sv-space-12) var(--sv-space-12); }
   .incoming-info h3 { margin: var(--sv-space-4) 0 var(--sv-space-8); padding-top: var(--sv-space-8); color: var(--sv-text-secondary); border-top: var(--sv-border-1) solid var(--sv-rule-default); font: inherit; }
   .incoming-row { display: flex; justify-content: space-between; gap: var(--sv-space-8); min-height: 20px; align-items: center; }
