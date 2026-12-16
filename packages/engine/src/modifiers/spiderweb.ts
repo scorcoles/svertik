@@ -48,7 +48,7 @@ function clipped(a: Vec2, s: Cubic, figure: Figure): SubPath[] {
  * another, hanging by Sag.
  */
 export const spiderweb = defineModifier({
-  type: 'spiderweb', label: 'Spider Web', kind: 'generator', family: 'utils',
+  type: 'spiderweb', label: 'Spider Web', kind: 'generator', family: 'utils', onRelease: true,
   params: {
     web: { type: 'enum', default: 'orb', options: ['orb', 'tangle'] as const, label: 'Type', animatable: false },
     spokes: { type: 'number', default: 18, min: 3, max: 64, step: 1, label: 'Spokes', ramp: false, random: [10, 30], showIf: { web: ['orb'] } },

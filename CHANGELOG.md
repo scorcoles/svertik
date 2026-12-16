@@ -7,6 +7,9 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 - Rope goes on when its lines change while playing (Wave Lines, an animated String Art, a Path whose points move): each line keeps swinging as it was instead of starting again every frame, and it is several times faster.
 
+### Changed
+- While a value of a slow effect is dragged (its slider or its handle on the canvas), the drawing waits and is worked out on release: Spider Web always, any other when it takes long.
+
 ### Fixed
 - svertikGL: ropes with butt ends (String Art's, Spider Web's) were painted at half their opacity.
 - Spider Web: in bent and narrow figures the web reaches the tips, has a frame all along the outline and leaves no loose ends.

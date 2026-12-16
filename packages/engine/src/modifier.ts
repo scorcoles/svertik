@@ -267,6 +267,12 @@ export interface ModifierDef<P extends ParamSchema = ParamSchema> {
    */
   reframe?: boolean;
   /**
+   * Changing it redraws too much to follow the pointer: while one of its values is dragged in an editor it stays as
+   * it was, and is worked out on release. Without it, only when it turns out to be slow (interaction.ts `SLOW`);
+   * `false`: never, it has a quick draft of its own.
+   */
+  onRelease?: boolean;
+  /**
    * Mask: does not change the geometry; the document wraps the whole object (after its stack and its
    * filters) in a `<mask>` made from another object. See modifiers/mask.ts.
    */

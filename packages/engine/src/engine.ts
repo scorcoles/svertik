@@ -1,5 +1,5 @@
 import { rng } from './random';
-import { interaction } from './interaction';
+import { interaction, SLOW } from './interaction';
 import { stackProfile } from './stack-profile';
 import { expandCompositions } from './composition';
 import type { GroupNode, SceneNode } from './scene';
@@ -80,7 +80,7 @@ export interface StepMemo {
   base?: Geometry;
   resolution?: number;
   /** `deps`: what a step that looked at other objects saw of them (fingerprints); absent when it can't be reused. */
-  steps: { key: string; geo: Geometry; dynamic: boolean; ref: Bounds; deps?: [string, number][]; drafted?: boolean }[];
+  steps: { key: string; geo: Geometry; dynamic: boolean; ref: Bounds; deps?: [string, number][]; drafted?: boolean; /** How long it took to work out (ms). */ took?: number }[];
 }
 
 /**
@@ -212,7 +212,20 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         res = Math.max(ref.width, ref.height) * resolution || 1;
         return;
       }
+      // (Its own values are being dragged and it is slow: as it was until they are let go.)
+      if (reuse && cached && interaction.adjusting && cached.key !== key && cached.key.startsWith(JSON.stringify([inst.id, inst.type, inst.enabled ?? true]).slice(0, -1) + ',')) {
+        const wait = registry.get(inst.type)?.onRelease ?? (cached.took ?? 0) > SLOW;
+        if (wait) {
+          memo!.steps[i] = { ...cached, drafted: true };
+          geo = cached.geo;
+          marked();
+          ref = cached.ref;
+          res = Math.max(ref.width, ref.height) * resolution || 1;
+          return;
+        }
+      }
       reuse = false;
+      const begun = performance.now();
       let dynamic = false, drafted = false;
       // Fingerprints of the objects this step looks at; dropped when it also reads the past (it can't be reused).
       let deps: [string, number][] | undefined = [];
@@ -267,7 +280,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         }
       }
       marked();
-      if (memo) memo.steps[i] = { key, geo, dynamic, ref, ...(dynamic && deps ? { deps } : {}), ...(drafted ? { drafted } : {}) };
+      if (memo) memo.steps[i] = { key, geo, dynamic, ref, ...(dynamic && deps ? { deps } : {}), ...(drafted ? { drafted } : {}), took: performance.now() - begun };
     });
     // Mask is a post-process, even when it precedes Clone in the stack.
     const lastMask = [...stack].reverse().find(inst => inst.enabled !== false && registry.get(inst.type)?.mask && inst.params?.source);

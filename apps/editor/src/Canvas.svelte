@@ -1987,6 +1987,7 @@
     const p0 = liveParams(m);
     const r = stage!.getBoundingClientRect();
     gizmoActive = true;
+    editor.adjusting = true; // (until the pointer is let go: App)
     const move = (ev: PointerEvent) => {
       const to = toLocal(ev.clientX, ev.clientY);
       if (!from || !to) return;
@@ -2022,6 +2023,7 @@
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     grabbing = h.name;
+    editor.adjusting = true;
     if (editor.current) editor.handle = { effect: editor.current.id, point: h.name };
     const v0 = $state.snapshot(editor.current?.params?.[h.name]) as [number, number] | undefined;
     const move = (ev: PointerEvent) => {

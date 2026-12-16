@@ -18,6 +18,7 @@ export const objectfill = defineModifier({
   type: 'objectfill',
   label: 'Object Fill',
   kind: 'generator',
+  onRelease: false,
   params: {
     objects: { type: 'nodes', default: [], label: 'Objects', animatable: false, random: false },
     size: { type: 'number', display: 'percent', default: 0.3, min: 0.01, max: 1, step: 0.01, label: 'Size', ramp: false, animatable: false },

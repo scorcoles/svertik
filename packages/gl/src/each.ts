@@ -2003,7 +2003,7 @@ const UNIT_LINE: SubPath[] = [{ start: [0, 0], closed: false, segs: [{ c1: [1 / 
 /** Each line's nodes as drawn, by how many. */
 const lineNodes = new WeakMap<SubPath, { nodes: number; at: Float32Array }>();
 /** Each Rope's loose lines at the last frame: whether they stand still. */
-const looseLines = new Map<string, { home: Float32Array; ties: Float32Array | null; colors: Float32Array; version: number; time: number; moving: boolean; /** When they last moved. */ moved: number }>();
+const looseLines = new Map<string, { home: Float32Array; ties: Float32Array | null; colors: Float32Array; version: number; time: number; moving: boolean; /** When they last moved, and last changed at all. */ moved: number; changed: number }>();
 /** Lines that moved are the engine's until they have stood still this long (seconds): some move a step every few frames. */
 const STILL = 1;
 const alike = (a: Float32Array, b: Float32Array) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -2060,8 +2060,10 @@ function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => G
     held.time = p.time;
   } else {
     if (!held && looseLines.size > 32) looseLines.clear();
-    const moving = !!held && held.time !== p.time && !alike(held.home, home);
-    looseLines.set(key, (held = { home, ties: !moving && first.web && p.pin !== 'start' ? tiesOf(home, nodes) : null, colors, version: ++ropeVersions, time: p.time, moving, moved: moving ? p.time : -Infinity }));
+    const changed = !!held && held.time !== p.time && !alike(held.home, home);
+    // (A web drawn again once, a value let go, is new lines for the GPU; one that keeps changing moves.)
+    const moving = changed && (!first.web || p.time - held!.changed < STILL);
+    looseLines.set(key, (held = { home, ties: !moving && first.web && p.pin !== 'start' ? tiesOf(home, nodes) : null, colors, version: ++ropeVersions, time: p.time, moving, moved: moving ? p.time : -Infinity, changed: changed ? p.time : held?.changed ?? -Infinity }));
   }
   const made = plainBatch({ ...first, subpaths: [], packed: { source: UNIT_LINE, matrices, box: [x0, y0, x1, y1] } }, key, expand);
   if (!made) return null;
