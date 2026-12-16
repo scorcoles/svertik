@@ -90,6 +90,7 @@ export const overlap = defineModifier({
     with: { type: 'enum', default: 'below', options: ['below', 'above', 'any', 'objects'] as const, label: 'With', animatable: false },
     objects: { type: 'nodes', default: [], label: 'Objects', animatable: false, random: false, showIf: { with: ['objects'] } },
     softness: { type: 'number', default: 40, min: 0, max: 500, step: 1, unit: 'px', label: 'Softness', sliderCurve: 'quadratic' },
+    hide: { type: 'boolean', default: false, label: 'Hide self', animatable: false },
     amount: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount' },
   },
   apply(geo, p, ctx) {

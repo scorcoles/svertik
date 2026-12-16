@@ -2322,6 +2322,8 @@ export interface IntersectionParams {
   objects?: Ref[];
   /** Moves. Default "this". Only when with is any or below or above or objects. */
   moves?: "this" | "others" | "both";
+  /** Hide self. Default false. Only when moves is others or both. */
+  hide?: boolean;
   /** Act. Default "together". */
   act?: "together" | "each";
   /** Radius. Default 0. 0 to 1000. In px. */
@@ -2332,7 +2334,7 @@ export interface IntersectionParams {
   amount?: Num;
 }
 
-/** Intersection. Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Moves: This drawing, the Others where it crosses them (a frame passing over a text bends it and stays as it is), or Both, so the paths stay joined. */
+/** Intersection. Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Moves: This drawing, the Others where it crosses them (a frame passing over a text bends it and stays as it is), or Both, so the paths stay joined. Hide self leaves only what it does to them in sight. */
 export function intersection(params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): Effect<IntersectionParams>;
 export function intersection(name: string, params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): Effect<IntersectionParams>;
 export function intersection(...args: unknown[]): Effect<IntersectionParams> { return effect<IntersectionParams>("intersection", ...(args as [])); }
@@ -2344,11 +2346,13 @@ export interface OverlapParams {
   objects?: Ref[];
   /** Softness. Default 40. 0 to 500. In px. */
   softness?: Num;
+  /** Hide self. Default false. */
+  hide?: boolean;
   /** Amount. Default 1. 0 to 1. */
   amount?: Num;
 }
 
-/** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. They measure on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. */
+/** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. They measure on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. Hide self leaves only what it does to them in sight. */
 export function overlap(params?: OverlapParams, ...rest: EffectRest<OverlapParams>): Effect<OverlapParams>;
 export function overlap(name: string, params?: OverlapParams, ...rest: EffectRest<OverlapParams>): Effect<OverlapParams>;
 export function overlap(...args: unknown[]): Effect<OverlapParams> { return effect<OverlapParams>("overlap", ...(args as [])); }
@@ -4173,10 +4177,10 @@ declare module './core' {
     /** Separate. Each separate figure of a compound path becomes an element of its own, without changing how it looks or the object itself: a logo of four pieces drawn as one Path falls as four bodies under a Gravity with Collisions after it, and Each, Color, Stagger, Explosion and the rest reach each piece. An outline keeps its holes (an O is one element; what lies inside a hole is another) and a gradient goes on across all of them. Put it before the effects that should see the pieces. */
     separate(params?: SeparateParams, ...rest: EffectRest<SeparateParams>): this;
     separate(name: string, params?: SeparateParams, ...rest: EffectRest<SeparateParams>): this;
-    /** Intersection. Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Moves: This drawing, the Others where it crosses them (a frame passing over a text bends it and stays as it is), or Both, so the paths stay joined. */
+    /** Intersection. Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Moves: This drawing, the Others where it crosses them (a frame passing over a text bends it and stays as it is), or Both, so the paths stay joined. Hide self leaves only what it does to them in sight. */
     intersection(params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): this;
     intersection(name: string, params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): this;
-    /** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. They measure on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. */
+    /** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. They measure on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. Hide self leaves only what it does to them in sight. */
     overlap(params?: OverlapParams, ...rest: EffectRest<OverlapParams>): this;
     overlap(name: string, params?: OverlapParams, ...rest: EffectRest<OverlapParams>): this;
     /** Keep. Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). */

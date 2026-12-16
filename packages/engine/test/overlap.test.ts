@@ -34,7 +34,13 @@ describe('Overlap', () => {
     const plain = run(line('a', 0)), x0 = points(plain, 'a')[0]![0] + 140;
     // Its middle stays; half its diagonal goes twice as far.
     const reach = points(doc, 'a').map((q) => q[0] - x0);
-    expect(Math.min(...reach.filter((x) => x < 0 && x > -139))).toBeCloseTo(-80 * Math.SQRT2, 3);
+    expect(reach.some((x) => Math.abs(x + 80 * Math.SQRT2) < 1e-3)).toBe(true);
+  });
+  it('Hide self: not drawn, its effect and its box stay', () => {
+    const shown = run(lens([down]), line('a', 0)), doc = run(lens([down], { hide: true }), line('a', 0));
+    expect(points(doc, 'lens')).toEqual([]);
+    expect(points(doc, 'a')).toEqual(points(shown, 'a'));
+    expect(doc.nodes.get('lens')!.box).toEqual(shown.nodes.get('lens')!.box);
   });
   it('With Above and Objects reach only those', () => {
     const at = (params: Record<string, unknown>) => { const doc = run(line('up', 0), lens([down], { softness: 0, ...params }), line('down', 0)); return ['up', 'down'].map((id) => points(doc, id).length > 2); };

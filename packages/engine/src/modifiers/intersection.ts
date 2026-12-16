@@ -58,7 +58,7 @@ function act(geo: Geometry, others: readonly SubPath[], itself: boolean, p: Para
     // Around each crossing, less and less up to the radius: the path cut finely enough there to bend.
     const near = (q: Vec2, r: number) => cut.points.some((k) => Math.hypot(k[0] - q[0], k[1] - q[1]) < r);
     const span = (a: Vec2, s: Cubic) => Math.max(Math.hypot(s.c1[0] - a[0], s.c1[1] - a[1]), Math.hypot(s.c2[0] - a[0], s.c2[1] - a[1]), Math.hypot(s.p[0] - a[0], s.p[1] - a[1]));
-    const fine = subdivide(cut.geo, Math.max(radius / 12, box.width / 2000, box.height / 2000), (a, s) => near(a, radius + span(a, s)));
+    const fine = subdivide(cut.geo, Math.max(radius / 6, box.width / 2000, box.height / 2000), (a, s) => near(a, radius + span(a, s)));
     const points: Vec2[] = [], of: number[] = [], pulls: { q: Vec2; w: number; i: number }[][] = [];
     const keyed = new Map<string, number>();
     mapPoints(fine, (q) => {
@@ -150,6 +150,7 @@ export const intersection = defineModifier({
     with: { type: 'enum', default: 'any', options: ['any', 'itself', 'below', 'above', 'objects'] as const, label: 'With', animatable: false },
     objects: { type: 'nodes', default: [], label: 'Objects', animatable: false, random: false, showIf: { with: ['objects'] } },
     moves: { type: 'enum', default: 'this', options: ['this', 'others', 'both'] as const, label: 'Moves', animatable: false, showIf: { with: ['any', 'below', 'above', 'objects'] } },
+    hide: { type: 'boolean', default: false, label: 'Hide self', animatable: false, showIf: { moves: ['others', 'both'] } },
     act: { type: 'enum', default: 'together', options: ['together', 'each'] as const, label: 'Act', animatable: false },
     radius: { type: 'number', default: 0, min: 0, max: 1000, step: 1, unit: 'px', label: 'Radius', sliderCurve: 'quadratic' },
     smooth: { type: 'boolean', default: true, label: 'Smooth', animatable: false },

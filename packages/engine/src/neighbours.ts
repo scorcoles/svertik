@@ -4,7 +4,9 @@
 import type { ModifierInstance } from './engine';
 import type { SceneNode, SceneV1 } from './scene';
 
-const draws = (node: SceneNode) => node.visible !== false && node.kind !== 'effector' && node.kind !== 'camera';
+/** Whether one of its effects hides it, so only what it does to others is seen (Hide self). */
+export const hidesSelf = (node: SceneNode): boolean => !!node.stack?.some((inst) => isOn(inst) && !inst.linked?.half && inst.params?.hide === true && reaches(inst));
+const draws = (node: SceneNode) => node.visible !== false && !hidesSelf(node) && node.kind !== 'effector' && node.kind !== 'camera';
 /** The objects there are to cross among these nodes, front first: a layer stands for what it holds. */
 const crossable = (nodes: readonly SceneNode[]): string[] =>
   nodes.filter(draws).flatMap((node) => (node.kind === 'group' && node.layer ? crossable(node.children ?? []) : [node.id]));

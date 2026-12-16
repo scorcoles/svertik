@@ -12,7 +12,7 @@ import { apply, IDENTITY, invert, multiply, rotateScale, translate, type Mat } f
 import { findModifier, orientAngles, sampleScene, trackValue } from './animation';
 import type { FilterChain, ModifierInstance, StackRefs, StepMemo } from './engine';
 import type { HistoryLookup, InputLookup, SceneSpace, TrailLookup } from './modifier';
-import { withNeighbours } from './neighbours';
+import { hidesSelf, withNeighbours } from './neighbours';
 import { filterRef, gradientDefs, styleAttrs, toPathData, toSVG } from './render';
 import { mapHref } from './modifiers/filters';
 import {
@@ -847,7 +847,7 @@ export function createDocumentEvaluator(
           const usedPivot = pivotPoint(ref, originPivot ?? p.pivot);
           nodes.set(node.id, { id: node.id, kind: node.kind, bounds: ref, refs: outRefs, matrix: world, box: boundsOf(output, world), origin: origin ?? centerOf(ref), pivot: usedPivot });
           if (options.locals) heads.set(node.id, { shapes: entry.result.shapes, tail, bounds: tailRef });
-          if (node.visible === false || (imageFillSources.has(node.id) && output.shapes.some((shape) => shape.image))) return [];
+          if (node.visible === false || hidesSelf(node) || (imageFillSources.has(node.id) && output.shapes.some((shape) => shape.image))) return [];
           // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
           const sameCount = options.locals && entry.result.shapes.length === placed.shapes.length;
           // (withTags: a placed copy whose points nobody has read stays one.)
@@ -914,7 +914,7 @@ export function createDocumentEvaluator(
           const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
           return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
         })() : boundsOf(result, world) });
-        if (node.visible === false || (imageFillSources.has(node.id) && result.shapes.some((shape) => shape.image))) return [];
+        if (node.visible === false || hidesSelf(node) || (imageFillSources.has(node.id) && result.shapes.some((shape) => shape.image))) return [];
         return withMask(node, withFilters(node, withBlend(withOpacity(adoptInner(node, result, transformGeo(result, m).shapes.map((s) => node.composition ? { ...s, node: node.id } : s.node ? s : { ...s, node: node.id })), node.opacity), node.blend)));
       };
 
