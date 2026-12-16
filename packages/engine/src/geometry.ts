@@ -297,6 +297,8 @@ export interface Shape {
    * GPU moves them). A filter over it then covers the whole document, not the outline's box.
    */
   roams?: boolean;
+  /** A thread of a web (Spider Web): a Rope ties its ends to the threads they lie on. */
+  web?: boolean;
   /** Material properties only; motion is evaluated by Gravity or Physics. */
   softBody?: SoftMaterial;
   /** Points held by the next simulation (Pin effects, in stack order). */

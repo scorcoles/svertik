@@ -4,6 +4,7 @@ import { joined } from '../lines';
 import { defineModifier } from '../modifier';
 import { rng } from '../random';
 import { figures } from './separate';
+import { orbOf } from './spiderweb-orb';
 
 /** Pieces a thread is cut in to see where it leaves the figure. */
 const PIECES = 6;
@@ -41,22 +42,9 @@ function clipped(a: Vec2, s: Cubic, figure: Figure): SubPath[] {
   return runs.map((run) => ({ start: run[0]!, segs: run.slice(1).map((q, i) => line(run[i]!, q)), closed: false }));
 }
 
-/** How far along a ray the figure ends (its furthest outline), 0 when the ray misses it. */
-function reach(c: Vec2, d: Vec2, polys: Vec2[][]): number {
-  let far = 0;
-  for (const poly of polys) for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const p = poly[j]!, q = poly[i]!;
-    const u = (p[0] - c[0]) * d[1] - (p[1] - c[1]) * d[0], v = (q[0] - c[0]) * d[1] - (q[1] - c[1]) * d[0];
-    if (u > 0 === v > 0) continue;
-    const k = u / (u - v);
-    far = Math.max(far, (p[0] + (q[0] - p[0]) * k - c[0]) * d[0] + (p[1] + (q[1] - p[1]) * k - c[1]) * d[1]);
-  }
-  return far;
-}
-
 /**
- * Spins a web inside each closed figure, every thread an element. Orb: spokes out of a centre to the outline and a
- * spiral across them, each stretch bowed towards the centre by Sag. Tangle: threads from side to side and from one
+ * Spins a web inside each closed figure, every thread an element. Orb: spokes out of a centre to the outline, a
+ * frame along it and a spiral across them, each stretch bowed towards the centre by Sag (spiderweb-orb.ts). Tangle: threads from side to side and from one
  * another, hanging by Sag.
  */
 export const spiderweb = defineModifier({
@@ -86,11 +74,20 @@ export const spiderweb = defineModifier({
       const style = { ...source.style, fill: 'none', stroke, 'stroke-width': painted ? source.style['stroke-width'] ?? '1.5' : '1.5' };
       const add = (a: Vec2, s: Cubic): SubPath[] => {
         const subpaths = clipped(a, s, figure);
-        if (subpaths.length) output.push({ ...source, style, subpaths, clone: output.length });
+        if (subpaths.length) output.push({ ...source, web: true, style, subpaths, clone: output.length });
         return subpaths;
       };
       if (p.web === 'tangle') tangle(polys, Math.max(2, Math.min(400, Math.round(p.threads))), sag, uneven, rand, add);
-      else orb([figure.x + figure.width * p.center[0], figure.y + figure.height * p.center[1]], polys, Math.max(3, Math.min(64, Math.round(p.spokes))), Math.max(1, Math.min(40, Math.round(p.turns))), sag, uneven, rand, add);
+      else {
+        const center: Vec2 = [figure.x + figure.width * p.center[0], figure.y + figure.height * p.center[1]];
+        const web = orbOf(polys, center, Math.max(figure.width, figure.height), Math.max(3, Math.min(64, Math.round(p.spokes))), Math.max(1, Math.min(40, Math.round(p.turns))), sag, uneven, rand);
+        if (!web) continue;
+        const whole = (start: Vec2, segs: Cubic[]) => output.push({ ...source, web: true, style, subpaths: [{ start, segs, closed: false }], clone: output.length });
+        for (const [a, b] of web.spokes) whole(a, [line(a, b)]);
+        for (const points of web.lines) whole(points[0]!, points.slice(1).map((q, i) => line(points[i]!, q)));
+        for (const { a, b, bow } of web.frame) whole(a, [thread(a, b, bow)]);
+        for (const { a, b, bow } of web.spiral) for (const sp of clipped(a, thread(a, b, bow), web.figure)) whole(sp.start, sp.segs);
+      }
     }
     // (Hundreds of lines nothing else tells apart: one shape, one draw.)
     return { viewBox: geo.viewBox, shapes: ctx.last ? joined(output) : output };
@@ -98,28 +95,6 @@ export const spiderweb = defineModifier({
 });
 
 type Add = (a: Vec2, s: Cubic) => SubPath[];
-
-function orb(c: Vec2, polys: Vec2[][], spokes: number, turns: number, sag: number, uneven: number, rand: () => number, add: Add): void {
-  const step = (Math.PI * 2) / spokes;
-  const rays = Array.from({ length: spokes }, (_, i) => {
-    const a = -Math.PI / 2 + (i + (rand() - 0.5) * 0.8 * uneven) * step, d: Vec2 = [Math.cos(a), Math.sin(a)];
-    return { d, length: reach(c, d, polys) };
-  });
-  const at = (i: number, t: number): Vec2 => { const { d, length } = rays[i % spokes]!; return [c[0] + d[0] * length * t, c[1] + d[1] * length * t]; };
-  for (let i = 0; i < spokes; i++) if (rays[i]!.length > 0) add(c, line(c, at(i, 1)));
-  const across = (i: number, t0: number, t1: number, bow: number) => {
-    if (!(rays[i % spokes]!.length > 0 && rays[(i + 1) % spokes]!.length > 0)) return;
-    const a = at(i, t0), b = at(i + 1, t1), mx = (a[0] + b[0]) / 2 - c[0], my = (a[1] + b[1]) / 2 - c[1];
-    const far = Math.hypot(mx, my), deep = Math.min(far * 0.8, Math.hypot(b[0] - a[0], b[1] - a[1]) * bow);
-    add(a, thread(a, b, far > 1e-9 ? [-mx / far * deep, -my / far * deep] : [0, 0]));
-  };
-  // The spiral, from near the centre to short of the edge: each knot a little off its place, the same for both its threads.
-  const total = spokes * turns, pitch = 0.88 / turns;
-  const knots = Array.from({ length: total + 1 }, (_, k) => 0.06 + 0.88 * (k / total) + (rand() - 0.5) * 0.8 * uneven * pitch);
-  for (let k = 0; k < total; k++) across(k % spokes, Math.max(0.02, knots[k]!), Math.max(0.02, knots[k + 1]!), sag);
-  // The frame that holds it, from spoke to spoke.
-  for (let i = 0; i < spokes; i++) across(i, 0.999, 0.999, sag * 0.5);
-}
 
 function tangle(polys: Vec2[][], threads: number, sag: number, uneven: number, rand: () => number, add: Add): void {
   // The outline by its length, to hang threads evenly from it.

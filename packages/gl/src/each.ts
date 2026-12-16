@@ -11,7 +11,7 @@
 // shapevalues) only for values that stretch the drawing about its centre (an ellipse's width and height, a
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip,
+  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -2003,7 +2003,7 @@ const UNIT_LINE: SubPath[] = [{ start: [0, 0], closed: false, segs: [{ c1: [1 / 
 /** Each line's nodes as drawn, by how many. */
 const lineNodes = new WeakMap<SubPath, { nodes: number; at: Float32Array }>();
 /** Each Rope's loose lines at the last frame: whether they stand still. */
-const looseLines = new Map<string, { home: Float32Array; colors: Float32Array; version: number; time: number; moving: boolean; /** When they last moved. */ moved: number }>();
+const looseLines = new Map<string, { home: Float32Array; ties: Float32Array | null; colors: Float32Array; version: number; time: number; moving: boolean; /** When they last moved. */ moved: number }>();
 /** Lines that moved are the engine's until they have stood still this long (seconds): some move a step every few frames. */
 const STILL = 1;
 const alike = (a: Float32Array, b: Float32Array) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -2052,12 +2052,16 @@ function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => G
   }
   let held = looseLines.get(key);
   if (held && alike(held.home, home) && alike(held.colors, colors)) {
-    if (p.time < held.time || p.time - held.moved > STILL) held.moving = false;
+    if (held.moving && (p.time < held.time || p.time - held.moved > STILL)) {
+      held.moving = false;
+      held.version = ++ropeVersions;
+      if (first.web && p.pin !== 'start') held.ties = tiesOf(home, nodes);
+    }
     held.time = p.time;
   } else {
     if (!held && looseLines.size > 32) looseLines.clear();
     const moving = !!held && held.time !== p.time && !alike(held.home, home);
-    looseLines.set(key, (held = { home, colors, version: ++ropeVersions, time: p.time, moving, moved: moving ? p.time : -Infinity }));
+    looseLines.set(key, (held = { home, ties: !moving && first.web && p.pin !== 'start' ? tiesOf(home, nodes) : null, colors, version: ++ropeVersions, time: p.time, moving, moved: moving ? p.time : -Infinity }));
   }
   const made = plainBatch({ ...first, subpaths: [], packed: { source: UNIT_LINE, matrices, box: [x0, y0, x1, y1] } }, key, expand);
   if (!made) return null;
@@ -2073,7 +2077,7 @@ function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => G
     }
     version = ++ropeVersions;
   }
-  const ropes: RopeSpec = { key, count, nodes, home: at, colors: held.colors, version, ...(held.moving ? { placed: true } : {}), ...ropeForces(p, ctx, first.wind?.[0] ?? null) };
+  const ropes: RopeSpec = { key, count, nodes, home: at, ties: held.ties, colors: held.colors, version, ...(held.moving ? { placed: true } : {}), ...ropeForces(p, ctx, first.wind?.[0] ?? null) };
   return { ...geo, shapes: [{ ...paintsOf(first), subpaths: made.outline, style: first.style, batch: { ...made.batch, ropes } }] };
 }
 

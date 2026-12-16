@@ -9,6 +9,8 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 - svertikGL: ropes with butt ends (String Art's, Spider Web's) were painted at half their opacity.
+- Spider Web: in bent and narrow figures the web reaches the tips, has a frame all along the outline and leaves no loose ends.
+- Rope after Spider Web: the threads stay tied where they meet, so the web hangs and swings as a net.
 
 ## 0.0.67
 

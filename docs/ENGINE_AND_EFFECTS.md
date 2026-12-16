@@ -819,7 +819,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `skip`: number, default `37`, 1..255
    - `phase`: angle, default `0`
    - `inside`: boolean, default `true`, not animatable
-8. **`spiderweb`** (Spider Web, menu Draw): Spins a spider's web inside each closed figure, every thread an open line and an element of its own. Orb: Spokes threads out of Center (a fraction of the figure's box) to the outline and a spiral of Turns across them, each stretch bowed towards the centre by Sag. Tangle: Threads hung from side to side and from one another, as in a corner, dropping by Sag. Irregularity moves them off their regular places and Seed draws another web. The threads are cut at the outline. A Gradient colours them, and a Rope after it lets each one hang and swing on its own.
+8. **`spiderweb`** (Spider Web, menu Draw): Spins a spider's web inside each closed figure, every thread an open line and an element of its own. Orb: Spokes threads out of Center (a fraction of the figure's box; it may be outside the figure or in a hole), a frame all along the outline and a spiral of Turns across them, each stretch bowed towards the centre by Sag. Tangle: Threads hung from side to side and from one another, as in a corner, dropping by Sag. Irregularity moves them off their regular places and Seed draws another web. The threads are cut at the outline. A Gradient colours them, and a Rope after it lets the web hang and swing as a net, its threads tied where they meet.
    - `web` (**Type**): "orb" | "tangle", default `"orb"`, not animatable
    - `spokes`: number, default `18`, 3..64, only when `web` is `orb`
    - `turns`: number, default `12`, 1..40, only when `web` is `orb`

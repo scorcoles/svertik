@@ -163,7 +163,7 @@ An instance with `of: ""` and `random: { targets: ["star", "circle", "letter"], 
 
 ## Spider Web
 
-`spiderweb` (Spider Web, Draw) spins a web inside each closed figure, every thread an open line and an element: `web: "orb"` (`spokes` out of `center` to the outline, a spiral of `turns`, and a frame) or `"tangle"` (`threads` hung from side to side and from one another); `sag` (0–0.5) bows them, `irregularity` (0–1), `seed`. Cut at the outline. A Rope after it (`slack` ~0.05) makes each thread hang and swing on its own: they are not tied where they cross.
+`spiderweb` (Spider Web, Draw) spins a web inside each closed figure, every thread an open line and an element: `web: "orb"` (`spokes` out of `center`, which may be outside the figure, a spiral of `turns`, and a frame all along the outline that every thread ends on) or `"tangle"` (`threads` hung from side to side and from one another); `sag` (0–0.5) bows them, `irregularity` (0–1), `seed`. Cut at the outline. A Rope after it (`slack` ~0.05) makes it hang and swing as a net: a thread that ends on another one stays tied to it, on the GPU too.
 
 ## Cloth
 

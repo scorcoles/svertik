@@ -258,3 +258,4 @@ export { foldAlong, foldNear, foldPoint, foldSheet, type FoldSheet } from './fol
 export { echoesOf } from './echo';
 export { hopShifts, type HopSettings } from './hop';
 export { ropePoints, ROPE_KEEP, ropeGrip } from './rope';
+export { tiesOf } from './rope-ties';

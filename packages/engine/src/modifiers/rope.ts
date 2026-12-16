@@ -1,6 +1,7 @@
 import { flatten, type Cubic, type Geometry, type SubPath, type Vec2, type WindSpec } from '../geometry';
 import { airAt } from './wind-field';
 import { defineModifier, fromFraction } from '../modifier';
+import { tiesOf } from './rope-ties';
 import { piecesOf, reversed, type Piece, type Pieces } from './rope-pins';
 
 // Rope: every open path becomes a hanging rope pinned at its two ends. A Verlet chain of equal-ish links
@@ -38,6 +39,29 @@ interface State {
   /** The pointer (x, y, radius) at the last step; interpolated to the new one. */
   pointer: [number, number, number];
   ropes: Place[];
+  /** Which ends ride on another rope (a web's threads): tiesOf. */
+  ties: Float32Array | null;
+}
+
+/** The ties of a web's threads; other ropes are held where they were drawn. */
+const tied = (geo: Geometry, ropes: readonly Place[], segments: number): Float32Array | null => {
+  if (!ropes.length || ropes.some(({ shape, free }) => free || !geo.shapes[shape]!.web || geo.shapes[shape]!.pins?.length)) return null;
+  const home = new Float64Array(ropes.length * (segments + 1) * 2);
+  ropes.forEach(({ rope }, i) => home.set(rope.home, i * (segments + 1) * 2));
+  return tiesOf(home, segments + 1);
+};
+
+/** Takes the ends that ride on another rope to where it is now. */
+function ride(ropes: Place[], ties: Float32Array | null): void {
+  if (!ties) return;
+  const nodes = ropes[0]!.rope.pos.length / 2;
+  for (let e = 0; e < ropes.length * 2; e++) {
+    const n = ties[e * 4]!;
+    if (n < 0) continue;
+    const other = ropes[Math.floor(n / nodes)]!.rope.pos, i = (n % nodes) * 2, t = ties[e * 4 + 1]!, { pos, prev } = ropes[e >> 1]!.rope, at = e & 1 ? pos.length - 2 : 0;
+    prev[at] = pos[at] = other[i]! + (other[i + 2]! - other[i]!) * t + ties[e * 4 + 2]!;
+    prev[at + 1] = pos[at + 1] = other[i + 1]! + (other[i + 3]! - other[i + 1]!) * t + ties[e * 4 + 3]!;
+  }
 }
 
 // By identity when the input is the same object, otherwise by a structural signature (a stack upstream of
@@ -229,7 +253,7 @@ function toCubics(pos: Float64Array): { start: Vec2; segs: Cubic[] } {
  * pulled back to their drawn shape as much as Keep shape says. Gravity (fraction of the drawing size per s²), Damping
  * and Stiffness shape the chain, Slack makes it longer than drawn and Elastic lets it stretch, and a Wind before it blows it; Pointer and Radius place a round obstacle that pushes it. Bind
  * Time to the scene clock. A Pin before it holds the paths, closed ones too, at its points: each stretch between them is
- * a rope (rope-pins.ts). Closed paths no Pin holds are left alone.
+ * a rope (rope-pins.ts). A web's threads (Spider Web) that end on another one are tied to it (rope-ties.ts). Closed paths no Pin holds are left alone.
  */
 export const rope = defineModifier({
   type: 'rope',
@@ -277,16 +301,17 @@ export const rope = defineModifier({
     if (running.length && ropes.length) {
       const made = build(ropes, segments), latest = running.filter((s) => s.shown === running[0]!.shown);
       const last = latest.length > 1 ? latest.reduce((a, b) => (apart(made[0]!.rope, b.ropes[0]!.rope) < apart(made[0]!.rope, a.ropes[0]!.rope) ? b : a)) : latest[0]!;
-      st = { t: last.t, shown: last.shown, pointer: last.pointer, ropes: carried(last.ropes, made) };
+      st = { t: last.t, shown: last.shown, pointer: last.pointer, ropes: carried(last.ropes, made), ties: tied(geo, made, segments) };
       mine.splice(mine.indexOf(last), 1);
       bySignature.set(sigKey, st);
       if (bySignature.size > MAX_SIGNATURES) bySignature.delete(bySignature.keys().next().value!);
     }
     if (!st || time < st.t - STEP || time - st.t > MAX_ADVANCE) {
-      st = { t: time <= FROM_START ? 0 : Math.max(0, time - WARMUP), shown: time, pointer: target, ropes: build(ropes, segments) };
+      const made = build(ropes, segments);
+      st = { t: time <= FROM_START ? 0 : Math.max(0, time - WARMUP), shown: time, pointer: target, ropes: made, ties: tied(geo, made, segments) };
       // Settle: the drawn pose falls into its rest shape (heavily damped, no wind, no pointer) before time 0.
       const calm: Forces = { ...forces, damping: Math.max(forces.damping, 2.5) };
-      for (let s = Math.round(Math.max(0, p.settle) / STEP); s > 0; s--) step(st.ropes, 0, calm, [0, 0, 0]);
+      for (let s = Math.round(Math.max(0, p.settle) / STEP); s > 0; s--) { ride(st.ropes, st.ties); step(st.ropes, 0, calm, [0, 0, 0]); }
       for (const { rope } of st.ropes) rope.prev.set(rope.pos);
       bySignature.set(sigKey, st);
       if (bySignature.size > MAX_SIGNATURES) bySignature.delete(bySignature.keys().next().value!);
@@ -307,13 +332,14 @@ export const rope = defineModifier({
       const u = s / steps;
       st.t += STEP;
       // Where a line is held has moved: its ends get there over the frame's steps.
-      for (const { rope: { pos, prev, home }, free } of st.ropes) {
+      for (const [r, { rope: { pos, prev, home }, free }] of st.ropes.entries()) {
         const left = steps - s + 1, end = pos.length - 2;
-        for (const i of free ? [0, 1] : [0, 1, end, end + 1]) if (pos[i] !== home[i]) prev[i] = pos[i] = left === 1 ? home[i]! : pos[i]! + (home[i]! - pos[i]!) / left;
+        for (const i of free ? [0, 1] : [0, 1, end, end + 1]) if (pos[i] !== home[i] && !(st.ties && st.ties[r * 8 + (i > 1 ? 4 : 0)]! >= 0)) prev[i] = pos[i] = left === 1 ? home[i]! : pos[i]! + (home[i]! - pos[i]!) / left;
       }
+      ride(st.ropes, st.ties);
       step(st.ropes, st.t, forces, [from[0] + (target[0] - from[0]) * u, from[1] + (target[1] - from[1]) * u, from[2] + (target[2] - from[2]) * u], winds);
     }
-    if (steps > 0) st.pointer = target;
+    if (steps > 0) { st.pointer = target; ride(st.ropes, st.ties); }
     const placed = new Map<string, number>();
     ropes.forEach((r, i) => { if (!cut.has(`${r.shape}:${r.sub}`)) placed.set(`${r.shape}:${r.sub}`, i); });
     const now = st.ropes;

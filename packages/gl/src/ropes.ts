@@ -34,6 +34,8 @@ export interface RopeSpec {
   version: number;
   /** The nodes are where the ropes are now (the engine ran them): they are only drawn. */
   placed?: boolean;
+  /** Which ends ride on another rope: the engine's tiesOf. */
+  ties?: Float32Array | null;
   /** Each rope's colour (r, g, b in 0–1). */
   colors: Float32Array;
   time: number;
@@ -69,6 +71,11 @@ export interface Ropes {
   /** One step of every rope; and their speed taken away (what is one step ago becomes now). */
   node: N;
   still: N;
+  /** The ends' ties, and where each is held (worked out before each step by `hold`; `snap` takes the ends there). */
+  ties: N;
+  hold: N;
+  snap: N;
+  tied: boolean;
   time: number;
   started: string;
   homeVersion: number;
@@ -83,8 +90,10 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
   const state: N = instancedArray(new Float32Array(total * 4), 'vec4');
   const home: N = instancedArray(new Float32Array(total * 2), 'vec2');
   const colors: N = instancedArray(new Float32Array(count * 4), 'vec4');
+  const ties: N = instancedArray(new Float32Array(count * 8).fill(-1), 'vec4');
+  const held: N = instancedArray(new Float32Array(count * 4), 'vec2');
   const u = {
-    gravity: uniform(0), keepSpeed: uniform(1), iterations: uniform(1), free: uniform(0), keep: uniform(0), slack: uniform(0), grip: uniform(1), time: uniform(0),
+    tied: uniform(0), gravity: uniform(0), keepSpeed: uniform(1), iterations: uniform(1), free: uniform(0), keep: uniform(0), slack: uniform(0), grip: uniform(1), time: uniform(0),
     pointer: uniform(new Vector3()),
     wind: uniform(new Vector2()), steady: uniform(1), gust: uniform(0), gustRate: uniform(0), turbulence: uniform(0), eddy: uniform(1), catch: uniform(0), row: uniform(0), from: uniform(new Vector2()), radial: uniform(0),
   } as Record<string, N>;
@@ -95,9 +104,14 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
     const at = (i: N): N => state.element(base.add(i));
     // The nodes that move: all but the first, and but the last when it is pinned too.
     const end: N = select(u.free.greaterThan(0.5), int(nodes), int(nodes - 1)).toVar();
-    // The pinned ends are where they are drawn now.
-    at(int(0)).assign(vec4(home.element(base), home.element(base)));
-    If(u.free.lessThan(0.5), () => { at(int(nodes - 1)).assign(vec4(home.element(base.add(nodes - 1)), home.element(base.add(nodes - 1)))); });
+    // The pinned ends are where they are drawn now, or where the rope they are tied to has taken them.
+    const pin = (i: N, end: N): void => {
+      const p: N = home.element(base.add(i)).toVar();
+      If(u.tied.greaterThan(0.5), () => { p.assign(held.element(int(instanceIndex).mul(2).add(end))); });
+      at(i).assign(vec4(p, p));
+    };
+    pin(int(0), int(0));
+    If(u.free.lessThan(0.5), () => { pin(int(nodes - 1), int(1)); });
     const pr: N = u.pointer.z, centre: N = u.pointer.xy;
     Loop({ start: int(1), end, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
       const me: N = at(i).toVar();
@@ -142,7 +156,17 @@ export function createRopes(key: string, count: number, nodes: number, tables: N
     const me: N = state.element(instanceIndex);
     state.element(instanceIndex).assign(vec4(me.xy, me.xy));
   })().compute(total);
-  return { key, count, nodes, state, home, colors, uniforms: u, node, still, time: 0, started: '', homeVersion: -1, pointer: [0, 0, 0], plan: null };
+  const place = (end: N): N => int(end.div(2)).mul(nodes).add(end.mod(2).mul(nodes - 1));
+  const hold = Fn(() => {
+    const end: N = int(instanceIndex).toVar(), tie: N = ties.element(end).toVar(), n: N = int(max(tie.x, float(0))).toVar();
+    const a: N = state.element(n).xy, b: N = state.element((min as N)(n.add(1), int(total - 1))).xy;
+    held.element(end).assign(select(tie.x.lessThan(0), home.element(place(end)), a.add(b.sub(a).mul(tie.y)).add(tie.zw)));
+  })().compute(count * 2);
+  const snap = Fn(() => {
+    const end: N = int(instanceIndex).toVar(), p: N = held.element(end);
+    state.element(place(end)).assign(vec4(p, p));
+  })().compute(count * 2);
+  return { key, count, nodes, state, home, colors, uniforms: u, node, still, ties, hold, snap, tied: false, time: 0, started: '', homeVersion: -1, pointer: [0, 0, 0], plan: null };
 }
 
 /** This frame's values and what the ropes owe; started again when they are new or time went back or jumped. */
@@ -157,6 +181,13 @@ export function updateRopes(ropes: Ropes, spec: RopeSpec, tables: NoiseTables): 
     (ropes.colors.value.array as Float32Array).set(spec.colors);
     ropes.colors.value.needsUpdate = true;
     ropes.homeVersion = spec.version;
+    ropes.tied = !!spec.ties && !spec.placed;
+    if (ropes.tied) {
+      const own = ropes.ties.value.array as Float32Array;
+      own.fill(-1);
+      own.set(spec.ties!);
+      ropes.ties.value.needsUpdate = true;
+    }
   }
   let settle = 0;
   if (placed || ropes.started !== started || time < ropes.time - STEP || time - ropes.time > MAX_ADVANCE) {
@@ -193,11 +224,13 @@ export function stepRopes(ropes: Ropes, compute: (node: unknown) => void): void 
     u.gust.value = wind.gust; u.gustRate.value = Math.max(0, wind.gustRate); u.turbulence.value = wind.scale > 0 ? Math.max(0, wind.turbulence) : 0; u.eddy.value = wind.scale > 0 ? wind.scale : 1;
   }
   const blowing = wind && Math.hypot(wind.velocity[0], wind.velocity[1]) > 1e-9 ? Math.max(0, wind.catch) : 0;
+  u.tied.value = ropes.tied ? 1 : 0;
+  const step = () => { if (ropes.tied) compute(ropes.hold); compute(ropes.node); };
   if (plan.settle) {
     // Settle: the drawn pose falls into its rest shape (heavily damped, no wind, no pointer) before time 0.
     u.keepSpeed.value = Math.exp(-Math.max(spec.damping, 2.5) * STEP); u.catch.value = 0; u.time.value = 0;
     (u.pointer.value as Vector3).set(0, 0, 0);
-    for (let k = 0; k < plan.settle; k++) compute(ropes.node);
+    for (let k = 0; k < plan.settle; k++) step();
     compute(ropes.still);
   }
   u.keepSpeed.value = Math.exp(-spec.damping * STEP); u.catch.value = blowing;
@@ -207,8 +240,9 @@ export function stepRopes(ropes: Ropes, compute: (node: unknown) => void): void 
     ropes.time += STEP;
     u.time.value = ropes.time;
     (u.pointer.value as Vector3).set(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t);
-    compute(ropes.node);
+    step();
   }
+  if (ropes.tied) { compute(ropes.hold); compute(ropes.snap); }
   if (plan.steps > 0) ropes.pointer = to;
   ropes.plan = null;
 }
