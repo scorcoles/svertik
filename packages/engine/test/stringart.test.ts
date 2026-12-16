@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { builtins, createEngine, type SceneV1 } from '../src';
+
+const chords = (d: string, params: Record<string, unknown> = {}) => {
+  const scene = { version: 1, objects: [{ kind: 'object', id: 'o', name: 'O', source: `<svg viewBox="0 0 100 100"><path fill-rule="evenodd" d="${d}"/></svg>`, stack: [{ id: 's', type: 'stringart', params: { points: 60, skip: 23, ...params } }] }] } as unknown as SceneV1;
+  const doc = createEngine(builtins).evaluateDocument(scene), { matrix: m } = doc.nodes.get('o')!;
+  return doc.geometry.shapes.flatMap((s) => s.subpaths.map((sp) => [sp.start, sp.segs[0]!.p].map((q) => [q[0] - m[4], q[1] - m[5]] as const)));
+};
+/** How many of the lines go through a rectangle (looked at every 1 % of them). */
+const through = (lines: ReturnType<typeof chords>, [x0, y0, x1, y1]: number[]) => lines.filter(([a, b]) => Array.from({ length: 99 }, (_, i) => (i + 1) / 100).some((t) => { const x = a![0] + (b![0] - a![0]) * t, y = a![1] + (b![1] - a![1]) * t; return x > x0! && x < x1! && y > y0! && y < y1!; })).length;
+
+describe('String Art', () => {
+  const U = 'M0 0H30V70H70V0H100V100H0Z', ring = 'M0 0H100V100H0Z M30 30H70V70H30Z';
+  it('Inside: no string crosses the hollow of a concave shape', () => {
+    expect(through(chords(U, { inside: false }), [31, 1, 69, 69])).toBeGreaterThan(5);
+    expect(through(chords(U), [31, 1, 69, 69])).toBe(0);
+    expect(chords(U).length).toBeGreaterThan(20);
+  });
+  it('Inside: nor a hole', () => {
+    expect(through(chords(ring), [31, 31, 69, 69])).toBe(0);
+    expect(chords(ring).length).toBeGreaterThan(20);
+  });
+  it('a convex shape is the same either way', () => {
+    const square = 'M0 0H100V100H0Z', a = chords(square), b = chords(square, { inside: false });
+    expect(a.length).toBeGreaterThan(40);
+    expect(b.length - a.length).toBeLessThanOrEqual(0);
+  });
+});

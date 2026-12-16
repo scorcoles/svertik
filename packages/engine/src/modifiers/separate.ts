@@ -62,7 +62,7 @@ export function figuresOf(subpaths: SubPath[], evenodd = false): SubPath[][] {
 
 /** The figures of an outline, worked out once while it is the same one (a still drawing under an animated effect). */
 const known = [new WeakMap<SubPath[], SubPath[][]>(), new WeakMap<SubPath[], SubPath[][]>()] as const;
-function figures(shape: Shape): SubPath[][] {
+export function figures(shape: Shape): SubPath[][] {
   const evenodd = shape.style['fill-rule'] === 'evenodd', cache = known[evenodd ? 1 : 0];
   let out = cache.get(shape.subpaths);
   if (!out) cache.set(shape.subpaths, (out = figuresOf(shape.subpaths, evenodd)));

@@ -1289,9 +1289,11 @@ export interface StringArtParams {
   skip?: Num;
   /** Phase. Default 0. */
   phase?: Num;
+  /** Inside. Default true. */
+  inside?: boolean;
 }
 
-/** String Art. Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. Points controls the sampling resolution, Skip changes the star pattern and Phase shifts where sampling begins. */
+/** String Art. Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. Points controls the sampling resolution, Skip changes the star pattern and Phase shifts where sampling begins. Inside cuts the strings at the outline, so they stay within the drawing (none across a hollow or a hole); off, they go straight from point to point. */
 export function stringArt(params?: StringArtParams, ...rest: EffectRest<StringArtParams>): Effect<StringArtParams>;
 export function stringArt(name: string, params?: StringArtParams, ...rest: EffectRest<StringArtParams>): Effect<StringArtParams>;
 export function stringArt(...args: unknown[]): Effect<StringArtParams> { return effect<StringArtParams>("stringart", ...(args as [])); }
@@ -4054,7 +4056,7 @@ declare module './core' {
     /** Weave. At every crossing between open stroked paths, alternates which path passes over and cuts a small gap into the path underneath. Use it on linework such as two cloned grids; it keeps the source elements editable. */
     weave(params?: WeaveParams, ...rest: EffectRest<WeaveParams>): this;
     weave(name: string, params?: WeaveParams, ...rest: EffectRest<WeaveParams>): this;
-    /** String Art. Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. Points controls the sampling resolution, Skip changes the star pattern and Phase shifts where sampling begins. */
+    /** String Art. Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. Points controls the sampling resolution, Skip changes the star pattern and Phase shifts where sampling begins. Inside cuts the strings at the outline, so they stay within the drawing (none across a hollow or a hole); off, they go straight from point to point. */
     stringArt(params?: StringArtParams, ...rest: EffectRest<StringArtParams>): this;
     stringArt(name: string, params?: StringArtParams, ...rest: EffectRest<StringArtParams>): this;
     /** Spirograph. Draws a closed rolling-gear curve inside the input bounds. Hypo rolls a wheel inside a ring; Epi rolls it outside. Ring teeth and Wheel teeth determine the gear ratio, Pen offset moves the drawing point away from the wheel centre, and Detail controls curve resolution. */

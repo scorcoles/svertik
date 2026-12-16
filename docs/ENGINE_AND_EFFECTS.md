@@ -812,10 +812,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 6. **`weave`** (Weave, menu Draw): At every crossing between open stroked paths, alternates which path passes over and cuts a small gap into the path underneath. Use it on linework such as two cloned grids; it keeps the source elements editable.
    - `gap`: number, default `12`, 0..120, px
    - `samples` (**Curve detail**): number, default `10`, 4..24, not animatable
-7. **`stringart`** (String Art, menu Draw): Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. Points controls the sampling resolution, Skip changes the star pattern and Phase shifts where sampling begins.
+7. **`stringart`** (String Art, menu Draw): Samples evenly spaced points around each closed contour and connects each point to another a fixed number of steps ahead, drawing a modular chord pattern as editable vector lines. Points controls the sampling resolution, Skip changes the star pattern and Phase shifts where sampling begins. Inside cuts the strings at the outline, so they stay within the drawing (none across a hollow or a hole); off, they go straight from point to point.
    - `points`: number, default `120`, 8..256
    - `skip`: number, default `37`, 1..255
    - `phase`: angle, default `0`
+   - `inside`: boolean, default `true`, not animatable
 8. **`spirograph`** (Spirograph, menu Experimental): Draws a closed rolling-gear curve inside the input bounds. Hypo rolls a wheel inside a ring; Epi rolls it outside. Ring teeth and Wheel teeth determine the gear ratio, Pen offset moves the drawing point away from the wheel centre, and Detail controls curve resolution.
    - `mode` (**Gear**): "hypo" | "epi", default `"hypo"`, not animatable
    - `ring` (**Ring teeth**): number, default `84`, 12..160

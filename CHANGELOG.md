@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Changed
+- String Art › Inside (on): the strings are cut at the outline, so on a concave drawing, a letter or a shape with holes they stay within it instead of crossing the gaps. Off, as before.
+
 ## 0.0.66
 
 ### Added
