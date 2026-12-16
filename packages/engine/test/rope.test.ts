@@ -150,7 +150,13 @@ it('goes on as its lines change: no start again, and a single frame moves little
 
 it('a Wind blows it before or after it in the stack', () => {
   const engine = createEngine(builtins);
-  const at = (...types: string[]) => JSON.stringify(engine.evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'l', name: 'L', shape: 'line', params: { length: 200 }, stack: types.map((type) => ({ id: `${types.join('-')}-${type}`, type, params: type === 'rope' ? { time: 1, slack: 0.2 } : { time: 1 } })) }] } as never).geometry.shapes.map((s) => s.subpaths));
-  expect(at('rope', 'wind')).toBe(at('wind', 'rope'));
-  expect(at('rope', 'wind')).not.toBe(at('rope'));
+  // How far the air pushes the middle of the rope along. (Each its own length: equal ropes share their chain.)
+  const push = (length: number, ...types: string[]) => {
+    const { segs } = engine.evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'l', name: 'L', shape: 'line', params: { length }, stack: types.map((type) => ({ id: `${length}-${type}`, type, params: type === 'rope' ? { time: 1, slack: 0.2 } : { time: 1 } })) }] } as unknown as SceneV1).geometry.shapes[0]!.subpaths[0]!;
+    return segs[11]!.p[0];
+  };
+  const still = push(200, 'rope'), before = push(201, 'wind', 'rope'), after = push(202, 'rope', 'wind');
+  expect(Math.abs(still)).toBeLessThan(0.5);
+  expect(before).toBeGreaterThan(3);
+  expect(Math.abs(after - before)).toBeLessThan(1);
 });
