@@ -30,8 +30,11 @@
     onkey?: (name: string, step?: -1 | 1) => void;
     /** What percentages are measured against (the document): enables the px ↔ % switch on fields that take them. */
     unitContext?: UnitContext;
+    /** The row of a list of points picked (its handle is marked on the canvas), and picking another. */
+    pickedPoint?: number | null;
+    onpickpoint?: (index: number | null) => void;
   }
-  let { params, schema, values, onchange, nodes, onselectnode, swatches, fonts, keyOf, onkey, unitContext }: Props = $props();
+  let { params, schema, values, onchange, nodes, onselectnode, swatches, fonts, keyOf, onkey, unitContext, pickedPoint, onpickpoint }: Props = $props();
   // px ↔ %: the same length in the other unit, measured on the other values already in px.
   const allSpecs = $derived(Object.fromEntries(schema ?? params));
   function switchUnit(name: string, spec: ParamSpec, to: 'px' | '%') {
@@ -178,7 +181,7 @@
     <!-- Points with their colours (Gradient › Points): one row, and one diamond that keys both, so a key holds
          where each point is and what colour it is. -->
     {@const colorsOf = it.spec.type === 'points' && it.spec.colors ? it.spec.colors : null}
-    <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} {...unitFor(it.name, it.spec)} {nodes} {onselectnode} {swatches} {fonts} {...(colorsOf && it.spec.animatable !== false ? rowKey([it.name, colorsOf]) : k(it.name, it.spec))} onchange={(v) => onchange(it.name, v)}
+    <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} {...unitFor(it.name, it.spec)} {nodes} {onselectnode} {swatches} {fonts} {...(colorsOf && it.spec.animatable !== false ? rowKey([it.name, colorsOf]) : k(it.name, it.spec))} onchange={(v) => onchange(it.name, v)} {pickedPoint} {onpickpoint}
       {...(colorsOf ? { colors: (values?.[colorsOf] ?? (specOf(colorsOf) as { default?: string[] } | undefined)?.default ?? []) as string[], oncolors: (v: string[]) => onchange(colorsOf, v) } : {})} />
   {/if}
 {/each}

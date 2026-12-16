@@ -1789,7 +1789,7 @@ Physics integrates fixed 120 Hz steps, with a fractional final step. Mass proper
 
 One Pin holds several selections at once, all added up:
 
-- `points` (**Points**): a list of fraction points, default `[[0.5, 0]]` (top centre); each holds the particles within `radius` of it, and at least the nearest one. In the editor each point has its own handle on the canvas; the inspector adds and removes them. `[]` for none.
+- `points` (**Points**): a list of fraction points, default `[[0.5, 0]]` (top centre); each holds the particles within `radius` of it, and at least the nearest one. In the editor each point has its own handle on the canvas, and a double click on the canvas adds one there while Pin is selected; the inspector adds, selects and removes them. `[]` for none.
 - `radius`: fraction of the drawing's size, default `0.05`, shared by all the points.
 - `regions` (**Regions**): node ids; the particles inside their closed contours (hidden or not; paint doesn't matter). The material only has particles on the outline: a Region must cover part of the outline, not only cross the inside.
 - `ends` (**Path ends**): `"none"` (default), `"start"`, `"end"` or `"both"` ends of open paths.

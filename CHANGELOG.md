@@ -11,6 +11,8 @@ svertik is alpha software. Save project files regularly.
 - Rope: Slack (more length than drawn, to fall and hang) and Elastic (it stretches under its own weight and springs back).
 
 ### Changed
+- With a Pin selected, double-clicking the canvas adds a pin there.
+- Lists of points (Pin, Area › Points, Gradient › Points, Cloth): each row has an icon that selects its point, the selected one is marked on the canvas, and a labelled button adds another. Cloth's points have handles on the canvas.
 - An effect's Info tab shows its whole description across the panel, in short paragraphs and lists, with its parameters and code marked.
 - String Art and Spider Web are worked out several times faster, and their lines are one draw on the GPU when nothing after them needs each one.
 - svertikGL: a Rope on many loose lines that stand still (String Art's, a Path with many open contours) is simulated and drawn on the GPU, as after a Clone.

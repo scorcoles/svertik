@@ -902,6 +902,21 @@ export class Editor {
   }
   /** The selection: a node (object or group) or a modifier. Assigning it leaves a single selection. */
   #selected = $state<string | null>(null);
+  /**
+   * The handle of an effect worked on last, on the canvas or in its panel: the one the arrow keys adjust (a point
+   * parameter by name, an actuator's handle by label), while that effect stays selected. None: arrows move the selection.
+   */
+  handle = $state<{ effect: string; point?: string; gizmo?: string } | null>(null);
+  /** Which of the selected effect's list of points that handle is (its place, or its amount). */
+  get pickedPoint(): number | null {
+    if (!this.handle || this.handle.effect !== this.current?.id) return null;
+    const number = /^(?:Point|Amount) (\d+)$/.exec(this.handle.gizmo ?? '')?.[1];
+    return number ? Number(number) - 1 : null;
+  }
+  pickPoint(index: number | null): void {
+    const effect = this.current?.id;
+    this.handle = index === null || !effect ? null : { effect, gizmo: `Point ${index + 1}` };
+  }
   get selected() {
     return this.#selected;
   }

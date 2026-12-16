@@ -741,12 +741,12 @@ export function gizmoFor(type: string, params: Params, bounds: Bounds, world: Ma
   // A filter's Area › Points: each point moved by its handle, and a ring around it as large as its amount.
   if (params.area === 'points' && Array.isArray(params.points)) return bounds.width + bounds.height > 0 ? areaPointsGizmo(params, bounds, (builtins.find((d) => d.type === type)?.params as Record<string, unknown> | undefined)?.points as PointsSpec | undefined) : null;
   // Gradient › Points: each colour's point moved by its handle.
-  if (type === 'gradient' && params.kind === 'points' && Array.isArray(params.points)) return bounds.width + bounds.height > 0 ? colorPointsGizmo(params, bounds) : null;
+  if (((type === 'gradient' && params.kind === 'points') || (type === 'cloth' && params.hold === 'points')) && Array.isArray(params.points)) return bounds.width + bounds.height > 0 ? colorPointsGizmo(params, bounds) : null;
   const build = builders[type];
   return build && bounds.width + bounds.height > 0 ? build(params, bounds) : null;
 }
 
-/** Gradient › Points: a handle on each point that moves it; removing one takes its colour with it. */
+/** Gradient › Points, Cloth › Points: a handle on each point that moves it; removing one takes its colour with it. */
 function colorPointsGizmo(p: Params, b: Bounds): Gizmo {
   const points = (p.points as number[][]).filter((q) => Array.isArray(q) && typeof q[0] === 'number' && typeof q[1] === 'number');
   const handles: GizmoHandle[] = points.map((q, i) => ({

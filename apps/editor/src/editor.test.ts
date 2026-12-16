@@ -1736,3 +1736,22 @@ describe('a new text', () => {
     expect(node.name).toBe('Title');
   });
 });
+
+describe('the point worked on in a list of points', () => {
+  it('is picked by its handle or its row, while its effect is selected', () => {
+    const e = new Editor();
+    e.load('<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', 'x.svg');
+    e.add('pin', { points: [[0, 0], [1, 1]] });
+    expect(e.pickedPoint).toBeNull();
+    e.pickPoint(1);
+    expect(e.handle).toEqual({ effect: e.current!.id, gizmo: 'Point 2' });
+    expect(e.pickedPoint).toBe(1);
+    e.handle = { effect: e.current!.id, gizmo: 'Amount 1' };
+    expect(e.pickedPoint).toBe(0);
+    e.handle = { effect: e.current!.id, gizmo: 'Radius' };
+    expect(e.pickedPoint).toBeNull();
+    e.pickPoint(0);
+    e.add('blur');
+    expect(e.pickedPoint).toBeNull();
+  });
+});

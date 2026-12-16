@@ -2,6 +2,7 @@
   import { t } from './i18n';
   // An engine schema parameter → its control. That way the schema draws the attributes panel.
   import { formatPercent, isNumericExpression, normalizeHex, parsePercent, validateExpression, type ParamSpec } from '@svertik/engine';
+  import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
   import ColorField from './ColorField.svelte';
   import IconButton from './IconButton.svelte';
@@ -9,6 +10,7 @@
   import FormulaButton from './FormulaButton.svelte';
   import PaintField from './PaintField.svelte';
   import PivotSelect from './PivotSelect.svelte';
+  import Icon from './Icon.svelte';
   import type { IconName } from './icons';
   import NumberField from './NumberField.svelte';
   import NodeTargets from './NodeTargets.svelte';
@@ -45,8 +47,11 @@
     /** Points with a colour each (`spec.colors`): those colours, and a change to them. */
     colors?: string[];
     oncolors?: (colors: string[]) => void;
+    /** Points: the one picked (its handle is marked on the canvas), and picking another. */
+    pickedPoint?: number | null;
+    onpickpoint?: (index: number | null) => void;
   }
-  let { name, spec, value: given, onchange, nodes = [], onselectnode, swatches, fonts = [], fieldWidth, keyState, onkey, onunit, colors: pointColors, oncolors }: Props = $props();
+  let { name, spec, value: given, onchange, nodes = [], onselectnode, swatches, fonts = [], fieldWidth, keyState, onkey, onunit, colors: pointColors, oncolors, pickedPoint = null, onpickpoint }: Props = $props();
 
   // Text with live values: buttons insert a ready-made token at the caret, so nobody has to learn the
   // {{…}} syntax to get a timer or a countdown.
@@ -233,15 +238,21 @@
         const hues = oncolors && pointColors ? points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff') : null;
         onchange(moved(points, from, to));
         if (hues) oncolors!(moved(hues, from, to));
+        // The one picked is still the same one, wherever it is now.
+        if (pickedPoint !== null) onpickpoint?.(moved(points.map((_, j) => j), from, to).indexOf(pickedPoint));
       }}
     <!-- A list of places: each one its own row (and its own handle on the canvas); a new one goes in the middle.
+         Its icon picks it (so does working in its row: its handle is the marked one) and, dragged, moves the row.
          With a weight, each also has its own amount (its third number, 0–1). -->
     <div class="palette-editor">
       {#each points as point, i (i)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="palette-entry point-entry sv-remove-row" data-drop={dragging !== null && dropAt === i ? 'before' : dragging !== null && dropAt === i + 1 && i === points.length - 1 ? 'after' : undefined}
+        <div class="palette-entry point-entry sv-remove-row" onfocusin={() => onpickpoint?.(i)} data-drop={dragging !== null && dropAt === i ? 'before' : dragging !== null && dropAt === i + 1 && i === points.length - 1 ? 'after' : undefined}
           ondragover={(e) => over(e, i)} ondrop={(e) => drop(e, movePoint)} onkeydown={(e) => nudge(e, i, points.length, movePoint)}>
-          {#if points.length > 1}<span class="row-handle" draggable="true" role="presentation" title={t('Drag to move (Alt+↑/↓)')} ondragstart={(e) => grab(e, i)} ondragend={() => (dragging = dropAt = null)}>⠿</span>{/if}
+          <!-- (A span: Firefox doesn't drag buttons. The canvas's arrow keys work from it.) -->
+          <span class="point-pick" data-point-pick role="button" tabindex="0" aria-pressed={pickedPoint === i} aria-label={t('Select point {number}', { number: i + 1 })} title={points.length > 1 ? t('Click to select, drag to reorder (Alt+↑/↓)') : t('Select point {number}', { number: i + 1 })}
+            draggable={points.length > 1} ondragstart={(e) => grab(e, i)} ondragend={() => (dragging = dropAt = null)}
+            onclick={() => onpickpoint?.(i)} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onpickpoint?.(i); } }}><Icon name={spec.item === 'pin' ? 'pin' : 'center'} size={12} /></span>
           {#if oncolors && pointColors}
             {@const hue = pointColors[i % Math.max(1, pointColors.length)] ?? '#ffffff'}
             <ColorField compact value={hue} alpha={false} label={t('Color of point {number}', { number: i + 1 })} {swatches} onchange={(v) => oncolors(points.map((_, j) => j === i ? normalizeHex(v) ?? hue : pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff'))} />
@@ -252,10 +263,10 @@
             {@const most = spec.weightMax ?? 1}
             <NumberField value={point[2] ?? spec.weightDefault ?? 1} min={0} max={most} step={spec.weightStep ?? 0.01} percent={!px} unit={px ? 'px' : '%'} width="54px" label={t('{name} of point {number}', { name: t(spec.weight), number: i + 1 })} onchange={(v) => onchange(points.map((q, j) => j === i ? [q[0] ?? 0, q[1] ?? 0, Math.min(most, Math.max(0, v))] : q))} />
           {/if}
-          <span class="sv-row-remove"><IconButton icon="close" label={t('Remove point {number}', { number: i + 1 })} disabled={!!oncolors && points.length <= 1} onclick={() => { onchange(points.filter((_, j) => j !== i)); if (oncolors && pointColors) oncolors(points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff').filter((_, j) => j !== i)); }} /></span>
+          <span class="sv-row-remove"><IconButton icon="close" label={t('Remove point {number}', { number: i + 1 })} disabled={!!oncolors && points.length <= 1} onclick={() => { onchange(points.filter((_, j) => j !== i)); if (oncolors && pointColors) oncolors(points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff').filter((_, j) => j !== i)); if (pickedPoint !== null && pickedPoint >= i) onpickpoint?.(pickedPoint === i ? null : pickedPoint - 1); }} /></span>
         </div>
       {/each}
-      <IconButton icon="plus" label={t('Add point')} disabled={!!oncolors && points.length >= 16} onclick={() => { onchange([...points, spec.unit === 'fraction' ? (spec.weight ? [0.5, 0.5, spec.weightDefault ?? 0.5] : [0.5, 0.5]) : (spec.weight ? [0, 0, spec.weightDefault ?? 0.5] : [0, 0])]); if (oncolors && pointColors) oncolors([...points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff'), '#ffffff']); }} />
+      <Button class="point-add" label={spec.item === 'pin' ? t('Add pin') : t('Add point')} title={spec.item === 'pin' ? t('Or double-click on the canvas, where it goes') : undefined} disabled={!!oncolors && points.length >= 16} onclick={() => { onchange([...points, spec.unit === 'fraction' ? (spec.weight ? [0.5, 0.5, spec.weightDefault ?? 0.5] : [0.5, 0.5]) : (spec.weight ? [0, 0, spec.weightDefault ?? 0.5] : [0, 0])]); if (oncolors && pointColors) oncolors([...points.map((_, j) => pointColors[j % Math.max(1, pointColors.length)] ?? '#ffffff'), '#ffffff']); onpickpoint?.(points.length); }} />
     </div>
   {:else if spec.type === 'palette'}
     {@const colors = Array.isArray(value) ? value as string[] : spec.default}
@@ -354,6 +365,11 @@
   .palette-entry[data-drop]::before { content: ''; position: absolute; left: 0; right: 0; height: 1px; background: var(--sv-accent-text); pointer-events: none; }
   .palette-entry[data-drop='before']::before { top: calc(var(--sv-space-4) / -2 - 0.5px); }
   .palette-entry[data-drop='after']::before { bottom: calc(var(--sv-space-4) / -2 - 0.5px); }
+  .point-pick { display: grid; flex: none; place-items: center; width: 18px; height: 20px; color: var(--sv-text-secondary); cursor: pointer; outline: none; }
+  .point-pick:hover { color: var(--sv-text-primary); background: var(--sv-surface-hover); }
+  .point-pick:focus-visible { box-shadow: inset 0 0 0 1px var(--sv-accent-fill); }
+  .point-pick[aria-pressed='true'] { color: var(--sv-accent-on); background: var(--sv-accent-fill); }
+  .palette-editor > :global(.point-add) { justify-self: start; margin-block: var(--sv-space-6) var(--sv-space-12); }
   .palette-editor > :global(.sv-icon-button) { width: 18px; height: 18px; flex-shrink: 0; }
 
   .reset { display: flex; }

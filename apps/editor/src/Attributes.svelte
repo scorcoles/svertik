@@ -188,12 +188,12 @@
                 onchange={(values) => editor.setFreeParams(m.id, values)} />
             {/if}
             {#if mesh?.kind === 'perspective'}{@render meshEditor()}{/if}
-            <ParamList swatches={editor.docColors} params={mainShown} {schema} values={m.params} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />
+            <ParamList swatches={editor.docColors} params={mainShown} {schema} values={m.params} pickedPoint={editor.pickedPoint} onpickpoint={(i) => editor.pickPoint(i)} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />
             {#each groups as [group, entries] (group)}
               <!-- Advanced: rarely changed (an effect's own clock, its seed), so it starts folded. -->
               <Section title={group} open={group !== 'Advanced'}>
                 {#if mesh?.kind === 'envelope' && group === 'Mesh'}{@render meshEditor()}{/if}
-                {#if !(mesh?.kind === 'envelope' && group === 'Mesh') || meshNumbers}<ParamList swatches={editor.docColors} params={entries} {schema} values={m.params} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />{/if}
+                {#if !(mesh?.kind === 'envelope' && group === 'Mesh') || meshNumbers}<ParamList swatches={editor.docColors} params={entries} {schema} values={m.params} pickedPoint={editor.pickedPoint} onpickpoint={(i) => editor.pickPoint(i)} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />{/if}
               </Section>
             {/each}
             {#if m.type !== 'shapevalues'}<VariableList title={t('Props')} values={m.props ?? {}} namespace="props" prefix="prop" showInfo={editor.showInfo} reserved={Object.keys(m.params ?? {})}

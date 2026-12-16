@@ -86,6 +86,8 @@ export type ParamSpec =
       type: 'points'; default: [number, number][] | [number, number, number][]; unit?: 'fraction' | 'px'; step?: number;
       /** Another parameter (a palette) holding each point's colour, in the same order: edited in the points' rows. */
       colors?: string;
+      /** What each one is, for the editor (its icon, its Add button); absent: a point. */
+      item?: 'pin';
       weight?: string; weightUnit?: 'px' | 'percent'; weightMax?: number; weightStep?: number; weightDefault?: number; stands?: string;
     })
   | (ParamBase & { type: 'seed'; default: number })

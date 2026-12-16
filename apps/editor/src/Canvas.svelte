@@ -537,7 +537,7 @@
       e.preventDefault();
       if (!e.repeat) { space = true; spacePanned = false; }
     }
-    else if (ARROWS[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey && (e.target === document.body || e.target === stage)) arrowKey(e, ARROWS[e.key]!);
+    else if (ARROWS[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey && (e.target === document.body || e.target === stage || (e.target as Element | null)?.closest?.('[data-point-pick]'))) arrowKey(e, ARROWS[e.key]!);
     else if (e.shiftKey && e.code === 'Digit1') { e.preventDefault(); refit(); }
     else if (e.shiftKey && e.code === 'Digit0') { e.preventDefault(); view = actualSize(view, fit, box[0], box[1]); }
     // Enter, with a text selected: type into it.
@@ -551,7 +551,7 @@
   function arrowKey(e: KeyboardEvent, [dx, dy]: [number, number]) {
     const step = e.shiftKey ? 10 : 1;
     const m = editor.current;
-    const target = arrowTarget && m && arrowTarget.effect === m.id ? arrowTarget : null;
+    const target = editor.handle && m && editor.handle.effect === m.id ? editor.handle : null;
     if (target?.point) {
       const h = handles.find((x) => x.name === target.point);
       if (h) { e.preventDefault(); nudgePoint(h, dx * step, dy * step); return; }
@@ -601,8 +601,34 @@
   function hoverText(e: PointerEvent) {
     overText = editor.tool === 'text' && !editor.editingText && e.buttons === 0 && !!textAt(e.clientX, e.clientY);
   }
+  /** The selected effect's list of pins (Pin › Points), if it has one. */
+  const pinList = (): string | null => {
+    const m = editor.current;
+    return (m && Object.entries(registry.get(m.type)?.params ?? {}).find(([, s]) => s.type === 'points' && s.item === 'pin')?.[0]) ?? null;
+  };
+  /** The last press with a Pin selected: pressing there again adds a pin, whatever the first one selected. */
+  let pinPress: { effect: string; time: number; x: number; y: number } | null = null;
+  function pinByPressing(e: PointerEvent): boolean {
+    const last = pinPress;
+    pinPress = null;
+    if (e.button !== 0 || e.shiftKey || editor.tool || !editor.scene) return false;
+    if (last && e.timeStamp - last.time <= 500 && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 5) {
+      editor.selected = last.effect;
+      const list = pinList(), at = list && toFraction(e.clientX, e.clientY);
+      if (!list || !at) return false;
+      lastCanvasClick = null;
+      const pins = $state.snapshot(editor.current?.params?.[list] ?? registry.get(editor.current!.type)?.params?.[list]?.default) as [number, number][];
+      editor.setParam(list, [...pins, at]);
+      editor.pickPoint(pins.length);
+      return true;
+    }
+    if (pinList()) pinPress = { effect: editor.current!.id, time: e.timeStamp, x: e.clientX, y: e.clientY };
+    return false;
+  }
   /** Double-click on a text: type into it, on the canvas. */
   function dblclick(e: MouseEvent) {
+    // (With a Pin selected it added a pin.)
+    if (pinList()) return;
     if (editor.tool === 'pen') { e.preventDefault(); finishPen(); return; }
     // What is under the pointer (not e.target: on press the stage captures the pointer to drag
     // and the double-click reaches it, not the letter).
@@ -625,7 +651,7 @@
     if (e.button === 0 && !shortcutBlocked(e)) { e.preventDefault(); takeFocus(); }
     // A click on the canvas while it plays stops the playback, and does nothing else (what was under it was moving).
     if (editor.playing && e.button === 0 && !space) { editor.playing = false; return; }
-    if (!(space || e.button === 1)) return pick(e);
+    if (!(space || e.button === 1)) return pinByPressing(e) ? undefined : pick(e);
     e.preventDefault();
     if (space) spacePanned = true;
     const el = e.currentTarget as HTMLElement;
@@ -644,11 +670,6 @@
   interface Handle { name: string; label: string; x: number; y: number; from?: string; px?: boolean }
   let hover = $state<string | null>(null);
   let grabbing = $state<string | null>(null);
-  /**
-   * The handle the arrow keys adjust: the last one dragged (a point handle by param name, or an actuator
-   * handle by label), while the same effect stays selected. Without one, arrows move the selection.
-   */
-  let arrowTarget = $state<{ effect: string; point?: string; gizmo?: string } | null>(null);
 
   const handleParams = $derived.by(() => {
     const m = editor.current;
@@ -1104,7 +1125,7 @@
     // Cancelling the pointerdown keeps focus where it was (an inspector field…): take it, so the
     // arrow keys move the object just scaled or rotated, not the last effect handle.
     takeFocus();
-    arrowTarget = null;
+    editor.handle = null;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const multiple = editor.selectedNodes.length > 1;
@@ -1242,7 +1263,7 @@
     e.preventDefault();
     e.stopPropagation();
     takeFocus();
-    arrowTarget = null;
+    editor.handle = null;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const b = info.bounds;
@@ -1950,6 +1971,7 @@
     const m = editor.current;
     if (!m) return;
     for (const [k, v] of Object.entries(remove(liveParams(m)))) editor.setParam(k, v);
+    editor.handle = null;
   }
   function dragGizmo(e: PointerEvent, drag: Drag, label: string, toLocal = toLocalNode) {
     const m = editor.current;
@@ -1960,7 +1982,7 @@
     const el = e.currentTarget as Element;
     el.setPointerCapture(e.pointerId);
     const from = toLocal(e.clientX, e.clientY);
-    if (toLocal === toLocalNode) arrowTarget = { effect: m.id, gizmo: label };
+    if (toLocal === toLocalNode) editor.handle = { effect: m.id, gizmo: label };
     // Start from the values as drawn (formulas resolved), so a handle never jumps on the first move.
     const p0 = liveParams(m);
     const r = stage!.getBoundingClientRect();
@@ -2000,7 +2022,7 @@
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     grabbing = h.name;
-    if (editor.current) arrowTarget = { effect: editor.current.id, point: h.name };
+    if (editor.current) editor.handle = { effect: editor.current.id, point: h.name };
     const v0 = $state.snapshot(editor.current?.params?.[h.name]) as [number, number] | undefined;
     const move = (ev: PointerEvent) => {
       const where = toFraction(ev.clientX, ev.clientY);
@@ -2022,7 +2044,7 @@
     if (!d || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
     e.stopPropagation();
-    if (editor.current) arrowTarget = { effect: editor.current.id, point: h.name };
+    if (editor.current) editor.handle = { effect: editor.current.id, point: h.name };
     const step = e.shiftKey ? 10 : 1;
     nudgePoint(h, d[0] * step, d[1] * step);
   }
@@ -2318,6 +2340,7 @@
             class="gizmo-handle"
             data-tone={h.tone}
             data-handle={h.label}
+            data-picked={editor.pickedPoint !== null && h.label === `Point ${editor.pickedPoint + 1}` ? '' : undefined}
             data-offset={editor.current?.type === 'crosshatch' && h.label === 'Offset' ? '' : undefined}
             style:left="{h.x}px"
             style:top="{h.y}px"
@@ -2329,7 +2352,7 @@
               if (h.remove && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); e.stopPropagation(); removeGizmo(h.remove); return; }
               if (!ARROWS[e.key] || e.metaKey || e.ctrlKey || e.altKey || !editor.current) return;
               e.stopPropagation();
-              arrowTarget = { effect: editor.current.id, gizmo: h.label };
+              editor.handle = { effect: editor.current.id, gizmo: h.label };
               arrowKey(e, ARROWS[e.key]!);
             }}
             onpointerenter={() => (gizmoHover = true)}
@@ -2722,6 +2745,8 @@
   .gizmo-handle[data-tone='y'] { background: #6bdc6b; }
   .gizmo-handle[data-tone='z'] { background: #5c8cff; }
   .gizmo-handle[data-handle='Emitter position'] { width: 11px; height: 11px; border: 2px solid var(--sv-surface-panel); border-radius: 50%; background: var(--sv-accent-fill); }
+  /* The point being worked on, of several: larger, white inside the accent, and over the others. */
+  .gizmo-handle[data-picked] { z-index: 1; box-sizing: border-box; width: 15px; height: 15px; border: 4px solid var(--sv-accent-fill); border-radius: 50%; background: #fff; }
   .stage[data-space] .gizmo-handle,
   .stage[data-space] .gizmo .hit { pointer-events: none; }
   .ghost { opacity: 0.2; }

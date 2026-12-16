@@ -15,7 +15,7 @@ export const pin = defineModifier({
   label: 'Pin',
   kind: 'deformer',
   params: {
-    points: { type: 'points', default: [[0.5, 0]], unit: 'fraction', label: 'Points', animatable: false },
+    points: { type: 'points', default: [[0.5, 0]], unit: 'fraction', label: 'Points', item: 'pin', animatable: false },
     radius: { type: 'number', default: 0.05, min: 0, max: 1, step: 0.005, unit: 'fraction', label: 'Radius', ramp: false },
     regions: { type: 'nodes', default: [], label: 'Regions', animatable: false, random: false },
     ends: { type: 'enum', default: 'none', options: ['none', 'start', 'end', 'both'] as const, label: 'Path ends', animatable: false },
