@@ -204,6 +204,12 @@ For a repeating map, use `from: "stripes"`, `"waves"` or `"grid"` (checkerboard)
 - `scrape` (Filters, SVG and WebGPU) stretches the pixels of a line through `center` (fractions of the box). `angle` points along the stretch, 0° to the right. `offset` moves the sampling line along that direction in px. `amount` is the extension in px, on each side with `both: true`. Put the line through visible paint.
 - `pixelsorting` (Pixel Sorting, GL) sorts runs of pixels along `direction` in degrees by `channel` (`brightness`, `red`, `green`, `blue`, `alpha`). Use a picture or a group of contrasting shapes. For black and white keep `low: 0` and `high: 1` because excluded pixels and transparent pixels break each run. Try `length: 24` (2–32 samples), `stride: 3` (1–16 render pixels between samples) and animate `offset` to move the blocks. `reverse` flips the order. The Area band's `angle` is independent of `direction`. WebGPU only. SVG and CLI renders retain the input, so verify this effect in Play with WebGPU.
 
+## Edges and Glow from light (neon)
+
+- `edges` (Edges, GL, WebGPU only; SVG and CLI keep the drawing) leaves only the lines where the painted result changes: `width` px, `strength`, `threshold`, `colors` (`difference`, `drawing`, `one` with `color`), `outline` and `keep` (0–1: how much of the drawing stays under the lines). Over a photo, a Marble, a Texture or a gradient.
+- `glow` takes `from: "light"`: what is brighter than `threshold` gives off light of its own colour, `size` px around (SVG too). `from: "shape"` (default) is the one-colour halo.
+- Neon: a group of drawings (a Marble, and a stroked outline as its rim) with Edges, RGB Split and Glow `from: "light"` in its stack, over a dark `background`. A Marble keeps its liquid only if nothing but filters follow it: a Spherize after it leaves it flat.
+
 ## Echo (the drawing as it was)
 
 `echo` (Echo, Repeat) draws `count` copies of the drawing as it was `delay` seconds earlier each (negative: later), behind it (`order: "back"`) or in front (`"front"`); with `follow` (default) they keep the object's animated position, scale and turn then, so a text whose scale grows leaves concentric echoes. `fade` multiplies each echo's opacity; `loop` takes echoes before time 0 from the end of the timeline. Each echo is an element (`element.index` 0 the drawing, 1 the nearest echo): a Color `mode: "gradient"` after it colours them. See Echo in `docs/ENGINE_AND_EFFECTS.md`.

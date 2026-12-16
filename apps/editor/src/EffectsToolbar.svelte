@@ -27,7 +27,7 @@
     // Style
     'color', 'gradient', 'imagefill', 'paint', 'tint', 'opacity', 'mask', 'feather', 'castshadow',
     // GL
-    'texture', 'relief', 'marble', 'sand', 'cloth', 'flow', 'pixelsorting', 'feedback',
+    'texture', 'relief', 'marble', 'sand', 'cloth', 'flow', 'pixelsorting', 'edges', 'feedback',
     // Glitch
     'slices', 'blocks', 'scanlines', 'streaks', 'rgbsplit',
     // Filters

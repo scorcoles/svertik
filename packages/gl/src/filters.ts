@@ -39,7 +39,7 @@ import { createCloth, updateCloth, stepCloth, clothGeometry, clothNodes, gridOf,
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'glass', 'bevel', 'reaction', 'feedback', 'cloth']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'edges', 'glass', 'bevel', 'reaction', 'feedback', 'cloth']);
 
 /** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
 export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
@@ -855,6 +855,43 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     return { src, height, source, light, shape, material: material(vec4(min(lit.xyz.add(shine), own.a), own.a)) };
   })();
 
+  // Edges: how much the picture changes about each pixel (Sobel, `reach` away each way), channel by channel.
+  // `shape`: strength, threshold, how much of the drawing stays, 1 when the outline counts; `color`: the line's and
+  // `pick`: which colours (the difference itself, the drawing's there, that one).
+  const edging = (() => {
+    const src = map(), soft = map(), reach = uniform(1) as N, shape = uniform(new Vector4()) as N, color = uniform(new Vector3()) as N, pick = uniform(new Vector3(1, 0, 0)) as N;
+    const own = read(src, at);
+    const h = (dx: number, dy: number): N => read(soft, at.add(pixel.mul(vec2(dx, dy)).mul(reach)));
+    const around = [h(-1, -1), h(0, -1), h(1, -1), h(-1, 0), h(1, 0), h(-1, 1), h(0, 1), h(1, 1)].map((c: N) => c.toVar());
+    const [a, b, c, d, e, f, g, i] = around as [N, N, N, N, N, N, N, N];
+    const sx: N = c.add(e.mul(2)).add(i).sub(a).sub(d.mul(2)).sub(f).div(4);
+    const sy: N = f.add(g.mul(2)).add(i).sub(a).sub(b.mul(2)).sub(c).div(4);
+    const all: N = around.reduce((x: N, y: N) => x.add(y)).toVar();
+    // (Without the outline: nothing where the opacity itself changes.)
+    const steep: N = clamp(sx.mul(sx).add(sy.mul(sy)).sqrt(), 0, 1).toVar();
+    const most: N = max(max(steep.x, steep.y), max(steep.z, steep.w)).toVar();
+    const inside: N = mix(clamp(float(1).sub(steep.w.mul(4)), 0, 1), float(1), shape.w);
+    const line: N = clamp(most.sub(shape.y).div(max(float(1).sub(shape.y), float(1e-3))).mul(shape.x).mul(inside), 0, 1).toVar();
+    const hue: N = steep.xyz.div(max(most, float(1e-4))).mul(pick.x).add(all.xyz.div(max(all.w, float(1e-4))).mul(pick.y)).add(color.mul(pick.z));
+    const under: N = own.mul(shape.z);
+    return { src, soft, reach, shape, color, pick, material: material(vec4(clamp(hue, 0, 1).mul(line), line).add(under.mul(float(1).sub(line)))) };
+  })();
+  // Glow › From light, first: what is brighter than the threshold (by its brightest channel), in its own colour; its
+  // opacity is how much light there is.
+  const brights = (() => {
+    const src = map(), low = uniform(0.5) as N;
+    const own = read(src, at);
+    const most: N = max(own.x, max(own.y, own.z));
+    const k: N = clamp(most.sub(low).div(max(float(1).sub(low), float(1e-2))), 0, 1);
+    return { src, low, material: material(vec4(own.xyz.mul(k), most.mul(k))) };
+  })();
+  // …then that, blurred wide and close, as light over the picture (a screen: it never goes past white).
+  const lighting = (() => {
+    const src = map(), wide = map(), close = map(), amount = uniform(1) as N;
+    const light: N = clamp(read(wide, at).add(read(close, at)).mul(amount).mul(0.5), 0, 1);
+    return { src, wide, close, amount, material: material(float(1).sub(float(1).sub(read(src, at)).mul(float(1).sub(light)))) };
+  })();
+
   /** A picture blurred by `sx`, `sy` (deviations in canvas pixels). Takes a new picture when it does anything. */
   const blurred = (input: Texture, sx: number, sy: number): { texture: Texture; target: RenderTarget | null } => {
     let current = input, held: RenderTarget | null = null;
@@ -1134,6 +1171,34 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const sigma = (Math.max(0, num(p.amount)) / 2) * scale;
       const made = blurOf(input.texture, p, s.rotation, sigma);
       if (made.target) out = made.target;
+    } else if (s.type === 'glow' && p.from === 'light') {
+      const sigma = (Math.max(0, num(p.size, 10)) / 2) * scale;
+      const bright = take('plain');
+      brights.src.value = input.texture;
+      brights.low.value = Math.max(0, Math.min(1, num(p.threshold, 0.5)));
+      run(brights.material, bright);
+      const close = blurred(bright.texture, sigma / 4, sigma / 4), wide = blurred(bright.texture, sigma, sigma);
+      out = take('plain');
+      lighting.src.value = input.texture;
+      lighting.wide.value = wide.texture;
+      lighting.close.value = close.texture;
+      lighting.amount.value = Math.max(0, num(p.strength, 0.8));
+      run(lighting.material, out);
+      give(close.target); give(wide.target); give(bright);
+    } else if (s.type === 'edges') {
+      const width = Math.max(0.5, num(p.width, 2)) * scale;
+      // (Smoothed by as much as it looks around: a wide line has no steps in it.)
+      const soft = blurred(input.texture, width / 5, width / 5);
+      const { rgb } = rgbOf(p.color ?? '#ffffff');
+      out = take('plain');
+      edging.src.value = input.texture;
+      edging.soft.value = soft.texture;
+      edging.reach.value = Math.max(0.5, width / 2);
+      edging.shape.value.set(Math.max(0, num(p.strength, 2)), Math.max(0, Math.min(1, num(p.threshold, 0.02))), Math.max(0, Math.min(1, num(p.keep))), p.outline === false ? 0 : 1);
+      edging.color.value.set(rgb[0], rgb[1], rgb[2]);
+      edging.pick.value.set(p.colors === 'drawing' || p.colors === 'one' ? 0 : 1, p.colors === 'drawing' ? 1 : 0, p.colors === 'one' ? 1 : 0);
+      run(edging.material, out);
+      give(soft.target);
     } else if (s.type === 'shadow' || s.type === 'glow') {
       const glow = s.type === 'glow';
       const strength = num(p.strength, 0.8), layers = glow ? Math.max(1, Math.ceil(strength)) : 1;
@@ -1857,7 +1922,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, periodic, displaceMapped, ...displace]) m.material.dispose();
+      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, brights, lighting, periodic, displaceMapped, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();

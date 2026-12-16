@@ -3388,15 +3388,19 @@ export function blur(name: string, params?: BlurParams, ...rest: EffectRest<Blur
 export function blur(...args: unknown[]): Effect<BlurParams> { return effect<BlurParams>("blur", ...(args as [])); }
 
 export interface GlowParams {
-  /** Size. Default 10. 0 to 100. In px. */
+  /** From. Default "shape". */
+  from?: "shape" | "light";
+  /** Size. Default 10. 0 to 200. In px. */
   size?: Num;
-  /** Color. Default "#09fdd1". */
+  /** Color. Default "#09fdd1". Only when from is shape. */
   color?: string;
+  /** Threshold. Default 0.5. 0 to 1. Only when from is light. */
+  threshold?: Num;
   /** Strength. Default 0.8. 0 to 3. */
   strength?: Num;
 }
 
-/** Glow. A coloured halo around the drawing, behind it. */
+/** Glow. A coloured halo around the drawing, behind it. From › Light: what is brighter than Threshold in the drawing gives off light of its own colour instead, over it and Size px around, as neon or a lamp does; at 0 % all of it does. Put it last, over a dark background. */
 export function glow(params?: GlowParams, ...rest: EffectRest<GlowParams>): Effect<GlowParams>;
 export function glow(name: string, params?: GlowParams, ...rest: EffectRest<GlowParams>): Effect<GlowParams>;
 export function glow(...args: unknown[]): Effect<GlowParams> { return effect<GlowParams>("glow", ...(args as [])); }
@@ -3608,6 +3612,42 @@ export interface ScrapeParams {
 export function scrape(params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): Effect<ScrapeParams>;
 export function scrape(name: string, params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): Effect<ScrapeParams>;
 export function scrape(...args: unknown[]): Effect<ScrapeParams> { return effect<ScrapeParams>("scrape", ...(args as [])); }
+
+export interface EdgesParams {
+  /** Width. Default 2. 0.5 to 40. In px. */
+  width?: Num;
+  /** Strength. Default 2. 0 to 20. */
+  strength?: Num;
+  /** Threshold. Default 0.02. 0 to 1. */
+  threshold?: Num;
+  /** Colors. Default "difference". */
+  colors?: "difference" | "drawing" | "one";
+  /** Color. Default "#ffffff". Only when colors is one. */
+  color?: string;
+  /** Outline. Default true. */
+  outline?: boolean;
+  /** Keep drawing. Default 0. 0 to 1. */
+  keep?: Num;
+  /** Area. Default "all". */
+  area?: "all" | "radial" | "band" | "points";
+  /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
+  center?: [Num, Num];
+  /** Radius. Default 0.3. 0 to 2. In fractions of the size. Only when area is radial or band. */
+  radius?: Num;
+  /** Falloff. Default 0.5. 0 to 1. Only when area is radial or band. */
+  falloff?: Num;
+  /** Angle. Default 0. Only when area is band. */
+  angle?: Num;
+  /** Points. Default [[0.5,0.2,0],[0.5,0.8,1]]. In fractions of the size. Only when area is points. */
+  points?: [number, number][];
+  /** Invert. Default false. Only when area is radial or band. */
+  invert?: boolean;
+}
+
+/** Edges. Edges: only the lines where the picture changes, over nothing: a photo, a Marble, a Texture or a gradient becomes threads of light. Width is how thick they are, Strength how bright a soft change gets and Threshold the changes too small to show. Colors: Difference, the colours of the change itself (dark to teal: teal); Drawing, those of the drawing there; One, a colour of yours. Outline draws the drawing's own outline too; Keep drawing brings the drawing back under the lines. Follow it with a Glow › Light for neon. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
+export function edges(params?: EdgesParams, ...rest: EffectRest<EdgesParams>): Effect<EdgesParams>;
+export function edges(name: string, params?: EdgesParams, ...rest: EffectRest<EdgesParams>): Effect<EdgesParams>;
+export function edges(...args: unknown[]): Effect<EdgesParams> { return effect<EdgesParams>("edges", ...(args as [])); }
 
 export interface PixelSortingParams {
   /** Direction. Default 0. */
@@ -4334,7 +4374,7 @@ declare module './core' {
     /** Blur. Blur in both directions or only one (motion blur: horizontal, vertical, or Angle, a line at any angle that turns with the object), on the whole drawing or only in an area. With an area the blur itself grows with it, from sharp to Amount (no double image between them). Area › Points: as many points as wanted, each with its own blur in px (Amount then hidden), moved and sized with its handles on the canvas; between them it blends by distance. The other filters with an Area take Points too. */
     blur(params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
     blur(name: string, params?: BlurParams, ...rest: EffectRest<BlurParams>): this;
-    /** Glow. A coloured halo around the drawing, behind it. */
+    /** Glow. A coloured halo around the drawing, behind it. From › Light: what is brighter than Threshold in the drawing gives off light of its own colour instead, over it and Size px around, as neon or a lamp does; at 0 % all of it does. Put it last, over a dark background. */
     glow(params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
     glow(name: string, params?: GlowParams, ...rest: EffectRest<GlowParams>): this;
     /** Halo. Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. Blend: how the halo is laid on the drawing (Inside) or on the Halos before it where they meet; what is behind the object is the object's own Blend. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners. */
@@ -4355,6 +4395,9 @@ declare module './core' {
     /** Scrape. Stretches a line of pixels through Center in the direction of Angle. Offset moves the sampling line. Amount extends it in px and pushes the rest of the picture along. Both sides extends it equally in both directions. */
     scrape(params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): this;
     scrape(name: string, params?: ScrapeParams, ...rest: EffectRest<ScrapeParams>): this;
+    /** Edges. Edges: only the lines where the picture changes, over nothing: a photo, a Marble, a Texture or a gradient becomes threads of light. Width is how thick they are, Strength how bright a soft change gets and Threshold the changes too small to show. Colors: Difference, the colours of the change itself (dark to teal: teal); Drawing, those of the drawing there; One, a colour of yours. Outline draws the drawing's own outline too; Keep drawing brings the drawing back under the lines. Follow it with a Glow › Light for neon. svertikGL only: SVG, Lottie and the command line show the drawing as it is. */
+    edges(params?: EdgesParams, ...rest: EffectRest<EdgesParams>): this;
+    edges(name: string, params?: EdgesParams, ...rest: EffectRest<EdgesParams>): this;
     /** Pixel Sorting. Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original. */
     pixelSorting(params?: PixelSortingParams, ...rest: EffectRest<PixelSortingParams>): this;
     pixelSorting(name: string, params?: PixelSortingParams, ...rest: EffectRest<PixelSortingParams>): this;
@@ -4556,6 +4599,7 @@ export const EFFECT_METHODS = {
   displace: "displace",
   glass: "glass",
   scrape: "scrape",
+  edges: "edges",
   pixelSorting: "pixelsorting",
   bevel: "bevel",
   reaction: "reaction",

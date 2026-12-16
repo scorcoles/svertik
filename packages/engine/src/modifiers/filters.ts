@@ -202,18 +202,39 @@ export const blur = defineModifier({
   filterPad: (p) => p.amount * 1.5 + 2,
 });
 
-/** Glow: a coloured halo around (behind the drawing). */
+/**
+ * Glow: a halo around the drawing, behind it, in one colour; or, From › Light, what is bright in it gives off light
+ * of its own colour, over the drawing and around it.
+ */
 export const glow = defineModifier({
   type: 'glow',
   label: 'Glow',
   kind: 'filter',
   params: {
-    size: { type: 'number', default: 10, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Size' },
-    color: { type: 'color', default: '#09fdd1', label: 'Color' },
+    from: { type: 'enum', default: 'shape', options: ['shape', 'light'] as const, label: 'From', animatable: false },
+    size: { type: 'number', default: 10, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Size' },
+    color: { type: 'color', default: '#09fdd1', label: 'Color', showIf: { from: ['shape'] } },
+    threshold: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Threshold', showIf: { from: ['light'] } },
     strength: { type: 'number', default: 0.8, min: 0, max: 3, step: 0.05, label: 'Strength' },
   },
   apply: same,
   filter: (p, { input, out, id }) => {
+    if (p.from === 'light') {
+      // What passes the threshold (here channel by channel), blurred wide and close, added as light.
+      const low = Math.min(0.99, Math.max(0, p.threshold)), slope = n(1 / (1 - low)), cut = n(-low / (1 - low));
+      const keep = ['R', 'G', 'B'].map((c) => `<feFunc${c} type="linear" slope="${slope}" intercept="${cut}"/>`).join('');
+      const s = n(Math.max(0, p.strength) / 2), sigma = Math.max(0, p.size) / 2;
+      return (
+        `<feComponentTransfer in="${input}" result="${id}-l">${keep}</feComponentTransfer>` +
+        // (Where nothing passes there is no light, however opaque the drawing: the opacity is the light's.)
+        `<feColorMatrix in="${id}-l" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0.34 0.33 0.33 0 0" result="${id}-a"/>` +
+        `<feComposite in="${id}-a" in2="${input}" operator="in" result="${id}-k"/>` +
+        `<feGaussianBlur in="${id}-k" stdDeviation="${n(sigma)}" result="${id}-w"/>` +
+        `<feGaussianBlur in="${id}-k" stdDeviation="${n(sigma / 4)}" result="${id}-c"/>` +
+        `<feComposite in="${id}-w" in2="${id}-c" operator="arithmetic" k1="0" k2="${s}" k3="${s}" k4="0" result="${id}-g"/>` +
+        `<feBlend in="${id}-g" in2="${input}" mode="screen" result="${out}"/>`
+      );
+    }
     // Above 1: the halo adds to itself (more intense, without growing).
     const layers = Math.max(1, Math.ceil(p.strength));
     const each = Math.min(1, p.strength / layers);
@@ -560,6 +581,29 @@ export const scrape = defineModifier({
     return `<feImage href="data:image/svg+xml;utf8,${encodeURIComponent(map)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" result="${id}-map"/>` +
       `<feDisplacementMap in="${input}" in2="${id}-map" scale="${n(2 * p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
   },
+});
+
+/**
+ * Edges: only the lines where the painted result changes, as light as the change is strong. What is between them goes
+ * (Keep brings the drawing back under them). SVG retains the input.
+ */
+export const edges = defineModifier({
+  type: 'edges',
+  label: 'Edges',
+  kind: 'filter',
+  params: {
+    width: { type: 'number', default: 2, min: 0.5, max: 40, step: 0.5, unit: 'px', label: 'Width' },
+    strength: { type: 'number', default: 2, min: 0, max: 20, step: 0.1, label: 'Strength' },
+    threshold: { type: 'number', display: 'percent', default: 0.02, min: 0, max: 1, step: 0.01, label: 'Threshold' },
+    colors: { type: 'enum', options: ['difference', 'drawing', 'one'] as const, default: 'difference', label: 'Colors', animatable: false },
+    color: { type: 'color', default: '#ffffff', label: 'Color', showIf: { colors: ['one'] } },
+    outline: { type: 'boolean', default: true, label: 'Outline' },
+    keep: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Keep drawing' },
+    ...AREA,
+  },
+  apply: same,
+  filter: (_p, { input, out }) => `<feOffset in="${input}" dx="0" dy="0" result="${out}"/>`,
+  filterPad: (p) => p.width + 2,
 });
 
 /** Stable local ordering of pixels in the painted result. SVG retains the input. */

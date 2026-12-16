@@ -1528,9 +1528,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,24]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-5. **`glow`** (Glow, menu Filters): A coloured halo around the drawing, behind it.
-   - `size`: number, default `10`, 0..100, px
-   - `color`: color, default `"#09fdd1"`
+5. **`glow`** (Glow, menu Filters): A coloured halo around the drawing, behind it. From › Light: what is brighter than Threshold in the drawing gives off light of its own colour instead, over it and Size px around, as neon or a lamp does; at 0 % all of it does. Put it last, over a dark background.
+   - `from`: "shape" | "light", default `"shape"`, not animatable
+   - `size`: number, default `10`, 0..200, px
+   - `color`: color, default `"#09fdd1"`, only when `from` is `shape`
+   - `threshold`: number, default `0.5`, 0..1, only when `from` is `light`
    - `strength`: number, default `0.8`, 0..3
 6. **`halo`** (Halo, menu Filters): Halo: matter around the drawing, outside its outline, in its own Color. Its strength follows the distance to the outline: Density at the edge, none from Reach on, thinning out along Falloff (1: a straight ramp; more: sooner). Reach variation and Density variation make it uneven along the outline, each by a slow noise of its own, Scale across: reaching up to twice as far here and hardly there, denser and thinner (Seed changes where). Side › Inside puts it within the drawing instead, from the outline inwards and over the fill. Matter, in svertikGL: Turbulence bends its masses and wears it away the further out it is, in structures of several sizes (Detail: how many; Roughness: how strong the small ones), leaving the outline as it is; Evolution moves it (a formula such as scene.time * 0.3: the masses drift and the structures churn) (for pigment, put a Grain inside the Halo: Stipple makes specks, more of them where it is stronger). Streaks, in svertikGL: threads straight out from the outline, most short and a few up to twice the reach, Width across at the outline, and Lean tilts them all one way (a swirl). Offset moves where it is measured from, so it is wider on one side and thinner or gone on the other (a crescent). Several Halos on one object are layers: each measures from the drawing itself, not from the Halo before it (an Inside and an Outside, or two Outside with different settings), and Hide object goes for all of them. Filters placed inside it (Grain, Ink, Blur, Displace…) apply to the halo alone, not to the drawing; deformers placed inside it (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective) warp the halo as a picture, in svertikGL, and Hide object leaves only the halo, with the place of the drawing empty. It ends at a finite distance, unlike Glow, and leaves the drawing itself as it is, so another shape laid over it makes an eclipse. Blend: how the halo is laid on the drawing (Inside) or on the Halos before it where they meet; what is behind the object is the object's own Blend. svertikGL measures the real distance, whatever the shape; as an SVG filter it is an approximation, shorter at thin parts and corners.
    - `side`: "outside" | "inside", default `"outside"`
@@ -1618,7 +1620,22 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `offset`: number, default `0`, -2000..2000, px
    - `amount`: number, default `80`, 0..2000, px
    - `both` (**Both sides**): boolean, default `false`
-12. **`pixelsorting`** (Pixel Sorting, menu GL): Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original.
+12. **`edges`** (Edges, menu GL): Edges: only the lines where the picture changes, over nothing: a photo, a Marble, a Texture or a gradient becomes threads of light. Width is how thick they are, Strength how bright a soft change gets and Threshold the changes too small to show. Colors: Difference, the colours of the change itself (dark to teal: teal); Drawing, those of the drawing there; One, a colour of yours. Outline draws the drawing's own outline too; Keep drawing brings the drawing back under the lines. Follow it with a Glow › Light for neon. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
+   - `width`: number, default `2`, 0.5..40, px
+   - `strength`: number, default `2`, 0..20
+   - `threshold`: number, default `0.02`, 0..1
+   - `colors`: "difference" | "drawing" | "one", default `"difference"`, not animatable
+   - `color`: color, default `"#ffffff"`, only when `colors` is `one`
+   - `outline`: boolean, default `true`
+   - `keep` (**Keep drawing**): number, default `0`, 0..1
+   - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
+   - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
+   - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`
+   - `falloff`: number, default `0.5`, 0..1, only when `area` is `radial` or `band`
+   - `angle`: angle, default `0`, only when `area` is `band`
+   - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,1]]`, fraction, not animatable, only when `area` is `points`
+   - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
+13. **`pixelsorting`** (Pixel Sorting, menu GL): Sorts runs of pixels along Direction by brightness or a channel. Low and High limit the range. Transparent pixels and values outside the range break a run. Samples sets the block length, Pixel step the spacing between samples and Offset the block origin, in render pixels. A flat colour stays flat. Try a photo, gradient or Texture. WebGPU only. SVG keeps the original.
    - `direction`: angle, default `0`
    - `channel`: "brightness" | "red" | "green" | "blue" | "alpha", default `"brightness"`, not animatable
    - `low`: number, default `0`, 0..1
@@ -1634,7 +1651,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `angle`: angle, default `0`, only when `area` is `band`
    - `points`: points, default `[[0.5,0.2,0],[0.5,0.8,1]]`, fraction, not animatable, only when `area` is `points`
    - `invert`: boolean, default `false`, only when `area` is `radial` or `band`
-13. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
+14. **`bevel`** (Bevel, menu Filters): Relief: light and shade on the edges, as if the drawing had volume. The light comes from `angle` at `elevation`; `depth` is the bevel width, `height` how much it stands out, `shine` the highlight.
    - `depth`: number, default `4`, 0.5..60, px
    - `height`: number, default `3`, 0..20
    - `angle` (**Light**): angle, default `-135`
@@ -1642,7 +1659,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `strength`: number, default `0.8`, 0..1
    - `shine`: number, default `0.5`, 0..2
    - `shininess`: number, default `20`, 1..128
-14. **`reaction`** (Reaction, menu Experimental): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. Zones: other Objects (they may be hidden and move) where it fills in denser (Density above 0, up to Dense again) or is kept out (below 0, the stripes going round them), with a Softness px edge. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
+15. **`reaction`** (Reaction, menu Experimental): A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). Speed is how many steps a frame; Draw, its outlines (Width) or the stripes filled, in Color over Background. Zones: other Objects (they may be hidden and move) where it fills in denser (Density above 0, up to Dense again) or is kept out (below 0, the stripes going round them), with a Softness px edge. It grows from the frame before: play it with Infinite time. svertikGL only; SVG shows the drawing as it is.
    - `pattern`: "labyrinth" | "spots" | "holes" | "coral", default `"labyrinth"`, not animatable
    - `spacing`: number, default `18`, 4..120, px
    - `dense`: number, default `0.45`, 0.2..1
@@ -1655,7 +1672,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `zones` (**Objects**): nodes, default `[]`, not animatable
    - `density`: number, default `0.5`, -1..1
    - `softness`: number, default `8`, 0..200, px
-15. **`cloth`** (Cloth, menu GL): The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time.
+16. **`cloth`** (Cloth, menu GL): The whole drawing (a text, a picture, a group) printed on a sheet of cloth that hangs, folds and waves in depth, simulated and lit on the GPU (svertikGL; SVG keeps the drawing). Hold is where it hangs from: its top edge (a curtain), its left edge (a flag), its two top corners, any Points, or nothing, and it falls. Gather draws the held edge together in Pleats (animate it to open a curtain). A Wind on the same object blows it. Bodies are other objects, hidden or moving, that push it towards the viewer from behind, each as a ball as wide as it is; Press is how far they come through. Stiffness makes its folds wider, Stretch makes it elastic, and it does not pass through itself. Use it with Infinite time.
    - `hold`: "top" | "left" | "corners" | "points" | "none", default `"top"`, not animatable
    - `points`: points, default `[[0.5,0]]`, fraction, not animatable, only when `hold` is `points`
    - `gather`: number, default `0.2`, 0..0.85, only when `hold` is `top` or `left` or `corners`
@@ -1673,18 +1690,18 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `shine`: number, default `0.2`, 0..1
    - `perspective`: number, default `0.4`, 0..1
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
-16. **`feedback`** (Feedback, menu GL): The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
+17. **`feedback`** (Feedback, menu GL): The picture keeps its history: each frame what was there before is turned (Turn, degrees a second), grown (Zoom, how much larger a second) and moved (Drift, px a second) about Center (a point of the document), and fades (Persistence: seconds to half), with the drawing as it is now over it. Trails, tunnels, a cloud that draws its own path. It covers the whole document and runs on from the frame before, so it shows while playing, forwards or backwards (a jump clears it); changed with time still, it shows its settings on the drawing as it is. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
    - `persistence`: number, default `0.6`, 0.02..5, s
    - `turn`: number, default `30`, -720..720, °/s
    - `zoom`: number, default `0.2`, -0.9..4
    - `drift`: point, default `[0,0]`, px
    - `center`: point, default `[0.5,0.5]`, fraction
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
-17. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
+18. **`thicken`** (Thicken, menu Filters): Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). Works on whatever is painted: text, strokes, anything.
    - `mode`: "grow" | "outline", default `"grow"`, not animatable
    - `amount`: number, default `3`, -40..40, px
    - `color`: color, default `"#ffffff"`, only when `mode` is `outline`
-18. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
+19. **`tone`** (Tone, menu Filters): Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. On the whole drawing or only in an area.
    - `mode`: "posterize" | "duotone" | "invert", default `"posterize"`, not animatable
    - `levels`: number, default `4`, 2..16, only when `mode` is `posterize`
    - `dark` (**Shadows**): color, default `"#1b1464"`, only when `mode` is `duotone`

@@ -150,6 +150,8 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Soft'), params: { size: 30, strength: 0.6, color: '#ffffff' } },
     { name: t('Hot'), params: { size: 18, strength: 1.5, color: '#ff5a1f' } },
     { name: t('Pulse'), params: { size: fx('12 + 8 * sin(scene.time * 4)', 12), strength: 1 } },
+    { name: t('Own light'), tip: t('What is bright glows in its own colour'), params: { from: 'light', size: 40, threshold: 0.4, strength: 1.2 } },
+    { name: t('Haze'), tip: t('All of it gives off light, far around'), params: { from: 'light', size: 120, threshold: 0, strength: 0.8 } },
   ],
   // (The colour is the drawing's business: these leave Halo's own, black, unless they are about light.)
   halo: [
@@ -454,6 +456,12 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Open out'), params: { angle: 90, amount: 60, both: true } },
     { name: t('Moving seam'), params: { angle: -45, amount: 70, offset: fx('45 * sin(scene.time * 2)') } },
   ],
+  edges: [
+    { name: t('Threads'), tip: t('Thin lines in the colours of the change'), params: { width: 1.5, strength: 3 } },
+    { name: t('Neon tubes'), params: { width: 8, strength: 3, threshold: 0.05 } },
+    { name: t('Pencil'), tip: t('Dark lines alone'), params: { width: 2, strength: 2.5, colors: 'one', color: '#1c1c22' } },
+    { name: t('Drawn over'), tip: t('White lines over the drawing'), params: { width: 2, strength: 2, colors: 'one', color: '#ffffff', keep: 1 } },
+  ],
   pixelsorting: [
     { name: t('Light bands'), params: { low: 0.45, length: 24 } },
     { name: t('Vertical streaks'), params: { direction: 90, length: 32, stride: 3 } },
@@ -507,7 +515,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints (or paints in full: Glass's rings, Fold's light): their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['pixelsorting', 'texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
+export const GPU_PRESETS = new Set(['pixelsorting', 'edges', 'texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,

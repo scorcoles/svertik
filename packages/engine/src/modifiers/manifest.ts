@@ -142,6 +142,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   scrape: one(() => import('./filters'), 'scrape'),
   pixelsorting: one(() => import('./filters'), 'pixelSorting'),
   glass: one(() => import('./filters'), 'glass'),
+  edges: one(() => import('./filters'), 'edges'),
   glow: one(() => import('./filters'), 'glow'),
   halo: one(() => import('./filters'), 'halo'),
   grain: one(() => import('./filters'), 'grain'),
