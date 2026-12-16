@@ -933,6 +933,8 @@ export class Editor {
       if (owner && this.isLocked(owner.id)) return;
       const layer = owner ? this.layerOf(owner.id) : null;
       if (layer) this.#activeLayer = layer.id;
+      // An effect ends a Path's point editing: its own handles (hidden while a tool is armed) are what is worked on now.
+      if (this.tool === 'nodes' && owner && owner.id !== id) { this.tool = null; this.editingPath = null; }
     }
     this.#selected = id;
     this.also = [];

@@ -1755,3 +1755,19 @@ describe('the point worked on in a list of points', () => {
     expect(e.pickedPoint).toBeNull();
   });
 });
+
+it('selecting an effect ends point editing, so its handles show again', () => {
+  const e = new Editor();
+  e.load('<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', 'x.svg');
+  e.addShape('path');
+  const path = e.selected!;
+  e.add('pin');
+  const pin = e.selected!;
+  e.selected = path;
+  e.startPointEditing(path);
+  expect([e.tool, e.editingPath]).toEqual(['nodes', path]);
+  e.selected = path;
+  expect(e.tool).toBe('nodes');
+  e.selected = pin;
+  expect([e.tool, e.editingPath, e.current?.type]).toEqual([null, null, 'pin']);
+});

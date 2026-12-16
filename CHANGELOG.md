@@ -21,6 +21,7 @@ svertik is alpha software. Save project files regularly.
 - Gradient on lines alone (String Art, Wave Lines, an open path with no fill) paints their stroke, whatever Apply to says: they have no fill to paint.
 
 ### Fixed
+- Selecting an effect after editing a Path's points shows its handles on the canvas again.
 - A Gradient over many lines (String Art) is one draw on the GPU instead of one per line: several times faster.
 
 ## 0.0.66
