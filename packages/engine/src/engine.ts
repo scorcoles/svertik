@@ -95,6 +95,9 @@ export interface EngineOptions {
   locals?: boolean;
 }
 
+/** What a Wind before them carries (besides Rope and Gravity). */
+const CARRIED = new Set(['physics', 'swarm', 'particles', 'cloth', 'marble', 'sand']);
+
 export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptions: EngineOptions = {}): Engine {
   const registry = new Map(modifiers.map((m) => [m.type, m]));
 
@@ -162,6 +165,17 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
   const evaluateStack = (input: StackInput) => evaluateStackSteps(input).at(-1)!;
 
   /**
+   * A Wind is for the simulation after it. One put after a Rope or a Gravity, with no simulation left for it to
+   * blow, is taken as if it were before the last of them: the order they were added in doesn't matter.
+   */
+  function airFirst(stack: ModifierInstance[]): ModifierInstance[] {
+    const blown = stack.reduce((last, inst, i) => (inst.enabled !== false && (inst.type === 'rope' || inst.type === 'gravity') ? i : last), -1);
+    const after = blown < 0 ? [] : stack.slice(blown + 1), winds = after.filter((inst) => inst.type === 'wind' && inst.enabled !== false);
+    if (!winds.length || after.some((inst) => inst.enabled !== false && CARRIED.has(inst.type))) return stack;
+    return [...stack.slice(0, blown), ...winds, stack[blown]!, ...after.filter((inst) => !winds.includes(inst))];
+  }
+
+  /**
    * A stack applied to a geometry with its reference box (for objects and groups).
    * With `memo`, it keeps each step's result: if the starting geometry is the same and the first
    * effects haven't changed, they are reused (animating the last of the stack doesn't redo the ones above).
@@ -170,6 +184,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
   function runStack(geo: Geometry, stack: ModifierInstance[], ref: Bounds, resolution: number, target?: TargetLookup, memo?: StepMemo, refs?: StackRefs, trail?: TrailLookup, history?: (inst: ModifierInstance) => HistoryLookup | undefined, rebuild?: (params: Record<string, number>, weight?: number, from?: Record<string, number>) => Geometry | null, alternatives?: { sources: Geometry[]; seed: number }): Geometry {
     // Subdivision follows the reference box, which changes after an effect that reframes (a Clone grid): a
     // deformer after it bends at the scale of the whole grid, so tiny copies must not be cut at the source's scale.
+    stack = airFirst(stack);
     let res = Math.max(ref.width, ref.height) * resolution || 1;
     let reuse = !!memo && memo.base === geo && memo.resolution === resolution;
     if (memo && !reuse) Object.assign(memo, { base: geo, resolution, steps: [] });

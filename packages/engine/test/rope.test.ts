@@ -147,3 +147,10 @@ it('goes on as its lines change: no start again, and a single frame moves little
   expect(most).toBeGreaterThan(0.05);
   expect(most).toBeLessThan(6);
 });
+
+it('a Wind blows it before or after it in the stack', () => {
+  const engine = createEngine(builtins);
+  const at = (...types: string[]) => JSON.stringify(engine.evaluateDocument({ version: 1, objects: [{ kind: 'shape', id: 'l', name: 'L', shape: 'line', params: { length: 200 }, stack: types.map((type) => ({ id: `${types.join('-')}-${type}`, type, params: type === 'rope' ? { time: 1, slack: 0.2 } : { time: 1 } })) }] } as never).geometry.shapes.map((s) => s.subpaths));
+  expect(at('rope', 'wind')).toBe(at('wind', 'rope'));
+  expect(at('rope', 'wind')).not.toBe(at('rope'));
+});
