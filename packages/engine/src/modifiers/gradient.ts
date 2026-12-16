@@ -1,28 +1,8 @@
 import { mixColor, parseColor, toHex } from '../color';
 import { bounds, type Gradient, type Shape } from '../geometry';
 import { defineModifier } from '../modifier';
+import { isLines, joined } from '../lines';
 import { blendParam, laid, paintOpacityParam } from './laid';
-
-/** Lines alone (String Art, Wave Lines, Hatch…): open and unfilled. A gradient on the fill has nowhere to go but their stroke. */
-const isLines = (s: Shape) => s.style.fill === 'none' && !!s.style.stroke && s.style.stroke !== 'none' && s.subpaths.length > 0 && s.subpaths.every((sp) => !sp.closed);
-
-/**
- * Lines that follow one another with the same look, as one shape: with one opaque gradient across them all they look
- * the same, and svertikGL paints them in one draw instead of hundreds.
- */
-function joined(shapes: Shape[]): Shape[] {
-  const out: Shape[] = [];
-  let last = '', into: Shape['subpaths'] = [];
-  for (const s of shapes) {
-    const one = isLines(s) && !s.batch && !s.instance && !s.gradients?.length && !s.style['mix-blend-mode'] && [s.style.opacity, s.style['stroke-opacity']].every((v) => v === undefined || Number(v) >= 1);
-    const { subpaths, clone: _clone, ...look } = s;
-    const key = one ? JSON.stringify(look) : '';
-    if (key && key === last) into.push(...subpaths);
-    else out.push(key ? { ...s, subpaths: (into = [...subpaths]) } : s);
-    last = key;
-  }
-  return out;
-}
 
 /**
  * A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus),

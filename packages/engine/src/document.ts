@@ -637,6 +637,9 @@ export function createDocumentEvaluator(
       const sceneFrame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : { x: -500, y: -500, width: 1000, height: 1000 };
       // Returns the node's geometry in its parent's coordinates.
       // `direct`: what the node draws goes to the frame only moved (no group above it has effects).
+      /** How many groups around the node being worked out are translucent or blended. */
+      let seenThrough = 0;
+      const isSeenThrough = (node: SceneNode) => (typeof node.opacity === 'number' && node.opacity < 1) || (!!node.blend && node.blend !== 'normal');
       const evalNode = (node: SceneNode, parentMatrix: Mat, direct = true): Shape[] => {
         seen.add(node.id);
         if (node.kind === 'effector' || (node.kind === 'instance' && node.mouse)) return [];
@@ -784,7 +787,7 @@ export function createDocumentEvaluator(
           let head = split.head;
           // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
           // them is the last to make shapes, runStack knows).
-          if (options.locals && direct && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true }));
+          if (options.locals && direct && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
           const tail = split.tail;
           // Reuse the source key, including text font revisions and percentage dimensions.
           // Serializing the parameters again here would walk every point in a Path twice per frame.
@@ -862,7 +865,9 @@ export function createDocumentEvaluator(
           const child = node.children[i]!;
           // (Filters and masks leave the geometry as it is: under a group that has only those, a child's effects
           // are still the last to read what they make, and may leave it to the renderer.)
+          if (isSeenThrough(node)) seenThrough++;
           const out = evalNode(child, IDENTITY, direct && !stack.some((inst) => inst.enabled !== false && !options.passive?.(inst)));
+          if (isSeenThrough(node)) seenThrough--;
           const element = child.kind === 'group' ? child.elementIndex ?? i : i;
           childShapes.push(...out.map(s => ({ ...s, ...(pokesOf.has(s.node ?? '') ? { pokes: pokesOf.get(s.node!) } : {}), ...(burstsOf.has(s.node ?? '') ? { bursts: burstsOf.get(s.node!) } : {}), ...(dragsOf.has(s.node ?? '') ? { drags: dragsOf.get(s.node!) } : {}), clone: elementKey(element, s.clone ?? 0), ...(s.bodyGroup !== undefined ? { bodyGroup: elementKey(element, s.bodyGroup) } : {}), ...(child.kind === 'group' && child.eventIndex !== undefined ? { emission: child.eventIndex } : {}) })));
         }
@@ -878,7 +883,7 @@ export function createDocumentEvaluator(
         let refs: StackRefs = {};
         let result = inner;
         // A group's effects are told too when nothing else reads what its stack makes (see ModifierContext.final).
-        if (options.locals && direct && !node.composition && !shared.has(node.id)) stack = stack.map((inst) => ({ ...inst, final: true }));
+        if (options.locals && direct && !node.composition && !shared.has(node.id)) stack = stack.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.

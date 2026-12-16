@@ -1,38 +1,9 @@
-import { flatten, insidePolygons, line, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
+import { figureOf } from '../figure-cut';
+import { flatten, line, type Geometry, type Shape, type SubPath } from '../geometry';
 import { polylines, pointAt } from '../paths';
+import { joined } from '../lines';
 import { defineModifier } from '../modifier';
 import { figures } from './separate';
-
-/** The parts of the chord a–b inside a figure (its outline and holes as polygons). `size`: shorter ones than a sliver of it are left out. */
-export function within(a: Vec2, b: Vec2, polys: Vec2[][], size: number): [Vec2, Vec2][] {
-  const dx = b[0] - a[0], dy = b[1] - a[1], cuts = [0, 1];
-  for (const poly of polys) for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const p = poly[j]!, q = poly[i]!;
-    // Which side of the chord each end of this side of the outline is on.
-    const u = (p[0] - a[0]) * dy - (p[1] - a[1]) * dx, v = (q[0] - a[0]) * dy - (q[1] - a[1]) * dx;
-    if (u > 0 === v > 0) continue;
-    const k = u / (u - v), x = p[0] + (q[0] - p[0]) * k, y = p[1] + (q[1] - p[1]) * k;
-    const t = ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy);
-    if (t > 0 && t < 1) cuts.push(t);
-  }
-  cuts.sort((m, n) => m - n);
-  const at = (t: number): Vec2 => [a[0] + dx * t, a[1] + dy * t], length = Math.hypot(dx, dy);
-  const out: [Vec2, Vec2][] = [];
-  let from = -1;
-  for (let i = 1; i < cuts.length; i++) {
-    const t0 = cuts[i - 1]!, t1 = cuts[i]!;
-    const inside = insidePolygons(polys, at((t0 + t1) / 2));
-    if (inside && from < 0) from = t0;
-    // (A hair outside, where the polygon leaves its curve, doesn't cut the line in two.)
-    const ends = !inside && (t1 - t0) * length > size * 2e-3;
-    if (from >= 0 && (ends || i === cuts.length - 1)) {
-      const to = inside ? t1 : t0;
-      if ((to - from) * length > size * 2e-3) out.push([at(from), at(to)]);
-      from = -1;
-    }
-  }
-  return out;
-}
 
 /**
  * Draws straight chords between evenly sampled positions on each closed input contour. Inside: each chord is cut by
@@ -46,13 +17,13 @@ export const stringart = defineModifier({
     phase: { type: 'angle', default: 0, label: 'Phase' },
     inside: { type: 'boolean', default: true, label: 'Inside', animatable: false, random: false },
   },
-  apply(geo, p): Geometry {
+  apply(geo, p, ctx): Geometry {
     const count = Math.max(8, Math.min(256, Math.round(p.points)));
     const skip = 1 + ((Math.max(1, Math.round(p.skip)) - 1) % (count - 1));
     const output: Shape[] = [];
     for (const source of geo.shapes) {
       for (const contours of p.inside ? figures(source) : [source.subpaths]) {
-        const closed: SubPath[] = p.inside ? contours.filter((sp) => sp.closed) : [], polys = closed.map((sp) => flatten(sp, Math.max(2, Math.min(8, Math.ceil(200 / sp.segs.length)))));
+        const closed: SubPath[] = p.inside ? contours.filter((sp) => sp.closed) : [], figure = closed.length ? figureOf(closed.map((sp) => flatten(sp, Math.max(2, Math.min(8, Math.ceil(200 / sp.segs.length)))))) : null;
         const polylinesForShape = polylines({ viewBox: geo.viewBox, shapes: [{ ...source, subpaths: contours }] }, 20).filter((path) => path.closed && path.length > 1e-6);
         for (const path of polylinesForShape) {
           const offset = (((p.phase % 360) + 360) % 360 / 360) * path.length;
@@ -66,7 +37,7 @@ export const stringart = defineModifier({
             pairs.add(key);
             const a = points[i]!, b = points[j]!;
             if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
-            const parts = p.inside ? within(a, b, polys, path.length) : [[a, b] as const];
+            const parts = p.inside ? figure?.parts(a, b, path.length * 2e-3) ?? [] : [[a, b] as const];
             if (!parts.length) continue;
             const stroke = source.style.stroke && source.style.stroke !== 'none'
               ? source.style.stroke
@@ -82,6 +53,7 @@ export const stringart = defineModifier({
         }
       }
     }
-    return { viewBox: geo.viewBox, shapes: output };
+    // (Hundreds of lines nothing else tells apart: one shape, one draw.)
+    return { viewBox: geo.viewBox, shapes: ctx.last ? joined(output) : output };
   },
 });

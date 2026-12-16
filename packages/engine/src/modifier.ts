@@ -193,7 +193,7 @@ export interface ModifierContext {
    * a later effect could not see. Absent when not known.
    */
   following?: readonly string[];
-  /** `final`, and what comes after works on the whole drawing (filters) or only says what air there is (Wind): its shapes may be joined. */
+  /** `final`, and what comes after works on the whole drawing (filters) or only says what air there is (Wind), with the object opaque (seen through, each line shows over the next): its shapes may be joined. */
   last?: boolean;
   /**
    * Each › Shape: the shape this stack starts from, rebuilt with other values for its own parameters (Inner,

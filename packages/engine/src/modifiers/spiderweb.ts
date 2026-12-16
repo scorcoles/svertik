@@ -1,8 +1,9 @@
+import { figureOf, type Figure } from '../figure-cut';
 import { flatten, line, type Cubic, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
+import { joined } from '../lines';
 import { defineModifier } from '../modifier';
 import { rng } from '../random';
 import { figures } from './separate';
-import { within } from './stringart';
 
 /** Pieces a thread is cut in to see where it leaves the figure. */
 const PIECES = 6;
@@ -18,11 +19,16 @@ const along = (a: Vec2, s: Cubic, t: number): Vec2 => {
 };
 
 /** The parts of a thread inside the figure: itself when it is whole, or the runs of it that are. */
-function clipped(a: Vec2, s: Cubic, polys: Vec2[][], size: number): SubPath[] {
+function clipped(a: Vec2, s: Cubic, figure: Figure): SubPath[] {
+  const least = Math.max(figure.width, figure.height) * 2e-4;
+  const { c1, c2, p: b } = s;
+  const side = figure.side(Math.min(a[0], c1[0], c2[0], b[0]), Math.min(a[1], c1[1], c2[1], b[1]), Math.max(a[0], c1[0], c2[0], b[0]), Math.max(a[1], c1[1], c2[1], b[1]));
+  if (side >= 0) return side ? [{ start: a, segs: [s], closed: false }] : [];
   const runs: Vec2[][] = [];
   let whole = true, from = a;
   for (let i = 1; i <= PIECES; i++) {
-    const to = i === PIECES ? s.p : along(a, s, i / PIECES), parts = within(from, to, polys, size);
+    const to = i === PIECES ? s.p : along(a, s, i / PIECES), clear = figure.side(Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1]));
+    const parts: [Vec2, Vec2][] = clear < 0 ? figure.parts(from, to, least) : clear ? [[from, to]] : [];
     if (parts.length !== 1 || parts[0]![0] !== from && Math.hypot(parts[0]![0][0] - from[0], parts[0]![0][1] - from[1]) > 1e-6 || Math.hypot(parts[0]![1][0] - to[0], parts[0]![1][1] - to[1]) > 1e-6) whole = false;
     for (const [p, q] of parts) {
       const last = runs[runs.length - 1], end = last?.[last.length - 1];
@@ -65,30 +71,29 @@ export const spiderweb = defineModifier({
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { web: ['orb'] } },
     seed: { type: 'seed', default: 1, label: 'Seed' },
   },
-  apply(geo, p): Geometry {
+  apply(geo, p, ctx): Geometry {
     const output: Shape[] = [];
     const uneven = Math.max(0, Math.min(1, p.irregularity)), sag = Math.max(0, p.sag);
-    let figure = 0;
+    let index = 0;
     for (const source of geo.shapes) for (const contours of figures(source)) {
       const polys = contours.filter((sp) => sp.closed).map((sp) => flatten(sp, Math.max(2, Math.min(8, Math.ceil(200 / sp.segs.length)))));
       if (!polys.length) continue;
-      const rand = rng(Math.round(p.seed) * 7919 + figure++ * 104729);
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const poly of polys) for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      const size = Math.max(x1 - x0, y1 - y0);
-      if (!(size > 0)) continue;
+      const rand = rng(Math.round(p.seed) * 7919 + index++ * 104729);
+      const figure = figureOf(polys);
+      if (!figure) continue;
       const painted = source.style.stroke && source.style.stroke !== 'none';
       const stroke = painted ? source.style.stroke! : source.style.fill && source.style.fill !== 'none' ? source.style.fill : '#333333';
       const style = { ...source.style, fill: 'none', stroke, 'stroke-width': painted ? source.style['stroke-width'] ?? '1.5' : '1.5' };
       const add = (a: Vec2, s: Cubic): SubPath[] => {
-        const subpaths = clipped(a, s, polys, size * 0.1);
+        const subpaths = clipped(a, s, figure);
         if (subpaths.length) output.push({ ...source, style, subpaths, clone: output.length });
         return subpaths;
       };
       if (p.web === 'tangle') tangle(polys, Math.max(2, Math.min(400, Math.round(p.threads))), sag, uneven, rand, add);
-      else orb([x0 + (x1 - x0) * p.center[0], y0 + (y1 - y0) * p.center[1]], polys, Math.max(3, Math.min(64, Math.round(p.spokes))), Math.max(1, Math.min(40, Math.round(p.turns))), sag, uneven, rand, add);
+      else orb([figure.x + figure.width * p.center[0], figure.y + figure.height * p.center[1]], polys, Math.max(3, Math.min(64, Math.round(p.spokes))), Math.max(1, Math.min(40, Math.round(p.turns))), sag, uneven, rand, add);
     }
-    return { viewBox: geo.viewBox, shapes: output };
+    // (Hundreds of lines nothing else tells apart: one shape, one draw.)
+    return { viewBox: geo.viewBox, shapes: ctx.last ? joined(output) : output };
   },
 });
 

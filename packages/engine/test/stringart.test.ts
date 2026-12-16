@@ -25,6 +25,22 @@ describe('String Art', () => {
     expect(a.length).toBeGreaterThan(40);
     expect(b.length - a.length).toBeLessThanOrEqual(0);
   });
+  it('its strings, and a web\'s, are one shape for a renderer that only paints them, unless they are seen through', () => {
+    for (const type of ['stringart', 'spiderweb']) {
+      const engine = createEngine(builtins, { locals: true });
+      const count = (own: Record<string, unknown>, group: Record<string, unknown>, after: unknown[] = []) => engine.evaluateDocument({ version: 1, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [], ...group, children: [
+        { kind: 'shape', id: 'o', name: 'O', shape: 'ellipse', params: { width: 100, height: 100, fill: true, fillColor: '#ff0000' }, stack: [{ id: 's', type, params: {} }, ...after], ...own },
+      ] }] } as unknown as SceneV1).geometry.shapes.length;
+      expect(count({}, {})).toBe(1);
+      const many = count({ opacity: 0.5 }, {});
+      expect(many).toBeGreaterThan(50);
+      expect(count({}, {})).toBe(1);
+      expect(count({}, { opacity: 0.5 })).toBe(many);
+      expect(count({ blend: 'screen' }, {})).toBe(many);
+      expect(count({}, {}, [{ id: 'c', type: 'color', params: { mode: 'random' } }])).toBe(many);
+      expect(count({}, {})).toBe(1);
+    }
+  });
   it('a Gradient after it goes on the strings, and they are one shape for a renderer that only paints them', () => {
     const scene = { version: 1, objects: [{ kind: 'shape', id: 'o', name: 'O', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 's', type: 'stringart', params: {} }, { id: 'g', type: 'gradient', params: {} }] }] } as unknown as SceneV1;
     const shapes = (locals: boolean) => createEngine(builtins, { locals }).evaluateDocument(scene).geometry.shapes;
