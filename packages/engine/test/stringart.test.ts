@@ -25,4 +25,16 @@ describe('String Art', () => {
     expect(a.length).toBeGreaterThan(40);
     expect(b.length - a.length).toBeLessThanOrEqual(0);
   });
+  it('a Gradient after it goes on the strings, and they are one shape for a renderer that only paints them', () => {
+    const scene = { version: 1, objects: [{ kind: 'shape', id: 'o', name: 'O', shape: 'ellipse', params: { width: 100, height: 100 }, stack: [{ id: 's', type: 'stringart', params: {} }, { id: 'g', type: 'gradient', params: {} }] }] } as unknown as SceneV1;
+    const shapes = (locals: boolean) => createEngine(builtins, { locals }).evaluateDocument(scene).geometry.shapes;
+    const many = shapes(false), one = shapes(true);
+    expect(many.length).toBeGreaterThan(50);
+    expect(many.every((s) => s.style.stroke!.startsWith('url(') && s.style.fill === 'none')).toBe(true);
+    expect(one).toHaveLength(1);
+    expect(one[0]!.subpaths.map((sp) => sp.start)).toEqual(many.flatMap((s) => s.subpaths.map((sp) => sp.start)));
+    // An effect after it still has them one by one.
+    (scene.objects[0] as { stack: unknown[] }).stack.push({ id: 'c', type: 'stagger', params: { progress: 0.5 }, children: [{ id: 't', type: 'transform', params: { x: 5 } }] });
+    expect(shapes(true).length).toBe(many.length);
+  });
 });

@@ -140,7 +140,15 @@ const pointer = (t: number) => py1 === undefined ? {} : { pointer: {
 } };
 if (play > 0) {
   const player = createEngine(glModifiers(builtins), { locals: true });
-  for (let t = 0; t < time; t += 1 / play) view.render(player.evaluateDocument({ ...sampleScene(scene, t), at: t, ...pointer(t) }).geometry);
+  const spent = { engine: [] as number[], paint: [] as number[] };
+  for (let t = 0; t < time; t += 1 / play) {
+    const t0 = performance.now(), geo = player.evaluateDocument({ ...sampleScene(scene, t), at: t, ...pointer(t) }).geometry, t1 = performance.now();
+    view.render(geo);
+    spent.engine.push(t1 - t0); spent.paint.push(performance.now() - t1);
+  }
+  // GL_TIMES=1: the middle frame's time in the engine and in the painter (its CPU part), in ms.
+  const middle = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1]?.toFixed(1);
+  if (Deno.env.get('GL_TIMES')) console.log(`engine ${middle(spent.engine)} ms, paint ${middle(spent.paint)} ms`);
   // (By the same engine: another's drawings are new ones to the view, and a Swarm on them starts again.)
   frame = player.evaluateDocument({ ...sampleScene(scene, time), at: time, ...pointer(time) }).geometry;
 }

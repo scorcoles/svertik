@@ -6,6 +6,10 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 - String Art › Inside (on): the strings are cut at the outline, so on a concave drawing, a letter or a shape with holes they stay within it instead of crossing the gaps. Off, as before.
+- Gradient on lines alone (String Art, Wave Lines, an open path with no fill) paints their stroke, whatever Apply to says: they have no fill to paint.
+
+### Fixed
+- A Gradient over many lines (String Art) is one draw on the GPU instead of one per line: several times faster.
 
 ## 0.0.66
 

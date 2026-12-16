@@ -1,7 +1,28 @@
 import { mixColor, parseColor, toHex } from '../color';
-import { bounds, type Gradient } from '../geometry';
+import { bounds, type Gradient, type Shape } from '../geometry';
 import { defineModifier } from '../modifier';
 import { blendParam, laid, paintOpacityParam } from './laid';
+
+/** Lines alone (String Art, Wave Lines, Hatch…): open and unfilled. A gradient on the fill has nowhere to go but their stroke. */
+const isLines = (s: Shape) => s.style.fill === 'none' && !!s.style.stroke && s.style.stroke !== 'none' && s.subpaths.length > 0 && s.subpaths.every((sp) => !sp.closed);
+
+/**
+ * Lines that follow one another with the same look, as one shape: with one opaque gradient across them all they look
+ * the same, and svertikGL paints them in one draw instead of hundreds.
+ */
+function joined(shapes: Shape[]): Shape[] {
+  const out: Shape[] = [];
+  let last = '', into: Shape['subpaths'] = [];
+  for (const s of shapes) {
+    const one = isLines(s) && !s.batch && !s.instance && !s.gradients?.length && !s.style['mix-blend-mode'] && [s.style.opacity, s.style['stroke-opacity']].every((v) => v === undefined || Number(v) >= 1);
+    const { subpaths, clone: _clone, ...look } = s;
+    const key = one ? JSON.stringify(look) : '';
+    if (key && key === last) into.push(...subpaths);
+    else out.push(key ? { ...s, subpaths: (into = [...subpaths]) } : s);
+    last = key;
+  }
+  return out;
+}
 
 /**
  * A gradient on the fill or the stroke of each shape: linear (with an angle) or radial (centre, radius and focus),
@@ -40,7 +61,7 @@ export const gradient = defineModifier({
     blend: blendParam,
     opacity: paintOpacityParam,
   },
-  apply(geo, p) {
+  apply(geo, p, ctx) {
     // From angle to end points in the unit box: the line goes through the centre and reaches the edges.
     const a = (p.angle * Math.PI) / 180;
     const [dx, dy] = [Math.cos(a), Math.sin(a)];
@@ -65,9 +86,13 @@ export const gradient = defineModifier({
     // Across the whole drawing: each shape's own box coordinates are mapped from the whole one's (none needed when
     // they are the same box).
     const whole = geo.shapes.length > 1 ? bounds(geo) : null;
+    // (Only when nothing after it works on them one by one, and overlapping lines don't show through.)
+    const opaque = p.opacity >= 1 && (!p.blend || p.blend === 'normal') && g.stops.every((stop) => (stop.opacity ?? 1) >= 1);
+    const shapes = ctx.final && !ctx.following?.length && opaque ? joined(geo.shapes) : geo.shapes;
     return {
       viewBox: geo.viewBox,
-      shapes: geo.shapes.flatMap((s) => {
+      shapes: shapes.flatMap((s) => {
+        const on = p.apply === 'stroke' || isLines(s) ? 'stroke' : 'fill';
         let own: Omit<Gradient, 'id'> = g;
         if (whole && whole.width > 0 && whole.height > 0) {
           const b = bounds({ viewBox: geo.viewBox, shapes: [s] });
@@ -80,9 +105,9 @@ export const gradient = defineModifier({
         const id = `svk-${hash(JSON.stringify(own))}`;
         return laid(s, {
           ...s,
-          style: { ...s.style, [p.apply]: `url(#${id})` },
+          style: { ...s.style, [on]: `url(#${id})` },
           gradients: [...(s.gradients ?? []).filter((x) => x.id !== id), { id, ...own }],
-        }, p.blend, 'gradient', p.apply === 'stroke' ? 'stroke' : 'fill', p.opacity);
+        }, p.blend, 'gradient', on, p.opacity);
       }),
     };
   },
