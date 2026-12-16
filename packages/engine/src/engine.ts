@@ -235,6 +235,13 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         if (deps && target.fingerprint) deps.push([paint ? id + '\u0001' : id, target.fingerprint(id, paint)]); else deps = undefined;
         return target(id, paint);
       }) as ModifierContext['target'];
+      // (What an effect keeps of its own by what another object looks like: a lookup as any other, for reuse.)
+      if (look && target?.fingerprint) look.fingerprint = (id, paint) => {
+        dynamic = true;
+        const now = target.fingerprint!(id, paint);
+        deps?.push([paint ? id + '\u0001' : id, now]);
+        return now;
+      };
       if (look && target?.variant) look.variant = (id, salt) => {
         dynamic = true;
         if (deps && target.fingerprint) deps.push([id + '\u0001', target.fingerprint(id, true)]); else deps = undefined;

@@ -27,6 +27,18 @@ describe('Object Fill', () => {
     const shapes = e.evaluateDocument(scene).geometry.shapes.filter((s) => s.clone !== undefined);
     expect(shapes.every((s) => s.style.fill === '#ff0000')).toBe(true);
   });
+
+  it('keeps what it packed while its container turns and grows: the copies go with it', () => {
+    const e = createEngine(builtins), scene = box([{ id: 'of', type: 'objectfill', params: { objects: ['dot'], fill: 0.5, seed: 1 } }]);
+    const centres = (transform: Record<string, number>) => {
+      Object.assign(scene.objects[0]!, { transform });
+      const g = e.evaluateDocument(scene).geometry;
+      return g.shapes.filter((s) => s.clone !== undefined).map((s) => { const b = bounds({ ...g, shapes: [s] }); return [b.x + b.width / 2, b.y + b.height / 2] as const; });
+    };
+    const still = centres({}), turned = centres({ rotation: 90, scale: 1.5 });
+    expect(turned).toHaveLength(still.length);
+    turned.forEach(([x, y], i) => { expect(x).toBeCloseTo(-still[i]![1] * 1.5, 0); expect(y).toBeCloseTo(still[i]![0] * 1.5, 0); });
+  });
 });
 
 describe('Release', () => {

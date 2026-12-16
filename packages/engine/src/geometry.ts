@@ -411,6 +411,8 @@ export interface Shape {
   emission?: number;
   /** Let out by Release: a body born where it is, never a piece of another (Physics). */
   released?: boolean;
+  /** Let out into other drawings (Release › Into): their walls, which a Physics or Gravity after it keeps the bodies in. */
+  walls?: Geometry;
   /** Internal tag for keeping a parent's nested shapes in one time signal. */
   signalGroup?: number;
   /** In a text: which word and which line the letter belongs to (for Range by words or lines). */

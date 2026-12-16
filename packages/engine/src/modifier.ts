@@ -139,7 +139,7 @@ export interface ModifierContext {
   /** Modifiers nested in this one (only Step and the like use them). */
   children: ResolvedModifier[];
   /** The geometry of another node (`node` params), in the coordinates of this stack; null if not known (yet). */
-  target?: ((id: string, paint?: boolean) => Geometry | null) & { variant?: (id: string, salt: number) => Geometry | null; input?: InputLookup };
+  target?: ((id: string, paint?: boolean) => Geometry | null) & { fingerprint?: (id: string, paint?: boolean) => number; variant?: (id: string, salt: number) => Geometry | null; input?: InputLookup };
   /** Intersection: whose effect this is, and whether it is the other half of a linked one (neighbours.ts). */
   linked?: { owner: string; effect: string; half?: boolean };
   /**

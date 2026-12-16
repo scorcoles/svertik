@@ -1,4 +1,5 @@
-import { bounds, mapPoints, type Geometry, type Shape } from '../geometry';
+import { bounds, mapPoints, movePlacedCopy, withTags, type Geometry, type Shape } from '../geometry';
+import { areaOf, plan, vesselOf, wallsOf, type Spot, type Vessel } from './vessel';
 import { defineModifier, type ModifierContext } from '../modifier';
 import { evaluateForElement } from '../expression';
 import { elementsOf } from './each';
@@ -85,8 +86,9 @@ export const sort = defineModifier({
  * Release: lets the elements (Clone copies, letters, pieces, Object Fill's copies…) out one after another, Rate a
  * second from Start, in their order; the ones not out yet are not there for what follows. Each comes out Above (its
  * centre Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px
- * apart across), or in place. A Gravity or Physics after it takes each one from where it comes out: a container
- * filled as poured.
+ * apart across), in place, or Into other drawings: inside them, over what has gone in already, until they are full.
+ * A Gravity or Physics after it takes each one from where it comes out (and keeps it inside the drawing it went into):
+ * a container filled as poured.
  */
 export const release = defineModifier({
   type: 'release',
@@ -95,7 +97,9 @@ export const release = defineModifier({
   params: {
     rate: { type: 'number', default: 6, min: 0.1, max: 200, step: 0.1, unit: '/s', label: 'Rate' },
     start: { type: 'number', default: 0, min: 0, step: 0.05, unit: 's', label: 'Start' },
-    from: { type: 'enum', default: 'above', options: ['above', 'point', 'place'] as const, label: 'From', animatable: false },
+    from: { type: 'enum', default: 'above', options: ['above', 'point', 'place', 'into'] as const, label: 'From', animatable: false },
+    into: { type: 'nodes', default: [], label: 'Into', animatable: false, random: false, showIf: { from: ['into'] } },
+    fill: { type: 'number', display: 'percent', default: 1, min: 0.05, max: 1.2, step: 0.01, label: 'Fill', ramp: false, showIf: { from: ['into'] } },
     height: { type: 'number', default: 100, min: 0, max: 5000, step: 1, unit: 'px', label: 'Height', showIf: { from: ['above'] } },
     point: { type: 'point', default: [0.5, 0], unit: 'fraction', label: 'Point', showIf: { from: ['point'] } },
     spread: { type: 'number', default: 0, min: 0, max: 2000, step: 1, unit: 'px', label: 'Spread', showIf: { from: ['point'] } },
@@ -113,6 +117,13 @@ export const release = defineModifier({
       if (list) list.push(s); else groups.set(k, [s]);
     });
     const out = Math.max(0, Math.floor((p.time - p.start) * p.rate) + 1);
+    if (p.from === 'into') {
+      const poured = pouredInto(geo, groups, p.into as string[], p.fill, p.seed, ctx);
+      if (!poured) return geo;
+      let n = 0;
+      const shown = new Set([...groups.keys()].filter(() => n++ < out));
+      return { ...geo, shapes: geo.shapes.flatMap((s, i) => { const k = keyOf(s, i); return k < 0 ? [s] : shown.has(k) ? poured.get(s) ?? [] : []; }) };
+    }
     const box = ctx.whole ?? ctx.bounds;
     const moved = new Map<Shape, Shape>();
     const gone = new Set<Shape>();
@@ -139,6 +150,40 @@ export const release = defineModifier({
     return { ...geo, shapes: geo.shapes.flatMap((s, i) => gone.has(s) ? [] : keyOf(s, i) < 0 ? [s] : [{ ...(moved.get(s) ?? s), released: true }]) };
   },
 });
+
+/** The vessels and walls of the drawings last poured into, by what they look like; and each input's pieces, as planned. */
+const vessels = new Map<string, { vessels: Vessel[]; walls: Geometry } | null>();
+const poured = new WeakMap<Geometry, { key: string; shapes: Map<Shape, Shape> }>();
+
+/** Each shape where it comes out into `ids` (the ones with no room left are missing); null when there is nothing to pour into. */
+function pouredInto(geo: Geometry, groups: Map<number, Shape[]>, ids: string[], fill: number, seed: number, ctx: ModifierContext): Map<Shape, Shape> | null {
+  const list = [...new Set(ids)];
+  const looks = list.map((id) => ctx.target?.fingerprint?.(id));
+  const drawn = () => list.flatMap((id) => { const g = ctx.target?.(id); return g?.shapes.length ? [g] : []; });
+  const key = looks.every((v) => v !== undefined) ? `${list.join()}|${looks.join()}` : '';
+  let into = key ? vessels.get(key) : undefined;
+  if (into === undefined) {
+    const drawings = drawn(), found = drawings.map(vesselOf).filter((v): v is Vessel => !!v), walls = found.length ? wallsOf(drawings) : null;
+    into = walls ? { vessels: found, walls } : null;
+    if (key) { if (vessels.size > 32) vessels.delete(vessels.keys().next().value!); vessels.set(key, into); }
+  }
+  if (!into) return null;
+  const { walls } = into, full = `${key}|${fill}|${seed}`;
+  const had = key ? poured.get(geo) : undefined;
+  if (had?.key === full) return had.shapes;
+  const elements = [...groups.values()];
+  const pieces = elements.map((shapes) => { const b = bounds({ ...geo, shapes }); return { x: b.x + b.width / 2, y: b.y + b.height / 2, reach: Math.max(b.width, b.height) / 2, area: areaOf(shapes) }; });
+  const spots: Spot[] = plan(into.vessels, pieces, fill, (n) => hash(n + 1 + seed * 104729));
+  const shapes = new Map<Shape, Shape>();
+  elements.forEach((own, i) => {
+    const spot = spots[i], { x, y } = pieces[i]!;
+    if (!spot) return;
+    const k = spot.scale, dx = spot.x - x * k, dy = spot.y - y * k;
+    for (const s of own) shapes.set(s, withTags(movePlacedCopy(s, [k, 0, 0, k, dx, dy]) ?? mapPoints({ ...geo, shapes: [s] }, ([a, b]) => [a * k + dx, b * k + dy]).shapes[0]!, { released: true, walls }));
+  });
+  if (key) poured.set(geo, { key: full, shapes });
+  return shapes;
+}
 
 /** 0–1 from an integer, the same every time. */
 function hash(n: number): number {

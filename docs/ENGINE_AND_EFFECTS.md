@@ -654,10 +654,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `by`: number, default `0`
    - `reverse`: boolean, default `false`, not animatable
    - `seed` (**Random seed**): seed, default `1`
-40. **`release`** (Release, menu Motion): Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across) or in place. A Gravity or Physics after it takes each one from where it comes out: a container filled as poured.
+40. **`release`** (Release, menu Motion): Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across), in place, or Into other objects: inside the chosen ones, shared out by their size, over what has already gone in, until they are as full as Fill says. A Gravity (with Collisions) or a Physics after it takes each one from where it comes out, and keeps what went into an object inside it: a logo filled as poured.
    - `rate`: number, default `6`, 0.1..200, /s
    - `start`: number, default `0`, 0..∞, s
-   - `from`: "above" | "point" | "place", default `"above"`, not animatable
+   - `from`: "above" | "point" | "place" | "into", default `"above"`, not animatable
+   - `into`: nodes, default `[]`, not animatable, only when `from` is `into`
+   - `fill`: number, default `1`, 0.05..1.2, only when `from` is `into`
    - `height`: number, default `100`, 0..5000, px, only when `from` is `above`
    - `point`: point, default `[0.5,0]`, fraction, only when `from` is `point`
    - `spread`: number, default `0`, 0..2000, px, only when `from` is `point`

@@ -2423,7 +2423,11 @@ export interface ReleaseParams {
   /** Start. Default 0. 0 to …. In s. */
   start?: Num;
   /** From. Default "above". */
-  from?: "above" | "point" | "place";
+  from?: "above" | "point" | "place" | "into";
+  /** Into. Default []. Only when from is into. */
+  into?: Ref[];
+  /** Fill. Default 1. 0.05 to 1.2. Only when from is into. */
+  fill?: Num;
   /** Height. Default 100. 0 to 5000. In px. Only when from is above. */
   height?: Num;
   /** Point. Default [0.5,0]. In fractions of the size. Only when from is point. */
@@ -2436,7 +2440,7 @@ export interface ReleaseParams {
   seed?: Num;
 }
 
-/** Release. Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across) or in place. A Gravity or Physics after it takes each one from where it comes out: a container filled as poured. */
+/** Release. Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across), in place, or Into other objects: inside the chosen ones, shared out by their size, over what has already gone in, until they are as full as Fill says. A Gravity (with Collisions) or a Physics after it takes each one from where it comes out, and keeps what went into an object inside it: a logo filled as poured. */
 export function release(params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): Effect<ReleaseParams>;
 export function release(name: string, params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): Effect<ReleaseParams>;
 export function release(...args: unknown[]): Effect<ReleaseParams> { return effect<ReleaseParams>("release", ...(args as [])); }
@@ -4266,7 +4270,7 @@ declare module './core' {
     /** Sort. Draws the elements (Clone copies, letters, pieces…) in the order of By, a formula of the element, the highest in front (Reverse: the lowest): -element.distance puts the middle in front, element.y the lower ones. Equal values keep their order; what follows sees the elements numbered in the new order. */
     sort(params?: SortParams, ...rest: EffectRest<SortParams>): this;
     sort(name: string, params?: SortParams, ...rest: EffectRest<SortParams>): this;
-    /** Release. Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across) or in place. A Gravity or Physics after it takes each one from where it comes out: a container filled as poured. */
+    /** Release. Lets the elements (Clone copies, letters, pieces, Object Fill copies…) out one after another, Rate a second from Start, in their order; those not out yet are not there for what follows. Each comes out Above (Height px over the drawing's top, straight over its place), from a Point of the drawing's box (Spread px apart across), in place, or Into other objects: inside the chosen ones, shared out by their size, over what has already gone in, until they are as full as Fill says. A Gravity (with Collisions) or a Physics after it takes each one from where it comes out, and keeps what went into an object inside it: a logo filled as poured. */
     release(params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): this;
     release(name: string, params?: ReleaseParams, ...rest: EffectRest<ReleaseParams>): this;
     /** Oscillate (effector: nested effects go after the parameters). Periodic modulation of nested effects: sine, triangle, square or saw. Frequency is cycles per second; amplitude and offset control signal strength. Phase and Element phase are degrees. Disable Per element to move the whole object together. Time follows scene.time unless it is set; numeric child parameters move around their neutral values (scale around 1). */

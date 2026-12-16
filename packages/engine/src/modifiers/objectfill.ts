@@ -4,7 +4,7 @@ import { polylines } from '../paths';
 import { rng } from '../random';
 import { rasterize } from './flow';
 import { interaction } from '../interaction';
-import { IDENTITY, multiply, type Mat } from '../matrix';
+import { apply as applyMat, IDENTITY, multiply, type Mat } from '../matrix';
 
 /**
  * Object Fill: this drawing (the container) filled with copies of other objects, each as large as fits where it
@@ -39,8 +39,13 @@ export const objectfill = defineModifier({
   apply(geo, p, ctx) {
     const container = geo.shapes.length ? geo : null;
     const found = (Array.isArray(p.objects) ? (p.objects as string[]) : []).map((id) => ({ id, geo: ctx.target?.(id, true) })).filter((f): f is { id: string; geo: Geometry } => !!f.geo && f.geo.shapes.length > 0);
+    // The objects as the scene shows them, whichever way the container (or a group it is in) is turned, flipped or
+    // scaled: what is packed goes with it, and is not worked out again while it turns or grows. (A stretched one
+    // keeps its copies undistorted, so there they are packed as it sees them.)
+    const [wa, wb, wc, wd] = ctx.scene?.world ?? IDENTITY, flat = 1e-6 * (wa * wa + wb * wb);
+    const seen: Mat = flat > 0 && Math.abs(wa * wc + wb * wd) < flat && Math.abs(wa * wa + wb * wb - wc * wc - wd * wd) < flat ? [wa, wb, wc, wd, 0, 0] : IDENTITY;
     if (!container || !found.length) return p.hide && container ? { ...geo, shapes: [] } : geo;
-    const items = found.map((f) => prepare(f.geo, f.id)).filter((t): t is Item => !!t);
+    const items = found.map((f) => prepare(f.geo, f.id, seen)).filter((t): t is Item => !!t);
     if (!items.length) return geo;
     const settings: Settings = { size: p.size, fill: p.fill, variation: p.variation, turn: p.turn, gap: p.gap, pressure: p.pressure, seed: p.seed };
     const key = `${JSON.stringify(settings)}|${fingerprint(container)}|${items.map((t) => t.key).join('|')}`;
@@ -72,7 +77,7 @@ export const objectfill = defineModifier({
       const [ox, oy] = item.center;
       // From the object's own coordinates to where the copy goes: its points, and a picture or texture in it,
       // as Clone's copies (one in the document's place stays).
-      const matrix: Mat = [c, s, -s, c, at.x - c * ox + s * oy, at.y - s * ox - c * oy];
+      const matrix: Mat = multiply([c, s, -s, c, at.x - c * ox + s * oy, at.y - s * ox - c * oy], seen);
       const drawing = own ?? item.source;
       drawing.shapes.forEach((shape, part) => {
         // A placed copy of the object's drawing (its points made only if something reads them): a renderer draws
@@ -105,10 +110,10 @@ interface Placement { item: number; x: number; y: number; angle: number; scale: 
 
 const cache = new Map<string, Placement[]>(), drafts = new Map<string, Placement[]>();
 
-/** A quick number for a drawing's points: what is packed holds while it doesn't change. */
+/** A quick number for a drawing's points: what is packed holds while it doesn't change. (A little off round numbers, so a last decimal that wavers as the container turns doesn't change it.) */
 function fingerprint(geo: Geometry): string {
   let h = 2166136261;
-  const mix = (v: number) => { h = Math.imul(h ^ Math.round(v * 100), 16777619); };
+  const mix = (v: number) => { h = Math.imul(h ^ Math.round(v * 100 + 0.137), 16777619); };
   for (const shape of geo.shapes) for (const sp of shape.subpaths) {
     mix(sp.start[0]); mix(sp.start[1]); mix(sp.closed ? 1 : 0);
     for (const seg of sp.segs) { mix(seg.c1[0]); mix(seg.c1[1]); mix(seg.c2[0]); mix(seg.c2[1]); mix(seg.p[0]); mix(seg.p[1]); }
@@ -116,11 +121,12 @@ function fingerprint(geo: Geometry): string {
   return (h >>> 0).toString(36);
 }
 
-function prepare(source: Geometry, id: string): Item | null {
-  const b = bounds(source);
+function prepare(source: Geometry, id: string, seen: Mat): Item | null {
+  const turned = seen === IDENTITY ? source : mapPoints(source, (q) => applyMat(seen, q) as [number, number]);
+  const b = bounds(turned);
   if (!(b.width > 0 && b.height > 0)) return null;
   const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
-  const geo = mapPoints(source, ([x, y]) => [x - cx, y - cy]);
+  const geo = mapPoints(turned, ([x, y]) => [x - cx, y - cy]);
   // Points along its outline first (where a copy that doesn't fit usually fails: checked first), then inside it,
   // one every other cell of a 20 × 20 grid over its box (the room around each point covers the rest).
   const n = 20, cw = b.width / n, ch = b.height / n;

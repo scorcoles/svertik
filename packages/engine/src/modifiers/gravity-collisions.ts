@@ -407,9 +407,13 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
     const solid = index.parts.length > 0;
     const placed = bodies.flatMap((collider, i) => collider.fixed || !(collide || solid || planesOf[i]!.length) ? [] : [place(collider, states[i]!, i)]);
     const contacts: Contact[] = [];
+    // Overlaps to correct, all together once every contact is known.
+    const overlaps: { a: Placed; b: Placed | undefined; nx: number; ny: number; total: number; goal: number; pushed: number; x: number; y: number }[] = [];
     // The hardest hit of each body this step (for Event › Impact): the closing speed where it touched.
     const hits = new Map<number, Impact>();
-    const hit = (body: number, speed: number, x: number, y: number) => { if (speed > (hits.get(body)?.speed ?? 0)) hits.set(body, { body, speed, x, y }); };
+    // (What a body at rest gains in a step from the pull itself is no hit: a pile would log one per body and step.)
+    const resting = accelerationOf.reduce((most, [x, y]) => Math.max(most, Math.hypot(x, y)), 0) * dt * 2;
+    const hit = (body: number, speed: number, x: number, y: number) => { if (speed > resting && speed > (hits.get(body)?.speed ?? 0)) hits.set(body, { body, speed, x, y }); };
     const absorptionOf = (i: number) => bodies[i]?.impulse?.attractor ? Math.max(0, Math.min(1, bodies[i]?.impulse?.attractionAbsorption ?? 0)) : 0;
     const add = (a: Placed, b: Placed | undefined, nx: number, ny: number, depth: number, points: Vec2[]) => {
       // Correct penetration once per manifold, independent of the number of contact points.
@@ -431,8 +435,10 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
         const [rx, ry] = armOf(body.index, body.state);
         body.state.x = pin.at[0] - rx; body.state.y = pin.at[1] - ry;
       };
-      push(a, -correction * a.im);
-      if (b) push(b, correction * b.im);
+      if (pins[a.index] || (b && pins[b.index])) {
+        push(a, -correction * a.im);
+        if (b) push(b, correction * b.im);
+      } else if (correction > 0) overlaps.push({ a, b, nx, ny, total, goal: correction * total, pushed: 0, x: points[0]![0], y: points[0]![1] });
       for (const [x, y] of points) {
         const avx = a.state.vx - a.state.omega * (y - a.state.y), avy = a.state.vy + a.state.omega * (x - a.state.x);
         const bvx = b ? b.state.vx - b.state.omega * (y - b.state.y) : 0, bvy = b ? b.state.vy + b.state.omega * (x - b.state.x) : 0;
@@ -489,12 +495,34 @@ export function createStepper(bodies: CollisionBody[], settings: StepSettings): 
       }
       for (const [b, list] of hits) for (const hit of list.sort((a, b) => b.depth - a.depth).slice(0, 4)) add(a, b, hit.nx, hit.ny, hit.depth, hit.points);
     }
+    // From the far end of the pull back (the floor first) and the other way by turns: one sweep carries a whole pile.
+    // (Each overlap on its own, or in a fixed order, passes a correction one body further per sweep or step, and the
+    // bottom of a tall pile sinks into itself.)
+    const pull = accelerationOf.reduce((sum, [x, y], i) => bodies[i]!.fixed ? sum : [sum[0]! + x, sum[1]! + y], [0, 0]);
+    const along = <T extends { x: number; y: number }>(list: T[]): [T[], T[]] => {
+      if (!pull[0] && !pull[1]) return [list, list];
+      const up = list.slice().sort((a, b) => (b.x - a.x) * pull[0]! + (b.y - a.y) * pull[1]!);
+      return [up, up.slice().reverse()];
+    };
+    const shift = new Float64Array(bodies.length * 2);
+    const overlapsAlong = along(overlaps);
+    for (let iteration = 0; iteration < 8; iteration++) for (const o of overlapsAlong[iteration % 2]!) {
+      const i = o.a.index * 2, j = o.b ? o.b.index * 2 : -1;
+      const apart = (j < 0 ? 0 : shift[j]! * o.nx + shift[j + 1]! * o.ny) - shift[i]! * o.nx - shift[i + 1]! * o.ny;
+      const pushed = Math.max(0, o.pushed + (o.goal - apart) / o.total), amount = pushed - o.pushed;
+      if (!amount) continue;
+      o.pushed = pushed;
+      shift[i] = shift[i]! - amount * o.a.im * o.nx; shift[i + 1] = shift[i + 1]! - amount * o.a.im * o.ny;
+      if (o.b) { shift[j] = shift[j]! + amount * o.b.im * o.nx; shift[j + 1] = shift[j + 1]! + amount * o.b.im * o.ny; }
+    }
+    if (overlaps.length) for (const { index: i, im, state } of placed) if (im) { state.x += shift[i * 2]!; state.y += shift[i * 2 + 1]!; }
     // Contacts are passive: they may lose energy but never create it. Simultaneous restitution in chains of
     // contacts (a light piece between a heavy one and a wall) can, so the bodies involved are scaled back.
     const involved = [...new Set(contacts.flatMap((c) => c.b ? [c.a, c.b] : [c.a]))].filter((p) => p.im);
     const energy = () => involved.reduce((sum, { state, im, ii }) => sum + (state.vx ** 2 + state.vy ** 2) / im + state.omega ** 2 / ii, 0);
     const energyBefore = energy();
-    for (let iteration = 0; iteration < 12; iteration++) for (const contact of contacts) {
+    const contactsAlong = along(contacts);
+    for (let iteration = 0; iteration < 12; iteration++) for (const contact of contactsAlong[iteration % 2]!) {
       const { a, b, nx, ny, x, y } = contact;
       const rx = x - a.state.x, ry = y - a.state.y, sx = b ? x - b.state.x : 0, sy = b ? y - b.state.y : 0;
       const relative = (ax: number, ay: number) => ((b ? b.state.vx - b.state.omega * sy : 0) - (a.state.vx - a.state.omega * ry)) * ax + ((b ? b.state.vy + b.state.omega * sx : 0) - (a.state.vy + a.state.omega * rx)) * ay;

@@ -26,12 +26,12 @@ const play = (scene: SceneV1, seconds: number, at: number[]) => {
 
 describe('Physics Rest after', () => {
   it('holds the world still once it has been calm for that long, and replays the same after a seek', () => {
-    const frames = play(pile(2), 6, [5, 6]);
-    expect(frames.get(5)).toBe(frames.get(6));
-    // A fresh engine straight at 6 s (a seek) lands on the same rest.
+    const frames = play(pile(2), 8, [7, 8]);
+    expect(frames.get(7)).toBe(frames.get(8));
+    // A fresh engine straight at 8 s (a seek) lands on the same rest.
     const engine = createEngine(builtins);
-    const sought = engine.evaluateDocument({ ...sampleScene(pile(2), 6), at: 6 } as SceneV1);
-    expect(JSON.stringify(sought.geometry.shapes.map((s) => s.subpaths))).toBe(frames.get(6));
+    const sought = engine.evaluateDocument({ ...sampleScene(pile(2), 8), at: 8 } as SceneV1);
+    expect(JSON.stringify(sought.geometry.shapes.map((s) => s.subpaths))).toBe(frames.get(8));
   });
   it('is off by default (0): the world keeps stepping', () => {
     const frames = play(pile(0), 1, [0.5, 1]);

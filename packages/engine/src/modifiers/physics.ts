@@ -5,7 +5,7 @@ import { defineModifier, resolveParams, type HistoryLookup, type SceneSpace } fr
 import { apply as applyMat, IDENTITY, multiply, type Mat } from '../matrix';
 
 /** What a shape carried for the simulation only: spent once it has run (and kept off what it gives). */
-const SPENT = new Set(['subpaths', 'impulse', 'force', 'pokes', 'bursts', 'drags']);
+const SPENT = new Set(['subpaths', 'impulse', 'force', 'pokes', 'bursts', 'drags', 'walls']);
 import { crack } from './crack';
 import { hasSoftMaterial, rigidPin, softGeometry, softPlanOf, softStepper, type Frame, type PinState, type SoftPlan, type SoftSettings } from './softbody-physics';
 
@@ -1091,7 +1091,7 @@ export const physics = defineModifier({
     const history: HistoryLookup | undefined = ctx.history && signature
       ? { ...ctx.history, key: `${ctx.history.key}|burst:${pieceCount}:${p.burstSpeed}:${signature}`, at: (t) => { const then = ctx.history!.at(t); return then ? { ...then, geo: burstAt(then.geo, t) } : null; } }
       : ctx.history;
-    const solids = [...new Set(p.solids)].flatMap((id) => { const target = ctx.target?.(id); return target ? [target] : []; }).concat(documentWalls(ctx.scene));
+    const solids = [...new Set(p.solids)].flatMap((id) => { const target = ctx.target?.(id); return target ? [target] : []; }).concat(documentWalls(ctx.scene), [...new Set(geo.shapes.flatMap((shape) => (shape.walls ? [shape.walls] : [])))]);
     const detail = Math.max(Math.max(ctx.bounds.width, ctx.bounds.height) * 0.006, 0.25);
     const friction = Math.max(0, Math.min(1, p.friction)), bounce = Math.max(0, Math.min(1, p.bounce));
     const size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
@@ -1124,7 +1124,10 @@ export const physics = defineModifier({
     const transforms = new Map<Shape, (point: readonly [number, number]) => [number, number]>();
     // Each body's recent hits (Event › Impact reads them).
     const hitsOf = new Map<string, NonNullable<Shape['impacts']>>();
-    for (const hit of recent) hitsOf.set(hit.identity, [...(hitsOf.get(hit.identity) ?? []), { at: hit.at, speed: hit.speed, point: hit.point }]);
+    for (const hit of recent) {
+      const own = hitsOf.get(hit.identity), entry = { at: hit.at, speed: hit.speed, point: hit.point };
+      if (own) own.push(entry); else hitsOf.set(hit.identity, [entry]);
+    }
     const impactsByShape = new Map<Shape, NonNullable<Shape['impacts']>>();
     now.parts.forEach((part, partIndex) => {
       const shapes = part.shapeIndices.map((i) => geo.shapes[i]!);
@@ -1182,7 +1185,7 @@ export const physics = defineModifier({
           }
         }
         // (What was for the simulation is spent; a placed copy left without it above, keeping its points unmade.)
-        const result: Shape = placed && move ? moved : (({ impulse: _consumed, force: _applied, pokes: _pushed, bursts: _burst, drags: _dragged, ...rest }) => rest)(moved);
+        const result: Shape = placed && move ? moved : (({ impulse: _consumed, force: _applied, walls: _held, pokes: _pushed, bursts: _burst, drags: _dragged, ...rest }) => rest)(moved);
         const hits = impactsByShape.get(shape);
         return [hits ? withTags(result, { impacts: hits }) : result];
       }),

@@ -156,6 +156,7 @@ const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
     else if (shape.materialTransform) out = withTags(out, { materialTransform: multiply(m, shape.materialTransform) });
     if (shape.local) out = withTags(out, { local: { ...shape.local, matrix: multiply(m, shape.local.matrix) } });
     if (shape.force) out = withTags(out, { force: transformForce(shape.force, m) });
+    if (shape.walls) out = withTags(out, { walls: transformGeo(shape.walls, m) });
     if (shape.pins) out = withTags(out, { pins: transformPins(shape.pins, m) });
     if (shape.wind) out = withTags(out, { wind: transformWinds(shape.wind, m) });
     if (shape.impulse) {
@@ -662,7 +663,7 @@ export function createDocumentEvaluator(
         const inScene = (world: Mat) => {
           const worldPicture = (m: ModifierInstance) => m.type === 'imagefill' && m.params?.mapping === 'world';
           // Sound too: it pans each note by where it happened across the document.
-          const needsScene = (m: ModifierInstance): boolean => m.space === 'scene' || m.type === 'gravity' || m.type === 'physics' || m.type === 'sound' || worldPicture(m) || (m.type === 'crosshatch' && m.params?.fixLines === true) || !!m.children?.some(needsScene);
+          const needsScene = (m: ModifierInstance): boolean => m.space === 'scene' || m.type === 'gravity' || m.type === 'physics' || m.type === 'sound' || m.type === 'objectfill' || worldPicture(m) || (m.type === 'crosshatch' && m.params?.fixLines === true) || !!m.children?.some(needsScene);
           if (!stack.some(needsScene)) return;
           const space: SceneSpace = { world, frame: sceneFrame };
           // Parent translations cancel in Gravity's relative floor frame; its orientation and scale
@@ -691,7 +692,10 @@ export function createDocumentEvaluator(
           if (scene.sweeps?.length) gravitySpace.sweeps = scene.sweeps.map((s) => ({ at: s.at, point: apply(toStack!, [s.x, s.y]) as [number, number] }));
           // Physics too: it turns a click's direction (in the document) into its own axes; and Image Fill (World) stays on the document.
           const usesGravity = (m: ModifierInstance): boolean => m.type === 'gravity' || m.type === 'physics' || worldPicture(m) || !!m.children?.some(usesGravity);
-          stack = stack.map((m) => (needsScene(m) ? { ...m, scene: usesGravity(m) ? gravitySpace : space } : m));
+          // Object Fill: only how it is turned and scaled (what it packs goes with it), as its lookup of the objects
+          // to pack has it: in the first pass of a frame, from the frame before.
+          const [a, b, c, d] = known.get(node.id)?.world ?? gravitySpace.world, turnOnly: SceneSpace = { world: [a, b, c, d, 0, 0], frame: sceneFrame };
+          stack = stack.map((m) => (needsScene(m) ? { ...m, scene: m.type === 'objectfill' ? turnOnly : usesGravity(m) ? gravitySpace : space } : m));
         };
         if (node.kind === 'object' || node.kind === 'shape' || node.kind === 'instance') {
           // Instance: its source is the original's result (without its placement). If not computed yet in
