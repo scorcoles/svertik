@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, type SceneV1 } from '@svertik/engine';
 import { BackSide, FrontSide, type BufferGeometry, type Mesh, type MeshBasicMaterial } from 'three';
-import { fanGeometry, meshesOf, strokeGeometry } from '../src/meshes';
+import { fanGeometry, flatten, meshesOf, strokeGeometry } from '../src/meshes';
 
 const engine = createEngine(builtins);
 const frame = (objects: SceneV1['objects']) => engine.evaluateDocument({ version: 1, document: { width: 400, height: 400 }, objects }).geometry;
@@ -100,5 +100,15 @@ describe('svertikGL meshes', () => {
     expect(meshes[2]!.material.color.getHexString()).toBe('0000ff');
     expect(meshes[2]!.material.opacity).toBeCloseTo(0.5);
     expect(meshes[5]!.material.color.getHexString()).toBe('00ff00');
+  });
+});
+
+describe('flatten', () => {
+  it('cuts a long curve as finely beside many tiny segments as alone', () => {
+    const curve = { c1: [0, 55], c2: [45, 100], p: [100, 100] } as const;
+    const tiny = Array.from({ length: 100 }, (_, i) => ({ c1: [100 + i * 0.1, 100.02], c2: [100.05 + i * 0.1, 100.02], p: [100.1 + i * 0.1, 100] }) as const);
+    const alone = flatten({ start: [0, 0], segs: [curve], closed: false } as never, 1), both = flatten({ start: [0, 0], segs: [curve, ...tiny], closed: false } as never, 1);
+    expect(alone.length).toBeGreaterThan(10);
+    expect(both.slice(0, alone.length)).toEqual(alone);
   });
 });

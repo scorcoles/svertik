@@ -6,7 +6,7 @@
 //     scripts/gl-frame.ts scene.json 1.5 out.png [scale]
 //
 // The scene is a SceneV1 or a project ({ scene }); its time in seconds; the scale of its document (default 1).
-// GL_PLAY=30: plays the scene from 0 up to that time first, as Play does.
+// GL_PLAY=30: plays the scene from 0 up to that time first, as Play does. GL_POINTER=x0,y0,x1,y1: with the pointer moving.
 // Fonts: Commit Mono (400, 700) is registered from the editor's packages; other families are not loaded.
 // Simulations that step frame by frame on the GPU (Swarm, Particles, Rope) catch up as they do when time jumps.
 const root = new URL('../', import.meta.url);
@@ -133,11 +133,16 @@ let frame = createEngine(glModifiers(builtins), { locals: true }).evaluateDocume
 // Twice: what loads on the first (pictures, kept drawings) is in place for the second.
 // GL_PLAY=fps: played from 0 up to that time at that rate first, as Play does (simulations step on from frame to frame).
 const play = Number(Deno.env.get('GL_PLAY') ?? 0);
+// GL_POINTER=x0,y0,x1,y1[,1]: while it plays, the pointer goes from one point to the other (document px; 1: pressed).
+const [px0, py0, px1, py1, pressed = 0] = (Deno.env.get('GL_POINTER') ?? '').split(',').filter(Boolean).map(Number);
+const pointer = (t: number) => py1 === undefined ? {} : { pointer: {
+  posX: px0 + (px1 - px0) * t / time, posY: py0 + (py1 - py0) * t / time, velX: (px1 - px0) / time, velY: (py1 - py0) / time, inside: 1, down: pressed,
+} };
 if (play > 0) {
   const player = createEngine(glModifiers(builtins), { locals: true });
-  for (let t = 0; t < time; t += 1 / play) view.render(player.evaluateDocument({ ...sampleScene(scene, t), at: t }).geometry);
+  for (let t = 0; t < time; t += 1 / play) view.render(player.evaluateDocument({ ...sampleScene(scene, t), at: t, ...pointer(t) }).geometry);
   // (By the same engine: another's drawings are new ones to the view, and a Swarm on them starts again.)
-  frame = player.evaluateDocument({ ...sampleScene(scene, time), at: time }).geometry;
+  frame = player.evaluateDocument({ ...sampleScene(scene, time), at: time, ...pointer(time) }).geometry;
 }
 view.render(frame);
 await new Promise((r) => setTimeout(r, Number(Deno.env.get('GL_WAIT') ?? 50)));

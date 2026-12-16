@@ -16,6 +16,7 @@ svertik is alpha software. Save project files regularly.
 - The Experimental effects menu shows only its icon, its name in the tooltip, and the menus sit closer together: one row in a 1440 px window.
 
 ### Fixed
+- On the GPU, an outline with long curves beside very short pieces (after a Boolean, a cut, an Intersection…) no longer draws the long ones with corners.
 - A Texture on a drawing bent by a deformer follows the bend smoothly: it showed the coarse triangles inside it, as kinks.
 
 ## 0.0.65

@@ -61,18 +61,6 @@ export const number = (value: string | undefined, fallback: number) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-/** How finely a subpath's curves are cut: about one point every 3 screen px (`scale`: px per unit). */
-function divisionsFor(sub: SubPath, scale: number): number {
-  let length = 0;
-  let [x, y] = sub.start;
-  for (const seg of sub.segs) {
-    // The control polygon's length: never shorter than the curve.
-    length += Math.hypot(seg.c1[0] - x, seg.c1[1] - y) + Math.hypot(seg.c2[0] - seg.c1[0], seg.c2[1] - seg.c1[1]) + Math.hypot(seg.p[0] - seg.c2[0], seg.p[1] - seg.c2[1]);
-    [x, y] = seg.p;
-  }
-  return Math.max(1, Math.min(4096, Math.ceil((length * scale) / 3)));
-}
-
 /** How far from its curve a cut one may be, in screen px. */
 const FLAT = 0.2;
 
@@ -89,15 +77,17 @@ const straight = (x: number, y: number, c1: readonly number[], c2: readonly numb
  */
 export function flatten(sub: SubPath, scale = 1, maxLength = Infinity): number[] {
   const out = [sub.start[0], sub.start[1]];
-  // No finer than one point every 3 screen px along the whole outline…
-  const most = Math.max(1, Math.ceil(divisionsFor(sub, scale) / Math.max(1, sub.segs.length)));
   let [x, y] = sub.start;
   for (const { c1, c2, p } of sub.segs) {
-    const pieces = Number.isFinite(maxLength) ? Math.min(4096, Math.ceil((Math.hypot(c1[0] - x, c1[1] - y) + Math.hypot(c2[0] - c1[0], c2[1] - c1[1]) + Math.hypot(p[0] - c2[0], p[1] - c2[1])) / maxLength)) : 1;
+    // (The control polygon's length: never shorter than the curve.)
+    const length = Math.hypot(c1[0] - x, c1[1] - y) + Math.hypot(c2[0] - c1[0], c2[1] - c1[1]) + Math.hypot(p[0] - c2[0], p[1] - c2[1]);
+    const pieces = Number.isFinite(maxLength) ? Math.min(4096, Math.ceil(length / maxLength)) : 1;
     if (straight(x, y, c1, c2, p)) {
       for (let i = 1; i <= pieces; i++) out.push(x + ((p[0] - x) * i) / pieces, y + ((p[1] - y) * i) / pieces);
     } else {
-      // …and as fine as its bend needs to stay within FLAT of the curve (a gentle one takes few points).
+      // As fine as its bend needs to stay within FLAT of the curve (a gentle one takes few points), but no finer than
+      // a point every 3 screen px. Each segment by its own length: an effect may leave long ones beside tiny ones.
+      const most = Math.max(1, Math.min(4096, Math.ceil((length * scale) / 3)));
       const bend = Math.max(Math.hypot(x - 2 * c1[0] + c2[0], y - 2 * c1[1] + c2[1]), Math.hypot(c1[0] - 2 * c2[0] + p[0], c1[1] - 2 * c2[1] + p[1]));
       const per = Math.max(1, Math.min(most, Math.ceil(Math.sqrt((0.75 * bend * scale) / FLAT))));
       const n = Math.max(per, pieces);
