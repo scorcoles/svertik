@@ -39,6 +39,25 @@ describe('Physics Rest after', () => {
   });
 });
 
+describe('Gravity Rest after', () => {
+  const heap = (settle: number, bounce: number): SceneV1 => ({
+    version: 1, document: { width: 600, height: 500 }, animation: { duration: 20, fps: 30, tracks: [] },
+    objects: [{ kind: 'shape', id: 'r', name: 'r', shape: 'rectangle', params: { width: 27, height: 16, fill: true }, stack: [
+      { id: 'c', type: 'clone', params: { mode: 'grid', columns: 8, rows: 6, spacing: [1.1, 1.9] } },
+      { id: 'g', type: 'gravity', params: { time: { $expr: 'scene.time', fallback: 0 }, collisions: true, bounce, settle } },
+    ] }],
+  } as unknown as SceneV1);
+  it('does not hold them on their way down, however short it is', () => {
+    const held = play(heap(0.5, 0.1), 1, [0.5, 1]), free = play(heap(0, 0.1), 1, [0.5, 1]);
+    expect(held.get(0.5)).toBe(free.get(0.5));
+    expect(held.get(1)).toBe(free.get(1));
+  });
+  it('holds a pile that trembles but goes nowhere, bouncy too', () => {
+    const frames = play(heap(1, 0.54), 12, [11, 12]);
+    expect(frames.get(11)).toBe(frames.get(12));
+  });
+});
+
 describe('Physics Rest after with a burst', () => {
   it('does not hold pieces thrown by an explosion in mid-air: only a calm world rests', () => {
     const scene = {

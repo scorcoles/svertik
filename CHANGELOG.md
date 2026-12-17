@@ -15,6 +15,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Changed
 - Gravity inside a Field, Range or Stagger: all its elements fall in one world, with the pull of the whole drawing, and can hit one another. Before, each had a world of its own: thousands of them took half a second a frame.
+- Gravity and Physics › Rest after looks at how far the bodies go, not at their speed: a pile that trembles in its place comes to rest (before, with many bodies, it never did), and with 1 s or less they are no longer stopped in mid-air. It slows down over a second after that time, not within it.
 - Shape: copies given the same values are drawn together, as a Clone's. Field on an object over thousands of copies: about four times faster while either moves.
 - Field: set to Object, Distance starts at 0.02 instead of 0.35, which reached most of the drawing.
 - Overlap over thousands of copies: those wholly inside or outside the lens stay copies, so moving it takes about a tenth of the time.
