@@ -12,7 +12,7 @@ const MIN_SIZE = 32, MAX_SIZE = 256;
  * The drawing's outline as straight edges: each cubic in steps of two texels (`texel`: px a
  * texel), from 1 to 16 (a Twist's hundreds of short pieces are a few edges each, not sixteen).
  */
-function edgesOf(subpaths: readonly SubPath[], texel: number): [number, number, number, number][] {
+export function edgesOf(subpaths: readonly SubPath[], texel: number): [number, number, number, number][] {
   const out: [number, number, number, number][] = [];
   for (const sp of subpaths) {
     let p: Vec2 = sp.start;

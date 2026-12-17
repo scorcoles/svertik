@@ -6,7 +6,7 @@
 // reads them per pixel and lights them as a wet surface.
 import { OUTLINE_SAMPLES, IDENTITY, areaSamples, bounds, builtins, noise2D, parseColor, type Geometry, type MarbleFill, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
 import { Fn, If, abs, dFdx, dFdy, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionGeometry, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type BufferGeometry } from 'three';
+import { Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type BufferAttribute, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { NoiseTables } from './deform';
 import { deferredWarps, fillable, unpainted, type Warp } from './each';
@@ -452,7 +452,8 @@ function drawWalls(marble: Marble, renderer: WebGPURenderer): void {
   const spec = marble.spec, w = marble.walls;
   if (!spec || !w.mesh.geometry) return;
   const [x, y, width, height] = spec.box;
-  const drawn = `${w.mesh.geometry.uuid}|${x}|${y}|${width}|${height}`;
+  // (The same geometry may have been written over with another outline: its version says so.)
+  const drawn = `${w.mesh.geometry.uuid}|${(w.mesh.geometry.getAttribute('position') as BufferAttribute | undefined)?.version}|${x}|${y}|${width}|${height}`;
   if (drawn === w.drawn) return;
   w.drawn = drawn;
   // top < bottom: y grows downwards, as in the document (view.ts).

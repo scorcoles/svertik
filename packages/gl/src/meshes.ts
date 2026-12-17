@@ -184,6 +184,8 @@ export function materialParams({ color, opacity = 1, side = DoubleSide, func, re
     // Every pass in the same (transparent) list: three draws opaque meshes before transparent ones, and
     // stencil passes must stay in painting order with the colour passes (renderOrder decides within a list).
     transparent: true,
+    // (Flat drawings: both sides at once. Otherwise three draws, and prepares, each mesh twice.)
+    forceSinglePass: true,
     colorWrite: !!color,
     depthTest: depth,
     depthWrite: depth,

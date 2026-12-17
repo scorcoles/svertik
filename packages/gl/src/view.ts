@@ -11,6 +11,8 @@ import { onImage } from './image';
 import { readFlockPlaces, stepFlock } from './flock';
 import { stepParticles } from './particles';
 import { stepRopes } from './ropes';
+import { createSolver } from './fields';
+import { solveFieldsWith } from './inflate';
 import { tuning } from './tuning';
 import { createPainter, type Painter, type PainterStats } from './painter';
 
@@ -183,9 +185,14 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
 
   // A picture that arrives is painted without waiting for the next frame (a still scene has none).
   let last: Geometry | null = null;
+  // The surfaces asked for while a picture is prepared are solved before anything is painted with them.
+  const fields = createSolver((nodes) => { void renderer.compute(nodes as never); }), paintNow = renderer.render.bind(renderer);
+  renderer.render = ((...args: Parameters<typeof paintNow>) => { fields.flush(); return paintNow(...args); }) as typeof renderer.render;
   const view: GLView = {
     render(geo) {
       last = geo;
+      fields.begin();
+      solveFieldsWith(fields);
       const t0 = performance.now();
       // The viewBox fitted into the canvas without distortion (as SVG's xMidYMid meet).
       const [vx, vy, vw, vh] = geo.viewBox;
@@ -226,6 +233,8 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
     dispose() {
       arrived();
       last = null;
+      solveFieldsWith(null);
+      fields.dispose();
       painter.dispose();
       for (const [key, h] of heights) dropHeight(key, h);
       for (const own of maskPainters.values()) own.dispose();

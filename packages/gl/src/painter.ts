@@ -223,7 +223,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       const old = spare.get(kind)?.pop();
       if (old) {
         mesh = old;
-        mesh.geometry = geometry;
+        refill(mesh, geometry);
       } else if (paint === 'picture' && drawing.texture) {
         // A Texture: its pattern worked out per pixel (texture.ts).
         const p = texturePass(drawing.texture, materialParams(pass), reliefKind(drawing.relief));
@@ -305,6 +305,43 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   }
   if (!meshes.length) return null;
   return { signature, meshes, fill: fillMesh_, stroke: strokeMesh, fillGradient: gradientPasses.fill, strokeGradient: gradientPasses.stroke, fillImage: picturePass, tint: null, capacity, depth: depthStroke, data, frame: 0 };
+}
+
+/** Frames a mesh waits for another shape of its kind before it goes. */
+const SPARE_FRAMES = 60;
+
+/**
+ * Another drawing's triangles in a mesh that has been drawn: written over the buffers it has while they fit, with
+ * room to grow when they don't. three forgets a mesh's shader when its geometry is another, and making it again is
+ * many times the cost of drawing it: a shape that changes every frame would pay it every frame.
+ */
+function refill(mesh: PassMesh, next: BufferGeometry) {
+  const had = mesh.geometry, position = next.getAttribute('position') as BufferAttribute, index = next.index;
+  const points = had.getAttribute('position') as BufferAttribute, order = had.index;
+  const alone = (g: BufferGeometry) => Object.keys(g.attributes).length === 1;
+  if (!alone(next) || !alone(had) || !index !== !order) { had.dispose(); mesh.geometry = next; return; }
+  const fits = (held: BufferAttribute, wanted: BufferAttribute) => held.count >= wanted.count && held.count <= wanted.count * 4 + 4096;
+  if (!fits(points, position) || (index && !(fits(order!, index) && order!.array instanceof Uint32Array))) {
+    const roomy = new Geometry3();
+    const at = new Float32Array(Math.ceil(position.count * 1.5) * 3);
+    at.set(position.array);
+    roomy.setAttribute('position', new BufferAttribute(at, 3));
+    if (index) {
+      const list = new Uint32Array(Math.ceil(index.count * 1.5));
+      list.set(index.array);
+      roomy.setIndex(new BufferAttribute(list, 1));
+    }
+    roomy.setDrawRange(0, (index ?? position).count);
+    had.dispose();
+    next.dispose();
+    mesh.geometry = roomy;
+    return;
+  }
+  points.array.set(position.array);
+  points.needsUpdate = true;
+  if (index) { order!.array.set(index.array); order!.needsUpdate = true; }
+  had.setDrawRange(0, (index ?? position).count);
+  next.dispose();
 }
 
 function free(built: Built) {
@@ -460,8 +497,8 @@ export function createPainter(tag = ''): Painter {
   const retire = (b: Built) => {
     if (b.data || b.tint) { free(b); return; }
     for (const mesh of b.meshes) {
-      mesh.geometry.dispose();
       const kind = mesh.userData.kind as string;
+      mesh.userData.since = frame;
       const held = spare.get(kind);
       if (held) held.push(mesh);
       else spare.set(kind, [mesh]);
@@ -1182,8 +1219,7 @@ export function createPainter(tag = ''): Painter {
           const geometry = copyGeometry(batch.kind === 'marble' ? { ...drawing, marble: batch.spec.fill } : drawing, detail, maxLength, { fill: true, stroke: false });
           if (!geometry) return;
           if (built) {
-            built.mesh.geometry.dispose();
-            built.mesh.geometry = geometry;
+            refill(built.mesh, geometry);
             built.signature = signature;
           } else {
             const marble = batch.kind === 'sand' ? createSand(spec.key, spec.cols, spec.rows) : marbleSim(spec.key, spec.cols, spec.rows, noiseNode(tables), start);
@@ -1486,9 +1522,16 @@ export function createPainter(tag = ''): Painter {
       }
       flush();
       closeSheet();
-      // Spare meshes no shape took in the whole frame go.
-      for (const meshes of spare.values()) for (const mesh of meshes) mesh.material.dispose();
-      spare.clear();
+      // Spare meshes no shape has taken for a while go. (Not at once: the same picture painted again takes none, and
+      // the next one would have to make them all anew, shaders included.)
+      for (const [kind, meshes] of spare) {
+        const kept = meshes.filter((mesh) => {
+          if (frame - (mesh.userData.since as number) <= SPARE_FRAMES) return true;
+          mesh.geometry.dispose(); mesh.material.dispose();
+          return false;
+        });
+        if (kept.length) spare.set(kind, kept); else spare.delete(kind);
+      }
       // Builds not drawn this frame are gone (their object changed, or left): their meshes, spare for the next.
       for (const [key, pool] of pools) {
         const live = pool.filter((b) => b.frame === frame);
@@ -1508,7 +1551,7 @@ export function createPainter(tag = ''): Painter {
     },
     dispose() {
       for (const b of transient) free(b);
-      for (const meshes of spare.values()) for (const mesh of meshes) mesh.material.dispose();
+      for (const meshes of spare.values()) for (const mesh of meshes) { mesh.geometry.dispose(); mesh.material.dispose(); }
       spare.clear();
       for (const pool of pools.values()) for (const b of pool) free(b);
       for (const pool of batchPools.values()) for (const b of pool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }

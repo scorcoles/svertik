@@ -5,7 +5,7 @@
 import { bounds, IDENTITY, invert, multiply, parseColor, parseExpression, type ExpressionTree, type Mat, type ReliefFill, type Shape, type SubPath, type TextureFill } from '@svertik/engine';
 import { heightMapOf, mapHeight, reliefStep } from './height';
 import { inflateField } from './inflate';
-import { DataTexture, HalfFloatType, RGFormat, Vector2, Vector3, Vector4 } from 'three';
+import { DataTexture, HalfFloatType, RGBAFormat, Vector2, Vector3, Vector4 } from 'three';
 import { If, Fn, abs, atan, attribute, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
@@ -23,6 +23,8 @@ export interface TextureUniforms {
   field: N; fieldBox: N;
   /** How far the field's deepest point is from the outline, and how high Inflate's membrane stands, px in the drawing (Contours' bands are px apart). */
   fieldDepth: N; fieldHeight: N;
+  /** Where the field's texture holds those two itself (solved on the GPU), and 1 if it does. */
+  fieldSolved: N;
   /** Contours: Levels (its Source is the shader's shape). */
   levels: N;
   /** Strata: Lines, Detail, Stretch. */
@@ -38,7 +40,7 @@ export function textureUniforms(): TextureUniforms {
     contrast: uniform(1), jitter: uniform(1), edge: uniform(0), amount: uniform(0.5), warp: uniform(0), warpScale: uniform(0.5), count: uniform(1),
     colors: Array.from({ length: MAX_TEXTURE_COLORS }, () => uniform(new Vector3())),
     across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)),
-    field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)), fieldDepth: uniform(0), fieldHeight: uniform(0),
+    field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)), fieldDepth: uniform(0), fieldHeight: uniform(0), fieldSolved: uniform(new Vector3()),
     levels: uniform(0), strata: uniform(new Vector3(24, 0.5, 0.65)),
   };
 }
@@ -79,6 +81,7 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
   else u.fieldBox.value.set(0, 0, 1, 1);
   u.fieldDepth.value = field?.depth ?? 0;
   u.fieldHeight.value = field?.height ?? 0;
+  u.fieldSolved.value.set(field?.solved?.[0] ?? 0, field?.solved?.[1] ?? 0, field?.solved ? 1 : 0);
   u.levels.value = fill.levels ?? 0;
   u.strata.value.set(fill.lines ?? 24, fill.detail ?? 0.5, fill.stretch ?? 0.65);
 }
@@ -129,6 +132,9 @@ function fbm(p: N, t: N, octaves: number): N {
   }
   return sum.div(total);
 }
+
+/** The top (`b` the height's, `a` the distance's) a field solved on the GPU keeps in its own texture, where `at` says; 1 for the others. */
+const topOf = (field: N, at: N, of: 'a' | 'b'): N => select(at.z.greaterThan(0.5), field.sample(at.xy).level(0)[of], float(1));
 
 /** The colour `v` (0–1) runs through: the list as a gradient. */
 function ramp(u: TextureUniforms, v: N): N {
@@ -270,7 +276,7 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
       // little from aside (animate it for a perspective that turns).
       // (The source is the shader's shape: each reads only its own channel.)
       const swollen = look.source === 'inflate';
-      const hmax: N = max(swollen ? u.fieldHeight : u.fieldDepth, float(1e-3)).toVar();
+      const hmax: N = max((swollen ? u.fieldHeight : u.fieldDepth).mul(topOf(u.field, u.fieldSolved, swollen ? 'b' : 'a')), float(1e-3)).toVar();
       const band: N = max(u.size, float(1e-3));
       const cap: N = select(u.levels.greaterThan(0.5), u.levels.mul(band), hmax.mul(2)).toVar();
       const top: N = min(cap, hmax).toVar();
@@ -413,13 +419,13 @@ function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
   return go(tree);
 }
 
-export interface ReliefUniforms { domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N; split: N; spots: N; tile: N;
+export interface ReliefUniforms { solved: N; domeRise: N; dome: N; rise: N; box: N; texels: N; occlusion: N; field: N; toLocalX: N; toLocalY: N; depth: N; light: N; ambient: N; specular: N; shine: N; tint: N; reflection: N; metalness: N; sky: N; ground: N; envTurn: N; iridescence: N; thickness: N; shift: N; horizon: N; dispersion: N; split: N; spots: N; tile: N;
   /** Height › Object: the other object's picture, the points it is laid on → 0–1 across it (two rows), its Repeat, and 1 once there is one. `world`: those points are the document's. */
   map?: { map: N; across: N; down: N; tiling: N; texels: N; part: N; shown: N; world: boolean } }
 
 /** No field: high everywhere (no slope, no occlusion), for a Relief without Inflate. */
 const FLAT_FIELD = (() => {
-  const t = new DataTexture(new Uint16Array([0x3c00, 0x3c00]), 1, 1, RGFormat, HalfFloatType);
+  const t = new DataTexture(new Uint16Array([0x3c00, 0x3c00, 0x3c00, 0x3c00]), 1, 1, RGBAFormat, HalfFloatType);
   t.needsUpdate = true;
   return t;
 })();
@@ -431,7 +437,7 @@ export const reliefKind = (r: ReliefFill | undefined | null): ReliefKind => (r ?
 export function reliefUniforms(kind: ReliefKind = 'own'): ReliefUniforms {
   return {
     ...(kind === 'local' || kind === 'world' ? { map: { map: texture(FLAT_FIELD), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), tiling: uniform(0), texels: uniform(new Vector2(1, 1)), part: uniform(new Vector2(1, 1)), shown: uniform(0), world: kind === 'world' } } : {}),
-    domeRise: uniform(0), dome: uniform(new Vector4(0, 0, 1, 1)), rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
+    solved: uniform(new Vector3()), domeRise: uniform(0), dome: uniform(new Vector4(0, 0, 1, 1)), rise: uniform(0), box: uniform(new Vector4(0, 0, 1, 1)), texels: uniform(new Vector2(1, 1)), occlusion: uniform(0), field: texture(FLAT_FIELD), toLocalX: uniform(new Vector3(1, 0, 0)), toLocalY: uniform(new Vector3(0, 1, 0)), depth: uniform(12), light: uniform(new Vector3(-0.5, -0.5, 0.7)), ambient: uniform(0.35), specular: uniform(0.4), shine: uniform(32), tint: uniform(new Vector3(1, 1, 1)),
     reflection: uniform(0), metalness: uniform(0), sky: uniform(new Vector3(0.87, 0.91, 0.96)), ground: uniform(new Vector3(0.29, 0.27, 0.26)), envTurn: uniform(0), iridescence: uniform(0), thickness: uniform(1), shift: uniform(new Vector2()), horizon: uniform(1), dispersion: uniform(0), split: uniform(0), spots: uniform(0), tile: uniform(new Vector3()),
   };
 }
@@ -506,8 +512,9 @@ export function updateRelief(u: ReliefUniforms, r: ReliefFill, drawing?: ReliefD
   u.toLocalY.value.set(back[1], back[3], back[5]);
   const field = drawing && (inflate > 0 || occlusion > 0) ? inflateField(ownOutline(drawing.subpaths, back, !!drawing.local), inflate > 0) : null;
   u.field.value = field?.texture ?? FLAT_FIELD;
-  if (field) { u.box.value.set(...field.box); u.texels.value.set(field.texture.image.width, field.texture.image.height); }
+  if (field) { u.box.value.set(...field.box); const { width, height } = field.texture.image as { width: number; height: number }; u.texels.value.set(width, height); }
   u.rise.value = field ? field.height * inflate : 0;
+  u.solved.value.set(field?.solved?.[0] ?? 0, field?.solved?.[1] ?? 0, field?.solved ? 1 : 0);
   u.occlusion.value = field ? occlusion : 0;
   // Dome: a sphere over the whole drawing's box (in the document), its height its smaller half side times Dome.
   const box = r.domeBox, dome = Math.min(1, Math.max(0, r.dome ?? 0));
@@ -610,8 +617,9 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
   // (The field's green is the inflated membrane's height squared, as a fraction of its top's: see inflate.ts.)
   const height = (q: N): N => sqrt(min(max((u.field as N).sample(q).g, float(0)), float(1)));
   const tx: N = float(1).div(u.texels.x), ty: N = float(1).div(u.texels.y);
-  const lx: N = height(uv.add(vec2(tx, 0))).sub(height(uv.sub(vec2(tx, 0)))).mul(u.rise).div(tx.mul(2).mul(u.box.z));
-  const ly: N = height(uv.add(vec2(0, ty))).sub(height(uv.sub(vec2(0, ty)))).mul(u.rise).div(ty.mul(2).mul(u.box.w));
+  const rise: N = u.rise.mul(topOf(u.field, u.solved, 'b')).toVar();
+  const lx: N = height(uv.add(vec2(tx, 0))).sub(height(uv.sub(vec2(tx, 0)))).mul(rise).div(tx.mul(2).mul(u.box.z));
+  const ly: N = height(uv.add(vec2(0, ty))).sub(height(uv.sub(vec2(0, ty)))).mul(rise).div(ty.mul(2).mul(u.box.w));
   hx = hx.add(lx.mul(ox.x).add(ly.mul(ox.y)));
   hy = hy.add(lx.mul(oy.x).add(ly.mul(oy.y)));
   // Dome: the whole drawing as one sphere over its box, in its own coordinates (all its pieces share it).

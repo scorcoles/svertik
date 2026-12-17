@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { gizmoFor , gizmoReadout } from './gizmos';
-import { apply, invert, type Mat } from '@svertik/engine';
+import { apply, bounds, builtins, invert, resolveParams, type Geometry, type Mat } from '@svertik/engine';
+
+const clone = builtins.find((d) => d.type === 'clone')!;
 
 it('keeps the Gravity guide horizontal and its rotation drag in scene axes', () => {
   const world: Mat = [0, 2, -2, 0, 20, 30];
@@ -170,4 +172,21 @@ describe('gizmoReadout', () => {
     expect(gizmoReadout('blur', { points: [[0.5, 0, 0], [0.25, 0.75, 33.33]] }, 'Point 2')).toBe('Point 2 25 %, 75 %');
     expect(gizmoReadout('grain', { points: [[0.5, 0.5, 0.42]] }, 'Amount 1')).toBe('Amount 1 42 %');
   });
+});
+
+it('draws a grid Clone’s box where its copies are, whatever its direction, and drags their spacing', () => {
+  const source = { viewBox: [0, 0, 400, 400] as [number, number, number, number], shapes: [{ style: { fill: '#000000' }, subpaths: [{ start: [0, 0] as [number, number], closed: true, segs: [[100, 0], [100, 60], [0, 60], [0, 0]].map((q) => ({ c1: q, c2: q, p: q })) }] }] } as unknown as Geometry;
+  const b = { x: 0, y: 0, width: 100, height: 60 };
+  for (const direction of ['nw', 'n', 'ne', 'w', 'center', 'e', 'sw', 's', 'se']) for (const extra of [{}, { lattice: 'triangle' }, { cell: 'fixed', cellSize: [40, 30], cellFit: 'none' }]) {
+    const p = { mode: 'grid', columns: 4, rows: 3, spacing: [1.5, 2], direction, ...extra };
+    const copies = clone.apply(source, resolveParams(clone.params, p) as never, { bounds: b, seed: 1 } as never);
+    const box = bounds(copies), g = gizmoFor('clone', p, b)!, xs = g.lines[0]!.pts.map((q) => q[0]), ys = g.lines[0]!.pts.map((q) => q[1]);
+    expect([Math.min(...xs) - 50, Math.max(...xs) + 50, Math.min(...ys) - 30, Math.max(...ys) + 30].map((v) => Math.round(v * 1000) + 0)).toEqual([box.x, box.x + box.width, box.y, box.y + box.height].map((v) => Math.round(v * 1000) + 0));
+    // (Dragged to where it is: the same spacing.)
+    const at = g.handles[0]!.at;
+    expect(g.handles[0]!.drag(p, at, at, false)).toEqual({ spacing: [1.5, 2] });
+  }
+  const line = gizmoFor('clone', { mode: 'linear', count: 4, offset: [1, 0], lineDirection: 'forward' }, b)!;
+  expect(line.lines[0]!.pts).toEqual([[50, 30], [350, 30]]);
+  expect(line.handles[0]!.drag({}, [350, 30], [650, 30], false)).toEqual({ offset: [2, 0] });
 });

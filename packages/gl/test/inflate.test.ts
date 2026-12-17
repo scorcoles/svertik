@@ -88,7 +88,7 @@ describe('Relief › Inflate while its drawing changes', () => {
       { c1: [120, h * 0.55], c2: [66, h], p: [0, h] }, { c1: [-66, h], c2: [-120, h * 0.55], p: [-120, 0] },
       { c1: [-120, -h * 0.55], c2: [-66, -h], p: [0, -h] }, { c1: [66, -h], c2: [120, -h * 0.55], p: [120, 0] },
     ] as { c1: [number, number]; c2: [number, number]; p: [number, number] }[] }];
-    const width = (f: ReturnType<typeof inflateField>) => f!.texture.image.width;
+    const width = (f: ReturnType<typeof inflateField>) => (f!.texture.image as { width: number }).width;
     const first = inflateField(ring(80));
     const frames: { s: ReturnType<typeof ring>; f: ReturnType<typeof inflateField> }[] = [];
     // (A frame apart each, as when playing: each frame has its own time to make fields.)
@@ -124,3 +124,49 @@ describe('Relief › Inflate on many changing drawings', () => {
   });
 });
 
+describe('Relief › Inflate solved on the GPU', () => {
+  const ring = (h: number) => [{ start: [120, 0] as [number, number], closed: true, segs: [
+    { c1: [120, h * 0.55], c2: [66, h], p: [0, h] }, { c1: [-66, h], c2: [-120, h * 0.55], p: [-120, 0] },
+    { c1: [-120, -h * 0.55], c2: [-66, -h], p: [0, -h] }, { c1: [66, -h], c2: [120, -h * 0.55], p: [120, 0] },
+  ] as { c1: [number, number]; c2: [number, number]; p: [number, number] }[] }];
+  it('leaves drawings that change to the view’s solver, all of a frame in one go, each in a square of its own', async () => {
+    const { inflateField, solveFieldsWith } = await import('../src/inflate');
+    const { createSolver } = await import('../src/fields');
+    const runs: unknown[] = [];
+    const solver = createSolver((nodes) => runs.push(nodes));
+    solveFieldsWith(solver);
+    solver.begin();
+    inflateField(ring(31));
+    const a = inflateField(ring(33))!, shape = ring(37), b = inflateField(shape)!;
+    expect(a.solved).toBeDefined();
+    expect(b.solved).not.toEqual(a.solved);
+    expect(b.texture).toBe(a.texture);
+    // (The middle of its square is the middle of the drawing's box, give or take its empty part.)
+    expect(b.box[0] + b.solved![0] * b.box[2]).toBeCloseTo(0, -1);
+    solver.flush(); solver.flush();
+    expect(runs).toHaveLength(1);
+    // Still there while it is asked for; its square is another's once it isn't.
+    solver.begin();
+    expect(inflateField(shape)).toBe(b);
+    solver.flush();
+    expect(runs).toHaveLength(1);
+    // What reads only the distance has a field of its own.
+    expect(inflateField(shape, false)!.solved).toBeUndefined();
+    solveFieldsWith(null);
+    expect(inflateField(shape)!.solved).toBeUndefined();
+    solver.dispose();
+  });
+  it('takes no more drawings in a frame than it has squares', async () => {
+    const { createSolver } = await import('../src/fields');
+    const solver = createSolver(() => {});
+    solver.begin();
+    const given = Array.from({ length: 330 }, (_, i) => solver.add(ring(20 + i)));
+    // (64 large ones; the rest on the sheet for small ones, 256.)
+    expect(given.filter(Boolean)).toHaveLength(64 + 256);
+    solver.flush(); solver.begin();
+    expect(solver.holds(given[0]!.slot, given[0]!.turn)).toBe(true);
+    expect(solver.add(ring(200))!.slot).not.toBe(given[0]!.slot);
+    expect(solver.holds(given[1]!.slot, given[1]!.turn)).toBe(false);
+    solver.dispose();
+  });
+});

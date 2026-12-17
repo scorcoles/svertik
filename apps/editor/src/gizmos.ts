@@ -656,34 +656,41 @@ Object.assign(builders, {
     if (p.mode === 'linear') {
       const n = Math.max(1, Math.round(Number(p.count)));
       const [ox, oy] = (p.offset as Vec2) ?? [1.1, 0];
-      const t = (n - 1) / 2;
+      // (Forward: the drawing is the first of the line; otherwise its middle.)
+      const forward = p.lineDirection === 'forward', t = forward ? n - 1 : (n - 1) / 2;
       const last: Vec2 = [c[0] + t * ox * W, c[1] + t * oy * H];
-      const first: Vec2 = [c[0] - t * ox * W, c[1] - t * oy * H];
+      const first: Vec2 = forward ? c : [c[0] - t * ox * W, c[1] - t * oy * H];
       return {
         lines: [{ pts: [first, last], dashed: true }],
         handles: n > 1 ? [{ at: last, label: 'Offset', drag: (_p0, _f, to) => ({ offset: [round((to[0] - c[0]) / t / (W || 1), 100), round((to[1] - c[1]) / t / (H || 1), 100)] }) }] : [],
       };
     }
-    // Grid: the box the copies' centres take; the corner handle spreads the spacing.
+    // Grid: the box the copies' centres take, on the side of the drawing it grows to (Direction); the handle, on the
+    // corner furthest that way, spreads the spacing (the gap, when large copies are packed).
     const cols = Math.max(1, Math.round(Number(p.columns))), rows = Math.max(1, Math.round(Number(p.rows)));
     const [sx, sy] = (p.spacing as Vec2) ?? [1.1, 1.1];
-    const hx = ((cols - 1) / 2) * sx * W, hy = ((rows - 1) / 2) * sy * H;
-    const corner: Vec2 = [c[0] + hx, c[1] + hy];
+    const cell = p.cell === 'fixed' ? (p.cellSize as Vec2) ?? [W, H] : null, packed = p.packLarge === '2x2';
+    // What Spacing 1 (or a cell) takes across and down, as the lattice lays it.
+    const w = Math.max(1e-6, (cell ? Math.max(1, cell[0]) : W) * (!packed && p.lattice === 'triangle' ? 0.5 : 1));
+    const h = Math.max(1e-6, (cell ? Math.max(1, cell[1]) : H) * (!packed && p.lattice === 'hexagon' ? 0.75 : 1));
+    const gap = Number(p.gap ?? 0), px = packed ? w + gap : sx * w, py = packed ? h + gap : sy * h;
+    const towards = p.direction === 'center' ? '' : String(p.direction ?? '');
+    // How many steps the corner is from the drawing (negative: left, up), and the opposite one.
+    const reach = (n: number, on: string, back: string): [number, number] => (towards.includes(on) ? [n - 1, 0] : towards.includes(back) ? [1 - n, 0] : [(n - 1) / 2, (1 - n) / 2]);
+    const [nx, ox] = reach(cols, 'e', 'w'), [ny, oy] = reach(rows, 's', 'n');
+    const corner: Vec2 = [c[0] + nx * px, c[1] + ny * py], other: Vec2 = [c[0] + ox * px, c[1] + oy * py];
     return {
-      lines: [{ pts: [[c[0] - hx, c[1] - hy], [c[0] + hx, c[1] - hy], corner, [c[0] - hx, c[1] + hy]], closed: true, dashed: true }],
+      lines: [{ pts: [other, [corner[0], other[1]], corner, [other[0], corner[1]]], closed: true, dashed: true }],
       handles:
         cols > 1 || rows > 1
           ? [{
               at: corner,
-              label: 'Spacing',
+              label: packed ? 'Gap' : 'Spacing',
               drag: (p0, _f, to) => {
+                const stepX = nx ? (to[0] - c[0]) / nx : 0, stepY = ny ? (to[1] - c[1]) / ny : 0;
+                if (packed) return { gap: round(Math.max(0, nx ? stepX - w : stepY - h), 10) };
                 const [s0x, s0y] = (p0.spacing as Vec2) ?? [1.1, 1.1];
-                return {
-                  spacing: [
-                    cols > 1 ? round(Math.max(0, (to[0] - c[0]) / (((cols - 1) / 2) * (W || 1))), 100) : s0x,
-                    rows > 1 ? round(Math.max(0, (to[1] - c[1]) / (((rows - 1) / 2) * (H || 1))), 100) : s0y,
-                  ],
-                };
+                return { spacing: [nx ? round(Math.max(0, stepX / w), 100) : s0x, ny ? round(Math.max(0, stepY / h), 100) : s0y] };
               },
             }]
           : [],
