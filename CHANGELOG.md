@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.70
 
 ### Added
 - Texture: Strata. Fine lines that follow the curves of a smooth relief, as in agate or layered rock: Lines, Detail and Stretch.
