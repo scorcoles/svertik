@@ -420,6 +420,8 @@ export interface Shape {
   sounds?: SoundCue[];
   /** Mirror branch path, used to keep generated filters' raster regions local. */
   filterRegion?: string;
+  /** How many of its filters (the innermost of `wrap`) a Mirror reflected with it: those are one for each reflection; the ones put on later, the mirrored object's own and its groups', hold them all. */
+  filterDepth?: number;
   /** Runtime input emission, shared by copies from one Mouse event. */
   emission?: number;
   /** Let out by Release: a body born where it is, never a piece of another (Physics). */

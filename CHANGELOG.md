@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Fixed
+- A Mirror inside a group no longer splits the group's own filters (a Neon, a Glow) in one for each reflection, which left its colours washed out; a filter after a Mirror takes both halves as one drawing.
+
 ## 0.0.73
 
 ### Changed

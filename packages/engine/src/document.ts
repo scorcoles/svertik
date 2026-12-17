@@ -1079,7 +1079,9 @@ export function createDocumentEvaluator(
       // in its own filter region: unioning both sides of a Mirror makes every blur rasterize
       // a huge mostly-empty rectangle on every frame.
       const filtered = shapes.filter((s) => s.wrap?.includes(id));
-      const hasMirrorBranches = filtered.some((shape) => shape.filterRegion !== undefined);
+      // (Only a filter the Mirror reflected: one put on around it, its group's Neon, is a single picture of all of it.)
+      const reflected = (shape: Shape) => shape.filterRegion !== undefined && shape.wrap!.length - shape.wrap!.indexOf(id) <= (shape.filterDepth ?? 0);
+      const hasMirrorBranches = filtered.some(reflected);
       const m = info.matrix, r = info.refs?.[''] ?? info.bounds;
       const scale = Math.hypot(m[0], m[1]);
       const placeFor = (region: [number, number, number, number], of: Shape[]) => ({
