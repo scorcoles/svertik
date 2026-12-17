@@ -910,7 +910,8 @@ export function createDocumentEvaluator(
           const out = evalNode(child, IDENTITY, direct && !stack.some((inst) => inst.enabled !== false && !options.passive?.(inst)));
           if (isSeenThrough(node)) seenThrough--;
           const element = child.kind === 'group' ? child.elementIndex ?? i : i;
-          childShapes.push(...out.map(s => ({ ...s, ...(pokesOf.has(s.node ?? '') ? { pokes: pokesOf.get(s.node!) } : {}), ...(burstsOf.has(s.node ?? '') ? { bursts: burstsOf.get(s.node!) } : {}), ...(dragsOf.has(s.node ?? '') ? { drags: dragsOf.get(s.node!) } : {}), clone: elementKey(element, s.clone ?? 0), ...(s.bodyGroup !== undefined ? { bodyGroup: elementKey(element, s.bodyGroup) } : {}), ...(child.kind === 'group' && child.eventIndex !== undefined ? { emission: child.eventIndex } : {}) })));
+          // (One by one: a Clone of hundreds of thousands of copies would overflow a spread's arguments.)
+          for (const s of out) childShapes.push(({ ...s, ...(pokesOf.has(s.node ?? '') ? { pokes: pokesOf.get(s.node!) } : {}), ...(burstsOf.has(s.node ?? '') ? { bursts: burstsOf.get(s.node!) } : {}), ...(dragsOf.has(s.node ?? '') ? { drags: dragsOf.get(s.node!) } : {}), clone: elementKey(element, s.clone ?? 0), ...(s.bodyGroup !== undefined ? { bodyGroup: elementKey(element, s.bodyGroup) } : {}), ...(child.kind === 'group' && child.eventIndex !== undefined ? { emission: child.eventIndex } : {}) }));
         }
         // A group's stack reshapes its children: their locals would describe something else.
         const inner: Geometry = { viewBox: [0, 0, 0, 0], shapes: stack.length && options.locals ? childShapes.map(({ local: _local, ...shape }) => shape) : childShapes };

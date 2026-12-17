@@ -55,12 +55,13 @@ export const vectorGrain = defineModifier({
     if (!geo.shapes.length) return geo;
     const out: Shape[] = p.source === 'keep' ? [...geo.shapes] : [];
     if (!(p.density > 0) || !(p.opacity > 0)) return { viewBox: geo.viewBox, shapes: out };
-    let budget = MAX_MARKS;
+    // A renderer that draws copies itself takes each group of marks as one mark and where each copy of it goes.
+    let budget = ctx.packed ? MAX_PACKED : MAX_MARKS;
     geo.shapes.forEach((s, index) => {
       if (budget <= 0 || s.image) return;
       const marks = grainFor(s, p, index, budget, [ctx.bounds.x + p.center[0] * ctx.bounds.width, ctx.bounds.y + p.center[1] * ctx.bounds.height]);
       budget -= marks.count;
-      out.push(...marks.shapes);
+      out.push(...(ctx.packed ? packedMarks(marks, p.shape) : drawnMarks(marks, p.shape)));
     });
     return { viewBox: geo.viewBox, shapes: out };
   },
@@ -68,6 +69,10 @@ export const vectorGrain = defineModifier({
 
 /** At most this many marks per Grain, whatever the density: beyond it the SVG gets heavy to draw. */
 const MAX_MARKS = 80000;
+/** Packed (the GPU draws each group as copies of one mark), many more stay light. */
+const MAX_PACKED = 500000;
+/** Speck marks packed: this many irregular grains, each mark one of them. */
+const SPECKS = 4;
 /** At most this many candidate points per shape (density is lowered evenly if the area needs more). */
 const MAX_CANDIDATES = 800000;
 /** How much the Center can widen (and narrow) the band along the edge. */
@@ -159,7 +164,8 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
   if (p.edge !== 'inside') (x0 -= limit), (y0 -= limit), (x1 += limit), (y1 += limit);
   const w = Math.max(x1 - x0, 1e-6), h = Math.max(y1 - y0, 1e-6);
 
-  const ix = edgeIndex(edges, limit);
+  // (Grain outside the shape reaches up to the widest band beyond its edges: the map covers it.)
+  const ix = edgeIndex(edges, limit, p.edge !== 'inside' ? limit : 0);
   let density = p.density;
   if ((density * w * h) / 10000 > MAX_CANDIDATES) density = (MAX_CANDIDATES * 10000) / (w * h);
 
@@ -237,9 +243,21 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
   return { data, n, mid, limit, seed };
 }
 
-function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: Vec2): { shapes: Shape[]; count: number } {
+/** The marks of one shape, by opacity level: x, y, radius, turn and a seed, five numbers each. */
+interface Marks {
+  count: number;
+  groups: { style: Style; at: number[] }[];
+  /** What selection and per-element effects read from the source (node, word, line, clone). */
+  meta: Omit<Shape, 'subpaths' | 'style'>;
+}
+
+function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: Vec2): Marks {
+  const { subpaths: _sp, style: _st, gradients, image: _im, ...rest } = s;
+  // Paint Color: the marks in their own colour (with Source Keep, only they change, not the drawing).
+  const own = p.paint === 'color';
+  const meta = { ...rest, ...(gradients && !own ? { gradients } : {}) };
   const prep = prepare(s, p, index);
-  if (!prep) return { shapes: [], count: 0 };
+  if (!prep) return { count: 0, groups: [], meta };
   const { data, n, mid, seed } = prep;
   // Centre as a light: at an edge point e, the band scales by |e − centre| / |e − middle of the shape|.
   // That is 1 all round when the centre is in the middle; above 1 on the edge away from it, below near it.
@@ -249,9 +267,7 @@ function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: V
     return Math.max(NARROWEST, Math.min(WIDEST, 1 + p.focus * (Math.pow(k, p.focusCurve) - 1)));
   };
 
-  const groups = new Map<string, { style: Style; subpaths: SubPath[] }>();
-  // Paint Color: the marks in their own colour (with Source Keep, only they change, not the drawing).
-  const own = p.paint === 'color';
+  const groups = new Map<number, { style: Style; at: number[] }>();
   const baseStyle: Style = { stroke: 'none', fill: own ? p.color : s.style.fill && s.style.fill !== 'none' ? s.style.fill : (s.style.stroke ?? '#000000') };
   const blend = p.blend !== 'normal' ? p.blend : s.style['mix-blend-mode'];
   if (blend) baseStyle['mix-blend-mode'] = blend;
@@ -277,23 +293,68 @@ function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: V
     if (p.edge !== 'both' && data[o + 7]! < r) continue;
     const op = baseOpacity * (1 - p.opacityJitter * rnd(seed, k, 1, 5));
     const level = Math.max(1, Math.round(op * OPACITY_STEPS));
-    const groupKey = String(level);
-    let group = groups.get(groupKey);
+    let group = groups.get(level);
     if (!group) {
       const style: Style = { ...baseStyle };
       const lv = level / OPACITY_STEPS;
       if (lv < 1) style.opacity = String(lv);
-      group = { style, subpaths: [] };
-      groups.set(groupKey, group);
+      groups.set(level, (group = { style, at: [] }));
     }
-    group.subpaths.push(mark(p.shape, [data[o]!, data[o + 1]!], r, rnd(seed, k, 1, 6), seed + k));
+    group.at.push(data[o]!, data[o + 1]!, r, rnd(seed, k, 1, 6), seed + k);
     count++;
   }
+  return { count, groups: [...groups.values()], meta };
+}
 
-  // Carry what selection and per-element effects read from the source (node, word, line, clone).
-  const { subpaths: _sp, style: _st, gradients, image: _im, ...meta } = s;
-  const shapes = [...groups.values()].map((g) => ({ ...meta, style: g.style, subpaths: g.subpaths, ...(gradients && !own ? { gradients } : {}) }));
-  return { shapes, count };
+/** The marks as shapes: each group one shape of many small subpaths (light in an SVG). */
+function drawnMarks(marks: Marks, shape: string): Shape[] {
+  return marks.groups.map(({ style, at }) => {
+    const subpaths: SubPath[] = [];
+    for (let i = 0; i < at.length; i += 5) subpaths.push(mark(shape, [at[i]!, at[i + 1]!], at[i + 2]!, at[i + 3]!, at[i + 4]!));
+    return { ...marks.meta, style, subpaths };
+  });
+}
+
+/** The unit marks (radius 1 at the origin) the packed copies are drawn from, made once. */
+const units = new Map<string, SubPath[]>();
+function unitMark(shape: string, variant: number): SubPath[] {
+  const key = `${shape}|${variant}`;
+  let found = units.get(key);
+  if (!found) units.set(key, (found = [mark(shape, [0, 0], 1, 0, 7919 * (variant + 1))]));
+  return found;
+}
+
+/**
+ * The marks packed (see ModifierContext.packed): each group, and each speck variant, one unit mark and a matrix per
+ * mark (its size, turn and place), so the renderer draws thousands of them as one.
+ */
+function packedMarks(marks: Marks, shape: string): Shape[] {
+  const out: Shape[] = [];
+  // A circle needs no turn; a square or speck is turned as mark() turns it.
+  const turns = shape !== 'circle';
+  for (const { style, at } of marks.groups) {
+    const variants = shape === 'speck' ? SPECKS : 1;
+    for (let v = 0; v < variants; v++) {
+      const matrices: number[] = [];
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < at.length; i += 5) {
+        const turn = at[i + 3]!;
+        if (variants > 1 && Math.min(variants - 1, Math.floor(rnd(at[i + 4]!, 3, 7, 17) * variants)) !== v) continue;
+        const x = at[i]!, y = at[i + 1]!, r = at[i + 2]!;
+        const a = turns ? turn * Math.PI * 2 : 0, c = Math.cos(a) * r, sn = Math.sin(a) * r;
+        matrices.push(c, sn, -sn, c, x, y);
+        // (A speck reaches 1.15 of its radius.)
+        const reach = r * 1.42;
+        if (x - reach < x0) x0 = x - reach;
+        if (y - reach < y0) y0 = y - reach;
+        if (x + reach > x1) x1 = x + reach;
+        if (y + reach > y1) y1 = y + reach;
+      }
+      if (!matrices.length) continue;
+      out.push({ ...marks.meta, style, subpaths: [], packed: { source: unitMark(shape, v), matrices: Float64Array.from(matrices), box: [x0, y0, x1, y1] } });
+    }
+  }
+  return out;
 }
 
 // ── Distance to the nearest edge, with the segments bucketed in a grid (only nearby cells are tested).
@@ -308,9 +369,11 @@ interface EdgeIndex {
   segs: number[];
   seen: Uint32Array;
   visit: number;
+  /** A finer grid over the edges and the reach of the marks: per cell, the segment nearest its centre (−1: none). */
+  owner: { x0: number; y0: number; cell: number; cols: number; rows: number; at: Int32Array };
 }
 
-function edgeIndex(edges: Vec2[][], falloff: number): EdgeIndex {
+function edgeIndex(edges: Vec2[][], falloff: number, reach = 0): EdgeIndex {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   let count = 0;
   for (const e of edges) {
@@ -333,35 +396,77 @@ function edgeIndex(edges: Vec2[][], falloff: number): EdgeIndex {
       for (let j = ja; j <= jb; j++) for (let i2 = ia; i2 <= ib; i2++) (buckets[j * cols + i2] ??= []).push(at);
     }
   }
-  return { x0, y0, cell, cols, rows, buckets, segs, seen: new Uint32Array(segs.length / 4), visit: 0 };
+  return { x0, y0, cell, cols, rows, buckets, segs, seen: new Uint32Array(segs.length / 4), visit: 0, owner: owners(segs, x0 - reach, y0 - reach, w + 2 * reach, h + 2 * reach) };
+}
+
+/** Distance squared from (x, y) to segment `at` of `segs`. */
+function segDist2(segs: number[], at: number, x: number, y: number): number {
+  const ax = segs[at]!, ay = segs[at + 1]!, ex = segs[at + 2]! - ax, ey = segs[at + 3]! - ay;
+  const len2 = ex * ex + ey * ey;
+  const u = len2 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / len2)) : 0;
+  return (x - ax - u * ex) ** 2 + (y - ay - u * ey) ** 2;
+}
+
+/** At most this many cells a side in the owners' grid. */
+const OWNER_CELLS = 256;
+
+/**
+ * Which segment is nearest each cell's centre, over the box given: the cells a segment crosses take it, and two
+ * sweeps (down and up) pass each cell's segment on to its neighbours when it is nearer to them (a distance
+ * transform that keeps the segment, not just the distance). A point then only measures its 3×3 cells' segments.
+ */
+function owners(segs: number[], x0: number, y0: number, w: number, h: number): EdgeIndex['owner'] {
+  const cell = Math.max(0.5, w / OWNER_CELLS, h / OWNER_CELLS);
+  const cols = Math.max(1, Math.ceil(w / cell)), rows = Math.max(1, Math.ceil(h / cell));
+  const at = new Int32Array(cols * rows).fill(-1), d = new Float64Array(cols * rows).fill(Infinity);
+  const centre = (i: number, j: number): [number, number] => [x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell];
+  const offer = (i: number, j: number, seg: number) => {
+    const k = j * cols + i, [cx, cy] = centre(i, j), dd = segDist2(segs, seg, cx, cy);
+    if (dd < d[k]!) (d[k] = dd), (at[k] = seg);
+  };
+  for (let seg = 0; seg < segs.length; seg += 4) {
+    const ax = segs[seg]!, ay = segs[seg + 1]!, bx = segs[seg + 2]!, by = segs[seg + 3]!;
+    const steps = Math.max(1, Math.ceil((2 * Math.hypot(bx - ax, by - ay)) / cell));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      // (An edge on the grid's far rim belongs to its last cells.)
+      offer(clamp(Math.floor((ax + (bx - ax) * t - x0) / cell), 0, cols - 1), clamp(Math.floor((ay + (by - ay) * t - y0) / cell), 0, rows - 1), seg);
+    }
+  }
+  const pass = (from: number, k: number) => { const seg = at[from]!; if (seg >= 0 && seg !== at[k]) { const j = (k / cols) | 0, i = k - j * cols, [cx, cy] = centre(i, j), dd = segDist2(segs, seg, cx, cy); if (dd < d[k]!) (d[k] = dd), (at[k] = seg); } };
+  for (let round = 0; round < 2; round++) {
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const k = j * cols + i;
+      if (i > 0) pass(k - 1, k);
+      if (j > 0) { pass(k - cols, k); if (i > 0) pass(k - cols - 1, k); if (i < cols - 1) pass(k - cols + 1, k); }
+    }
+    for (let j = rows - 1; j >= 0; j--) for (let i = cols - 1; i >= 0; i--) {
+      const k = j * cols + i;
+      if (i < cols - 1) pass(k + 1, k);
+      if (j < rows - 1) { pass(k + cols, k); if (i < cols - 1) pass(k + cols + 1, k); if (i > 0) pass(k + cols - 1, k); }
+    }
+  }
+  return { x0, y0, cell, cols, rows, at };
 }
 
 /** The nearest edge point to `q` within `limit`: [distance, x, y], or null if none is that close. */
 function nearest(ix: EdgeIndex, [x, y]: Vec2, limit: number): [number, number, number] | null {
-  const reach = Math.ceil(limit / ix.cell);
-  const ci = Math.floor((x - ix.x0) / ix.cell), cj = Math.floor((y - ix.y0) / ix.cell);
-  let best = limit * limit;
-  let bx = NaN, by = NaN;
-  // Segments already measured for this point (several cells hold the same one): a stamp per segment.
-  const stamp = ++ix.visit;
-  for (let j = Math.max(0, cj - reach); j <= Math.min(ix.rows - 1, cj + reach); j++) {
-    for (let i = Math.max(0, ci - reach); i <= Math.min(ix.cols - 1, ci + reach); i++) {
-      const list = ix.buckets[j * ix.cols + i];
-      if (!list) continue;
-      for (const at of list) {
-        if (ix.seen[at >> 2] === stamp) continue;
-        ix.seen[at >> 2] = stamp;
-        const s = ix.segs;
-        const ax = s[at]!, ay = s[at + 1]!, ex = s[at + 2]! - ax, ey = s[at + 3]! - ay;
-        const len2 = ex * ex + ey * ey;
-        const u = len2 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / len2)) : 0;
-        const px = ax + u * ex, py = ay + u * ey;
-        const d2 = (x - px) ** 2 + (y - py) ** 2;
-        if (d2 < best) (best = d2), (bx = px), (by = py);
-      }
+  const o = ix.owner;
+  const ci = clamp(Math.floor((x - o.x0) / o.cell), 0, o.cols - 1), cj = clamp(Math.floor((y - o.y0) / o.cell), 0, o.rows - 1);
+  let best = limit * limit, found = -1;
+  for (let j = Math.max(0, cj - 1); j <= Math.min(o.rows - 1, cj + 1); j++) {
+    for (let i = Math.max(0, ci - 1); i <= Math.min(o.cols - 1, ci + 1); i++) {
+      const seg = o.at[j * o.cols + i]!;
+      if (seg < 0 || seg === found) continue;
+      const d2 = segDist2(ix.segs, seg, x, y);
+      if (d2 < best) (best = d2), (found = seg);
     }
   }
-  return Number.isNaN(bx) ? null : [Math.sqrt(best), bx, by];
+  if (found < 0) return null;
+  const s = ix.segs, ax = s[found]!, ay = s[found + 1]!, ex = s[found + 2]! - ax, ey = s[found + 3]! - ay;
+  const len2 = ex * ex + ey * ey;
+  const u = len2 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / len2)) : 0;
+  return [Math.sqrt(best), ax + u * ex, ay + u * ey];
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));

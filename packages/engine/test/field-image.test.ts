@@ -56,3 +56,11 @@ describe('Field › Image', () => {
     setPictureReader(null);
   });
 });
+
+describe('brightnessAt', () => {
+  it('counts strokes as drawn, over the fill', () => {
+    const ring = { viewBox: [0, 0, 200, 200], shapes: [{ subpaths: [{ start: [50, 100], segs: [{ c1: [50, 100], c2: [150, 100], p: [150, 100] }], closed: false }], style: { fill: 'none', stroke: '#ffffff', 'stroke-width': '20' } }] } as unknown as Geometry;
+    expect(brightnessAt(ring, [100, 105])).toBeCloseTo(1, 3);
+    expect(brightnessAt(ring, [100, 115])).toBe(0);
+  });
+});

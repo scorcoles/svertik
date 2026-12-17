@@ -248,6 +248,20 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       const opacity = add(p.opacity);
       if (!opacity) return null;
       steps.push({ type: 'opacity', opacity });
+    } else if (child.def.type === 'keep') {
+      // Only under a weight (see weightedChildren): a copy its Where leaves out is hidden when its draw falls under
+      // its weight, as the engine's Keep does.
+      const marked = p.weighted as true | { patches: PatchLook[] } | undefined;
+      const where = marked && (typeof p.where === 'number' || isNumericExpression(p.where)) ? formulas.add(p.where) : null;
+      if (!where) return null;
+      let w: Op;
+      if (typeof marked === 'object') w = rule ??= patchWeight(formulas, marked.patches, patches);
+      else { if (weight < 0) weight = formulas.reserve(); w = { op: 'column', slot: weight }; }
+      const call = (name: 'step' | 'abs', ...args: Op[]): Op => ({ op: 'call', name, args });
+      const one: Op = { op: 'const', value: 1 };
+      const out: Op = { op: '-', a: one, b: call('step', { op: 'const', value: 1e-6 }, where.root) };
+      const drawn: Op = { op: '-', a: one, b: call('step', call('abs', w), formulas.add({ $expr: 'element.random', fallback: 0 })!.root) };
+      steps.push({ type: 'opacity', opacity: { ...where, root: { op: '-', a: one, b: { op: '*', a: out, b: drawn } }, fallback: 1 } });
     } else if (child.def.type === 'color') {
       const colours = steps.some((s) => s.type === 'palette' || s.type === 'shift');
       if (!Object.values(p).some(hasFormula)) {
@@ -757,6 +771,8 @@ function weightedChildren(children: readonly ResolvedModifier[], patches?: reado
     }
     // A Color that gives a whole colour mixes it in by the weight (the engine's); a Shape is all or nothing.
     if (child.children.length || type === 'shapevalues' || (type === 'color' && child.params.mode !== 'shift')) return null;
+    // Keep goes by the weight itself, not by a value weighed (the shader reads it: see compile).
+    if (type === 'keep') { out.push({ ...child, params: { ...child.params, weighted: looks ? { patches: looks } : true } }); continue; }
     const params: Record<string, unknown> = { ...child.params };
     for (const [name, spec] of Object.entries(child.def.params as Record<string, { type: string; ramp?: boolean; neutral?: number }>)) {
       const value = child.params[name];
@@ -1163,6 +1179,22 @@ export const deferredMorph: ModifierDef<any> = {
     if (!made.shapes.some((shape) => shape.packed)) return made;
     const out = plainBatches(made.shapes, ctx.id ?? 'morph', shapes);
     return out ? { viewBox: made.viewBox, shapes: out } : shapes();
+  },
+};
+
+const realGrain = builtins.find((d) => d.type === 'vectorgrain')!;
+/** Vector Grain's marks as copies of one mark per group: one draw for each, however many thousands. */
+export const deferredVectorGrain: ModifierDef<any> = {
+  ...realGrain,
+  apply(geo, p, ctx) {
+    const shapes = () => realGrain.apply(geo, p, ctx);
+    if (!ctx.final) return shapes();
+    const made = realGrain.apply(geo, p, { ...ctx, packed: true });
+    const packs = made.shapes.filter((shape) => shape.packed);
+    if (!packs.length) return made;
+    // (Asked for as shapes, the marks alone: the drawing it keeps is there already.)
+    const out = plainBatches(packs, ctx.id ?? 'vectorgrain', () => realGrain.apply(geo, { ...p, source: 'replace' }, ctx), 1);
+    return out ? { viewBox: made.viewBox, shapes: [...made.shapes.filter((shape) => !shape.packed), ...out] } : shapes();
   },
 };
 

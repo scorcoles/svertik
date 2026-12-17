@@ -3,6 +3,7 @@ import { areaOf, plan, vesselOf, wallsOf, type Spot, type Vessel } from './vesse
 import { defineModifier, type ModifierContext } from '../modifier';
 import { evaluateForElement } from '../expression';
 import { elementsOf } from './each';
+import { rng } from '../random';
 
 /** A formula of element.* worked out for every element (or, written as a number, the same for all). */
 function valuesOf(geo: Geometry, param: string, fixed: number, seed: number, ctx: ModifierContext): Map<number, number> {
@@ -23,21 +24,27 @@ const keyed = (geo: Geometry) => {
 /**
  * Keep: leaves only the elements (Clone copies, letters, pieces, tiles…) where its Where formula gives more than 0,
  * e.g. `1 - step(0.7, element.distance)` cuts a grid to a disc. The others are gone for what follows (counted out
- * of element.index and count), unlike Each's Where, which only leaves them out of its own effects.
+ * of element.index and count), unlike Each's Where, which only leaves them out of its own effects. Nested in a
+ * Range, Field or Stagger, only a share of the elements it leaves out go, as large as each one's weight (picked at
+ * random by its Seed): Where 0 in a Field › Image thins the elements out where the picture is bright.
  */
 export const keep = defineModifier({
   type: 'keep',
   label: 'Keep',
   kind: 'deformer',
   params: {
-    where: { type: 'number', default: 1, step: 1, label: 'Where' },
+    where: { type: 'number', default: 1, step: 1, label: 'Where', ramp: false },
     seed: { type: 'seed', default: 1, label: 'Random seed' },
   },
   apply(geo, p, ctx) {
     const values = valuesOf(geo, 'where', p.where, p.seed, ctx);
     const keyOf = keyed(geo);
+    // Under a weight (nested in a Range, Field or Stagger), each one it leaves out goes only if its draw falls under it.
+    const w = ctx.weight;
+    // (Its draw by its place among the effector's elements: here it is alone in the drawing.)
+    const goes = (k: number) => w === undefined || rng((p.seed | 0) * 7919 + (ctx.element?.index ?? k) + 1)() < Math.abs(w);
     // Shapes that are no element (untagged among tagged ones) stay.
-    const shapes = geo.shapes.filter((s, i) => { const k = keyOf(s, i); return k < 0 || (values.get(k) ?? 1) > 0; });
+    const shapes = geo.shapes.filter((s, i) => { const k = keyOf(s, i); return k < 0 || (values.get(k) ?? 1) > 0 || !goes(k); });
     return shapes.length === geo.shapes.length ? geo : { ...geo, shapes };
   },
 });

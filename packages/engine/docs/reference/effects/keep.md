@@ -2,7 +2,7 @@
 
 `type: "keep"` · Deformer: moves the points of the drawing. · Editor menu: **Effect**.
 
-Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects).
+Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). Nested in a Range, Field or Stagger, only a share of the ones it leaves out go, as large as each one’s weight, picked at random by its Seed: Where 0 in a Field › Image thins a Clone out where the picture is dark (Invert) or bright, a cloud of dots dense where it is drawn. On the GPU in svertikGL, after a Clone too.
 
 ## Parameters
 

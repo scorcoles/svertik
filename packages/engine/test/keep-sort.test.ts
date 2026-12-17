@@ -48,3 +48,25 @@ describe('Sort', () => {
     expect(Math.hypot(x!, y!)).toBeLessThan(1);
   });
 });
+
+describe('Keep under a weight', () => {
+  const engine = createEngine(builtins);
+  const big = (field: Record<string, unknown>): SceneV1 => ({
+    version: 1,
+    objects: [{ kind: 'shape', id: 'dot', name: 'Dot', shape: 'ellipse', params: { width: 4, height: 4, fill: true, fillColor: '#000000' }, stack: [
+      { id: 'c', type: 'clone', params: { mode: 'grid', columns: 40, rows: 40, spacing: [2, 2] } },
+      { id: 'f', type: 'field', params: field, children: [{ id: 'k', type: 'keep', params: { where: 0, seed: 3 } }] },
+    ] }],
+  });
+  it('in a Field, a share of the elements as large as the weight goes', () => {
+    // A linear field over the whole width: from weight 0 on the left to 1 on the right, half go.
+    const shapes = engine.evaluateDocument(big({ shape: 'linear', angle: 0, center: [0, 0.5], distance: 1, softness: 1, curve: 'linear', invert: true })).geometry.shapes;
+    expect(shapes.length).toBeGreaterThan(1600 * 0.35);
+    expect(shapes.length).toBeLessThan(1600 * 0.65);
+  });
+  it('Where above 0 keeps them all, whatever the weight', () => {
+    const scene = big({ shape: 'circle', width: 4, height: 4 });
+    (scene.objects[0]!.stack[1]!.children![0]!.params as Record<string, unknown>).where = 1;
+    expect(engine.evaluateDocument(scene).geometry.shapes).toHaveLength(1600);
+  });
+});

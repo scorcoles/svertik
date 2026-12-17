@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 - The effect menus say at their foot what the effect pointed at does (with Show info on, in svertik → View).
+- Keep nested in a Range, Field or Stagger goes by the weight: of the elements its Where leaves out, a share as large as each one's weight goes. With Field › Image, a Clone of dots becomes a cloud as dense as a picture is bright; on the GPU too.
 - Timeline: buttons to go to the previous and next keyframe of the selection (or of any object), the time on the playhead, and a faint line down through the rows at each of the ruler's times.
 
 ### Changed
@@ -14,6 +15,8 @@ svertik is alpha software. Save project files regularly.
 - One style of tabs in the whole editor, and one for text size (− 100% +). An effect's name and its Params and Info tabs stay in sight while its values scroll.
 
 ### Fixed
+- Field › Image counts strokes too: a map drawn with wide strokes weighs as it is drawn.
+- Vector Grain is several times faster when its values or its drawing change (the distance to the edge comes from a map worked out once), and in svertikGL its marks are one draw however many there are.
 - Timeline: keyframes after the end of the scene (one made shorter) are drawn on the ruler, veiled, and no longer jump to the end when dragged.
 - The Code panel's buttons are centred in its bar, and the console's stopwatch icon is no longer cut.
 - A Mirror inside a group no longer splits the group's own filters (a Neon, a Glow) in one for each reflection, which left its colours washed out; a filter after a Mirror takes both halves as one drawing.

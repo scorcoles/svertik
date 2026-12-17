@@ -136,3 +136,19 @@ describe('Vector Grain › Paint', () => {
     expect(shapes.length).toBeGreaterThan(1);
   });
 });
+
+describe('Vector Grain › packed', () => {
+  it('gives a renderer the same marks as copies of one mark, each with its matrix', () => {
+    const def = builtins.find((d) => d.type === 'vectorgrain')!;
+    const defaults = Object.fromEntries(Object.entries(def.params as Record<string, { default: unknown }>).map(([k, v]) => [k, v.default]));
+    const geo = run({ source: 'replace', density: 0.0001 });
+    const source = createEngine(builtins).evaluateStack({ source: square, stack: [] } as StackInput);
+    const ctx = (packed: boolean) => ({ bounds: { x: 0, y: 0, width: 200, height: 200 }, packed, children: [] }) as never;
+    const params = { ...defaults, source: 'replace', opacityJitter: 0.5 };
+    const drawn = def.apply(source, params, ctx(false)).shapes.reduce((n, s) => n + s.subpaths.length, 0);
+    const packed = def.apply(source, params, ctx(true)).shapes;
+    expect(geo.shapes.length).toBe(0);
+    expect(packed.every((s) => s.packed && s.subpaths.length === 0)).toBe(true);
+    expect(packed.reduce((n, s) => n + s.packed!.matrices.length / 6, 0)).toBe(drawn);
+  });
+});

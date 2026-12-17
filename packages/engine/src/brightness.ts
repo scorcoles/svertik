@@ -175,13 +175,58 @@ function outlineOf(shape: Shape) {
   return o;
 }
 
-/** What a shape paints at `q`, or null where it paints nothing (outside its fill, no fill). */
+/** What a shape paints at `q`, or null where it paints nothing: its fill, and over it its stroke. */
 function paintOf(shape: Shape, q: Vec2): RGBA | null {
+  const under = fillOf(shape, q), over = strokeAt(shape, q);
+  if (!over) return under;
+  if (!under) return over;
+  // The stroke over the fill, as drawn.
+  const a = clamp01(over[3]), b = clamp01(under[3]), out = a + b * (1 - a);
+  if (out <= 0) return [0, 0, 0, 0];
+  return [0, 1, 2].map((k) => (over[k]! * a + under[k]! * b * (1 - a)) / out).concat(out) as RGBA;
+}
+
+/** Its fill at `q`, or null outside it (or with none). */
+function fillOf(shape: Shape, q: Vec2): RGBA | null {
   const fill = shape.style.fill;
   if (!shape.image && !shape.imageFill && (!fill || fill === 'none')) return null;
   const { polys, box } = outlineOf(shape);
   if (!polys.length || q[0] < box[0] || q[1] < box[1] || q[0] > box[2] || q[1] > box[3] || !insidePolygons(polys, q)) return null;
   return colourOf(shape, q);
+}
+
+/** Every subpath of a shape as a polyline (closed ones back to their start), with their box grown by half its stroke. */
+const strokeLines = new WeakMap<Shape, { lines: Vec2[][]; box: [number, number, number, number]; half: number }>();
+/** Its stroke at `q` (a plain colour; a gradient stroke counts as none), or null off it. */
+function strokeAt(shape: Shape, q: Vec2): RGBA | null {
+  const stroke = shape.style.stroke;
+  if (!stroke || stroke === 'none' || shape.image) return null;
+  let o = strokeLines.get(shape);
+  if (!o) {
+    const half = Math.max(0, Number(shape.style['stroke-width'] ?? 1)) / 2;
+    const lines = shape.subpaths.map((sp) => { const pts = flatten(sp); if (sp.closed && pts.length) pts.push(pts[0]!); return pts; });
+    const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const line of lines) for (const [x, y] of line) { box[0] = Math.min(box[0], x - half); box[1] = Math.min(box[1], y - half); box[2] = Math.max(box[2], x + half); box[3] = Math.max(box[3], y + half); }
+    strokeLines.set(shape, (o = { lines, box, half }));
+  }
+  const { lines, box, half } = o;
+  if (!(half > 0) || q[0] < box[0] || q[1] < box[1] || q[0] > box[2] || q[1] > box[3]) return null;
+  const h2 = half * half;
+  let on = false;
+  for (const line of lines) {
+    for (let i = 1; i < line.length && !on; i++) {
+      const [ax, ay] = line[i - 1]!, [bx, by] = line[i]!, ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+      const u = l2 ? Math.max(0, Math.min(1, ((q[0] - ax) * ex + (q[1] - ay) * ey) / l2)) : 0;
+      if ((q[0] - ax - u * ex) ** 2 + (q[1] - ay - u * ey) ** 2 <= h2) on = true;
+    }
+    if (on) break;
+  }
+  if (!on) return null;
+  const colour = parseColor(stroke);
+  if (!colour) return null;
+  const alpha = Number(shape.style['stroke-opacity'] ?? 1) * Number(shape.style.opacity ?? 1);
+  colour[3] *= Number.isFinite(alpha) ? clamp01(alpha) : 1;
+  return colour;
 }
 
 /** The colour (with its opacity) a shape paints at `q`, taken to be inside it. */
