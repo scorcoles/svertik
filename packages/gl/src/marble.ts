@@ -523,8 +523,11 @@ function scrubMarble(marble: Marble, compute: (nodes: unknown) => void, copies: 
       drop: () => { for (const copy of kept.values()) copies.drop(copy); kept.clear(); },
     };
   }
+  // Other first inks (its seed, its colours): at once, not when the time moves.
+  const started = startedBy(first);
+  if (marble.started !== started) marble.rewind.to.forget();
   const { time, ...look } = first.fill;
   marble.rewind.to.go(time, JSON.stringify([look, first.box.map((v) => Math.round(v * 100))]));
   marble.time = time; marble.owed = 0;
-  marble.started = startedBy(first);
+  marble.started = started;
 }
