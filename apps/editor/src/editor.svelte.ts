@@ -27,6 +27,8 @@ import {
   outlineNode,
   objectToPaths,
   attachSources,
+  type Bake,
+  detachBakes,
   detachSources,
   missingSources,
   linearOf,
@@ -214,6 +216,8 @@ export function locateModifier(scene: SceneV1, id: string | null): (Location & {
 }
 
 const HISTORY_LIMIT = 200;
+/** How the files of bakes kept apart end. */
+export const BAKE_FILE = '.bake.json';
 
 export const PRESETS = ['rise', 'cascade', 'flip', 'spring', 'scatter', 'fall'] as const;
 export type PresetName = (typeof PRESETS)[number];
@@ -1441,6 +1445,8 @@ export class Editor {
   #pastes = 0;
   #index = $state(-1);
   #historyLength = $state(0);
+  /** Grows with every recorded change, undo and redo: for what is worked out again after an edit. */
+  revision = $state(0);
   #timer: ReturnType<typeof setTimeout> | undefined;
   #pending = false;
 
@@ -3296,6 +3302,25 @@ export class Editor {
     if (!anim.infinite && this.time > anim.duration) this.setTime(anim.duration);
     this.record();
   }
+  /** The bake of a Gravity or Physics of this scene (`bakes`), or null to remove it and simulate again. */
+  setBake(id: string, bake: Bake | null) {
+    if (!this.scene) return;
+    if (bake) this.scene.bakes = { ...this.scene.bakes, [id]: bake };
+    else if (this.scene.bakes) delete this.scene.bakes[id];
+    this.record(true);
+  }
+  /** Whether a bake goes in a file of its own beside the project, named after the object. */
+  setBakeFile(id: string, apart: boolean) {
+    const bake = this.scene?.bakes?.[id];
+    if (!bake) return;
+    if (apart) {
+      const taken = new Set(Object.values(this.scene!.bakes!).map((b) => b.href)), base = (this.activeNode?.name ?? '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'simulation';
+      let href = base + BAKE_FILE;
+      for (let i = 2; taken.has(href); i++) href = `${base}-${i}${BAKE_FILE}`;
+      bake.href = href;
+    } else delete bake.href;
+    this.record(true);
+  }
   setInfiniteTime(enabled: boolean) {
     if (!this.scene) return;
     const anim = this.#ensureAnimation();
@@ -4253,6 +4278,8 @@ export class Editor {
   #prune() {
     const scene = this.scene;
     if (!scene) return;
+    for (const id of Object.keys(scene.bakes ?? {})) if (!locateModifier(scene, id)) delete scene.bakes![id];
+    if (scene.bakes && !Object.keys(scene.bakes).length) delete scene.bakes;
     const alive = (t: { node: string; on?: string; modifier?: string }) =>
       !!locateNode(scene.objects, t.node) && (t.on !== 'modifier' || !t.modifier || !!locateModifier(scene, t.modifier));
     const anim = scene.animation;
@@ -4289,6 +4316,7 @@ export class Editor {
       if (this.#history.length > HISTORY_LIMIT) this.#history.shift();
       this.#index = this.#history.length - 1;
       this.#historyLength = this.#history.length;
+      this.revision++;
       void this.saveSession();
     };
     if (now) push();
@@ -4313,6 +4341,7 @@ export class Editor {
     this.name = name;
     this.script = script ?? DEFAULT_SCRIPT;
     this.#index = i;
+    this.revision++;
     if (this.selected && this.scene && !locateNode(this.scene.objects, this.selected) && !locateModifier(this.scene, this.selected)) {
       this.selected = this.scene?.objects[0]?.id ?? null;
     }
@@ -4392,14 +4421,16 @@ export class Editor {
     return compactJSON({
       svertik: 'project', version: 1, name: this.name, script: this.script,
       embedSources: this.embedSources ? undefined : false,
-      scene: this.embedSources ? scene : detachSources(scene).scene,
+      // (Bakes with a file of their own go in it, whatever the SVGs do.)
+      scene: detachBakes(this.embedSources ? scene : detachSources(scene).scene).scene,
     });
   }
 
-  /** The SVGs the project keeps outside (Document › SVGs off), by the file name its objects point to; empty when it embeds them. */
+  /** What the project keeps outside, by file name: its SVGs (Document › SVGs off) and the bakes with a file of their own. */
   sourceFiles(): Map<string, string> {
-    if (!this.scene || this.embedSources) return new Map();
-    return detachSources($state.snapshot(this.#rootScene) as SceneV1).files;
+    if (!this.scene) return new Map();
+    const scene = $state.snapshot(this.#rootScene) as SceneV1;
+    return new Map([...(this.embedSources ? [] : detachSources(scene).files), ...detachBakes(scene).files]);
   }
 
   /**
@@ -4455,7 +4486,7 @@ export class Editor {
     this.name = data.name || fileName?.replace(/^.*[\\/]/, '').replace(/\.json$/i, '') || 'untitled';
     this.script = data.script ?? DEFAULT_SCRIPT;
     this.missingSvgs = missingSources(this.scene);
-    this.embedSources = data.embedSources !== false && !this.missingSvgs.length;
+    this.embedSources = data.embedSources !== false && !this.missingSvgs.some((href) => !href.endsWith(BAKE_FILE));
     this.selected = this.scene.objects[0]?.id ?? null;
     this.time = 0;
     this.playing = false;

@@ -413,7 +413,7 @@
     for (const file of files) texts.set(file.name, await file.text());
     const found = editor.attachSvgFiles(texts);
     const left = editor.missingSvgs.length;
-    say(found ? `${found === 1 ? t('Attached 1 SVG') : t('Attached {count} SVGs', { count: found })}${left ? t(', {count} still missing', { count: left }) : ''}` : t('Those SVGs are not the ones this project needs'));
+    say(found ? `${found === 1 ? t('Attached 1 file') : t('Attached {count} files', { count: found })}${left ? t(', {count} still missing', { count: left }) : ''}` : t('Those files are not the ones this project needs'));
   }
   // The file this project was saved to (Chrome, Edge): ⌘S writes into it again; Save as picks another.
   let projectHandle: FileSystemFileHandle | null = null;
@@ -445,10 +445,10 @@
       else {
         const wrote = await saveSourceFiles(svgs, saved, projectFolder);
         if (typeof wrote === 'object') projectFolder = wrote;
-        say(wrote === 'cancelled' ? t('Saved {name} without its SVGs: keep them next to it', { name: file })
-          : wrote === 'elsewhere' ? t('Saved {name}, but not its SVGs: pick the folder the project is in', { name: file })
-          : svgs.size === 1 ? t('Saved {name} and 1 SVG next to it', { name: file })
-          : t('Saved {name} and {count} SVGs next to it', { name: file, count: svgs.size }));
+        say(wrote === 'cancelled' ? t('Saved {name} without its other files: keep them next to it', { name: file })
+          : wrote === 'elsewhere' ? t('Saved {name}, but not its other files: pick the folder the project is in', { name: file })
+          : svgs.size === 1 ? t('Saved {name} and 1 file next to it', { name: file })
+          : t('Saved {name} and {count} files next to it', { name: file, count: svgs.size }));
       }
       return true;
     } catch (error) {

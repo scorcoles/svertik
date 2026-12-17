@@ -1,7 +1,8 @@
 import { transformForce, withTags, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { defineModifier, deg, fromFraction, resolveParams, type ModifierContext } from '../modifier';
 import { apply, IDENTITY, invert, uprightBounds } from '../matrix';
-import { physics } from './physics';
+import { physics, playBaked } from './physics';
+import { bakedMotion } from '../bake';
 
 const MAX_TIME = 3600;
 
@@ -33,6 +34,8 @@ export const gravity = defineModifier({
   apply(geo, p, ctx): Geometry {
     // Nothing to drop, or no time yet: the input as it is.
     if (!geo.shapes.length || (!ctx.inWorld && !(p.time > 0))) return geo;
+    const baked = ctx.inWorld ? null : bakedMotion(ctx.baked);
+    if (baked) return playBaked(geo, baked, Math.min(MAX_TIME, p.time), ctx.history?.now);
     const force = forceOf(p, ctx);
     const mark = (g: Geometry): Geometry => ({ ...g, shapes: g.shapes.map((shape) => withTags(shape, { force })) });
     const marked = mark(geo);

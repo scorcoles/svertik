@@ -18,10 +18,10 @@
     <AlertDialog.Overlay class="sv-dialog-overlay" />
     <AlertDialog.Content class="sv-dialog">
       <AlertDialog.Title class="sv-dialog-title">
-        {files.length === 1 ? t('This project needs 1 SVG') : t('This project needs {count} SVGs', { count: files.length })}
+        {files.length === 1 ? t('This project needs 1 file') : t('This project needs {count} files', { count: files.length })}
       </AlertDialog.Title>
       <AlertDialog.Description class="sv-dialog-text">
-        {t('It was saved without embedding them. Choose these files, or drop them on the canvas; until then their objects draw nothing.')}
+        {t('It was saved with them apart. Choose these files, or drop them on the canvas; until then their objects draw nothing, and what was baked is simulated.')}
       </AlertDialog.Description>
       <ul class="files">
         {#each files as file (file)}<li>{file}</li>{/each}
@@ -31,12 +31,12 @@
         <AlertDialog.Cancel>
           {#snippet child({ props })}<Button {...props} label={t('Later')} />{/snippet}
         </AlertDialog.Cancel>
-        <Button kind="primary" label={t('Choose SVGs…')} onclick={() => input.click()} />
+        <Button kind="primary" label={t('Choose files…')} onclick={() => input.click()} />
       </div>
       <input
         bind:this={input}
         type="file"
-        accept=".svg,image/svg+xml"
+        accept=".svg,image/svg+xml,.json,application/json"
         multiple
         hidden
         onchange={() => {

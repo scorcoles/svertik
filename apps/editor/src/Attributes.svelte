@@ -14,6 +14,7 @@
   import PresetStrip from './PresetStrip.svelte';
   import PatternGallery from './PatternGallery.svelte';
   import MeshField from './MeshField.svelte';
+  import BakeField from './BakeField.svelte';
   import { categoryOf } from './command';
 
   let { editor, onreplace }: { editor: Editor; onreplace: () => void } = $props();
@@ -154,6 +155,13 @@
   // Texture's patterns are chosen from pictures where the canvas paints with the GPU (without it they would all be plain).
   const patterns = $derived(m?.type === 'texture' && editor.canvasRenderer === 'gl');
   const mainShown = $derived(mesh && !meshNumbers ? main.filter(([name]) => !mesh.names.includes(name)) : patterns ? main.filter(([name]) => name !== 'pattern') : main);
+  // Where a simulation is one of its own: not a Gravity that hands its pull to the group's Physics, nor one per element.
+  const bakeable = $derived((m?.type === 'physics' || m?.type === 'gravity') && (!editor.currentParent || ['field', 'range', 'stagger'].includes(editor.currentParent.type))
+    && !(m.type === 'gravity' && insidePhysics(editor.activeNode?.id)));
+  function insidePhysics(id: string | undefined): boolean {
+    for (const { node } of walkNodes(editor.scene?.objects ?? [])) if (node.kind === 'group' && node.id !== id && node.stack.some((s) => s.type === 'physics' && s.enabled !== false) && [...walkNodes(node.children)].some((x) => x.node.id === id)) return true;
+    return false;
+  }
   const help = $derived.by(() => {
     if (!m || !def) return '';
     if (editor.currentParent?.type === 'wiggle' && m.type === 'transform') return t('Wiggle rotates and scales around this Transform pivot. Drag the Pivot handle to change its center of action.');
@@ -213,6 +221,7 @@
                 {#if !(mesh?.kind === 'envelope' && group === 'Mesh') || meshNumbers}<ParamList swatches={editor.docColors} params={entries} {schema} values={m.params} pickedPoint={editor.pickedPoint} onpickpoint={(i) => editor.pickPoint(i)} nodes={others} onselectnode={(id) => (editor.selected = id)} {keyOf} {onkey} onchange={(n, v) => editor.setParam(n, v)} />{/if}
               </Section>
             {/each}
+            {#if bakeable}{#key m.id}<BakeField {editor} id={m.id} />{/key}{/if}
             {#if m.type !== 'shapevalues'}<VariableList title={t('Props')} values={m.props ?? {}} namespace="props" prefix="prop" showInfo={editor.showInfo} reserved={Object.keys(m.params ?? {})}
               info={t('Custom numeric values are forwarded to nested modifiers. Formulas can map an incoming value with props.name; native modifier parameters do not pass through automatically.')}
               onchange={setModifierProp} onremove={removeModifierProp} onrename={renameModifierProp} />{/if}

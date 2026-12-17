@@ -1,13 +1,15 @@
 // svertik in the terminal.
 //   svertik render <input> [-o out.svg|.png] [--time s] [--scale n] [--background colour]
 //                          [--frames folder] [--fps n] [--font "Name=path.ttf"]
+//   svertik bake <input> [-o out.json] [--seconds s] [--samples n] [--effect id] [--apart]
 //   svertik info <input>
 //   svertik effects [--json]
 //   svertik docs [folder]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { detachBakes } from '@svertik/engine';
 import { generateDocs, updateGuide } from './docs';
-import { describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, registerFontFile, renderPNG, renderSVG } from './lib';
+import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, registerFontFile, renderPNG, renderSVG } from './lib';
 
 const HELP = `svertik: draws svertik projects (JSON, SVG, or svertikJS scripts: .js, .mjs, .ts) without opening the editor.
 
@@ -18,6 +20,13 @@ const HELP = `svertik: draws svertik projects (JSON, SVG, or svertikJS scripts: 
       --frames <folder>   every frame of the animation, as numbered PNGs
       --fps <n>           frames per second for --frames (default: the project's)
       --font <Name=path>  registers a font for texts (can be repeated)
+  svertik bake <input> [-o out.json]
+                                works out its Gravity and Physics once and writes the project with the motion in it,
+                                to play it without simulating
+      --seconds <s>       how much (default: the animation's duration, 10 at most if it is infinite)
+      --samples <n>       positions a second (default 60)
+      --effect <id>       only this Gravity or Physics
+      --apart             each bake in a file of its own next to the project
   svertik info <input>          summarises objects, effects and animation
   svertik effects [--json]      lists the effects and primitives with their parameters
   svertik docs [folder]         writes the reference in Markdown (default: packages/engine/docs)
@@ -32,7 +41,7 @@ const flag = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const flags = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
-const positional = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1]!.startsWith('-') && args[i - 1] !== '--json'));
+const positional = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1]!.startsWith('-') && args[i - 1] !== '--json' && args[i - 1] !== '--apart'));
 
 function fail(message: string): never {
   process.stderr.write(`svertik: ${message}\n`);
@@ -60,7 +69,14 @@ try {
     const { scene, name } = /\.(m?[jt]s)$/i.test(input)
       ? await loadScript(input).then((r) => { r.warnings.forEach((w) => process.stderr.write(`svertik: ${w}\n`)); return r; })
       : loadInput(readFileSync(input, 'utf8'), input);
-    if (command === 'info') process.stdout.write(describeScene(scene) + '\n');
+    if (command === 'bake') {
+      const out = flag('-o') ?? flag('--out') ?? join(dirname(input), `${name}-baked.json`);
+      const { scene: baked, done } = await bakeScene(scene, { seconds: flag('--seconds') ? Number(flag('--seconds')) : undefined, samples: flag('--samples') ? Number(flag('--samples')) : undefined, effect: flag('--effect'), apart: args.includes('--apart') ? basename(out).replace(/\.json$/i, '') : undefined });
+      const { scene: light, files } = detachBakes(baked);
+      writeFileSync(out, JSON.stringify({ svertik: 'project', version: 1, name, scene: light }, null, 2) + '\n');
+      for (const [file, text] of files) writeFileSync(join(dirname(out), file), text);
+      process.stdout.write(`${done.map((line) => `${line}\n`).join('')}${out}\n`);
+    } else if (command === 'info') process.stdout.write(describeScene(scene) + '\n');
     else if (command === 'render') {
       const scale = Number(flag('--scale') ?? 2);
       const background = flag('--background');

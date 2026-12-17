@@ -2,6 +2,7 @@
 // effects, no geometry. So whoever only needs to read a scene (a link, a file, a test) can do it
 // without bringing the motor along.
 
+import type { Bake } from './bake';
 import type { Geometry } from './geometry';
 import type { Animation, Track } from './animation';
 import type { Interaction } from './interactions';
@@ -260,6 +261,11 @@ export interface SceneV1 {
    * absent: none): they start in motion instead of as drawn. Tracks and formulas stay on scene time.
    */
   headStart?: number;
+  /**
+   * Simulations worked out beforehand (bake.ts), by the id of their Gravity or Physics: it reads where its bodies
+   * are instead of simulating, forwards or backwards. The editor's Bake writes them.
+   */
+  bakes?: Record<string, Bake>;
   /**
    * Play draws a new `seedGenerator` each time the scene loads, so everything linked to it (effect seeds,
    * `random()`) comes out different on every visit. The editor and exports keep the stored seed.

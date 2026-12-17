@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, renderPNG, renderSVG } from '../src/lib';
+import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, renderPNG, renderSVG } from '../src/lib';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -72,5 +72,16 @@ describe('svertikJS scripts', () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs><filter id="f" filterUnits="userSpaceOnUse" x="-40" y="5000" width="80" height="80"><feGaussianBlur stdDeviation="4"/></filter></defs>'
       + '<g filter="url(#f)"><path d="M-30 5010L30 5010L30 5070Z" fill="#ffffff" opacity="0.5"/></g><path d="M-10 -10L10 -10L10 10Z" fill="#ff0000"/></svg>';
     expect(renderPNG(svg, 1).length).toBeGreaterThan(0);
+  });
+});
+
+describe('bake', () => {
+  it('keeps the motion of a Gravity, and says what it cannot', async () => {
+    const scene: Parameters<typeof bakeScene>[0] = { version: 1, document: { width: 200, height: 200 }, animation: { duration: 2, tracks: [] }, objects: [{ kind: 'shape', id: 'c', name: 'C', shape: 'rectangle', params: { width: 20, height: 20 }, stack: [{ id: 'g', type: 'gravity', params: {} }] }] };
+    const { scene: baked, done } = await bakeScene(scene, { seconds: 1, samples: 30, apart: 'c' });
+    expect(done).toHaveLength(1);
+    expect(baked.bakes!.g).toMatchObject({ fps: 30, seconds: 1, href: 'c.bake.json' });
+    expect(renderSVG(baked, 1)).not.toBe(renderSVG(baked, 0));
+    await expect(bakeScene({ ...scene, objects: [] })).rejects.toThrow('no Gravity');
   });
 });

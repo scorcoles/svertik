@@ -285,6 +285,10 @@ Set `animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: []
 
 Example: `custom: { variation: { "$expr": "scene.cycle", "fallback": 0 } }` exposes a value that changes once per duration window without restarting the scene. Preserve scene notes when adding these controls, and always validate the scene.
 
+## Bake (a simulation worked out beforehand)
+
+`bakes` on SceneV1, by the id of a Gravity or Physics, holds its motion, worked out once: the scene reads it instead of simulating, at any time, forwards or backwards, several times cheaper (scenes tied to a page's scroll, phones). Make it with the editor's **Bake** (in the effect's parameters) or `pnpm svertik bake scene.json -o baked.json --seconds 5 [--samples 30] [--effect id] [--apart]` (`--apart`: in a `.bake.json` file beside the project, as `{ "href": "…" }`); never write or edit `data` by hand. After its seconds everything stays. Rebake after changing anything that falls. While baked, the pointer doesn't push the bodies and the fall doesn't follow the screen's size (Adapt) or a seed that changes on load. Not for soft bodies nor GPU simulations. See Bake in `docs/ENGINE_AND_EFFECTS.md`.
+
 ## A head start for simulations (`headStart`)
 
 `headStart: 6` on SceneV1 (seconds, 0–10; 0 or absent = off; editor: **Document → Time → Head start**) makes the scene's simulations (Rope, Swarm, Physics, Gravity, Particles, Marble, Sand) begin as if they had already run that long: at scene time 0 they are in motion, not as drawn. It is their Time that goes ahead; timeline tracks, formulas and `scene.time` stay on scene time, and a given time still always gives the same picture. A Swarm catches up at most 5 s (10 s on the GPU). Use it instead of animating towards a first state.

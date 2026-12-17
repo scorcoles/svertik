@@ -2234,6 +2234,17 @@ For headless use, `sampleScene(scene, 180)` sets elapsed `at: 180`, holds timeli
 
 `seedOnLoad: true` on SceneV1 (editor: **Document → Seed generator → On load**) makes Play draw a new `scene.seedGenerator` each time the scene loads (`createPlayer` picks it before the first frame). Everything linked to the generator (effect seeds written as `scene.seedGenerator + n`, `random()`) comes out different on every visit: a generative poster that is new each time it opens. The stored seed stays as it is, and the editor and headless exports use it, so what you see while editing is reproducible. Link the seeds you want to vary (**Link all seeds** links each effect's `seed`; other seed parameters such as Clone's `fillSeed` or `variationSeed` take the same formula by hand).
 
+## Bake (a simulation worked out beforehand)
+
+A Gravity or a Physics can be **baked**: its motion is worked out once and kept, and from then on the scene reads where each body is instead of simulating. It plays at any time, forwards and backwards, for a small part of the cost: for long falls of many bodies, scenes tied to a page's scroll, and phones.
+
+- **Editor**: in the effect's parameters, **Bake** with **Seconds** (the timeline's length; with Infinite time, choose it: 10 at most is offered, 120 can be asked for) and **Samples** (60 or 30 a second). After those seconds everything stays where it is. If what falls changes, it says that the bake is out of date: **Bake again** or **Remove bake**.
+- **File**: inside the project, or **In its own file** beside it (`Name.bake.json`), written when the project is saved. The web player, the CLI and the editor read it from there, as they do SVGs kept apart.
+- **CLI**: `svertik bake scene.json -o baked.json --seconds 5 --samples 30 --apart`.
+- **JSON**: `SceneV1.bakes`, by the id of the effect: `{ "fall": { fps, start, frames, seconds, unit, bodies, data, hits?, check } }`, or `{ "fall": { "href": "Name.bake.json" } }`. Don't write it by hand; `bakeSimulation(engine, scene, id, { seconds })` makes one. A bake whose file is missing is ignored: the scene simulates.
+
+What is kept is the motion (and the hits, so Event › Impact and its Sounds still fire); colours and other effects stay live. While baked, the pointer doesn't move the bodies (Click push, Hover push, Drag & throw, Burst), and the fall is the one of the size it was baked at: with Adapt, or with a seed that changes on load, it doesn't follow the screen or the seed. Soft bodies, and the simulations on the GPU (Sand, Marble, Swarm…), can't be baked.
+
 ## A head start for simulations (`headStart`)
 
 `headStart: 6` on SceneV1 (seconds, 0–10; 0 or absent = off; editor: **Document → Time → Head start**) makes the scene's simulations (Rope, Swarm, Physics, Gravity, Particles, Marble, Sand) begin as if they had already run that long: at scene time 0 they are in motion, not as drawn. It is their Time that goes ahead; timeline tracks, formulas and `scene.time` stay on scene time, and a given time still always gives the same picture. A Swarm catches up at most 5 s (10 s on the GPU). Use it instead of animating towards a first state.

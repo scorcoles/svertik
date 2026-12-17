@@ -981,6 +981,8 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         const { memory: _memory, ...plain } = ctx;
         item.eachContext = plain;
         item.eachOwn = perRing;
+        // (Worked out again only when what it reads of the frame changes, as an Each.)
+        item.eachKey = readsOf([{ params: perRing }], ctx) ?? plain;
       }
       if (item.type === 'each' || item.type === 'event') {
         // Each and Event evaluate their children's formulas per element (element.*, event.*): keep them, with the

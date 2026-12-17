@@ -62,7 +62,7 @@ export async function saveSourceFiles(
   files: ReadonlyMap<string, string>, project: FileSystemFileHandle | 'downloaded', folder: FileSystemDirectoryHandle | null,
 ): Promise<FileSystemDirectoryHandle | 'downloaded' | 'cancelled' | 'elsewhere'> {
   if (project === 'downloaded' || !('showDirectoryPicker' in window)) {
-    for (const [name, text] of files) download(name.replace(/^.*[\\/]/, ''), text, 'image/svg+xml');
+    for (const [name, text] of files) download(name.replace(/^.*[\\/]/, ''), text, /\.json$/i.test(name) ? 'application/json' : 'image/svg+xml');
     return 'downloaded';
   }
   let dir = folder;

@@ -2,6 +2,14 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.72
+
+### Added
+- Bake, in Gravity and Physics: works the simulation out once, for the seconds you choose, and keeps its motion, so it plays without simulating, forwards and backwards, several times cheaper. Saved in the project or in a file of its own beside it; it says when what falls has changed. Also `svertik bake` in the terminal.
+
+### Performance
+- Keep, Sort and a radial Clone's Count per ring are no longer worked out again on every frame while what their formulas read stays the same.
+
 ## 0.0.71
 
 ### Added

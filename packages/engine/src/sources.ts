@@ -14,6 +14,27 @@ function eachObject(value: unknown, visit: (node: ObjectLike) => void): void {
   }
 }
 
+interface BakeLike { data?: unknown; href?: unknown; check?: unknown }
+/** Every bake of the scene and of its compositions (a simulation worked out beforehand, `SceneV1.bakes`), with its effect's id. */
+function eachBake(scene: SceneV1, visit: (bakes: Record<string, BakeLike>, id: string) => void): void {
+  const bakes = scene.bakes as Record<string, BakeLike> | undefined;
+  for (const id of Object.keys(bakes ?? {})) visit(bakes!, id);
+  const inside = (nodes: SceneV1['objects']) => { for (const n of nodes) { if (n.kind === 'group' && n.composition) eachBake(n.composition.scene, visit); if (n.children) inside(n.children); } };
+  inside(scene.objects);
+}
+
+/** The scene with the bakes that have a file of their own (`href`) left out, and those files' text. */
+export function detachBakes(scene: SceneV1): { scene: SceneV1; files: Map<string, string> } {
+  const out = structuredClone(scene), files = new Map<string, string>();
+  eachBake(out, (bakes, id) => {
+    const { href, check, ...bake } = bakes[id]!;
+    if (typeof href !== 'string' || !href || !bake.data) return;
+    files.set(href, JSON.stringify({ svertik: 'bake', ...bake }));
+    bakes[id] = { href, ...(check ? { check } : {}) };
+  });
+  return { scene: out, files };
+}
+
 /** A file name from the object's name: "Star Logo" → "Star Logo.svg". */
 const fileName = (name: string | undefined) => {
   const base = (name ?? '').replace(/\.svg$/i, '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'drawing';
@@ -44,12 +65,13 @@ export function detachSources(scene: SceneV1): { scene: SceneV1; files: Map<stri
   return { scene: out, files };
 }
 
-/** The `href`s whose SVG isn't in the scene yet (each once, in order). */
+/** The `href`s whose SVG (or bake) isn't in the scene yet (each once, in order). */
 export function missingSources(scene: SceneV1): string[] {
   const out = new Set<string>();
   eachObject(scene, (node) => {
     if (typeof node.href === 'string' && node.href && !node.source) out.add(node.href);
   });
+  eachBake(scene, (bakes, id) => { const { href, data } = bakes[id]!; if (typeof href === 'string' && href && !data) out.add(href); });
   return [...out];
 }
 
@@ -66,6 +88,14 @@ export function attachSources(scene: SceneV1, files: ReadonlyMap<string, string>
     if (typeof node.href !== 'string' || !node.href || node.source) return;
     const svg = map.get(node.href) ?? bare.get(node.href.replace(/^.*[\\/]/, ''));
     if (svg !== undefined) node.source = svg;
+  });
+  eachBake(out, (bakes, id) => {
+    const bake = bakes[id]!;
+    if (typeof bake.href !== 'string' || !bake.href || bake.data) return;
+    const text = map.get(bake.href) ?? bare.get(bake.href.replace(/^.*[\\/]/, ''));
+    if (text === undefined) return;
+    // (Another file by that name: still missing, and the scene simulates.)
+    try { const { svertik, ...read } = JSON.parse(text) as { svertik?: string }; if (svertik === 'bake') bakes[id] = { ...read, ...bake }; } catch { /* not JSON */ }
   });
   return out;
 }

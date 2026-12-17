@@ -7,6 +7,8 @@ import { Resvg } from '@resvg/resvg-js';
 import { Window } from 'happy-dom';
 import {
   attachSources,
+  BakeError,
+  bakeSimulation,
   builtins,
   createEngine,
   effectDescriptions,
@@ -17,10 +19,13 @@ import {
   missingSources,
   registerFont,
   sampleScene,
+  sceneDuration,
   sceneTrailWindow,
+  walkNodes,
   setPictureReader,
   shapeDescriptions,
   shapes,
+  type ModifierInstance,
   type Pixels,
   type SceneNode,
   type SceneV1,
@@ -142,6 +147,31 @@ export function loadInput(text: string, fileName: string): Loaded {
     files.set(href, readFileSync(path, 'utf8'));
   }
   return { scene: attachSources(scene, files), name: data.name ?? base };
+}
+
+/**
+ * The scene with its Gravity and Physics baked (each that can be: those of soft bodies, and a Gravity inside a group
+ * with Physics, stay as they are), and a line about each. `apart`: each in a file named after it.
+ */
+export async function bakeScene(scene: SceneV1, options: { seconds?: number; samples?: number; effect?: string; apart?: string } = {}): Promise<{ scene: SceneV1; done: string[] }> {
+  await initKernels();
+  const ids: string[] = [], find = (stack: ModifierInstance[]) => { for (const m of stack) { if ((m.type === 'gravity' || m.type === 'physics') && m.enabled !== false && (!options.effect || m.id === options.effect)) ids.push(m.id); find(m.children ?? []); } };
+  for (const { node } of walkNodes(scene.objects)) find(node.stack);
+  if (!ids.length) throw new Error(options.effect ? `there is no Gravity or Physics "${options.effect}"` : 'there is no Gravity or Physics to bake');
+  const length = sceneDuration(scene), seconds = options.seconds ?? (scene.animation?.infinite ? Math.min(10, length) : length);
+  if (!(seconds > 0)) throw new Error('--seconds must be more than 0');
+  const done: string[] = [], bakes = { ...scene.bakes };
+  for (const id of ids) {
+    try {
+      const bake = await bakeSimulation(createEngine(builtins), scene, id, { seconds, fps: options.samples });
+      bakes[id] = { ...bake, ...(options.apart ? { href: `${options.apart}${ids.length > 1 ? `-${id}` : ''}.bake.json` } : {}) };
+      done.push(`${id}: ${seconds} s, ${Math.round(bake.data.length / 1024)} KB`);
+    } catch (error) {
+      if (!(error instanceof BakeError)) throw error;
+      done.push(`${id}: not baked (${error.message})`);
+    }
+  }
+  return { scene: { ...scene, bakes }, done };
 }
 
 /**

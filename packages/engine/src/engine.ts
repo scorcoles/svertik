@@ -1,3 +1,4 @@
+import { bakedMotion, withBakes } from './bake';
 import { rng } from './random';
 import { interaction, SLOW } from './interaction';
 import { stackProfile } from './stack-profile';
@@ -46,6 +47,8 @@ export interface ModifierInstance {
   final?: boolean;
   /** Runtime only, never saved: the object, or a group around it, is translucent or blended (see ModifierContext.last). */
   seeThrough?: boolean;
+  /** Runtime only, never saved: the name of its bake (`SceneV1.bakes`, see bake.ts). */
+  baked?: string;
 }
 
 /**
@@ -158,7 +161,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     return children.map((c) => {
       const def = registry.get(c.type);
       if (!def) throw new Error(`svertik: unknown modifier "${c.type}"`);
-      return { id: c.id, def, params: def.freeParams ? { ...(c.params ?? {}) } : resolveParams(def.params, c.params), enabled: c.enabled !== false, children: resolveChildren(c.children) };
+      return { id: c.id, def, params: def.freeParams ? { ...(c.params ?? {}) } : resolveParams(def.params, c.params), enabled: c.enabled !== false, children: resolveChildren(c.children), ...(c.baked ? { baked: c.baked } : {}) };
     });
   }
 
@@ -200,7 +203,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     stack.forEach((inst, i) => {
       if (refs) refs[inst.id] = inst.linked ? { ...ref, input: geo } : ref;
       const marked = () => { if (refs && inst.linked && geo.marks) refs[inst.id]!.marks = geo.marks; };
-      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i)]);
+      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i), inst.baked ?? 0]);
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
       const same = (deps: [string, number][] | undefined) => !!deps && !!target?.fingerprint && deps.every(([id, h]) => target.fingerprint!(id) === h);
@@ -259,7 +262,8 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         if (!def) throw new Error(`svertik: unknown modifier "${inst.type}"`);
         if (def.kind !== 'filter' && !def.mask) {
           // What depends on its past is redone every time (the past can change without its input changing).
-          const own = def.history ? history?.(inst) : undefined;
+          // (A baked simulation has no past to read, but its hits are told at the scene's time.)
+          const own = def.history && !(inst.baked && bakedMotion(inst.baked)?.hits.length === 0) ? history?.(inst) : undefined;
           if (own) dynamic = true, deps = undefined;
           const copySource = alternatives && i === firstClone ? (() => {
             const prepared = new Map<number, Geometry>();
@@ -274,7 +278,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           })() : undefined;
           const startedAt = stackProfile.on ? performance.now() : 0;
           interaction.drafted = false;
-          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(inst.type === 'each' && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) }));
+          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(inst.type === 'each' && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) }));
           drafted = interaction.drafted;
           if (stackProfile.on) stackProfile.add(inst.id, inst.type, performance.now() - startedAt);
           if (def.reframe) {
@@ -457,7 +461,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
   };
   const evaluateDocument = (scene: SceneV1) => {
     // Copies born at runtime are filtered before compositions expand (expansion drops their birth time).
-    const raw = withoutUnborn(withDefaultExpressions(scene));
+    const raw = withoutUnborn(withDefaultExpressions(withBakes(scene)));
     const resolved = expandCompositions(evaluateSceneExpressions(raw, { memory, defaults }), registry);
     const doc = documents.evaluate(resolved, usesHistory(raw) ? pastOf(raw) : undefined);
     let guides: EffectGuide[] | undefined;

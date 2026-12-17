@@ -54,6 +54,13 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   if (scene.seedOnLoad !== undefined && typeof scene.seedOnLoad !== 'boolean') errors.push('seedOnLoad must be true or false');
   if (scene.volume !== undefined && !(typeof scene.volume === 'number' && scene.volume >= 0 && scene.volume <= 1)) warnings.push('volume must be a number from 0 to 1');
   if (scene.headStart !== undefined && !(typeof scene.headStart === 'number' && Number.isFinite(scene.headStart) && scene.headStart >= 0 && scene.headStart <= 10)) errors.push('headStart must be a number of seconds from 0 to 10');
+  if (scene.bakes !== undefined) {
+    if (!scene.bakes || typeof scene.bakes !== 'object' || Array.isArray(scene.bakes)) errors.push('bakes must be an object: a bake by the id of its Gravity or Physics');
+    else for (const [id, bake] of Object.entries(scene.bakes)) {
+      const whole = !!bake && typeof bake.data === 'string' && Array.isArray(bake.bodies) && [bake.fps, bake.frames, bake.start, bake.unit].every((v) => Number.isFinite(v)) && bake.fps > 0;
+      if (!whole && !(bake && typeof bake.href === 'string' && bake.href)) errors.push(`bakes["${id}"] is not a bake: make it with Bake in the editor (or \`svertik bake\`)`);
+    }
+  }
   if (scene.seedEvery !== undefined && !(typeof scene.seedEvery === 'number' && Number.isFinite(scene.seedEvery) && scene.seedEvery >= 0)) errors.push('seedEvery must be a number of seconds, 0 or more');
   const registry = new Map(modifiers.map((m) => [m.type, m]));
 

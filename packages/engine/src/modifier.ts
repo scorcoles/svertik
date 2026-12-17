@@ -121,6 +121,8 @@ export interface ResolvedModifier {
   params: Record<string, unknown>;
   enabled: boolean;
   children: ResolvedModifier[];
+  /** See `ModifierContext.baked`. */
+  baked?: string;
 }
 
 /**
@@ -142,6 +144,8 @@ export interface FieldPatch {
 export interface ModifierContext {
   /** Saved effect identity, for diagnostic element-selection provenance. */
   id?: string;
+  /** Gravity, Physics: the name of its bake (bake.ts), to read it instead of simulating, or of who is recording it. */
+  baked?: string;
   /** Box of the source drawing: a stable reference for relative parameters (fractions). */
   bounds: Bounds;
   /**

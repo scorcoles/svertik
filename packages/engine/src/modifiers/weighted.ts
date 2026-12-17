@@ -64,7 +64,7 @@ export function applyWeighted(
     if (at === until && !same && stillKey !== undefined) held.set(geo, { key: stillKey, items: weighted.map((item) => ({ ...item })), drop });
     if (c.def.type === 'gravity') {
       const falling = acted.filter(({ item }) => item.part.shapes.length);
-      if (falling.length) fallTogether(falling.map(({ item }) => ({ geo: item.part, weight: item.w })), c.params, { ...ctx, id: c.id }, at === until ? drop : {}).forEach((part, i) => { falling[i]!.item.part = part; });
+      if (falling.length) fallTogether(falling.map(({ item }) => ({ geo: item.part, weight: item.w })), c.params, { ...ctx, id: c.id, baked: c.baked }, at === until ? drop : {}).forEach((part, i) => { falling[i]!.item.part = part; });
     } else acted.forEach(({ item }, i) => { item.part = c.def.apply(item.part, weightParams(c.def.params, c.params, item.w), { ...locals[i]!, id: c.id, children: c.children }); });
   });
   weighted.forEach(({ key, own, part, w }) => {

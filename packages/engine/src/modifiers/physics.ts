@@ -1,6 +1,7 @@
 import { bounds, flatten, instanceOf, isPendingCopy, line, mapPoints, networkLinkShape, placedCopy, withTags, type Bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { collisionBody, createStepper, type CollisionBody, type Impact, type State, type StepSettings } from './gravity-collisions';
 import { gravityBody, type Body } from './gravity-physics';
+import { bakedMotion, bodyIn, poseAt, recorderOf, type BakedMotion } from '../bake';
 import { defineModifier, resolveParams, type HistoryLookup, type SceneSpace } from '../modifier';
 import { apply as applyMat, IDENTITY, multiply, type Mat } from '../matrix';
 
@@ -1089,6 +1090,80 @@ function documentWalls(space: SceneSpace | undefined): Geometry[] {
   ];
 }
 
+type Move = (point: readonly [number, number]) => [number, number];
+/** The drawing with each shape where its body is, and its recent hits. */
+function movedBy(geo: Geometry, transforms: Map<Shape, Move>, impactsByShape: Map<Shape, NonNullable<Shape['impacts']>>): Geometry {
+  // Network links follow the bodies at their ends (with slack, or snapping when stretched too far), as in Gravity.
+  const ends = new Map<string, Map<number, (point: readonly [number, number]) => [number, number]>>();
+  for (const shape of geo.shapes) {
+    const move = transforms.get(shape);
+    if (!move) continue;
+    for (const ref of shape.networkNodes ?? []) {
+      const nodes = ends.get(ref.networkId) ?? new Map();
+      nodes.set(ref.node, move);
+      ends.set(ref.networkId, nodes);
+    }
+  }
+  return {
+    ...geo,
+    shapes: geo.shapes.flatMap((shape) => {
+      if (shape.networkLink) {
+        const link = shape.networkLink, nodes = ends.get(link.networkId), path = shape.subpaths[0];
+        const from = nodes?.get(link.from), to = nodes?.get(link.to);
+        if (!path || !from || !to) return [shape];
+        const updated = networkLinkShape(shape, from(path.start), to(path.segs.at(-1)?.p ?? path.start));
+        return updated ? [updated] : [];
+      }
+      const move = transforms.get(shape);
+      // A placed copy (Clone, Object Fill) is moved by its matrix: its points are made only if something reads
+      // them, and a renderer goes on drawing it as an instance of its drawing.
+      const placed = move ? instanceOf(shape) : null;
+      let moved: Shape;
+      if (move && placed) {
+        const o = move([0, 0]), x = move([1, 0]), y = move([0, 1]);
+        const m: Mat = [x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]];
+        const matrix = multiply(m, placed.matrix);
+        const rest: Record<string, unknown> = {};
+        for (const key of Object.keys(shape)) if (!SPENT.has(key)) rest[key] = (shape as unknown as Record<string, unknown>)[key];
+        moved = placedCopy({ ...(rest as Omit<Shape, 'subpaths'>), instance: { source: placed.source, matrix }, ...(shape.patternTransform || shape.imageFill || shape.texture ? { patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) } : {}) }, placed.source, matrix, true);
+      } else {
+        moved = mapPoints({ ...geo, shapes: [shape] }, move ?? (([x, y]) => [x, y])).shapes[0]!;
+        // What is drawn relative to the body (Crosshatch lines, an Image Fill) goes with it: its move as a matrix.
+        if (move) {
+          const o = move([0, 0]), x = move([1, 0]), y = move([0, 1]);
+          moved.patternTransform = multiply([x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]], shape.patternTransform ?? IDENTITY);
+        }
+      }
+      // (What was for the simulation is spent; a placed copy left without it above, keeping its points unmade.)
+      const result: Shape = placed && move ? moved : (({ impulse: _consumed, force: _applied, walls: _held, pokes: _pushed, bursts: _burst, drags: _dragged, ...rest }) => rest)(moved);
+      const hits = impactsByShape.get(shape);
+      return [hits ? withTags(result, { impacts: hits }) : result];
+    }),
+  };
+}
+
+const groupings = new WeakMap<Geometry, Map<number, number[]>>();
+/** The drawing as its bake says it is at `time` (the effect's); `now`, the scene's, for its hits. A body it doesn't know stays as drawn. */
+export function playBaked(geo: Geometry, baked: BakedMotion, time: number, now?: number): Geometry {
+  let groups = groupings.get(geo);
+  if (!groups) groupings.set(geo, (groups = groupsOf(geo)));
+  const transforms = new Map<Shape, Move>(), impacts = new Map<Shape, NonNullable<Shape['impacts']>>();
+  const recent = now === undefined ? [] : baked.hits.filter((hit) => hit.time <= time + 1e-9 && hit.time > time - IMPACT_WINDOW / HZ);
+  const hitsOf = new Map<number, NonNullable<Shape['impacts']>>();
+  for (const hit of recent) {
+    const body = baked.index.get(hit.body);
+    if (body !== undefined) hitsOf.set(body, [...(hitsOf.get(body) ?? []), { at: now! - (time - hit.time), speed: hit.speed, point: hit.point }]);
+  }
+  for (const [key, list] of groups) {
+    const body = bodyIn(baked, geo.shapes[list[0]!]!.node ?? '', key);
+    const pose = body === undefined ? null : poseAt(baked, body, time), hits = body === undefined ? undefined : hitsOf.get(body);
+    const c = Math.cos(pose?.angle ?? 0), s = Math.sin(pose?.angle ?? 0);
+    const move: Move = pose ? ([x, y]) => [pose.cx + pose.dx + (x - pose.cx) * c - (y - pose.cy) * s, pose.cy + pose.dy + (x - pose.cx) * s + (y - pose.cy) * c] : ([x, y]) => [x, y];
+    for (const i of list) { transforms.set(geo.shapes[i]!, move); if (hits) impacts.set(geo.shapes[i]!, hits); }
+  }
+  return movedBy(geo, transforms, impacts);
+}
+
 /** General purpose 2D rigid-body simulation for all elements in a group. */
 export const physics = defineModifier({
   type: 'physics',
@@ -1114,6 +1189,8 @@ export const physics = defineModifier({
   apply(input, p, ctx) {
     const time = Math.max(0, Math.min(MAX_TIME, p.time));
     if (!time || !input.shapes.length) return input;
+    const baked = bakedMotion(ctx.baked);
+    if (baked) return playBaked(input, baked, time, ctx.history?.now);
     // Double-clicked bodies (Burst) are in pieces from that moment on, now and when the past is read.
     const pieceCount = Math.round(p.burst);
     const burstAt = (geo: Geometry, t: number) => pieceCount >= 2 ? burstGeo(geo, t, pieceCount, Math.max(0, p.burstSpeed)) : geo;
@@ -1129,6 +1206,13 @@ export const physics = defineModifier({
     // Without the scene's past (an effect evaluated alone), the world is this input's, from rest.
     const scope = (ctx.history?.scope ?? `geo:${geometryKey([geo])}`) + '|' + (ctx.id ?? '');
     const solidsKey = geometryKey(solids);
+    // Being baked: told what falls (and nothing simulated, when that is all it asks), then where everything is.
+    const recorder = recorderOf(ctx.baked);
+    if (recorder) {
+      recorder.size = size;
+      recorder.input = JSON.stringify([geometryKey([geo]), solidsKey, { ...p, time: 0 }, time]);
+      if (recorder.only) return input;
+    }
     const kicks = p.poke > 0 ? kicksOf(geo, p.poke, ctx.scene?.world) : [];
     const drags = p.drag ? dragsIn(geo, ctx.scene?.world) : [];
     // The bodies the pointer can act on, each with its identity (as gestures name it: an enclosing group or
@@ -1136,6 +1220,7 @@ export const physics = defineModifier({
     const pokeable = (out: Geometry): Geometry => p.poke > 0 || pieceCount >= 2 || p.drag ? { ...out, shapes: out.shapes.map((shape, i) => ({ ...shape, body: `${shape.node ?? ''}#${shape.bodyGroup ?? shape.clone ?? i}`, ...(p.poke > 0 ? { pokeable: true } : {}), ...(pieceCount >= 2 && !shape.burstSpeed ? { burstable: true } : {}), ...(p.drag ? { draggable: true } : {}) })) } : out;
     const softScope = scope + '|soft';
     if (hasSoftMaterial(geo)) {
+      if (recorder) recorder.soft = true;
       // As with rigid bodies below, the world's key leaves out what follows the input's size.
       const settings: SoftSettings = { acceleration: p.acceleration, floor: null, rotation: 0, friction, bounce, collisions: p.collisions, ...(p.damping > 0 ? { damping: p.damping } : {}) };
       const { run, state } = simulate(geo, time, history, softScope, worldKey(settings, solidsKey, p.settle), (input) => softRun(input, settings, solids, size, solidsKey), kicks, drags, undefined, p.settle);
@@ -1151,6 +1236,12 @@ export const physics = defineModifier({
     // Shapes and detail are the run's (a change swaps the bodies and goes on).
     const { run, state, recent } = simulate(geo, time, history, scope, worldKey(settings, solidsKey, p.settle), (input) => rigidRun(layoutOf(input, solids, detail), settings), kicks, drags, sweep, p.settle);
     const now = (run as RigidRun).layout, states = state.states;
+
+    if (recorder) recorder.frame = {
+      time,
+      bodies: now.parts.flatMap((part, i) => { const at = now.indices.get(i), pose = at === undefined ? undefined : states[at]; return part.body && pose ? [{ node: part.node ?? '', key: part.key, x: pose.x, y: pose.y, angle: pose.angle, center: part.body.center }] : []; }),
+      hits: recent.map((hit) => ({ time: time - ((ctx.history?.now ?? time) - hit.at), body: hit.identity, speed: hit.speed, point: hit.point })),
+    };
 
     const transforms = new Map<Shape, (point: readonly [number, number]) => [number, number]>();
     // Each body's recent hits (Event › Impact reads them).
@@ -1174,52 +1265,6 @@ export const physics = defineModifier({
         pose.y + (x - center[0]) * s + (y - center[1]) * c,
       ]));
     });
-    // Network links follow the bodies at their ends (with slack, or snapping when stretched too far), as in Gravity.
-    const ends = new Map<string, Map<number, (point: readonly [number, number]) => [number, number]>>();
-    for (const shape of geo.shapes) {
-      const move = transforms.get(shape);
-      if (!move) continue;
-      for (const ref of shape.networkNodes ?? []) {
-        const nodes = ends.get(ref.networkId) ?? new Map();
-        nodes.set(ref.node, move);
-        ends.set(ref.networkId, nodes);
-      }
-    }
-    return pokeable({
-      ...geo,
-      shapes: geo.shapes.flatMap((shape) => {
-        if (shape.networkLink) {
-          const link = shape.networkLink, nodes = ends.get(link.networkId), path = shape.subpaths[0];
-          const from = nodes?.get(link.from), to = nodes?.get(link.to);
-          if (!path || !from || !to) return [shape];
-          const updated = networkLinkShape(shape, from(path.start), to(path.segs.at(-1)?.p ?? path.start));
-          return updated ? [updated] : [];
-        }
-        const move = transforms.get(shape);
-        // A placed copy (Clone, Object Fill) is moved by its matrix: its points are made only if something reads
-        // them, and a renderer goes on drawing it as an instance of its drawing.
-        const placed = move ? instanceOf(shape) : null;
-        let moved: Shape;
-        if (move && placed) {
-          const o = move([0, 0]), x = move([1, 0]), y = move([0, 1]);
-          const m: Mat = [x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]];
-          const matrix = multiply(m, placed.matrix);
-          const rest: Record<string, unknown> = {};
-          for (const key of Object.keys(shape)) if (!SPENT.has(key)) rest[key] = (shape as unknown as Record<string, unknown>)[key];
-          moved = placedCopy({ ...(rest as Omit<Shape, 'subpaths'>), instance: { source: placed.source, matrix }, ...(shape.patternTransform || shape.imageFill || shape.texture ? { patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) } : {}) }, placed.source, matrix, true);
-        } else {
-          moved = mapPoints({ ...geo, shapes: [shape] }, move ?? (([x, y]) => [x, y])).shapes[0]!;
-          // What is drawn relative to the body (Crosshatch lines, an Image Fill) goes with it: its move as a matrix.
-          if (move) {
-            const o = move([0, 0]), x = move([1, 0]), y = move([0, 1]);
-            moved.patternTransform = multiply([x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]], shape.patternTransform ?? IDENTITY);
-          }
-        }
-        // (What was for the simulation is spent; a placed copy left without it above, keeping its points unmade.)
-        const result: Shape = placed && move ? moved : (({ impulse: _consumed, force: _applied, walls: _held, pokes: _pushed, bursts: _burst, drags: _dragged, ...rest }) => rest)(moved);
-        const hits = impactsByShape.get(shape);
-        return [hits ? withTags(result, { impacts: hits }) : result];
-      }),
-    });
+    return pokeable(movedBy(geo, transforms, impactsByShape));
   },
 });
