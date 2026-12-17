@@ -29,6 +29,7 @@ export async function startGL(effects: readonly ModifierDef<any>[]): Promise<GLS
           if (now !== size) { size = now; view.resize(); }
           view.render(geo);
         },
+        scrub: (on) => view.scrub(on),
       },
       effects: gl.glModifiers(effects),
       dispose: () => view.dispose(),

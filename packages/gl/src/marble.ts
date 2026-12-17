@@ -12,6 +12,8 @@ import type { NoiseTables } from './deform';
 import { deferredWarps, fillable, unpainted, type Warp } from './each';
 import { entry, patternColour, textureUniforms, updateTexture, type TextureLook, type TextureUniforms } from './texture';
 import { tuning } from './tuning';
+import type { Copies, Copy } from './copies';
+import { createRewind, type Rewind } from './rewind';
 import type { Blast } from './sand';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -121,7 +123,8 @@ export interface GridSim {
   update(spec: never, tables: NoiseTables): void;
   /** The drawing's fill mesh (in its own units), for a simulation that keeps its liquid inside it. */
   outline?(geometry: BufferGeometry): void;
-  run(compute: (nodes: unknown) => void, renderer?: WebGPURenderer): void;
+  /** `copies`: where its state can be kept, for one that can be taken back (see rewind.ts). */
+  run(compute: (nodes: unknown) => void, renderer?: WebGPURenderer, copies?: Copies): void;
   /** Sand under an Explosion: a unit square per cell placed and coloured as its grain flies, and this frame's Explosion. */
   thrown?: { position: N; color: N; count: number };
   blast?(by: Blast): void;
@@ -134,7 +137,10 @@ export function marbleSim(key: string, cols: number, rows: number, noise: (x: N,
     key, paint: marble.paint, inks: marble.inks,
     update: (spec: MarbleSpec, tables: NoiseTables) => updateMarble(marble, spec, tables),
     outline: (geometry) => { if (marble.walls.mesh.geometry !== geometry) { marble.walls.mesh.geometry = geometry; marble.walls.drawn = ''; } },
-    run: (compute, renderer) => { if (renderer) drawWalls(marble, renderer); stepMarble(marble, compute); },
+    run: (compute, renderer, copies) => {
+      if (renderer) drawWalls(marble, renderer);
+      if (marble.scrubbing && copies) scrubMarble(marble, compute, copies); else stepMarble(marble, compute);
+    },
   } as GridSim;
 }
 
@@ -152,12 +158,15 @@ export interface Marble {
   walls: { target: RenderTarget; scene: Scene; camera: OrthographicCamera; mesh: Mesh; drawn: string };
   /** The inks: now, carried forward, and carried back (for the correction). */
   dye: [N, N, N];
-  steps: { velocity: N[]; jacobi: [N, N]; project: N; dye: N[] };
+  steps: { velocity: N[]; jacobi: [N, N]; project: N; dye: N[]; touch: N };
   /** The clock and what it owes this frame. */
   time: number;
   started: string;
   owed: number;
   quick: boolean;
+  /** This frame is a moment looked for (see rewind.ts), and what takes it there, with the states it keeps. */
+  scrubbing: boolean;
+  rewind: { to: Rewind; drop(): void } | null;
   spec: MarbleSpec | null;
   /** Where each drop (by its number) falls. */
   drops: Map<number, [number, number] | null>;
@@ -312,6 +321,8 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
     D2.element(c).assign(select(wall(c), select(sides.greaterThan(0), near.div(max(sides, float(1))), D0.element(c)), ink));
   })().compute(cells);
   const keep = Fn(() => { const { c } = where(); D0.element(c).assign(D2.element(c)); })().compute(cells);
+  // Changes nothing of the state: what `lay` wrote goes to the GPU, where it can be copied.
+  const touch = Fn(() => { const { c } = where(); B.element(c).assign(A.element(c)); Q.element(c).assign(P.element(c)); D1.element(c).assign(D0.element(c)); })().compute(cells);
 
   // The paint: the inks at the pixel (read only, from the fragment shader), their threads darkened, lit as wet.
   const seen: N = storage(D0.value, 'vec4', cells).toReadOnly();
@@ -357,8 +368,8 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
   return {
     key, cols, rows, uniforms: u, velocity, pressure, walls, dye,
     tex,
-    steps: { velocity: [advect, spin, confine, diverge], jacobi: [jacobi(P, Q), jacobi(Q, P)], project, dye: tex ? [forward, correct, keep] : [forward, backward, correct, keep] },
-    time: 0, started: '', owed: 0, quick: false, spec: null, drops: new Map(), paint, inks,
+    steps: { velocity: [advect, spin, confine, diverge], jacobi: [jacobi(P, Q), jacobi(Q, P)], project, dye: tex ? [forward, correct, keep] : [forward, backward, correct, keep], touch },
+    time: 0, started: '', owed: 0, quick: false, scrubbing: false, rewind: null, spec: null, drops: new Map(), paint, inks,
   };
 }
 
@@ -423,6 +434,9 @@ function pour(marble: Marble, spec: MarbleSpec, time: number): void {
   }
 }
 
+/** What its first inks depend on: another, and it starts again. */
+const startedBy = ({ fill }: MarbleSpec): string => `${fill.seed}|${fill.start ? '' : fill.colors.join()}|${fill.start ? 'pattern' : fill.eddy}`;
+
 /** This frame's values and what the liquid owes; started again when it is new, changed, or time went back or jumped. */
 export function updateMarble(marble: Marble, spec: MarbleSpec, tables: NoiseTables): void {
   const u = marble.uniforms, fill = spec.fill, time = fill.time;
@@ -435,7 +449,11 @@ export function updateMarble(marble: Marble, spec: MarbleSpec, tables: NoiseTabl
   (u.stir.value as Vector4).set(stir?.at[0] ?? 0, stir?.at[1] ?? 0, stir?.radius ?? 1, stir ? stir.spread : -1);
   // (A pattern's inks are read when painted: its colours, size… may change as it goes.)
   if (fill.start && marble.tex) updateTexture(marble.tex, fill.start, undefined, { subpaths: spec.drawing, toLocal: IDENTITY, local: true });
-  const started = `${fill.seed}|${fill.start ? '' : fill.colors.join()}|${fill.start ? 'pattern' : fill.eddy}`;
+  marble.scrubbing = tuning.scrubbing;
+  if (marble.scrubbing) return;
+  // Playing on again: from where it is, without the states kept.
+  if (marble.rewind) { marble.rewind.drop(); marble.rewind = null; }
+  const started = startedBy(spec);
   const owed = time - marble.time;
   if (marble.started !== started || owed < -1e-9 || owed > JUMP) {
     lay(marble, spec);
@@ -472,15 +490,41 @@ function drawWalls(marble: Marble, renderer: WebGPURenderer): void {
 export function stepMarble(marble: Marble, compute: (nodes: unknown) => void): void {
   const spec = marble.spec;
   if (!spec || !marble.owed) return;
-  const u = marble.uniforms, s = marble.steps;
   const stride = marble.quick ? QUICK_STRIDE : Math.min(STRIDE, marble.owed);
   for (let done = 0; done < marble.owed; done += stride) {
     const n = Math.min(stride, marble.owed - done);
     marble.time += n * STEP;
-    u.time.value = marble.time; u.dt.value = n * STEP;
-    pour(marble, spec, marble.time);
-    const passes = marble.quick ? QUICK : PASSES;
-    compute([...s.velocity, ...Array.from({ length: passes }, (_, k) => s.jacobi[k % 2]), s.project, ...s.dye]);
+    step(marble, spec, compute, marble.time, n * STEP, marble.quick ? QUICK : PASSES);
   }
   marble.owed = 0;
+}
+
+/** One step of `dt` seconds that ends at `time`. */
+function step(marble: Marble, spec: MarbleSpec, compute: (nodes: unknown) => void, time: number, dt: number, passes: number): void {
+  const u = marble.uniforms, s = marble.steps;
+  u.time.value = time; u.dt.value = dt;
+  pour(marble, spec, time);
+  compute([...s.velocity, ...Array.from({ length: passes }, (_, k) => s.jacobi[k % 2]), s.project, ...s.dye]);
+}
+
+/** Takes the liquid to the moment this frame asks, backwards too. */
+function scrubMarble(marble: Marble, compute: (nodes: unknown) => void, copies: Copies): void {
+  const first = marble.spec;
+  if (!first) return;
+  if (!marble.rewind) {
+    const state = [marble.velocity[0], marble.pressure[0], marble.dye[0]], kept = new Map<number, Copy>();
+    marble.rewind = {
+      to: createRewind({
+        lay: () => { lay(marble, marble.spec!); marble.drops.clear(); compute(marble.steps.touch); },
+        step: (time, dt) => step(marble, marble.spec!, compute, time, dt, PASSES),
+        save: (slot) => { kept.set(slot, copies.save(state, kept.get(slot))); },
+        restore: (slot) => copies.restore(state, kept.get(slot)!),
+      }),
+      drop: () => { for (const copy of kept.values()) copies.drop(copy); kept.clear(); },
+    };
+  }
+  const { time, ...look } = first.fill;
+  marble.rewind.to.go(time, JSON.stringify([look, first.box.map((v) => Math.round(v * 100))]));
+  marble.time = time; marble.owed = 0;
+  marble.started = startedBy(first);
 }

@@ -17,4 +17,9 @@ export const tuning = {
    * the engine's own run on the CPU.
    */
   compute: false,
+  /**
+   * The frame being painted is a moment looked for, not the next one (see GLView.scrub): set by the view for each
+   * frame. Simulations that can be taken back (Marble) then keep their states (see rewind.ts).
+   */
+  scrubbing: false,
 };

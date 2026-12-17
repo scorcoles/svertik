@@ -4,6 +4,9 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+- Marble goes back in time as well as forwards, simulated as it goes: when the playhead is dragged in the editor, and when a page moves a paused scene with `seek` (the scroll, a slider). Before, each step back started the liquid again from 0.
+
 ### Removed
 - Texture: its presets. The pattern gallery takes their place.
 

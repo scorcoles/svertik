@@ -13,6 +13,7 @@ import { stepParticles } from './particles';
 import { stepRopes } from './ropes';
 import { createSolver } from './fields';
 import { solveFieldsWith } from './inflate';
+import { createCopies } from './copies';
 import { tuning } from './tuning';
 import { createPainter, type Painter, type PainterStats } from './painter';
 
@@ -32,6 +33,11 @@ export interface GLView {
    * vector) for each copy, in its object's own coordinates. Read back from the GPU, so it takes a moment.
    */
   flocks(): Promise<Map<string, Float32Array>>;
+  /**
+   * Whether the next frames are moments looked for (a playhead dragged, the page's scroll) instead of the scene
+   * playing on: a Marble then keeps its states in the GPU's memory, so it goes back as well as forwards.
+   */
+  scrub(on: boolean): void;
   dispose(): void;
 }
 
@@ -188,9 +194,13 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   // The surfaces asked for while a picture is prepared are solved before anything is painted with them.
   const fields = createSolver((nodes) => { void renderer.compute(nodes as never); }), paintNow = renderer.render.bind(renderer);
   renderer.render = ((...args: Parameters<typeof paintNow>) => { fields.flush(); return paintNow(...args); }) as typeof renderer.render;
+  let scrubbing = false;
+  const copies = createCopies(renderer);
   const view: GLView = {
+    scrub(on) { scrubbing = on; },
     render(geo) {
       last = geo;
+      tuning.scrubbing = scrubbing;
       fields.begin();
       solveFieldsWith(fields);
       const t0 = performance.now();
@@ -217,7 +227,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       // (Where the copies are now, for the Swarms that others avoid: read back without waiting.)
       readFlockPlaces(painter.flocks, (buffer) => renderer.getArrayBufferAsync(buffer as never));
       for (const particles of painter.particles) stepParticles(particles, (node) => { void renderer.compute(node as never); });
-      for (const sim of painter.marbles) sim.run((node) => { void renderer.compute(node as never); }, renderer);
+      for (const sim of painter.marbles) sim.run((node) => { void renderer.compute(node as never); }, renderer, copies);
       for (const ropes of painter.ropes) stepRopes(ropes, (node) => { void renderer.compute(node as never); });
       paint(geo, { scene, camera, painter, maskPainters }, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], null, stats);
       return { ms: performance.now() - t0, ...stats };

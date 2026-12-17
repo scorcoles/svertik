@@ -927,6 +927,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       if (heldAt === null) return;
       t0 += performance.now() - heldAt;
       heldAt = null;
+      options.painter?.scrub?.(false);
       wake();
     },
     /** Whether `hold` froze it. */
@@ -938,6 +939,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     /**
      * Goes to a time of the timeline (seconds) and carries on from there; held, it shows that frame and stays held.
      * Simulations (Physics, Swarm) that only step forwards start again when the time goes back.
+     * Held, the painter is told the moment is looked for (see ExternalPainter.scrub): a Marble goes back from the states it keeps.
      */
     seek(seconds: number) {
       if (!anim || !Number.isFinite(seconds)) return;
@@ -947,6 +949,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       shown = null;
       if (at === null) { wake(); return; }
       // Held: this one frame, then still again.
+      options.painter?.scrub?.(true);
       heldAt = null;
       cancelAnimationFrame(frame);
       frame = 0;

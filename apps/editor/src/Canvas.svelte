@@ -83,6 +83,8 @@
    */
   /** Each object's line colour in Wire (its kind's; a physics body's). */
   let wireLook = new Map<string, string>();
+  /** The time of the last frame painted while still: another one means the playhead is being moved. */
+  let stillAt: number | null = null;
   function presentGL() {
     const on = glOn && glHost ? gl : null;
     if (!on || !glHost || !glFrame || !result) return;
@@ -92,6 +94,11 @@
     const a = new DOMPoint(box.left, box.top).matrixTransform(inverse), b = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
     // Wire: the same frame as outlines, a pixel of the screen wide whatever the zoom.
     const frame = editor.showWire ? on.painter.wire(glFrame, (node) => wireLook.get(node ?? '') ?? '#22d3ee', 1 / Math.max(Math.hypot(at.a, at.b), 1e-6)) : glFrame;
+    if (editor.playing) { stillAt = null; on.painter.painter.scrub?.(false); }
+    else {
+      if (stillAt !== null && stillAt !== editor.time) on.painter.painter.scrub?.(true);
+      stillAt = editor.time;
+    }
     on.painter.painter.paint({ ...frame, viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
     if (editor.hideOutside) {
       const [x, y, w, h] = docViewBox;

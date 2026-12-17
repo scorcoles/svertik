@@ -20,6 +20,8 @@ export type Renderer = 'svg' | 'gl';
 export interface ExternalPainter {
   canvas: HTMLCanvasElement;
   paint(geo: Geometry): void;
+  /** Whether the next frames are moments looked for (a seek while held) and not the scene playing on: simulations then go back too. */
+  scrub?(on: boolean): void;
   /** A frame as outlines only (Wire), `width` in the document's units: with it, Wire stays on this painter. */
   wire?(geo: Geometry, color: (node: string | undefined) => string, width: number): Geometry;
 }
