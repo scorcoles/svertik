@@ -26,6 +26,8 @@ const STRIDE = 3;
 const QUICK_STRIDE = 6;
 const CATCH_UP = 10;
 const JUMP = 1;
+/** Bytes the states kept to go back may take in all (28 a cell each): a smaller grid keeps them closer together. */
+const KEPT = 210e6;
 /** Jacobi passes a step (even), and while catching up. */
 const PASSES = 20;
 const QUICK = 8;
@@ -519,7 +521,7 @@ function scrubMarble(marble: Marble, compute: (nodes: unknown) => void, copies: 
         step: (time, dt) => step(marble, marble.spec!, compute, time, dt, PASSES),
         save: (slot) => { kept.set(slot, copies.save(state, kept.get(slot))); },
         restore: (slot) => copies.restore(state, kept.get(slot)!),
-      }),
+      }, Math.max(12, Math.min(90, Math.floor(KEPT / (marble.cols * marble.rows * 28))))),
       drop: () => { for (const copy of kept.values()) copies.drop(copy); kept.clear(); },
     };
   }

@@ -13,12 +13,12 @@ export interface GLStart {
 export const canPaintGL = (): boolean => typeof navigator !== 'undefined' && 'gpu' in navigator;
 
 /** Starts svertikGL over a scene's effects, or null when it can't (the player then paints SVG). */
-export async function startGL(effects: readonly ModifierDef<any>[]): Promise<GLStart | null> {
+export async function startGL(effects: readonly ModifierDef<any>[], options: { pixelRatio?: number } = {}): Promise<GLStart | null> {
   if (!canPaintGL()) return null;
   try {
     const gl = await import('@svertik/gl');
     const canvas = document.createElement('canvas');
-    const view = await gl.createGLView(canvas);
+    const view = await gl.createGLView(canvas, options);
     let size = '';
     return {
       painter: {

@@ -29,6 +29,8 @@ export interface PlayOptions {
    * markup: `data-renderer="svg"`. The GPU's code is downloaded only when it paints.
    */
   renderer?: 'auto' | 'svg';
+  /** Pixels the GPU paints per CSS px, at most (2 by default). Fewer are less work, as a phone may need; the drawing is softer. */
+  pixelRatio?: number;
 }
 
 export interface Playing {
@@ -102,9 +104,9 @@ export async function play(scene: SceneV1, target: string | Element, options: Pl
   if (!isScene(scene)) throw new Error('svertik: not a valid scene');
   const svg = resolveSVG(target);
   const effects = await prepareScene(scene);
-  const { wire: _wire, renderer: asked, ...playerOptions } = options;
+  const { wire: _wire, renderer: asked, pixelRatio, ...playerOptions } = options;
   // Wire draws the SVG's outlines: with it, the SVG paints.
-  const gl = asked !== 'svg' && !options.wire ? await startGL(effects) : null;
+  const gl = asked !== 'svg' && !options.wire ? await startGL(effects, pixelRatio ? { pixelRatio } : {}) : null;
   const engine = gl ? createEngine(gl.effects, { locals: true }) : createEngine(effects);
   const player = createPlayer(engine, svg, scene, { ...playerOptions, ...(gl ? { renderer: 'gl' as const, painter: gl.painter } : {}) });
   const wire = options.wire ? installWire(svg, scene, options.wire === true ? {} : options.wire) : null;

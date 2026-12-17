@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 - Marble goes back in time as well as forwards, simulated as it goes: when the playhead is dragged in the editor, and when a page moves a paused scene with `seek` (the scroll, a slider). Before, each step back started the liquid again from 0.
+- Player: `pixelRatio`, the most pixels the GPU paints per CSS px (2 by default), to ask less of a phone.
 
 ### Removed
 - Texture: its presets. The pattern gallery takes their place.

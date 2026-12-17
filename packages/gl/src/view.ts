@@ -49,6 +49,8 @@ export interface GLViewOptions {
   /** Choices under trial (see tuning.ts). */
   fastNoise?: boolean;
   wavePieces?: number;
+  /** Pixels painted per CSS px, at most (2 by default): fewer, less work for the GPU (a phone). */
+  pixelRatio?: number;
 }
 
 /** How many pixels an object read as a height takes across its longest side: at least when it is laid on a drawing, and at most. */
@@ -184,7 +186,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
     const rect = pixels ?? canvas.getBoundingClientRect();
     width = Math.max(1, Math.round(rect.width));
     height = Math.max(1, Math.round(rect.height));
-    renderer.setPixelRatio(pixels ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
+    renderer.setPixelRatio(pixels ? 1 : Math.min(options.pixelRatio || 2, globalThis.devicePixelRatio || 1));
     renderer.setSize(width, height, false);
   };
   resize();

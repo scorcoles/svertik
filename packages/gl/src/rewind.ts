@@ -13,10 +13,9 @@ export interface Rewindable {
   restore(slot: number): void;
 }
 
-/** Seconds a step of the grid covers; grid steps between states kept, and how many are kept (then every other one goes). */
+/** Seconds a step of the grid covers; grid steps between states kept, at first (past the most it may keep, every other one goes). */
 export const REWIND_STEP = 3 / 60;
-const EVERY = 10;
-const MOST = 28;
+const EVERY = 5;
 /** Past this many seconds it starts from CATCH_UP before the moment asked, not from 0 (an endless scene). */
 const FROM_START = 24;
 const CATCH_UP = 10;
@@ -31,7 +30,8 @@ export interface Rewind {
   forget(): void;
 }
 
-export function createRewind(sim: Rewindable): Rewind {
+/** `most`: how many states it may keep. */
+export function createRewind(sim: Rewindable, most = 28): Rewind {
   /** The grid step it is at (the short step apart), the one it started from and whether a short step has been taken. */
   let at = -1, from = 0, short = false, every = EVERY, shown = NaN, stale = true;
   /** The slot of the state kept at each grid step. */
@@ -49,7 +49,7 @@ export function createRewind(sim: Rewindable): Rewind {
   };
   const keep = () => {
     if (kept.has(at)) return;
-    if (kept.size >= MOST) {
+    if (kept.size >= most) {
       every *= 2;
       for (const [step, slot] of kept) if ((step - from) % every) { kept.delete(step); free.push(slot); }
       if ((at - from) % every) return;
