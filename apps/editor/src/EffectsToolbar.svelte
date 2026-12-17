@@ -58,7 +58,8 @@
   <!-- All effect menus, including Utils, can be hidden from View; the command line has every effect. -->
   {#if editor.showEffectMenus}
     {#each groups as group (group.label)}
-      <GroupMenu {editor} label={group.label} icon={group.icon} types={[...group.types]} />
+      <!-- (Shape only while there is an Each, Field, Range or Stagger selected to hold it.) -->
+      <GroupMenu {editor} label={group.label} icon={group.icon} types={group.label === 'Effect' && editor.takesShape ? ['shapevalues', ...group.types] : [...group.types]} />
     {/each}
     <UtilsMenu {editor} />
     {#if editor.showGL}<GroupMenu {editor} label="GL" icon="relief" types={gl} />{/if}

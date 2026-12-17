@@ -1,4 +1,5 @@
-import { bounds, type Geometry, type Shape } from '../geometry';
+import { bounds, withTags, type Geometry, type Shape } from '../geometry';
+import { fallTogether, type Fall } from './gravity';
 import { weightParams, type FieldPatch, type ModifierContext } from '../modifier';
 
 /**
@@ -18,12 +19,14 @@ export function applyWeighted(
   carry = false,
   /** The same weights as a rule a renderer can work out itself (see ModifierContext.weigh). */
   patches?: readonly FieldPatch[],
+  /** What the weights depend on, when they are the same for the same drawing while it is: what comes before a nested Gravity is then kept. */
+  still?: string,
 ): Geometry {
   const children = ctx.children.filter((c) => c.enabled);
   if (!children.length && !selectionId && !carry) return geo;
   // A renderer that draws the copies itself only needs their weights.
   if (ctx.weigh && children.length) {
-    const made = ctx.weigh(geo, ctx, keyOf, weightOf, amount, limits, () => applyWeighted(geo, { ...ctx, weigh: undefined }, keyOf, weightOf, amount, limits, selectionId, carry), patches);
+    const made = ctx.weigh(geo, ctx, keyOf, weightOf, amount, limits, () => applyWeighted(geo, { ...ctx, weigh: undefined }, keyOf, weightOf, amount, limits, selectionId, carry, undefined, still), patches);
     if (made) return made;
   }
   // Nothing nested, nothing made: the drawing itself goes on (the same object, so what comes after keeps what it
@@ -43,23 +46,39 @@ export function applyWeighted(
   let out: Shape[] = [];
   const weights = carry ? new Map<Shape, number>() : null;
   let inner = geo.inner;
-  keys.forEach((key, index) => {
-    const own = byKey.get(key)!;
-    let part: Geometry = { viewBox: geo.viewBox, shapes: own };
-    const w = Math.max(limits[0], Math.min(limits[1], weightOf(key, index, keys.length, part))) * amount;
+  // A nested Gravity drops them all in one world: the effects go one after another, each on every element.
+  // Before it, while nothing moves but time, they give what they gave: the fall alone is worked out each frame.
+  const until = children.findIndex((c) => c.def.type === 'gravity'), first = children.slice(0, Math.max(0, until));
+  const stillKey = still !== undefined && until >= 0 && first.every((c) => STILL.has(c.def.type)) ? JSON.stringify([still, amount, limits, ctx.bounds, first.map((c) => [c.id, c.def.type, c.params])]) : undefined;
+  const known = stillKey !== undefined ? held.get(geo) : undefined, same = known?.key === stillKey ? known : undefined;
+  const weighted = keys.map((key, index) => {
+    if (same) return { ...same.items[index]! };
+    const own = byKey.get(key)!, part: Geometry = { viewBox: geo.viewBox, shapes: own };
+    return { key, own, part, w: Math.max(limits[0], Math.min(limits[1], weightOf(key, index, keys.length, part))) * amount };
+  });
+  const acted = weighted.map((item, index) => ({ item, index })).filter(({ item }) => Math.abs(item.w) > 1e-6);
+  const locals = acted.map(({ item, index }): ModifierContext => ({ ...ctx, bounds: bounds(item.part), whole: ctx.whole ?? ctx.bounds, children: [], weight: item.w, element: { index, count: keys.length } }));
+  const drop: Fall = same?.drop ?? {};
+  children.forEach((c, at) => {
+    if (same && at < until) return;
+    if (at === until && !same && stillKey !== undefined) held.set(geo, { key: stillKey, items: weighted.map((item) => ({ ...item })), drop });
+    if (c.def.type === 'gravity') {
+      const falling = acted.filter(({ item }) => item.part.shapes.length);
+      if (falling.length) fallTogether(falling.map(({ item }) => ({ geo: item.part, weight: item.w })), c.params, { ...ctx, id: c.id }, at === until ? drop : {}).forEach((part, i) => { falling[i]!.item.part = part; });
+    } else acted.forEach(({ item }, i) => { item.part = c.def.apply(item.part, weightParams(c.def.params, c.params, item.w), { ...locals[i]!, id: c.id, children: c.children }); });
+  });
+  weighted.forEach(({ key, own, part, w }) => {
     // Nothing to apply (no weight, or nothing nested): the element stays as it is, the very same shapes.
     if (Math.abs(w) > 1e-6 && (children.length || selectionId)) {
-      const local: ModifierContext = { ...ctx, bounds: bounds(part), whole: ctx.whole ?? ctx.bounds, children: [], weight: w, element: { index, count: keys.length } };
-      for (const c of children) part = c.def.apply(part, weightParams(c.def.params, c.params, w), { ...local, id: c.id, children: c.children });
       // What comes out keeps its element (and its word and line tags).
       const tag = own[0]!;
       const commonSelections = (tag.rangeSelections ?? []).filter((id) => own.every((s) => s.rangeSelections?.includes(id)));
       out = [];
       made.set(key, out);
       const from = out.length;
-      out.push(...part.shapes.map((s) => ({ ...s, clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn, gridSpan: s.gridSpan ?? tag.gridSpan, cloneRing: s.cloneRing ?? tag.cloneRing, gesture: s.gesture ?? tag.gesture,
+      out.push(...part.shapes.map((s) => (!selectionId && (s === tag || (own.length === 1 && s.clone !== undefined && s.clone === tag.clone && s.word === tag.word && s.line === tag.line && s.gridRow === tag.gridRow && s.gridColumn === tag.gridColumn && s.gridSpan === tag.gridSpan && s.cloneRing === tag.cloneRing && s.gesture === tag.gesture)) ? s : withTags(s, { clone: s.clone ?? tag.clone, word: s.word ?? tag.word, line: s.line ?? tag.line, gridRow: s.gridRow ?? tag.gridRow, gridColumn: s.gridColumn ?? tag.gridColumn, gridSpan: s.gridSpan ?? tag.gridSpan, cloneRing: s.cloneRing ?? tag.cloneRing, gesture: s.gesture ?? tag.gesture,
         ...(selectionId ? { rangeSelections: [...new Set([...(s.rangeSelections ?? commonSelections), selectionId])] } : {}),
-      })));
+      }))));
       if (weights) for (let i = from; i < out.length; i++) weights.set(out[i]!, w);
       if (part.inner) inner = { ...inner, ...part.inner };
     } else {
@@ -78,6 +97,11 @@ export function applyWeighted(
   });
   return { viewBox: geo.viewBox, shapes: out, ...(inner ? { inner } : {}), ...(weights ? { weights } : {}) };
 }
+
+/** Effects that give the same for the same element and values (no clock, no other objects): kept before a Gravity. */
+const STILL = new Set(['transform', 'rotate3d', 'shapevalues', 'opacity', 'color', 'tint', 'shear', 'spherize', 'twist', 'bend', 'taper', 'noise']);
+interface Item { key: number; own: Shape[]; part: Geometry; w: number }
+const held = new WeakMap<Geometry, { key: string; items: Item[]; drop: Fall }>();
 
 /** Each element's shapes, grouped in one pass (thousands of copies: not a scan of them all per element), and their order. */
 function grouped(geo: Geometry, keyOf: (s: Shape, i: number) => number): { byKey: Map<number, Shape[]>; keys: number[] } {

@@ -2394,13 +2394,15 @@ export interface OverlapParams {
   objects?: Ref[];
   /** Softness. Default 40. 0 to 500. In px. */
   softness?: Num;
+  /** Act. Default "together". */
+  act?: "together" | "each";
   /** Hide self. Default false. */
   hide?: boolean;
   /** Amount. Default 1. 0 to 1. */
   amount?: Num;
 }
 
-/** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. They measure on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. Hide self leaves only what it does to them in sight. */
+/** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. Act says how: Together, everything inside as one drawing, or Each, every element (a copy, a letter) whose centre is inside moves whole, around itself. Together measures on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. Hide self leaves only what it does to them in sight. */
 export function overlap(params?: OverlapParams, ...rest: EffectRest<OverlapParams>): Effect<OverlapParams>;
 export function overlap(name: string, params?: OverlapParams, ...rest: EffectRest<OverlapParams>): Effect<OverlapParams>;
 export function overlap(...args: unknown[]): Effect<OverlapParams> { return effect<OverlapParams>("overlap", ...(args as [])); }
@@ -4321,7 +4323,7 @@ declare module './core' {
     /** Intersection. Puts a point on the path wherever it crosses something, and the deformers nested in it (a Transform, a Noise…) act on those points only. With says what it crosses: Any, Itself, the objects Below or Above it, or the Objects you choose. Radius 0 moves the points alone, as dragged by hand; more takes the path around them along. Act: Together, as one drawing, or Each around itself. Moves: This drawing, the Others where it crosses them (a frame passing over a text bends it and stays as it is), or Both, so the paths stay joined. Hide self leaves only what it does to them in sight. */
     intersection(params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): this;
     intersection(name: string, params?: IntersectionParams, ...rest: EffectRest<IntersectionParams>): this;
-    /** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. They measure on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. Hide self leaves only what it does to them in sight. */
+    /** Overlap. Makes its object a lens: the deformers nested in it (a Transform, a Twist, a Noise…) act on what other objects have inside its outline, as it passes over them, and it stays as it is. With says which: those Below it, Above, Any or the Objects you choose. Act says how: Together, everything inside as one drawing, or Each, every element (a copy, a letter) whose centre is inside moves whole, around itself. Together measures on the lens: a scale magnifies from its centre. Softness fades them out towards the outline; 0 is a hard edge. Hide self leaves only what it does to them in sight. */
     overlap(params?: OverlapParams, ...rest: EffectRest<OverlapParams>): this;
     overlap(name: string, params?: OverlapParams, ...rest: EffectRest<OverlapParams>): this;
     /** Keep. Leaves only the elements (Clone copies, letters, pieces, tiles…) where Where gives more than 0, a formula of the element: 1 - step(0.7, element.distance) cuts a grid to a disc, step(0.5, element.random) leaves about half. The others are gone for what follows, which counts only those left (unlike Each’s Where, which only leaves them out of its own effects). */

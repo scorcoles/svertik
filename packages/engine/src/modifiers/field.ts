@@ -4,6 +4,7 @@ import { ease, type Ease } from '../animation';
 import { apply } from '../matrix';
 import { defineModifier, fromFraction, type FieldPatch } from '../modifier';
 import { noise2D } from '../random';
+import { areaWithin } from './area';
 import { applyWeighted, keyFor, smooth, weightsBefore } from './weighted';
 
 /**
@@ -97,12 +98,11 @@ export const field = defineModifier({
     const a = (p.angle * Math.PI) / 180;
     const [ux, uy] = [Math.cos(a), Math.sin(a)];
     // Object: its outlines as polylines; inside the closed ones is the field at full.
-    let outlines: { points: Vec2[]; closed: boolean }[] = [], solid: Vec2[][] = [];
+    let outlines: { points: Vec2[]; closed: boolean }[] = [];
     if (p.shape === 'object') {
       const other = p.target ? ctx.target?.(p.target) : null;
       if (!other) return geo;
       outlines = other.shapes.flatMap((s) => s.subpaths.map((sp) => ({ points: flatten(sp), closed: !!sp.closed }))).filter((o) => o.points.length > 1);
-      solid = outlines.filter((o) => o.closed).map((o) => o.points);
       if (!outlines.length) return geo;
     }
     // Image: the other object as it is drawn now, a map of brightness.
@@ -112,20 +112,8 @@ export const field = defineModifier({
       map = p.target ? ctx.target?.(p.target, true) ?? null : null;
       if (!map) return geo;
     }
-    const outside = (q: Vec2) => {
-      if (!p.edge && insidePolygons(solid, q)) return 0;
-      let best = Infinity;
-      for (const { points, closed } of outlines) {
-        for (let i = closed ? 0 : 1, j = closed ? points.length - 1 : 0; i < points.length; j = i++) {
-          const [ax, ay] = points[j]!, [bx, by] = points[i]!;
-          const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
-          const t = len > 0 ? Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / len)) : 0;
-          const ex = q[0] - ax - t * dx, ey = q[1] - ay - t * dy;
-          best = Math.min(best, ex * ex + ey * ey);
-        }
-      }
-      return Math.sqrt(best) / D;
-    };
+    const around = outlines.length ? areaWithin(outlines, bounds(ctx.target!(p.target)!), D) : null;
+    const outside = (q: Vec2) => (!p.edge && around!.inside(q) ? 0 : around!.near(q) / D);
     // Noise: two patterns, the one of this moment of its evolution and the next, crossed over as time goes by.
     const turn = p.speed * p.time, step = Math.floor(turn), between = smooth(turn - step);
     const patterns = p.shape === 'noise' ? [noise2D(p.seed * 7919 + step), noise2D(p.seed * 7919 + step + 1)] as const : null;
@@ -184,6 +172,9 @@ export const field = defineModifier({
         curve: p.curve, invert: p.invert, blend: (earlier ? p.blend : 'normal') as FieldPatch['blend'],
       }];
     }
+    // What the weights come from, if nothing but the drawing, these values and the object's outline.
+    const seen = p.shape === 'object' ? ctx.target?.fingerprint?.(p.target) : 0;
+    const still = wake || earlier || map || (patterns && p.speed) || seen === undefined ? undefined : JSON.stringify([{ ...p, time: 0 }, seen, space?.frame, space?.world]);
     const made = applyWeighted(
       geo,
       ctx,
@@ -213,6 +204,7 @@ export const field = defineModifier({
       undefined,
       true,
       patches,
+      still,
     );
     // (A wake is of every frame: what each element had in this one is worked out even if nothing asks for it.)
     if (wake && made === geo) weightsBefore(geo, undefined)?.weights();

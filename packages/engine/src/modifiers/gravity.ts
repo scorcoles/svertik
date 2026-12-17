@@ -1,4 +1,4 @@
-import { transformForce, withTags, type Geometry, type Vec2 } from '../geometry';
+import { transformForce, withTags, type Geometry, type Shape, type Vec2 } from '../geometry';
 import { defineModifier, deg, fromFraction, resolveParams, type ModifierContext } from '../modifier';
 import { apply, IDENTITY, invert, uprightBounds } from '../matrix';
 import { physics } from './physics';
@@ -38,16 +38,50 @@ export const gravity = defineModifier({
     const marked = mark(geo);
     // Inside a group with Physics, that Physics owns the clock, the contacts and the bodies.
     if (ctx.inWorld) return marked;
-    // On its own: a Physics world of these elements, with no pull of its own (each shape carries Gravity's).
-    const settings = resolveParams(physics.params, {
-      time: Math.min(MAX_TIME, Math.max(0, p.time)), acceleration: [0, 0], collisions: p.collisions, solids: p.solids,
-      friction: p.friction, bounce: p.bounce, settle: p.settle,
-    });
     // Physics reads its input in the past (to start from it, and to see when the pieces changed): there too the
     // shapes carry this pull and floor, or the world would start without them and only feel them from now on.
     const history = ctx.history && { ...ctx.history, at: (t: number) => { const then = ctx.history!.at(t); return then ? { ...then, geo: mark(then.geo) } : null; } };
-    return physics.apply(marked, settings, { ...ctx, ...(history ? { history } : {}) });
+    return physics.apply(marked, worldOf(p), { ...ctx, ...(history ? { history } : {}) });
   },
+});
+
+/** What fallTogether keeps between frames for elements that come in the same. */
+export interface Fall { pull?: string; marked?: Geometry }
+
+/**
+ * In a Field, Range or Stagger: all its elements in one world (they can hit one another), each with the pull its weight
+ * gives it, measured on the whole drawing as outside one. The elements as they end up, in order.
+ */
+export function fallTogether(parts: { geo: Geometry; weight: number }[], params: Record<string, unknown>, ctx: ModifierContext, kept: Fall = {}): Geometry[] {
+  const p = resolveParams(gravity.params, params), whole: ModifierContext = { ...ctx, bounds: ctx.whole ?? ctx.bounds, children: [], weight: undefined, element: undefined };
+  if (!ctx.inWorld && !(p.time > 0)) return parts.map((part) => part.geo);
+  const forces = new Map<number, ReturnType<typeof forceOf>>();
+  // Each element's number, if the drawing has them (a Clone's copies, letters): nothing to write and put back then.
+  const partOf = new Map<number, number>();
+  const numbered = parts.every(({ geo }, i) => geo.shapes.every(({ clone }) => clone !== undefined && clone >= 0 && (partOf.get(clone) ?? i) === i && !!partOf.set(clone, i)));
+  const pull = JSON.stringify([forceOf(p, whole), numbered]);
+  const shapes = kept.pull === pull ? [] : parts.flatMap(({ geo, weight }, i) => {
+    let force = forces.get(weight);
+    if (!force) forces.set(weight, (force = forceOf({ ...p, gravity: p.gravity * weight }, whole)));
+    return geo.shapes.map((shape) => withTags(shape, numbered ? { force } : { force, clone: i }));
+  });
+  // (The same elements under the same pull: the very same drawing, so Physics knows it without reading it again.)
+  const marked: Geometry = kept.pull === pull ? kept.marked! : { viewBox: parts[0]!.geo.viewBox, shapes };
+  kept.pull = pull;
+  kept.marked = marked;
+  const out = ctx.inWorld ? marked : physics.apply(marked, worldOf(p), whole);
+  const back = parts.map(({ geo }) => ({ ...geo, shapes: [] as Shape[] }));
+  for (const shape of out.shapes) {
+    if (numbered) back[partOf.get(shape.clone!)!]!.shapes.push(shape);
+    else { const i = shape.clone!; back[i]!.shapes.push(withTags(shape, { clone: parts[i]!.geo.shapes[0]!.clone })); }
+  }
+  return back;
+}
+
+/** A Physics world of its elements, with no pull of its own (each shape carries Gravity's). */
+const worldOf = (p: { time: number; collisions: boolean; solids: string[]; friction: number; bounce: number; settle: number }) => resolveParams(physics.params, {
+  time: Math.min(MAX_TIME, Math.max(0, p.time)), acceleration: [0, 0], collisions: p.collisions, solids: p.solids,
+  friction: p.friction, bounce: p.bounce, settle: p.settle,
 });
 
 /**

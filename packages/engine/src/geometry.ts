@@ -1015,24 +1015,28 @@ const pending = new WeakMap<Shape, { from: SubPath[]; matrix: Mat; exact: boolea
 export function placedCopy(rest: Omit<Shape, 'subpaths'>, from: SubPath[], matrix: Mat, exact: boolean): Shape {
   const shape = rest as Shape;
   pending.set(shape, { from, matrix, exact });
-  Object.defineProperty(shape, 'subpaths', {
-    enumerable: true,
-    configurable: true,
-    get() {
-      const [a, b, c, d, e, f] = matrix;
-      const at = (p: Vec2): Vec2 => [a * p[0] + c * p[1] + e, b * p[0] + d * p[1] + f];
-      const made: SubPath[] = from.map((sp) => ({ start: at(sp.start), segs: sp.segs.map((s) => ({ c1: at(s.c1), c2: at(s.c2), p: at(s.p) })), closed: sp.closed, ...(sp.gesture ? { gesture: sp.gesture } : {}) }));
-      pending.delete(shape);
-      Object.defineProperty(shape, 'subpaths', { value: made, enumerable: true, configurable: true, writable: true });
-      return made;
-    },
-    set(value: SubPath[]) {
-      pending.delete(shape);
-      Object.defineProperty(shape, 'subpaths', { value, enumerable: true, configurable: true, writable: true });
-    },
-  });
+  // (The same two functions for every copy: with its own, each would be an object of a kind of its own, slow to make.)
+  Object.defineProperty(shape, 'subpaths', UNMADE);
   return shape;
 }
+const UNMADE: PropertyDescriptor = {
+  enumerable: true,
+  configurable: true,
+  get(this: Shape) {
+    const copy = pending.get(this);
+    if (!copy) return [];
+    const { from, matrix: [a, b, c, d, e, f] } = copy;
+    const at = (p: Vec2): Vec2 => [a * p[0] + c * p[1] + e, b * p[0] + d * p[1] + f];
+    const made: SubPath[] = from.map((sp) => ({ start: at(sp.start), segs: sp.segs.map((s) => ({ c1: at(s.c1), c2: at(s.c2), p: at(s.p) })), closed: sp.closed, ...(sp.gesture ? { gesture: sp.gesture } : {}) }));
+    pending.delete(this);
+    Object.defineProperty(this, 'subpaths', { value: made, enumerable: true, configurable: true, writable: true });
+    return made;
+  },
+  set(this: Shape, value: SubPath[]) {
+    pending.delete(this);
+    Object.defineProperty(this, 'subpaths', { value, enumerable: true, configurable: true, writable: true });
+  },
+};
 
 /**
  * A shape with more said about it (`extra`), as `{ ...shape, ...extra }`, except that a placed copy whose points

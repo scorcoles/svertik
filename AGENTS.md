@@ -244,7 +244,7 @@ For a repeating map, use `from: "stripes"`, `"waves"` or `"grid"` (checkerboard)
 
 ## Overlap (a lens over other objects)
 
-`overlap` (Effect menu) on the object that passes over the others: the deformers in its `children` act on what those objects (`with`: `below` by default, `above`, `any`, `objects`) have inside its outline, and it stays as it is (`hide: true`, Hide self: it isn't drawn; Intersection has it too, with `moves` others or both). They measure on its box (Transform `scale: 1.6`: a magnifying glass); `softness` px fades them towards the edge (0: hard), `amount`. Not clipped to the lens. Intersection acts on the crossings, Overlap on the area, Field › Object on whole elements. See Overlap in `docs/ENGINE_AND_EFFECTS.md`.
+`overlap` (Effect menu) on the object that passes over the others: the deformers in its `children` act on what those objects (`with`: `below` by default, `above`, `any`, `objects`) have inside its outline, and it stays as it is (`hide: true`, Hide self: it isn't drawn; Intersection has it too, with `moves` others or both). They measure on its box (Transform `scale: 1.6`: a magnifying glass); `softness` px fades them towards the edge (0: hard), `amount`. `act`: `together` (one drawing, by points) or `each` (every element whose centre is inside, whole, around itself: crosses that turn in their place). Not clipped to the lens. Intersection acts on the crossings, Overlap on the area, Field › Object on whole elements. See Overlap in `docs/ENGINE_AND_EFFECTS.md`.
 
 ## Pieces and copies per piece
 

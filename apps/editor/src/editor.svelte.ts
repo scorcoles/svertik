@@ -90,7 +90,7 @@ import { browserStore, remember, type Recent, type RecentStore } from './recents
 import { decodeState, encodeState, MAX_HASH, shortenState, shortLink, stateFromHash, uploadPreview, type ShareTarget } from './share';
 
 export const registry = new Map<string, ModifierDef>(builtins.map((m) => [m.type, m as ModifierDef]));
-/** Effects that only live inside another one (Each › Shape): left out of the menus and the command line. */
+/** Effects that only live inside another one (Each › Shape, Field › Shape): in the menu only when what holds it is selected. */
 export const nestedOnly = new Set(['shapevalues']);
 export const modifierTypes = builtins.map((m) => m.type).filter((type) => !nestedOnly.has(type));
 /** How many effects the editor offers as finished: the Experimental ones are left out of the count. */
@@ -115,6 +115,9 @@ function tracerColor(node: SceneNode): string {
   return (params.fill !== false && hex(params.fillColor)) || (params.stroke === true && hex(params.strokeColor)) || '#09fdd1';
 }
 
+/** The Distance a Field set to Object starts at, a fraction of the drawing: just around its outline. */
+const FIELD_REACH = 0.02;
+
 /** Fill for new primitives: visible on the default light canvas. */
 export const DEFAULT_FILL = '#333333';
 
@@ -138,6 +141,8 @@ const pointHolders = new Set(['keepbounds', 'intersection', 'overlap']);
  * need the whole path (Round Corners, Roughen, Morph…), its elements (Arrange, Keep…) or a simulation, and would do nothing there.
  */
 const pointDeformers = new Set(['transform', 'rotate3d', 'spherize', 'twist', 'bend', 'bones', 'taper', 'gather', 'compress', 'shear', 'wave', 'ripple', 'noise', 'melt', 'cylinder', 'perspective', 'fold', 'tunnel', 'envelope', 'pathwrap']);
+/** The effectors that rebuild each copy's shape with the Shape they hold. */
+export const shapeHolders = new Set(['each', 'field', 'range', 'stagger']);
 export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersection', 'overlap']);
 /**
  * Can `child` go inside `parent`? Selectors can scope time signals to their selected elements. Rigid Pieces
@@ -145,7 +150,7 @@ export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersec
  * Keep Bounds, Intersection and Overlap deformers.
  */
 export function canNest(parent: string, child: string): boolean {
-  if (child === 'shapevalues') return parent === 'each';
+  if (child === 'shapevalues') return shapeHolders.has(parent);
   if (!containers.has(parent)) return false;
   // Halo holds the filters that apply to the halo alone (not another Halo), and the deformers that warp its picture.
   if (parent === 'halo') return (registry.get(child)?.kind === 'filter' && child !== 'halo') || pictureWarps.has(child);
@@ -3814,6 +3819,13 @@ export class Editor {
     return { owner, where: 'after', at: cur };
   }
 
+  /** Whether a Shape added now would land where it works: in an Each, Field, Range or Stagger of a shape object. */
+  get takesShape(): boolean {
+    const owner = this.activeNode, spot = this.insertion('shapevalues');
+    if (!spot?.at || owner?.kind !== 'shape' || owner.shape === 'text' || owner.shape === 'path') return false;
+    return spot.where === 'inside' || !!spot.at.parent;
+  }
+
   /** The modifier type the command line is about to add (the stack previews where it will land). */
   commandPreview = $state<string | null>(null);
 
@@ -3977,6 +3989,12 @@ export class Editor {
     if (this.activeNode && this.isLocked(this.activeNode.id)) return;
     if (!this.current?.params) return;
     this.current.params[name] = value;
+    // A Field on another object starts close to its outline: a plane's Distance would reach most of the drawing.
+    if (this.current.type === 'field' && name === 'shape') {
+      const { distance } = this.current.params, plane = (registry.get('field')!.params.distance as { default: number }).default;
+      if (value === 'object' && distance === plane) this.current.params.distance = FIELD_REACH;
+      else if (value === 'linear' && distance === FIELD_REACH) this.current.params.distance = plane;
+    }
     const owner = this.activeNode;
     // Halo › Hide object is the object's: ticked or unticked on every Halo of its stack.
     if (this.current.type === 'halo' && name === 'hide' && owner) for (const m of owner.stack) if (m.type === 'halo' && m !== this.current) m.params = { ...m.params, hide: value };
@@ -4021,6 +4039,9 @@ export class Editor {
     const modifier = this.scene ? locateModifier(this.scene, id)?.inst : undefined;
     if (!modifier) return;
     modifier.params = params;
+    this.busy = true;
+    clearTimeout(this.#busyTimer);
+    this.#busyTimer = setTimeout(() => (this.busy = false), 400);
     this.record();
   }
 

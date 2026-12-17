@@ -92,6 +92,20 @@ interface BatchBuilt {
 }
 
 /** Copies looked at on the CPU to size an Each's build (how fine, how short its pieces). */
+/** A shape's first point; a placed copy's without making its points. */
+function firstPoint(shape: Shape): readonly [number, number] | undefined {
+  const placed = isPendingCopy(shape) ? instanceOf(shape) : null;
+  if (!placed) return shape.subpaths[0]?.start;
+  const p = placed.source[0]?.start, m = placed.matrix;
+  return p && [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
+}
+/** The shape with this outline (`{ ...shape, subpaths }` would make a placed copy's points). */
+function withOutline(shape: Shape, subpaths: SubPath[]): Shape {
+  const out: Record<string, unknown> = { subpaths };
+  for (const key of Object.keys(shape)) if (key !== 'subpaths') out[key] = (shape as unknown as Record<string, unknown>)[key];
+  return out as unknown as Shape;
+}
+
 /** Rigid Pieces on the GPU: a drawing's centre and the step its copies' turn is measured across (as the engine's mapDeformer). */
 const pivots = new WeakMap<object, [number, number, number]>();
 function rigidPivot(drawing: Shape): [number, number, number] {
@@ -585,6 +599,15 @@ export function createPainter(tag = ''): Painter {
 
   /** How a shape is drawn this frame (see Item), or null when there is nothing to draw. */
   const itemOf = (shape: Shape, scale: number): Item | null => {
+    // (A placed copy that comes in as it was, of thousands where a few change: as last frame.)
+    const had = items.get(shape);
+    if (had && had.scale === scale && isPendingCopy(shape)) { if (had.item) had.item.z = undefined; return had.item; }
+    const item = makeItem(shape, scale);
+    if (isPendingCopy(shape) && !item?.deform) items.set(shape, { scale, item });
+    return item;
+  };
+  const items = new WeakMap<Shape, { scale: number; item: Item | null }>();
+  const makeItem = (shape: Shape, scale: number): Item | null => {
     if (!(number(shape.style.opacity, 1) > 0)) return null;
     const style = shape.style;
     const pictured = !!(shape.image || shape.imageFill || shape.texture);
@@ -598,11 +621,8 @@ export function createPainter(tag = ''): Painter {
     let base: Matrix4 | null = local ? localMatrix(local) : null;
     // Kept only if the matrix really takes the local drawing where the engine drew it (first point).
     if (local && base) {
-      const placed = isPendingCopy(shape) ? instanceOf(shape) : null;
-      const a = local.shape.subpaths[0]?.start;
-      // (A placed copy's first point from its source, without making its points.)
-      const s0 = placed?.source[0]?.start;
-      const b = placed ? (s0 ? ([placed.matrix[0] * s0[0] + placed.matrix[2] * s0[1] + placed.matrix[4], placed.matrix[1] * s0[0] + placed.matrix[3] * s0[1] + placed.matrix[5]] as const) : undefined) : shape.subpaths[0]?.start;
+      // (A placed copy's first point from its source, without making its points: read, it stops being one.)
+      const a = firstPoint(local.shape), b = firstPoint(shape);
       const [x, y] = a ? project(base, a[0], a[1]) : [NaN, NaN];
       if (!a || !b || !(Math.abs(x - b[0]) + Math.abs(y - b[1]) < 0.5 + 1e-4 * (Math.abs(b[0]) + Math.abs(b[1])))) base = null;
     }
@@ -664,7 +684,7 @@ export function createPainter(tag = ''): Painter {
     const maxLength = deform ? bucket(Math.max(size / 1024, size / (Math.max(0.1, deform.params.scale ?? 4) * tuning.wavePieces)) / beforeScale) : Infinity;
     const pad = deform && amount > 0 ? 2 ** (Math.ceil(Math.log2((amount * 1.5) / beforeScale) * 2) / 2) : 0;
     const subpaths = ref ? ref.source : own.subpaths;
-    const drawing: Shape = { ...own, subpaths };
+    const drawing = withOutline(own, subpaths);
     // (Pictured copies: by their drawing with its picture placement, one object per such pair.)
     const key = pictureRef ? own : ref ? ref.source : own;
     const at = (ref ? ref.matrix : IDENTITY) as Mat2D;
@@ -1360,13 +1380,13 @@ export function createPainter(tag = ''): Painter {
       let run: Item[] = [];
       let runGroup: string | null = null;
       let runInOrder = true;
-      let cells = new Map<string, number[]>();
+      let cells = new Map<number, number[]>();
       let cell = 1;
       const cellsOf = (b: [number, number, number, number]) => {
-        const keys: string[] = [];
+        const keys: number[] = [];
         const x0 = Math.floor(b[0] / cell), x1 = Math.floor(b[2] / cell), y0 = Math.floor(b[1] / cell), y1 = Math.floor(b[3] / cell);
         if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) return null;
-        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) keys.push(`${x},${y}`);
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) keys.push(x * 0x4000000 + y);
         return keys;
       };
       const overlaps = (b: [number, number, number, number] | null) => {

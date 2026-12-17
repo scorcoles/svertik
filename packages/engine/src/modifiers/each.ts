@@ -1,4 +1,5 @@
-import { bounds, mapPoints, type Bounds, type Geometry, type Shape } from '../geometry';
+import { bounds, mapPoints, placedCopy, type Bounds, type Geometry, type Shape } from '../geometry';
+import type { Mat } from '../matrix';
 import { defineModifier, type ModifierContext, type ResolvedModifier } from '../modifier';
 import { evaluateForElement, type ElementValues, type EventValues } from '../expression';
 import { rng } from '../random';
@@ -268,13 +269,22 @@ export const shapevalues = defineModifier({
     const from = geo.shapes[0]?.shapeValues ?? {};
     const rebuilt = ctx.rebuild(over, ctx.weight ?? 1, from);
     if (!rebuilt) return geo;
+    // As a Clone's copies: one drawing (kept, see document.ts) through a matrix, so those with the same values are one
+    // draw and nothing is built per copy.
+    if (rebuilt.shapes.length === geo.shapes.length) {
+      const values = rebuilt.shapes[0]?.shapeValues ?? { ...from, ...over }, matrix = placed as Mat;
+      return { viewBox: geo.viewBox, shapes: geo.shapes.map((s, i) => {
+        const rest: Record<string, unknown> = {};
+        for (const key of Object.keys(s)) if (key !== 'subpaths') rest[key] = (s as unknown as Record<string, unknown>)[key];
+        const source = rebuilt.shapes[i]!.subpaths;
+        return placedCopy({ ...(rest as Omit<Shape, 'subpaths'>), instance: { source, matrix }, shapeValues: values }, source, matrix, true);
+      }) };
+    }
     const [a, b, c, d, e, f] = placed;
     const moved = mapPoints(rebuilt, ([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
-    // Same number of shapes: keep each one's style and tags, with the new outline. Otherwise, the rebuilt ones.
+    // (Another number of shapes than it had: the rebuilt ones.)
     const values = rebuilt.shapes[0]?.shapeValues ?? { ...from, ...over };
-    const shapes = moved.shapes.length === geo.shapes.length
-      ? geo.shapes.map((s, i) => ({ ...s, subpaths: moved.shapes[i]!.subpaths, shapeValues: values }))
-      : moved.shapes.map((s) => ({ ...geo.shapes[0]!, ...s, subpaths: s.subpaths, shapeValues: values }));
+    const shapes = moved.shapes.map((s) => ({ ...geo.shapes[0]!, ...s, subpaths: s.subpaths, shapeValues: values }));
     return { viewBox: geo.viewBox, shapes };
   },
 });

@@ -2,7 +2,7 @@
 
 import { rng } from './random';
 import { interaction } from './interaction';
-import { transformForce, transformPins, transformWinds, bounds, centroid, heightKey, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type FilterStep, type Geometry, type Shape, type Vec2 } from './geometry';
+import { transformForce, transformPins, transformWinds, bounds, centroid, heightKey, isPendingCopy, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type FilterStep, type Geometry, type Shape, type ShapeLocal, type Vec2 } from './geometry';
 import { hasPercent } from './units';
 import { importSVG } from './importer';
 import { fontsOf, fontsVersion, hasFont, loadFont } from './fonts';
@@ -135,6 +135,19 @@ const elementKey = (element: number, inner: number): number => {
   return 1e10 + ((h ^ (h >>> 13)) >>> 0) * 1000 + (Math.floor(inner) % 1000);
 };
 
+/** A shape with its object and where it comes from (ShapeLocal) said; a placed copy said the same as last time is the same one. */
+const taggedCopies = new WeakMap<Shape, Shape>();
+const tagCopy = (shape: Shape, node: string, local: ShapeLocal | undefined): Shape => {
+  const had = taggedCopies.get(shape), was = had?.local;
+  if (had && had.node === node && isPendingCopy(shape) && (local ? was && was.shape === local.shape && (was.tail === local.tail || (!was.tail.length && !local.tail.length)) && was.matrix.every((v, i) => v === local.matrix[i]) && was.bounds.x === local.bounds.x && was.bounds.y === local.bounds.y && was.bounds.width === local.bounds.width && was.bounds.height === local.bounds.height : !was)) return had;
+  const out = withTags(shape, { node, local });
+  if (isPendingCopy(out)) taggedCopies.set(shape, out);
+  return out;
+};
+
+/** A shape object's drawings with other values of its own (Shape in Each, Field…), by the object's and those. */
+const rebuilds = new Map<string, Map<string, Geometry>>();
+
 /** What a drawing became under a matrix the last time: the same drawing moved the same way is not moved again. */
 const movedGeos = new WeakMap<Geometry, { shapes: Shape[]; m: Mat; out: Geometry }>();
 const transformGeo = (geo: Geometry, m: Mat): Geometry => {
@@ -145,13 +158,22 @@ const transformGeo = (geo: Geometry, m: Mat): Geometry => {
   movedGeos.set(geo, { shapes: geo.shapes, m: [...m] as Mat, out });
   return out;
 };
+/**
+ * The same per copy, for drawings of thousands where a few change each frame (a lens passing over a grid): a placed
+ * copy that comes in as it was gives the very same one, its box too.
+ */
+const movedCopies = new WeakMap<Shape, { m: Mat; out: Shape }>(), copyBoxes = new WeakMap<Shape, { m: Mat; box: Bounds }>();
+const sameMat = (a: Mat, b: Mat) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5];
 const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
   // (Placed copies whose points nobody has read stay so: only their matrix moves.)
-  const placedCopies = geo.shapes.map((shape) => movePlacedCopy(shape, m));
+  const known = geo.shapes.map((shape) => { const had = movedCopies.get(shape); return had && isPendingCopy(shape) && sameMat(had.m, m) ? had.out : null; });
+  const placedCopies = geo.shapes.map((shape, i) => known[i] ?? movePlacedCopy(shape, m));
   const moved = placedCopies.some(Boolean)
     ? { ...geo, shapes: geo.shapes.map((shape, i) => placedCopies[i] ?? mapPoints({ ...geo, shapes: [shape] }, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]).shapes[0]!) }
     : mapPoints(geo, ([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+  const fixed = [...m] as Mat;
   moved.shapes = moved.shapes.map((shape, i) => {
+    if (known[i]) return known[i]!;
     let out = placedCopies[i] ?? placeInstance(shape, m);
     if (shape.imageFill || shape.texture || shape.relief) out = withTags(out, { patternTransform: multiply(m, shape.patternTransform ?? IDENTITY) });
     else if (shape.materialTransform) out = withTags(out, { materialTransform: multiply(m, shape.materialTransform) });
@@ -165,6 +187,7 @@ const transformGeoNow = (geo: Geometry, m: Mat): Geometry => {
       const pin = shape.impulse.pin;
       out = withTags(out, { impulse: { ...shape.impulse, velocity: [m[0] * x + m[2] * y, m[1] * x + m[3] * y], spin: shape.impulse.spin * (m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1), ...(pin ? { pin: [m[0] * pin[0] + m[2] * pin[1] + m[4], m[1] * pin[0] + m[3] * pin[1] + m[5]] as Vec2 } : {}) } });
     }
+    if (placedCopies[i]) movedCopies.set(geo.shapes[i]!, { m: fixed, out });
     return out;
   });
   return moved;
@@ -183,6 +206,7 @@ const boundsOf = (geo: Geometry, m: Mat): Bounds => {
   return { ...box };
 };
 const boundsOfNow = (geo: Geometry, m: Mat): Bounds => {
+  const fixed = [...m] as Mat;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (x: number, y: number) => {
     const tx = m[0] * x + m[2] * y + m[4];
@@ -194,9 +218,11 @@ const boundsOfNow = (geo: Geometry, m: Mat): Bounds => {
   };
   for (const shape of geo.shapes) {
     // (A placed copy whose points nobody has read: the box of its drawing under its matrix, kept per drawing.)
-    const placed = movePlacedCopy(shape, m);
-    if (placed) {
-      const b = bounds({ viewBox: geo.viewBox, shapes: [placed] });
+    const had = copyBoxes.get(shape), same = had && isPendingCopy(shape) && sameMat(had.m, m) ? had.box : null;
+    const placed = same ? null : movePlacedCopy(shape, m);
+    if (same || placed) {
+      const b = same ?? bounds({ viewBox: geo.viewBox, shapes: [placed!] });
+      if (!same) copyBoxes.set(shape, { m: fixed, box: b });
       if (b.width > 0 || b.height > 0) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height); }
       continue;
     }
@@ -772,18 +798,28 @@ export function createDocumentEvaluator(
           inScene(world);
           const childKey = childShapes.length ? '|' + hashGeo({ viewBox: [0, 0, 0, 0], shapes: childShapes }) + '|' + JSON.stringify(childShapes.map((s) => [s.style, s.clone, s.emission, s.node, s.wrap, s.gradients, s.image, s.imageFill, s.texture, s.relief, s.softBody, s.pins, s.wind, s.force, s.pokes, s.bursts, s.drags, s.rangeSelections, s.gridRow, s.gridColumn, s.gridSpan, s.bodyGroup, s.rigidGroup, s.rigidAmount, s.rigidPivot, s.rigidTransforms, s.networkNodes, s.networkLink])) : '';
           // Each › Shape: the shape rebuilt with other values for its own parameters (one per element).
+          let own: string | undefined;
           const rebuild = node.kind === 'shape' && !childShapes.length
             ? (over: Record<string, number>, weight = 1, from: Record<string, number> = {}) => {
                 if (!Object.keys(over).length) return null;
                 // (Part of the way, by a weight: from what the copy had, the shape's own value or its default.)
                 const mixed = weight === 1 ? over : Object.fromEntries(Object.entries(over).map(([key, value]) => {
-                  const own = from[key] ?? node.params[key] ?? (shapeRegistry.get(node.shape)?.params as Record<string, { default?: unknown }> | undefined)?.[key]?.default;
-                  return [key, typeof own === 'number' ? own + (value - own) * weight : value];
+                  const was = from[key] ?? node.params[key] ?? (shapeRegistry.get(node.shape)?.params as Record<string, { default?: unknown }> | undefined)?.[key]?.default;
+                  return [key, typeof was === 'number' ? was + (value - was) * weight : value];
                 }));
-                const built = buildShape(node.shape, { ...node.params, ...from, ...mixed }, { document: scene.document });
                 // (The values it was built with, for the next Shape to start from.)
                 const shapeValues = { ...from, ...mixed };
-                return { ...built, shapes: built.shapes.map((shape) => ({ ...shape, shapeValues })) };
+                // Kept by its values: copies that share them share one drawing, the same from frame to frame.
+                own ??= JSON.stringify([node.shape, node.params, scene.document ?? 0]);
+                let kept = rebuilds.get(own);
+                if (!kept) { if (rebuilds.size > 64) rebuilds.clear(); rebuilds.set(own, (kept = new Map())); }
+                const values = JSON.stringify(shapeValues), had = kept.get(values);
+                if (had) return had;
+                const built = buildShape(node.shape, { ...node.params, ...shapeValues }, { document: scene.document });
+                const made = { ...built, shapes: built.shapes.map((shape) => ({ ...shape, shapeValues })) };
+                if (kept.size > 4000) kept.clear();
+                kept.set(values, made);
+                return made;
               }
             : undefined;
           // Transform and Transform 3D at the end of the stack only move what the rest made: that is kept while
@@ -859,7 +895,7 @@ export function createDocumentEvaluator(
           // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
           const sameCount = options.locals && entry.result.shapes.length === placed.shapes.length;
           // (withTags: a placed copy whose points nobody has read stays one.)
-          const tagged = placed.shapes.map((s, i) => withTags(s, { node: s.node ?? node.id, local: sameCount ? { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } : undefined }));
+          const tagged = placed.shapes.map((s, i) => tagCopy(s, s.node ?? node.id, sameCount ? { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } : undefined));
           return withMask(node, withFilters(node, withBlend(withOpacity(adoptInner(node, output, tagged), node.opacity), node.blend)));
         }
         // Group: the children at their places; then the group's stack on all of them; then its placement.

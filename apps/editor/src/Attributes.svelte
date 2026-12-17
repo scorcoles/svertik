@@ -3,7 +3,7 @@
   import { Button, Checkbox, IconButton, ParamList, ParamRow, Section, Tabs } from '@svertik/ui';
   import { effectDescriptions, importSVG, resolveParams, isNumericExpression, shapeRegistry, walkNodes, type ModifierInstance, type ParamSpec, type SceneNode } from '@svertik/engine';
   import { layerOf } from './layer-of';
-  import { registry, type Editor } from './editor.svelte';
+  import { registry, shapeHolders, type Editor } from './editor.svelte';
   import NodeAttributes from './NodeAttributes.svelte';
   import VariableList from './VariableList.svelte';
   import ShapeValues from './ShapeValues.svelte';
@@ -200,7 +200,7 @@
               {@const owner = editor.activeNode}
               {@const shapeDef = owner?.kind === 'shape' ? shapeRegistry.get(owner.shape) : undefined}
               <ShapeValues each={m.params ?? {}} schema={shapeDef?.params ?? {}} values={owner?.kind === 'shape' ? owner.params : {}} showInfo={editor.showInfo}
-                problem={editor.currentParent?.type !== 'each' ? t('Shape only works inside Each.') : !shapeDef || owner?.kind !== 'shape' || owner.shape === 'text' || owner.shape === 'path' ? t('Shape works on shape objects (not Text or Path).') : undefined}
+                problem={!shapeHolders.has(editor.currentParent?.type ?? '') ? t('Shape only works inside Each, Field, Range or Stagger.') : !shapeDef || owner?.kind !== 'shape' || owner.shape === 'text' || owner.shape === 'path' ? t('Shape works on shape objects (not Text or Path).') : undefined}
                 onchange={(values) => editor.setFreeParams(m.id, values)} />
             {/if}
             {#if mesh?.kind === 'perspective'}{@render meshEditor()}{/if}

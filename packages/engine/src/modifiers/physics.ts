@@ -57,18 +57,20 @@ function shapeKey(shape: Shape): string {
 }
 const geometryKeys = new WeakMap<Geometry, string>();
 function geometryKey(geometries: Geometry[]): string {
-  let hash = 2166136261;
-  const add = (value: string) => { for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 16777619); } };
-  for (const geo of geometries) {
+  // (Kept as a short key, in two hashes: thousands of copies make close to a megabyte of text, read once per drawing.)
+  return geometries.map((geo) => {
     let own = geometryKeys.get(geo);
     if (own === undefined) {
-      const parts: string[] = [];
-      for (const shape of geo.shapes) parts.push(JSON.stringify([shape.clone, shape.bodyGroup, shape.node, shape.style.fill !== 'none', shape.impulse, shape.force, shape.pins, shape.wind, shape.burstSpeed]), shapeKey(shape));
-      geometryKeys.set(geo, own = parts.join('|'));
+      let a = 2166136261, b = 5381;
+      const add = (value: string) => { for (let i = 0; i < value.length; i++) { const c = value.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; } };
+      for (const shape of geo.shapes) {
+        add(JSON.stringify([shape.clone, shape.bodyGroup, shape.node, shape.style.fill !== 'none', shape.impulse, shape.force, shape.pins, shape.wind, shape.burstSpeed]));
+        add(shapeKey(shape));
+      }
+      geometryKeys.set(geo, own = `${geo.shapes.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`);
     }
-    add(own);
-  }
-  return (hash >>> 0).toString(36);
+    return own;
+  }).join('|');
 }
 
 /** The elements of an input, grouped as Physics moves them. */

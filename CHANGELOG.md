@@ -9,8 +9,15 @@ svertik is alpha software. Save project files regularly.
 - Texture: its patterns are chosen from a gallery, each painted in the colours of the effect and moving under the pointer, instead of from a list of names.
 - Texture: Per copy, under Evolution. Each copy of a Clone (or step of a Morph) is a little further into the pattern than the one before: copies that shrink one behind another become tubes whose colours run inwards.
 - Each, and the effects inside it, list the values of each copy (element.index, element.count, element.row…) in their Info tab; a click copies one.
+- Overlap: Act. Together, as it was, or Each: every copy or letter inside the lens moves whole, around itself, instead of being bent by its points.
+- Shape goes inside Field, Range and Stagger in the editor too, not only Each, and is in the Effect menu while one of them is selected.
+- Shape: each value has the control its parameter has on the object (field, slider, limits), and starts at the object's value. ƒx gives it a formula. Angles can be changed too.
 
 ### Changed
+- Gravity inside a Field, Range or Stagger: all its elements fall in one world, with the pull of the whole drawing, and can hit one another. Before, each had a world of its own: thousands of them took half a second a frame.
+- Shape: copies given the same values are drawn together, as a Clone's. Field on an object over thousands of copies: about four times faster while either moves.
+- Field: set to Object, Distance starts at 0.02 instead of 0.35, which reached most of the drawing.
+- Overlap over thousands of copies: those wholly inside or outside the lens stay copies, so moving it takes about a tenth of the time.
 - Each: the pieces an effect inside it makes (Voronoi, Crack, Partition…) are the elements of what follows, so a second Each goes piece by piece.
 - Marble and Sand inside an Each: every copy has its own. Before, they shared one and only the last copy was drawn.
 - Relief after a Marble lights its liquid, which runs on: with Inflate, balls of glass. Before, the Marble was left in one flat colour.
