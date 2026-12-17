@@ -54,13 +54,15 @@
     height: 2px;
     background: var(--sv-rule-strong);
   }
-  :global(.sv-slider .range) { position: absolute; height: 100%; background: var(--sv-accent-fill); }
+  :global(.sv-slider .range) { position: absolute; height: 100%; background: var(--sv-text-secondary); }
   :global(.sv-slider .thumb) {
     display: block;
-    width: 6px;
-    height: 12px;
-    background: var(--sv-text-primary);
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    background: var(--sv-text-secondary);
     cursor: ew-resize;
   }
+  :global(.sv-slider:hover .thumb), :global(.sv-slider .thumb[data-active]) { background: var(--sv-text-primary); }
   :global(.sv-slider .thumb:focus-visible) { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
 </style>

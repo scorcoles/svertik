@@ -312,7 +312,8 @@
   .remove.trash :global(.sv-icon-button:hover) { color: var(--sv-signal-error); }
   .ungroup :global(.sv-icon-button:hover),
   .pencil :global(.sv-icon-button:hover),
-  .lock :global(.sv-icon-button:hover) { color: var(--sv-accent-text); }
+  /* (The accent says it is locked, not that the pointer is over it.) */
+  .lock[data-locked] :global(.sv-icon-button) { color: var(--sv-accent-text); }
   .lock[data-locked] { visibility: visible; }
   .rename {
     flex: 1;

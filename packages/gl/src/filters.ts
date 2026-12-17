@@ -74,6 +74,8 @@ export function piecesOf<T>(items: readonly T[], wraps: readonly (readonly strin
 
 /** Samples on each side of a blur or a Thicken: wider ones are sampled further apart. */
 const TAPS = 16;
+/** The shorter ones, for a blur a few pixels wide: what is past three of its deviations weighs nothing. */
+const REACHES = [4, 8, TAPS];
 /** The most colours of Neon's palette. */
 const NEON_COLORS = 8;
 
@@ -89,6 +91,12 @@ export interface Blend { mode: string; box: [number, number, number, number] | n
 
 /** What draws a mask: its meshes in painting order, and each one's groups. */
 export interface MaskMeshes { meshes: readonly Object3D[]; wraps: readonly (readonly string[])[] }
+
+/**
+ * A picture smoothed by samples and painted in one go: only the result is kept, not its samples nor its depth (which
+ * a phone's GPU then never takes out of its own memory).
+ */
+export const SMOOTHED = { samples: 4, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false, storeMultisampledStencilBuffer: false };
 
 export interface Filters {
   /**
@@ -116,16 +124,18 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // Pictures: for painting shapes (with depth and stencil, smoothed edges), and plain ones for the passes. Each
   // as large as the rectangle being worked on (`space`); kept by size, let go when unused for a while.
   let space: Rect = [0, 0, 1, 1];
+  /** The sides each group's pictures had last, those it would have now, and since when. */
+  const sides = new Map<string, { w: number; h: number; want: string; since: number }>();
   let tick = 0;
   const free = new Map<string, RenderTarget[]>();
   const all = new Map<RenderTarget, { key: string; used: number }>();
   /**
-   * `painted`: for shapes, smoothed; `flat`: for shapes, not smoothed (only read); `plain`: for passes; `field`:
+   * `painted`: for shapes, smoothed, in one go; `sheet`: the same, in several; `flat`: for shapes, not smoothed (only read); `plain`: for passes; `field`:
    * for passes that keep numbers and not colours (distances in pixels), read as they are, at half the size; `fine`:
    * the same at full size. `shrink`: that many times smaller (what a wide blur works on).
    */
-  const take = (kind: 'painted' | 'flat' | 'plain' | 'field' | 'fine', shrink = 1): RenderTarget => {
-    const samples = kind === 'painted' ? 4 : 0;
+  const take = (kind: 'painted' | 'sheet' | 'flat' | 'plain' | 'field' | 'fine', shrink = 1): RenderTarget => {
+    const samples = kind === 'painted' || kind === 'sheet' ? 4 : 0;
     // (A field is kept at half the size: a quarter of the work, and what reads it puts the detail back.)
     const half = kind === 'field' ? 2 : shrink, numbers = kind === 'field' || kind === 'fine';
     const key = `${kind}:${space[2]}x${space[3]}:${samples}:${half}`;
@@ -134,7 +144,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       target = numbers
         ? new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false, type: HalfFloatType })
         : kind !== 'plain'
-          ? new RenderTarget(space[2], space[3], { samples, depthBuffer: true, stencilBuffer: true })
+          ? new RenderTarget(space[2], space[3], { ...(kind === 'painted' ? SMOOTHED : { samples }), depthBuffer: true, stencilBuffer: true })
           : new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false });
       target.texture.minFilter = target.texture.magFilter = numbers ? NearestFilter : LinearFilter;
       target.texture.generateMipmaps = false;
@@ -233,16 +243,16 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   };
 
   // A blur along one axis: `step` between samples (in the picture, 0–1), `spread` the deviation in samples.
-  const blur = (() => {
+  const blurs = REACHES.map((reach) => {
     const src = map(), step = uniform(new Vector2()) as N, spread = uniform(1) as N;
     let sum: N = vec4(0), total: N = float(0);
-    for (let k = -TAPS; k <= TAPS; k++) {
+    for (let k = -reach; k <= reach; k++) {
       const w = exp(float(-k * k).div(spread.mul(spread).mul(2)));
       sum = sum.add(read(src, at.add(step.mul(k))).mul(w));
       total = total.add(w);
     }
     return { src, step, spread, material: material(sum.div(total)) };
-  })();
+  });
   // Thicken: the largest (or smallest) of the samples along one axis; `step` reaches its radius in TAPS samples.
   const morph = (grow: boolean) => {
     const src = map(), step = uniform(new Vector2()) as N;
@@ -876,7 +886,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const line: N = clamp(most.sub(shape.y).div(max(float(1).sub(shape.y), float(1e-3))).mul(shape.x).mul(inside), 0, 1).toVar();
     const hue: N = steep.xyz.div(max(most, float(1e-4))).mul(pick.x).add(all.xyz.div(max(all.w, float(1e-4))).mul(pick.y)).add(color.mul(pick.z));
     const under: N = own.mul(shape.z);
-    return { src, soft, reach, shape, color, pick, material: material(vec4(clamp(hue, 0, 1).mul(line), line).add(under.mul(float(1).sub(line)))) };
+    const result: N = vec4(clamp(hue, 0, 1).mul(line), line).add(under.mul(float(1).sub(line)));
+    return { src, soft, reach, shape, color, pick, result, material: material(result) };
   })();
   // Neon, first: the picture through a lens as large as the drawing's box (`middle`, its half sides `across` and
   // `down`, in the document), its brightness read as a colour of the palette (`stops`, `count` of them; `shift` slides
@@ -901,13 +912,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     for (let k = 1; k < NEON_COLORS; k++) ramp = mix(ramp, stops[k]!, smoothstep(float(0), float(1), along.sub(k - 1)));
     return { src, middle, across, down, lens, shift, repeat, own, count, stops, material: material(vec4(clamp(mix(ramp, c, own), 0, 1).mul(here.a), here.a)) };
   })();
-  // …and after its lines: light along the outline, inside it (`soft`: the drawing, blurred).
+  // …then its lines with, over them, light along the outline, inside it (`soft`: the drawing, blurred).
   const neonRim = (() => {
-    const src = map(), shape = map(), soft = map(), color = uniform(new Vector3()) as N, amount = uniform(1) as N;
+    const shape = map(), soft = map(), color = uniform(new Vector3()) as N, amount = uniform(1) as N;
     const a: N = read(shape, at).a;
     const k: N = a.mul(smoothstep(float(0.03), float(0.5), float(1).sub(read(soft, at).a))).mul(amount);
     const light: N = vec4(color.mul(k), k);
-    return { src, shape, soft, color, amount, material: material(float(1).sub(float(1).sub(read(src, at)).mul(float(1).sub(light)))) };
+    return { shape, soft, color, amount, material: material(float(1).sub(float(1).sub(edging.result).mul(float(1).sub(light)))) };
   })();
   // Glow › From light, first: what is brighter than the threshold (by its brightest channel), in its own colour; its
   // opacity is how much light there is.
@@ -920,19 +931,30 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   })();
   // …then that, blurred wide and close, as light over the picture (a screen: it never goes past white).
   const lighting = (() => {
-    const src = map(), wide = map(), close = map(), amount = uniform(1) as N;
+    const src = map(), wide = map(), close = map(), amount = uniform(1) as N, apart = uniform(new Vector2()) as N;
     const light: N = clamp(read(wide, at).add(read(close, at)).mul(amount).mul(0.5), 0, 1);
-    return { src, wide, close, amount, material: material(float(1).sub(float(1).sub(read(src, at)).mul(float(1).sub(light)))) };
+    const over = (picture: N) => material(float(1).sub(float(1).sub(picture).mul(float(1).sub(light))));
+    // (`split`: the picture with its red and its blue moved `apart`, in the same pass: Neon.)
+    const r: N = read(src, at.add(apart)), g: N = read(src, at), b: N = read(src, at.sub(apart));
+    return { src, wide, close, amount, apart, material: over(read(src, at)), split: over(vec4(r.x, g.y, b.z, max(r.a, max(g.a, b.a)))) };
   })();
 
-  /** A picture blurred by `sx`, `sy` (deviations in canvas pixels). Takes a new picture when it does anything. */
-  const blurred = (input: Texture, sx: number, sy: number): { texture: Texture; target: RenderTarget | null } => {
+  const halved = (input: Texture): { texture: Texture; target: RenderTarget } => {
+    const target = take('plain', 2);
+    copy.src.value = input;
+    run(copy.material, target);
+    return { texture: target.texture, target };
+  };
+  /** The shortest blur that reaches `spread` (its deviation, in samples). */
+  const blurFor = (spread: number) => blurs[REACHES.findIndex((reach) => reach >= 3 * spread - 0.01)] ?? blurs[blurs.length - 1]!;
+  /** A picture blurred by `sx`, `sy` (deviations in canvas pixels), `input` being `shrunk` times smaller already. Takes a new picture when it does anything. */
+  const blurred = (input: Texture, sx: number, sy: number, shrunk = 1): { texture: Texture; target: RenderTarget | null } => {
     let current = input, held: RenderTarget | null = null;
     // A wide one, even both ways, on a picture halved until the blur is some pixels wide there: nothing finer is left
     // in it, and it is a fraction of the work. (Halved step by step, each pixel the mean of four: a thin bright line
-    // isn't lost between samples.)
-    const shrink = sx !== sy || sx < 8 ? 1 : sx < 16 ? 2 : sx < 32 ? 4 : 8;
-    for (let k = 2; k <= shrink; k *= 2) {
+    // isn't lost between samples; the last halving is the first blur's own, whose samples fall between four pixels.)
+    const shrink = Math.max(shrunk, sx !== sy || sx < 4 ? 1 : sx < 8 ? 2 : sx < 16 ? 4 : 8);
+    for (let k = shrunk * 2; k < shrink; k *= 2) {
       const out = take('plain', k);
       copy.src.value = current;
       run(copy.material, out);
@@ -951,6 +973,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (let round = 0; round < rounds; round++) {
         const gap = Math.max(1, ((3 * each) / TAPS) * (round ? 0.83 : 1));
         const out = take('plain', shrink);
+        const blur = blurFor(each / gap);
         blur.src.value = current;
         blur.step.value.set(axis ? 0 : (gap * shrink) / size.x, axis ? (gap * shrink) / size.y : 0);
         blur.spread.value = each / gap;
@@ -973,6 +996,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     for (let round = 0; round < rounds; round++) {
       const gap = Math.max(1, ((3 * each) / TAPS) * (round ? 0.83 : 1));
       const out = take('plain');
+      const blur = blurFor(each / gap);
       blur.src.value = current;
       blur.step.value.set((c * gap) / size.x, (sn * gap) / size.y);
       blur.spread.value = each / gap;
@@ -1184,28 +1208,32 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     area.points.value = p.area === 'points' ? 1 : 0;
     area.spots.forEach((u: N, i: number) => { const q = s.spots?.[i]; (u.value as Vector4).set(q?.[0] ?? 0, q?.[1] ?? 0, q?.[2] ?? 0, q ? 1 : 0); });
   };
-  /** The picture with what is brighter than `threshold` in it giving off light, `size` px around (Glow › From light). */
-  const lightOf = (input: RenderTarget, size: number, threshold: number, strength: number): RenderTarget => {
-    const sigma = Math.max(0, size) / 2;
-    const bright = take('plain');
+  /** The picture with what is brighter than `threshold` in it giving off light, `around` px about it (Glow › From light). `apart`: its red and blue moved that many pixels (Neon's split). */
+  const lightOf = (input: RenderTarget, around: number, threshold: number, strength: number, apart = 0): RenderTarget => {
+    const sigma = Math.max(0, around) / 2;
+    // (Its light is wide: worked out at half the size, each pixel the mean of four.)
+    const half = sigma / 4 >= 2 ? 2 : 1;
+    const bright = take('plain', half);
     brights.src.value = input.texture;
     brights.low.value = Math.max(0, Math.min(1, threshold));
     run(brights.material, bright);
-    const close = blurred(bright.texture, sigma / 4, sigma / 4), wide = blurred(bright.texture, sigma, sigma);
+    const close = blurred(bright.texture, sigma / 4, sigma / 4, half), wide = blurred(bright.texture, sigma, sigma, half);
     const out = take('plain');
     lighting.src.value = input.texture;
     lighting.wide.value = wide.texture;
     lighting.close.value = close.texture;
     lighting.amount.value = Math.max(0, strength);
-    run(lighting.material, out);
+    lighting.apart.value.set((apart * Math.SQRT1_2) / size.x, (apart * Math.SQRT1_2) / size.y);
+    run(apart > 0 ? lighting.split : lighting.material, out);
     give(close.target); give(wide.target); give(bright);
     return out;
   };
   /** The lines where the picture changes (Edges). `width`: in canvas pixels. */
-  const linesOf = (input: RenderTarget, o: { width: number; strength: number; threshold: number; keep: number; outline: boolean; colors?: unknown; color?: unknown }): RenderTarget => {
+  const linesOf = (input: RenderTarget, o: { width: number; strength: number; threshold: number; keep: number; outline: boolean; colors?: unknown; color?: unknown }, painted: NodeMaterial = edging.material): RenderTarget => {
     const width = Math.max(0.5, o.width);
     // (Smoothed by as much as it looks around: a wide line has no steps in it.)
-    const soft = blurred(input.texture, width / 5, width / 5);
+    // (A pixel or two of it: the picture at half the size, read between its pixels, is that already.)
+    const some = width / 5, soft = some >= 0.8 && some < 2 ? halved(input.texture) : blurred(input.texture, some, some);
     const { rgb } = rgbOf(o.color ?? '#ffffff');
     const out = take('plain');
     edging.src.value = input.texture;
@@ -1214,7 +1242,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     edging.shape.value.set(Math.max(0, o.strength), Math.max(0, Math.min(1, o.threshold)), Math.max(0, Math.min(1, o.keep)), o.outline ? 1 : 0);
     edging.color.value.set(rgb[0], rgb[1], rgb[2]);
     edging.pick.value.set(o.colors === 'drawing' || o.colors === 'one' ? 0 : 1, o.colors === 'drawing' ? 1 : 0, o.colors === 'one' ? 1 : 0);
-    run(edging.material, out);
+    run(painted, out);
     give(soft.target);
     return out;
   };
@@ -1271,33 +1299,20 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       neonTone.count.value = colors.length;
       neonTone.stops.forEach((u: N, i: number) => u.value.set(...rgbOf(colors[Math.min(i, colors.length - 1)]).rgb));
       run(neonTone.material, toned);
-      // (A level of the picture is a larger step of colour the more times the palette is gone through: not a line.)
-      out = linesOf(toned, { width: num(p.width, 5) * scale, strength: num(p.lines, 3), threshold: p.coloring === 'drawing' ? 0.02 : Math.min(0.2, 0.03 + 0.012 * neonTone.repeat.value), keep: num(p.body, 0.5), outline: false });
-      give(toned);
-      /** The next pass over what there is so far, which is let go. */
-      const then = (next: RenderTarget) => { give(out); out = next; };
       const rim = Math.max(0, num(p.rim, 14)) * scale;
-      if (rim > 0) {
-        const soft = blurred(input.texture, rim, rim), lit = take('plain');
-        neonRim.src.value = out.texture;
+      const soft = rim > 0 ? blurred(input.texture, rim, rim) : null;
+      if (soft) {
         neonRim.shape.value = input.texture;
         neonRim.soft.value = soft.texture;
         neonRim.color.value.set(...rgbOf(p.rimColor ?? '#a9c4ff').rgb);
-        run(neonRim.material, lit);
-        give(soft.target);
-        then(lit);
       }
-      const apart = Math.max(0, num(p.split, 3));
-      if (apart > 0) {
-        const shifted = take('plain');
-        rgbSplit.src.value = out.texture;
-        rgbSplit.dir.value.set(apart, 0, Math.SQRT1_2, Math.SQRT1_2);
-        rgbSplit.band.value.set(0, 0, 0, 0);
-        rgbSplit.seeds.value.set(0, 0, 0);
-        run(rgbSplit.material, shifted);
-        then(shifted);
-      }
-      if (num(p.glow, 2.5) > 0) then(lightOf(out, num(p.size, 70) * scale, 0.2, num(p.glow, 2.5)));
+      // (A level of the picture is a larger step of colour the more times the palette is gone through: not a line.)
+      out = linesOf(toned, { width: num(p.width, 5) * scale, strength: num(p.lines, 3), threshold: p.coloring === 'drawing' ? 0.02 : Math.min(0.2, 0.03 + 0.012 * neonTone.repeat.value), keep: num(p.body, 0.5), outline: false }, soft ? neonRim.material : edging.material);
+      give(toned);
+      give(soft?.target ?? null);
+      const lit = lightOf(out, num(p.size, 70) * scale, 0.2, Math.max(0, num(p.glow, 2.5)), Math.max(0, num(p.split, 3)) * scale);
+      give(out);
+      out = lit;
     } else if (s.type === 'shadow' || s.type === 'glow') {
       const glow = s.type === 'glow';
       const strength = num(p.strength, 0.8), layers = glow ? Math.max(1, Math.ceil(strength)) : 1;
@@ -1689,7 +1704,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       h.used = tick;
       updateCloth(h.cloth, s, air);
       stepCloth(h.cloth, (nodes) => { void renderer.compute(nodes as never); });
-      out = take('painted');
+      out = take('sheet');
       out.scissorTest = false;
       h.src.value = input.texture;
       window(space, space);
@@ -1738,6 +1753,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       if (tick % 120 === 0) for (const [key, g] of grown) if (tick - g.used > 600) { g.a.dispose(); g.b.dispose(); grown.delete(key); }
       if (tick % 120 === 0) for (const [key, g] of fed) if (tick - g.used > 600) { g.a.dispose(); g.b.dispose(); fed.delete(key); }
       if (tick % 120 === 0) for (const [key, h] of hung) if (tick - h.used > 600) { letGo(h); hung.delete(key); }
+      if (tick % 120 === 0) for (const id of sides.keys()) if (!filters[id] && !blends?.has(id)) sides.delete(id);
       // Pictures nobody has used for a while are let go.
       if (tick % 120 === 0) for (const [target, info] of all) {
         if (tick - info.used < 240) continue;
@@ -1788,7 +1804,14 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
           }
         }
         if (x1 <= x0 || y1 <= y0) return null;
-        return [x0, y0, round(x1 - x0), round(y1 - y0)];
+        const w = round(x1 - x0), h = round(y1 - y0), had = sides.get(id), want = `${w}x${h}`;
+        if (had && had.w >= w && had.h >= h && had.w * had.h <= 16 * w * h) {
+          // It fits in what it had: its pictures aren't made again while it goes on shrinking (a camera going away), only once it has stopped.
+          if (had.want !== want) { had.want = want; had.since = tick; }
+          if (tick - had.since < 20) return [x0, y0, had.w, had.h];
+        }
+        sides.set(id, { w, h, want, since: tick });
+        return [x0, y0, w, h];
       };
       /** A transparent picture of the rectangle being worked on, to paint on. */
       // A picture is cleared by the painting that first goes on it, in the same pass: cleared apart, a phone's
@@ -1836,7 +1859,10 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
             if (clear) renderer.setClearColor(clear[0], clear[1]); else renderer.setClearColor(0x000000, 0);
             renderer.autoClear = true;
           }
-          renderer.render(scene, camera);
+          // Nothing but pictures already made goes on the canvas: there is no edge to smooth.
+          const smoothing = renderer as unknown as { _samples: number }, samples = smoothing._samples;
+          if (!target && !meshes.length) smoothing._samples = 0;
+          try { renderer.render(scene, camera); } finally { smoothing._samples = samples; }
           renderer.autoClear = false;
         };
         /** The picture of what is behind, brought up to date. */
@@ -2016,12 +2042,13 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       air.dispose();
       for (const target of all.keys()) target.dispose();
       all.clear();
+      sides.clear();
       free.clear();
       overlay.removeFromParent();
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [blur, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, neonTone, neonRim, brights, lighting, periodic, displaceMapped, ...displace]) m.material.dispose();
+      for (const m of [...blurs, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, neonTone, neonRim, brights, lighting, periodic, displaceMapped, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();

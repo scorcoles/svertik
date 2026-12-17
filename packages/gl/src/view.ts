@@ -2,10 +2,11 @@
 // WebGPU only: where the browser has none it doesn't start (three would fall back to WebGL2, which svertikGL is not
 // written or tested for), and whoever asked paints as SVG. An orthographic camera on the frame's viewBox, with y
 // pointing down as in SVG.
+import { createSubmissions } from './submission';
 import { parseColor, type Geometry, type Shape } from '@svertik/engine';
 import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
 import { BasicNodeLibrary, Renderer, RenderTarget, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
-import { createFilters, mapKey, type Blend, type MaskMeshes } from './filters';
+import { createFilters, mapKey, type Blend, type MaskMeshes, SMOOTHED } from './filters';
 import { useHeights, type HeightMap } from './height';
 import { onImage } from './image';
 import { readFlockPlaces, stepFlock } from './flock';
@@ -58,7 +59,7 @@ const HEIGHT_LEAST = 1024, HEIGHT_MOST = 2048;
 
 /** (In half floats: a light follows the steps of eight bits. With its softer levels, which Relief reads.) */
 function heightTarget(width: number, height: number): RenderTarget {
-  const t = new RenderTarget(width, height, { samples: 4, depthBuffer: true, stencilBuffer: true, type: HalfFloatType });
+  const t = new RenderTarget(width, height, { ...SMOOTHED, depthBuffer: true, stencilBuffer: true, type: HalfFloatType });
   t.texture.generateMipmaps = true;
   t.texture.minFilter = LinearMipmapLinearFilter;
   t.texture.magFilter = LinearFilter;
@@ -82,6 +83,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
     throw new Error('svertikGL needs WebGPU');
   }
   tuning.compute = true;
+  const frame = createSubmissions((renderer.backend as unknown as { device: unknown }).device, () => renderer.getRenderTarget() === null);
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -1000, 1000);
   const painter = createPainter();
@@ -201,6 +203,8 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   const view: GLView = {
     scrub(on) { scrubbing = on; },
     render(geo) {
+      frame.begin();
+      try {
       last = geo;
       tuning.scrubbing = scrubbing;
       fields.begin();
@@ -233,6 +237,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       for (const ropes of painter.ropes) stepRopes(ropes, (node) => { void renderer.compute(node as never); });
       paint(geo, { scene, camera, painter, maskPainters }, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], null, stats);
       return { ms: performance.now() - t0, ...stats };
+      } finally { frame.end(); }
     },
     resize: (pixels) => resize(pixels),
     async flocks() {

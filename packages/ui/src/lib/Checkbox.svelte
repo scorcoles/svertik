@@ -2,8 +2,8 @@
   import { Switch } from 'bits-ui';
 
   /**
-   * An on/off control, drawn as a switch: a square track with the fields' border (the accent when on, grey when off) and a white square
-   * that slides to the right when it is on. (Named Checkbox for the places that use it.)
+   * An on/off control, drawn as a switch: a square track with the fields' border (the accent when on, grey when off) and a square, white when off and
+   * dark on the accent, that slides to the right when it is on. (Named Checkbox for the places that use it.)
    */
   interface Props {
     checked: boolean;
@@ -55,9 +55,11 @@
     height: 8px;
     background: #fff;
     border-radius: var(--sv-radius-none);
-    transition: transform 0.12s;
+    transition: transform 0.12s, background 0.12s;
   }
-  :global(.sv-checkbox-thumb[data-state='checked']) { transform: translateX(10px); }
+  :global(.sv-checkbox-thumb[data-state='checked']) { transform: translateX(10px); background: var(--sv-accent-on); }
+  /* (On the light theme: the same accent as every control, and the square white, with a thin edge so it stands out.) */
+  :global([data-sv-theme='light'] .sv-checkbox-thumb[data-state='checked']) { background: #fff; box-shadow: 0 0 0 1px color-mix(in srgb, var(--sv-text-muted) 60%, transparent); }
   :global(.sv-checkbox:focus-visible) { outline: 1px solid var(--sv-accent-text); outline-offset: 1px; }
   :global(.sv-checkbox:disabled) { opacity: 0.4; cursor: default; }
   @media (prefers-reduced-motion: reduce) {

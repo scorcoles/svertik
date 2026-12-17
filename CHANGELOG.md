@@ -2,6 +2,16 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.73
+
+### Changed
+- Sliders have a larger, square handle on a plain light line, brighter while dragged. A switch that is on is easier to see: a dark square on the turquoise, or a white one with a thin edge in the light theme.
+- The padlock of a layer or object is clearly open or closed, and in the accent colour while locked.
+
+### Performance
+- svertikGL hands the GPU each frame in one submission instead of one for every pass (a scene with Neon: 18 → 1), keeps nothing of the smoothing it won't read again, and blurs with fewer samples and smaller pictures. Neon takes fewer passes. Meant for phones; the picture is nearly the same.
+- A camera that comes near or goes away from a Marble or a Sand, or from a drawing with filters, no longer stalls at every step of the zoom.
+
 ## 0.0.72
 
 ### Added

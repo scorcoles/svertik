@@ -1225,15 +1225,19 @@ export function createPainter(tag = ''): Painter {
         if (!m) return;
         const base = affine4(m);
         const { scale: baseScale } = scaleOf(base);
-        const detail = bucket(scale * baseScale);
         const start = batch.kind === 'marble' ? batch.spec.fill.start : undefined;
         const look = `${batch.kind}|${spec.cols}x${spec.rows}|${start ? lookKey(start) : ''}`;
         // Deformers after a Marble bend it as it is painted: cut in pieces short enough to follow them.
         const warps = batch.kind === 'marble' ? batch.warps ?? [] : [], kinds = warps.map((warp) => warp.type);
         const light = batch.kind === 'marble' ? shape.relief : undefined, bent = `${kinds.join()}|${reliefKind(light)}`;
         const maxLength = warps.reduce((least, warp) => (Number.isFinite(warp.size) ? Math.min(least, bucket(warp.size / 24)) : least), Infinity);
-        const signature = [sourceId(drawing.subpaths), drawing.style['fill-rule'], detail, maxLength].join('|');
         let built = marblePool.get(spec.key);
+        // It is one drawing, cut in many pieces: made again as a camera comes near or goes away it would stall at every
+        // step, so it keeps the finest it has been, and when it needs more it goes well ahead.
+        const wanted = bucket(scale * baseScale), drawn = [sourceId(drawing.subpaths), drawing.style['fill-rule'], maxLength].join('|');
+        const had = built?.signature.startsWith(`${drawn}|`) ? Number(built.signature.slice(drawn.length + 1)) : 0;
+        const detail = had >= wanted ? had : had ? wanted * 4 : wanted;
+        const signature = `${drawn}|${detail}`;
         if (built && built.look !== look) { dropMarble(built); marblePool.delete(spec.key); built = undefined; }
         if (!built || built.signature !== signature) {
           const geometry = copyGeometry(batch.kind === 'marble' ? { ...drawing, marble: batch.spec.fill } : drawing, detail, maxLength, { fill: true, stroke: false });
