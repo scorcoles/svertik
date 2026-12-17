@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Removed
+- Texture: its presets. The pattern gallery takes their place.
+
 ## 0.0.70
 
 ### Added

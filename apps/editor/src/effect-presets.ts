@@ -211,23 +211,6 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Wall right'), params: { topLeft: [0, 0], topRight: [1, 0.15], bottomRight: [1, 0.85], bottomLeft: [0, 1] } },
     { name: t('Tower'), params: { topLeft: [0, 0], topRight: [1, 0], bottomRight: [0.85, 1], bottomLeft: [0.15, 1] } },
   ],
-  texture: [
-    { name: t('Stained glass'), params: { pattern: 'voronoi', mapping: 'local', colors: ['#111114', '#ff5a36', '#ffc857', '#09fdd1', '#4d8dff', '#b894f6'], size: 26, jitter: 0.9, edge: 4, evolution: 0, seed: 4, warp: 0 } },
-    { name: t('Cells'), params: { pattern: 'voronoi', mapping: 'local', colors: ['#0d3b4f', '#09fdd1', '#4d8dff', '#0b6e8a'], size: 16, jitter: 1, edge: 0, evolution: fx('scene.time * 1.2'), seed: 2, warp: 0 } },
-    { name: t('Marble'), params: { pattern: 'marble', mapping: 'local', colors: ['#f3ece0', '#c9c2b6', '#2a2c33'], size: 60, contrast: 1.4, evolution: fx('scene.time * 0.05'), seed: 7, warp: 0.6, warpScale: 0.4 } },
-    { name: t('Smoke'), params: { pattern: 'smoke', mapping: 'world', colors: ['#1c2230', '#5a6b86', '#c9d4e6'], size: 120, contrast: 1, evolution: fx('scene.time * 0.3'), seed: 1, warp: 1.2, warpScale: 0.3 } },
-    { name: t('Wood'), params: { pattern: 'wood', mapping: 'local', colors: ['#5b3a22', '#a8743f', '#d9a86c'], size: 50, contrast: 1, evolution: 0, seed: 3, warp: 0.3, warpScale: 0.6 } },
-    { name: t('Strata'), params: { pattern: 'strata', mapping: 'local', colors: ['#050505', '#3a3a3a', '#7c7c7c', '#a2a2a0', '#e4e4de'], size: 60, rotation: -32, lines: 24, detail: 0.5, stretch: 0.65, contrast: 1, evolution: fx('scene.time * 0.05'), seed: 1, warp: 0 } },
-    { name: t('Agate'), params: { pattern: 'strata', mapping: 'local', colors: ['#2b1430', '#b0413e', '#f2b98a', '#fff4e2', '#3f7f93'], size: 45, rotation: 0, lines: 16, detail: 0.35, stretch: 0.2, contrast: 1.2, evolution: fx('scene.time * 0.05'), seed: 4, warp: 0 } },
-    { name: t('Pool'), params: { pattern: 'caustics', mapping: 'world', colors: ['#0b5f8a', '#7fe3ff'], size: 70, amount: 0.35, jitter: 0.9, evolution: fx('scene.time * 0.6'), seed: 5, warp: 0.4, warpScale: 0.5 } },
-    { name: t('Glitter'), params: { pattern: 'glitter', mapping: 'local', colors: ['#2a1f3d', '#ffd36e', '#ffffff', '#ff9ad5'], size: 6, amount: 0.5, evolution: fx('scene.time * 2'), seed: 9, warp: 0 } },
-    { name: t('Contours'), params: { pattern: 'contours', mapping: 'local', colors: ['#000000', '#ffffff'], size: 28, amount: 0.5, evolution: fx('scene.time * 0.5'), seed: 1, warp: 0 } },
-    { name: t('Liquid'), params: { pattern: 'stripes', mapping: 'local', colors: ['#111114', '#ff5a36', '#f3ece0'], size: 24, amount: 0.5, rotation: 30, evolution: fx('scene.time * 0.4'), seed: 2, warp: 1.6, warpScale: 0.35 } },
-    { name: t('Halftone'), params: { pattern: 'dots', mapping: 'world', colors: ['#f3ece0', '#2f4bd8'], size: 14, amount: 0.7, rotation: 45, evolution: 0, seed: 1, warp: 0 } },
-    { name: t('Vortex'), params: { pattern: 'custom', mapping: 'local', colors: ['#111114', '#b894f6', '#09fdd1', '#f3ece0'], size: 40, contrast: 1, formula: '0.5 + 0.5 * sin(pixel.r * 5 + pixel.a * 3 - pixel.t * 3 + noise2(pixel.x, pixel.y, pixel.t) * 2)', evolution: fx('scene.time'), seed: 1, warp: 0 } },
-    { name: t('Foam'), params: { pattern: 'bubbles', mapping: 'local', colors: ['#0b3954', '#bfd7ea', '#ffffff'], size: 30, contrast: 1.3, jitter: 1, evolution: fx('scene.time * 0.4'), seed: 6, warp: 0 } },
-    { name: t('Checker'), params: { pattern: 'checker', mapping: 'local', colors: ['#111114', '#f3ece0'], size: 12, rotation: 0, warp: 0 } },
-  ],
   marble: [
     { name: t('Inks'), tip: t('Bright inks stirred slowly'), params: {} },
     { name: t('Liquid stripes'), tip: t('Still stripes that turn liquid from a corner'), params: { colors: ['#000000', '#ffffff'], start: 'stripes', startSize: 24, startAmount: 0.4, startAngle: 90, stir: 'point', stirPoint: [0.95, 0.9], stirRadius: 120, stirSpread: 40, speed: 120, eddy: 180, change: 0.12, vorticity: 0, drops: 0, detail: 0, shine: 0, resolution: 768 } },
@@ -527,7 +510,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints (or paints in full: Glass's rings, Fold's light): their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['pixelsorting', 'edges', 'neon', 'texture', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
+export const GPU_PRESETS = new Set(['pixelsorting', 'edges', 'neon', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,
