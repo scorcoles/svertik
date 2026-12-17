@@ -21,6 +21,7 @@
   import { usePalettes } from './palettes';
   import { groupOptions } from './types';
   import { formulaField } from './formula-target.svelte';
+  import type { Joined } from './families';
   import Slider from './Slider.svelte';
   import AngleDial from './AngleDial.svelte';
 
@@ -38,6 +39,9 @@
     swatches?: string[];
     /** For `font` parameters: the fonts that can be chosen. */
     fonts?: string[];
+    /** In a family of rows: its place in it, and the label it shows (see families.ts). */
+    joined?: Joined;
+    short?: string;
     /** Width shared by linked numeric fields. */
     fieldWidth?: string;
     keyState?: 'none' | 'animated' | 'key';
@@ -51,7 +55,7 @@
     pickedPoint?: number | null;
     onpickpoint?: (index: number | null) => void;
   }
-  let { name, spec, value: given, onchange, nodes = [], onselectnode, swatches, fonts = [], fieldWidth, keyState, onkey, onunit, colors: pointColors, oncolors, pickedPoint = null, onpickpoint }: Props = $props();
+  let { name, spec, value: given, onchange, nodes = [], onselectnode, swatches, fonts = [], joined, short, fieldWidth, keyState, onkey, onunit, colors: pointColors, oncolors, pickedPoint = null, onpickpoint }: Props = $props();
 
   // Text with live values: buttons insert a ready-made token at the caret, so nobody has to learn the
   // {{…}} syntax to get a timer or a countdown.
@@ -173,7 +177,7 @@
 {#if spec.type === 'nodes'}
   <NodeTargets value={value as string[]} {nodes} {label} onselect={onselectnode} onadd={(id) => onchange([...new Set([...(value as string[]), id])])} onremove={(id) => onchange((value as string[]).filter((node) => node !== id))} />
 {:else}
-<ParamRow {label} for={id} tall={spec.type === 'text' || spec.type === 'palette' || spec.type === 'points' || pivotSelector} keyState={expression ? undefined : keyState} onkey={expression || spec.animatable === false ? undefined : onkey} scrub={spec.type === 'number' && !expression ? { value: shown as number, step: spec.step ?? 0.01, min: spec.min, max: spec.max, onchange: emit } : spec.type === 'angle' && !expression ? { value: value as number, step: 1, onchange: (v) => onchange(v) } : spec.type === 'seed' && !expression ? { value: value as number, step: 1, min: 0, onchange: (v) => onchange(v) } : undefined}>
+<ParamRow {label} {short} {joined} for={id} tall={spec.type === 'text' || spec.type === 'palette' || spec.type === 'points' || pivotSelector} keyState={expression ? undefined : keyState} onkey={expression || spec.animatable === false ? undefined : onkey} scrub={spec.type === 'number' && !expression ? { value: shown as number, step: spec.step ?? 0.01, min: spec.min, max: spec.max, onchange: emit } : spec.type === 'angle' && !expression ? { value: value as number, step: 1, onchange: (v) => onchange(v) } : spec.type === 'seed' && !expression ? { value: value as number, step: 1, min: 0, onchange: (v) => onchange(v) } : undefined}>
   {#if spec.type === 'number' || spec.type === 'seed' || spec.type === 'angle'}
     {#if expression}
       <div class="expression-control" style={`--sv-field-width: ${numericFieldWidth}`}>

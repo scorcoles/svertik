@@ -76,10 +76,10 @@
         />
       </ParamRow>
       <div class="dimensions">
-        <ParamRow label={t('Width')} for="doc-w">
+        <ParamRow label={t('Width')} joined="first" for="doc-w">
           <NumberField id="doc-w" value={doc.width} min={1} step={1} unit="px" onchange={(v) => editor.setDocument({ width: v, height: doc.height }, false)} />
         </ParamRow>
-        <ParamRow label={t('Height')} for="doc-h">
+        <ParamRow label={t('Height')} joined="last" for="doc-h">
           <NumberField id="doc-h" value={doc.height} min={1} step={1} unit="px" onchange={(v) => editor.setDocument({ width: doc.width, height: v }, false)} />
         </ParamRow>
         <span class="swap"><IconButton icon="swap" label={t('Swap document width and height')} onclick={() => editor.setDocument({ width: doc.height, height: doc.width })} /></span>

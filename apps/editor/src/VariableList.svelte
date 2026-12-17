@@ -227,7 +227,7 @@
   .var[data-flash] { background: color-mix(in srgb, var(--sv-accent-fill) 22%, transparent); }
   .var { transition: background 300ms; display: flex; align-items: center; gap: var(--sv-space-8); min-height: var(--sv-size-row); padding: 0 var(--sv-space-12); }
   .var-label, .var-rename { flex: none; width: clamp(100px, 34%, 150px); }
-  .var-label { display: flex; align-items: center; gap: var(--sv-space-4); min-width: 0; }
+  .var-label { display: flex; align-items: center; justify-content: flex-end; gap: var(--sv-space-4); min-width: 0; }
   .var-label .var-name { flex: 0 1 auto; min-width: 0; }
   .var-text, .var-note { flex: 1 1 auto; min-width: 0; height: 20px; padding: 0 var(--sv-space-6); box-sizing: border-box; font: inherit; color: var(--sv-text-primary); background: var(--sv-surface-field); border: var(--sv-border-1) solid var(--sv-rule-field); outline: none; }
   .var-text:focus, .var-note:focus { border-color: var(--sv-accent-fill); }

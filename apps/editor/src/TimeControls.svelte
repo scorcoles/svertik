@@ -4,7 +4,8 @@
   import { IconButton, NumberField } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
 
-  let { editor }: { editor: Editor } = $props();
+  /** `short`: the timeline is open with these same controls, so only what it doesn't have is shown. */
+  let { editor, short = false }: { editor: Editor; short?: boolean } = $props();
   const duration = $derived(editor.animation?.duration ?? DEFAULT_DURATION);
   const fps = $derived(editor.animation?.fps ?? 30);
   function seek(time: number) {
@@ -14,6 +15,7 @@
 </script>
 
 <div class="time-controls" role="group" aria-label={t('Playback controls')}>
+  {#if !short}
   {#if editor.animation?.markers?.length}
     <select class="marker-jump" aria-label={t('Jump to marker')} title={t('Jump to marker')} value="" onchange={(e) => {
       const marker = editor.animation?.markers?.find(m => m.id === e.currentTarget.value);
@@ -40,9 +42,10 @@
   <NumberField decimals={2} label={t('Current time')} value={editor.time} min={0} max={editor.animation?.infinite ? undefined : duration} step={1 / fps} unit="s" width="64px" onchange={seek} />
   <span class="separator" aria-hidden="true">/</span>
   <NumberField decimals={2} label={t('Animation duration')} value={duration} min={0.1} step={0.1} unit="s" width="58px" onchange={(value) => editor.setDuration(value)} />
+  {/if}
   {#if editor.hasSound}
     <!-- Not part of the clock: at the end, apart, as a player's volume. -->
-    <span class="rule" aria-hidden="true"></span>
+    {#if !short}<span class="rule" aria-hidden="true"></span>{/if}
     <IconButton icon={editor.soundMuted ? 'mute' : 'sound'} label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} aria-pressed={!editor.soundMuted} onclick={() => editor.setSoundMuted(!editor.soundMuted)} />
   {/if}
 </div>

@@ -220,10 +220,11 @@
     grid-template-rows: minmax(0, 1fr) 24px;
     min-height: 0;
     background: var(--sv-surface-panel);
+    border-top: var(--sv-border-1) solid var(--sv-rule-default);
   }
   .code-panel :global(.sv-tabs) { display: grid; grid-template-rows: 28px minmax(0, 1fr); min-height: 0; }
   .code-panel :global(.sv-tabs-list) { height: 28px; }
-  .code-panel :global(.sv-tab) { flex: none; height: 28px; }
+  .code-panel :global(.sv-tab) { flex: none; height: 27px; }
   .code-panel :global([data-tabs-content]) { min-height: 0; }
   .body { position: relative; height: 100%; min-height: 0; }
   .body:hover :global(.copy) { opacity: 1; }
@@ -232,7 +233,8 @@
     top: 0;
     left: 180px;
     right: 4px;
-    height: 28px;
+    /* As tall as a tab, without the rule under them. */
+    height: 27px;
     display: flex;
     align-items: center;
     gap: var(--sv-space-4);

@@ -32,6 +32,13 @@ function splitOutside(text: string, mark: RegExp): string[] {
 }
 const sentences = (text: string) => splitOutside(text, /[.!?]\s+(?=[\p{Lu}\d`(¿¡])/uy);
 
+/** What an effect does in a few words, for its menu: the first sentence, without its asides in parentheses. */
+export function brief(text: string): string {
+  let first = sentences(text)[0] ?? '', before;
+  do { before = first; first = first.replace(/\s*\([^()]*\)/g, ''); } while (first !== before);
+  return first.replace(/`/g, '').trim();
+}
+
 function labelPattern(labels: readonly string[]): string {
   const names = [...new Set(labels)].filter((l) => l.length > 1).sort((a, b) => b.length - a.length).map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   // (With the option it names, if it does: Pinned › Start.)

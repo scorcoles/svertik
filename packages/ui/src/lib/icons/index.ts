@@ -259,10 +259,12 @@ export const icons = {
   play: 'M4.5 2.5v11l9-5.5z',
   pause: 'M4.5 2.5v11 M11.5 2.5v11',
   stop: 'M4 4h8v8H4z',
+  'key-previous': 'M5.5 4l-4 4 4 4z M11 4.5L14.5 8 11 11.5 7.5 8z',
+  'key-next': 'M10.5 4l4 4-4 4z M5 4.5L8.5 8 5 11.5 1.5 8z',
   'step-back': 'M4 2.5v11 M12 3.5L5 8l7 4.5z',
   'step-forward': 'M12 2.5v11 M4 3.5L11 8l-7 4.5z',
   'to-start': 'M3.5 2.5v11 M13.5 2.5v11l-8-5.5z',
-  stopwatch: 'M6 1.5h4 M8 1.5v2 M12.5 4l1.5-1.5 M8 5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11 M8 8v3l2 1',
+  stopwatch: 'M6 1.5h4 M8 1.5v3 M12 5.5l1.5-1.5 M8 4.5a5 5 0 1 0 0 10a5 5 0 1 0 0-10 M8 7v3l2 1',
   timeline: 'M1.5 4.5h13 M1.5 8h13 M1.5 11.5h13 M5.5 2.5v11 M10 6.5l1.5 1.5-1.5 1.5-1.5-1.5z',
   // Interfaz
   center: 'M8 1.5v4 M8 10.5v4 M1.5 8h4 M10.5 8h4 M7 7h2v2h-2z',

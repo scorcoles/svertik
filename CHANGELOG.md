@@ -4,7 +4,18 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+- The effect menus say at their foot what the effect pointed at does (with Show info on, in svertik → View).
+- Timeline: buttons to go to the previous and next keyframe of the selection (or of any object), the time on the playhead, and a faint line down through the rows at each of the ruler's times.
+
+### Changed
+- Values that go together (Width and Height, Start and End, Columns and Rows…) are one block of fields, and a word they share is written once. Labels end beside their controls, and the keyframe diamonds go on their left.
+- Timeline: its playback buttons are one block, the current time can be typed in its bar, and Infinite, Loop and Autoplay are in a Playback menu. While it is open the status bar doesn't repeat those controls.
+- One style of tabs in the whole editor, and one for text size (− 100% +). An effect's name and its Params and Info tabs stay in sight while its values scroll.
+
 ### Fixed
+- Timeline: keyframes after the end of the scene (one made shorter) are drawn on the ruler, veiled, and no longer jump to the end when dragged.
+- The Code panel's buttons are centred in its bar, and the console's stopwatch icon is no longer cut.
 - A Mirror inside a group no longer splits the group's own filters (a Neon, a Glow) in one for each reflection, which left its colours washed out; a filter after a Mirror takes both halves as one drawing.
 
 ## 0.0.73

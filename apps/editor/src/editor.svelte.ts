@@ -3356,7 +3356,7 @@ export class Editor {
     const k = tr?.keys.find((x) => x.t === from);
     if (!tr || !k) return from;
     const d = this.animation!.duration;
-    const t = Math.round(Math.max(0, Math.min(d, to)) * 1000) / 1000;
+    const t = Math.round(Math.max(0, Math.min(Math.max(d, from), to)) * 1000) / 1000;
     // Never on top of another key of the same track.
     if (tr.keys.some((x) => x !== k && x.t === t)) return from;
     k.t = t;
@@ -3380,7 +3380,7 @@ export class Editor {
       if (track && key) refs.push({ track, key });
     }
     if (!refs.length) return 0;
-    const actual = Math.max(-Math.min(...refs.map(({ key }) => key.t)), Math.min(anim.duration - Math.max(...refs.map(({ key }) => key.t)), delta));
+    const actual = Math.max(-Math.min(...refs.map(({ key }) => key.t)), Math.min(Math.max(0, anim.duration - Math.max(...refs.map(({ key }) => key.t))), delta));
     const targets = refs.map(({ key }) => Math.round((key.t + actual) * 1000) / 1000);
     for (let i = 0; i < refs.length; i++) {
       const { track, key } = refs[i]!;
@@ -3410,7 +3410,7 @@ export class Editor {
     const targets = refs.map(({ key }) => Math.round((anchor + (key.t - anchor) * factor) * 1000) / 1000);
     for (let i = 0; i < refs.length; i++) {
       const { track, key } = refs[i]!;
-      if (targets[i]! < 0 || targets[i]! > anim.duration) return false;
+      if (targets[i]! < 0 || targets[i]! > Math.max(anim.duration, key.t)) return false;
       if (refs.some((ref, j) => j < i && ref.track === track && targets[j] === targets[i])) return false;
       if (track.keys.some((other) => other !== key && !refs.some((ref) => ref.track === track && ref.key === other) && other.t === targets[i])) return false;
     }

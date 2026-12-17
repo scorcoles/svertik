@@ -7,6 +7,7 @@
   import PaintField from './PaintField.svelte';
   import ParamControl from './ParamControl.svelte';
   import IconButton from './IconButton.svelte';
+  import { families } from './families';
   import { proportional } from './link';
   import ParamRow from './ParamRow.svelte';
   import NumberField from './NumberField.svelte';
@@ -102,6 +103,10 @@
     return out;
   });
   const labelOf = (name: string, spec: ParamSpec) => spec.label ?? name.charAt(0).toUpperCase() + name.slice(1);
+  // Neighbours that go together (Start and End…) are drawn as one block; a formula keeps its own row.
+  const plain = (name: string, spec: ParamSpec) => (spec.type === 'number' || spec.type === 'angle') && !isNumericExpression(values?.[name]);
+  const rows = $derived(families(items.map((it) => ({ label: labelOf(it.name, it.spec), joins: !it.pair && !it.links && plain(it.name, it.spec) }))));
+  const pairRows = (it: Item) => families([{ label: labelOf(it.name, it.spec), joins: plain(it.name, it.spec) }, { label: labelOf(it.pair!.name, it.pair!.spec), joins: plain(it.pair!.name, it.pair!.spec) }]);
   const specOf = (name: string) => (schema ?? params).find(([n]) => n === name)?.[1];
   const num = (name: string) => Number(values?.[name] ?? (specOf(name) as { default?: number } | undefined)?.default ?? 0);
   const isLinked = (group: string, spec: ParamSpec) => (values?.[group] ?? spec.default) !== false;
@@ -125,7 +130,7 @@
   };
 </script>
 
-{#each items as it (it.name)}
+{#each items as it, at (it.name)}
   {#if it.color}
     {@const on = values?.[it.name] as boolean}
     <ParamRow label={labelOf(it.name, it.spec)} for={`param-${it.name}`} {...k(it.color!, params.find(([n]) => n === it.color)![1])}>
@@ -137,9 +142,10 @@
   {:else if it.pair}
     {@const pair = it.pair}
     {@const expanded = isNumericExpression(values?.[it.name]) || isNumericExpression(values?.[pair.name])}
+    {@const both = pairRows(it)}
     <div class="pair" data-formula={expanded || undefined}>
-      <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(it.name, it.spec)} {...unitFor(it.name, it.spec)} onchange={(v) => changePair(it.name, pair.name, 0, v)} />
-      <ParamControl name={pair.name} spec={pair.spec} value={values?.[pair.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(pair.name, pair.spec)} {...unitFor(pair.name, pair.spec)} onchange={(v) => changePair(it.name, pair.name, 1, v)} />
+      <ParamControl {...both[0]} name={it.name} spec={it.spec} value={values?.[it.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(it.name, it.spec)} {...unitFor(it.name, it.spec)} onchange={(v) => changePair(it.name, pair.name, 0, v)} />
+      <ParamControl {...both[1]} name={pair.name} spec={pair.spec} value={values?.[pair.name]} fieldWidth={expanded ? '132px' : '80px'} {...k(pair.name, pair.spec)} {...unitFor(pair.name, pair.spec)} onchange={(v) => changePair(it.name, pair.name, 1, v)} />
       <span class="link" data-on={pairLocked(it.name) || undefined}>
         <IconButton
           icon={pairLocked(it.name) ? 'link' : 'unlink'}
@@ -181,7 +187,7 @@
     <!-- Points with their colours (Gradient › Points): one row, and one diamond that keys both, so a key holds
          where each point is and what colour it is. -->
     {@const colorsOf = it.spec.type === 'points' && it.spec.colors ? it.spec.colors : null}
-    <ParamControl name={it.name} spec={it.spec} value={values?.[it.name]} {...unitFor(it.name, it.spec)} {nodes} {onselectnode} {swatches} {fonts} {...(colorsOf && it.spec.animatable !== false ? rowKey([it.name, colorsOf]) : k(it.name, it.spec))} onchange={(v) => onchange(it.name, v)} {pickedPoint} {onpickpoint}
+    <ParamControl {...rows[at]} name={it.name} spec={it.spec} value={values?.[it.name]} {...unitFor(it.name, it.spec)} {nodes} {onselectnode} {swatches} {fonts} {...(colorsOf && it.spec.animatable !== false ? rowKey([it.name, colorsOf]) : k(it.name, it.spec))} onchange={(v) => onchange(it.name, v)} {pickedPoint} {onpickpoint}
       {...(colorsOf ? { colors: (values?.[colorsOf] ?? (specOf(colorsOf) as { default?: string[] } | undefined)?.default ?? []) as string[], oncolors: (v: string[]) => onchange(colorsOf, v) } : {})} />
   {/if}
 {/each}

@@ -1150,6 +1150,23 @@ describe('Playback without the timeline', () => {
     e.stepFrame(1);
     expect(e.time).toBe(DEFAULT_DURATION);
   });
+  it('keys after the end of a shortened scene move back as dragged, without jumping to the end', () => {
+    const e = fresh();
+    const target = { node: e.scene!.objects[0]!.id, on: 'node' as const, param: 'opacity' };
+    e.setDuration(9);
+    e.setTime(6);
+    e.toggleKey(target);
+    e.setTime(8);
+    e.toggleKey(target);
+    e.setDuration(5);
+    const tr = e.track(target)!;
+    const times = () => tr.keys.map((k) => k.t);
+    const refs = () => times().map((t) => ({ track: tr.id, t }));
+    expect(e.moveKeys(refs(), 1)).toBe(0);
+    expect(e.moveKeys(refs(), -0.5)).toBe(-0.5);
+    expect(times()).toEqual([5.5, 7.5]);
+    expect(e.moveKey(tr.id, 7.5, 7)).toBe(7);
+  });
   it('the compact clock applies the animated tracks', () => {
     const e = fresh();
     const id = e.scene!.objects[0]!.id;

@@ -2202,7 +2202,7 @@ Optional `SceneV1.background` (**Document → Background**) is the scene's backg
 
 ## Infinite time
 
-Enable **Document → Time → Infinite** or **Timeline → Infinite** for procedural/interactive scenes that should never stop. Infinite is off by default, persists as `animation.infinite: true`, and works in editor timeline playback, the editor's full-screen Play and shared-link Play. Scene Loop is disabled while Infinite is on: the elapsed clock advances beyond duration instead of wrapping. The configured duration and timeline stay available. After the first duration window, tracks hold their sample at the window's end; expression and procedural clocks keep running. Track repeats are evaluated within that first window and then held too.
+Enable **Document → Time → Infinite** or **Timeline → Playback → Infinite** for procedural/interactive scenes that should never stop. Infinite is off by default, persists as `animation.infinite: true`, and works in editor timeline playback, the editor's full-screen Play and shared-link Play. Scene Loop is disabled while Infinite is on: the elapsed clock advances beyond duration instead of wrapping. The configured duration and timeline stay available. After the first duration window, tracks hold their sample at the window's end; expression and procedural clocks keep running. Track repeats are evaluated within that first window and then held too.
 
 ```json
 {

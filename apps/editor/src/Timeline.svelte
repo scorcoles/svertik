@@ -16,6 +16,11 @@
   const anim = $derived(editor.animation);
   const duration = $derived(anim?.duration ?? DEFAULT_DURATION);
   const fps = $derived(anim?.fps ?? 30);
+  /** How far the tracks reach: the duration, or the last key when there are keys after it (a shortened scene). */
+  const reach = $derived(Math.max(duration, ...(anim?.tracks ?? []).flatMap((tr) => tr.keys.map((k) => k.t))));
+  // Still while keys are dragged: the ruler must not stretch under the pointer.
+  let heldReach = $state<number | null>(null);
+  const extent = $derived(heldReach ?? reach);
   const lastFrame = $derived(Math.floor(duration * fps + 1e-6));
   let area = $state<HTMLDivElement>();
   let inner = $state<HTMLDivElement>();
@@ -28,19 +33,19 @@
     ro.observe(area);
     return () => ro.disconnect();
   });
-  // ── Zoom: 1 = the whole duration in view; at most, one frame = 48 px.
+  // ── Zoom: 1 = everything in view; at most, one frame = 48 px.
   let zoom = $state(1);
-  const maxZoom = $derived(Math.max(1, (48 * duration * fps) / visible));
+  const maxZoom = $derived(Math.max(1, (48 * extent * fps) / visible));
   const width = $derived(visible * zoom);
-  const x = (t: number) => (t / duration) * width;
+  const x = (t: number) => (t / extent) * width;
   /** Changes the zoom keeping still the time under `px` (px from the tracks' visible edge). */
   async function zoomTo(next: number, px = visible / 2) {
     if (!area) return;
     const z = Math.min(maxZoom, Math.max(1, next));
-    const t = ((area.scrollLeft + px) / width) * duration;
+    const t = ((area.scrollLeft + px) / width) * extent;
     zoom = z;
     await tick();
-    area.scrollLeft = (t / duration) * visible * z - px;
+    area.scrollLeft = (t / extent) * visible * z - px;
   }
   function wheel(e: WheelEvent) {
     // ⌘ or Ctrl + wheel, or a trackpad pinch (it arrives the same): zoom towards the pointer.
@@ -67,7 +72,7 @@
     el.setPointerCapture(e.pointerId);
     const at = (ev: PointerEvent) => {
       const r = el.getBoundingClientRect();
-      editor.setTime(snap(Math.max(0, Math.min(duration, ((ev.clientX - r.left) / r.width) * duration))));
+      editor.setTime(snap(Math.max(0, Math.min(duration, ((ev.clientX - r.left) / r.width) * extent))));
     };
     at(e);
     const up = () => { el.removeEventListener('pointermove', at); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
@@ -135,7 +140,7 @@
         if (fromCurve) return;
         if (!additive) setSelectedKeys([]);
         const r = inner?.getBoundingClientRect() ?? surface.getBoundingClientRect();
-        editor.setTime(snap(Math.max(0, Math.min(duration, ((ev.clientX - r.left) / r.width) * duration))));
+        editor.setTime(snap(Math.max(0, Math.min(duration, ((ev.clientX - r.left) / r.width) * extent))));
       }
     };
     surface.addEventListener('pointermove', update);
@@ -164,6 +169,7 @@
     if (!selectedKeys.some((item) => sameKey(item, key))) setSelectedKeys([key], key);
     else selected = key;
     const x0 = e.clientX;
+    heldReach = reach;
     let applied = 0;
     let appliedScale = 1;
     const scale = selectedBounds.scalable && t0 === selectedBounds.max;
@@ -171,7 +177,7 @@
     const originalEnd = selectedBounds.max;
     const move = (ev: PointerEvent) => {
       if (scale) {
-        const end = snap(Math.max(anchor, Math.min(duration, t0 + ((ev.clientX - x0) / width) * duration)));
+        const end = snap(Math.max(anchor, Math.min(Math.max(duration, t0), t0 + ((ev.clientX - x0) / width) * extent)));
         const desired = Math.max(0.001, (end - anchor) / (originalEnd - anchor));
         const factor = desired / appliedScale;
         if (Math.abs(factor - 1) < 1e-6) return;
@@ -184,7 +190,7 @@
         editor.setTime(primaryTime);
         return;
       }
-      const desired = snap(Math.max(0, Math.min(duration, t0 + ((ev.clientX - x0) / width) * duration))) - t0;
+      const desired = snap(Math.max(0, Math.min(Math.max(duration, t0), t0 + ((ev.clientX - x0) / width) * extent))) - t0;
       const delta = desired - applied;
       if (Math.abs(delta) < 1e-9) return;
       const refs = selectedKeys.map((item) => ({ ...item }));
@@ -197,6 +203,7 @@
       editor.setTime(primaryTime);
     };
     const up = () => {
+      heldReach = null;
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
       // A dragged diamond is recreated at its new time: give focus back to it.
       if (applied !== 0 || appliedScale !== 1) {
@@ -252,7 +259,7 @@
     e.preventDefault();
     e.stopPropagation();
     const step = (e.shiftKey ? 1 : 1 / fps) * (e.key === 'ArrowLeft' ? -1 : 1);
-    const t = snap(Math.max(0, Math.min(duration, t0 + step)));
+    const t = snap(Math.max(0, Math.min(Math.max(duration, t0), t0 + step)));
     if (t === t0) return;
     const moved = editor.moveKey(track, t0, t);
     selectKey(track, moved);
@@ -272,6 +279,30 @@
       editor.setTime(key.t);
     }
   }
+
+  // ── From key to key: those of the selected objects; with none selected, or none of them animated, everyone's.
+  const jumpTracks = $derived.by(() => {
+    const tracks = anim?.tracks ?? [];
+    const ids = new Set([editor.activeNode?.id, ...editor.selectedNodes.map((n) => n.id)]);
+    const own = tracks.filter((tr) => ids.has(tr.node));
+    return own.length ? own : tracks;
+  });
+  const jumps = $derived.by(() => {
+    const eps = 0.5 / fps;
+    const times = jumpTracks.flatMap((tr) => tr.keys.map((k) => k.t));
+    return { before: times.some((at) => at < editor.time - eps), after: times.some((at) => at > editor.time + eps && (anim?.infinite || at <= duration + eps)) };
+  });
+  function jumpKey(direction: -1 | 1) {
+    editor.playing = false;
+    editor.stepKey(jumpTracks, direction);
+    // Zoomed in, the view goes to it.
+    const hx = x(editor.time);
+    if (area && (hx < area.scrollLeft || hx > area.scrollLeft + visible)) area.scrollLeft = hx - visible / 2;
+  }
+  // The playhead's time, on the ruler: centred on it, and held inside the view at both ends.
+  const HEAD = 40;
+  const headAt = $derived(x(Math.min(editor.time, duration)));
+  const headShift = $derived(Math.max(-SIDE - headAt, Math.min(width + SIDE - HEAD - headAt, -HEAD / 2)));
 
   // ── Segment curves
   /** An easing's curve in a w × h box (with room for overshooting 0 to 1). */
@@ -363,24 +394,37 @@
   const toggleFold = (id: string) => (folded = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
 
   // Ruler ticks: as many as fit (one every 56 px or more), with their label.
-  const tickStep = $derived([1 / fps, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30].find((s) => (s / duration) * width >= 56) ?? 60);
-  const ticks = $derived(Array.from({ length: Math.floor(duration / tickStep + 1e-6) + 1 }, (_, i) => Math.round(i * tickStep * 1000) / 1000));
+  const tickStep = $derived([1 / fps, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30].find((s) => (s / extent) * width >= 56) ?? 60);
+  const ticks = $derived(Array.from({ length: Math.floor(extent / tickStep + 1e-6) + 1 }, (_, i) => Math.round(i * tickStep * 1000) / 1000));
   const tickLabel = (t: number) => (tickStep >= 1 ? `${t}s` : tickStep >= 0.1 ? `${t.toFixed(tickStep >= 0.25 ? 2 : 1).replace(/0$/, '')}s` : `${t.toFixed(2)}s`);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="timeline" aria-label={t('Timeline')} onkeydown={keydown}>
   <header>
-    <IconButton icon="to-start" label={t('Go to start')} onclick={() => editor.setTime(0)} />
-    <IconButton icon="step-back" label={t('Previous frame')} disabled={editor.time <= 0} onclick={() => editor.stepFrame(-1)} />
-    <IconButton icon={editor.playing ? 'pause' : 'play'} label={editor.playing ? 'Pause (Space)' : 'Play (Space)'} active={editor.playing} onclick={() => editor.togglePlayback()} />
-    <IconButton icon="step-forward" label={t('Next frame')} disabled={!anim?.infinite && editor.time >= lastFrame / fps - 1e-6} onclick={() => editor.stepFrame(1)} />
-    <span class="time">{editor.time.toFixed(2)}<span class="dim"> / {duration.toFixed(2)} s</span></span>
-    <span class="rule" aria-hidden="true"></span>
-    <label class="field">{t('Duration')} <NumberField value={duration} min={0.1} step={0.1} unit="s" width="64px" onchange={(v) => editor.setDuration(v)} /></label>
-    <label class="field" title={t('Keep procedural time running after the timeline ends')}><Checkbox checked={anim?.infinite === true} label={t('Infinite time')} onchange={(v) => editor.setInfiniteTime(v)} /> {t('Infinite')}</label>
-    <label class="field"><Checkbox disabled={anim?.infinite === true} checked={!anim?.infinite && anim?.loop !== false} label={t('Loop')} onchange={(v) => editor.setLoop(v)} /> {t('Loop')}</label>
-    <label class="field" title={t('Off: the timeline only moves with “Play the timeline” interactions')}><Checkbox checked={anim?.autoplay !== false} label={t('Autoplay')} onchange={(v) => editor.setAutoplay(v)} /> {t('Autoplay')}</label>
+    <div class="transport" role="group" aria-label={t('Playback controls')}>
+      <IconButton icon="to-start" label={t('Go to start')} onclick={() => editor.setTime(0)} />
+      <IconButton icon="step-back" label={t('Previous frame')} disabled={editor.time <= 0} onclick={() => editor.stepFrame(-1)} />
+      <IconButton icon="key-previous" label={t('Previous keyframe of the selection, or of any object')} disabled={!jumps.before} onclick={() => jumpKey(-1)} />
+      <IconButton icon={editor.playing ? 'pause' : 'play'} label={editor.playing ? t('Pause animation (Space)') : t('Play animation (Space)')} active={editor.playing} onclick={() => editor.togglePlayback()} />
+      <IconButton icon="key-next" label={t('Next keyframe of the selection, or of any object')} disabled={!jumps.after} onclick={() => jumpKey(1)} />
+      <IconButton icon="step-forward" label={t('Next frame')} disabled={!anim?.infinite && editor.time >= lastFrame / fps - 1e-6} onclick={() => editor.stepFrame(1)} />
+    </div>
+    <div class="clock">
+      <NumberField decimals={2} label={t('Current time')} value={editor.time} min={0} max={anim?.infinite ? undefined : duration} step={1 / fps} unit="s" width="72px" onchange={(v) => { editor.playing = false; editor.setTime(v); }} />
+      <NumberField decimals={2} prefix="/" label={t('Animation duration')} value={duration} min={0.1} step={0.1} unit="s" width="72px" onchange={(v) => editor.setDuration(v)} />
+    </div>
+    <!-- Set once per scene: folded away in a menu. -->
+    <Popover.Root>
+      <Popover.Trigger class="playback-trigger" title={t('What playing does: infinite time, loop, autoplay')}>{t('Playback')} ▾</Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content class="sv-menu playback-menu" align="start" sideOffset={4}>
+          <label title={t('Keep procedural time running after the timeline ends')}><Checkbox checked={anim?.infinite === true} label={t('Infinite time')} onchange={(v) => editor.setInfiniteTime(v)} /> {t('Infinite')}</label>
+          <label><Checkbox disabled={anim?.infinite === true} checked={!anim?.infinite && anim?.loop !== false} label={t('Loop')} onchange={(v) => editor.setLoop(v)} /> {t('Loop')}</label>
+          <label title={t('Off: the timeline only moves with “Play the timeline” interactions')}><Checkbox checked={anim?.autoplay !== false} label={t('Autoplay')} onchange={(v) => editor.setAutoplay(v)} /> {t('Autoplay')}</label>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
     {#if selectedKey}
       <span class="rule" aria-hidden="true"></span>
       <span class="field">{t('Ease')}
@@ -562,11 +606,16 @@
       {/each}
         {/if}
       {/each}
+      <!-- Each of the ruler's times, down through the rows. -->
+      <div class="grid" aria-hidden="true">{#each ticks as t (t)}<span style:left="{x(t)}px"></span>{/each}</div>
+      {#if extent > duration}
+        <span class="past" style:left="{x(duration)}px" aria-hidden="true"></span>
+      {/if}
       {#if marquee}
         <span class="marquee" aria-hidden="true" style:left="{marquee.left}px" style:top="{marquee.top}px" style:width="{marquee.width}px" style:height="{marquee.height}px"></span>
       {/if}
       {#if !anim?.tracks.length && editor.showInfo}<p class="empty">{t('Click the ◇ next to any value to animate it: it becomes a keyframe here. Move the playhead, change the value, and another keyframe is added.')}</p>{/if}
-      <span class="head" style:left="{x(Math.min(editor.time, duration))}px" aria-hidden="true"></span>
+      <span class="head" style:left="{headAt}px" aria-hidden="true"><span class="head-time" style:left="{headShift}px" style:width="{HEAD}px">{editor.time.toFixed(2)}</span></span>
       </div>
     </div>
   </div>
@@ -576,7 +625,16 @@
   .timeline { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--sv-surface-panel); border-top: var(--sv-border-1) solid var(--sv-rule-default); }
   /* In a narrow column (a widened side panel) the bar scrolls sideways instead of pushing the timeline out. */
   header { display: flex; align-items: center; gap: var(--sv-space-4); height: 32px; padding: 0 var(--sv-space-8); flex: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; border-bottom: var(--sv-border-1) solid var(--sv-rule-default); }
-  .time { min-width: 108px; font-variant-numeric: tabular-nums; color: var(--sv-text-primary); }
+  /* One block: the buttons share the border between them, as the clock's two fields do. */
+  .transport { display: flex; flex: none; border: var(--sv-border-1) solid var(--sv-rule-field); background: var(--sv-surface-field); }
+  .transport :global(.sv-icon-button) { width: 26px; height: 20px; }
+  .transport :global(.sv-icon-button + .sv-icon-button) { border-left: var(--sv-border-1) solid var(--sv-rule-field); }
+  .clock { display: flex; flex: none; margin: 0 var(--sv-space-4); font-variant-numeric: tabular-nums; }
+  .clock :global(.sv-field + .sv-field) { margin-left: -1px; }
+  .clock :global(.sv-field:hover), .clock :global(.sv-field:focus-within) { position: relative; z-index: 1; }
+  :global(.playback-trigger) { flex: none; height: 22px; padding: 0 var(--sv-space-8); font: inherit; color: var(--sv-text-secondary); white-space: nowrap; background: none; border: 0; cursor: pointer; }
+  :global(.playback-trigger:hover), :global(.playback-trigger[data-state='open']) { color: var(--sv-text-primary); background: var(--sv-surface-hover); }
+  :global(.playback-menu label) { display: flex; align-items: center; gap: var(--sv-space-8); height: 26px; padding: 0 var(--sv-space-8); color: var(--sv-text-primary); white-space: nowrap; cursor: pointer; }
   .dim { color: var(--sv-text-muted); }
   .rule { width: 1px; height: 16px; margin: 0 var(--sv-space-6); background: var(--sv-rule-default); }
   .field { display: flex; align-items: center; gap: var(--sv-space-6); color: var(--sv-text-secondary); }
@@ -629,7 +687,10 @@
   .rest { position: absolute; top: 11px; height: 0; border-top: 1px dashed color-mix(in srgb, var(--layer) 45%, transparent); pointer-events: none; }
   .label .x:hover { color: var(--sv-signal-error); }
   .lanes { position: relative; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; user-select: none; }
-  .inner { position: relative; margin: 0 12px; }
+  .inner { position: relative; min-height: 100%; margin: 0 12px; }
+  /* Over the rows' bands and under the keys. */
+  .grid { position: absolute; inset: 21px 0 0; z-index: 0; pointer-events: none; }
+  .grid span { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--sv-text-primary) 9%, transparent); }
   .marquee { position: absolute; z-index: 5; border: 1px solid var(--sv-accent-fill); background: color-mix(in srgb, var(--sv-accent-fill) 12%, transparent); pointer-events: none; }
   .zoom { display: flex; align-items: center; gap: 2px; }
   .zoom .pct { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
@@ -641,6 +702,7 @@
   .key {
     position: absolute;
     top: 50%;
+    z-index: 1;
     width: 9px;
     height: 9px;
     padding: 0;
@@ -676,7 +738,9 @@
   .key[data-hold]:hover { border-color: var(--sv-text-primary); }
   .key[data-selected] { background: var(--sv-text-primary); border-color: var(--layer, var(--sv-accent-fill)); outline: 1.5px solid var(--layer, var(--sv-accent-fill)); outline-offset: 1.5px; }
   .key[data-scale-handle] { cursor: ew-resize; box-shadow: 0 0 0 2px var(--sv-text-primary); }
-  .head { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--sv-timeline-playhead); pointer-events: none; }
-  .head::before { content: ''; position: absolute; top: 0; left: -4px; width: 9px; height: 8px; background: var(--sv-timeline-playhead); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  /* After the scene's end: its keys are still there to be dragged back, veiled. */
+  .past { position: absolute; top: 0; right: calc(-1 * 12px); bottom: 0; z-index: 2; pointer-events: none; background: color-mix(in srgb, var(--sv-surface-panel) 62%, transparent); border-left: var(--sv-border-1) solid var(--sv-text-muted); }
+  .head { position: absolute; z-index: 3; top: 0; bottom: 0; width: 1px; background: var(--sv-timeline-playhead); pointer-events: none; }
+  .head-time { position: absolute; top: 2px; height: 15px; font-size: var(--sv-font-size-10); line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; color: var(--sv-surface-panel); background: var(--sv-timeline-playhead); }
   .empty { margin: var(--sv-space-12) 0; color: var(--sv-text-muted); font-size: var(--sv-font-size-11); max-width: 520px; }
 </style>

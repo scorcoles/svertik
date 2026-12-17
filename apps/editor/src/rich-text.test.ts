@@ -1,7 +1,7 @@
 import { builtins, effectDescriptions } from '@svertik/engine';
 import { describe, expect, it } from 'vitest';
 import { ES_EFFECTS } from './i18n/es-effects';
-import { labelsOf, richText, type Block } from './rich-text';
+import { labelsOf, richText, type Block, brief } from './rich-text';
 
 const lines = (blocks: Block[]) => blocks.flatMap((b) => (b.kind === 'list' ? b.items : [b.spans])).map((spans) => spans.map((s) => s.text).join(''));
 
@@ -27,5 +27,12 @@ describe('rich help text', () => {
       const en = effectDescriptions[m.type]!, labels = labelsOf(m.params ?? {});
       for (const text of [en, ES_EFFECTS[en]!]) expect(words(lines(richText(text, labels)).join('')), m.type).toBe(words(text));
     }
+  });
+});
+
+describe('brief', () => {
+  it('keeps the first sentence, without asides', () => {
+    expect(brief('Folds the drawing (a fan (or two), a curtain) in pleats. Use it with care.')).toBe('Folds the drawing in pleats.');
+    expect(brief('`solid` colours it, e.g. a logo')).toBe('solid colours it, e.g. a logo');
   });
 });

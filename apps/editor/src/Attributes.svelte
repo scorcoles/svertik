@@ -286,6 +286,9 @@
   /* (Room under the last control: it never sits on the panel's edge.) */
   .attrs { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--sv-space-12); }
   header { display: flex; align-items: center; justify-content: space-between; gap: var(--sv-space-8); height: 28px; padding: 0 var(--sv-space-4) 0 var(--sv-space-12); }
+  /* The effect's name and its tabs stay in sight while its values scroll under them. */
+  .attrs > header { position: sticky; top: 0; z-index: 6; background: var(--sv-surface-panel); }
+  .attrs > :global(.sv-tabs > .sv-tabs-list) { position: sticky; top: 28px; z-index: 6; background: var(--sv-surface-panel); }
   .meta { margin-left: auto; }
   h2 { margin: 0; font-size: var(--sv-font-size-11); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }

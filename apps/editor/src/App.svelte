@@ -1039,8 +1039,9 @@
           </span>
         {/if}
       </div>
-      {#if !editor.animationDisabled}
-        <div class="status-group" role="group" aria-label={t('Time')}><TimeControls {editor} /></div>
+      {@const timelineShown = editor.timelineOpen && !!editor.scene && !panelMaximized}
+      {#if !editor.animationDisabled && (!timelineShown || editor.hasSound)}
+        <div class="status-group" role="group" aria-label={t('Time')}><TimeControls {editor} short={timelineShown} /></div>
       {/if}
       <div class="status-actions status-group" role="group" aria-label={t('Panels')}>
         <button type="button" class="fx" aria-pressed={editor.fxOpen} onclick={() => (editor.fxOpen = !editor.fxOpen)} title={t('Formula reference: variables and functions')} disabled={!editor.scene}>ƒx {editor.fxOpen ? '▾' : '▴'}</button>

@@ -22,18 +22,22 @@
 </Tabs.Root>
 
 <style>
-  :global(.sv-tabs-list) { display: flex; }
+  /* The same as the inspector's tabs: plain words over a rule, the open one underlined with the accent. */
+  :global(.sv-tabs-list) { display: flex; box-sizing: border-box; border-bottom: var(--sv-border-1) solid var(--sv-rule-default); }
   :global(.sv-tab) {
+    position: relative;
     flex: 1;
     height: var(--sv-size-row);
     padding: 0 var(--sv-space-12);
     font: inherit;
     color: var(--sv-text-muted);
-    background: var(--sv-surface-field);
+    background: none;
     border: 0;
     border-radius: var(--sv-radius-none);
     cursor: pointer;
   }
-  :global(.sv-tab:hover) { color: var(--sv-text-secondary); }
-  :global(.sv-tab[data-state='active']) { color: var(--sv-text-primary); background: var(--sv-surface-raised); }
+  :global(.sv-tab:hover) { color: var(--sv-text-primary); background: var(--sv-surface-hover); }
+  :global(.sv-tab[data-state='active']) { color: var(--sv-text-primary); background: none; }
+  :global(.sv-tab[data-state='active'])::after { content: ''; position: absolute; right: var(--sv-space-8); bottom: -1px; left: var(--sv-space-8); height: 2px; background: var(--sv-accent-fill); }
+  :global(.sv-tab:focus-visible) { outline-offset: -2px; }
 </style>
