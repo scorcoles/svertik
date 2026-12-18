@@ -2349,13 +2349,16 @@ const afterLines = new Set(['ends', 'wind', ...builtins.filter((d) => d.kind ===
 function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => Geometry): Geometry | null {
   const first = geo.shapes[0];
   if (!tuning.compute || !ctx.final || !first || ctx.following?.some((type) => !afterLines.has(type))) return null;
-  const { stroke: _stroke, ...look } = first.style, lookKey = JSON.stringify(look), windKey = JSON.stringify(first.wind ?? []);
+  // (Their widths may differ a little, as copies seen in perspective: drawn at the mean one.)
+  const { stroke: _stroke, 'stroke-width': _width, ...look } = first.style, lookKey = JSON.stringify(look), windKey = JSON.stringify(first.wind ?? []);
+  let widths = 0;
   if (!unpainted(first.style.fill) || (first.wind?.length ?? 0) > 1) return null;
   const lines: SubPath[] = [], inks: RGB[] = [];
   let alpha = -1;
   for (const shape of geo.shapes) {
     if (shape.batch || shape.packed || shape.wrap || shape.gradients?.length || shape.image || shape.deform?.length || shape.softBody || shape.flow || shape.pins?.length) return null;
-    const { stroke, ...rest } = shape.style, ink = unpainted(stroke) ? null : parseColor(stroke);
+    const { stroke, 'stroke-width': width, ...rest } = shape.style, ink = unpainted(stroke) ? null : parseColor(stroke);
+    widths += Number(width ?? 1) || 0;
     if (!ink || (alpha >= 0 && ink[3] !== alpha)) return null;
     if (shape !== first && (JSON.stringify(rest) !== lookKey || JSON.stringify(shape.wind ?? []) !== windKey)) return null;
     alpha = ink[3];
@@ -2396,22 +2399,16 @@ function looseRopes(geo: Geometry, p: any, ctx: ModifierContext, expand: () => G
     const moving = changed && (!first.web || p.time - held!.changed < STILL);
     looseLines.set(key, (held = { home, ties: !moving && first.web && p.pin !== 'start' ? tiesOf(home, nodes) : null, colors, version: ++ropeVersions, time: p.time, moving, moved: moving ? p.time : -Infinity, changed: changed ? p.time : held?.changed ?? -Infinity }));
   }
-  const made = plainBatch({ ...first, subpaths: [], packed: { source: UNIT_LINE, matrices, box: [x0, y0, x1, y1] } }, key, expand);
+  const style = { ...first.style, 'stroke-width': String(widths / geo.shapes.length) };
+  const made = plainBatch({ ...first, style, subpaths: [], packed: { source: UNIT_LINE, matrices, box: [x0, y0, x1, y1] } }, key, expand);
   if (!made) return null;
   const { data, program } = made.batch.binding;
   inks.forEach((ink, i) => data.set(ink, i * program.stride + COPY.color));
-  let at = held.home, version = held.version;
-  if (held.moving) {
-    at = new Float32Array(home.length);
-    let o = 0;
-    for (const shape of expand().shapes) for (const sp of shape.subpaths) {
-      at[o++] = sp.start[0]; at[o++] = sp.start[1];
-      for (const seg of sp.segs) { at[o++] = seg.p[0]; at[o++] = seg.p[1]; }
-    }
-    version = ++ropeVersions;
-  }
-  const ropes: RopeSpec = { key, count, nodes, home: at, ties: held.ties, colors: held.colors, version, ...(held.moving ? { placed: true } : {}), ...ropeForces(p, ctx, first.wind?.[0] ?? null) };
-  return { ...geo, shapes: [{ ...paintsOf(first), subpaths: made.outline, style: first.style, batch: { ...made.batch, ropes } }] };
+  // Lines that move (a Clone 3D turning, a Phase animated): their new places are the chains' homes, and the GPU
+  // goes on simulating them from where they are (pinned where the lines now start, pulled by Keep shape towards
+  // them), with no start again.
+  const ropes: RopeSpec = { key, count, nodes, home: held.home, ties: held.moving ? null : held.ties, colors: held.colors, version: held.version, ...ropeForces(p, ctx, first.wind?.[0] ?? null) };
+  return { ...geo, shapes: [{ ...paintsOf(first), subpaths: made.outline, style, batch: { ...made.batch, ropes } }] };
 }
 
 /**
