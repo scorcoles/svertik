@@ -267,11 +267,9 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     const colour = lit.hex;
     // (For a pattern laid on it: the same light as a factor, and the shine as light added.)
     const lightAs = { shade: lit.shade, shine: lit.shine };
-    // Each face half a pixel larger all round (its holes half a pixel smaller): faces side by side overlap, no seam.
-    const ring = (list: Vec3[], grow = 0.5): SubPath => {
-      const flat = list.map((p) => projected(v, p));
-      const mid = flat.reduce((s, p) => [s[0] + p[0] / flat.length, s[1] + p[1] / flat.length] as Vec2, [0, 0] as Vec2);
-      const at = flat.map((p): Vec2 => { const dx = p[0] - mid[0], dy = p[1] - mid[1], d = Math.hypot(dx, dy) || 1; return [p[0] + (dx / d) * grow, p[1] + (dy / d) * grow]; });
+    // (Exactly where its corners are: the faces beside it share them, and the GPU leaves no seam between.)
+    const ring = (list: Vec3[]): SubPath => {
+      const at = list.map((p) => projected(v, p));
       return { start: at[0]!, closed: true, segs: at.slice(1).concat([at[0]!]).map((p) => ({ c1: p, c2: p, p })) };
     };
     style.fill = colour;
@@ -300,7 +298,7 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     if (!shading && !face.holes?.length) shading = pts.flatMap(() => [lit.rgb[0]! / 255, lit.rgb[1]! / 255, lit.rgb[2]! / 255, own[3]!]);
     style['fill-rule'] = 'evenodd';
     delete style['stroke-dasharray'];
-    const subpaths = [ring(pts), ...(face.holes ?? []).map((h) => ring(h, -0.5))];
+    const subpaths = [ring(pts), ...(face.holes ?? []).map(ring)];
     // Its surface, from the drawing's frame before motion (the pattern's) through the page to the face.
     const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
     const pt = face.base.patternTransform;

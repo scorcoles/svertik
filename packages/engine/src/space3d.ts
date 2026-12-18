@@ -7,7 +7,8 @@ import type { Placement, ResolvedLight, SceneV1 } from './scene';
 /**
  * The 3D space of a layer: what a camera with Rotate X, Rotate Y or Perspective sees. The flat drawings are planes
  * parallel to one another, each at its object's Z, and the solids (3D shapes, Extrude, Revolve, Polyhedron, Clone 3D)
- * stand among them, their faces sorted together: two solids cut each other, and a solid goes through a drawing.
+ * stand among them, their faces sorted together: two solids cut each other, and a solid goes through a drawing. Its
+ * camera may have a lens (Focus, Aperture): what is far from the focus is blurred (see blurMap).
  */
 export interface Space {
   /** The camera's flat part (where it looks, its turn and zoom), as a 2D view. */
@@ -20,17 +21,21 @@ export interface Space {
   distance: number;
   /** Whether its planes are seen aslant (otherwise they are only moved and scaled, and may stay on the GPU). */
   tilted: boolean;
+  /** Depth of field: what is sharp (px from what it looks at, or from an object) and how much the rest is blurred (px every 100 px). */
+  lens?: { focus: number; aperture: number; on?: string };
 }
 
 const deg = (a: number) => (a * Math.PI) / 180;
 
 /** The space a camera opens, or null when it only moves over a flat layer. */
-export function spaceOf(scene: Pick<SceneV1, 'document'>, p: Placement, view: Mat | null): Space | null {
+export function spaceOf(scene: Pick<SceneV1, 'document'>, p: Placement, view: Mat | null, focusOn?: string): Space | null {
   if (p.rotateX === undefined && p.rotateY === undefined && p.perspective === undefined) return null;
   const d = scene.document, centre: Vec2 = [d?.x ?? 0, d?.y ?? 0];
   const num = (v: unknown, otherwise: number) => (Number.isFinite(Number(v ?? otherwise)) ? Number(v ?? otherwise) : otherwise);
   const rotateX = num(p.rotateX, 0), rotateY = num(p.rotateY, 0);
+  const aperture = Math.max(0, num(p.aperture, 0));
   return {
+    ...(aperture > 0 ? { lens: { focus: num(p.focus, 0), aperture, ...(focusOn ? { on: focusOn } : {}) } } : {}),
     flat: view ?? IDENTITY, zoom: 1 / Math.max(1e-4, num(p.scale, 1)), rotateX, rotateY, centre,
     distance: Math.max(0.1, num(p.perspective, 3)) * Math.max(d?.width ?? 1000, d?.height ?? 1000),
     tilted: rotateX % 360 !== 0 || rotateY % 360 !== 0,
@@ -72,8 +77,71 @@ export interface SpaceContext {
 
 const boxless: Geometry['viewBox'] = [0, 0, 0, 0];
 
+/** How near each point of a flat piece is (1 / its distance), as it runs straight across the page: base + x·page x + y·page y. */
+type Nearness = [base: number, x: number, y: number];
+
+/** The nearness of the plane through some points in front of the camera. */
+function nearnessOf(s: Space, points: Vec3[]): Nearness {
+  const seen = points.map((q) => { const [x, y] = onPage(s, q); return [x, y, 1 / Math.max(s.distance - q[2], s.distance * 0.05)] as const; });
+  const [a] = seen, mean = seen.reduce((sum, q) => sum + q[2], 0) / Math.max(1, seen.length);
+  if (!a) return [1 / s.distance, 0, 0];
+  // (The widest of its triangles: the others may be a line.)
+  let best = 0, out: Nearness = [mean, 0, 0];
+  for (let i = 1; i + 1 < seen.length; i++) {
+    const b = seen[i]!, c = seen[i + 1]!;
+    const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - a[0], vy = c[1] - a[1], area = ux * vy - uy * vx;
+    if (Math.abs(area) <= best || Math.abs(area) < 1e-3) continue;
+    best = Math.abs(area);
+    const du = b[2] - a[2], dv = c[2] - a[2], gx = (du * vy - dv * uy) / area, gy = (dv * ux - du * vx) / area;
+    out = [a[2] - gx * a[0] - gy * a[1], gx, gy];
+  }
+  return out;
+}
+
+/** The most a lens blurs (px of the document). */
+const MOST_BLUR = 60;
+const grey = (v: number) => { const h = Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0'); return `#${h}${h}${h}`; };
+
+/**
+ * Depth of field, as data for the renderer that does it (svertikGL): the same shapes painted with how blurred they are,
+ * mid grey what is in focus, white `most` px behind it and black `most` px in front. `focus`: how far from the camera
+ * is sharp. Null when nothing is blurred.
+ */
+export function blurMap(drawn: { shape: Shape; near: Nearness }[], s: Space, focus: number): { most: number; shapes: Shape[] } | null {
+  const F = Math.max(s.distance * 0.05, focus), k = ((s.lens?.aperture ?? 0) * F) / 100;
+  const blurAt = (w: number) => k * (1 - F * w);
+  let most = 0;
+  const each = drawn.map(({ shape, near: [base, gx, gy] }) => {
+    const b = bounds({ viewBox: boxless, shapes: [shape] });
+    const ends = shape.depths ? shape.depths.at.map(blurAt) : [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => blurAt(base + gx * x! + gy * y!));
+    for (const e of ends) most = Math.max(most, Math.abs(e));
+    return ends;
+  });
+  most = Math.min(MOST_BLUR, most);
+  if (most < 0.25) return null;
+  const tone = (blur: number) => 0.5 + blur / most / 2;
+  const shapes = drawn.flatMap(({ shape, near: [base, gx, gy] }, i): Shape[] => {
+    const { texture: _t, image, imageFill, relief: _r, marble, sand, local: _l, instance: _i, gradients: _g, shading: _s, shadingFill: _f, surface: _u, ...rest } = shape;
+    if (!(Number(shape.style.opacity ?? 1) > 0)) return [];
+    const ends = each[i]!, style: Shape['style'] = { ...shape.style, opacity: '1' };
+    delete style['mix-blend-mode']; delete style['fill-opacity']; delete style['stroke-opacity'];
+    const filled = !!image || !!imageFill || !!marble || !!sand || (style.fill ?? 'none') !== 'none', lined = (style.stroke ?? 'none') !== 'none';
+    const flat = grey(tone(ends.reduce((sum, e) => sum + e, 0) / Math.max(1, ends.length)));
+    const paint = (fill: string) => ({ ...style, ...(filled ? { fill } : {}), ...(lined ? { stroke: fill } : {}) });
+    // (A solid's face: each corner its own, mixed across it.)
+    if (shape.depths) return [{ ...rest, style: { ...paint(flat), stroke: 'none' }, shading: ends.flatMap((e) => [tone(e), tone(e), tone(e), 1]), shadingFill: flat }];
+    if (Math.max(...ends) - Math.min(...ends) < most / 64) return [{ ...rest, style: paint(flat) }];
+    // Aslant, the blur runs straight across the page too: a gradient from its least (black) to its most (white).
+    const sx = -k * F * gx, sy = -k * F * gy, c = blurAt(base), steep = sx * sx + sy * sy;
+    const at = (blur: number): Vec2 => [(sx * (blur - c)) / steep, (sy * (blur - c)) / steep];
+    const [x1, y1] = at(-most), [x2, y2] = at(most), id = `svk-blur-${i}`;
+    return [{ ...rest, style: paint(`url(#${id})`), gradients: [{ id, kind: 'linear', gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2, stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#ffffff' }] }] }];
+  });
+  return { most, shapes };
+}
+
 /** What a layer draws (its shapes in the document, from the back to the front), seen through its camera. */
-export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext): Shape[] {
+export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearness?: Map<Shape, Nearness>): Shape[] {
   // One after another: a run of each object's shapes.
   const planes = new Map<number, Shape[]>();
   const solids: { node: string; was: Shape[]; standing: Standing }[] = [];
@@ -112,7 +180,7 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext): Shap
         ...(first.style['mix-blend-mode'] ? { 'mix-blend-mode': first.style['mix-blend-mode'] } : {}),
       },
     });
-    const items: { depth: number; z: number; shape: Shape }[] = [];
+    const items: { depth: number; z: number; shape: Shape; near?: Nearness }[] = [];
     if (standing.solid) {
       // (Seen in a mirror, by a flip of the object or of the camera, its faces run the other way round.)
       const mirrored = (m[0] * m[3] - m[1] * m[2]) * (s.flat[0] * s.flat[3] - s.flat[1] * s.flat[2]) < 0;
@@ -124,20 +192,25 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext): Shap
         heightOf.set(face, points.reduce((sum, q) => sum + q[2], 0) / Math.max(1, points.length));
         return face;
       });
-      for (const item of faceItems(faces, view, ctx.light, standing.solid.shade)) items.push({ depth: item.depth, z: heightOf.get(item.face) ?? z0, shape: item.shape });
+      for (const item of faceItems(faces, view, ctx.light, standing.solid.shade)) items.push({ depth: item.depth, z: heightOf.get(item.face) ?? z0, shape: item.shape, ...(nearness ? { near: item.shape.depths ? [0, 0, 0] as Nearness : nearnessOf(s, item.face.points) } : {}) });
     } else {
       const cards = standing.cards!;
-      for (const item of cardItems(cards.cards, cards.mid, view, ctx.light, cards.shade, boxless, (q) => inSpace(s, world(q)))) items.push({ depth: item.depth, z: world(item.centre)[2], shape: item.shape });
+      for (const item of cardItems(cards.cards, cards.mid, view, ctx.light, cards.shade, boxless, (q) => inSpace(s, world(q)))) items.push({ depth: item.depth, z: world(item.centre)[2], shape: item.shape, ...(nearness ? { near: nearnessOf(s, item.plane) } : {}) });
     }
     if (!items.length) continue;
+    const dressed = (i: (typeof items)[number]) => { const shape = dress(i.shape); if (i.near) nearness!.set(shape, i.near); return shape; };
     // Under a filter or a mask it is one picture: whole, where its middle is.
     if (first.wrap?.length) {
       const mean = (f: (i: (typeof items)[number]) => number) => items.reduce((sum, i) => sum + f(i), 0) / items.length;
-      between[slabOf(mean((i) => i.z))]!.push({ depth: mean((i) => i.depth), shapes: items.map((i) => dress(i.shape)) });
-    } else for (const item of items) between[slabOf(item.z)]!.push({ depth: item.depth, shapes: [dress(item.shape)] });
+      between[slabOf(mean((i) => i.z))]!.push({ depth: mean((i) => i.depth), shapes: items.map(dressed) });
+    } else for (const item of items) between[slabOf(item.z)]!.push({ depth: item.depth, shapes: [dressed(item)] });
   }
   const slabs = between.map((list) => list.sort((a, b) => a.depth - b.depth).flatMap((i) => i.shapes));
-  const flats = heights.map((z) => planes.get(z)!.map((shape) => flatShape(shape, s, z, ctx)));
+  const flats = heights.map((z) => planes.get(z)!.map((shape) => {
+    const out = flatShape(shape, s, z, ctx);
+    if (nearness) nearness.set(out, nearnessOf(s, ([[0, 0], [1000, 0], [0, 1000]] as Vec2[]).map(([x, y]) => inSpace(s, [s.centre[0] + x, s.centre[1] + y, z]))));
+    return out;
+  }));
   // From the furthest from the eye to the nearest: the planes under it going up, those over it going down.
   const up = turned({ ...view, pivot: [0, 0], rotateX: s.rotateX, rotateY: s.rotateY }, [0, 0, 1]);
   const eye = (s.distance * up[2]) / s.zoom;

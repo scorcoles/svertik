@@ -22,11 +22,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   setFormulaWhere(() => [node.name]);
   const p = $derived(placementOf(node));
   // Placement values may hold formulas: those show as formulas, not as numbers.
-  const raw = $derived({ x: node.transform?.x, y: node.transform?.y, scale: node.transform?.scale, rotation: node.transform?.rotation, z: node.transform?.z, rotateX: node.transform?.rotateX, rotateY: node.transform?.rotateY, perspective: node.transform?.perspective, opacity: node.opacity } as Record<string, unknown>);
+  const raw = $derived({ x: node.transform?.x, y: node.transform?.y, scale: node.transform?.scale, rotation: node.transform?.rotation, z: node.transform?.z, rotateX: node.transform?.rotateX, rotateY: node.transform?.rotateY, perspective: node.transform?.perspective, focus: node.transform?.focus, aperture: node.transform?.aperture, opacity: node.opacity } as Record<string, unknown>);
   const formulaOf = (key: string) => (isNumericExpression(raw[key]) ? (raw[key] as { $expr: string; fallback: number }) : null);
-  const setFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'x' | 'y' | 'scale' | 'rotation' | 'opacity') => (next: unknown) => editor.setNodeFormula(node.id, key, next);
+  const setFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'focus' | 'aperture' | 'x' | 'y' | 'scale' | 'rotation' | 'opacity') => (next: unknown) => editor.setNodeFormula(node.id, key, next);
   // ƒx on a plain number: turns it into a formula that starts as that number (scene.time * 90 makes it spin).
-  const toFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'scale' | 'rotation' | 'opacity', label: string, value: number) => ({
+  const toFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'focus' | 'aperture' | 'scale' | 'rotation' | 'opacity', label: string, value: number) => ({
     label: t('Use an expression for {name}', { name: label }),
     title: t('Use an expression with scene variables'),
     onclick: () => editor.setNodeFormula(node.id, key, { $expr: String(value), fallback: value }),
@@ -124,6 +124,8 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   const others = $derived(editor.scene ? [...walkNodes(editor.scene.objects)].map((x) => x.node).filter((n) => n.id !== node.id && !(n.kind === 'group' && n.layer)) : []);
   // Object pickers group their choices under the layer of each object.
   const layers = $derived(editor.scene ? layerOf(editor.scene.objects) : new Map<string, string>());
+  // What a 3D camera can focus on: the objects it sees.
+  const focusable = $derived(node.kind === 'camera' ? others.filter((n) => n.kind !== 'camera' && n.kind !== 'effector' && editor.camera3dOf(n.id)?.id === node.id) : []);
   const sources = $derived(others.filter((n) => n.kind !== 'effector' && !(n.kind === 'instance' && n.mouse)).map((n) => ({ id: n.id, label: n.name, group: layers.get(n.id) })));
   const original = $derived(node.kind === 'instance' ? others.find((n) => n.id === node.of) : undefined);
   // An instance gives its own values for the props its original declares (the original is made again with them).
@@ -311,6 +313,23 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
         <NumberField id="cam-persp" value={p.perspective ?? 3} step={0.1} min={0.1} max={20} trailingAction={toFormula('perspective', t('Perspective'), p.perspective ?? 3)} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />
         <Slider value={p.perspective ?? 3} min={0.1} max={20} step={0.1} curve="quadratic" label={t('Perspective')} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />{/if}
       </ParamRow>
+      <ParamRow label={t('Aperture')} for="cam-aperture" keyState={nodeKey('aperture')} onkey={(step) => toggleNode(step, 'aperture')} scrub={formulaOf('aperture') ? undefined : { value: p.aperture ?? 0, step: 0.1, min: 0, onchange: (v) => editor.setNode(node.id, 'aperture', v) }}>
+        {#if formulaOf('aperture')}<NodeFormula label={t('Aperture')} value={formulaOf('aperture')!} onchange={setFormula('aperture')} />{:else}
+        <NumberField id="cam-aperture" value={p.aperture ?? 0} step={0.1} min={0} unit="px" trailingAction={toFormula('aperture', t('Aperture'), p.aperture ?? 0)} onchange={(v) => editor.setNode(node.id, 'aperture', v)} />
+        <Slider value={p.aperture ?? 0} min={0} max={40} step={0.1} curve="quadratic" label={t('Aperture')} onchange={(v) => editor.setNode(node.id, 'aperture', v)} />{/if}
+        {#if editor.showInfo}<InfoTip text={t('Depth of field: how many px of blur for every 100 px an object stands in front of or behind the focus. 0: everything is sharp. Only with WebGPU.')} />{/if}
+      </ParamRow>
+      {#if formulaOf('aperture') || (p.aperture ?? 0) > 0}
+      <ParamRow label={t('Focus on')} for="cam-focus-on">
+        <Select value={node.focusOn ?? ''} options={[{ value: '', label: t('None') }, ...focusable.map((n) => ({ value: n.id, label: n.name }))]} label={t('Focus on')} onchange={(v) => editor.setCameraFocus(node.id, String(v))} />
+      </ParamRow>
+      <ParamRow label={t('Focus')} for="cam-focus" keyState={nodeKey('focus')} onkey={(step) => toggleNode(step, 'focus')} scrub={formulaOf('focus') ? undefined : { value: p.focus ?? 0, step: 1, onchange: (v) => editor.setNode(node.id, 'focus', v) }}>
+        {#if formulaOf('focus')}<NodeFormula label={t('Focus')} value={formulaOf('focus')!} onchange={setFormula('focus')} />{:else}
+        <NumberField id="cam-focus" value={p.focus ?? 0} step={1} unit="px" trailingAction={toFormula('focus', t('Focus'), p.focus ?? 0)} onchange={(v) => editor.setNode(node.id, 'focus', v)} />
+        <Slider value={p.focus ?? 0} min={-1000} max={1000} step={1} label={t('Focus')} onchange={(v) => editor.setNode(node.id, 'focus', v)} />{/if}
+        {#if editor.showInfo}<InfoTip text={t('What is sharp: px towards the viewer from what the camera looks at, or from the object in Focus on.')} />{/if}
+      </ParamRow>
+      {/if}
       {/if}
       <ParamRow label={t('Follow')} for="cam-follow">
         <Select value={node.follow ?? ''} options={[{ value: '', label: t('None') }, ...others.filter((n) => n.kind === 'camera').map((n) => ({ value: n.id, label: n.name }))]} label={t('Follow')} onchange={(v) => editor.setCameraFollow(node.id, String(v))} />

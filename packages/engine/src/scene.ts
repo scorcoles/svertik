@@ -36,6 +36,13 @@ export interface Placement {
   rotateX?: number;
   rotateY?: number;
   perspective?: number;
+  /**
+   * Cameras in 3D only, depth of field (svertikGL): what stands `focus` px towards the viewer from what the camera
+   * looks at (or from the object it focuses on, `focusOn`) is sharp, and the rest the more blurred the further from
+   * there: `aperture` px for every 100 px (0: everything is sharp).
+   */
+  focus?: number;
+  aperture?: number;
 }
 
 export interface NodeBase {
@@ -144,6 +151,8 @@ export interface CameraNode extends NodeBase {
   kind: 'camera';
   follow?: string;
   depth?: number;
+  /** In 3D: the object its Focus is measured from, wherever it is (absent: what the camera looks at). */
+  focusOn?: string;
 }
 
 /** The document's light (see `SceneV1.light`). */

@@ -25,7 +25,7 @@ import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector3, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { Fn, abs, asin, atan, cos, dot, exp, float, floor, fract, fwidth, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { Fn, If, Loop, abs, asin, atan, cos, dot, exp, float, floor, fract, fwidth, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { sortPixel } from './pixel-sorting';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
@@ -39,7 +39,7 @@ import { createCloth, updateCloth, stepCloth, clothGeometry, clothNodes, gridOf,
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'edges', 'neon', 'glass', 'bevel', 'reaction', 'feedback', 'cloth']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'edges', 'neon', 'glass', 'bevel', 'reaction', 'feedback', 'cloth', 'lens']);
 
 /** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
 export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
@@ -735,6 +735,31 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const lum: N = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
     const off: N = select(channels.greaterThan(0.5), rgb.xy.sub(0.5), dir.mul(lum.sub(0.5)));
     return { src, picture, reach, dir, channels, material: material(read(src, at.sub(off.mul(reach)))) };
+  })();
+  // Depth of field: each pixel gathers what lies around it, on a spiral, as far as each of those pixels is blurred
+  // (`picture`, see blurMap: grey in focus, white behind, black in front, as much as `most` pixels). What is behind
+  // the pixel never spreads over it more than the pixel itself is blurred, so a sharp edge stays clean in front of a
+  // blurred background, and a blurred edge in front spreads over what is behind. `far`: how far it looks (pixels).
+  const lens = (() => {
+    const src = map(), picture = map(), most = uniform(1) as N, far = uniform(1) as N, px = uniform(new Vector2()) as N, taps = uniform(32) as N;
+    // (Nothing drawn: the furthest of all, as blurred as can be.)
+    const blurAt = (where: N): N => { const m: N = read(picture, where).level(0).toVar(); return select(m.a.lessThan(0.02), most, m.r.div(max(m.a, float(0.02))).sub(0.5).mul(2).mul(most)); };
+    const m = material(Fn(() => {
+      const here: N = blurAt(at).toVar(), own: N = abs(here).toVar();
+      const total: N = float(far.div(taps).mul(0.5)).toVar(), sum: N = read(src, at).level(0).mul(total).toVar();
+      Loop({ start: 0, end: taps, type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+        const k: N = float(i).add(0.5), r: N = k.div(taps).mul(far).toVar(), turn: N = k.mul(2.39996323);
+        const where: N = at.add(vec2(cos(turn), sin(turn)).mul(r).mul(px)).toVar();
+        const there: N = blurAt(where).toVar(), size: N = abs(there).toVar();
+        If(there.greaterThan(here), () => { size.assign(min(size, own.mul(2))); });
+        // (Evenly spaced along the way out: the further, the more of the circle each one stands for.)
+        const held: N = smoothstep(r.sub(0.5), r.add(0.5), size);
+        sum.addAssign(mix(sum.div(total), read(src, where).level(0), held).mul(r));
+        total.addAssign(r);
+      });
+      return sum.div(total);
+    })() as N);
+    return { src, picture, most, far, px, taps, material: m };
   })();
   // Glass: fluted glass. `rib`: across the ribs (cos, sin), their width and the glass's offset (document px); `bend`:
   // refraction, shift (px along the rib), dispersion, frost (px along the rib); `toUv`: document px to the picture.
@@ -1545,6 +1570,23 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       const at = s.center ?? [0, 0];
       glassPass.shape.value.set(taper > 0 ? -Math.log(1 - taper) / Math.max(2, num(p.width, 40)) : 0, at[0], at[1], Math.max(-1, Math.min(1, num(p.bulge))));
       run(p.layout === 'blocks' ? blockPass.material : glassPass.material, out);
+    } else if (s.type === 'lens') {
+      const reach = num(p.most) * scale;
+      if (!mapPicture || reach < 0.3) return input;
+      lens.picture.value = mapPicture.texture;
+      lens.most.value = reach;
+      lens.px.value.set(1 / size.x, 1 / size.y);
+      // All the way out, then a short one over what the first left between its samples.
+      const taps = Math.round(Math.max(24, Math.min(96, reach * 4)));
+      const first = take('plain');
+      lens.src.value = input.texture;
+      lens.far.value = reach; lens.taps.value = taps;
+      run(lens.material, first);
+      out = take('plain');
+      lens.src.value = first.texture;
+      lens.far.value = Math.max(1, (reach / Math.sqrt(taps)) * 1.5); lens.taps.value = 16;
+      run(lens.material, out);
+      give(first);
     } else if (s.type === 'displace' && (p.from === 'stripes' || p.from === 'waves' || p.from === 'grid')) {
       const turn = (num(p.patternAngle) + s.rotation) * Math.PI / 180;
       const dir = (num(p.direction) + s.rotation) * Math.PI / 180;
@@ -2048,7 +2090,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [...blurs, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, neonTone, neonRim, brights, lighting, periodic, displaceMapped, ...displace]) m.material.dispose();
+      for (const m of [...blurs, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, neonTone, neonRim, brights, lighting, periodic, displaceMapped, lens, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();

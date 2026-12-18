@@ -24,7 +24,7 @@ export interface SceneReport {
 }
 
 /** What an `on: 'node'` track can animate. */
-const NODE_PARAMS = new Set(['x', 'y', 'position', 'scale', 'rotation', 'opacity', 'pivot', 'z', 'rotateX', 'rotateY', 'perspective']);
+const NODE_PARAMS = new Set(['x', 'y', 'position', 'scale', 'rotation', 'opacity', 'pivot', 'z', 'rotateX', 'rotateY', 'perspective', 'focus', 'aperture']);
 
 /**
  * Checks a scene. Doesn't change it (except filling in empty `stack` and `params`, as the engine would).
@@ -210,6 +210,7 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
       if (n.kind === 'camera') {
         if (n.stack?.length) warnings.push(`${name(n)}: a camera has no effects; they are ignored`);
         if (n.children?.length) errors.push(`${name(n)}: a camera has no children`);
+        if (n.focusOn && !nodes.has(n.focusOn)) warnings.push(`${name(n)}: focusOn: there is no object "${n.focusOn}"`);
         if (n.follow !== undefined) {
           const lead = nodes.get(n.follow);
           if (!lead || lead.kind !== 'camera' || n.follow === n.id) warnings.push(`${name(n)}: follow must be the id of another camera`);

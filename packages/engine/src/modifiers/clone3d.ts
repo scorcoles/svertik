@@ -194,12 +194,12 @@ export function drawCards(placedCards: CardModel['cards'], mid: Vec2, v: SolidVi
 
 /**
  * The cards drawn, each with its depth (nearer: larger), from the furthest to the nearest (see `faceItems`), and its
- * middle before it is seen. `place`: where a point of theirs is in front of the camera, if `v` doesn't say it.
+ * middle before it is seen, and `plane` three points of its plane as seen. `place`: where a point of theirs is in front of the camera, if `v` doesn't say it.
  */
-export function cardItems(placedCards: CardModel['cards'], mid: Vec2, v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox'], place: (q: Vec3) => Vec3 = (q) => turned(v, q)): { depth: number; shape: Shape; centre: Vec3 }[] {
+export function cardItems(placedCards: CardModel['cards'], mid: Vec2, v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox'], place: (q: Vec3) => Vec3 = (q) => turned(v, q)): { depth: number; shape: Shape; centre: Vec3; plane: Vec3[] }[] {
   const lightOf = lighting(light, shade, v.pivot);
   const bulb = light?.type === 'bulb';
-  const placed: { depth: number; shape: Shape; centre: Vec3 }[] = placedCards.map((card) => {
+  const placed: { depth: number; shape: Shape; centre: Vec3; plane: Vec3[] }[] = placedCards.map((card) => {
     const at = (q: Vec2): Vec3 => {
       const s = apply(card.m, [q[0] - mid[0], q[1] - mid[1], 0]);
       return place([s[0] + mid[0] + card.t[0], s[1] + mid[1] + card.t[1], s[2] + card.t[2]]);
@@ -229,7 +229,8 @@ export function cardItems(placedCards: CardModel['cards'], mid: Vec2, v: SolidVi
         if (g) { style.fill = `url(#${g.id})`; gradients = [...(gradients ?? []), g]; }
       }
     }
-    return { depth: centre[2], centre: [mid[0] + card.t[0], mid[1] + card.t[1], card.t[2]], shape: { ...shape, subpaths, style, ...(gradients ? { gradients } : {}), clone: card.copy, ...(card.row !== undefined ? { gridRow: card.row, gridColumn: card.column } : {}) } };
+    const r = v.distance * 0.1;
+    return { depth: centre[2], plane: [centre, at([mid[0] + r, mid[1]]), at([mid[0], mid[1] + r])], centre: [mid[0] + card.t[0], mid[1] + card.t[1], card.t[2]], shape: { ...shape, subpaths, style, ...(gradients ? { gradients } : {}), clone: card.copy, ...(card.row !== undefined ? { gridRow: card.row, gridColumn: card.column } : {}) } };
   });
   // (Stable: a copy's own shapes keep their order.)
   placed.sort((a, b) => a.depth - b.depth);

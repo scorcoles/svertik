@@ -60,4 +60,45 @@ describe('a layer in 3D', () => {
     const at = (z: number) => run(scene({ x: 20 }, [shape('a', 'rectangle', { x: 0, y: 0, z })])).geometry.shapes[0]!.subpaths;
     expect(at(0)).toEqual(at(500));
   });
+
+  describe('depth of field', () => {
+    const planes = [shape('near', 'rectangle', { x: 0, y: 0, z: 200 }), shape('mid', 'rectangle', { x: 0, y: 0, z: 0 }), shape('far', 'rectangle', { x: 0, y: 0, z: -200 })];
+    const lensed = (camera: Record<string, unknown>, objects: unknown[], more = {}) => { const s = scene({ perspective: 2, ...camera }, objects); Object.assign(s.objects[0]!, more); return run(s); };
+    const level = (hex: string) => parseInt(hex.slice(1, 3), 16);
+    const stepOf = (geometry: ReturnType<typeof run>['geometry']) => geometry.filters?.['lens:0']?.steps?.[0];
+    const tones = (geometry: ReturnType<typeof run>['geometry']) => Object.fromEntries(stepOf(geometry)!.map!.map((s) => [s.node, level(s.style.fill!)]));
+
+    it('puts what the camera sees through one filter, with how blurred each thing is as its map', () => {
+      const s = scene({ perspective: 2, aperture: 4 }, planes);
+      expect(validateScene(s)).toEqual({ errors: [], warnings: [] });
+      const { geometry } = run(s);
+      expect(geometry.shapes.every((one) => one.wrap?.[0] === 'lens:0')).toBe(true);
+      const t = tones(geometry);
+      // (Mid grey is sharp; black in front of the focus, white behind.)
+      expect(t.mid).toBeCloseTo(128, -0.5);
+      expect(t.near).toBeLessThan(60);
+      expect(t.far).toBeGreaterThan(t.mid!);
+      // 200 px nearer at 4 px every 100: 8 px, more with the perspective.
+      expect(stepOf(geometry)!.params.most).toBeCloseTo(4 * 2000 / 100 * (2000 / 1800 - 1), 5);
+    });
+
+    it('is sharp at its Focus, or at the object it focuses on', () => {
+      expect(tones(lensed({ aperture: 4, focus: 200 }, planes).geometry).near).toBeCloseTo(128, -0.5);
+      expect(tones(lensed({ aperture: 4 }, planes, { focusOn: 'far' }).geometry).far).toBeCloseTo(128, -0.5);
+      expect(tones(lensed({ aperture: 4, focus: 400 }, planes, { focusOn: 'far' }).geometry).near).toBeCloseTo(128, -0.5);
+    });
+
+    it('changes nothing without an Aperture, or when all is in focus', () => {
+      expect(run(scene({ perspective: 2, aperture: 0 }, planes)).geometry.filters).toBeUndefined();
+      expect(run(scene({ perspective: 2, aperture: 4 }, [planes[1]])).geometry.filters).toBeUndefined();
+    });
+
+    it('a plane aslant is blurred gradually, and a solid corner by corner', () => {
+      const { geometry } = run(scene({ rotateY: 40, aperture: 4 }, [shape('a', 'rectangle', { x: 0, y: 0 }, { width: 600, height: 100 }), shape('cube', 'cube', { x: 100, y: 0 })]));
+      const map = stepOf(geometry)!.map!;
+      expect(map.find((s) => s.node === 'a')!.gradients![0]!.gradientUnits).toBe('userSpaceOnUse');
+      const face = map.find((s) => s.node === 'cube')!;
+      expect(face.shading).toHaveLength(face.depths!.at.length * 4);
+    });
+  });
 });

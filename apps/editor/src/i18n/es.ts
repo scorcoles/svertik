@@ -1862,4 +1862,8 @@ export const ES: Record<string, string> = {
   'The solids of its layer share one space and cut each other, its objects have a Z, and the camera can go round them.': 'Los sólidos de su capa comparten un mismo espacio y se cortan entre sí, sus objetos tienen Z y la cámara puede girar a su alrededor.',
   'Not on a 3D solid': 'No se puede usar sobre un sólido 3D',
   'Not after a Clone 3D': 'No se puede usar tras un Clone 3D',
+  'Aperture': 'Apertura',
+  'Focus on': 'Enfocar a',
+  'Depth of field: how many px of blur for every 100 px an object stands in front of or behind the focus. 0: everything is sharp. Only with WebGPU.': 'Profundidad de campo: cuántos px de desenfoque por cada 100 px que un objeto queda delante o detrás del foco. 0: todo nítido. Solo con WebGPU.',
+  'What is sharp: px towards the viewer from what the camera looks at, or from the object in Focus on.': 'Qué queda nítido: px hacia el espectador desde lo que mira la cámara, o desde el objeto de Enfocar a.',
 };

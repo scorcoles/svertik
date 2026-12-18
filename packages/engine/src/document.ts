@@ -15,7 +15,7 @@ import type { HistoryLookup, InputLookup, SceneSpace, TrailLookup } from './modi
 import { hidesSelf, withNeighbours } from './neighbours';
 import { filterRef, gradientDefs, styleAttrs, toPathData, toSVG } from './render';
 import { mapHref } from './modifiers/filters';
-import { flatAt, spaceOf, throughSpace, type Space, type Standing } from './space3d';
+import { blurMap, flatAt, inSpace, spaceOf, throughSpace, type Space, type Standing } from './space3d';
 import { resolveLight } from './expression';
 import {
   type BlendMode,
@@ -543,6 +543,7 @@ export function createDocumentEvaluator(
     };
     let nodes = new Map<string, NodeInfo>();
     let shapes: Shape[] = [];
+    let lenses: { id: string; most: number; shapes: Shape[] }[] = [];
     let finalResults = new Map<string, Geometry>();
     let fx = new Map<string, FilterChain>();
     let innerFx = new Map<string, { chain: FilterChain; ref: Bounds; node: string }>();
@@ -1002,21 +1003,35 @@ export function createDocumentEvaluator(
         // (What one 3D camera sees is drawn together: its layer, or the whole scene. Aslant, its points are needed
         // here: nothing is left to the renderer to place.)
         shapes = [];
+        lenses = [];
         seenAt.clear();
         const list = [...scene.objects].reverse(), light = resolveLight(scene) ?? undefined;
         for (let i = 0; i < list.length;) {
           const space = spaces.get(list[i]!.id);
           if (!space) { shapes.push(...drawnIn(list[i++]!)); continue; }
           const made: Shape[] = [];
-          for (; i < list.length && spaces.get(list[i]!.id) === space; i++) for (const s of evalNode(list[i]!, IDENTITY, !space.tilted)) made.push(s);
+          for (; i < list.length && spaces.get(list[i]!.id) === space; i++) for (const s of evalNode(list[i]!, IDENTITY, !space.tilted && !space.lens)) made.push(s);
           // (A group with effects of its own has already drawn what it holds: flat.)
           const whole = (id: string) => { for (let n = parentOf.get(id); n; n = parentOf.get(n.id)) if (n.stack?.some((inst) => inst.enabled !== false && !options.passive?.(inst))) return true; return false; };
-          for (const s of throughSpace(made, space, { matrixOf: (id) => nodes.get(id)?.matrix ?? null, zOf, standing: (id) => (whole(id) ? undefined : standing.get(id)), light, move: transformGeo })) {
+          const nearness: Parameters<typeof throughSpace>[3] = space.lens ? new Map() : undefined;
+          const from = shapes.length;
+          for (const s of throughSpace(made, space, { matrixOf: (id) => nodes.get(id)?.matrix ?? null, zOf, standing: (id) => (whole(id) ? undefined : standing.get(id)), light, move: transformGeo }, nearness)) {
             shapes.push(s);
             if (!s.node) continue;
             const of = seenAt.get(s.node);
             if (of) of.push(s); else seenAt.set(s.node, [s]);
           }
+          if (!nearness) continue;
+          // Depth of field: what it draws goes through one filter, with the same shapes as a map of how blurred each is.
+          const on = space.lens!.on ? nodes.get(space.lens!.on) : undefined;
+          const focused = on ? inSpace(space, [...centerOf(on.box), zOf(on.id)])[2] : 0;
+          // (What only the GPU can place, Particles, isn't in the map: it stays sharp.)
+          const mine = shapes.slice(from).filter((s) => !s.batch && !s.roams);
+          const blur = blurMap(mine.map((shape) => ({ shape, near: nearness.get(shape)! })), space, space.distance - focused - space.lens!.focus);
+          if (!blur) continue;
+          const id = `lens:${lenses.length}`, held = new Set(mine);
+          for (let k = from; k < shapes.length; k++) if (held.has(shapes[k]!)) shapes[k] = { ...shapes[k]!, wrap: [id, ...(shapes[k]!.wrap ?? [])] };
+          lenses.push({ id, ...blur });
         }
       }
       // An Effector measures on its first target (its handles go there); it has no box of its own to drag.
@@ -1358,6 +1373,14 @@ export function createDocumentEvaluator(
         return { ...step, sheet: { at, across: [right[0] - at[0], right[1] - at[1]], down: [low[0] - at[0], low[1] - at[1]] }, bodies, ...(wind ? { wind } : {}) };
       }) };
     }
+    // Depth of field, around everything its camera sees (SVG leaves it as it is). Its map keeps only the masks.
+    for (const { id, most, shapes: map } of lenses) {
+      const mine = shapes.filter((s) => s.wrap?.[0] === id), inner = new Set(mine.flatMap((s) => s.wrap!.slice(1)));
+      const b = union([bounds({ viewBox: [0, 0, 0, 0], shapes: mine }), ...[...inner].flatMap((w) => { const f = filters?.[w]; return f && f.kind !== 'mask' ? [{ x: f.region[0], y: f.region[1], width: f.region[2], height: f.region[3] }] : []; })]);
+      const pad = most + strokeReach(mine);
+      const masked = map.map((s) => { const wrap = s.wrap?.filter((w) => filters?.[w]?.kind === 'mask'); const { wrap: _w, ...rest } = s; return wrap?.length ? { ...rest, wrap } : rest; });
+      (filters ??= {})[id] = { markup: '<feOffset dx="0" dy="0"/>', region: [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad], steps: [{ type: 'lens', params: { most }, size: 0, rotation: 0, map: masked }] };
+    }
     const resultOf = (id: string) => finalResults.get(id) ?? null;
     const diagnosticMap = new Map<string, { code: string; effectId?: string; message: string }>();
     for (const result of finalResults.values()) for (const diagnostic of result.diagnostics ?? []) {
@@ -1435,7 +1458,7 @@ function spacesOf(scene: SceneV1): Map<string, Space> {
     if (!cam) return null;
     if (!byId.size) for (const { node } of walkNodes(scene.objects)) byId.set(node.id, node);
     const p = cameraPlacement(cam, byId);
-    return spaceOf(scene, p, cameraView(scene, p));
+    return spaceOf(scene, p, cameraView(scene, p), cam.focusOn);
   };
   if (scene.objects.some((n) => n.kind === 'group' && n.layer)) {
     for (const n of scene.objects) { const s = n.kind === 'group' && n.layer ? opens(n.children) : null; if (s) out.set(n.id, s); }
