@@ -2,7 +2,7 @@
 
 `type: "rotate3d"` · Deformer: moves the points of the drawing. · Editor menu: **Deform**.
 
-Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing.
+Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. After a solid (a 3D shape, Extrude, Revolve, Polyhedron) or the copies of a Clone 3D, it turns them in space about their middle and draws them again, lit as they now face (put it right after them: effects in between that change the drawing leave only its flat picture to turn).
 
 ## Parameters
 

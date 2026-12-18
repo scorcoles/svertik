@@ -1,3 +1,4 @@
+import type { ResolvedLight } from '../scene';
 import type { Geometry, Shape, SubPath, Vec2 } from '../geometry';
 import { parseColor } from '../color';
 import { defineModifier, deg } from '../modifier';
@@ -51,7 +52,7 @@ function pointing(d: Vec3): Mat3 {
 interface Copy { m: Mat3; t: Vec3; row?: number; column?: number }
 
 /** Flat drawings laid as cards in space: each its drawing as it was, its turn and place about `mid`. */
-export interface CardModel { shapes: Shape[]; cards: { shape: Shape; m: Mat3; t: Vec3; copy: number; row?: number; column?: number }[]; mid: Vec2; view: SolidView; size: number }
+export interface CardModel { shapes: Shape[]; cards: { shape: Shape; m: Mat3; t: Vec3; copy: number; row?: number; column?: number }[]; mid: Vec2; view: SolidView; size: number; /** The view they are drawn with, and how much the light shades them. */ seen: SolidView; shade: number }
 
 /**
  * Clone 3D: copies of the drawing placed in space, seen with one camera: a grid of Columns × Rows × Layers (Spacing
@@ -144,7 +145,7 @@ export const clone3d = defineModifier({
       });
       const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
       const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, ctx.light, model.shade, geo.viewBox);
-      return { ...out, solid3d: { shapes: out.shapes, faces, view: model.view, shade: model.shade, size: model.size } };
+      return { ...out, solid3d: { shapes: out.shapes, faces, view: model.view, shade: model.shade, size: model.size, seen: v } };
     }
     // Flat drawings: each copy a card in space (the cards of a Clone 3D before it, copied as they are placed).
     const own = cards?.view ?? solidView({ ...p, pivot: [0.5, 0.5] }, ctx.bounds);
@@ -179,43 +180,48 @@ export const clone3d = defineModifier({
         const row = c.row ?? (k as { row?: number }).row, column = c.column ?? (k as { column?: number }).column;
         return { shape: k.shape, m: mul(c.m, k.m), t: [t[0] + c.t[0], t[1] + c.t[1], t[2] + c.t[2]] as Vec3, copy: index * before + k.copy, ...(row !== undefined ? { row, column } : {}) };
       }));
-    const lightOf = lighting(ctx.light, p.shade, mid);
-    const bulb = ctx.light?.type === 'bulb';
-    const placed: { depth: number; shape: Shape }[] = placedCards.map((card) => {
-      const at = (q: Vec2): Vec3 => {
-        const s = apply(card.m, [q[0] - mid[0], q[1] - mid[1], 0]);
-        return turned(v, [s[0] + mid[0] + card.t[0], s[1] + mid[1] + card.t[1], s[2] + card.t[2]]);
-      };
-      const centre = at(mid);
-      const scale = v.distance / Math.max(v.distance - centre[2], v.distance * 0.05);
-      const seen = (q: Vec2) => projected(v, at(q));
-      const shape = card.shape;
-      const subpaths: SubPath[] = shape.subpaths.map((sp) => ({ ...sp, start: seen(sp.start), segs: sp.segs.map((s) => ({ ...s, c1: seen(s.c1), c2: seen(s.c2), p: seen(s.p) })) }));
-      const style = { ...shape.style };
-      const w = Number(style['stroke-width']);
-      if (style['stroke-width'] !== undefined && Number.isFinite(w)) style['stroke-width'] = String(w * scale);
-      // Lit as it faces (seen from behind, its back: the same drawing, lit from that side).
-      const o = turned(v, [mid[0], mid[1], 0]), f = turned(v, apply(card.m, [0, 0, 1]).map((x, i) => x + [mid[0], mid[1], 0][i]!) as Vec3);
-      let normal = unit([f[0] - o[0], f[1] - o[1], f[2] - o[2]]);
-      if (normal[2] < 0) normal = [-normal[0], -normal[1], -normal[2]];
-      let gradients = shape.gradients;
-      for (const key of ['fill', 'stroke'] as const) {
-        const own = style[key] && style[key] !== 'none' ? parseColor(style[key]!) : null;
-        if (!own) continue;
-        style[key] = lightOf(normal, own, centre).hex;
-        // A bulb lights the card unevenly: its corners' light, as a gradient across it.
-        if (bulb && key === 'fill') {
-          const b = boundsOf({ viewBox: geo.viewBox, shapes: [shape] });
-          const corners: Vec2[] = [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]];
-          const g = shadeGradient(corners.map(seen), corners.map((q) => lightOf(normal, own, at(q)).rgb), own[3]!);
-          if (g) { style.fill = `url(#${g.id})`; gradients = [...(gradients ?? []), g]; }
-        }
-      }
-      return { depth: centre[2], shape: { ...shape, subpaths, style, ...(gradients ? { gradients } : {}), clone: card.copy, ...(card.row !== undefined ? { gridRow: card.row, gridColumn: card.column } : {}) } };
-    });
-    // (Stable: a copy's own shapes keep their order.)
-    placed.sort((a, b) => a.depth - b.depth);
-    const shapes = placed.map((x) => x.shape);
-    return { ...geo, shapes, cards3d: { shapes, cards: placedCards, mid, view: own, size: base } };
+    const shapes = drawCards(placedCards, mid, v, ctx.light, p.shade, geo.viewBox);
+    return { ...geo, shapes, cards3d: { shapes, cards: placedCards, mid, view: own, size: base, seen: v, shade: p.shade } };
   },
 });
+
+/** Cards in space (`CardModel`'s) seen by `v`, lit as they face, drawn from the furthest to the nearest. */
+export function drawCards(placedCards: CardModel['cards'], mid: Vec2, v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Shape[] {
+  const lightOf = lighting(light, shade, mid);
+  const bulb = light?.type === 'bulb';
+  const placed: { depth: number; shape: Shape }[] = placedCards.map((card) => {
+    const at = (q: Vec2): Vec3 => {
+      const s = apply(card.m, [q[0] - mid[0], q[1] - mid[1], 0]);
+      return turned(v, [s[0] + mid[0] + card.t[0], s[1] + mid[1] + card.t[1], s[2] + card.t[2]]);
+    };
+    const centre = at(mid);
+    const scale = v.distance / Math.max(v.distance - centre[2], v.distance * 0.05);
+    const seen = (q: Vec2) => projected(v, at(q));
+    const shape = card.shape;
+    const subpaths: SubPath[] = shape.subpaths.map((sp) => ({ ...sp, start: seen(sp.start), segs: sp.segs.map((s) => ({ ...s, c1: seen(s.c1), c2: seen(s.c2), p: seen(s.p) })) }));
+    const style = { ...shape.style };
+    const w = Number(style['stroke-width']);
+    if (style['stroke-width'] !== undefined && Number.isFinite(w)) style['stroke-width'] = String(w * scale);
+    // Lit as it faces (seen from behind, its back: the same drawing, lit from that side).
+    const o = turned(v, [mid[0], mid[1], 0]), f = turned(v, apply(card.m, [0, 0, 1]).map((x, i) => x + [mid[0], mid[1], 0][i]!) as Vec3);
+    let normal = unit([f[0] - o[0], f[1] - o[1], f[2] - o[2]]);
+    if (normal[2] < 0) normal = [-normal[0], -normal[1], -normal[2]];
+    let gradients = shape.gradients;
+    for (const key of ['fill', 'stroke'] as const) {
+      const own = style[key] && style[key] !== 'none' ? parseColor(style[key]!) : null;
+      if (!own) continue;
+      style[key] = lightOf(normal, own, centre).hex;
+      // A bulb lights the card unevenly: its corners' light, as a gradient across it.
+      if (bulb && key === 'fill') {
+        const b = boundsOf({ viewBox, shapes: [shape] });
+        const corners: Vec2[] = [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]];
+        const g = shadeGradient(corners.map(seen), corners.map((q) => lightOf(normal, own, at(q)).rgb), own[3]!);
+        if (g) { style.fill = `url(#${g.id})`; gradients = [...(gradients ?? []), g]; }
+      }
+    }
+    return { depth: centre[2], shape: { ...shape, subpaths, style, ...(gradients ? { gradients } : {}), clone: card.copy, ...(card.row !== undefined ? { gridRow: card.row, gridColumn: card.column } : {}) } };
+  });
+  // (Stable: a copy's own shapes keep their order.)
+  placed.sort((a, b) => a.depth - b.depth);
+  return placed.map((x) => x.shape);
+}

@@ -325,13 +325,11 @@ describe('svertikGL Each', () => {
       expect(strings.wind!.velocity[0]).toBeCloseTo(100, 6);
       close(Array.from(strings.colors.slice(0, 3)), [0, 1, 0], 4);
       expect(eachBatchOf(loose.shapes[0])!.expand().shapes).toHaveLength(40);
-      // (While they move the engine runs them, and they are drawn the same way.)
+      // (While they move, the GPU goes on simulating them: their homes are the lines where they now are, a new
+      // version each time, and they never start again.)
       const turned = at(artists, art(5, 0.2), 0.2), run = eachBatchOf(turned.shapes[0])!;
-      expect(run.ropes!.placed).toBe(true);
-      const tenth = run.expand().shapes[10]!.subpaths[0]!;
-      close(Array.from(run.ropes!.home.slice(10 * 22 + 10, 10 * 22 + 12)), [...tenth.segs[4]!.p], 3);
-      // (And until they have stood still for a second: some move a step every few frames.)
-      expect(eachBatchOf(at(artists, art(5, 0.3), 0.3).shapes[0])!.ropes!.placed).toBe(true);
+      expect(run.ropes!.placed).toBeUndefined();
+      expect(run.ropes!.version).not.toBe(strings.version);
       expect(eachBatchOf(at(artists, art(5, 1.3), 1.3).shapes[0])!.ropes!.placed).toBeUndefined();
       expect(at(gpu(), art(0, 0.1, [{ id: 'g', type: 'gradient', params: {} }]), 0.1).shapes.some((shape) => eachBatchOf(shape))).toBe(false);
       // With Resize, which the shader doesn't do, the copies are the engine's.

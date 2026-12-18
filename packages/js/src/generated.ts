@@ -815,7 +815,7 @@ export interface Rotate3dParams {
   pivot?: [Num, Num];
 }
 
-/** Transform 3D. Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. */
+/** Transform 3D. Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. After a solid (a 3D shape, Extrude, Revolve, Polyhedron) or the copies of a Clone 3D, it turns them in space about their middle and draws them again, lit as they now face (put it right after them: effects in between that change the drawing leave only its flat picture to turn). */
 export function rotate3d(params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): Effect<Rotate3dParams>;
 export function rotate3d(name: string, params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): Effect<Rotate3dParams>;
 export function rotate3d(...args: unknown[]): Effect<Rotate3dParams> { return effect<Rotate3dParams>("rotate3d", ...(args as [])); }
@@ -4500,7 +4500,7 @@ declare module './core' {
     /** Transform. Moves, rotates and scales the whole drawing, around a pivot. Offsets are in drawing units (px). */
     transform(params?: TransformParams, ...rest: EffectRest<TransformParams>): this;
     transform(name: string, params?: TransformParams, ...rest: EffectRest<TransformParams>): this;
-    /** Transform 3D. Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. */
+    /** Transform 3D. Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. After a solid (a 3D shape, Extrude, Revolve, Polyhedron) or the copies of a Clone 3D, it turns them in space about their middle and draws them again, lit as they now face (put it right after them: effects in between that change the drawing leave only its flat picture to turn). */
     rotate3d(params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): this;
     rotate3d(name: string, params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): this;
     /** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */

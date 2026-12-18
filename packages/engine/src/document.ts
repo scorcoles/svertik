@@ -894,7 +894,10 @@ export function createDocumentEvaluator(
           if (options.locals) heads.set(node.id, { shapes: entry.result.shapes, tail, bounds: tailRef });
           if (node.visible === false || hidesSelf(node) || (imageFillSources.has(node.id) && output.shapes.some((shape) => shape.image))) return [];
           // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
-          const sameCount = options.locals && entry.result.shapes.length === placed.shapes.length;
+          // (A Transform 3D after a solid or Clone 3D's copies turns them in space and draws them again: no flat
+          // picture before it to turn as a matrix.)
+          const solidTurn = tail.some((t) => t.type === 'rotate3d') && !!(entry.result.solid3d || entry.result.cards3d);
+          const sameCount = options.locals && !solidTurn && entry.result.shapes.length === placed.shapes.length;
           // (withTags: a placed copy whose points nobody has read stays one.)
           const tagged = placed.shapes.map((s, i) => tagCopy(s, s.node ?? node.id, sameCount ? { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } : undefined));
           return withMask(node, withFilters(node, withBlend(withOpacity(adoptInner(node, output, tagged), node.opacity), node.blend)));

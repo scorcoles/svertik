@@ -7,7 +7,11 @@ import { LIGHT_DEFAULTS, type ResolvedLight } from '../scene';
 type Vec3 = [number, number, number];
 
 /** A solid seen in 3D (Extrude, Revolve): where it turns about, how it turns, and the camera's distance. */
-export interface SolidView { pivot: Vec2; rotateX: number; rotateY: number; rotateZ: number; distance: number }
+/**
+ * How a solid is seen. `after`: a turn applied once it is seen (a Transform 3D after it: a 3×3 matrix, row by row),
+ * and `shiftZ` px towards the viewer after that.
+ */
+export interface SolidView { pivot: Vec2; rotateX: number; rotateY: number; rotateZ: number; distance: number; after?: number[]; shiftZ?: number }
 
 /**
  * A point of the solid (x, y in the drawing, z towards the viewer) turned as `view` says: Z, then Y (about its own
@@ -21,7 +25,9 @@ export function turned(v: SolidView, [x0, y0, z0]: Vec3): Vec3 {
   [x, y] = [x * cz - y * sz, x * sz + y * cz];
   [x, z] = [x * cy + z * sy, -x * sy + z * cy];
   [y, z] = [y * cx - z * sx, y * sx + z * cx];
-  return [x, y, z];
+  const m = v.after;
+  if (m) [x, y, z] = [m[0]! * x + m[1]! * y + m[2]! * z, m[3]! * x + m[4]! * y + m[5]! * z, m[6]! * x + m[7]! * y + m[8]! * z];
+  return [x, y, z + (v.shiftZ ?? 0)];
 }
 
 /** A turned point on the page, with perspective (the camera at `distance`, looking at z = 0). */
@@ -42,7 +48,7 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
 export interface Face { points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; copy?: number; row?: number; column?: number }
 
 /** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
-export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number; size: number }
+export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }
 
 /** Faces built in the solid's own space, turned as `v` says, drawn, and kept as a model (for Clone 3D). */
 export function solidResult(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Geometry {

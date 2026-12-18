@@ -421,7 +421,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `scaleX` (**Scale X**): number, default `1`
    - `scaleY` (**Scale Y**): number, default `1`
    - `pivot`: point, default `[0.5,0.5]`, fraction
-2. **`rotate3d`** (Transform 3D, menu Deform): Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing.
+2. **`rotate3d`** (Transform 3D, menu Deform): Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. After a solid (a 3D shape, Extrude, Revolve, Polyhedron) or the copies of a Clone 3D, it turns them in space about their middle and draws them again, lit as they now face (put it right after them: effects in between that change the drawing leave only its flat picture to turn).
    - `rotateX` (**Rotate X**): angle, default `30`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
