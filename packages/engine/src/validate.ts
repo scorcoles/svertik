@@ -24,7 +24,7 @@ export interface SceneReport {
 }
 
 /** What an `on: 'node'` track can animate. */
-const NODE_PARAMS = new Set(['x', 'y', 'position', 'scale', 'rotation', 'opacity', 'pivot']);
+const NODE_PARAMS = new Set(['x', 'y', 'position', 'scale', 'rotation', 'opacity', 'pivot', 'z', 'rotateX', 'rotateY', 'perspective']);
 
 /**
  * Checks a scene. Doesn't change it (except filling in empty `stack` and `params`, as the engine would).

@@ -15,6 +15,8 @@ import type { HistoryLookup, InputLookup, SceneSpace, TrailLookup } from './modi
 import { hidesSelf, withNeighbours } from './neighbours';
 import { filterRef, gradientDefs, styleAttrs, toPathData, toSVG } from './render';
 import { mapHref } from './modifiers/filters';
+import { flatAt, spaceOf, throughSpace, type Space, type Standing } from './space3d';
+import { resolveLight } from './expression';
 import {
   type BlendMode,
   type GroupNode,
@@ -392,6 +394,10 @@ export function createDocumentEvaluator(
     const orients = orientAngles(scene);
     // Each top-level object's camera view (a layer's own camera; without layers, the scene's), when it moves anything.
     const views = camerasOf(scene);
+    // …or the 3D space it opens (see space3d.ts): what stands in it, and where each object is seen.
+    const spaces = spacesOf(scene);
+    const standing = new Map<string, Standing>(), seenAt = new Map<string, Shape[]>();
+    const zOf = (id: string): number => { let z = 0; for (let n = byId.get(id); n; n = parentOf.get(n.id)) z += Number(n.transform?.z) || 0; return z; };
     const reparentAll = (node: SceneNode, m: Mat) => {
       const info = nodes.get(node.id);
       if (info) { info.matrix = multiply(m, info.matrix); info.box = transformBox(info.box, m); }
@@ -889,6 +895,11 @@ export function createDocumentEvaluator(
             if (info && own.length) info.box = boundsOf({ viewBox: output.viewBox, shapes: own }, world);
           }
           results.set(node.id, output);
+          if (spaces.size) {
+            const solid = output.solid3d?.shapes === output.shapes ? output.solid3d : undefined, cards = output.cards3d?.shapes === output.shapes ? output.cards3d : undefined;
+            if ((solid || cards) && output.shapes.length) standing.set(node.id, { solid, cards, opacity: Number(output.shapes[0]!.style.opacity ?? 1) });
+            else standing.delete(node.id);
+          }
           const usedPivot = pivotPoint(ref, originPivot ?? p.pivot);
           nodes.set(node.id, { id: node.id, kind: node.kind, bounds: ref, refs: outRefs, matrix: world, box: boundsOf(output, world), origin: origin ?? centerOf(ref), pivot: usedPivot });
           if (options.locals) heads.set(node.id, { shapes: entry.result.shapes, tail, bounds: tailRef });
@@ -982,10 +993,32 @@ export function createDocumentEvaluator(
 
       // The first in the list is painted last: it ends up in front.
       // (Each layer through its camera: what is seen moves, the scene's own coordinates don't.)
-      shapes = [...scene.objects].reverse().flatMap((n) => {
+      const drawnIn = (n: SceneNode) => {
         const out = evalNode(n, IDENTITY), view = views.get(n.id);
         return view ? transformGeo({ viewBox: [0, 0, 0, 0], shapes: out }, view).shapes : out;
-      });
+      };
+      if (!spaces.size) shapes = [...scene.objects].reverse().flatMap(drawnIn);
+      else {
+        // (What one 3D camera sees is drawn together: its layer, or the whole scene. Aslant, its points are needed
+        // here: nothing is left to the renderer to place.)
+        shapes = [];
+        seenAt.clear();
+        const list = [...scene.objects].reverse(), light = resolveLight(scene) ?? undefined;
+        for (let i = 0; i < list.length;) {
+          const space = spaces.get(list[i]!.id);
+          if (!space) { shapes.push(...drawnIn(list[i++]!)); continue; }
+          const made: Shape[] = [];
+          for (; i < list.length && spaces.get(list[i]!.id) === space; i++) for (const s of evalNode(list[i]!, IDENTITY, !space.tilted)) made.push(s);
+          // (A group with effects of its own has already drawn what it holds: flat.)
+          const whole = (id: string) => { for (let n = parentOf.get(id); n; n = parentOf.get(n.id)) if (n.stack?.some((inst) => inst.enabled !== false && !options.passive?.(inst))) return true; return false; };
+          for (const s of throughSpace(made, space, { matrixOf: (id) => nodes.get(id)?.matrix ?? null, zOf, standing: (id) => (whole(id) ? undefined : standing.get(id)), light, move: transformGeo })) {
+            shapes.push(s);
+            if (!s.node) continue;
+            const of = seenAt.get(s.node);
+            if (of) of.push(s); else seenAt.set(s.node, [s]);
+          }
+        }
+      }
       // An Effector measures on its first target (its handles go there); it has no box of its own to drag.
       for (const n of byId.values()) {
         if (n.kind !== 'effector') continue;
@@ -1025,7 +1058,19 @@ export function createDocumentEvaluator(
     }
 
     // Where things are seen: each layer's objects through its camera (after the trails, which stay in the scene).
-    for (const n of scene.objects) { const view = views.get(n.id); if (view) reparentAll(n, view); }
+    const inSpaceAll = (node: SceneNode, space: Space) => {
+      const info = nodes.get(node.id);
+      if (info && node.kind === 'camera') { info.matrix = multiply(space.flat, info.matrix); info.box = transformBox(info.box, space.flat); }
+      else if (info) {
+        // (Its frame: the flat one closest to how it is seen about its middle.)
+        const m = flatAt(space, centerOf(info.box), zOf(node.id)), drawn = seenAt.get(node.id);
+        info.matrix = multiply(m, info.matrix);
+        info.box = drawn ? bounds({ viewBox: [0, 0, 0, 0], shapes: drawn }) : transformBox(info.box, m);
+      }
+      for (const c of node.children ?? []) inSpaceAll(c, space);
+      if (info && node.kind === 'group' && node.children.length) info.box = union([info.box, ...node.children.filter((c) => c.kind !== 'camera').map((c) => nodes.get(c.id)?.box).filter((b): b is Bounds => !!b)]);
+    };
+    for (const n of scene.objects) { const space = spaces.get(n.id), view = views.get(n.id); if (space) inSpaceAll(n, space); else if (view) reparentAll(n, view); }
 
     // The source of each object, with its final matrix (its groups' included).
     const placedSources: Shape[] = [];
@@ -1161,6 +1206,8 @@ export function createDocumentEvaluator(
       viewBox = [all.x - m, all.y - m, all.width + 2 * m, all.height + 2 * m].map((n) => Math.round(n * 100) / 100) as [number, number, number, number];
     }
     const geometryOf = (id: string) => {
+      const seenThere = seenAt.get(id);
+      if (seenThere) return { viewBox: [0, 0, 0, 0] as Geometry['viewBox'], shapes: seenThere };
       const g = finalResults.get(id);
       const info = nodes.get(id);
       return g && info ? transformGeo(g, info.matrix) : null;
@@ -1375,6 +1422,26 @@ export function camerasOf(scene: SceneV1): Map<string, Mat> {
   } else {
     const v = viewOf(scene.objects);
     if (v) for (const n of scene.objects) out.set(n.id, v);
+  }
+  return out;
+}
+
+/** The 3D space each top-level object is in: its layer's camera's, or the scene's without layers (the same one for all). */
+function spacesOf(scene: SceneV1): Map<string, Space> {
+  const out = new Map<string, Space>();
+  const byId = new Map<string, SceneNode>();
+  const opens = (list: SceneNode[]): Space | null => {
+    const cam = list.find((n): n is CameraNode => n.kind === 'camera' && n.visible !== false);
+    if (!cam) return null;
+    if (!byId.size) for (const { node } of walkNodes(scene.objects)) byId.set(node.id, node);
+    const p = cameraPlacement(cam, byId);
+    return spaceOf(scene, p, cameraView(scene, p));
+  };
+  if (scene.objects.some((n) => n.kind === 'group' && n.layer)) {
+    for (const n of scene.objects) { const s = n.kind === 'group' && n.layer ? opens(n.children) : null; if (s) out.set(n.id, s); }
+  } else {
+    const s = opens(scene.objects);
+    if (s) for (const n of scene.objects) out.set(n.id, s);
   }
   return out;
 }

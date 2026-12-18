@@ -1857,4 +1857,9 @@ export const ES: Record<string, string> = {
   Pack: 'Empaquetar',
   'A group again: what it holds and the effects it had show, followed by those added to the pack.': 'Vuelve a ser un grupo: se ven lo que contiene y los efectos que tenía, seguidos de los añadidos al paquete.',
   'Show it closed: its objects and effects out of sight, new effects after them.': 'Mostrarlo cerrado: sus objetos y efectos quedan ocultos, y los efectos nuevos van detrás.',
+  '3D': '3D',
+  'Rotate X': 'Girar X',
+  'Rotate Y': 'Girar Y',
+  'Position Z': 'Posición Z',
+  'The solids of its layer share one space and cut each other, its objects have a Z, and the camera can go round them.': 'Los sólidos de su capa comparten un mismo espacio y se cortan entre sí, sus objetos tienen Z y la cámara puede girar a su alrededor.',
 };

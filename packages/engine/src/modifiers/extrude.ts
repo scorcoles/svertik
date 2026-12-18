@@ -4,7 +4,7 @@ import { parseColor, toHex } from '../color';
 import { defineModifier, deg, fromFraction } from '../modifier';
 import { LIGHT_DEFAULTS, type ResolvedLight } from '../scene';
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 
 /** A solid seen in 3D (Extrude, Revolve): where it turns about, how it turns, and the camera's distance. */
 /**
@@ -221,7 +221,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
  * The faces (turned) drawn, each with its depth (nearer: larger), from the furthest to the nearest: to draw them with
  * other things in space (a layer's shared 3D space).
  */
-export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number): { depth: number; shape: Shape }[] {
+export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number): { depth: number; shape: Shape; face: Face }[] {
   const lights = new Map<number, ReturnType<typeof lighting>>();
   const lightFor = (s: number) => { let l = lights.get(s); if (!l) lights.set(s, (l = lighting(light, s, v.pivot))); return l; };
   // (A bulb lights a flat face unevenly too: a gradient across it.)
@@ -315,7 +315,7 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
   for (const f of seen) if (f.cap) f.depth = Math.max(f.depth, (nearest.get(keyOf(f)) ?? -Infinity) + 1e-6);
   seen.sort((x, y) => x.depth - y.depth);
   // Each face an element; copies of Clone 3D are the elements instead, their faces theirs.
-  return seen.map((s, i) => ({ depth: s.depth, shape: { ...s.shape, clone: s.face.copy ?? i, ...(s.face.row !== undefined ? { gridRow: s.face.row } : {}), ...(s.face.column !== undefined ? { gridColumn: s.face.column } : {}) } }));
+  return seen.map((s, i) => ({ depth: s.depth, face: s.face, shape: { ...s.shape, clone: s.face.copy ?? i, ...(s.face.row !== undefined ? { gridRow: s.face.row } : {}), ...(s.face.column !== undefined ? { gridColumn: s.face.column } : {}) } }));
 }
 
 function hashFace(s: string): string {

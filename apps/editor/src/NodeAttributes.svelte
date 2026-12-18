@@ -22,11 +22,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   setFormulaWhere(() => [node.name]);
   const p = $derived(placementOf(node));
   // Placement values may hold formulas: those show as formulas, not as numbers.
-  const raw = $derived({ x: node.transform?.x, y: node.transform?.y, scale: node.transform?.scale, rotation: node.transform?.rotation, opacity: node.opacity } as Record<string, unknown>);
+  const raw = $derived({ x: node.transform?.x, y: node.transform?.y, scale: node.transform?.scale, rotation: node.transform?.rotation, z: node.transform?.z, rotateX: node.transform?.rotateX, rotateY: node.transform?.rotateY, perspective: node.transform?.perspective, opacity: node.opacity } as Record<string, unknown>);
   const formulaOf = (key: string) => (isNumericExpression(raw[key]) ? (raw[key] as { $expr: string; fallback: number }) : null);
-  const setFormula = (key: 'x' | 'y' | 'scale' | 'rotation' | 'opacity') => (next: unknown) => editor.setNodeFormula(node.id, key, next);
+  const setFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'x' | 'y' | 'scale' | 'rotation' | 'opacity') => (next: unknown) => editor.setNodeFormula(node.id, key, next);
   // ƒx on a plain number: turns it into a formula that starts as that number (scene.time * 90 makes it spin).
-  const toFormula = (key: 'scale' | 'rotation' | 'opacity', label: string, value: number) => ({
+  const toFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'scale' | 'rotation' | 'opacity', label: string, value: number) => ({
     label: t('Use an expression for {name}', { name: label }),
     title: t('Use an expression with scene variables'),
     onclick: () => editor.setNodeFormula(node.id, key, { $expr: String(value), fallback: value }),
@@ -291,6 +291,27 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
       <ParamRow label={t('Preset')} for="cam-preset">
         <Select value="" options={[{ value: '', label: t('Choose…') }, ...CAMERA_PRESETS.map((c, i) => ({ value: String(i), label: c.name }))]} label={t('Preset')} onchange={(v) => { const c = CAMERA_PRESETS[Number(v)]; if (v !== '' && c) editor.applyCameraPreset(node.id, c.values); }} />
       </ParamRow>
+      <ParamRow label={t('3D')} for="cam-3d">
+        <Checkbox id="cam-3d" checked={editor.is3d(node)} label={t('3D')} onchange={(v) => editor.setCamera3d(node.id, v)} />
+        {#if editor.showInfo}<InfoTip text={t('The solids of its layer share one space and cut each other, its objects have a Z, and the camera can go round them.')} />{/if}
+      </ParamRow>
+      {#if editor.is3d(node)}
+      <ParamRow label={t('Rotate X')} for="cam-rx" keyState={nodeKey('rotateX')} onkey={(step) => toggleNode(step, 'rotateX')} scrub={formulaOf('rotateX') ? undefined : { value: p.rotateX ?? 0, step: 1, onchange: (v) => editor.setNode(node.id, 'rotateX', v) }}>
+        {#if formulaOf('rotateX')}<NodeFormula label={t('Rotate X')} value={formulaOf('rotateX')!} onchange={setFormula('rotateX')} />{:else}
+        <NumberField id="cam-rx" value={p.rotateX ?? 0} step={1} unit="°" trailingAction={toFormula('rotateX', t('Rotate X'), p.rotateX ?? 0)} onchange={(v) => editor.setNode(node.id, 'rotateX', v)} />
+        <AngleDial value={p.rotateX ?? 0} label={t('Rotate X')} onchange={(v) => editor.setNode(node.id, 'rotateX', v)} />{/if}
+      </ParamRow>
+      <ParamRow label={t('Rotate Y')} for="cam-ry" keyState={nodeKey('rotateY')} onkey={(step) => toggleNode(step, 'rotateY')} scrub={formulaOf('rotateY') ? undefined : { value: p.rotateY ?? 0, step: 1, onchange: (v) => editor.setNode(node.id, 'rotateY', v) }}>
+        {#if formulaOf('rotateY')}<NodeFormula label={t('Rotate Y')} value={formulaOf('rotateY')!} onchange={setFormula('rotateY')} />{:else}
+        <NumberField id="cam-ry" value={p.rotateY ?? 0} step={1} unit="°" trailingAction={toFormula('rotateY', t('Rotate Y'), p.rotateY ?? 0)} onchange={(v) => editor.setNode(node.id, 'rotateY', v)} />
+        <AngleDial value={p.rotateY ?? 0} label={t('Rotate Y')} onchange={(v) => editor.setNode(node.id, 'rotateY', v)} />{/if}
+      </ParamRow>
+      <ParamRow label={t('Perspective')} for="cam-persp" keyState={nodeKey('perspective')} onkey={(step) => toggleNode(step, 'perspective')} scrub={formulaOf('perspective') ? undefined : { value: p.perspective ?? 3, step: 0.05, min: 0.1, onchange: (v) => editor.setNode(node.id, 'perspective', v) }}>
+        {#if formulaOf('perspective')}<NodeFormula label={t('Perspective')} value={formulaOf('perspective')!} onchange={setFormula('perspective')} />{:else}
+        <NumberField id="cam-persp" value={p.perspective ?? 3} step={0.1} min={0.1} max={20} trailingAction={toFormula('perspective', t('Perspective'), p.perspective ?? 3)} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />
+        <Slider value={p.perspective ?? 3} min={0.1} max={20} step={0.1} curve="quadratic" label={t('Perspective')} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />{/if}
+      </ParamRow>
+      {/if}
       <ParamRow label={t('Follow')} for="cam-follow">
         <Select value={node.follow ?? ''} options={[{ value: '', label: t('None') }, ...others.filter((n) => n.kind === 'camera').map((n) => ({ value: n.id, label: n.name }))]} label={t('Follow')} onchange={(v) => editor.setCameraFollow(node.id, String(v))} />
       </ParamRow>
@@ -370,6 +391,12 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
         {/if}
       </span>
     </ParamRow>
+    {#if node.kind !== 'camera' && (p.z || formulaOf('z') || editor.camera3dOf(node.id))}
+    <ParamRow label={t('Position Z')} for="node-z" keyState={nodeKey('z')} onkey={(step) => toggleNode(step, 'z')} scrub={formulaOf('z') ? undefined : { value: p.z ?? 0, step: 1, onchange: (v) => editor.setNode(node.id, 'z', v) }}>
+      {#if formulaOf('z')}<NodeFormula label={t('Position Z')} value={formulaOf('z')!} onchange={setFormula('z')} />{:else}
+      <NumberField id="node-z" value={p.z ?? 0} step={1} unit="px" trailingAction={toFormula('z', t('Position Z'), p.z ?? 0)} onchange={(v) => editor.setNode(node.id, 'z', v)} />{/if}
+    </ParamRow>
+    {/if}
     {#if positionPath() !== 'none'}
       <ParamRow label={t('Motion path')} for="node-orient">
         {#if positionPath() === 'curve'}

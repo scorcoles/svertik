@@ -27,6 +27,15 @@ export interface Placement {
   stretch?: [number, number];
   /** Transform origin (rotation, scale, flip), in fractions of the node's box. The centre by default. */
   pivot?: [number, number];
+  /** px towards the viewer, in a layer whose camera is in 3D (see `rotateX`); elsewhere it changes nothing. */
+  z?: number;
+  /**
+   * Cameras only: any of the three puts their layer in 3D. The layer turned about what the camera looks at (degrees,
+   * as a solid's view), and how far the camera stands, in times the document's longer side (3 by default).
+   */
+  rotateX?: number;
+  rotateY?: number;
+  perspective?: number;
 }
 
 export interface NodeBase {

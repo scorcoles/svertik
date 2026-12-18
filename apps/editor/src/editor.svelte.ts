@@ -1885,6 +1885,23 @@ export class Editor {
     for (const key of ['x', 'y', 'scale', 'rotation'] as const) this.#parameterChanged({ node: id, on: 'node', param: key }, next[key]);
     this.record();
   }
+  /** The camera an object is seen through (its layer's, or the scene's without layers), when it is in 3D. */
+  camera3dOf(id: string): SceneNode | null {
+    const list = this.layerOf(id)?.children ?? (this.scene?.objects.some((n) => n.kind === 'group' && n.layer) ? [] : this.scene?.objects ?? []);
+    const cam = list.find((n) => n.kind === 'camera' && n.visible !== false);
+    return cam && this.is3d(cam) ? cam : null;
+  }
+  is3d = (camera: SceneNode) => { const p = camera.transform; return p?.rotateX !== undefined || p?.rotateY !== undefined || p?.perspective !== undefined; };
+  /** A camera's 3D on (its layer's solids share one space, its objects have a Z) or off, its values and their keys gone. */
+  setCamera3d(id: string, on: boolean) {
+    const n = this.scene && locateNode(this.scene.objects, id)?.node;
+    if (!n || n.kind !== 'camera' || this.isLocked(id)) return;
+    const { rotateX: _x, rotateY: _y, perspective: _p, ...flat } = { ...n.transform };
+    n.transform = on ? { ...flat, rotateX: 0, rotateY: 0, perspective: 3 } : flat;
+    const anim = this.scene!.animation;
+    if (!on && anim) anim.tracks = anim.tracks.filter((tr) => !(tr.node === id && tr.on === 'node' && ['rotateX', 'rotateY', 'perspective'].includes(tr.param)));
+    this.record(true);
+  }
   /** Cameras stay first in their layer (or the scene), never inside a group. */
   #pinCameras() {
     const scene = this.scene;
@@ -2755,7 +2772,7 @@ export class Editor {
   }
 
   /** Position, scale, rotation, opacity, visibility or name of a node. */
-  setNode(id: string, key: 'x' | 'y' | 'scale' | 'stretch' | 'rotation' | 'flipX' | 'flipY' | 'opacity' | 'visible' | 'name' | 'blend', value: unknown, now = false) {
+  setNode(id: string, key: 'x' | 'y' | 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'scale' | 'stretch' | 'rotation' | 'flipX' | 'flipY' | 'opacity' | 'visible' | 'name' | 'blend', value: unknown, now = false) {
     if (this.isLocked(id)) return;
     const at = this.scene ? locateNode(this.scene.objects, id) : null;
     if (!at) return;
@@ -2775,7 +2792,7 @@ export class Editor {
       n.transform = t;
     }
     else n.transform = { ...n.transform, [key]: value as number };
-    if (key === 'x' || key === 'y' || key === 'scale' || key === 'rotation' || key === 'opacity') this.#autoKey({ node: id, on: 'node', param: key }, value);
+    if (key === 'x' || key === 'y' || key === 'z' || key === 'rotateX' || key === 'rotateY' || key === 'perspective' || key === 'scale' || key === 'rotation' || key === 'opacity') this.#autoKey({ node: id, on: 'node', param: key }, value);
     this.record(now);
   }
 
@@ -4146,7 +4163,7 @@ export class Editor {
   }
 
   /** An object's position, scale, rotation or opacity set to a formula (or back to a number) from the inspector. */
-  setNodeFormula(id: string, key: 'x' | 'y' | 'scale' | 'rotation' | 'opacity', value: unknown) {
+  setNodeFormula(id: string, key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'x' | 'y' | 'scale' | 'rotation' | 'opacity', value: unknown) {
     const at = this.scene ? locateNode(this.scene.objects, id) : null;
     if (!at || this.isLocked(id)) return;
     if (key === 'opacity') at.node.opacity = value as number;
