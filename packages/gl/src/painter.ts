@@ -1263,7 +1263,7 @@ export function createPainter(tag = ''): Painter {
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
-        const fits = (b: BatchBuilt) => b.frame !== frame && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count && fluidFits(b.flock.fluid, swarm.flow ?? null) : !b.flock && b.capacity >= layout.count);
+        const fits = (b: BatchBuilt) => b.frame !== frame && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count && b.flock.deep === (swarm.depth ?? 0) > 0 && fluidFits(b.flock.fluid, swarm.flow ?? null) : !b.flock && b.capacity >= layout.count);
         let built = pool.find((b) => b.signature === signature && fits(b));
         if (built) reused += layout.count;
         // The same object with another outline (it is being edited, or is seen at another size): its shader stays,
@@ -1287,10 +1287,10 @@ export function createPainter(tag = ''): Painter {
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked, fine: warpKinds.includes('lift') });
           if (!strip) return;
-          const flock = swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null) : null;
+          const flock = swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null, (swarm.depth ?? 0) > 0) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock && settling ? { ...flock, settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : flock, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping, stepped: !!tex.copyStep } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad, patchTables);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock ? { ...flock, unsorted: lit, ...(settling ? { settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : {}) } : null, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping, stepped: !!tex.copyStep } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad, patchTables);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -1398,6 +1398,7 @@ export function createPainter(tag = ''): Painter {
         else { woven.set(weave.group, from); depth += layout.count * weave.stride + 1; }
         uniforms.depth.value = flat ? -900 + (from + (weave?.offset ?? 0)) * DEPTH_STEP : 0;
         uniforms.layers.value = layers;
+        uniforms.copies.value = Math.max(0, layout.count - 1);
         uniforms.stride.value = weave?.stride || layers * span;
         uniforms.width.value = width;
         uniforms.scale.value = baseScale;

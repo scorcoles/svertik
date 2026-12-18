@@ -25,6 +25,8 @@ export interface BatchUniforms {
   /** The first copy's depth (each next one a little nearer, see painter.ts), and the steps a copy takes: 2 with fill and stroke. */
   depth: N;
   layers: N;
+  /** The last copy's number (a Swarm with Depth sorts them by how near they are). */
+  copies: N;
   /** The steps of depth from a copy to the next (more than `layers` when other batches' copies go between). */
   stride: N;
   /** The opacity of fills and of strokes. */
@@ -73,6 +75,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
     layers: uniform(1),
+    copies: uniform(0),
     stride: uniform(1),
     fillOpacity: uniform(1),
     strokeOpacity: uniform(1),
@@ -463,8 +466,13 @@ function tinted(c: N, u: N[], t: N): N {
  * The position, colour and opacity nodes of an Each's copies, for a geometry made by meshes.ts copyGeometry: the
  * fill's vertices as they are, the stroke's pushed as wide as each copy needs.
  */
-export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world'; stepped?: boolean }) | null = null, picture: 'local' | 'world' | null = null, pre: readonly string[] = [], graded = false, patchTables: NoiseTables = tables): { position: Node; color: Node; opacity: Node } {
+export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuffer, uniforms: BatchUniforms, tables: NoiseTables, warps: readonly string[] = [], tints: readonly string[] = [], flock: { state: N; home: N; orient: N; settle?: N; turn?: boolean; deep?: boolean; /** In the order they come even with Depth (they add up as light). */ unsorted?: boolean; uniforms?: Record<string, N> } | null = null, fields: readonly string[] = [], rigid = false, texture: (TextureLook & { mapping: 'local' | 'world'; stepped?: boolean }) | null = null, picture: 'local' | 'world' | null = null, pre: readonly string[] = [], graded = false, patchTables: NoiseTables = tables): { position: Node; color: Node; opacity: Node } {
   const { stride } = program;
+  // A Swarm with Depth: how much larger a copy is seen for how near it is, where that puts it, and the nearer the
+  // further in front (its place among the copies' depths).
+  const nearer = (home: N): N => flock!.uniforms!.distance.div(max(flock!.uniforms!.distance.sub(home.z), float(1e-3)));
+  const deepAt = (at: N, home: N): N => at.sub(flock!.uniforms!.mid).mul(nearer(home)).add(flock!.uniforms!.mid);
+  const rank: N = flock?.deep && !flock.unsorted ? (flock.home.toAttribute() as N).z.div(max(flock.uniforms!.depth, float(1e-6))).mul(0.5).add(0.5).clamp(0, 1).mul(uniforms.copies) : float(instanceIndex);
   // One attribute per four floats, however many times they are read (a draw has 16 at most).
   const slots = new Map<number, N>();
   const slot = (at: number): N => {
@@ -529,6 +537,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         after = [float(1), float(0), float(0), float(1), float(0), float(0)];
       }
     }
+    let closer: N = float(1);
     if (flock) {
       // Swarm (flock.ts): the copy turned the way it heads about its own centre, and taken to where it is now.
       const at: N = flock.state.toAttribute(), from: N = flock.home.toAttribute();
@@ -544,12 +553,25 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
           c = tc.div(long).toVar(); s = ts.div(long).toVar();
         }
       }
+      if (flock.deep) {
+        // With Depth: seen as far as it is (its place and size about the middle of the swarm), narrower the steeper it
+        // heads towards the viewer or away; taken to its counterpart, as that one is, flat.
+        const arrived: N = flock.settle ? (flock.settle as N).w.clamp(0, 1) : float(0);
+        const along: N = mix(mix(float(1), cos(from.w), flock.orient), float(1), arrived).toVar();
+        closer = mix(nearer(from), float(1), arrived).toVar();
+        const there: N = deepAt(at.xy, from), seen: N = (flock.settle ? mix(there, (flock.settle as N).xy, (flock.settle as N).w) : there).toVar();
+        px = seen.x; py = seen.y;
+        const cx = c.mul(along).mul(closer).toVar(), sx = s.mul(along).mul(closer).toVar(), cy = c.mul(closer).toVar(), sy = s.mul(closer).toVar();
+        const t: M6 = [cx, sx, sy.negate(), cy, px.sub(cx.mul(from.x)).add(sy.mul(from.y)), py.sub(sx.mul(from.x)).sub(cy.mul(from.y))];
+        if (after) after = compose(t, after); else before = compose(t, before);
+      } else {
       const t: M6 = [c, s, s.negate(), c, px.sub(c.mul(from.x)).add(s.mul(from.y)), py.sub(s.mul(from.x)).sub(c.mul(from.y))];
       if (after) after = compose(t, after); else before = compose(t, before);
+      }
     }
     // The engine doesn't scale strokes with their shape: each copy's is made thinner by all that scales it.
     const scale = scaleOf(before).mul(after ? scaleOf(after) : 1).mul(uniforms.scale);
-    const width = min(uniforms.width.mul(20), uniforms.width.div(max(float(1e-6), scale)));
+    const width = min(uniforms.width.mul(20), uniforms.width.mul(closer).div(max(float(1e-6), scale)));
     let centre = attribute('position', 'vec3') as N;
     const push = attribute('push', 'vec3') as N;
     if (pre.length) {
@@ -691,7 +713,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       y = at[1].add(wy.mul(far));
     }
     // A copy's stroke is over its own fill, and both under the next copy.
-    return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.stride).add(layer).mul(DEPTH_STEP)).add(liftDepth));
+    return vec3(x, y, uniforms.depth.add(rank.mul(uniforms.stride).add(layer).mul(DEPTH_STEP)).add(liftDepth));
   })();
 
   // Each colour: the copy's own through the Each's colourings in order: the entry at its index (floored, wrapping)
@@ -733,7 +755,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   // (`fill`, `stroke` or `both`, with `+` when it comes after an Arrange that follows the Swarm: by where that one takes the copy.)
   if (flock) fields.forEach((kind, i) => {
     const before: N = color, target = kind.replace('+', '');
-    const flying: N = (flock.state.toAttribute() as N).xy;
+    const flying: N = flock.deep ? deepAt((flock.state.toAttribute() as N).xy, flock.home.toAttribute()) : (flock.state.toAttribute() as N).xy;
     const at: N = kind.endsWith('+') && flock.settle ? mix(flying, flock.settle.xy, flock.settle.w) : flying;
     color = Fn(() => fielded(before.toVar(), uniforms.fields[i]!, at, target === 'both' ? float(1) : target === 'fill' ? float(1).sub(layer) : layer))();
   });

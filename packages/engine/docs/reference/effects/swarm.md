@@ -2,7 +2,7 @@
 
 `type: "swarm"` · Deformer: moves the points of the drawing. · Editor menu: **Motion**.
 
-Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `avoid` keeps them out of other objects (a logo, each letter, each copy of a Clone) and `clearance` px away from their outlines, the harder the nearer, following those objects as they move; the ones that start inside make their own way out at `speed`. From another Swarm they keep that far from the centre of each copy. `orient` turns each element the way it travels. A Wind before it in the stack, or a Flow (svertikGL), carries them besides, each taking its speed at its Catch: without goals, `speed` is then how hard each pulls back to its place and `arrive` how far it gives, so a grid waves and streams while Avoid keeps its hole still. It is a simulation: it steps on from the frame before.
+Every element (Clone copy, letter, piece) travels at `speed` towards the nearest of the `goals` (other objects, wherever they are now), turning towards it little by little (`turn`) and wandering (`twitch`). With `separation` they steer away from the ones closer than that, so they make a cloud instead of piling up. `alignment` makes each one head the way its neighbours within `range` do, and `cohesion` draws it towards where they are: together they make a flock that turns as one, in waves and ribbons (starlings, fish). `arrive` slows each one down within that distance of its goal, so they fill a cloud around it instead of circling it; `clumps` lets them fly closer than `separation` in drifting patches, for denser and lighter zones. Without goals each one circles its own place. `aim: outline` sends each one to a spot of its own on the goals' outlines instead, spread evenly and on its own side (a hidden ring around an object surrounds it; a text is written), and `flow` moves those spots along the outlines. `avoid` keeps them out of other objects (a logo, each letter, each copy of a Clone) and `clearance` px away from their outlines, the harder the nearer, following those objects as they move; the ones that start inside make their own way out at `speed`. From another Swarm they keep that far from the centre of each copy. `orient` turns each element the way it travels. With `depth` they also fly nearer and further, up to that many px from the drawing's plane, larger and in front the nearer they come (`perspective`: how far the camera stands, in times the Depth); in a layer with a 3D camera, that camera goes round them. A Wind before it in the stack, or a Flow (svertikGL), carries them besides, each taking its speed at its Catch: without goals, `speed` is then how hard each pulls back to its place and `arrive` how far it gives, so a grid waves and streams while Avoid keeps its hole still. It is a simulation: it steps on from the frame before.
 
 ## Parameters
 
@@ -22,6 +22,8 @@ Every element (Clone copy, letter, piece) travels at `speed` towards the nearest
 | `clearance` | number | `40` | min 0, max 1000, step 1 | unit: px; group: Avoid |
 | `aim` | enum | `"centre"` | `centre`, `outline` | not animatable |
 | `flow` | number | `0` | min -2000, max 2000, step 1 | unit: px/s |
+| `depth` | number | `0` | min 0, max 3000, step 1 | unit: px; group: Depth |
+| `perspective` | number | `2` | min 1.1, max 20, step 0.1 | group: Depth |
 | `orient` | boolean | `true` |  | not animatable |
 | `time` | number | `0` | min 0, step 0.01 | unit: s; left out, it follows `scene.time` |
 | `seed` | seed | `1` | integer | label: Random seed |
@@ -51,6 +53,8 @@ Inside a node's `stack` (effects run top to bottom):
     "clearance": 40,
     "aim": "centre",
     "flow": 0,
+    "depth": 0,
+    "perspective": 2,
     "orient": true,
     "time": {
       "$expr": "scene.time",

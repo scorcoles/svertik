@@ -2,8 +2,8 @@
 // once. Each copy's place and heading live in a storage buffer that the batch's vertex shader reads (batch.ts), so
 // nothing comes back to the CPU. Same forces and the same values as the engine's, not the same numbers: each one
 // looks at every other (or an even sample of them in a very large flock) instead of a grid's cells.
-import { rng, SWARM_OBSTACLES, SWARM_WALLS, WALL_GAP, WALL_ROOM, type FlowSpec, type SwarmObstacles, type WindSpec } from '@svertik/engine';
-import { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sin, sqrt, uint, uniform, vec2, vec4 } from 'three/tsl';
+import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_OBSTACLES, SWARM_WALLS, WALL_GAP, WALL_ROOM, type FlowSpec, type SwarmObstacles, type WindSpec } from '@svertik/engine';
+import { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sign, sin, sqrt, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { Vector2 } from 'three';
 import { airNode, airUniforms, setAir } from './air';
 import { noiseNode, type NoiseTables } from './deform';
@@ -54,6 +54,9 @@ export interface FlockSpec {
   arrive: number;
   clumps: number;
   orient: boolean;
+  /** How far they fly nearer and further (px; 0: in the plane), and how far the camera stands, in times that. */
+  depth?: number;
+  perspective?: number;
   /** What carries them besides where they fly: the air of a Wind, or the fluid of a Flow (in its place). */
   wind?: WindSpec | null;
   flow?: FlowSpec | null;
@@ -62,7 +65,11 @@ export interface FlockSpec {
 export interface Flock {
   key: string;
   count: number;
-  /** x, y and the heading as a unit vector, per copy; and where each started. */
+  /**
+   * x, y and the heading as a unit vector, per copy; and where each started. `deep`: they fly in depth too, and
+   * `home` also holds how near each is (px) and how steeply it heads that way (radians).
+   */
+  deep: boolean;
   state: N;
   home: N;
   /** Each copy's own spot (Aim Outline), and whether it is used. */
@@ -124,11 +131,12 @@ const patches = (p: N, seed: N): N => {
   return mix(mix(at(vec2(0, 0)), at(vec2(1, 0)), u.x), mix(at(vec2(0, 1)), at(vec2(1, 1)), u.x), u.y);
 };
 
-export function createFlock(key: string, count: number, tables: NoiseTables, grid: [number, number] | null = null): Flock {
-  const carried: N = instancedArray(new Float32Array(count * 2), 'vec2');
+export function createFlock(key: string, count: number, tables: NoiseTables, grid: [number, number] | null = null, deep = false): Flock {
+  // (Deep: the third of `carried` is where each started in depth, −1…1 of it.)
+  const carried: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
   const fluid = grid ? createFluid(grid[0], grid[1], noiseNode(tables)) : null;
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
-  const home: N = instancedArray(new Float32Array(count * 2), 'vec2');
+  const home: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
   const spots: N = instancedArray(new Float32Array(count * 2), 'vec2');
   const obstacles: N = instancedArray(new Float32Array(SWARM_OBSTACLES * 2), 'vec2');
   const walls: N = instancedArray(new Float32Array(SWARM_WALLS * 4), 'vec4');
@@ -138,6 +146,7 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector2())) as N[],
     goalCount: uniform(0), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
+    depth: uniform(0), distance: uniform(1), mid: uniform(new Vector2()),
   };
   const air = fluid ? fluid.at : airNode(u, u.time, noiseNode(tables));
   const looks = Math.min(count, LOOKS), stride = Math.ceil(count / looks);
@@ -145,14 +154,19 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     const me: N = state.element(instanceIndex);
     const p: N = me.xy.toVar(), h: N = me.zw.toVar();
     // The nearest goal; with none, its own place.
-    const to: N = home.element(instanceIndex).sub(p).toVar(), best: N = float(1e30).toVar();
+    const mine: N = home.element(instanceIndex).toVar(), z: N = deep ? mine.z.toVar() : null, pitch: N = deep ? mine.w.toVar() : null;
+    const to: N = mine.xy.sub(p).toVar(), best: N = float(1e30).toVar();
     u.goals.forEach((goal, k) => {
       const e: N = goal.sub(p).toVar(), d: N = dot(e, e).toVar();
       If(u.goalCount.greaterThan(k + 0.5).and(d.lessThan(best)), () => { best.assign(d); to.assign(e); });
     });
     If(u.spotted.greaterThan(0.5), () => { to.assign(spots.element(instanceIndex).sub(p)); });
-    const far: N = max(length(to), float(1e-6)).toVar();
-    const dir: N = to.div(far).toVar();
+    // (Deep: goals are in the drawing's own plane; without any, each has its own place in depth too.)
+    const toZ: N = deep ? select(u.goalCount.greaterThan(0.5).or(u.spotted.greaterThan(0.5)), float(0), carried.element(instanceIndex).z.mul(u.depth).mul(DEPTH_START)).sub(z).toVar() : null;
+    const far: N = max(deep ? length(vec3(to, toZ)) : length(to), float(1e-6)).toVar();
+    const dir: N = to.div(far).toVar(), dirZ: N = deep ? toZ.div(far).toVar() : null;
+    // (Near the end of the Depth it is turned back, the harder the nearer to it.)
+    if (deep) dirZ.subAssign(sign(z).mul(8).mul(max(float(0), abs(z).sub(u.depth.mul(DEPTH_EDGE))).div(max(u.depth.mul(1 - DEPTH_EDGE), float(1e-6)))));
     // Avoid: away from every obstacle closer than the Clearance, the harder the nearer (the engine's).
     const clear: N = max(u.clearance, float(1e-6)).toVar();
     Loop({ start: int(0), end: u.avoidCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
@@ -183,24 +197,27 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     const patch: N = float(1).div(max(float(120), u.reach.mul(20)));
     const own: N = u.reach.mul(float(1).sub(u.clumps.mul(0.8).mul(patches(vec2(p.x.mul(patch).add(u.time.mul(0.07)), p.y.mul(patch)), u.seed)))).toVar();
     const own2: N = own.mul(own).toVar(), range2: N = u.range.mul(u.range).toVar();
-    const headed: N = vec2(0, 0).toVar(), middle: N = vec2(0, 0).toVar();
+    const headed: N = vec3(0, 0, 0).toVar(), middle: N = vec3(0, 0, 0).toVar();
     const first: N = stride > 1 ? uint(u.phase).add(instanceIndex).mod(uint(stride)) : uint(0);
     Loop({ start: int(0), end: u.looks, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
       const j: N = uint(i).mul(uint(stride)).add(first).toVar();
       If(j.lessThan(uint(count)).and(j.notEqual(instanceIndex)), () => {
         const other: N = state.element(j);
-        const o: N = p.sub(other.xy).toVar(), d2: N = dot(o, o).toVar();
+        const past: N = deep ? home.element(j).toVar() : null;
+        const o: N = p.sub(other.xy).toVar(), oz: N = deep ? z.sub(past.z).toVar() : float(0), d2: N = (deep ? dot(o, o).add(oz.mul(oz)) : dot(o, o)).toVar();
         If(d2.lessThan(own2).and(d2.greaterThan(1e-12)), () => {
           const d: N = sqrt(d2).toVar();
-          dir.addAssign(o.mul(float(2 * stride).mul(float(1).sub(d.div(own))).div(d)));
+          const push: N = float(2 * stride).mul(float(1).sub(d.div(own))).div(d).toVar();
+          dir.addAssign(o.mul(push));
+          if (deep) dirZ.addAssign(oz.mul(push));
         });
-        If(d2.lessThan(range2), () => { headed.addAssign(other.zw); middle.subAssign(o); });
+        If(d2.lessThan(range2), () => { headed.addAssign(deep ? vec3((other.zw as N).mul(cos(past.w)), sin(past.w)) : vec3(other.zw, 0)); middle.subAssign(vec3(o, oz)); });
       });
     });
     // (Each as a direction of its own weight: 1 pulls four times as hard as the goal does.)
     const hl: N = length(headed).toVar(), ml: N = length(middle).toVar();
-    If(hl.greaterThan(1e-9), () => { dir.addAssign(headed.mul(u.align.mul(4).div(hl))); });
-    If(ml.greaterThan(1e-9), () => { dir.addAssign(middle.mul(u.cohere.mul(4).div(ml))); });
+    If(hl.greaterThan(1e-9), () => { const k: N = u.align.mul(4).div(hl).toVar(); dir.addAssign(headed.xy.mul(k)); if (deep) dirZ.addAssign(headed.z.mul(k)); });
+    If(ml.greaterThan(1e-9), () => { const k: N = u.cohere.mul(4).div(ml).toVar(); dir.addAssign(middle.xy.mul(k)); if (deep) dirZ.addAssign(middle.z.mul(k)); });
     // The angle from where it heads to where it wants to go, the shorter way round; and its own wander.
     const cross: N = h.x.mul(dir.y).sub(h.y.mul(dir.x)), along: N = h.x.mul(dir.x).add(h.y.mul(dir.y));
     const safe: N = select(abs(cross).add(abs(along)).greaterThan(1e-12), atan(cross, along), float(0));
@@ -211,17 +228,24 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
     const pace: N = u.speed.mul(STEP).mul(select(u.arrive.greaterThan(0), max(float(0.12), min(float(1), far.div(max(u.arrive, float(1e-6))))), float(1)));
     const move: N = unit.mul(pace).toVar();
+    if (deep) {
+      // Towards the viewer or away: how steeply, turned little by little as its heading is, with a wander of its own.
+      const row: N = float(instanceIndex).mul(0.731).add(u.seed).add(5000);
+      const up: N = pitch.add(u.turn.mul(atan(dirZ, length(dir)).sub(pitch))).add(u.twitch.mul(wander(u.time.mul(2.2), row))).clamp(-1.3, 1.3).toVar();
+      move.assign(unit.mul(pace.mul(cos(up))));
+      home.element(instanceIndex).assign(vec4(mine.xy, z.add(sin(up).mul(pace)).clamp(u.depth.negate(), u.depth), up));
+    }
     // Carried: each takes the air's speed at its Catch, besides where it flies.
     If(u.catch.greaterThan(0), () => {
-      const speed: N = mix(carried.element(instanceIndex), air(p), float(1).sub(exp(u.catch.mul(-STEP)))).toVar();
-      carried.element(instanceIndex).assign(speed);
+      const speed: N = mix(carried.element(instanceIndex).xy, air(p), float(1).sub(exp(u.catch.mul(-STEP)))).toVar();
+      carried.element(instanceIndex).assign(deep ? vec4(speed, carried.element(instanceIndex).z, 0) : speed);
       move.addAssign(speed.mul(STEP));
     });
     // (One that turns too late to miss an outline slides along it.)
     If(u.wallCount.greaterThan(int(0)).and(inside.not()), () => { move.addAssign(away.mul(max(float(0), float(WALL_GAP).sub(gap).sub(dot(move, away))))); });
     state.element(instanceIndex).assign(vec4(p.add(move), unit));
   })().compute(count);
-  return { key, count, state, home, spots, obstacles, walls, orient: uniform(1), carried, fluid, flow: null, uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
+  return { deep, key, count, state, home, spots, obstacles, walls, orient: uniform(1), carried, fluid, flow: null, uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
 }
 
 /** This frame's values, and how many steps to take; started again when it is new, reseeded or time went back. */
@@ -235,18 +259,24 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
   if (flock.started !== started || time < flock.time - 1e-9) {
     const random = rng(spec.seed * 7919 + 13);
     const state = flock.state.value.array as Float32Array, home = flock.home.value.array as Float32Array;
+    const each = flock.deep ? 4 : 2, depths = flock.deep ? swarmDepths(spec.count, spec.seed) : null, carried = flock.carried.value.array as Float32Array;
     for (let i = 0; i < spec.count; i++) {
       const angle = random() * 2 * Math.PI;
-      home[i * 2] = spec.home[i * 2]!; home[i * 2 + 1] = spec.home[i * 2 + 1]!;
-      state[i * 4] = home[i * 2]!; state[i * 4 + 1] = home[i * 2 + 1]!; state[i * 4 + 2] = Math.cos(angle); state[i * 4 + 3] = Math.sin(angle);
+      home[i * each] = spec.home[i * 2]!; home[i * each + 1] = spec.home[i * 2 + 1]!;
+      if (depths) { home[i * 4 + 2] = depths.start[i]! * DEPTH_START * (spec.depth ?? 0); home[i * 4 + 3] = depths.pitch[i]!; carried[i * 4 + 2] = depths.start[i]!; }
+      state[i * 4] = home[i * each]!; state[i * 4 + 1] = home[i * each + 1]!; state[i * 4 + 2] = Math.cos(angle); state[i * 4 + 3] = Math.sin(angle);
     }
     flock.state.value.needsUpdate = true;
     flock.home.value.needsUpdate = true;
-    flock.carried.value.needsUpdate = true; // (At rest: its array holds only zeros.)
+    flock.carried.value.needsUpdate = true; // (At rest: its array holds no speed.)
     if (flock.fluid && flock.flow) resetFluid(flock.fluid, flock.flow);
     flock.started = started;
     flock.time = 0;
     flock.jumped = false;
+  }
+  if (flock.deep) {
+    const { mid, distance } = swarmView(spec.home, spec.depth ?? 0, spec.perspective ?? 2);
+    u.depth.value = spec.depth ?? 0; u.distance.value = distance; (u.mid.value as Vector2).set(mid[0], mid[1]);
   }
   // Its goals not known yet: it stays where it was.
   if (!spec.goals) return;

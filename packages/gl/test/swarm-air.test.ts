@@ -21,6 +21,10 @@ describe('svertikGL Swarm carried by the air', () => {
     expect(shapes).toHaveLength(1);
     return eachBatchOf(shapes[0])!.flock!;
   };
+  it('with Depth it is still one draw on the GPU', () => {
+    expect(flockOf([grid, { ...swarm, params: { depth: 300, perspective: 3 } }])).toMatchObject({ depth: 300, perspective: 3 });
+    expect(flockOf([grid, swarm]).depth).toBe(0);
+  });
   it('takes the Wind or the Flow wherever it is before it, still one draw', () => {
     for (const stack of [[grid, wind, swarm], [wind, grid, swarm], [grid, wind, each, swarm]]) expect(flockOf(stack).wind?.velocity[0]).toBeCloseTo(80);
     for (const stack of [[grid, flow, swarm], [flow, grid, swarm], [grid, flow, each, swarm]]) {

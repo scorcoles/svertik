@@ -4,6 +4,8 @@ import { defineModifier, deg } from '../modifier';
 import { noise2D, rng } from '../random';
 import { elementsOf, perElement } from './each';
 import { airAt, catchOf } from './wind-field';
+import { drawCards, type CardModel } from './clone3d';
+import type { SolidView } from './extrude';
 
 /** The simulation's step, in seconds: the same whatever the frame rate. */
 const STEP = 1 / 60;
@@ -25,6 +27,10 @@ interface Flock {
   home: Float64Array;
   at: Float64Array;
   heading: Float64Array;
+  /** With Depth: how near each is (px towards the viewer), where it started (−1…1 of the Depth) and how steeply it heads that way (radians). */
+  z: Float64Array;
+  start: Float64Array;
+  pitch: Float64Array;
   /** The speed the air of a Wind has given it (px/s). */
   carried: Float64Array;
 }
@@ -63,7 +69,25 @@ function sortInto(grid: Grid, at: Float64Array, n: number, size: number): void {
 const flocks = new Map<string, Flock>();
 
 /** What a Swarm needs of its settings (see the effect's parameters). */
-export interface SwarmSettings { speed: number; turn: number; twitch: number; separation: number; alignment?: number; cohesion?: number; range?: number; arrive?: number; clumps?: number; clearance?: number; time: number; seed: number }
+export interface SwarmSettings { speed: number; turn: number; twitch: number; separation: number; alignment?: number; cohesion?: number; range?: number; arrive?: number; clumps?: number; clearance?: number; depth?: number; time: number; seed: number }
+
+/** Where the elements of a Swarm with Depth start: up to this much of it, nearer and further; and from which part of it they are turned back. */
+export const DEPTH_START = 0.6;
+export const DEPTH_EDGE = 0.75;
+
+/** Where each element of a Swarm with Depth starts (−1…1 of it) and how steeply it heads towards the viewer (radians). */
+export function swarmDepths(n: number, seed: number): { start: Float64Array; pitch: Float64Array } {
+  const random = rng(seed * 7919 + 4513), start = new Float64Array(n), pitch = new Float64Array(n);
+  for (let i = 0; i < n; i++) { start[i] = random() * 2 - 1; pitch[i] = random() - 0.5; }
+  return { start, pitch };
+}
+
+/** The camera of a Swarm with Depth, in front of the middle of where its elements start. */
+export function swarmView(homes: ArrayLike<number>, depth: number, perspective: number): { mid: [number, number]; distance: number } {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < homes.length; i += 2) { x0 = Math.min(x0, homes[i]!); x1 = Math.max(x1, homes[i]!); y0 = Math.min(y0, homes[i + 1]!); y1 = Math.max(y1, homes[i + 1]!); }
+  return { mid: [(x0 + x1) / 2, (y0 + y1) / 2], distance: depth * Math.max(1.1, perspective) };
+}
 
 /** Obstacles a Swarm takes at most (the GPU's buffer holds as many). */
 export const SWARM_OBSTACLES = 1024;
@@ -202,9 +226,10 @@ export function swarmSpots(ids: unknown, target: ((id: string) => Geometry | nul
  * when it is new, has another number of elements or seed, or time went back). `home`: where each started; `at`:
  * where it is; `heading`: where it heads, in radians. For hosts that place the elements themselves (svertikGL).
  */
-export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null, spots?: Float64Array | null, obstacles?: SwarmObstacles | null, winds?: WindSpec[]): { home: Float64Array; at: Float64Array; heading: Float64Array } {
+export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings, goals: [number, number][] | null, spots?: Float64Array | null, obstacles?: SwarmObstacles | null, winds?: WindSpec[]): { home: Float64Array; at: Float64Array; heading: Float64Array; z: Float64Array; pitch: Float64Array } {
   const n = centres.length / 2;
-  const key = `${n}|${p.seed}`;
+  const depth = Math.max(0, p.depth ?? 0), deep = depth > 0;
+  const key = `${n}|${p.seed}|${deep}`;
   const time = Math.max(0, p.time);
   let flock = flocks.get(id);
   if (!flock || flock.key !== key || time < flock.time - 1e-9) {
@@ -212,9 +237,10 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
     const home = new Float64Array(n * 2), heading = new Float64Array(n);
     for (let i = 0; i < n; i++) { home[i * 2] = centres[i * 2]!; home[i * 2 + 1] = centres[i * 2 + 1]!; heading[i] = random() * 2 * Math.PI; }
     if (flocks.size > 64) flocks.clear();
-    flocks.set(id, (flock = { key, time: 0, home, at: home.slice(), heading, carried: new Float64Array(n * 2) }));
+    const { start, pitch } = deep ? swarmDepths(n, p.seed) : { start: new Float64Array(n), pitch: new Float64Array(n) };
+    flocks.set(id, (flock = { key, time: 0, home, at: home.slice(), heading, start, pitch, z: start.map((v) => v * DEPTH_START * depth), carried: new Float64Array(n * 2) }));
   }
-  const { home, at, heading, carried } = flock;
+  const { home, at, heading, carried, z, start, pitch } = flock;
   // Its goals not known yet: it stays where it was, and steps when they are (never towards nothing).
   if (!goals || spots === null || obstacles === null) return flock;
   const own = spots && spots.length === n * 2 ? spots : null;
@@ -237,7 +263,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
   const arrive = Math.max(0, p.arrive ?? 0), clumps = reach > 0 ? Math.min(1, Math.max(0, p.clumps ?? 0)) : 0;
   // (Clumps: patches some twenty Separations wide, drifting, where they fly closer.)
   const patch = 1 / Math.max(120, reach * 20), field = clumps > 0 ? noise2D(p.seed + 101) : null;
-  const hx = new Float64Array(n), hy = new Float64Array(n);
+  const hx = new Float64Array(n), hy = new Float64Array(n), hz = new Float64Array(n), level = new Float64Array(n).fill(1);
+  const edge = depth * DEPTH_EDGE;
   const pace0 = p.speed * STEP;
   const clear = Math.max(0, p.clearance ?? 0), clear2 = clear * clear, points = obstacles?.points, posts = clear > 0 && points ? points.length / 2 : 0;
   const walled = obstacles?.walls.length ? obstacles : null, room = Math.max(WALL_ROOM, clear), wall = new Float64Array(4);
@@ -248,18 +275,21 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
     if (close) sortInto(close, at, n, reach);
     if (around) sortInto(around, at, n, range);
     // (Where each one heads as the step starts: what its neighbours copy.)
-    for (let i = 0; i < n; i++) { hx[i] = Math.cos(heading[i]!); hy[i] = Math.sin(heading[i]!); }
+    for (let i = 0; i < n; i++) { hx[i] = Math.cos(heading[i]!); hy[i] = Math.sin(heading[i]!); if (deep) { hz[i] = Math.sin(pitch[i]!); level[i] = Math.cos(pitch[i]!); } }
     for (let i = 0; i < n; i++) {
       const x = at[i * 2]!, y = at[i * 2 + 1]!;
-      // The nearest goal; with none, its own place.
+      // The nearest goal; with none, its own place. (Goals are in the drawing's own plane, at no depth.)
       let dx = home[i * 2]! - x, dy = home[i * 2 + 1]! - y, nearest = Infinity;
+      let dz = deep ? (goals.length || own ? 0 : start[i]! * DEPTH_START * depth) - z[i]! : 0;
       if (own) { dx = own[i * 2]! - x; dy = own[i * 2 + 1]! - y; }
       else for (let g = 0; g < goals.length; g++) {
         const ex = goals[g]![0] - x, ey = goals[g]![1] - y, d = ex * ex + ey * ey;
         if (d < nearest) { nearest = d; dx = ex; dy = ey; }
       }
-      const far = Math.sqrt(dx * dx + dy * dy) || 1;
-      dx /= far; dy /= far;
+      const far = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      dx /= far; dy /= far; dz /= far;
+      // (Near the end of the Depth it is turned back, the harder the nearer to it.)
+      if (deep && Math.abs(z[i]!) > edge) dz -= (Math.sign(z[i]!) * 8 * (Math.abs(z[i]!) - edge)) / (depth - edge);
       // Avoid: away from every obstacle closer than the Clearance, the harder the nearer (at its centre, eight
       // times the goal's pull), so they leave a clear round space around each.
       for (let w = 0; w < posts; w++) {
@@ -286,17 +316,17 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
           for (let q = from + (skip > 1 ? i % skip : 0); q < to; q += skip) {
             const j = order[q]!;
             if (j === i) continue;
-            const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!, d2 = ox * ox + oy * oy;
+            const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!, oz = z[i]! - z[j]!, d2 = ox * ox + oy * oy + oz * oz;
             if (d2 >= own2 || d2 < 1e-18) continue;
             const d = Math.sqrt(d2), push = (2 * skip * (1 - d / own)) / d;
-            dx += ox * push; dy += oy * push;
+            dx += ox * push; dy += oy * push; dz += oz * push;
           }
         }
       }
       if (around) {
         // Its neighbours within Range: where they head (Alignment) and where they are (Cohesion). A bird looks at
         // a handful of them, not at every one in a dense flock (CROWD per cell, taken evenly).
-        let ax = 0, ay = 0, mx = 0, my = 0;
+        let ax = 0, ay = 0, az = 0, mx = 0, my = 0, mz = 0;
         const { start, order, cols, rows } = around;
         const c0 = Math.floor((x - around.x) * around.inv), r0 = Math.floor((y - around.y) * around.inv);
         for (let r = Math.max(0, r0 - 1); r <= r0 + 1 && r < rows; r++) for (let c = Math.max(0, c0 - 1); c <= c0 + 1 && c < cols; c++) {
@@ -305,15 +335,15 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
           for (let q = from + (skip > 1 ? i % skip : 0); q < to; q += skip) {
             const j = order[q]!;
             if (j === i) continue;
-            const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!;
-            if (ox * ox + oy * oy >= range2) continue;
-            ax += hx[j]!; ay += hy[j]!; mx -= ox; my -= oy;
+            const ox = x - at[j * 2]!, oy = y - at[j * 2 + 1]!, oz = z[i]! - z[j]!;
+            if (ox * ox + oy * oy + oz * oz >= range2) continue;
+            ax += hx[j]! * level[j]!; ay += hy[j]! * level[j]!; az += hz[j]!; mx -= ox; my -= oy; mz -= oz;
           }
         }
         // (Each as a direction of its own weight: 1 pulls four times as hard as the goal does.)
-        const al = Math.sqrt(ax * ax + ay * ay), ml = Math.sqrt(mx * mx + my * my);
-        if (align > 0 && al > 1e-9) { dx += (4 * align * ax) / al; dy += (4 * align * ay) / al; }
-        if (cohere > 0 && ml > 1e-9) { dx += (4 * cohere * mx) / ml; dy += (4 * cohere * my) / ml; }
+        const al = Math.sqrt(ax * ax + ay * ay + az * az), ml = Math.sqrt(mx * mx + my * my + mz * mz);
+        if (align > 0 && al > 1e-9) { dx += (4 * align * ax) / al; dy += (4 * align * ay) / al; dz += (4 * align * az) / al; }
+        if (cohere > 0 && ml > 1e-9) { dx += (4 * cohere * mx) / ml; dy += (4 * cohere * my) / ml; dz += (4 * cohere * mz) / ml; }
       }
       // (The angle from where it heads to where it wants to go: the shorter way round.)
       const cos = hx[i]!, sin = hy[i]!;
@@ -323,7 +353,16 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       heading[i] = rot;
       // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
       const pace = arrive > 0 ? pace0 * Math.max(0.12, Math.min(1, far / arrive)) : pace0;
-      let vx = Math.cos(rot) * pace, vy = Math.sin(rot) * pace;
+      let along = pace;
+      if (deep) {
+        // Towards the viewer or away: how steeply, turned little by little as its heading is, with a wander of its own.
+        let up = pitch[i]! + turn * (Math.atan2(dz, Math.sqrt(dx * dx + dy * dy)) - pitch[i]!);
+        if (twitch) up += twitch * noise(i * 17.31 + 5000, flock.time * 2.2);
+        pitch[i] = up = Math.max(-1.3, Math.min(1.3, up));
+        z[i] = Math.max(-depth, Math.min(depth, z[i]! + Math.sin(up) * pace));
+        along = Math.cos(up) * pace;
+      }
+      let vx = Math.cos(rot) * along, vy = Math.sin(rot) * along;
       if (taken > 0) {
         air[0] = air[1] = 0;
         airAt(winds!, x, y, flock.time, air);
@@ -349,7 +388,8 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
  * within Range do and Cohesion draws it to where they are (a flock that turns together); Arrive slows them near
  * their goal (they fill a cloud around it) and Clumps lets them fly closer in drifting patches (denser zones). Avoid
  * keeps them out of other objects, Clearance px away from their outlines (from the centre of another Swarm's copies). Aim Outline sends each to a spot of its own on the goals' outlines, spread evenly (a ring, a word), which Flow moves along them. Without goals each one circles its own place. A Wind before it (and in svertikGL a Flow)
- * carries them besides: without goals, Speed is then how hard each pulls back to its place. It is a
+ * carries them besides: without goals, Speed is then how hard each pulls back to its place. With Depth they also fly
+ * nearer and further, up to that far from the drawing's plane. It is a
  * simulation: it steps on from the frame before, and a step back in time starts it again from the start.
  */
 export const swarm = defineModifier({
@@ -371,6 +411,9 @@ export const swarm = defineModifier({
     clearance: { type: 'number', default: 40, min: 0, max: 1000, step: 1, unit: 'px', label: 'Clearance', ramp: false, group: 'Avoid' },
     aim: { type: 'enum', default: 'centre', options: ['centre', 'outline'] as const, label: 'Aim', animatable: false },
     flow: { type: 'number', default: 0, min: -2000, max: 2000, step: 1, unit: 'px/s', label: 'Flow', ramp: false },
+    // Depth: 0, in the drawing's own plane; otherwise how far they fly from it, nearer and further (px).
+    depth: { type: 'number', default: 0, min: 0, max: 3000, step: 1, unit: 'px', label: 'Depth', ramp: false, group: 'Depth' },
+    perspective: { type: 'number', default: 2, min: 1.1, max: 20, step: 0.1, label: 'Perspective', ramp: false, group: 'Depth' },
     orient: { type: 'boolean', default: true, label: 'Orient', animatable: false },
     time: { type: 'number', default: 0, defaultExpr: 'scene.time', min: 0, step: 0.01, unit: 's', label: 'Time', random: false },
     seed: { type: 'seed', default: 1, label: 'Random seed' },
@@ -382,8 +425,25 @@ export const swarm = defineModifier({
     const n = centres.length / 2;
     if (!n) return geo;
     const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time)) : undefined;
-    const { home, at, heading } = flockAt(ctx.id ?? 'swarm', centres, p, swarmGoals(p.goals, ctx.target), spots, swarmObstacles(p.avoid, ctx.target), geo.shapes.find((shape) => shape.wind?.length)?.wind);
+    const { home, at, heading, z, pitch } = flockAt(ctx.id ?? 'swarm', centres, p, swarmGoals(p.goals, ctx.target), spots, swarmObstacles(p.avoid, ctx.target), geo.shapes.find((shape) => shape.wind?.length)?.wind);
     let i = 0;
+    if (p.depth > 0) {
+      // With Depth: each element a card in space, turned the way it flies (see Clone 3D), so a 3D camera goes round them.
+      const { mid, distance } = swarmView(centres, p.depth, p.perspective), cards: CardModel['cards'] = [];
+      perElement(geo, p.seed, (part) => {
+        const k = i++;
+        if (k >= n) return part;
+        const c = p.orient ? Math.cos(heading[k]!) : 1, s = p.orient ? Math.sin(heading[k]!) : 0, cp = p.orient ? Math.cos(pitch[k]!) : 1, sp = p.orient ? Math.sin(pitch[k]!) : 0;
+        const m: CardModel['cards'][number]['m'] = [c * cp, -s, -c * sp, s * cp, c, -s * sp, sp, 0, cp];
+        const ox = mid[0] - home[k * 2]!, oy = mid[1] - home[k * 2 + 1]!;
+        const t: [number, number, number] = [at[k * 2]! - mid[0] + m[0]! * ox + m[1]! * oy, at[k * 2 + 1]! - mid[1] + m[3]! * ox + m[4]! * oy, z[k]! + m[6]! * ox + m[7]! * oy];
+        for (const shape of part.shapes) cards.push({ shape, m, t, copy: k, ...(shape.gridRow !== undefined && shape.gridColumn !== undefined ? { row: shape.gridRow, column: shape.gridColumn } : {}) });
+        return part;
+      });
+      const view: SolidView = { pivot: mid, rotateX: 0, rotateY: 0, rotateZ: 0, distance };
+      const shapes = drawCards(cards, mid, view, undefined, 0, geo.viewBox);
+      return { ...geo, shapes, cards3d: { shapes, cards, mid, view, size: Math.max(ctx.bounds.width, ctx.bounds.height), seen: view, shade: 0 } };
+    }
     return perElement(geo, p.seed, (part) => {
       const k = i++;
       if (k >= n) return part;
