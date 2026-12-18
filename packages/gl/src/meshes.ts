@@ -637,6 +637,14 @@ const MAX_TRIANGLES = 60000;
  * outline's own edges, longer than `edge` (the triangulation drops points along a straight side).
  */
 function refine(points: number[], index: number[], limit: number, edge: number): void {
+  // Never more inside than the cap takes (with room left for the outline): a large fill gets longer inner edges,
+  // not an outline left in long pieces where the cutting stopped.
+  let area = 0;
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t]! * 2, b = index[t + 1]! * 2, c = index[t + 2]! * 2;
+    area += Math.abs((points[b]! - points[a]!) * (points[c + 1]! - points[a + 1]!) - (points[c]! - points[a]!) * (points[b + 1]! - points[a + 1]!)) / 2;
+  }
+  limit = Math.max(limit, Math.sqrt((area * 2.5) / (MAX_TRIANGLES * 0.6)));
   const mids = new Map<number, number>();
   const keyOf = (a: number, b: number) => (a < b ? a * 4194304 + b : b * 4194304 + a);
   let shared = new Set<number>();
@@ -689,9 +697,10 @@ function refine(points: number[], index: number[], limit: number, edge: number):
  * first, then the stroke's, so each copy paints its fill and then its stroke over it. As `strokeFrame`: `center`
  * and `push` (a fill's vertices aren't pushed); `push.z` says which it is, 0 fill and 1 stroke.
  */
-export function copyGeometry(shape: Shape, scale: number, maxLength: number, parts: { fill: boolean; stroke: boolean }): BufferGeometry | null {
-  // (A picture or a pattern bent by the warps shows the triangles it is cut into: inside, as fine as its outline.)
-  const fill = parts.fill ? fillMesh(shape, scale, maxLength, false, MAX_CHECKED, !Number.isFinite(maxLength) ? INNER : shape.imageFill || shape.marble ? PICTURE_INNER : shape.texture ? TEXTURE_INNER : INNER) : null;
+export function copyGeometry(shape: Shape, scale: number, maxLength: number, parts: { fill: boolean; stroke: boolean; fine?: boolean }): BufferGeometry | null {
+  // (A picture or a pattern bent by the warps shows the triangles it is cut into: inside, as fine as its outline.
+  // `fine`: a Lift, whose steep slopes show any longer edge as a kink, inside as fine as its outline.)
+  const fill = parts.fill ? fillMesh(shape, scale, maxLength, false, MAX_CHECKED, !Number.isFinite(maxLength) ? INNER : parts.fine ? 1 : shape.imageFill || shape.marble ? PICTURE_INNER : shape.texture ? TEXTURE_INNER : INNER) : null;
   const stroke = parts.stroke ? strokeFrame(shape, scale, maxLength) : null;
   if (!fill && !stroke) return null;
   const filled = fill ? fill.points.length / 2 : 0, stroked = stroke ? stroke.getAttribute('center').count : 0;

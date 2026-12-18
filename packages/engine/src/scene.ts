@@ -132,6 +132,20 @@ export interface CameraNode extends NodeBase {
   depth?: number;
 }
 
+/** The document's light (see `SceneV1.light`). */
+export interface SceneLight {
+  angle?: number | { $expr: string; fallback: number };
+  elevation?: number | { $expr: string; fallback: number };
+  color?: string;
+  ambient?: number | { $expr: string; fallback: number };
+  shine?: number | { $expr: string; fallback: number };
+}
+
+/** The document's light with its values worked out, and its defaults. */
+export interface ResolvedLight { angle: number; elevation: number; color: string; ambient: number; shine: number }
+
+export const LIGHT_DEFAULTS: ResolvedLight = { angle: 225, elevation: 45, color: '#ffffff', ambient: 0.35, shine: 0.3 };
+
 export type SceneNode = ObjectNode | ShapeNode | GroupNode | InstanceNode | EffectorNode | CameraNode;
 
 /**
@@ -244,6 +258,13 @@ export interface SceneV1 {
    * (`createPlayer`, the editor canvas) paint it on the stage behind the <svg>, Contain's bands included.
    */
   background?: string;
+  /**
+   * The document's light (absent: off): one light for everything with relief (Lift, Fold, Relief), so it is lit
+   * from the same side. `angle` (degrees, where it comes from: 0 right, 90 below), `elevation` (degrees above the
+   * page), `color`, `ambient` (0–1: how much reaches the side turned away), `shine` (0–1). Numbers or formulas.
+   * svertikGL only: SVG, Lottie and the CLI draw as before. Fold and Relief take it instead of their own light.
+   */
+  light?: SceneLight;
   /**
    * Master volume for the scene's sounds (Event › Sound), 0–1 (absent: 1). A composition's multiplies the Sounds
    * inside it, on top of the scene's.

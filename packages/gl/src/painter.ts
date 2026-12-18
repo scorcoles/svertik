@@ -1078,7 +1078,7 @@ export function createPainter(tag = ''): Painter {
         // The same object with another outline (it is being edited, or is seen at another size): its shader stays,
         // which is what takes long to make, and only its mesh is made again.
         else if ((built = pool.find((b) => b.look === look && b.owner === shape.node && fits(b)))) {
-          const strip = copyGeometry({ ...layout.drawing, style }, detail, maxLength, { fill: filled, stroke: stroked });
+          const strip = copyGeometry({ ...layout.drawing, style }, detail, maxLength, { fill: filled, stroke: stroked, fine: warpKinds.includes('lift') });
           if (!strip) return;
           const copies = new InstancedBufferGeometry();
           copies.index = strip.index;
@@ -1094,7 +1094,7 @@ export function createPainter(tag = ''): Painter {
           buffer.setUsage(DynamicDrawUsage);
           const uniforms = batchUniforms(program, warpKinds, tintTargets, fieldTargets, !!tex, !!pic, reliefKind(rel), preKinds, !!grad);
           const drawing: Shape = { ...layout.drawing, style };
-          const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked });
+          const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked, fine: warpKinds.includes('lift') });
           if (!strip) return;
           const flock = swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null) : null;
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
@@ -1200,12 +1200,14 @@ export function createPainter(tag = ''): Painter {
         const weave = batch.weave;
         // (Woven batches share their steps of depth: taken by the first of them that is drawn.)
         let from = depth;
-        if (!weave) depth += layout.count * layers + 1;
+        // A Lift's copies each take many steps, to sort their own sheet's points by how near they come (batch.ts).
+        const span = !weave && warpKinds.includes('lift') ? Math.max(1, Math.min(512, Math.floor(200000 / (layout.count * layers)))) : 1;
+        if (!weave) depth += layout.count * layers * span + 1;
         else if (woven.has(weave.group)) from = woven.get(weave.group)!;
         else { woven.set(weave.group, from); depth += layout.count * weave.stride + 1; }
         uniforms.depth.value = flat ? -900 + (from + (weave?.offset ?? 0)) * DEPTH_STEP : 0;
         uniforms.layers.value = layers;
-        uniforms.stride.value = weave?.stride || layers;
+        uniforms.stride.value = weave?.stride || layers * span;
         uniforms.width.value = width;
         uniforms.scale.value = baseScale;
         // (A gradient's own opacity is the shader's: not its first stop's.)

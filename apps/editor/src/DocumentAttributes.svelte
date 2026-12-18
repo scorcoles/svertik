@@ -1,8 +1,8 @@
 <script lang="ts">
   import { setFormulaWhere, t } from '@svertik/ui';
   // With nothing selected: the document. Its size is what is exported and what Play mode shows.
-  import { Button, Checkbox, ColorField, IconButton, NumberField, ParamRow, Section, Segmented, Select, Slider } from '@svertik/ui';
-  import { variableUses, type CustomVariable, type ViewportFit } from '@svertik/engine';
+  import { Button, Checkbox, ColorField, IconButton, NumberField, ParamList, ParamRow, Section, Segmented, Select, Slider } from '@svertik/ui';
+  import { LIGHT_PARAMS, variableUses, type CustomVariable, type ViewportFit } from '@svertik/engine';
   import { showUse } from './variable-uses';
   import { DEFAULT_CANVAS, type Editor } from './editor.svelte';
   import VariableList from './VariableList.svelte';
@@ -33,7 +33,7 @@
   ];
   const CUSTOM = 'Custom';
   const preset = $derived(PRESETS.find(([, w, h]) => doc && w === doc.width && h === doc.height)?.[0] ?? CUSTOM);
-  let sectionOpen = $state({ size: true, time: true, seed: true, canvas: true, sound: true, variables: true });
+  let sectionOpen = $state({ size: true, time: true, seed: true, canvas: true, light: true, sound: true, variables: true });
   const custom = $derived(editor.scene?.custom ?? {});
   function setMode(mode: string) {
     if (mode === 'auto') editor.setDocument(null);
@@ -48,7 +48,7 @@
     editor.renameCustomVariable(from, to);
   }
   function setAllSections(open: boolean) {
-    sectionOpen = { size: open, time: open, seed: open, canvas: open, sound: open, variables: open };
+    sectionOpen = { size: open, time: open, seed: open, canvas: open, light: open, sound: open, variables: open };
   }
 </script>
 
@@ -127,6 +127,14 @@
         <IconButton icon="eyedropper" label={canPick ? t('Pick document background from screen') : t('Screen color picker is not supported in this browser')} disabled={!canPick || pickingBackground} onclick={pickBackground} />
       </span>
     </ParamRow>
+  </Section>
+  <Section title={t('Lighting')} bind:open={sectionOpen.light}>
+    <ParamRow label={t('Document light')} for="doc-light" info={t('One light for everything with relief (Lift, Fold, Relief), so it is all lit from the same side; Fold and Relief take it instead of their own. GPU only.')} showInfo={editor.showInfo}>
+      <Checkbox id="doc-light" label={t('Light everything with relief from the same side')} checked={!!editor.projectScene?.light} onchange={(value) => editor.setLight(value)} />
+    </ParamRow>
+    {#if editor.projectScene?.light}
+      <ParamList swatches={editor.docColors} params={Object.entries(LIGHT_PARAMS)} values={editor.projectScene.light as Record<string, unknown>} onchange={(name, value) => editor.setLightParam(name, value)} />
+    {/if}
   </Section>
   <Section title={t('Time')} bind:open={sectionOpen.time}>
     <ParamRow label={t('Infinite')} for="doc-infinite-time" info={editor.animation?.infinite ? "The clock keeps running after the duration. Timeline tracks hold their final state; use a looping composition for repetition." : undefined} showInfo={editor.showInfo}>

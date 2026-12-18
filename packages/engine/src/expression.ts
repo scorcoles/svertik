@@ -1,6 +1,6 @@
 import { noise2D, rng } from './random';
 import { copyScene } from './scene-copy';
-import { CLOCK_FIELDS, DEVICE_FIELDS, customNumber, customTexts, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
+import { CLOCK_FIELDS, DEVICE_FIELDS, LIGHT_DEFAULTS, type ResolvedLight, customNumber, customTexts, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
 import type { ModifierInstance } from './engine';
 import { objectValues, readsObjects, sceneNames } from './object-names';
@@ -857,7 +857,63 @@ type FormulaOptions = { randomSalt?: number; memory?: ExpressionMemory; defaults
  * (the first, the fallbacks), until nothing changes; a cycle settles on what its last pass gave.
  */
 export function evaluateSceneExpressions(scene: SceneV1, options: FormulaOptions = {}): SceneV1 {
-  return ahead(resolvePasses(scene, options));
+  return ahead(lit(resolvePasses(scene, options), options));
+}
+
+/** The document's light with its formulas worked out at the scene's time (null when it has none). */
+export function resolveLight(scene: SceneV1, options: Pick<FormulaOptions, 'randomSalt' | 'memory'> = {}): ResolvedLight | null {
+  const l = scene.light;
+  if (!l || typeof l !== 'object') return null;
+  let context: ExpressionContext | null = null;
+  const num = (v: unknown, fallback: number) => {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (!isNumericExpression(v)) return fallback;
+    context ??= { ...evaluateSceneVariables(scene, scene.at ?? 0, options.randomSalt ?? 0, options.memory), randomSalt: options.randomSalt ?? 0 };
+    try { const n = evaluateExpression(v.$expr, context); return Number.isFinite(n) ? n : v.fallback; } catch { return v.fallback; }
+  };
+  const unit = (v: number) => Math.max(0, Math.min(1, v));
+  return {
+    angle: num(l.angle, LIGHT_DEFAULTS.angle),
+    elevation: Math.max(1, Math.min(90, num(l.elevation, LIGHT_DEFAULTS.elevation))),
+    color: typeof l.color === 'string' && l.color ? l.color : LIGHT_DEFAULTS.color,
+    ambient: unit(num(l.ambient, LIGHT_DEFAULTS.ambient)),
+    shine: unit(num(l.shine, LIGHT_DEFAULTS.shine)),
+  };
+}
+
+/**
+ * The document's light handed to what shades: Lift gets it whole (it has no light of its own), Fold and Relief
+ * take it instead of their own (their angle, elevation, colour, ambient and shine).
+ */
+function lit(scene: SceneV1, options: FormulaOptions): SceneV1 {
+  const light = resolveLight(scene, options);
+  if (!light) return scene;
+  let changed = false;
+  const stack = (list: ModifierInstance[] | undefined): ModifierInstance[] | undefined => {
+    if (!list?.length) return list;
+    let out: ModifierInstance[] | null = null;
+    list.forEach((m, i) => {
+      const children = stack(m.children);
+      let next: ModifierInstance | null = null;
+      if (m.type === 'lift') next = { ...m, light };
+      else if (m.type === 'fold') next = { ...m, params: { ...m.params, light: light.angle, highlight: light.color, shine: light.shine } };
+      else if (m.type === 'relief') next = { ...m, params: { ...m.params, angle: light.angle, elevation: light.elevation, light: light.color, ambient: light.ambient, specular: light.shine } };
+      if (!next && children === m.children) return;
+      out ??= list.slice();
+      out[i] = { ...(next ?? m), ...(children ? { children } : {}) };
+      changed = true;
+    });
+    return out ?? list;
+  };
+  const node = (n: SceneNode): SceneNode => {
+    const s = stack(n.stack);
+    const kids = n.children?.map(node);
+    const kidsChanged = !!kids && kids.some((k, i) => k !== n.children![i]);
+    if (s === n.stack && !kidsChanged) return n;
+    return { ...n, ...(s ? { stack: s } : {}), ...(kidsChanged ? { children: kids } : {}) } as SceneNode;
+  };
+  const objects = scene.objects.map(node);
+  return changed ? { ...scene, objects } : scene;
 }
 
 /** The effects that simulate step by step from time 0: the document's Head start puts their clock ahead. */

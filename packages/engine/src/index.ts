@@ -28,6 +28,7 @@ export { resizeOffset, resizeShapeParams, shapeResizes } from './resize';
 export * from './fonts';
 export * from './animation';
 export * from './expression';
+export * from './light';
 export * from './interactions';
 export { validateScene, type SceneReport } from './validate';
 export * from './modifiers';

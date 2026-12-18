@@ -198,6 +198,8 @@ export interface ModifierContext {
   element?: { index: number; count: number };
   /** Inside a group with Physics: that Physics owns the simulation (Gravity hands it its forces). */
   inWorld?: boolean;
+  /** The document's light (Document › Light), when it has one: Lift shades by it on the GPU. */
+  light?: import('./scene').ResolvedLight;
   /** Each: the context its children's formulas run in (scene values, props), from the scene's formula pass. */
   expressions?: unknown;
   /** Each: its own formulas that read the element (`where`), kept to be worked out per element. */

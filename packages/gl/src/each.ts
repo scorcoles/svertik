@@ -1686,7 +1686,7 @@ export interface Warp {
    * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
    * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
    */
-  type: 'spherize' | 'twist' | 'tunnel' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'noise' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight' | 'lift' | 'liftview' | 'weigh' | 'weighmore' | 'attract' | 'liftmap' | 'attractfield' | 'whole' | 'wholeend';
+  type: 'spherize' | 'twist' | 'tunnel' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'noise' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight' | 'lift' | 'liftview' | 'weigh' | 'weighmore' | 'attract' | 'liftmap' | 'liftlight' | 'attractfield' | 'whole' | 'wholeend';
   values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number;
   /** `liftmap`: the height map (Geometry.heights' key) the painter gives it. */ map?: string;
   /** `attractfield`: the distance grid the painter gives it as a texture. */ grid?: DistanceGrid }
@@ -1759,7 +1759,7 @@ export function warpAll(warps: readonly Warp[], x: number, y: number, pivot?: re
       continue;
     }
     if (warp.type === 'wholeend') continue;
-    if (warp.type === 'foldlight' || warp.type === 'foldwave' || warp.type === 'liftview' || warp.type === 'liftmap' || warp.type === 'weighmore') continue;
+    if (warp.type === 'foldlight' || warp.type === 'foldwave' || warp.type === 'liftview' || warp.type === 'liftmap' || warp.type === 'liftlight' || warp.type === 'weighmore') continue;
     if (warp.type === 'lift') { const view = warps[i + 1]; if (view) p = liftedPoint(warp.values, view.values, p[0], p[1]); continue; }
     if (warp.type === 'keep') held.push({ at: p, values: warp.values });
     else if (warp.type === 'weigh') held.push({ at: p, values: warp.values, more: warps[i + 1]?.values });
@@ -2527,6 +2527,12 @@ export const deferredWarps: Record<string, ModifierDef<any>> = {
     const other = p.from === 'object' && p.source ? ctx?.target?.(p.source) : null;
     const ob = other?.shapes.length ? bounds(other) : null;
     if (ob && ob.width > 0 && ob.height > 0) warps.push({ type: 'liftmap', values: [ob.x, ob.y, ob.width, ob.height, 1, 1, 0, Math.max(0, Number(p.softness ?? 0))], size: Math.max(ob.width, ob.height) / 64, map: heightKey(p.source, 'local') });
+    // The document's light (Document › Light): where it comes from, how much the side turned away keeps, its shine and colour (the shader's alone).
+    const l = ctx?.light;
+    if (l) {
+      const a = (l.angle * Math.PI) / 180, e = (l.elevation * Math.PI) / 180, c = parseColor(l.color) ?? [255, 255, 255, 1];
+      warps.push({ type: 'liftlight', values: [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e), l.ambient, l.shine, c[0] / 255, c[1] / 255, c[2] / 255], size: Infinity });
+    }
     return warps;
   }),
   spherize: deferredWarp(realOf('spherize'), (p, b) => {

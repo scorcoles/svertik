@@ -41,6 +41,18 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
   if (!Array.isArray(raw.objects)) return { errors: [...errors, 'objects must be an array'], warnings };
   const scene = raw as SceneV1;
   if (scene.clipToDocument !== undefined && typeof scene.clipToDocument !== 'boolean') errors.push('clipToDocument must be true or false');
+  if (scene.light !== undefined) {
+    const l = scene.light as unknown;
+    if (!l || typeof l !== 'object' || Array.isArray(l)) errors.push('light must be an object: { angle, elevation, color, ambient, shine }');
+    else {
+      const known = new Set(['angle', 'elevation', 'color', 'ambient', 'shine']);
+      for (const [k, v] of Object.entries(l as Record<string, unknown>)) {
+        if (!known.has(k)) warnings.push(`light: unknown value "${k}"`);
+        else if (k === 'color') { if (typeof v !== 'string' || !parseColor(v)) errors.push('light.color must be a hex colour'); }
+        else if (!(typeof v === 'number' && Number.isFinite(v)) && !(v && typeof v === 'object' && typeof (v as { $expr?: unknown }).$expr === 'string')) errors.push(`light.${k} must be a number or a formula`);
+      }
+    }
+  }
   if (scene.background !== undefined && (typeof scene.background !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(scene.background) || !parseColor(scene.background))) errors.push('background must be a hex colour (#rrggbb or #rrggbbaa)');
   if (scene.fullViewport !== undefined && typeof scene.fullViewport !== 'boolean' && !['contain', 'cover', 'stretch', 'adapt'].includes(scene.fullViewport as string)) errors.push('fullViewport must be true/false or "contain", "cover", "stretch" or "adapt"');
   if (scene.adaptContent !== undefined && typeof scene.adaptContent !== 'boolean') errors.push('adaptContent must be true or false');

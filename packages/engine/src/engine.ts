@@ -37,6 +37,8 @@ export interface ModifierInstance {
   scene?: SceneSpace;
   /** Runtime only, never saved: inside a group with Physics (Gravity then hands its forces to it). */
   inWorld?: boolean;
+  /** Runtime only, never saved: the document's light, worked out, for an effect that shades (Lift). */
+  light?: import('./scene').ResolvedLight;
   /** Runtime only, never saved: the context an Each's children's formulas run in (from the formula pass). */
   eachContext?: unknown;
   /** What an Each's formulas read of the frame (see readsOf in expression.ts): its part of the step's key. */
@@ -203,7 +205,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     stack.forEach((inst, i) => {
       if (refs) refs[inst.id] = inst.linked ? { ...ref, input: geo } : ref;
       const marked = () => { if (refs && inst.linked && geo.marks) refs[inst.id]!.marks = geo.marks; };
-      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i), inst.baked ?? 0]);
+      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.light ?? 0, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i), inst.baked ?? 0]);
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
       const same = (deps: [string, number][] | undefined) => !!deps && !!target?.fingerprint && deps.every(([id, h]) => target.fingerprint!(id) === h);
@@ -278,7 +280,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           })() : undefined;
           const startedAt = stackProfile.on ? performance.now() : 0;
           interaction.drafted = false;
-          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(inst.type === 'each' && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) }));
+          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.light ? { light: inst.light } : {}), ...(isFinal(inst, i) ? { final: true } : {}), following: stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type), ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' ? { expressions: inst.eachContext, ...(inst.type === 'each' && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) }));
           drafted = interaction.drafted;
           if (stackProfile.on) stackProfile.add(inst.id, inst.type, performance.now() - startedAt);
           if (def.reframe) {

@@ -81,6 +81,8 @@ import {
   sceneNames,
   type SceneNames,
   menuOf,
+  LIGHT_DEFAULTS,
+  type SceneLight,
 } from '@svertik/engine';
 import { builtins } from './effects';
 import { BASIC_BRUSHES, BASIC_SAMPLE, DEFAULT_BRUSH, basicBrush } from './basic-brushes';
@@ -814,6 +816,20 @@ export class Editor {
     const next = Math.max(0, Math.min(1, volume));
     if (!root || next === (root.volume ?? 1)) return;
     if (next === 1) delete root.volume; else root.volume = next;
+    this.record();
+  }
+  /** The document's light (Document › Light): on with its defaults, or off (gone from the scene). */
+  setLight(on: boolean) {
+    const root = this.#rootScene;
+    if (!root || on === !!root.light) return;
+    if (on) root.light = { angle: LIGHT_DEFAULTS.angle, elevation: LIGHT_DEFAULTS.elevation, ambient: LIGHT_DEFAULTS.ambient, shine: LIGHT_DEFAULTS.shine };
+    else delete root.light;
+    this.record();
+  }
+  setLightParam(name: string, value: unknown) {
+    const root = this.#rootScene;
+    if (!root?.light) return;
+    root.light = { ...root.light, [name]: value } as SceneLight;
     this.record();
   }
   setBackground(color: string) {

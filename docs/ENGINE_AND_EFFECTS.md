@@ -432,7 +432,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `center`: point, default `[0.5,0.5]`, fraction
    - `radius`: number, default `0.5`, 0..2, fraction
    - `strength`: number, default `0.5`, -4..4
-4. **`lift`** (Lift, menu Deform): Raises the drawing into a relief of smooth noise and shows it tilted, as a sheet held in front of the camera and leant back. Height (a fraction of the drawing's size), Frequency and Detail shape the relief, Evolution moves it and Seed changes it; Tilt leans it (0: seen from straight above, flat; towards 90: edge on), Turn sets the way it leans, Perspective makes what comes nearer larger, about Center. From Object takes the height from another object's brightness instead (white the highest: a hidden gradient, text or picture), Softness px soft at its edges: 0 sharp steps, more gentle slopes; Edge says where that slope lies: across the outline (Center), wholly Outside it (the object keeps its full height up to its outline) or Inside it (nothing rises past the outline; a Softness over half the object's thickness leaves it low). The noise's values are not used then. Points spread evenly over the sheet bunch up where it is seen edge on: after Dust, folds appear there by themselves, bright ridges of dust; lines become a landscape of wire. In svertikGL it bends the drawing on the GPU, after a Clone or Dust too.
+4. **`lift`** (Lift, menu Deform): Raises the drawing into a relief of smooth noise and shows it tilted, as a sheet held in front of the camera and leant back. Height (a fraction of the drawing's size), Frequency and Detail shape the relief, Evolution moves it and Seed changes it; Tilt leans it (0: seen from straight above, flat; towards 90: edge on), Turn sets the way it leans, Perspective makes what comes nearer larger, about Center. From Object takes the height from another object's brightness instead (white the highest: a hidden gradient, text or picture), Softness px soft at its edges: 0 sharp steps, more gentle slopes; Edge says where that slope lies: across the outline (Center), wholly Outside it (the object keeps its full height up to its outline) or Inside it (nothing rises past the outline; a Softness over half the object's thickness leaves it low). The noise's values are not used then. Points spread evenly over the sheet bunch up where it is seen edge on: after Dust, folds appear there by themselves, bright ridges of dust; lines become a landscape of wire. In svertikGL it bends the drawing on the GPU, after a Clone or Dust too. With a document light (Document › Lighting) it is shaded by its slopes, lit from that side.
    - `from`: "noise" | "object", default `"noise"`, not animatable
    - `source` (**Object**): node, default `""`, only when `from` is `object`
    - `softness`: number, default `12`, 0..400, px, only when `from` is `object`
@@ -2266,6 +2266,16 @@ A Gravity or a Physics can be **baked**: its motion is worked out once and kept,
 - **JSON**: `SceneV1.bakes`, by the id of the effect: `{ "fall": { fps, start, frames, seconds, unit, bodies, data, hits?, check } }`, or `{ "fall": { "href": "Name.bake.json" } }`. Don't write it by hand; `bakeSimulation(engine, scene, id, { seconds })` makes one. A bake whose file is missing is ignored: the scene simulates.
 
 What is kept is the motion (and the hits, so Event › Impact and its Sounds still fire); colours and other effects stay live. While baked, the pointer doesn't move the bodies (Click push, Hover push, Drag & throw, Burst), and the fall is the one of the size it was baked at: with Adapt, or with a seed that changes on load, it doesn't follow the screen or the seed. Soft bodies, and the simulations on the GPU (Sand, Marble, Swarm…), can't be baked.
+
+## Document light (`light`)
+
+`light` on SceneV1 (absent = off; editor: **Document → Lighting**) is one light for everything with relief, so it is all lit from the same side: `{ "angle": 225, "elevation": 45, "color": "#ffffff", "ambient": 0.35, "shine": 0.3 }` (`angle` in degrees, where it comes from: 0 right, 90 below; `elevation` degrees above the page, 1–90; `ambient` 0–1, how much the side turned away keeps; `shine` 0–1). Numbers or formulas (`{ "$expr", "fallback" }`), so it can move.
+
+- **Lift** has no light of its own: with a document light each pixel of the lifted sheet is shaded by its slope, darker turned away and a little brighter towards it, tinted by the light's colour, with a shine. Flat ground keeps its colour.
+- **Fold** and **Relief** take it instead of their own (Fold's Light, Highlight and Shine; Relief's angle, elevation, light colour, ambient and specular).
+- Flat drawings are not lit.
+
+svertikGL only: SVG, Lottie and the CLI draw as before.
 
 ## A head start for simulations (`headStart`)
 
