@@ -9,7 +9,7 @@ export const spirograph = defineModifier({
     ring: { type: 'number', default: 84, min: 12, max: 160, step: 1, label: 'Ring teeth', ramp: false },
     wheel: { type: 'number', default: 23, min: 2, max: 80, step: 1, label: 'Wheel teeth', ramp: false },
     pen: { type: 'number', default: 0.82, min: 0, max: 2, step: 0.01, label: 'Pen offset', ramp: false },
-    phase: { type: 'angle', default: 0, label: 'Phase' },
+    phase: { type: 'angle', default: 0, rate: 90, label: 'Phase' },
     detail: { type: 'number', default: 1800, min: 120, max: 4096, step: 1, label: 'Detail', ramp: false, animatable: false },
   },
   apply(geo, p): Geometry {

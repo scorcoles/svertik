@@ -14,7 +14,7 @@ export const stringart = defineModifier({
   params: {
     points: { type: 'number', default: 120, min: 8, max: 256, step: 1, label: 'Points', ramp: false, random: [48, 160] },
     skip: { type: 'number', default: 37, min: 1, max: 255, step: 1, label: 'Skip', ramp: false, random: [11, 53] },
-    phase: { type: 'angle', default: 0, label: 'Phase' },
+    phase: { type: 'angle', default: 0, rate: 90, label: 'Phase' },
     inside: { type: 'boolean', default: true, label: 'Inside', animatable: false, random: false },
   },
   apply(geo, p, ctx): Geometry {

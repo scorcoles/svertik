@@ -95,7 +95,7 @@ export const fold = defineModifier({
     folds: { type: 'number', default: 6, min: 1, max: 60, step: 1, label: 'Folds' },
     perspective: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Perspective' },
     angle: { type: 'angle', default: 0, label: 'Angle' },
-    phase: { type: 'angle', default: 0, label: 'Phase' },
+    phase: { type: 'angle', default: 0, rate: 90, label: 'Phase' },
     light: { type: 'angle', default: 200, label: 'Light' },
     lighting: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Lighting' },
     shine: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Shine' },

@@ -64,7 +64,7 @@ export const clone3d = defineModifier({
     count: { type: 'number', default: 8, min: 1, max: 400, step: 1, label: 'Count', ramp: false, showIf: { mode: ['radial', 'sphere', 'line'] } },
     axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial'] } },
     radius: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.05, unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere'] } },
-    phase: { type: 'angle', default: 0, label: 'Phase', showIf: { mode: ['radial', 'sphere'] } },
+    phase: { type: 'angle', default: 0, rate: 90, label: 'Phase', showIf: { mode: ['radial', 'sphere'] } },
     align: { type: 'boolean', default: true, label: 'Align', showIf: { mode: ['radial', 'sphere'] } },
     offsetX: { type: 'number', default: 1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset X', showIf: { mode: ['line'] } },
     offsetY: { type: 'number', default: 0, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Y', showIf: { mode: ['line'] } },

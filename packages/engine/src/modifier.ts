@@ -14,6 +14,11 @@ interface ParamBase {
   linked?: boolean;
   /** Can be animated on the timeline. Yes by default. */
   animatable?: boolean;
+  /**
+   * How much it usually goes on in a second when it follows time (Evolution, Phase): editors offer to make it
+   * `scene.time × rate` with one click.
+   */
+  rate?: number;
   /** Section of the attributes panel where it shows. Without a group: the main section. */
   group?: string;
   /** Inside Step, does it grow with each copy? By default numbers and angles do. */

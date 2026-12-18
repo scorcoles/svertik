@@ -9,7 +9,7 @@ export const wave = defineModifier({
   params: {
     amplitude: { type: 'number', default: 0.05, min: 0, max: 0.5, step: 0.005, unit: 'fraction' },
     wavelength: { type: 'number', default: 0.5, min: 0.01, max: 2, step: 0.01, unit: 'fraction', ramp: false },
-    phase: { type: 'angle', default: 0 },
+    phase: { type: 'angle', default: 0, rate: 90 },
     direction: { type: 'angle', default: 0 },
   },
   apply(geo, p, ctx) {

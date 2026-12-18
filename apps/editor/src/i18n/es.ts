@@ -1353,6 +1353,8 @@ export const ES: Record<string, string> = {
   'Stars': 'Estrellas',
   'Subtle': 'Sutil',
   'Sun': 'Sol',
+  'Follow time': 'Seguir el tiempo',
+  'Make it go on with time ({rate} a second), as a formula': 'Que avance con el tiempo ({rate} por segundo), como fórmula',
   'Bulb': 'Bombilla',
   'Sway': 'Vaivén',
   'Swell': 'Marejada',

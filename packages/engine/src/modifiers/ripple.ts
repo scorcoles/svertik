@@ -9,7 +9,7 @@ export const ripple = defineModifier({
   params: {
     amplitude: { type: 'number', default: 0.03, min: 0, max: 0.2, step: 0.005, unit: 'fraction' },
     wavelength: { type: 'number', default: 0.15, min: 0.02, max: 1, step: 0.01, unit: 'fraction', ramp: false },
-    phase: { type: 'angle', default: 0 },
+    phase: { type: 'angle', default: 0, rate: 90 },
     decay: { type: 'number', default: 1, min: 0, max: 5, step: 0.1, ramp: false },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction' },
   },

@@ -79,7 +79,7 @@ export const lift = defineModifier({
     turn: { type: 'angle', default: 0, label: 'Turn', group: 'View' },
     perspective: { type: 'number', display: 'percent', default: 0, min: 0, max: 1, step: 0.01, label: 'Perspective', group: 'View' },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', group: 'View' },
-    evolution: { type: 'number', default: 0, step: 0.01, group: 'Variation', showIf: { from: ['noise'] } },
+    evolution: { type: 'number', default: 0, step: 0.01, group: 'Variation', rate: 0.3, showIf: { from: ['noise'] } },
     seed: { type: 'seed', default: 1, group: 'Variation', showIf: { from: ['noise'] } },
   },
   apply(geo, p, ctx) {

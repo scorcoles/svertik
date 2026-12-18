@@ -37,7 +37,7 @@ export const texture = defineModifier({
     amount: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount', showIf: { pattern: ['stripes', 'rings', 'contours', 'dots', 'caustics', 'glitter'] } },
     jitter: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Jitter', showIf: { pattern: ['voronoi', 'caustics', 'bubbles'] } },
     edge: { type: 'number', default: 2, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Edge', showIf: { pattern: ['voronoi'] } },
-    evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution' },
+    evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution', rate: 0.3 },
     copyStep: { type: 'number', default: 0, step: 0.001, label: 'Per copy' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, label: 'Seed' },
     warp: { type: 'number', default: 0, min: 0, max: 4, step: 0.01, label: 'Warp', group: 'Warp' },

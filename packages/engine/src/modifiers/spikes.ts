@@ -21,7 +21,7 @@ export const spikes = defineModifier({
     curve: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Curve' },
     width: { type: 'number', default: 1, min: 0.05, max: 1, step: 0.01, unit: 'fraction', label: 'Width', neutral: 1 },
     lean: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, label: 'Lean' },
-    phase: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, unit: 'fraction', label: 'Phase' },
+    phase: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, unit: 'fraction', label: 'Phase', rate: 0.25 },
   },
   apply(geo, p) {
     const count = Math.max(1, Math.min(MAX_SPIKES, Math.round(p.count)));

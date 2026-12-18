@@ -217,6 +217,10 @@
       {#if spec.type === 'angle'}
         <AngleDial value={value as number} {label} {onchange} />
       {/if}
+      {#if advanced && spec.rate && (spec.type === 'number' || spec.type === 'angle')}
+        <!-- It usually follows time: one click makes it go on by itself (a formula of scene.time, from where it is). -->
+        <IconButton icon="frame" label={t('Follow time')} title={t('Make it go on with time ({rate} a second), as a formula', { rate: String(spec.rate) })} onclick={() => { const from = Number(value) || 0; onchange({ $expr: `${from ? `${from} + ` : ''}scene.time * ${spec.rate}`, fallback: from }); }} />
+      {/if}
       {#if spec.type === 'number' && spec.min !== undefined && spec.max !== undefined && percent === null}
         <Slider value={value as number} min={spec.min} max={spec.max} step={spec.step ?? 0.01} curve={spec.sliderCurve} label={label} width={advanced ? '72px' : '100px'} {onchange} />
       {/if}
