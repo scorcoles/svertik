@@ -1283,9 +1283,10 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
-        // (Drawn again in a map of blur: the same copies, where the frame's own painter has them.)
-        const lent = shape.tone && swarm ? crew.get(swarm.key) ?? null : null;
-        if (shape.tone && !lent) return;
+        // (Drawn again, in a map of blur or on the other side of a flat drawing: the same copies, where the frame's own
+        // painter has them.)
+        const borrows = !!swarm && (!!shape.tone || !!shape.space?.again), lent = borrows ? crew.get(swarm!.key) ?? null : null;
+        if (borrows && !lent) return;
         const fits = (b: BatchBuilt) => b.frame !== frame && (lent ? b.flock === lent : swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count && b.flock.deep === (swarm.depth ?? 0) > 0 && fluidFits(b.flock.fluid, swarm.flow ?? null) : !b.flock && b.capacity >= layout.count);
         let built = pool.find((b) => b.signature === signature && fits(b));
         if (built) reused += layout.count;
@@ -1422,7 +1423,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
         uniforms.depth.value = flat ? -900 + (from + (weave?.offset ?? 0)) * DEPTH_STEP : 0;
         uniforms.layers.value = layers;
         if (stands && built.flock) {
-          const { rows, centre, distance, slice: at, tone } = uniforms.space, own = built.flock.uniforms, sp = shape.space;
+          const { rows, centre, distance, slice: at, tone, between } = uniforms.space, own = built.flock.uniforms, sp = shape.space;
           if (sp) {
             // The drawing's place in the document first (its depth grows with it), then the camera.
             const b = base.elements, v = sp.view, w = b[15]!, grown = baseScale;
@@ -1438,6 +1439,8 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
             centre.value.set(mid.x, mid.y);
             distance.value = own.distance.value;
           }
+          const [least, most] = sp?.between ?? [-Infinity, Infinity], grown = sp ? baseScale : 1;
+          between.value.set(Math.max(-1e9, least / grown), Math.min(1e9, most / grown));
           at.value.set(stands.lo, stands.by);
           if (shape.tone) tone.value.set(shape.tone[0], shape.tone[1]);
         }
@@ -1780,6 +1783,8 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
           flush();
           const stands = standsIn(shape);
           if (!stands) slice = null;
+          // (What waits on a sheet takes its depths as it closes: before this one's.)
+          else if ((slice as Slice | null)?.space !== stands[0]) closeSheet();
           drawBatch(shape, batch, stands ? sliceAt(at, stands[0]) : null);
           continue;
         }

@@ -25,7 +25,7 @@ describe('svertikGL Swarm › Avoid', () => {
       const flock = eachBatchOf(geo.shapes.find((s) => s.node === 'dots')!)!.flock!;
       const posts = eachBatchOf(geo.shapes.find((s) => s.node === 'posts')!)!.flock!;
       expect(posts.anchors).toBeDefined();
-      const got = Array.from(flock.obstacles!.points);
+      const got = Array.from(flock.obstacles!.points).filter((_, i) => i % 3 < 2);
       expect(got).toHaveLength(128);
       // Where the posts start, 500 px to the right (the dots' coordinates).
       for (let i = 0; i < 64; i++) {

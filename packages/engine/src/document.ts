@@ -1,5 +1,6 @@
 // Scene: several objects and groups, each with its own effect stack and placement.
 
+import { targetSpace, type TargetSpace } from './spacewalls';
 import { rng } from './random';
 import { interaction } from './interaction';
 import { transformForce, transformPins, transformWinds, bounds, centroid, heightKey, isPendingCopy, mapPoints, movePlacedCopy, placeInstance, withTags, type Bounds, type FilterDef, type FilterStep, type Geometry, type Shape, type ShapeLocal, type Vec2 } from './geometry';
@@ -303,6 +304,8 @@ export type TargetLookup = ((id: string, paint?: boolean) => Geometry | null) & 
   variant?: (id: string, salt: number) => Geometry | null;
   /** The object `id` as it comes into its effect `effect` (an Intersection's, linked): see InputLookup. */
   input?: InputLookup;
+  /** How near the object `id` stands, and its faces when it is a solid (see spacewalls.ts). */
+  space?: (id: string) => TargetSpace | null;
 };
 
 /**
@@ -369,7 +372,7 @@ export function createDocumentEvaluator(
   const groupInputs = new Map<string, { key: string; geo: Geometry }>();
   let liveSources = 0;
   /** What came out last time (matrix and geometry of each node): the first pass starts from there. */
-  let last = new Map<string, { world: Mat; geo: Geometry; refs?: StackRefs }>();
+  let last = new Map<string, { world: Mat; geo: Geometry; own?: Geometry; refs?: StackRefs }>();
 
   function evaluate(authored: SceneV1, past?: PastScenes): DocumentResult {
     const scene = withNeighbours(authored);
@@ -538,7 +541,9 @@ export function createDocumentEvaluator(
         return owner && other && into ? mix(mix(hashGeo(into), other.world), owner.world) : -1;
       }
       if (!owner || !known.has(id)) return -1;
-      const h = mix(printOf(id), owner.world);
+      // (How much nearer it stands counts too.)
+      const nearer = zOf(id) - zOf(ownerId), seen = mix(printOf(id), owner.world);
+      const h = nearer ? Math.imul(seen ^ Math.round(nearer * 100), 16777619) | 0 : seen;
       return painted ? (Math.imul(h ^ paintMark(known.get(id)!.geo), 16777619) | 0) : h;
     };
     let nodes = new Map<string, NodeInfo>();
@@ -580,6 +585,14 @@ export function createDocumentEvaluator(
           return geo;
         };
         look.fingerprint = (id, paint) => (!id || id === ownerId ? -3 : register(paint ? id + PAINTED : id));
+        look.space = (id) => {
+          if (!id || id === ownerId) return null;
+          register(id);
+          const owner = known.get(ownerId), t = known.get(id);
+          if (!owner || !t) return null;
+          const w = owner.world;
+          return targetSpace(t.own, multiply(invert(w), t.world), (zOf(id) - zOf(ownerId)) / (Math.sqrt(Math.abs(w[0] * w[3] - w[1] * w[2])) || 1));
+        };
         look.input = (id, effect) => {
           if (!id || id === ownerId) return null;
           register(inputRef(id, effect));
@@ -1058,7 +1071,7 @@ export function createDocumentEvaluator(
         last = new Map();
         break;
       }
-      known = new Map([...nodes].map(([id, info]) => [id, { world: info.matrix, geo: transformGeo(results.get(id)!, info.matrix), ...(info.refs ? { refs: info.refs } : {}) }]));
+      known = new Map([...nodes].map(([id, info]) => [id, { world: info.matrix, geo: transformGeo(results.get(id)!, info.matrix), ...(results.get(id)!.solid3d || results.get(id)!.cards3d ? { own: results.get(id)! } : {}), ...(info.refs ? { refs: info.refs } : {}) }]));
       prints = new Map();
       last = known;
       // If what came out now would look the same as what was seen, done: another pass would give the same.

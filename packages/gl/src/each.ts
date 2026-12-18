@@ -12,12 +12,12 @@
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import type { MarbleBatch } from './marble';
 import {
-  IDENTITY, arrangeMoves, bounds, heightKey, builtins, rng, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
+  IDENTITY, arrangeMoves, bounds, heightKey, builtins, rng, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, swarmObstacles, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
 import { attractPoint, attractionsOf, type DistanceGrid, edgeOf, liftPoint, liftView, spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
-import { flockPlaces, type FlockSpec } from './flock';
+import { flockDepths, flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
 import { gradientOf } from './gradient';
@@ -2091,19 +2091,13 @@ const realSwarm = realOf('swarm');
  * read), taken from the simulation's coordinates to these: the batch's box, as it was made and as it is seen now
  * (three corners: the whole affine move).
  */
-function obstaclesOf(ids: unknown, target: ((id: string) => Geometry | null) | undefined): SwarmObstacles | null {
-  const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [];
-  const out: number[] = [], drawings: Geometry[] = [];
-  let found = false;
-  for (const id of named) {
-    const other = target?.(id);
-    if (!other?.shapes.length) continue;
-    found = true;
+function obstaclesOf(ids: unknown, target: ModifierContext['target'], depth: number): SwarmObstacles | null {
+  return swarmObstacles(ids, target, depth > 0, (other, z, out, drawings) => {
     for (const shape of other.shapes) {
       const batch = eachBatchOf(shape), seen = shape.subpaths[0], own = batch?.flock?.anchors ?? anchorsOf(batch?.binding.layout.outline?.[0]);
       if (!batch || !own || !seen || seen.segs.length < 2) {
         // Shapes as the engine made them.
-        drawings.push({ viewBox: other.viewBox, shapes: [shape] });
+        drawings.push({ geo: { viewBox: other.viewBox, shapes: [shape] }, z });
         continue;
       }
       // The move taking the batch's box as it was made (a, b, c) to the box seen now (p, q, r): from its own
@@ -2114,20 +2108,20 @@ function obstaclesOf(ids: unknown, target: ((id: string) => Geometry | null) | u
       if (Math.abs(det) < 1e-9) continue;
       const m0 = ((qx - px) * (cy - ay) - (rx - px) * (by - ay)) / det, m2 = ((rx - px) * (bx - ax) - (qx - px) * (cx - ax)) / det;
       const m1 = ((qy - py) * (cy - ay) - (ry - py) * (by - ay)) / det, m3 = ((ry - py) * (bx - ax) - (qy - py) * (cx - ax)) / det;
-      const m4 = px - m0 * ax - m2 * ay, m5 = py - m1 * ax - m3 * ay;
-      const put = (x: number, y: number) => { if (out.length < SWARM_OBSTACLES * 2) out.push(m0 * x + m2 * y + m4, m1 * x + m3 * y + m5); };
+      const m4 = px - m0 * ax - m2 * ay, m5 = py - m1 * ax - m3 * ay, grown = Math.sqrt(Math.abs(m0 * m3 - m1 * m2));
+      const put = (x: number, y: number, near: number) => { if (out.length < SWARM_OBSTACLES * 3) out.push(m0 * x + m2 * y + m4, m1 * x + m3 * y + m5, z + near * grown); };
       const flock = batch.flock;
       if (flock) {
         // A Swarm on the GPU: where its copies are now (where they started until the first read).
-        const places = flockPlaces(flock.key);
-        for (let i = 0; i < flock.count; i++) put(places ? places[i * 4]! : flock.home[i * 2]!, places ? places[i * 4 + 1]! : flock.home[i * 2 + 1]!);
+        const places = flockPlaces(flock.key), depths = (flock.depth ?? 0) > 0 ? flockDepths(flock.key) : null;
+        for (let i = 0; i < flock.count; i++) put(places ? places[i * 4]! : flock.home[i * 2]!, places ? places[i * 4 + 1]! : flock.home[i * 2 + 1]!, depths ? depths[i * 4 + 2]! : 0);
       } else {
         // Copies the GPU places (an Each's formulas): where the engine would.
-        drawings.push(mapPoints(batch.expand(), ([x, y]) => [m0 * x + m2 * y + m4, m1 * x + m3 * y + m5]));
+        drawings.push({ geo: mapPoints(batch.expand(), ([x, y]) => [m0 * x + m2 * y + m4, m1 * x + m3 * y + m5]), z });
       }
     }
-  }
-  return found || !named.length ? obstaclesIn(drawings, out) : null;
+    return true;
+  });
 }
 
 /** Three corners of a batch's box (its outline: top left, top right, bottom right), x and y each. */
@@ -2164,15 +2158,15 @@ export const deferredSwarm: ModifierDef<any> = {
       centres[i * 2] = w[m]! * cx + w[m + 2]! * cy + w[m + 4]!;
       centres[i * 2 + 1] = w[m + 1]! * cx + w[m + 3]! * cy + w[m + 5]!;
     }
-    const goals = swarmGoals(p.goals, ctx.target);
-    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time)) : undefined;
-    const obstacles = obstaclesOf(p.avoid, ctx.target);
+    const depth = Math.max(0, p.depth), goals = swarmGoals(p.goals, ctx.target, depth);
+    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time), depth) : undefined;
+    const obstacles = obstaclesOf(p.avoid, ctx.target, depth);
     if (tuning.compute) {
       // On the GPU: the batch as it is, and what the simulation needs (the painter runs it).
       const flock: FlockSpec = {
         key: ctx.id ?? 'swarm', count, home: Float32Array.from(centres), goals: goals ? goals.flat() : null, spots, time: p.time, seed: p.seed,
         speed: p.speed, turn: p.turn, twitch: (p.twitch * Math.PI) / 180, separation: p.separation, alignment: p.alignment, cohesion: p.cohesion,
-        range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient, depth: Math.max(0, p.depth), perspective: p.perspective, obstacles, clearance: p.clearance,
+        range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient, depth, perspective: p.perspective, obstacles, clearance: p.clearance,
         // (The first Wind, as Particles; a Flow takes its place.)
         wind: geo.shapes[0]!.wind?.[0] ?? null, flow: geo.shapes[0]!.flow ?? null,
       };

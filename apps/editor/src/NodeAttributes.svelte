@@ -410,7 +410,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
         {/if}
       </span>
     </ParamRow>
-    {#if node.kind !== 'camera' && (p.z || formulaOf('z') || editor.camera3dOf(node.id))}
+    {#if node.kind !== 'camera' && (p.z || formulaOf('z') || editor.camera3dOf(node.id) || editor.fliesInDepth)}
     <ParamRow label={t('Position Z')} for="node-z" keyState={nodeKey('z')} onkey={(step) => toggleNode(step, 'z')} scrub={formulaOf('z') ? undefined : { value: p.z ?? 0, step: 1, onchange: (v) => editor.setNode(node.id, 'z', v) }}>
       {#if formulaOf('z')}<NodeFormula label={t('Position Z')} value={formulaOf('z')!} onchange={setFormula('z')} />{:else}
       <NumberField id="node-z" value={p.z ?? 0} step={1} unit="px" trailingAction={toFormula('z', t('Position Z'), p.z ?? 0)} onchange={(v) => editor.setNode(node.id, 'z', v)} />{/if}

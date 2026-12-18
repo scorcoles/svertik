@@ -252,6 +252,11 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         if (deps && target.fingerprint) deps.push([id + '\u0001', target.fingerprint(id, true)]); else deps = undefined;
         return target.variant!(id, salt);
       };
+      if (look && target?.space) look.space = (id) => {
+        dynamic = true;
+        if (deps && target.fingerprint) deps.push([id, target.fingerprint(id)]); else deps = undefined;
+        return target.space!(id);
+      };
       if (look && target?.input) look.input = (id, effect) => {
         dynamic = true;
         const from = inputRef(id, effect);

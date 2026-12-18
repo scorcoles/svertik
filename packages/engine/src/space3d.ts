@@ -211,8 +211,13 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
   }
   // (Copies that fly in depth: beside the solids of their slab, with which the renderer sorts them pixel by pixel.)
   for (const { z, shape } of flocks) {
-    if (nearness) nearness.set(shape, [0, 0, 0]);
-    between[slabOf(z)]!.push({ depth: -Infinity, shapes: [shape] });
+    // (Those on each side of a plane on its side of it: drawn slab by slab, each one in its own.)
+    const far = depthOf(shape) * scaleOf(shape.node ? ctx.matrixOf(shape.node) : null), first = slabOf(z - far), last = slabOf(z + far);
+    for (let i = first; i <= last; i++) {
+      const part = first === last ? shape : { ...shape, space: { ...shape.space!, between: [(heights[i - 1] ?? -Infinity) - z, (heights[i] ?? Infinity) - z] as [number, number], ...(i > first ? { again: true } : {}) } };
+      if (nearness) nearness.set(part, [0, 0, 0]);
+      between[i]!.push({ depth: -Infinity, shapes: [part] });
+    }
   }
   const slabs = between.map((list) => list.sort((a, b) => a.depth - b.depth).flatMap((i) => i.shapes));
   const flats = heights.map((z) => planes.get(z)!.map((shape) => {
@@ -234,6 +239,9 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
 
 /** Whether a shape is a Swarm with Depth left to the renderer, which places its copies in space itself. */
 const depthOf = (shape: Shape): number => Number((shape.batch as { flock?: { depth?: number } } | undefined)?.flock?.depth ?? 0);
+
+/** How much an object's placement scales it. */
+const scaleOf = (m: Mat | null): number => (m ? Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1 : 1);
 
 /** Copies the renderer moves in depth: they stay as they are in the document, with how the camera sees it. */
 function flockShape(shape: Shape, s: Space, z0: number, depth: number): Shape {

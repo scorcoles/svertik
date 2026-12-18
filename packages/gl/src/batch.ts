@@ -28,9 +28,10 @@ export interface BatchUniforms {
   /**
    * A Swarm with Depth: how the camera sees the drawing's points and their px towards the viewer (three rows of a
    * 3×4), about where on the page and from how far; the stretch of depths its copies take for how near they are (the
-   * first and how much for each 1 / px, see painter.ts); and their grey in a map of blur.
+   * first and how much for each 1 / px, see painter.ts); their grey in a map of blur; and between which depths of
+   * the drawing the copies drawn here are (the others are drawn elsewhere).
    */
-  space: { rows: [N, N, N]; centre: N; distance: N; slice: N; tone: N };
+  space: { rows: [N, N, N]; centre: N; distance: N; slice: N; tone: N; between: N };
   /** The steps of depth from a copy to the next (more than `layers` when other batches' copies go between). */
   stride: N;
   /** The opacity of fills and of strokes. */
@@ -79,7 +80,7 @@ export function batchUniforms(program: EachProgram, warps: readonly string[] = [
     frame: Array.from({ length: program.formulas.slots }, () => uniform(0)),
     depth: uniform(0),
     layers: uniform(1),
-    space: { rows: [uniform(new Vector4()), uniform(new Vector4()), uniform(new Vector4())], centre: uniform(new Vector2()), distance: uniform(1), slice: uniform(new Vector2()), tone: uniform(new Vector2()) },
+    space: { rows: [uniform(new Vector4()), uniform(new Vector4()), uniform(new Vector4())], centre: uniform(new Vector2()), distance: uniform(1), slice: uniform(new Vector2()), tone: uniform(new Vector2()), between: uniform(new Vector2(-1e9, 1e9)) },
     stride: uniform(1),
     fillOpacity: uniform(1),
     strokeOpacity: uniform(1),
@@ -540,7 +541,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         after = [float(1), float(0), float(0), float(1), float(0), float(0)];
       }
     }
-    let closer: N = float(1);
+    let closer: N = float(1), elsewhere: N | null = null;
     if (flock) {
       // Swarm (flock.ts): the copy turned the way it heads about its own centre, and taken to where it is now.
       const at: N = flock.state.toAttribute(), from: N = flock.home.toAttribute();
@@ -571,6 +572,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         const ahead = seen(c.mul(cos(up)), s.mul(cos(up)), sin(up)), aside = seen(s.negate(), c, float(0));
         closer = f;
         nearness = near;
+        const high: N = from.z.mul(float(1).sub(arrived)).toVar();
+        elsewhere = high.lessThan(uniforms.space.between.x).or(high.greaterThanEqual(uniforms.space.between.y));
         const cx: N = uniforms.space.centre.x.add(q.x.mul(f)), cy: N = uniforms.space.centre.y.add(q.y.mul(f));
         const t: M6 = [ahead[0], ahead[1], aside[0], aside[1], cx.sub(ahead[0].mul(from.x)).sub(aside[0].mul(from.y)), cy.sub(ahead[1].mul(from.x)).sub(aside[1].mul(from.y))];
         if (after) after = compose(t, after); else before = compose(t, before);
@@ -724,8 +727,10 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     }
     // A copy's stroke is over its own fill, and both under the next copy.
     // (With Depth: as near as it is, among the solids of its space.)
-    if (nearness && !flock!.unsorted) return vec3(x, y, uniforms.space.slice.x.add((nearness as N).mul(uniforms.space.slice.y)).add(layer.mul(DEPTH_STEP)));
-    return vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.stride).add(layer).mul(DEPTH_STEP)).add(liftDepth));
+    const placed: N = nearness && !flock!.unsorted ? vec3(x, y, uniforms.space.slice.x.add((nearness as N).mul(uniforms.space.slice.y)).add(layer.mul(DEPTH_STEP)))
+      : vec3(x, y, uniforms.depth.add(float(instanceIndex).mul(uniforms.stride).add(layer).mul(DEPTH_STEP)).add(liftDepth));
+    // (Drawn elsewhere: all its corners in one place, nothing to paint.)
+    return elsewhere ? select(elsewhere, vec3(0, 0, 0), placed) : placed;
   })();
 
   // Each colour: the copy's own through the Each's colourings in order: the entry at its index (floored, wrapping)

@@ -250,7 +250,7 @@ describe('svertikGL Each', () => {
       const spec = eachBatchOf(onGpu.shapes[0])!.flock!;
       expect(spec).toMatchObject({ key: 'sw-gpu', count: 30, speed: 200, separation: 20, time: 0.5, orient: true });
       expect(spec.home).toHaveLength(60);
-      expect(spec.goals).toHaveLength(2);
+      expect(spec.goals).toHaveLength(3);
       const painter = createPainter();
       painter.update(onGpu, 1);
       expect(painter.flocks).toHaveLength(1);

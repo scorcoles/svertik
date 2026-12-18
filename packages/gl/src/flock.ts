@@ -2,9 +2,9 @@
 // once. Each copy's place and heading live in a storage buffer that the batch's vertex shader reads (batch.ts), so
 // nothing comes back to the CPU. Same forces and the same values as the engine's, not the same numbers: each one
 // looks at every other (or an even sample of them in a very large flock) instead of a grid's cells.
-import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_OBSTACLES, SWARM_WALLS, WALL_GAP, WALL_ROOM, type FlowSpec, type SwarmObstacles, type WindSpec } from '@svertik/engine';
-import { Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sign, sin, sqrt, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { Vector2 } from 'three';
+import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_FACES, SWARM_OBSTACLES, SWARM_WALLS, facesBall, flownOver, WALL_GAP, WALL_ROOM, type FlowSpec, type SwarmObstacles, type WindSpec } from '@svertik/engine';
+import { Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sign, sin, sqrt, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Vector2, Vector3, Vector4 } from 'three';
 import { airNode, airUniforms, setAir } from './air';
 import { noiseNode, type NoiseTables } from './deform';
 import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
@@ -22,6 +22,8 @@ const MAX_STEPS = 600;
 const FLUID_STRIDE = 4;
 /** Others each one looks at, at most: a larger flock is sampled evenly, another part of it every step. */
 const LOOKS = 4096;
+/** With Depth: where the solids' triangles start among the walls. */
+const FACES_AT = SWARM_WALLS * 2;
 /** Goals the shader takes. */
 export const MAX_GOALS = 8;
 
@@ -32,9 +34,9 @@ export interface FlockSpec {
   count: number;
   /** Each copy's centre as the Clone places it (x, y). */
   home: Float32Array;
-  /** The goals' centres (x, y each), or null while they are not known yet (the flock waits). */
+  /** The goals' centres (x, y, z each), or null while they are not known yet (the flock waits). */
   goals: number[] | null;
-  /** Aim Outline: each copy's own spot (x, y each), in place of the nearest goal. */
+  /** Aim Outline: each copy's own spot (x, y, z each), in place of the nearest goal. */
   spots?: Float64Array | null;
   /** Avoid: the obstacles, and how far each copy keeps from them (null while they are not there yet: it waits). */
   obstacles?: SwarmObstacles | null;
@@ -105,14 +107,20 @@ export function flockPlaces(key: string): Float32Array | null {
   placesWanted.add(key);
   return placesRead.get(key) ?? null;
 }
+/** The same for those that fly in depth: x, y, how near (px) and how steeply they head that way, per copy. */
+export function flockDepths(key: string): Float32Array | null {
+  placesWanted.add(`${key}|z`);
+  return placesRead.get(`${key}|z`) ?? null;
+}
 const reading = new Set<string>();
 /** After a frame's steps (`read`: the renderer's read back of a buffer): the places of the Swarms asked for. */
 export function readFlockPlaces(flocks: readonly Flock[], read: (buffer: unknown) => Promise<ArrayBuffer>): void {
-  for (const flock of flocks) {
-    if (!placesWanted.has(flock.key) || reading.has(flock.key)) continue;
-    reading.add(flock.key);
-    read(flock.state.value).then((buffer) => { placesRead.set(flock.key, new Float32Array(buffer)); }, () => { /* not this time */ }).finally(() => reading.delete(flock.key));
-  }
+  const ask = (key: string, buffer: unknown) => {
+    if (!placesWanted.has(key) || reading.has(key)) return;
+    reading.add(key);
+    read(buffer).then((data) => { placesRead.set(key, new Float32Array(data)); }, () => { /* not this time */ }).finally(() => reading.delete(key));
+  };
+  for (const flock of flocks) { ask(flock.key, flock.state.value); if (flock.deep) ask(`${flock.key}|z`, flock.home.value); }
 }
 
 /** Smooth noise in −1…1 from a lattice of hashes (x along the lattice, `row` apart for each one). */
@@ -137,13 +145,17 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
   const fluid = grid ? createFluid(grid[0], grid[1], noiseNode(tables)) : null;
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const home: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
-  const spots: N = instancedArray(new Float32Array(count * 2), 'vec2');
-  const obstacles: N = instancedArray(new Float32Array(SWARM_OBSTACLES * 2), 'vec2');
-  const walls: N = instancedArray(new Float32Array(SWARM_WALLS * 4), 'vec4');
+  // (Deep: spots and places with how near each is; each stretch of outline followed by how near its sheet is, whether
+  // it encloses, whether it is its sheet's last and whether the sheet can be flown over; and then the solids'
+  // triangles, a corner each. All in the buffers there are: a shader takes eight.)
+  const spots: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
+  const obstacles: N = deep ? instancedArray(new Float32Array(SWARM_OBSTACLES * 4), 'vec4') : instancedArray(new Float32Array(SWARM_OBSTACLES * 2), 'vec2');
+  const walls: N = instancedArray(new Float32Array((deep ? FACES_AT + SWARM_FACES * 3 : SWARM_WALLS) * 4), 'vec4');
   const u: Record<string, N> & { goals: N[] } = {
     ...airUniforms(), catch: uniform(0),
     spotted: uniform(0), avoidCount: uniform(0, 'int'), clearance: uniform(0), wallCount: uniform(0, 'int'), wallFilled: uniform(0, 'int'), looks: uniform(0, 'int'),
-    goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector2())) as N[],
+    goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector3())) as N[],
+    faceCount: uniform(0, 'int'), faceBall: uniform(new Vector4()),
     goalCount: uniform(0), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
     depth: uniform(0), distance: uniform(1), mid: uniform(new Vector2()),
@@ -156,13 +168,13 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     // The nearest goal; with none, its own place.
     const mine: N = home.element(instanceIndex).toVar(), z: N = deep ? mine.z.toVar() : null, pitch: N = deep ? mine.w.toVar() : null;
     const to: N = mine.xy.sub(p).toVar(), best: N = float(1e30).toVar();
+    // (Deep: each has its own place in depth too.)
+    const toZ: N = deep ? carried.element(instanceIndex).z.mul(u.depth).mul(DEPTH_START).sub(z).toVar() : null;
     u.goals.forEach((goal, k) => {
-      const e: N = goal.sub(p).toVar(), d: N = dot(e, e).toVar();
-      If(u.goalCount.greaterThan(k + 0.5).and(d.lessThan(best)), () => { best.assign(d); to.assign(e); });
+      const e: N = (deep ? goal.sub(vec3(p, z)) : goal.xy.sub(p)).toVar(), d: N = dot(e, e).toVar();
+      If(u.goalCount.greaterThan(k + 0.5).and(d.lessThan(best)), () => { best.assign(d); to.assign(e.xy); if (deep) toZ.assign(e.z); });
     });
-    If(u.spotted.greaterThan(0.5), () => { to.assign(spots.element(instanceIndex).sub(p)); });
-    // (Deep: goals are in the drawing's own plane; without any, each has its own place in depth too.)
-    const toZ: N = deep ? select(u.goalCount.greaterThan(0.5).or(u.spotted.greaterThan(0.5)), float(0), carried.element(instanceIndex).z.mul(u.depth).mul(DEPTH_START)).sub(z).toVar() : null;
+    If(u.spotted.greaterThan(0.5), () => { const spot: N = spots.element(instanceIndex).toVar(); to.assign(spot.xy.sub(p)); if (deep) toZ.assign(spot.z.sub(z)); });
     const far: N = max(deep ? length(vec3(to, toZ)) : length(to), float(1e-6)).toVar();
     const dir: N = to.div(far).toVar(), dirZ: N = deep ? toZ.div(far).toVar() : null;
     // (Near the end of the Depth it is turned back, the harder the nearer to it.)
@@ -170,15 +182,19 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     // Avoid: away from every obstacle closer than the Clearance, the harder the nearer (the engine's).
     const clear: N = max(u.clearance, float(1e-6)).toVar();
     Loop({ start: int(0), end: u.avoidCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
-      const o: N = p.sub(obstacles.element(i)).toVar(), d2: N = dot(o, o).toVar();
+      const o: N = (deep ? vec3(p, z).sub(obstacles.element(i).xyz) : p.sub(obstacles.element(i))).toVar(), d2: N = dot(o, o).toVar();
       If(d2.lessThan(clear.mul(clear)).and(d2.greaterThan(1e-12)), () => {
         const d: N = sqrt(d2).toVar();
-        dir.addAssign(o.mul(float(8).mul(float(1).sub(d.div(clear))).div(d)));
+        const k: N = float(8).mul(float(1).sub(d.div(clear))).div(d).toVar();
+        dir.addAssign(o.xy.mul(k));
+        if (deep) dirZ.addAssign(o.z.mul(k));
       });
     });
     // And from the nearest outline likewise; inside a drawing (by winding), out by the shortest way.
-    const off: N = vec2(0, 0).toVar(), near: N = float(1e30).toVar(), winding: N = int(0).toVar();
-    Loop({ start: int(0), end: u.wallCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+    const off: N = (deep ? vec3(0, 0, 0) : vec2(0, 0)).toVar(), near: N = float(1e30).toVar(), winding: N = int(0).toVar();
+    // (Deep: inside a solid, or a drawing that can't be flown over.)
+    const within: N = int(0).toVar();
+    if (!deep) Loop({ start: int(0), end: u.wallCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
       const w: N = walls.element(i).toVar(), e: N = w.zw.sub(w.xy).toVar(), q: N = p.sub(w.xy).toVar();
       const o: N = q.sub(e.mul(dot(q, e).div(max(dot(e, e), float(1e-12))).clamp(0, 1))).toVar(), d2: N = dot(o, o).toVar();
       If(d2.lessThan(near), () => { near.assign(d2); off.assign(o); });
@@ -188,10 +204,59 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
         If(q.y.lessThan(0).and(q.y.greaterThanEqual(e.y)).and(side.lessThan(0)), () => { winding.subAssign(1); });
       });
     });
-    const gap: N = sqrt(near).toVar(), away: N = off.div(max(gap, float(1e-6))).toVar(), inside: N = winding.notEqual(int(0)).toVar();
-    If(u.wallCount.greaterThan(int(0)), () => {
+    else {
+      // Sheet by sheet (the engine's nearestWall): over or under one that can be flown over, straight away from it.
+      const sheetNear: N = float(1e30).toVar(), sheetOff: N = vec3(0, 0, 0).toVar();
+      Loop({ start: int(0), end: u.wallCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+        const w: N = walls.element(i.mul(2)).toVar(), info: N = walls.element(i.mul(2).add(1)).toVar(), e: N = w.zw.sub(w.xy).toVar(), q: N = p.sub(w.xy).toVar();
+        const dz: N = z.sub(info.x).mul(info.w).toVar();
+        const o: N = vec3(q.sub(e.mul(dot(q, e).div(max(dot(e, e), float(1e-12))).clamp(0, 1))), dz).toVar(), d2: N = dot(o, o).toVar();
+        If(d2.lessThan(sheetNear), () => { sheetNear.assign(d2); sheetOff.assign(o); });
+        If(info.y.greaterThan(0.5), () => {
+          const side: N = e.x.mul(q.y).sub(e.y.mul(q.x)).toVar();
+          If(q.y.greaterThanEqual(0).and(q.y.lessThan(e.y)).and(side.greaterThan(0)), () => { winding.addAssign(1); });
+          If(q.y.lessThan(0).and(q.y.greaterThanEqual(e.y)).and(side.lessThan(0)), () => { winding.subAssign(1); });
+        });
+        If(info.z.greaterThan(0.5), () => {
+          const over: N = winding.notEqual(int(0)).toVar();
+          If(over.and(info.w.greaterThan(0.5)), () => { sheetOff.assign(vec3(0, 0, select(abs(dz).lessThan(1e-4), float(1e-4), dz))); sheetNear.assign(dot(sheetOff, sheetOff)); });
+          If(over.and(info.w.lessThan(0.5)).and(within.equal(int(0))), () => { within.assign(1); near.assign(sheetNear); off.assign(sheetOff); });
+          If(within.equal(int(0)).and(sheetNear.lessThan(near)), () => { near.assign(sheetNear); off.assign(sheetOff); });
+          sheetNear.assign(1e30); winding.assign(0);
+        });
+      });
+      // The solids' faces, for those that come near them: the nearest point of each, and by the angle they are all
+      // seen in, whether it is inside.
+      const me3: N = vec3(p, z).toVar();
+      If(u.faceCount.greaterThan(int(0)).and(within.equal(int(0))).and(length(me3.sub(u.faceBall.xyz)).lessThan(u.faceBall.w)), () => {
+        const angle: N = float(0).toVar();
+        Loop({ start: int(0), end: u.faceCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+          const k: N = i.mul(3).add(FACES_AT).toVar();
+          const a: N = me3.sub(walls.element(k).xyz).toVar(), b: N = me3.sub(walls.element(k.add(1)).xyz).toVar(), c: N = me3.sub(walls.element(k.add(2)).xyz).toVar();
+          const n: N = cross(a.sub(b), a.sub(c)).toVar(), n2: N = dot(n, n).toVar();
+          const o: N = vec3(0, 0, 0).toVar(), least: N = float(1e30).toVar();
+          const edge = (from: N, to: N) => {
+            const e: N = from.sub(to).toVar(), q: N = from.sub(e.mul(dot(from, e).div(max(dot(e, e), float(1e-12))).clamp(0, 1))).toVar(), d: N = dot(q, q).toVar();
+            If(d.lessThan(least), () => { least.assign(d); o.assign(q); });
+          };
+          If(n2.greaterThan(1e-12).and(dot(cross(a, b), n).greaterThanEqual(0)).and(dot(cross(b, c), n).greaterThanEqual(0)).and(dot(cross(c, a), n).greaterThanEqual(0)), () => {
+            o.assign(n.mul(dot(a, n).div(n2))); least.assign(dot(o, o));
+          }).Else(() => { edge(a, b); edge(b, c); edge(c, a); });
+          If(least.lessThan(near), () => { near.assign(least); off.assign(o); });
+          const la: N = length(a).toVar(), lb: N = length(b).toVar(), lc: N = length(c).toVar();
+          const up: N = dot(a, cross(b, c)).toVar(), down: N = la.mul(lb).mul(lc).add(dot(a, b).mul(lc)).add(dot(b, c).mul(la)).add(dot(c, a).mul(lb)).toVar();
+          If(abs(up).add(abs(down)).greaterThan(1e-9), () => { angle.addAssign(atan(up, down).mul(2)); });
+        });
+        If(abs(angle).greaterThan(2 * Math.PI), () => { within.assign(1); });
+      });
+    }
+    const gap: N = sqrt(near).toVar(), away: N = off.div(max(gap, float(1e-6))).toVar(), inside: N = (deep ? within : winding).notEqual(int(0)).toVar();
+    const walled: N = deep ? near.lessThan(1e29) : u.wallCount.greaterThan(int(0));
+    If(walled, () => {
       const room: N = max(u.clearance, float(WALL_ROOM));
-      dir.addAssign(away.mul(select(inside, float(-8), max(float(0), float(1).sub(gap.div(room))).mul(8))));
+      const push: N = select(inside, float(-8), max(float(0), float(1).sub(gap.div(room))).mul(8)).toVar();
+      dir.addAssign(away.xy.mul(push));
+      if (deep) dirZ.addAssign(away.z.mul(push));
     });
     // How close it lets the others come: less inside a clump (patches some twenty Separations wide, drifting).
     const patch: N = float(1).div(max(float(120), u.reach.mul(20)));
@@ -219,21 +284,23 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     If(hl.greaterThan(1e-9), () => { const k: N = u.align.mul(4).div(hl).toVar(); dir.addAssign(headed.xy.mul(k)); if (deep) dirZ.addAssign(headed.z.mul(k)); });
     If(ml.greaterThan(1e-9), () => { const k: N = u.cohere.mul(4).div(ml).toVar(); dir.addAssign(middle.xy.mul(k)); if (deep) dirZ.addAssign(middle.z.mul(k)); });
     // The angle from where it heads to where it wants to go, the shorter way round; and its own wander.
-    const cross: N = h.x.mul(dir.y).sub(h.y.mul(dir.x)), along: N = h.x.mul(dir.x).add(h.y.mul(dir.y));
-    const safe: N = select(abs(cross).add(abs(along)).greaterThan(1e-12), atan(cross, along), float(0));
+    const across: N = h.x.mul(dir.y).sub(h.y.mul(dir.x)), along: N = h.x.mul(dir.x).add(h.y.mul(dir.y));
+    const safe: N = select(abs(across).add(abs(along)).greaterThan(1e-12), atan(across, along), float(0));
     const by: N = u.turn.mul(safe).add(u.twitch.mul(wander(u.time.mul(2.2), float(instanceIndex).mul(0.731).add(u.seed)))).toVar();
     const c: N = cos(by).toVar(), s: N = sin(by).toVar();
     const turned: N = vec2(h.x.mul(c).sub(h.y.mul(s)), h.x.mul(s).add(h.y.mul(c))).toVar();
     const unit: N = turned.div(max(length(turned), float(1e-6))).toVar();
     // (Arrive: slower the nearer its goal, so they gather around it instead of circling it.)
     const pace: N = u.speed.mul(STEP).mul(select(u.arrive.greaterThan(0), max(float(0.12), min(float(1), far.div(max(u.arrive, float(1e-6))))), float(1)));
-    const move: N = unit.mul(pace).toVar();
+    const move: N = unit.mul(pace).toVar(), moveZ: N = float(0).toVar();
+    let steep: N = null;
     if (deep) {
       // Towards the viewer or away: how steeply, turned little by little as its heading is, with a wander of its own.
       const row: N = float(instanceIndex).mul(0.731).add(u.seed).add(5000);
       const up: N = pitch.add(u.turn.mul(atan(dirZ, length(dir)).sub(pitch))).add(u.twitch.mul(wander(u.time.mul(2.2), row))).clamp(-1.3, 1.3).toVar();
       move.assign(unit.mul(pace.mul(cos(up))));
-      home.element(instanceIndex).assign(vec4(mine.xy, z.add(sin(up).mul(pace)).clamp(u.depth.negate(), u.depth), up));
+      moveZ.assign(sin(up).mul(pace));
+      steep = up;
     }
     // Carried: each takes the air's speed at its Catch, besides where it flies.
     If(u.catch.greaterThan(0), () => {
@@ -242,11 +309,22 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
       move.addAssign(speed.mul(STEP));
     });
     // (One that turns too late to miss an outline slides along it.)
-    If(u.wallCount.greaterThan(int(0)).and(inside.not()), () => { move.addAssign(away.mul(max(float(0), float(WALL_GAP).sub(gap).sub(dot(move, away))))); });
+    If(walled.and(inside.not()), () => {
+      const into: N = max(float(0), float(WALL_GAP).sub(gap).sub(deep ? dot(vec3(move, moveZ), away) : dot(move, away))).toVar();
+      move.addAssign(away.xy.mul(into));
+      if (deep) moveZ.addAssign(away.z.mul(into));
+    });
+    if (deep) home.element(instanceIndex).assign(vec4(mine.xy, z.add(moveZ).clamp(u.depth.negate(), u.depth), steep));
     state.element(instanceIndex).assign(vec4(p.add(move), unit));
   })().compute(count);
   return { deep, key, count, state, home, spots, obstacles, walls, orient: uniform(1), carried, fluid, flow: null, uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
 }
+
+const NOTHING: SwarmObstacles = { points: new Float64Array(0), walls: new Float64Array(0), sheets: [], faces: new Float64Array(0) };
+/** Places (x, y, z each) into a buffer of `each` numbers a place. */
+const repack = (from: ArrayLike<number>, to: Float32Array, each: number, count: number) => {
+  for (let i = 0; i < count; i++) { to[i * each] = from[i * 3]!; to[i * each + 1] = from[i * 3 + 1]!; if (each > 2) to[i * each + 2] = from[i * 3 + 2]!; }
+};
 
 /** This frame's values, and how many steps to take; started again when it is new, reseeded or time went back. */
 export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables): void {
@@ -280,24 +358,45 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
   }
   // Its goals not known yet: it stays where it was.
   if (!spec.goals) return;
-  const goals = Math.min(MAX_GOALS, spec.goals.length / 2);
-  for (let k = 0; k < goals; k++) (u.goals[k].value as Vector2).set(spec.goals[k * 2]!, spec.goals[k * 2 + 1]!);
+  const goals = Math.min(MAX_GOALS, spec.goals.length / 3);
+  for (let k = 0; k < goals; k++) (u.goals[k].value as Vector3).set(spec.goals[k * 3]!, spec.goals[k * 3 + 1]!, spec.goals[k * 3 + 2]!);
   u.goalCount.value = goals;
   // Aim Outline: each its own spot (null: the goals are not there yet, it waits).
   if (spec.spots === null) return;
-  const spotted = !!spec.spots && spec.spots.length === spec.count * 2;
+  const spotted = !!spec.spots && spec.spots.length === spec.count * 3;
   u.spotted.value = spotted ? 1 : 0;
-  if (spotted) { (flock.spots.value.array as Float32Array).set(spec.spots!); flock.spots.value.needsUpdate = true; }
+  if (spotted) { repack(spec.spots!, flock.spots.value.array as Float32Array, flock.deep ? 4 : 2, spec.count); flock.spots.value.needsUpdate = true; }
   if (spec.obstacles === null) return;
   // Avoid: the obstacles where they are now.
-  const { points, walls, filled } = spec.obstacles ?? { points: [], walls: [], filled: 0 };
-  const posts = (spec.clearance ?? 0) > 0 ? Math.min(SWARM_OBSTACLES, points.length / 2) : 0;
+  const { points, walls, sheets, faces } = spec.obstacles ?? NOTHING, depth = flock.deep ? spec.depth ?? 0 : 0;
+  const posts = (spec.clearance ?? 0) > 0 ? Math.min(SWARM_OBSTACLES, points.length / 3) : 0;
   u.avoidCount.value = posts;
   u.wallCount.value = Math.min(SWARM_WALLS, walls.length / 4);
-  u.wallFilled.value = filled;
+  u.wallFilled.value = sheets[0]?.filled ?? 0;
   u.clearance.value = Math.max(0, spec.clearance ?? 0);
-  if (posts) { (flock.obstacles.value.array as Float32Array).set(spec.obstacles!.points.subarray(0, posts * 2)); flock.obstacles.value.needsUpdate = true; }
-  if (walls.length) { (flock.walls.value.array as Float32Array).set(walls); flock.walls.value.needsUpdate = true; }
+  if (posts) { repack(points, flock.obstacles.value.array as Float32Array, flock.deep ? 4 : 2, posts); flock.obstacles.value.needsUpdate = true; }
+  const into = flock.walls.value.array as Float32Array;
+  if (!flock.deep) { if (walls.length) { into.set(walls); flock.walls.value.needsUpdate = true; } }
+  else {
+    const clear = Math.max(WALL_ROOM, u.clearance.value);
+    let at = 0;
+    for (const { z, filled, count } of sheets) {
+      const over = flownOver(z, depth, clear) ? 1 : 0;
+      for (let k = 0; k < count; k++, at++) {
+        for (let c = 0; c < 4; c++) into[at * 8 + c] = walls[at * 4 + c]!;
+        into[at * 8 + 4] = z; into[at * 8 + 5] = k < filled ? 1 : 0; into[at * 8 + 6] = k === count - 1 ? 1 : 0; into[at * 8 + 7] = over;
+      }
+    }
+    const count = Math.min(SWARM_FACES, faces.length / 9);
+    u.faceCount.value = count;
+    if (count) {
+      for (let k = 0; k < count * 3; k++) for (let c = 0; c < 3; c++) into[(FACES_AT + k) * 4 + c] = faces[k * 3 + c]!;
+      // (Far from it all, none of it matters.)
+      const [x, y, z, reach] = facesBall(faces);
+      (u.faceBall.value as Vector4).set(x, y, z, reach + clear + 1);
+    }
+    if (walls.length || count) flock.walls.value.needsUpdate = true;
+  }
   u.speed.value = spec.speed; u.turn.value = Math.min(1, Math.max(0, spec.turn)); u.twitch.value = spec.twitch;
   u.reach.value = Math.max(0, spec.separation);
   u.align.value = Math.min(1, Math.max(0, spec.alignment)); u.cohere.value = Math.min(1, Math.max(0, spec.cohesion));

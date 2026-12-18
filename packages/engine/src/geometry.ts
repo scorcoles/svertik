@@ -370,9 +370,11 @@ export interface Shape {
    * Copies the renderer moves itself in depth (a Swarm with Depth left to svertikGL) in a layer's 3D space: `view`
    * (3×4, row-major) takes a point of the document and its px towards the viewer to the camera's own axes, about
    * `centre` on the page, seen from `distance`; `reach`: the least and most near (as `depths`) any of them may come.
-   * `depths.space` of the solids there is `key`.
+   * `depths.space` of the solids there is `key`. `between`: only the copies this near (px, before the object's own
+   * scale) are drawn here, the others by another shape with the same copies (`again`: not the first), so the flat
+   * drawings of the space go between them.
    */
-  space?: { view: number[]; centre: Vec2; distance: number; reach: [number, number]; key: object };
+  space?: { view: number[]; centre: Vec2; distance: number; reach: [number, number]; key: object; between?: [number, number]; again?: boolean };
   /** In a map of blur (Depth of field), for those copies: each one's grey, tone[0] + tone[1] × how near it is. */
   tone?: [number, number];
   /** Clone placement retained until a later Image Fill consumes it as the material frame. */

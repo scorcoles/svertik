@@ -39,6 +39,14 @@ describe('svertikGL Swarm carried by the air', () => {
       // The solids' faces stand in the same space: cut against the copies pixel by pixel.
       expect(shapes.find((s) => s.node === 'ball')!.depths!.space).toBe(own[0]!.space!.key);
     }
+    // A flat drawing in the middle of their Depth: one draw on each side of it, the second with the same copies.
+    const { shapes } = createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ version: 1, document: { width: 800, height: 600 }, objects: [
+      { kind: 'camera', id: 'cam', name: 'Camera', stack: [], transform: { x: 0, y: 0, scale: 1, rotation: 0, rotateY: 30 } },
+      { kind: 'shape', id: 'o', name: 'o', shape: 'ellipse', params: { width: 4, height: 4, fill: true }, stack: deep },
+      { kind: 'shape', id: 'card', name: 'card', shape: 'rectangle', params: { width: 90, height: 90, fill: true }, transform: { x: 0, y: 0, z: 40 }, stack: [] },
+    ] } as unknown as SceneV1).geometry;
+    expect(shapes.map((s) => s.node)).toEqual(['o', 'card', 'o']);
+    expect(shapes.filter((s) => s.node === 'o').map((s) => [s.space!.between, !!s.space!.again])).toEqual([[[-Infinity, 40], false], [[40, Infinity], true]]);
     // From the side, what is nearer the viewer is seen aside.
     const { view } = seen(deep, { rotateY: 90 }).shapes.find((s) => s.node === 'o')!.space!;
     expect(Math.abs(view[2]!)).toBeCloseTo(1); expect(Math.abs(view[0]!)).toBeCloseTo(0);

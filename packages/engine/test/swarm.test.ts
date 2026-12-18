@@ -135,11 +135,11 @@ describe('swarm aim outline', () => {
     const circle = buildShape('ellipse', { width: 200, height: 200, fill: true });
     const homes = [300, 0, -300, 0, 0, 300, 0, -300];
     const spots = swarmSpots(['ring'], () => circle, homes, 0)!;
-    expect(spots).toHaveLength(8);
+    expect(spots).toHaveLength(12);
     for (let i = 0; i < 4; i++) {
-      expect(Math.hypot(spots[i * 2]!, spots[i * 2 + 1]!)).toBeCloseTo(100, 0);
+      expect(Math.hypot(spots[i * 3]!, spots[i * 3 + 1]!)).toBeCloseTo(100, 0);
       // On its own side: the spot points the way its element starts from.
-      expect(spots[i * 2]! * homes[i * 2]! + spots[i * 2 + 1]! * homes[i * 2 + 1]!).toBeGreaterThan(0);
+      expect(spots[i * 3]! * homes[i * 2]! + spots[i * 3 + 1]! * homes[i * 2 + 1]!).toBeGreaterThan(0);
     }
     expect(swarmSpots(['ring'], () => null, homes, 0)).toBeNull();
     expect(swarmSpots([], () => null, homes, 0)).toHaveLength(0);
