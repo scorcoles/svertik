@@ -8,7 +8,8 @@ import { defineModifier, deg, fromFraction } from '../modifier';
  * much of the mean velocity pushes (at 0 the air only stirs, going nowhere). With Aim: Outward it blows out of
  * Center, and Direction is measured from the line out of it (0 away, 90 around, 180 towards it). Catch is
  * how fast what it carries takes the air's speed. Fibres and outlines catch it across their surface, so a
- * ribbon or a cord waves. It only adds metadata: without a simulation after it, nothing moves.
+ * ribbon or a cord waves. Rise leans it towards the viewer (90: straight at them) or away, for what flies in depth (a
+ * Swarm with Depth), where its eddies also change with how near it is. It only adds metadata: without a simulation after it, nothing moves.
  */
 export const wind = defineModifier({
   type: 'wind',
@@ -18,6 +19,7 @@ export const wind = defineModifier({
     aim: { type: 'enum', default: 'fixed', options: ['fixed', 'outward'], label: 'Aim', animatable: false },
     center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', label: 'Center', showIf: { aim: ['outward'] } },
     direction: { type: 'angle', default: 0, label: 'Direction' },
+    rise: { type: 'angle', default: 0, min: -90, max: 90, label: 'Rise' },
     speed: { type: 'number', default: 300, min: 0, max: 3000, step: 1, unit: 'px/s', label: 'Speed', sliderCurve: 'quadratic' },
     steady: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Steady', ramp: false },
     gust: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Gusts', ramp: false },
@@ -29,9 +31,9 @@ export const wind = defineModifier({
   },
   apply(geo, p, ctx) {
     if (!geo.shapes.length || !(p.speed > 0) || !(p.catch > 0)) return geo;
-    const a = deg(p.direction);
+    const a = deg(p.direction), up = deg(p.rise), flat = p.speed * Math.cos(up);
     const spec: WindSpec = {
-      velocity: [Math.cos(a) * p.speed, Math.sin(a) * p.speed], steady: Math.max(0, Math.min(1, p.steady)), gust: Math.max(0, Math.min(1, p.gust)), gustRate: Math.max(0, p.gustRate),
+      velocity: [Math.cos(a) * flat, Math.sin(a) * flat], ...(up ? { rise: Math.sin(up) * p.speed } : {}), steady: Math.max(0, Math.min(1, p.steady)), gust: Math.max(0, Math.min(1, p.gust)), gustRate: Math.max(0, p.gustRate),
       turbulence: Math.max(0, Math.min(1, p.turbulence)), scale: Math.max(1, p.scale), catch: Math.max(0, p.catch), seed: p.seed,
       ...(p.aim === 'outward' ? { from: fromFraction(ctx.bounds, p.center) } : {}),
     };

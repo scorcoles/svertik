@@ -174,6 +174,8 @@ export interface FlowSpec {
 export interface WindSpec {
   /** The air's mean velocity (px/s). */
   velocity: Vec2;
+  /** How fast it blows towards the viewer (px/s; below 0, away), for what flies in depth. */
+  rise?: number;
   /** Present: the air blows out of this point, and `velocity` is measured from the line out of it at each place (x: away from it, y: around it). */
   from?: Vec2;
   /** 0–1 (absent = 1): how much of that mean velocity pushes; at 0 the air only stirs (gusts and eddies), going nowhere. */
@@ -1036,8 +1038,8 @@ export function transformWinds(winds: WindSpec[], m: readonly number[]): WindSpe
   const scale = Math.sqrt(Math.abs(m[0]! * m[3]! - m[1]! * m[2]!));
   return winds.map((wind) => wind.from
     // (Measured from the line out of its point, which turns with the shape: only its size follows.)
-    ? { ...wind, velocity: [wind.velocity[0] * scale, wind.velocity[1] * scale], scale: wind.scale * scale, from: [m[0]! * wind.from[0] + m[2]! * wind.from[1] + (m[4] ?? 0), m[1]! * wind.from[0] + m[3]! * wind.from[1] + (m[5] ?? 0)] }
-    : { ...wind, velocity: [m[0]! * wind.velocity[0] + m[2]! * wind.velocity[1], m[1]! * wind.velocity[0] + m[3]! * wind.velocity[1]], scale: wind.scale * scale });
+    ? { ...wind, velocity: [wind.velocity[0] * scale, wind.velocity[1] * scale], ...(wind.rise ? { rise: wind.rise * scale } : {}), scale: wind.scale * scale, from: [m[0]! * wind.from[0] + m[2]! * wind.from[1] + (m[4] ?? 0), m[1]! * wind.from[0] + m[3]! * wind.from[1] + (m[5] ?? 0)] }
+    : { ...wind, velocity: [m[0]! * wind.velocity[0] + m[2]! * wind.velocity[1], m[1]! * wind.velocity[0] + m[3]! * wind.velocity[1]], ...(wind.rise ? { rise: wind.rise * scale } : {}), scale: wind.scale * scale });
 }
 
 /** A drawing's box as last turned and scaled (a b c d of a copy's matrix): see `bounds`. */

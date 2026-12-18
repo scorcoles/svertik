@@ -140,7 +140,7 @@ const patches = (p: N, seed: N): N => {
 };
 
 export function createFlock(key: string, count: number, tables: NoiseTables, grid: [number, number] | null = null, deep = false): Flock {
-  // (Deep: the third of `carried` is where each started in depth, −1…1 of it.)
+  // (Deep: the third of `carried` is where each started in depth, −1…1 of it; the fourth, its speed that way.)
   const carried: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
   const fluid = grid ? createFluid(grid[0], grid[1], noiseNode(tables)) : null;
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
@@ -160,7 +160,7 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
     depth: uniform(0), distance: uniform(1), mid: uniform(new Vector2()),
   };
-  const air = fluid ? fluid.at : airNode(u, u.time, noiseNode(tables));
+  const air = fluid ? fluid.at : airNode(u, u.time, noiseNode(tables), deep);
   const looks = Math.min(count, LOOKS), stride = Math.ceil(count / looks);
   const node = Fn(() => {
     const me: N = state.element(instanceIndex);
@@ -304,9 +304,18 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     }
     // Carried: each takes the air's speed at its Catch, besides where it flies.
     If(u.catch.greaterThan(0), () => {
-      const speed: N = mix(carried.element(instanceIndex).xy, air(p), float(1).sub(exp(u.catch.mul(-STEP)))).toVar();
-      carried.element(instanceIndex).assign(deep ? vec4(speed, carried.element(instanceIndex).z, 0) : speed);
-      move.addAssign(speed.mul(STEP));
+      const held: N = carried.element(instanceIndex), taken: N = float(1).sub(exp(u.catch.mul(-STEP))).toVar();
+      if (!deep) {
+        const speed: N = mix(held.xy, air(p), taken).toVar();
+        held.assign(speed);
+        move.addAssign(speed.mul(STEP));
+        return;
+      }
+      // (How it starts in depth stays in the third.)
+      const speed: N = mix(held.xyw, air(vec3(p, z)), taken).toVar();
+      held.assign(vec4(speed.xy, held.z, speed.z));
+      move.addAssign(speed.xy.mul(STEP));
+      moveZ.addAssign(speed.z.mul(STEP));
     });
     // (One that turns too late to miss an outline slides along it.)
     If(walled.and(inside.not()), () => {
@@ -341,7 +350,7 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
     for (let i = 0; i < spec.count; i++) {
       const angle = random() * 2 * Math.PI;
       home[i * each] = spec.home[i * 2]!; home[i * each + 1] = spec.home[i * 2 + 1]!;
-      if (depths) { home[i * 4 + 2] = depths.start[i]! * DEPTH_START * (spec.depth ?? 0); home[i * 4 + 3] = depths.pitch[i]!; carried[i * 4 + 2] = depths.start[i]!; }
+      if (depths) { home[i * 4 + 2] = depths.start[i]! * DEPTH_START * (spec.depth ?? 0); home[i * 4 + 3] = depths.pitch[i]!; carried[i * 4] = carried[i * 4 + 1] = carried[i * 4 + 3] = 0; carried[i * 4 + 2] = depths.start[i]!; }
       state[i * 4] = home[i * each]!; state[i * 4 + 1] = home[i * each + 1]!; state[i * 4 + 2] = Math.cos(angle); state[i * 4 + 3] = Math.sin(angle);
     }
     flock.state.value.needsUpdate = true;

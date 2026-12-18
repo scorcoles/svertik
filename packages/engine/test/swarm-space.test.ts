@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, flockAt, flownOver, nearestWall, obstaclesIn, SWARM_FACES, swarmGoals, swarmObstacles, swarmSpots, type Geometry, type ModifierDef, type SceneV1, type SwarmObstacles } from '../src';
+import { airAt } from '../src/modifiers/wind-field';
 
 type Target = NonNullable<Parameters<typeof swarmGoals>[1]>;
 /** What an effect of an object at (x, z) sees of the others. */
@@ -74,5 +75,25 @@ describe('Swarm › Depth: other objects in space', () => {
     let front = 0;
     for (let i = 0; i < 300; i++) { const r = Math.hypot(spots[i * 3]!, spots[i * 3 + 1]!, spots[i * 3 + 2]!); expect(r).toBeGreaterThan(90); expect(r).toBeLessThan(101); if (spots[i * 3 + 2]! > 0) front++; }
     expect(front).toBeGreaterThan(110); expect(front).toBeLessThan(190);
+  });
+
+  it('a Wind leans towards the viewer by Rise, and its eddies change and push in depth too', () => {
+    const wind = { velocity: [100, 40] as [number, number], gust: 0.4, gustRate: 0.4, turbulence: 0.6, scale: 120, catch: 5, seed: 3 };
+    for (const spec of [wind, { ...wind, from: [10, 20] as [number, number] }, { ...wind, steady: 0.3 }]) {
+      const flat = airAt([spec], 70, -30, 2.4, [0, 0]), deep = airAt([spec], 70, -30, 2.4, [0, 0, 0], 0);
+      // In the drawing's own plane it blows as ever (but where it travels in depth).
+      expect(deep[0]).toBeCloseTo(flat[0], 6); expect(deep[1]).toBeCloseTo(flat[1], 6);
+      expect(airAt([spec], 70, -30, 2.4, [0, 0, 0], 90)[0]).not.toBeCloseTo(flat[0], 2);
+    }
+    expect(Math.abs(airAt([wind], 70, -30, 2.4, [0, 0, 0], 60)[2])).toBeGreaterThan(0.1);
+    const calm = { ...wind, gust: 0, turbulence: 0 };
+    expect(airAt([{ ...calm, velocity: [0, 0], rise: 80 }], 5, 5, 1, [0, 0, 0], 10)).toEqual([0, 0, 80]);
+    expect(airAt([{ ...calm, velocity: [0, 0], rise: 80 }], 5, 5, 1, [0, 0])).toEqual([0, 0]);
+    // Out of a point: away from it in space.
+    const out = airAt([{ ...calm, velocity: [100, 0], from: [0, 0] }], 30, 0, 1, [0, 0, 0], 40);
+    expect(out[0]).toBeCloseTo(60); expect(out[2]).toBeCloseTo(80);
+    const homes = Array.from({ length: 30 }, (_, i) => [i * 20, 0]).flat();
+    const fly = (rise: number) => { let f; for (let t = 0; t <= 30; t++) f = flockAt(`rise${rise}`, homes, { speed: 0, turn: 0, twitch: 0, separation: 0, depth: 400, time: t / 30, seed: 1 }, [], undefined, undefined, [{ ...calm, velocity: [0, 0], rise }]); return f!.z.reduce((a, b) => a + b, 0) / 30; };
+    expect(fly(150) - fly(-150)).toBeGreaterThan(150);
   });
 });

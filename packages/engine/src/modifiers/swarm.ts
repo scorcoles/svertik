@@ -31,8 +31,9 @@ interface Flock {
   z: Float64Array;
   start: Float64Array;
   pitch: Float64Array;
-  /** The speed the air of a Wind has given it (px/s). */
+  /** The speed the air of a Wind has given it (px/s), and towards the viewer. */
   carried: Float64Array;
+  raised: Float64Array;
 }
 
 /** Who is in which cell: the elements in cell order (`order`), and where each cell's start (`start`). */
@@ -366,9 +367,9 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
     for (let i = 0; i < n; i++) { home[i * 2] = centres[i * 2]!; home[i * 2 + 1] = centres[i * 2 + 1]!; heading[i] = random() * 2 * Math.PI; }
     if (flocks.size > 64) flocks.clear();
     const { start, pitch } = deep ? swarmDepths(n, p.seed) : { start: new Float64Array(n), pitch: new Float64Array(n) };
-    flocks.set(id, (flock = { key, time: 0, home, at: home.slice(), heading, start, pitch, z: start.map((v) => v * DEPTH_START * depth), carried: new Float64Array(n * 2) }));
+    flocks.set(id, (flock = { key, time: 0, home, at: home.slice(), heading, start, pitch, z: start.map((v) => v * DEPTH_START * depth), carried: new Float64Array(n * 2), raised: new Float64Array(n) }));
   }
-  const { home, at, heading, carried, z, start, pitch } = flock;
+  const { home, at, heading, carried, raised, z, start, pitch } = flock;
   // Its goals not known yet: it stays where it was, and steps when they are (never towards nothing).
   if (!goals || spots === null || obstacles === null) return flock;
   const own = spots && spots.length === n * 3 ? spots : null;
@@ -397,7 +398,7 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
   const clear = Math.max(0, p.clearance ?? 0), clear2 = clear * clear, points = obstacles?.points, posts = clear > 0 && points ? points.length / 3 : 0;
   const walled = obstacles && (obstacles.walls.length || (deep && obstacles.faces.length)) ? obstacles : null, room = Math.max(WALL_ROOM, clear), wall = new Float64Array(5);
   // (The air carries them besides where they fly, each taking its speed at Catch.)
-  const taken = winds?.length ? 1 - Math.exp(-catchOf(winds) * STEP) : 0, air: [number, number] = [0, 0];
+  const taken = winds?.length ? 1 - Math.exp(-catchOf(winds) * STEP) : 0, air: [number, number, number] = [0, 0, 0];
   while (steps-- > 0) {
     flock.time += STEP;
     if (close) sortInto(close, at, n, reach);
@@ -492,8 +493,9 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
       }
       let vx = Math.cos(rot) * along, vy = Math.sin(rot) * along;
       if (taken > 0) {
-        air[0] = air[1] = 0;
-        airAt(winds!, x, y, flock.time, air);
+        air[0] = air[1] = air[2] = 0;
+        airAt(winds!, x, y, flock.time, air, deep ? z[i]! : undefined);
+        if (deep) vz += (raised[i]! += (air[2] - raised[i]!) * taken) * STEP;
         vx += (carried[i * 2]! += (air[0] - carried[i * 2]!) * taken) * STEP;
         vy += (carried[i * 2 + 1]! += (air[1] - carried[i * 2 + 1]!) * taken) * STEP;
       }
