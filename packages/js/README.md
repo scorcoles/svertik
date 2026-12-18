@@ -53,7 +53,7 @@ as it is (packs, Effector nodes, SVGs kept in their own file).
 ## Effects
 
 One chain method per effect, with the engine's parameter names: `.clone()`, `.twist()`, `.spherize()`,
-`.roundCorners()`, `.vectorGrain()`… A name may come first (`.twist('Swirl', { angle: 45 })`, shown in the
+`.roundCorners()`, `.castShadow()`… A name may come first (`.twist('Swirl', { angle: 45 })`, shown in the
 editor's stack); the id is `<object>_<type>` unless `.withId()` fixes it. A callback after the parameters
 gets the effect, to animate it without breaking the chain; `.off()` turns it off and `.withProps()` forwards
 values to nested effects. The same names are free-standing factories (`const s = spherize({ … })`, then `.add(s)`), and

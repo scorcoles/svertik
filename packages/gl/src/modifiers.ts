@@ -1,7 +1,7 @@
 // The engine's effects as svertikGL evaluates them: the ones with a GPU version leave their work to the painter.
 import type { ModifierDef, Shape } from '@svertik/engine';
 import { deferredNoise } from './deform';
-import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorph, deferredEach, deferredStyles, deferredRope, deferredEnds, deferredKeepBounds, deferredRigidPieces, deferredTexture, deferredImageFill, deferredRelief, deferredSwarm, deferredHop, deferredWarps, deferredWeighted, deferredFlow, deferredWind, deferredVectorGrain, weighGL } from './each';
+import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorph, deferredEach, deferredStyles, deferredRope, deferredEnds, deferredKeepBounds, deferredRigidPieces, deferredTexture, deferredImageFill, deferredRelief, deferredSwarm, deferredHop, deferredWarps, deferredWeighted, deferredFlow, deferredWind, deferredDust, weighGL, fieldChained, unchained } from './each';
 import { deferredEvent } from './event';
 import { deferredParticles } from './particles';
 import { deferredMarble } from './marble';
@@ -11,7 +11,18 @@ import { deferredExplosion, deferredSand } from './sand';
 const WEIGHTED = new Set(['range', 'field', 'stagger', 'life']);
 /** (A Field weighs by where each copy is: not known here after a Swarm on the GPU.) */
 const SETTLING = new Set(['range', 'stagger']);
-const weighted = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply: (geo, p, ctx) => d.apply(geo, p, ctx.final ? { ...ctx, weigh: weighGL } : ctx) });
+const weighted = (d: ModifierDef<any>): ModifierDef<any> => ({
+  ...d,
+  // (Dust's grains come as batches: a Field adds to their chain; the others take them as shapes.)
+  batchesOf: d.type === 'field' ? ['dust'] : d.batchesOf,
+  apply: (geo, p, ctx) => {
+    if (geo.shapes.some((shape) => (shape.batch as { chain?: unknown } | undefined)?.chain)) {
+      const out = d.type === 'field' ? fieldChained(d, geo, p, ctx) : null;
+      return out ?? d.apply(unchained(geo), p, ctx.final ? { ...ctx, weigh: weighGL } : ctx);
+    }
+    return d.apply(geo, p, ctx.final ? { ...ctx, weigh: weighGL } : ctx);
+  },
+});
 
 /**
  * A shape that stands for what the GPU draws keeps the Wind (and the Flow) of the drawing it was made from: a Cloth reads
@@ -27,5 +38,5 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 
 /** Noise marks shapes for the vertex shader (deform.ts); Each hands its copies over whole (each.ts), and Event works on them (event.ts). */
 export function glModifiers(defs: readonly ModifierDef<any>[]): ModifierDef<any>[] {
-  return defs.map((d) => { const gl = (d.type === 'noise' ? copiesNoise(deferredNoise) : d.type === 'each' ? deferredEach : d.type === 'clone' ? deferredClone : d.type === 'echo' ? deferredEcho : d.type === 'morph' ? deferredMorph : d.type === 'event' ? deferredEvent : d.type === 'swarm' ? deferredSwarm : d.type === 'hop' ? deferredHop : d.type === 'particles' ? deferredParticles : d.type === 'marble' ? deferredMarble : d.type === 'sand' ? deferredSand : d.type === 'explosion' ? deferredExplosion : d.type === 'rope' ? deferredRope : d.type === 'ends' ? deferredEnds : d.type === 'keepbounds' ? deferredKeepBounds : d.type === 'rigidpieces' ? deferredRigidPieces : d.type === 'texture' ? deferredTexture : d.type === 'relief' ? deferredRelief : d.type === 'imagefill' ? deferredImageFill : d.type === 'wind' ? deferredWind : d.type === 'flow' ? deferredFlow : d.type === 'arrange' ? deferredArrange : d.type === 'vectorgrain' ? deferredVectorGrain : SETTLING.has(d.type) ? deferredWeighted(d) : WEIGHTED.has(d.type) ? weighted(d) : deferredStyles[d.type] ?? deferredWarps[d.type] ?? d); return gl === d ? d : keepingAir(gl); });
+  return defs.map((d) => { const gl = (d.type === 'noise' ? copiesNoise(deferredNoise) : d.type === 'each' ? deferredEach : d.type === 'clone' ? deferredClone : d.type === 'echo' ? deferredEcho : d.type === 'morph' ? deferredMorph : d.type === 'event' ? deferredEvent : d.type === 'swarm' ? deferredSwarm : d.type === 'hop' ? deferredHop : d.type === 'particles' ? deferredParticles : d.type === 'marble' ? deferredMarble : d.type === 'sand' ? deferredSand : d.type === 'explosion' ? deferredExplosion : d.type === 'rope' ? deferredRope : d.type === 'ends' ? deferredEnds : d.type === 'keepbounds' ? deferredKeepBounds : d.type === 'rigidpieces' ? deferredRigidPieces : d.type === 'texture' ? deferredTexture : d.type === 'relief' ? deferredRelief : d.type === 'imagefill' ? deferredImageFill : d.type === 'wind' ? deferredWind : d.type === 'flow' ? deferredFlow : d.type === 'arrange' ? deferredArrange : d.type === 'dust' ? deferredDust : SETTLING.has(d.type) ? deferredWeighted(d) : WEIGHTED.has(d.type) ? weighted(d) : deferredStyles[d.type] ?? deferredWarps[d.type] ?? d); return gl === d ? d : keepingAir(gl); });
 }

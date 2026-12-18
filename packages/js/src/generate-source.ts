@@ -3,7 +3,7 @@ import { builtins, effectDescriptions, shapeDescriptions, shapeRegistry, type Pa
 
 interface Def { type: string; label: string; kind?: string; params?: Record<string, ParamSpec>; freeParams?: boolean }
 
-/** `vectorgrain` with label "Vector Grain" → `vectorGrain`; the type itself when the label doesn't spell it. */
+/** `castshadow` with label "Cast Shadow" → `castShadow`; the type itself when the label doesn't spell it. */
 const NAMES: Record<string, string> = { shapevalues: 'shapeValues' };
 export function methodName(type: string, label: string): string {
   if (NAMES[type]) return NAMES[type];

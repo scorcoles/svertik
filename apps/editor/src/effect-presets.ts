@@ -401,7 +401,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Invert'), params: { mode: 'invert' } },
     { name: t('Riso'), params: { mode: 'duotone', dark: '#0078bf', light: '#ff48b0' } },
   ],
-  vectorgrain: [
+  dust: [
     { name: t('Stipple'), params: { source: 'replace', density: 3000, falloff: 40, interior: 0.5 } },
     { name: t('Soft edge'), params: { source: 'replace', falloff: 220 } },
     { name: t('Dusty'), params: { source: 'replace', density: 4000, shape: 'speck', interior: 0.15, size: 2 } },

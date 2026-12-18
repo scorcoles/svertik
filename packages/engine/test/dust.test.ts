@@ -4,7 +4,7 @@ import { builtins, createEngine, type StackInput } from '../src';
 // A 200×200 square from (0,0): its edge is the frame, its centre (100,100) is 100 px from it.
 const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect x="0" y="0" width="200" height="200" fill="#222"/></svg>';
 const run = (params: Record<string, unknown>) =>
-  createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 'g', type: 'vectorgrain', params }] } as StackInput);
+  createEngine(builtins).evaluateStack({ source: square, stack: [{ id: 'g', type: 'dust', params }] } as StackInput);
 
 /** The centre of every mark (the mean of its first segment end points is close enough for a test). */
 const centres = (params: Record<string, unknown>) =>
@@ -21,7 +21,7 @@ const circle = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><c
 /** For each mark: its nearest and farthest point from the circle's centre. */
 const reach = (params: Record<string, unknown>) =>
   createEngine(builtins)
-    .evaluateStack({ source: circle, stack: [{ id: 'g', type: 'vectorgrain', params: { source: 'replace', focus: 0, ...params } }] } as StackInput)
+    .evaluateStack({ source: circle, stack: [{ id: 'g', type: 'dust', params: { source: 'replace', focus: 0, ...params } }] } as StackInput)
     .shapes.flatMap((s) =>
       s.subpaths.map((sp) => {
         const pts = sp.segs.map((g) => g.p);
@@ -30,7 +30,7 @@ const reach = (params: Record<string, unknown>) =>
       }),
     );
 
-describe('vectorgrain', () => {
+describe('dust', () => {
   it('reaches the real curve: inside marks touch the edge without crossing it, outside ones never enter', () => {
     const inside = reach({ edge: 'inside', density: 3000, falloff: 20, size: 2 });
     expect(Math.max(...inside.map(([, far]) => far))).toBeLessThanOrEqual(100.05);
@@ -115,7 +115,7 @@ describe('vectorgrain', () => {
   });
 });
 
-describe('Vector Grain › Offset', () => {
+describe('Dust › Offset', () => {
   it('gathers the grain in a crescent on the side Offset points to', () => {
     const pts = centres({ offset: [60, 0], falloff: 60, focus: 0, density: 3000 });
     const right = pts.filter(([x]) => x > 100).length, left = pts.filter(([x]) => x < 100).length;
@@ -128,7 +128,7 @@ describe('Vector Grain › Offset', () => {
   });
 });
 
-describe('Vector Grain › Paint', () => {
+describe('Dust › Paint', () => {
   it('paints the marks in their own colour, leaving the kept drawing as it was', () => {
     const shapes = run({ paint: 'color', color: '#ff0000', source: 'keep' }).shapes;
     expect(shapes[0]!.style.fill).toBe('#222');
@@ -137,9 +137,9 @@ describe('Vector Grain › Paint', () => {
   });
 });
 
-describe('Vector Grain › packed', () => {
+describe('Dust › packed', () => {
   it('gives a renderer the same marks as copies of one mark, each with its matrix', () => {
-    const def = builtins.find((d) => d.type === 'vectorgrain')!;
+    const def = builtins.find((d) => d.type === 'dust')!;
     const defaults = Object.fromEntries(Object.entries(def.params as Record<string, { default: unknown }>).map(([k, v]) => [k, v.default]));
     const geo = run({ source: 'replace', density: 0.0001 });
     const source = createEngine(builtins).evaluateStack({ source: square, stack: [] } as StackInput);
@@ -150,5 +150,27 @@ describe('Vector Grain › packed', () => {
     expect(geo.shapes.length).toBe(0);
     expect(packed.every((s) => s.packed && s.subpaths.length === 0)).toBe(true);
     expect(packed.reduce((n, s) => n + s.packed!.matrices.length / 6, 0)).toBe(drawn);
+  });
+});
+
+describe('Dust › elements', () => {
+  it('makes every grain an element when effects follow it, as many as it draws', () => {
+    const drawn = run({ source: 'replace', opacityJitter: 0.5 }).shapes.reduce((n, s) => n + s.subpaths.length, 0);
+    const each = createEngine(builtins).evaluateStack({ source: square, stack: [
+      { id: 'g', type: 'dust', params: { source: 'replace', opacityJitter: 0.5 } },
+      { id: 'e', type: 'each', params: {}, children: [{ id: 'o', type: 'opacity', params: { opacity: { $expr: '0.2 + element.random * 0.8', fallback: 0.5 } } }] },
+    ] } as StackInput).shapes;
+    expect(each.length).toBe(drawn);
+    expect(new Set(each.map((s) => s.clone)).size).toBe(drawn);
+  });
+
+  it('thins out under a Field holding a Keep', () => {
+    const all = run({ source: 'replace' }).shapes.reduce((n, s) => n + s.subpaths.length, 0);
+    const kept = createEngine(builtins).evaluateStack({ source: square, stack: [
+      { id: 'g', type: 'dust', params: { source: 'replace' } },
+      { id: 'f', type: 'field', params: { shape: 'linear', angle: 0, center: [0, 0.5], distance: 1, softness: 1, curve: 'linear', invert: true }, children: [{ id: 'k', type: 'keep', params: { where: 0 } }] },
+    ] } as StackInput).shapes.length;
+    expect(kept).toBeGreaterThan(all * 0.2);
+    expect(kept).toBeLessThan(all * 0.8);
   });
 });

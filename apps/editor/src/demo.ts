@@ -397,7 +397,7 @@ export function orreryProject() {
 // 2 s, and every placement, angle and screen size is a random() of it, so each beat is a new edition.
 // Three inks overprint in multiply: a blue Halftone disc, a pink Crosshatch disc and a yellow Dithering
 // slab, each shading a Gradient. Around them, a block of crosses clipped by a triangle (Clone + Mask), a
-// Vector Grain stipple, registration marks in the four corners (one cross, two Mirrors) and paper Grain.
+// Dust stipple, registration marks in the four corners (one cross, two Mirrors) and paper Grain.
 export function printLabProject() {
   const expr = (source: string, fallback = 0) => ({ $expr: source, fallback });
   // A stable random value for this edition: `salt` keeps each parameter independent.
@@ -455,7 +455,7 @@ export function printLabProject() {
         kind: 'shape', id: 'stipple', name: 'Stipple', shape: 'ellipse',
         params: { width: 440, height: 440, fillColor: black },
         transform: { x: blueX, y: blueY }, blend: 'multiply',
-        stack: [{ id: 'stipple-marks', type: 'vectorgrain', params: { edge: 'outside', density: 1400, falloff: 46, curve: 1.6, shape: 'speck', size: 1.4, source: 'replace', seed: expr('scene.seedGenerator', 1) } }],
+        stack: [{ id: 'stipple-marks', type: 'dust', params: { edge: 'outside', density: 1400, falloff: 46, curve: 1.6, shape: 'speck', size: 1.4, source: 'replace', seed: expr('scene.seedGenerator', 1) } }],
       },
       // Pink: a crosshatched disc shading a linear gradient.
       {

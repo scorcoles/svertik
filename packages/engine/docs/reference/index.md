@@ -63,6 +63,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Particles](effects/particles.md) | `particles` | Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. |
 | [Mirror](effects/mirror.md) | `mirror` | Reflects the drawing on an axis at a fraction of its box. |
 | [Fractal](effects/fractal.md) | `fractal` | Repeats the drawing inside itself, smaller each time (an iterated function system): Sierpinski triangle, Sierpinski carpet, a branching tree or a spiral. |
+| [Dust](effects/dust.md) | `dust` | Fills the drawing with dust: grains (circles, squares or irregular specks) that gather at the edge, a generator as Clone is. |
 | [Object Fill](effects/objectfill.md) | `objectfill` | Object Fill: this drawing (the container) filled with copies of other objects (Objects), each as large as fits where it goes and turned to fit best, until they cover Fill of it. |
 
 ### Draw
@@ -206,7 +207,6 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Bones](effects/bones.md) | `bones` | A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). |
 | [Rope](effects/rope.md) | `rope` | Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. |
 | [Spirograph](effects/spirograph.md) | `spirograph` | Draws a closed rolling-gear curve inside the input bounds. |
-| [Vector Grain](effects/vectorgrain.md) | `vectorgrain` | Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). |
 | [Reaction](effects/reaction.md) | `reaction` | A reaction-diffusion pattern (Turing's labyrinths, spots, holes, coral) grown over the drawing: its stripes Spacing apart where the drawing is dark and Dense times that where it is light, so the drawing's brightness is the map and the pattern what is seen (a white text on black: a word written in finer stripes). |
 
 ## Primitives

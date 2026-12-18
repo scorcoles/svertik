@@ -19,15 +19,15 @@ body { margin: 0; background: var(--sv-surface-app); }
 
 :root[data-sv-theme='light'] { color-scheme: light; }
 
-/* A brighter mint surface makes selected controls stand out in the light workspace. */
-[data-sv-theme='light'] .sv-segment[data-state='on'],
-[data-sv-theme='light'] .sv-select-item[data-selected] {
-  color: var(--sv-accent-on);
-  background: var(--sv-accent-fill);
-  box-shadow: inset 0 0 0 1px var(--sv-accent-fill);
+/* Selected controls in the light workspace: a darker grey with dark text, no accent. */
+[data-sv-theme='light'] .sv-segment[data-state='on'] {
+  color: var(--sv-text-primary);
+  background: var(--sv-surface-raised);
 }
+[data-sv-theme='light'] .sv-select-item[data-selected],
 [data-sv-theme='light'] .sv-select-item[data-selected][data-highlighted] {
-  background: var(--sv-accent-fill);
+  color: var(--sv-text-primary);
+  background: var(--sv-surface-raised);
 }
 
 /* Writing surfaces stay charcoal in either workspace theme. */

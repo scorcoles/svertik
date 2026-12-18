@@ -9,6 +9,6 @@ describe('Effect menus', () => {
   });
   it('keeps what cuts the drawing together, apart from what bends or repeats it', () => {
     expect(inMenu('Cut').sort()).toEqual(['boolean', 'crack', 'damage', 'layers', 'mosaic', 'partition', 'radialcut', 'ribs', 'separate', 'trim', 'voronoi']);
-    expect(inMenu('Repeat').sort()).toEqual(['clone', 'echo', 'fractal', 'mirror', 'objectfill', 'particles']);
+    expect(inMenu('Repeat').sort()).toEqual(['clone', 'dust', 'echo', 'fractal', 'mirror', 'objectfill', 'particles']);
   });
 });

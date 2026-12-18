@@ -1,4 +1,4 @@
-import { brightnessAt } from '../brightness';
+import { brightnessAt, brightnessSampler } from '../brightness';
 import { bounds, flatten, insidePolygons, type Geometry, type Vec2 } from '../geometry';
 import { ease, type Ease } from '../animation';
 import { apply } from '../matrix';
@@ -112,6 +112,8 @@ export const field = defineModifier({
       map = p.target ? ctx.target?.(p.target, true) ?? null : null;
       if (!map) return geo;
     }
+    // (For many elements, the map is worked out once on a grid and read from it.)
+    const bright = map ? (geo.shapes.length > 2000 ? brightnessSampler(map, bounds(map)) : (q: Vec2) => brightnessAt(map!, q)) : null;
     const around = outlines.length ? areaWithin(outlines, bounds(ctx.target!(p.target)!), D) : null;
     const outside = (q: Vec2) => (!p.edge && around!.inside(q) ? 0 : around!.near(q) / D);
     // Noise: two patterns, the one of this moment of its evolution and the next, crossed over as time goes by.
@@ -123,7 +125,7 @@ export const field = defineModifier({
     const distance = ([px, py]: Vec2) => {
       if (p.shape === 'object') return outside([px, py]);
       // (As a distance: 0 where the map is white, 1 where it is black; all of it is the edge.)
-      if (map) return 1 - brightnessAt(map, [px, py]);
+      if (bright) return 1 - bright([px, py]);
       if (patterns) {
         const u = (px - b.x) * f, v = (py - b.y) * f;
         const n = patterns[0](u, v) * (1 - between) + patterns[1](u, v) * between;
@@ -175,6 +177,17 @@ export const field = defineModifier({
     // What the weights come from, if nothing but the drawing, these values and the object's outline.
     const seen = p.shape === 'object' ? ctx.target?.fingerprint?.(p.target) : 0;
     const still = wake || earlier || map || (patterns && p.speed) || seen === undefined ? undefined : JSON.stringify([{ ...p, time: 0 }, seen, space?.frame, space?.world]);
+    // A renderer's packed copies, by their centres: each one's weight with no shape made for it.
+    const at = ctx.atPoints;
+    if (at) {
+      if (p.contain !== 'center' || p.unit !== 'elements' || wake || earlier) return geo;
+      for (let i = 0, n = at.weights.length; i < n; i++) {
+        const w = falloff(distance(toField([at.points[i * 2]!, at.points[i * 2 + 1]!])));
+        at.weights[i] = Math.max(0, Math.min(1, (p.invert ? 1 - w : w) * p.amount));
+      }
+      at.done = true;
+      return geo;
+    }
     const made = applyWeighted(
       geo,
       ctx,

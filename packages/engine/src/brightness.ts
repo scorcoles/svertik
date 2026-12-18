@@ -273,27 +273,51 @@ export function scanSpans(polys: readonly (readonly Vec2[])[], x0: number, y0: n
 }
 
 /**
- * How bright `geo` is over a grid (as brightnessAt at each texel's centre, `width` × `height` cells of `cw` × `ch`
+ * How bright `geo` is over a grid (as brightnessAt at each texel's centre, strokes too, `width` × `height` cells of `cw` × `ch`
  * from `x0`, `y0`), all at once: each shape's inside found by rows, its colour worked out once where it is plain.
  */
 export function brightnessGrid(geo: Geometry, x0: number, y0: number, cw: number, ch: number, width: number, height: number): Float32Array {
   const r = new Float32Array(width * height), g = new Float32Array(width * height), b = new Float32Array(width * height);
+  const over = (k: number, c: RGBA) => { const a = clamp01(c[3]); r[k] = c[0] * a + r[k]! * (1 - a); g[k] = c[1] * a + g[k]! * (1 - a); b[k] = c[2] * a + b[k]! * (1 - a); };
+  let marked: Uint8Array | null = null;
   for (const shape of geo.shapes) {
     const fill = shape.style.fill;
-    if (!shape.image && !shape.imageFill && (!fill || fill === 'none')) continue;
-    const { polys } = outlineOf(shape);
-    if (!polys.length) continue;
-    // (A plain colour is the same everywhere: worked out once.)
-    const plain = !shape.image && !shape.imageFill && !/^url\(/.test(fill!.trim()) ? colourOf(shape, [0, 0]) : undefined;
-    if (plain === null) continue;
-    scanSpans(polys, x0, y0, cw, ch, width, height, (j, from, to) => {
-      for (let i = from; i < to; i++) {
-        const c = plain ?? colourOf(shape, [x0 + (i + 0.5) * cw, y0 + (j + 0.5) * ch]);
-        if (!c) continue;
-        const a = clamp01(c[3]), k = j * width + i;
-        r[k] = c[0] * a + r[k]! * (1 - a); g[k] = c[1] * a + g[k]! * (1 - a); b[k] = c[2] * a + b[k]! * (1 - a);
+    if (shape.image || shape.imageFill || (fill && fill !== 'none')) {
+      const { polys } = outlineOf(shape);
+      // (A plain colour is the same everywhere: worked out once.)
+      const plain = !shape.image && !shape.imageFill && !/^url\(/.test(fill!.trim()) ? colourOf(shape, [0, 0]) : undefined;
+      if (polys.length && plain !== null) scanSpans(polys, x0, y0, cw, ch, width, height, (j, from, to) => {
+        for (let i = from; i < to; i++) {
+          const c = plain ?? colourOf(shape, [x0 + (i + 0.5) * cw, y0 + (j + 0.5) * ch]);
+          if (c) over(j * width + i, c);
+        }
+      });
+    }
+    // Its stroke over its fill: the texels within half its width of a line, each painted once.
+    const stroke = shape.style.stroke, colour = stroke && stroke !== 'none' && !shape.image ? parseColor(stroke) : null;
+    const half = Math.max(0, Number(shape.style['stroke-width'] ?? 1)) / 2;
+    if (!colour || !(half > 0)) continue;
+    const alpha = Number(shape.style['stroke-opacity'] ?? 1) * Number(shape.style.opacity ?? 1);
+    colour[3] *= Number.isFinite(alpha) ? clamp01(alpha) : 1;
+    marked ??= new Uint8Array(width * height);
+    const touched: number[] = [], h2 = half * half;
+    for (const sp of shape.subpaths) {
+      const pts = flatten(sp);
+      if (sp.closed && pts.length) pts.push(pts[0]!);
+      for (let n = 1; n < pts.length; n++) {
+        const [ax, ay] = pts[n - 1]!, [bx, by] = pts[n]!, ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+        const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - half - x0) / cw)), i1 = Math.min(width - 1, Math.floor((Math.max(ax, bx) + half - x0) / cw));
+        const j0 = Math.max(0, Math.floor((Math.min(ay, by) - half - y0) / ch)), j1 = Math.min(height - 1, Math.floor((Math.max(ay, by) + half - y0) / ch));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const k = j * width + i;
+          if (marked[k]) continue;
+          const qx = x0 + (i + 0.5) * cw, qy = y0 + (j + 0.5) * ch;
+          const u = l2 ? Math.max(0, Math.min(1, ((qx - ax) * ex + (qy - ay) * ey) / l2)) : 0;
+          if ((qx - ax - u * ex) ** 2 + (qy - ay - u * ey) ** 2 <= h2) { marked[k] = 1; touched.push(k); }
+        }
       }
-    });
+    }
+    for (const k of touched) { over(k, colour); marked[k] = 0; }
   }
   const out = new Float32Array(width * height);
   for (let k = 0; k < out.length; k++) out[k] = clamp01((0.2126 * r[k]! + 0.7152 * g[k]! + 0.0722 * b[k]!) / 255);
@@ -313,4 +337,22 @@ export function brightnessAt(geo: Geometry, q: Vec2): number {
     r = c[0] * a + r * (1 - a); g = c[1] * a + g * (1 - a); b = c[2] * a + b * (1 - a);
   }
   return clamp01((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255);
+}
+
+/** A map's brightness worked out once on a grid, read between texels (for many elements: Field › Image). */
+const sampled = new WeakMap<Geometry, (q: Vec2) => number>();
+export function brightnessSampler(geo: Geometry, box: { x: number; y: number; width: number; height: number }): (q: Vec2) => number {
+  const hit = sampled.get(geo);
+  if (hit) return hit;
+  const cell = Math.max(0.5, Math.max(box.width, box.height) / 1024);
+  const width = Math.max(1, Math.ceil(box.width / cell) + 2), height = Math.max(1, Math.ceil(box.height / cell) + 2);
+  const x0 = box.x - cell, y0 = box.y - cell;
+  const grid = brightnessGrid(geo, x0, y0, cell, cell, width, height);
+  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= width || j >= height ? 0 : grid[j * width + i]!);
+  const read = ([x, y]: Vec2) => {
+    const u = (x - x0) / cell - 0.5, v = (y - y0) / cell - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+  };
+  sampled.set(geo, read);
+  return read;
 }

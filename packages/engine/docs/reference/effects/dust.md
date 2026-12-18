@@ -1,8 +1,8 @@
-# Vector Grain
+# Dust
 
-`type: "vectorgrain"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Experimental**.
+`type: "dust"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Repeat**.
 
-Vector stipple that gathers at the edges, as real marks (not the SVG Grain filter). Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Marks are circles, squares or irregular specks; Size, Size jitter and Edge size control them. Their colour comes from the source fill, or with Paint Color from their own Color (with Source Keep, only the marks change; a Color or Tint after Vector Grain would tint the drawing too). Opacity and Opacity jitter vary mark opacity, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. Offset (px) lights it from the other side: the grain gathers in a crescent on the side Offset points to and thins out towards the lit side, as a ball shaded in dots. In svertikGL its marks are copies of one mark, one draw for hundreds of thousands.
+Fills the drawing with dust: grains (circles, squares or irregular specks) that gather at the edge, a generator as Clone is. Density is highest at the edge and falls off over Falloff px, shaped by Curve, down to Interior deep inside. Edge: inside the shape, outside (a halo) or both. Each grain is an element: a Field › Image holding a Keep thins them out by a picture, Each or Color colour them, Noise, Wind or Explosion move them. Size, Size jitter and Edge size set their size; their colour comes from the source fill, or with Paint Color from their own Color. Opacity and Opacity jitter vary them, Distribution is random or even, and Source keeps or replaces the drawing. Seeded. Offset (px) lights it from the other side: the dust gathers in a crescent on the side Offset points to, as a ball shaded in dots. In svertikGL its grains are copies of one grain, one draw for hundreds of thousands.
 
 ## Parameters
 
@@ -38,8 +38,8 @@ Inside a node's `stack` (effects run top to bottom):
 
 ```json
 {
-  "id": "vectorgrain-1",
-  "type": "vectorgrain",
+  "id": "dust-1",
+  "type": "dust",
   "params": {
     "edge": "inside",
     "density": 2000,

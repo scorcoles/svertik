@@ -1,32 +1,30 @@
 import type { Shape, Style, SubPath, Vec2 } from '../geometry';
 import { defineModifier } from '../modifier';
-import { line } from '../geometry';
+import { line, placedCopy } from '../geometry';
+import type { Mat } from '../matrix';
 import { circlePath, fillIndex, insideFill, insideIndexed, rnd } from './halftone';
 
 /**
- * Vector Grain (not the SVG Grain filter): vector stipple that gathers at the edges. Each shape is scattered with small marks (circles,
- * squares or irregular specks) whose density is highest at the edge and falls off over `falloff` px
- * (shaped by `curve`) down to `interior` (a fraction of the edge density) deep inside. `edge` picks the
- * side: inside the shape, outside it (a halo) or both. Marks take the shape's own fill;
- * size, opacity and their variation are controllable, and `edgeSize` makes edge marks bigger or smaller
- * than interior ones. `center` (a point dragged on the canvas, as a fraction of the drawing's box) works as a
- * light: in the middle of the shape the band of grain is even all round the edge; moved off it, the band
- * gets thinner and sparser on the edge near it and wider and denser on the far edge. Along the edge, the
- * band's width scales by how far that edge point is from the centre, relative to its distance from the
- * shape's own middle (1 everywhere when they coincide); `focus` sets how much (0: even band, whatever the
- * centre) and `focusCurve` sharpens it. Seeded: the same seed always gives the same grain. Marks of the same
- * opacity share one path, so thousands of marks stay light in the SVG. The source fill sets their base colour, or
- * Paint Color their own (with Source Keep, only the marks: a Color after it would tint the drawing too). Offset (px) lights it from the other side: inside the
- * shape, the distance that sets the density is to the outline moved back by Offset, and what that moved outline
- * leaves uncovered counts as edge, so the grain gathers in a crescent on the side Offset points to (a ball shaded
- * in dots) and thins out towards the lit side.
+ * Dust: fills the drawing with grains (circles, squares or irregular specks), a generator as Clone is. Their density
+ * is highest at the edge and falls off over `falloff` px (shaped by `curve`) down to `interior` (a fraction of the
+ * edge density) deep inside; `edge` picks the side: inside the shape, outside it (a halo) or both. Each grain is
+ * an element, numbered as Clone's copies are, so what follows works grain by grain: a Field › Image holding a Keep
+ * thins them out by a picture, Each or Color colours them, Noise, Wind or Explosion move them. Grains take the
+ * shape's own fill (Paint Color: their own); size, opacity and their variation are controllable, and `edgeSize`
+ * makes edge grains bigger or smaller than inner ones. `center` (a point dragged on the canvas, as a fraction of
+ * the drawing's box) works as a light: in the middle of the shape the band is even all round the edge; moved off
+ * it, the band gets thinner and sparser on the edge near it and wider and denser on the far edge (`focus` sets how
+ * much, `focusCurve` sharpens it). Offset (px) lights it from the other side: the dust gathers in a crescent on the
+ * side Offset points to. Seeded: the same seed always gives the same dust. With nothing after it, grains of the
+ * same opacity share one path (light in an SVG); a renderer that draws copies (svertikGL) takes them as copies of
+ * one grain, one draw for hundreds of thousands.
  */
 /** CSS blend modes for the grain over what is under it (the kept source and the rest of the scene). */
 const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'] as const;
 
-export const vectorGrain = defineModifier({
-  type: 'vectorgrain',
-  label: 'Vector Grain',
+export const dust = defineModifier({
+  type: 'dust',
+  label: 'Dust',
   kind: 'generator',
   params: {
     edge: { type: 'enum', default: 'inside', options: ['inside', 'outside', 'both'] as const, label: 'Edge', animatable: false },
@@ -55,13 +53,20 @@ export const vectorGrain = defineModifier({
     if (!geo.shapes.length) return geo;
     const out: Shape[] = p.source === 'keep' ? [...geo.shapes] : [];
     if (!(p.density > 0) || !(p.opacity > 0)) return { viewBox: geo.viewBox, shapes: out };
-    // A renderer that draws copies itself takes each group of marks as one mark and where each copy of it goes.
-    let budget = ctx.packed ? MAX_PACKED : MAX_MARKS;
+    // A renderer that draws copies itself takes each group of grains as one grain and where each copy of it goes;
+    // effects after it get every grain as an element (a placed copy, numbered on from the previous shape's); with
+    // nothing after it, one path per opacity.
+    const elements = !ctx.packed && !!ctx.following?.length;
+    // (As elements each grain is an object of its own: past some tens of thousands, effects after it get slow.)
+    let budget = ctx.packed ? MAX_PACKED : elements ? MAX_ELEMENTS : MAX_MARKS;
+    let next = 0;
     geo.shapes.forEach((s, index) => {
       if (budget <= 0 || s.image) return;
       const marks = grainFor(s, p, index, budget, [ctx.bounds.x + p.center[0] * ctx.bounds.width, ctx.bounds.y + p.center[1] * ctx.bounds.height]);
       budget -= marks.count;
-      out.push(...(ctx.packed ? packedMarks(marks, p.shape) : drawnMarks(marks, p.shape)));
+      const made = ctx.packed ? packedMarks(marks, p.shape) : elements ? grainElements(marks, p.shape, next) : drawnMarks(marks, p.shape);
+      next += marks.count;
+      for (const shape of made) out.push(shape);
     });
     return { viewBox: geo.viewBox, shapes: out };
   },
@@ -73,6 +78,8 @@ const MAX_MARKS = 80000;
 const MAX_PACKED = 500000;
 /** Speck marks packed: this many irregular grains, each mark one of them. */
 const SPECKS = 4;
+/** Grains handed on as elements, when effects follow Dust. */
+const MAX_ELEMENTS = 60000;
 /** At most this many candidate points per shape (density is lowered evenly if the area needs more). */
 const MAX_CANDIDATES = 800000;
 /** How much the Center can widen (and narrow) the band along the edge. */
@@ -246,7 +253,7 @@ function build(s: Shape, p: Params, index: number, limit: number): Prep | null {
 /** The marks of one shape, by opacity level: x, y, radius, turn and a seed, five numbers each. */
 interface Marks {
   count: number;
-  groups: { style: Style; at: number[] }[];
+  groups: { style: Style; at: number[]; level: number }[];
   /** What selection and per-element effects read from the source (node, word, line, clone). */
   meta: Omit<Shape, 'subpaths' | 'style'>;
 }
@@ -267,7 +274,7 @@ function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: V
     return Math.max(NARROWEST, Math.min(WIDEST, 1 + p.focus * (Math.pow(k, p.focusCurve) - 1)));
   };
 
-  const groups = new Map<number, { style: Style; at: number[] }>();
+  const groups = new Map<number, { style: Style; at: number[]; level: number }>();
   const baseStyle: Style = { stroke: 'none', fill: own ? p.color : s.style.fill && s.style.fill !== 'none' ? s.style.fill : (s.style.stroke ?? '#000000') };
   const blend = p.blend !== 'normal' ? p.blend : s.style['mix-blend-mode'];
   if (blend) baseStyle['mix-blend-mode'] = blend;
@@ -298,7 +305,7 @@ function grainFor(s: Shape, p: Params, index: number, budget: number, focusAt: V
       const style: Style = { ...baseStyle };
       const lv = level / OPACITY_STEPS;
       if (lv < 1) style.opacity = String(lv);
-      groups.set(level, (group = { style, at: [] }));
+      groups.set(level, (group = { style, at: [], level }));
     }
     group.at.push(data[o]!, data[o + 1]!, r, rnd(seed, k, 1, 6), seed + k);
     count++;
@@ -317,11 +324,38 @@ function drawnMarks(marks: Marks, shape: string): Shape[] {
 
 /** The unit marks (radius 1 at the origin) the packed copies are drawn from, made once. */
 const units = new Map<string, SubPath[]>();
-function unitMark(shape: string, variant: number): SubPath[] {
-  const key = `${shape}|${variant}`;
+/** (One per opacity too: copies of one source are drawn alike, so grains of another opacity need a source of their own.) */
+function unitMark(shape: string, variant: number, level = 0): SubPath[] {
+  const key = `${shape}|${variant}|${level}`;
   let found = units.get(key);
   if (!found) units.set(key, (found = [mark(shape, [0, 0], 1, 0, 7919 * (variant + 1))]));
   return found;
+}
+
+/** A grain's matrix (radius, turn, place) and which speck it is. */
+function grainMatrix(at: number[], i: number, shape: string): { matrix: Mat; variant: number } {
+  const x = at[i]!, y = at[i + 1]!, r = at[i + 2]!;
+  const a = shape !== 'circle' ? at[i + 3]! * Math.PI * 2 : 0, c = Math.cos(a) * r, sn = Math.sin(a) * r;
+  const variant = shape === 'speck' ? Math.min(SPECKS - 1, Math.floor(rnd(at[i + 4]!, 3, 7, 17) * SPECKS)) : 0;
+  return { matrix: [c, sn, -sn, c, x, y], variant };
+}
+
+/**
+ * Every grain a shape of its own, a placed copy of its unit grain (its points made only if something reads them),
+ * numbered as an element from `first` in the order they were made.
+ */
+function grainElements(marks: Marks, shape: string, first: number): Shape[] {
+  const out: Shape[] = [];
+  const order: { at: number[]; i: number; style: Style; level: number }[] = [];
+  for (const { style, at, level } of marks.groups) for (let i = 0; i < at.length; i += 5) order.push({ at, i, style, level });
+  // (In the order they were drawn from the candidates, whatever their opacity: their seed says it.)
+  order.sort((p, q) => p.at[p.i + 4]! - q.at[q.i + 4]!);
+  order.forEach(({ at, i, style, level }, k) => {
+    const { matrix, variant } = grainMatrix(at, i, shape);
+    const source = unitMark(shape, variant, level);
+    out.push(placedCopy({ ...marks.meta, style, instance: { source, matrix }, clone: first + k }, source, matrix, true));
+  });
+  return out;
 }
 
 /**
@@ -332,7 +366,7 @@ function packedMarks(marks: Marks, shape: string): Shape[] {
   const out: Shape[] = [];
   // A circle needs no turn; a square or speck is turned as mark() turns it.
   const turns = shape !== 'circle';
-  for (const { style, at } of marks.groups) {
+  for (const { style, at, level } of marks.groups) {
     const variants = shape === 'speck' ? SPECKS : 1;
     for (let v = 0; v < variants; v++) {
       const matrices: number[] = [];
@@ -351,7 +385,7 @@ function packedMarks(marks: Marks, shape: string): Shape[] {
         if (y + reach > y1) y1 = y + reach;
       }
       if (!matrices.length) continue;
-      out.push({ ...marks.meta, style, subpaths: [], packed: { source: unitMark(shape, v), matrices: Float64Array.from(matrices), box: [x0, y0, x1, y1] } });
+      out.push({ ...marks.meta, style, subpaths: [], packed: { source: unitMark(shape, v, level), matrices: Float64Array.from(matrices), box: [x0, y0, x1, y1] } });
     }
   }
   return out;

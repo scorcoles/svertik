@@ -17,7 +17,7 @@
     // Cut
     'boolean', 'trim', 'mosaic', 'partition', 'voronoi', 'crack', 'radialcut', 'damage', 'separate', 'layers', 'ribs',
     // Repeat
-    'clone', 'mirror', 'objectfill', 'particles', 'echo', 'fractal',
+    'clone', 'mirror', 'objectfill', 'particles', 'dust', 'echo', 'fractal',
     // Draw
     'contour', 'halftone', 'wavelines', 'crosshatch', 'dithering', 'pixelate', 'widthprofile', 'ends', 'connect', 'network', 'weave', 'stringart', 'spiderweb', 'trace',
     // Effect
@@ -33,7 +33,7 @@
     // Filters
     'blur', 'shadow', 'innershadow', 'glow', 'halo', 'bevel', 'grain', 'ink', 'tone', 'thicken', 'glass', 'displace', 'scrape',
     // Experimental
-    'rope', 'bones', 'reaction', 'spirograph', 'vectorgrain',
+    'rope', 'bones', 'reaction', 'spirograph',
   ];
   const rank = (type: string) => { const i = ORDER.indexOf(type); return i < 0 ? ORDER.length : i; };
   const of = (menu: string) => modifierTypes.filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; }).sort((a, b) => rank(a) - rank(b));

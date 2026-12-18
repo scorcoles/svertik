@@ -12,7 +12,7 @@
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import type { MarbleBatch } from './marble';
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
+  IDENTITY, arrangeMoves, bounds, builtins, rng, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
@@ -489,6 +489,8 @@ export interface EachBatch {
   settle?: Settle;
   /** Rigid Pieces after the Clone (whole, about each copy's centre): the warps after it move each copy whole (batch.ts). */
   rigid?: boolean;
+  /** Dust's grains, and the Fields and Eaches after it so far as one program (see `chained`). */
+  chain?: Chain;
 }
 
 /**
@@ -726,7 +728,14 @@ export function shapeOf(batch: EachBatch, i: number): Shape {
 /** The engine's Each, left to the GPU when it can be (see the top of this file). */
 export const deferredEach: ModifierDef<any> = {
   ...realEach,
+  batchesOf: ['dust'],
   apply(geo, p, ctx) {
+    // After Dust: its nested effects added to the grains' chain.
+    if (geo.shapes.some((shape) => eachBatchOf(shape)?.chain)) {
+      const packs = !ctx.perElement?.where ? chainOf(geo) : null;
+      const out = packs && chained(geo, packs, ctx.children.filter((child) => child.enabled), {}, (ctx.expressions as ExpressionContext | undefined) ?? BARE, p.seed, undefined, ctx, () => realEach.apply(unchained(geo), p, ctx));
+      return out ?? realEach.apply(unchained(geo), p, ctx);
+    }
     let expanded: Geometry | undefined;
     const batches = ctx.final ? batchesOf(geo, p.seed, ctx, () => (expanded ??= realEach.apply(geo, p, ctx))) : null;
     if (!batches) return realEach.apply(geo, p, ctx);
@@ -1182,21 +1191,150 @@ export const deferredMorph: ModifierDef<any> = {
   },
 };
 
-const realGrain = builtins.find((d) => d.type === 'vectorgrain')!;
-/** Vector Grain's marks as copies of one mark per group: one draw for each, however many thousands. */
-export const deferredVectorGrain: ModifierDef<any> = {
-  ...realGrain,
+const realDust = builtins.find((d) => d.type === 'dust')!;
+/** Dust's grains as copies of one mark per group: one draw for each, however many thousands. */
+export const deferredDust: ModifierDef<any> = {
+  ...realDust,
   apply(geo, p, ctx) {
-    const shapes = () => realGrain.apply(geo, p, ctx);
+    const shapes = () => realDust.apply(geo, p, ctx);
     if (!ctx.final) return shapes();
-    const made = realGrain.apply(geo, p, { ...ctx, packed: true });
+    const made = realDust.apply(geo, p, { ...ctx, packed: true });
     const packs = made.shapes.filter((shape) => shape.packed);
     if (!packs.length) return made;
     // (Asked for as shapes, the marks alone: the drawing it keeps is there already.)
-    const out = plainBatches(packs, ctx.id ?? 'vectorgrain', () => realGrain.apply(geo, { ...p, source: 'replace' }, ctx), 1);
-    return out ? { viewBox: made.viewBox, shapes: [...made.shapes.filter((shape) => !shape.packed), ...out] } : shapes();
+    const out = plainBatches(packs, ctx.id ?? 'dust', () => realDust.apply(geo, { ...p, source: 'replace' }, ctx), 1);
+    if (!out) return shapes();
+    // Where each batch's grains are among all of them, for what is chained after it (see `chained`).
+    const batches = out.map((shape) => eachBatchOf(shape));
+    if (batches.every((batch) => batch?.binding.layout.placed)) {
+      const total = batches.reduce((n, batch) => n + batch!.binding.layout.count, 0);
+      let offset = 0;
+      for (const batch of batches) { batch!.chain = { base: batch!.binding.layout, children: [], custom: {}, offset, total }; offset += batch!.binding.layout.count; }
+    }
+    return { viewBox: made.viewBox, shapes: [...made.shapes.filter((shape) => !shape.packed), ...out] };
   },
 };
+
+// ── Chains: Dust's grains through Field and Each with no shape per grain ─────────────────────────────────────────
+// Hundreds of thousands of grains can't be a shape each. Left to the GPU, Dust hands its grains on as batches of
+// copies (their matrices); a Field after it weighs each grain by its centre (the engine's Field, given the points:
+// see ModifierContext.atPoints) and an Each adds its nested effects: the batch's program grows with every effect,
+// one draw in the end, and nothing here is made per grain but its numbers.
+
+/** A Dust batch with what has been applied after it so far. */
+export interface Chain {
+  /** The batch's own copies as Dust left them. */
+  base: EachLayout;
+  /** The nested effects so far, one after another (a Field's marked weighted), and their values of this frame. */
+  children: ResolvedModifier[];
+  custom: Record<string, number>;
+  /** An Each's: what its formulas read of the scene. */
+  expressions?: ExpressionContext;
+  /** A Field's weight per grain (of all batches: from `offset`). */
+  weights?: Float32Array;
+  offset: number;
+  total: number;
+}
+
+/** The batches of a geometry that is only Dust's chained batches, untouched by anything else; null otherwise. */
+function chainOf(geo: Geometry): EachBatch[] | null {
+  if (!geo.shapes.length) return null;
+  const out: EachBatch[] = [];
+  for (const shape of geo.shapes) {
+    const batch = eachBatchOf(shape);
+    if (!batch?.chain || batch.warps?.length || batch.pre?.length || batch.tints?.length || batch.flock || batch.fields?.length || batch.ropes || batch.settle || batch.rigid) return null;
+    out.push(batch);
+  }
+  return out;
+}
+
+/** The geometry with Dust's chained batches as the shapes they stand for (once, however many batches). */
+export function unchained(geo: Geometry): Geometry {
+  const first = geo.shapes.map((shape) => eachBatchOf(shape)).find((batch) => batch?.chain);
+  if (!first) return geo;
+  return { viewBox: geo.viewBox, shapes: [...geo.shapes.filter((shape) => !eachBatchOf(shape)?.chain), ...first.expand().shapes] };
+}
+
+/** Every grain's element values (Each's seed), box and centre, across all of Dust's batches: worked out once. */
+const chainLayouts = new WeakMap<EachLayout, Map<number, { layouts: EachLayout[]; centres: Float64Array }>>();
+function chainLayoutsOf(bases: EachLayout[], seed: number): { layouts: EachLayout[]; centres: Float64Array } {
+  let bySeed = chainLayouts.get(bases[0]!);
+  if (!bySeed) chainLayouts.set(bases[0]!, (bySeed = new Map()));
+  const known = bySeed.get(seed);
+  if (known && known.layouts.length === bases.length && known.layouts.every((layout, n) => layout.count === bases[n]!.count)) return known;
+  const total = bases.reduce((n, base) => n + base.count, 0);
+  const centres = new Float64Array(total * 2);
+  const sizes: [number, number, number, number][] = [];
+  let k = 0, mx = 0, my = 0, rows = 0, cols = 0;
+  for (const base of bases) {
+    const sb = bounds({ viewBox: [0, 0, 0, 0], shapes: [base.drawing] }), cx = sb.x + sb.width / 2, cy = sb.y + sb.height / 2, m = base.placed!;
+    sizes.push([cx, cy, sb.width, sb.height]);
+    for (let i = 0; i < base.count; i++, k++) {
+      const o = i * 6, x = m[o]! * cx + m[o + 2]! * cy + m[o + 4]!, y = m[o + 1]! * cx + m[o + 3]! * cy + m[o + 5]!;
+      centres[k * 2] = x; centres[k * 2 + 1] = y; mx += x; my += y;
+      if (base.cells) { rows = Math.max(rows, base.cells[i * 2]! + 1); cols = Math.max(cols, base.cells[i * 2 + 1]! + 1); }
+    }
+  }
+  mx /= total || 1; my /= total || 1;
+  let far = 0;
+  for (let i = 0; i < total; i++) far = Math.max(far, Math.hypot(centres[i * 2]! - mx, centres[i * 2 + 1]! - my));
+  k = 0;
+  const layouts = bases.map((base, n) => {
+    const [, , w, h] = sizes[n]!, m = base.placed!;
+    const elements: ElementValues[] = new Array(base.count), boxes: Bounds[] = new Array(base.count), matrices: Mat[] = new Array(base.count), keys: number[] = new Array(base.count);
+    for (let i = 0; i < base.count; i++, k++) {
+      const o = i * 6, x = centres[k * 2]!, y = centres[k * 2 + 1]!;
+      const bw = Math.abs(m[o]!) * w + Math.abs(m[o + 2]!) * h, bh = Math.abs(m[o + 1]!) * w + Math.abs(m[o + 3]!) * h;
+      const row = base.cells ? Math.max(0, base.cells[i * 2]!) : 0, column = base.cells ? Math.max(0, base.cells[i * 2 + 1]!) : 0, along = total > 1 ? k / (total - 1) : 0.5;
+      elements[i] = { index: k, count: total, row, column, u: base.cells ? (cols > 1 ? column / (cols - 1) : 0.5) : along, v: base.cells ? (rows > 1 ? row / (rows - 1) : 0.5) : along,
+        distance: far > 0 ? Math.hypot(x - mx, y - my) / far : 0, random: rng(seed * 7919 + k + 1)(), span: 1, ring: 0, x, y, alive: 0, age: 0, species: 0, state: 0, speed: 0, pressure: 0, time: 0 };
+      boxes[i] = { x: x - bw / 2, y: y - bh / 2, width: bw, height: bh };
+      matrices[i] = [m[o]!, m[o + 1]!, m[o + 2]!, m[o + 3]!, m[o + 4]!, m[o + 5]!];
+      keys[i] = k;
+    }
+    return { ...base, shapes: new Array(base.count).fill(base.drawing), keys, elements, matrices, boxes };
+  });
+  const out = { layouts, centres };
+  if (bySeed.size > 4) bySeed.clear();
+  bySeed.set(seed, out);
+  return out;
+}
+
+/**
+ * Dust's batches with more nested effects (`children`, with this frame's `custom` values; an Each's `expressions`;
+ * a Field's `weights`) after what they had: the same copies, one program for all of it. Null when it can't be.
+ */
+function chained(geo: Geometry, packs: EachBatch[], children: ResolvedModifier[], custom: Record<string, number>, expressions: ExpressionContext | undefined, seed: number, weights: Float32Array | undefined, ctx: ModifierContext, expand: () => Geometry): Geometry | null {
+  const { layouts } = chainLayoutsOf(packs.map((batch) => batch.chain!.base), seed);
+  const out: Shape[] = [];
+  for (const [n, old] of packs.entries()) {
+    const chain = old.chain!, all = [...chain.children, ...children], values = { ...chain.custom, ...custom }, reads = expressions ?? chain.expressions, w = weights ?? chain.weights;
+    const context: ExpressionContext = { ...(reads ?? BARE), custom: { ...(reads ?? BARE).custom, ...values } };
+    const batch = batchOf(layouts[n]!, { ...ctx, children: all, expressions: context, rebuild: undefined }, expand);
+    if (!batch || batch.binding.program.arranges.length) return null;
+    if (batch.binding.program.weight >= 0) {
+      if (!w) return null;
+      writeColumn(batch.binding, batch.binding.program.weight, (i) => w[chain.offset + i]!);
+    }
+    batch.chain = { ...chain, children: all, custom: values, ...(reads ? { expressions: reads } : {}), ...(w ? { weights: w } : {}) };
+    if (old.weave) batch.weave = old.weave;
+    out.push({ ...geo.shapes[n]!, subpaths: batch.binding.layout.outline, batch });
+  }
+  return { viewBox: geo.viewBox, shapes: out };
+}
+
+/** A Field after Dust on the GPU: each grain weighed by its centre, the nested effects added to the chain. */
+export function fieldChained(real: ModifierDef<any>, geo: Geometry, p: Record<string, any>, ctx: ModifierContext): Geometry | null {
+  const packs = chainOf(geo);
+  if (!packs || packs.some((batch) => batch.chain!.weights)) return null;
+  const { centres } = chainLayoutsOf(packs.map((batch) => batch.chain!.base), 1);
+  const at = { points: centres, weights: new Float32Array(centres.length / 2), done: false };
+  real.apply(geo, p, { ...ctx, atPoints: at });
+  if (!at.done) return null;
+  const prepared = weightedChildren(ctx.children);
+  if (!prepared || prepared.solids.length) return null;
+  return chained(geo, packs, prepared.children, prepared.custom, undefined, 1, at.weights, ctx, () => real.apply(unchained(geo), p, ctx));
+}
 
 /**
  * Echo of a drawing folded before it (see `unwarped`), at the end of its stack: the drawing and each echo drawn as

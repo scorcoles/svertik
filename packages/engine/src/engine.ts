@@ -143,7 +143,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         if (!def) throw new Error(`svertik: unknown modifier "${inst.type}"`);
         // Filters and masks don't change the geometry (they apply when the object is painted).
         if (inst.enabled !== false && def.kind !== 'filter' && !def.mask) {
-          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { ...ctx, id: inst.id, bounds: ref, children: resolveChildren(inst.children) }));
+          geo = keepInner(geo, def.apply(geo, resolveParams(def.params, inst.params), { ...ctx, id: inst.id, bounds: ref, children: resolveChildren(inst.children), following: scene.stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type) }));
           if (def.reframe) {
             const nb = bounds(geo);
             if (nb.width > 0 || nb.height > 0) ref = nb;

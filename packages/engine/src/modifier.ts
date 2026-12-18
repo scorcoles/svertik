@@ -189,6 +189,11 @@ export interface ModifierContext {
    * rule of where each element's centre is, when they are one (Field › Noise), for a renderer that works them out itself.
    */
   weigh?: (geo: Geometry, ctx: ModifierContext, keyOf: (s: Shape, i: number) => number, weightOf: (key: number, index: number, count: number, part: Geometry) => number, amount: number, limits: [number, number], cpu: () => Geometry, patches?: readonly FieldPatch[]) => Geometry | null;
+  /**
+   * A renderer's packed copies, each by its centre (x, y pairs in `points`): a Field weighs them into `weights`
+   * (and sets `done`) instead of working on the drawing, when its weight is by element centre alone.
+   */
+  atPoints?: { points: Float64Array; weights: Float32Array; done: boolean };
   /** Inside a Range, Field, Stagger or Each: which element this is of how many (Arrange pairs it by its order). */
   element?: { index: number; count: number };
   /** Inside a group with Physics: that Physics owns the simulation (Gravity hands it its forces). */
@@ -493,7 +498,7 @@ export type EffectMenu = (typeof EFFECT_MENUS)[number];
 /** Effects whose menu is not their kind's: what they are for, not how the engine runs them. */
 const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Copies of the drawing.
-  clone: 'Repeat', objectfill: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat',
+  clone: 'Repeat', objectfill: 'Repeat', mirror: 'Repeat', fractal: 'Repeat', particles: 'Repeat', dust: 'Repeat',
   // The drawing as it was earlier in the animation.
   echo: 'Repeat',
   // Elements by a formula, as Each: which stay, and in which order they are drawn.
@@ -517,7 +522,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   gravity: 'Motion', wind: 'Motion', physics: 'Motion', rigidbody: 'Motion', softbody: 'Motion', pin: 'Motion', explosion: 'Motion', followpath: 'Motion', lookat: 'Motion', swarm: 'Motion', arrange: 'Motion', hop: 'Motion', release: 'Motion',
   // Still being tried: they work, but they can be slow (a frame can take tens of ms) or behave oddly. The
   // editor hides this menu unless svertik → View → Experimental effects is on; scenes that use them render as ever.
-  bones: 'Experimental', reaction: 'Experimental', rope: 'Experimental', spirograph: 'Experimental', vectorgrain: 'Experimental',
+  bones: 'Experimental', reaction: 'Experimental', rope: 'Experimental', spirograph: 'Experimental',
 };
 const MENU_OF_KIND: Record<string, EffectMenu> = { deformer: 'Deform', generator: 'Repeat', effector: 'Effect', style: 'Style', filter: 'Filters' };
 

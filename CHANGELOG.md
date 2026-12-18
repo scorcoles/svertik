@@ -10,13 +10,14 @@ svertik is alpha software. Save project files regularly.
 - Timeline: buttons to go to the previous and next keyframe of the selection (or of any object), the time on the playhead, and a faint line down through the rows at each of the ruler's times.
 
 ### Changed
+- Vector Grain is now Dust, in the Repeat menu and out of Experimental: it fills the drawing with grains, each an element, so a Field › Image › Keep thins them out by a picture and Each, Color, Noise or Wind work on them grain by grain. Several times faster when its values or its drawing change, and in svertikGL one draw however many grains there are. In svertikGL a Field and an Each after it add to the grains' one draw, with no shape made per grain: hundreds of thousands of grains thinned out by a map, falling and stirring at 60 fps; elsewhere (SVG, CLI) at most 60,000 grains go on as elements.
 - Values that go together (Width and Height, Start and End, Columns and Rows…) are one block of fields, and a word they share is written once. Labels end beside their controls, and the keyframe diamonds go on their left.
 - Timeline: its playback buttons are one block, the current time can be typed in its bar, and Infinite, Loop and Autoplay are in a Playback menu. While it is open the status bar doesn't repeat those controls.
 - One style of tabs in the whole editor, and one for text size (− 100% +). An effect's name and its Params and Info tabs stay in sight while its values scroll.
 
 ### Fixed
-- Field › Image counts strokes too: a map drawn with wide strokes weighs as it is drawn.
-- Vector Grain is several times faster when its values or its drawing change (the distance to the edge comes from a map worked out once), and in svertikGL its marks are one draw however many there are.
+- Field › Image counts strokes too: a map drawn with wide strokes weighs as it is drawn. With many elements it reads the map from a grid worked out once (a scene of 260,000 copies opened in 7 s instead of 7.7 s; most of it is the copies themselves).
+- A group with hundreds of thousands of shapes no longer overflows the stack.
 - Timeline: keyframes after the end of the scene (one made shorter) are drawn on the ruler, veiled, and no longer jump to the end when dragged.
 - The Code panel's buttons are centred in its bar, and the console's stopwatch icon is no longer cut.
 - A Mirror inside a group no longer splits the group's own filters (a Neon, a Glow) in one for each reflection, which left its colours washed out; a filter after a Mirror takes both halves as one drawing.
