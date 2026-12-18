@@ -1,46 +1,71 @@
 import type { Geometry, Shape, SubPath, Vec2 } from '../geometry';
-import { defineModifier } from '../modifier';
-import { drawFaces, projected, SOLID_VIEW_PARAMS, solidView, turned, type Face, type SolidModel, type SolidView } from './extrude';
+import { parseColor } from '../color';
+import { defineModifier, deg } from '../modifier';
+import { bounds as boundsOf } from '../geometry';
+import { drawFaces, extent, lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type Face, type SolidModel, type SolidView } from './extrude';
 
 type Vec3 = [number, number, number];
-const { pivot: _pivot, shade: _shade, ...VIEW } = SOLID_VIEW_PARAMS;
+/** A 3×3 turn, by rows. */
+type Mat3 = number[];
+const { pivot: _pivot, ...VIEW } = SOLID_VIEW_PARAMS;
 
-/** A copy: where it goes (from the original, in its own space) and how it is turned about its middle. */
-interface Copy { offset: Vec3; axis: 'x' | 'y' | 'z'; angle: number; row?: number; column?: number }
+const I3: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const mul = (a: Mat3, b: Mat3): Mat3 => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
+const apply = (m: Mat3, q: Vec3): Vec3 => [m[0]! * q[0] + m[1]! * q[1] + m[2]! * q[2], m[3]! * q[0] + m[4]! * q[1] + m[5]! * q[2], m[6]! * q[0] + m[7]! * q[1] + m[8]! * q[2]];
+const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** `q` turned `angle` radians about `axis` (the same turns a radial ring places its copies by). */
-function spin(q: Vec3, axis: Copy['axis'], angle: number): Vec3 {
-  if (!angle) return q;
+/** A turn of `angle` radians about `axis` (the turn a ring places its copies by). */
+function about(axis: 'x' | 'y' | 'z', angle: number): Mat3 {
   const c = Math.cos(angle), s = Math.sin(angle);
-  const [x, y, z] = q;
-  if (axis === 'y') return [x * c + z * s, y, -x * s + z * c];
-  if (axis === 'x') return [x, y * c - z * s, y * s + z * c];
-  return [x * c - y * s, x * s + y * c, z];
+  if (axis === 'y') return [c, 0, s, 0, 1, 0, -s, 0, c];
+  if (axis === 'x') return [1, 0, 0, 0, c, -s, 0, s, c];
+  return [c, -s, 0, s, c, 0, 0, 0, 1];
 }
+
+/** The turn that takes the drawing's front (+z, towards the viewer) to `d`, its top staying up where it can. */
+function facing(d: Vec3): Mat3 {
+  const z = unit(d);
+  let x = cross([0, -1, 0], z);
+  if (Math.hypot(x[0], x[1], x[2]) < 1e-6) x = [1, 0, 0];
+  x = unit(x);
+  const y = cross(z, x);
+  // Columns: where x, y and z go.
+  return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+}
+
+/** A copy: its turn about the middle and where it goes from there. */
+interface Copy { m: Mat3; t: Vec3; row?: number; column?: number }
+
+/** Flat drawings laid as cards in space: each its drawing as it was, its turn and place about `mid`. */
+export interface CardModel { shapes: Shape[]; cards: { shape: Shape; m: Mat3; t: Vec3; copy: number; row?: number; column?: number }[]; mid: Vec2; view: SolidView; size: number }
 
 /**
  * Clone 3D: copies of the drawing placed in space, seen with one camera: a grid of Columns × Rows × Layers (Spacing
- * along each axis, in sizes of the drawing), a ring of Count round an Axis (Radius in sizes; Align turns each copy
- * as the ring does) or a line of Count, each Offset further. After a solid (Extrude, Revolve, Polyhedron, a 3D shape)
- * it copies the solid, seen and lit as it is, the faces of all copies drawn together from the furthest to the
- * nearest; a flat drawing is laid as a card in space, seen by its own View. Each copy is an element.
+ * along each axis, in sizes of the drawing), a ring of Count round an Axis (Radius in sizes, Phase turns the ring;
+ * Align turns each copy as the ring does), a sphere of Count spread evenly (Align: each facing out) or a line of
+ * Count, each Offset further. After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid, seen and
+ * lit as it is, the faces of all copies drawn together from the furthest to the nearest; a flat drawing is laid as a
+ * card in space, seen by its own View and lit by the document's light as it faces (Shade). Another Clone 3D after it
+ * copies the whole arrangement. Each copy is an element.
  */
 export const clone3d = defineModifier({
   type: 'clone3d',
   label: 'Clone 3D',
   kind: 'generator',
   params: {
-    mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'line'] as const, label: 'Mode', animatable: false },
+    mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'sphere', 'line'] as const, label: 'Mode', animatable: false },
     columns: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Columns', ramp: false, showIf: { mode: ['grid'] } },
     rows: { type: 'number', default: 1, min: 1, max: 40, step: 1, label: 'Rows', ramp: false, showIf: { mode: ['grid'] } },
     layers: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Layers', ramp: false, showIf: { mode: ['grid'] } },
     spacingX: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing X', showIf: { mode: ['grid'] } },
     spacingY: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing Y', showIf: { mode: ['grid'] } },
     spacingZ: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing Z', showIf: { mode: ['grid'] } },
-    count: { type: 'number', default: 8, min: 1, max: 200, step: 1, label: 'Count', ramp: false, showIf: { mode: ['radial', 'line'] } },
+    count: { type: 'number', default: 8, min: 1, max: 400, step: 1, label: 'Count', ramp: false, showIf: { mode: ['radial', 'sphere', 'line'] } },
     axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial'] } },
-    radius: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.05, unit: 'fraction', label: 'Radius', showIf: { mode: ['radial'] } },
-    align: { type: 'boolean', default: true, label: 'Align', showIf: { mode: ['radial'] } },
+    radius: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.05, unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere'] } },
+    phase: { type: 'angle', default: 0, label: 'Phase', showIf: { mode: ['radial', 'sphere'] } },
+    align: { type: 'boolean', default: true, label: 'Align', showIf: { mode: ['radial', 'sphere'] } },
     offsetX: { type: 'number', default: 1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset X', showIf: { mode: ['line'] } },
     offsetY: { type: 'number', default: 0, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Y', showIf: { mode: ['line'] } },
     offsetZ: { type: 'number', default: -1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Z', showIf: { mode: ['line'] } },
@@ -49,73 +74,102 @@ export const clone3d = defineModifier({
   apply(geo, p, ctx): Geometry {
     if (!geo.shapes.length) return geo;
     const model: SolidModel | undefined = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : undefined;
-    // Its size: the solid's largest extent, or the drawing's.
-    let size = Math.max(ctx.bounds.width, ctx.bounds.height);
-    if (model) {
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (const f of model.faces) for (const q of f.points) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[k]!); hi[k] = Math.max(hi[k]!, q[k]!); }
-      size = Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
-    }
+    const cards: CardModel | undefined = !model && geo.cards3d && geo.cards3d.shapes === geo.shapes ? geo.cards3d : undefined;
+    // Its size: what it copies, as large as it is in space (a solid, cards already placed, or the drawing).
+    const base = model?.size ?? cards?.size ?? Math.max(ctx.bounds.width, ctx.bounds.height);
+    let size = base;
+    if (model) size = extent(model.faces.flatMap((f) => f.points));
+    else if (cards) size = base + 2 * Math.max(0, ...cards.cards.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     if (!(size > 0)) return geo;
     const copies: Copy[] = [];
+    const n = Math.max(1, Math.round(p.count));
     if (p.mode === 'radial') {
-      const n = Math.max(1, Math.round(p.count)), r = p.radius * size;
-      const axis = p.axis as Copy['axis'];
+      const r = p.radius * size, axis = p.axis as 'x' | 'y' | 'z';
       // From the one nearest the viewer (the ring about Z: from the top) round.
       const start: Vec3 = axis === 'z' ? [0, -r, 0] : [0, 0, r];
       for (let k = 0; k < n; k++) {
-        const a = (2 * Math.PI * k) / n;
-        copies.push({ offset: spin(start, axis, a), axis, angle: p.align ? a : 0 });
+        const turn = about(axis, deg(p.phase) + (2 * Math.PI * k) / n);
+        copies.push({ m: p.align ? turn : I3, t: apply(turn, start) });
+      }
+    } else if (p.mode === 'sphere') {
+      // Spread evenly (a Fibonacci spiral from top to bottom), turned about the upright axis by Phase.
+      const r = p.radius * size, golden = Math.PI * (3 - Math.sqrt(5)), spin = about('y', deg(p.phase));
+      for (let k = 0; k < n; k++) {
+        const y = n === 1 ? 0 : 1 - (2 * k) / (n - 1), ring = Math.sqrt(Math.max(0, 1 - y * y)), a = golden * k;
+        const d = apply(spin, [Math.sin(a) * ring, -y, Math.cos(a) * ring]);
+        copies.push({ m: p.align ? facing(d) : I3, t: [d[0] * r, d[1] * r, d[2] * r] });
       }
     } else if (p.mode === 'line') {
-      const n = Math.max(1, Math.round(p.count));
-      for (let k = 0; k < n; k++) copies.push({ offset: [p.offsetX * size * k, p.offsetY * size * k, p.offsetZ * size * k], axis: 'y', angle: 0 });
+      for (let k = 0; k < n; k++) copies.push({ m: I3, t: [p.offsetX * size * k, p.offsetY * size * k, p.offsetZ * size * k] });
     } else {
       const C = Math.max(1, Math.round(p.columns)), R = Math.max(1, Math.round(p.rows)), L = Math.max(1, Math.round(p.layers));
       for (let l = 0; l < L; l++) for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-        copies.push({ offset: [(c - (C - 1) / 2) * p.spacingX * size, (r - (R - 1) / 2) * p.spacingY * size, ((L - 1) / 2 - l) * p.spacingZ * size], axis: 'y', angle: 0, row: r, column: c });
+        copies.push({ m: I3, t: [(c - (C - 1) / 2) * p.spacingX * size, (r - (R - 1) / 2) * p.spacingY * size, ((L - 1) / 2 - l) * p.spacingZ * size], row: r, column: c });
       }
     }
-    // The camera stands back as far for the whole arrangement as the solid's (or the View's) does for one.
-    const reach = Math.max(0, ...copies.map((c) => Math.hypot(c.offset[0], c.offset[1], c.offset[2])));
-    const across = (size + 2 * reach) / size;
+    // The camera stands back as far for the whole arrangement as it does for one copy.
+    const reach = Math.max(0, ...copies.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
+    const across = (size + 2 * reach) / base;
     if (model) {
       // The solid's copies, in its own space about its middle, then all seen and drawn together.
       const v: SolidView = { ...model.view, distance: model.view.distance * across }, mid: Vec3 = [v.pivot[0], v.pivot[1], 0];
-      const place = (c: Copy) => (q: Vec3): Vec3 => {
-        const s = spin([q[0] - mid[0], q[1] - mid[1], q[2]], c.axis, c.angle);
-        return [s[0] + mid[0] + c.offset[0], s[1] + mid[1] + c.offset[1], s[2] + c.offset[2]];
-      };
+      const before = Math.max(0, ...model.faces.map((f) => f.copy ?? 0)) + 1;
       const faces: Face[] = copies.flatMap((c, index) => {
-        const at = place(c);
-        return model.faces.map((f) => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}), copy: index, ...(c.row !== undefined ? { row: c.row, column: c.column } : {}) }));
+        const at = (q: Vec3): Vec3 => { const s = apply(c.m, [q[0] - mid[0], q[1] - mid[1], q[2]]); return [s[0] + mid[0] + c.t[0], s[1] + mid[1] + c.t[1], s[2] + c.t[2]]; };
+        return model.faces.map((f) => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}), copy: index * before + (f.copy ?? 0), ...(c.row !== undefined ? { row: c.row, column: c.column } : {}) }));
       });
       const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
       const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, ctx.light, model.shade, geo.viewBox);
-      return { ...out, solid3d: { shapes: out.shapes, faces, view: model.view, shade: model.shade } };
+      return { ...out, solid3d: { shapes: out.shapes, faces, view: model.view, shade: model.shade, size: model.size } };
     }
-    // A flat drawing: each copy a card in space, its points (and handles) seen through its own view.
-    const own = solidView({ ...p, pivot: [0.5, 0.5] }, ctx.bounds);
-    const v: SolidView = { ...own, distance: own.distance * across };
-    const mid: Vec2 = v.pivot;
-    const placed: { depth: number; shape: Shape }[] = [];
-    copies.forEach((c, index) => {
+    // Flat drawings: each copy a card in space (the cards of a Clone 3D before it, copied as they are placed).
+    const own = cards?.view ?? solidView({ ...p, pivot: [0.5, 0.5] }, ctx.bounds);
+    const mid: Vec2 = cards?.mid ?? own.pivot;
+    const v: SolidView = { ...own, pivot: mid, distance: own.distance * across };
+    const before = cards ? Math.max(0, ...cards.cards.map((c) => c.copy)) + 1 : 1;
+    const placedCards: CardModel['cards'] = copies.flatMap((c, index) =>
+      (cards?.cards ?? geo.shapes.map((shape) => ({ shape, m: I3, t: [0, 0, 0] as Vec3, copy: 0 }))).map((k) => {
+        const t = apply(c.m, k.t);
+        const row = c.row ?? (k as { row?: number }).row, column = c.column ?? (k as { column?: number }).column;
+        return { shape: k.shape, m: mul(c.m, k.m), t: [t[0] + c.t[0], t[1] + c.t[1], t[2] + c.t[2]] as Vec3, copy: index * before + k.copy, ...(row !== undefined ? { row, column } : {}) };
+      }));
+    const lightOf = lighting(ctx.light, p.shade, mid);
+    const bulb = ctx.light?.type === 'bulb';
+    const placed: { depth: number; shape: Shape }[] = placedCards.map((card) => {
       const at = (q: Vec2): Vec3 => {
-        const s = spin([q[0] - mid[0], q[1] - mid[1], 0], c.axis, c.angle);
-        return turned(v, [s[0] + mid[0] + c.offset[0], s[1] + mid[1] + c.offset[1], s[2] + c.offset[2]]);
+        const s = apply(card.m, [q[0] - mid[0], q[1] - mid[1], 0]);
+        return turned(v, [s[0] + mid[0] + card.t[0], s[1] + mid[1] + card.t[1], s[2] + card.t[2]]);
       };
       const centre = at(mid);
       const scale = v.distance / Math.max(v.distance - centre[2], v.distance * 0.05);
       const seen = (q: Vec2) => projected(v, at(q));
-      for (const shape of geo.shapes) {
-        const subpaths: SubPath[] = shape.subpaths.map((sp) => ({ ...sp, start: seen(sp.start), segs: sp.segs.map((s) => ({ ...s, c1: seen(s.c1), c2: seen(s.c2), p: seen(s.p) })) }));
-        const w = Number(shape.style['stroke-width']);
-        const style = Number.isFinite(w) && shape.style['stroke-width'] !== undefined ? { ...shape.style, 'stroke-width': String(w * scale) } : shape.style;
-        placed.push({ depth: centre[2], shape: { ...shape, subpaths, style, clone: index, ...(c.row !== undefined ? { gridRow: c.row, gridColumn: c.column } : {}) } });
+      const shape = card.shape;
+      const subpaths: SubPath[] = shape.subpaths.map((sp) => ({ ...sp, start: seen(sp.start), segs: sp.segs.map((s) => ({ ...s, c1: seen(s.c1), c2: seen(s.c2), p: seen(s.p) })) }));
+      const style = { ...shape.style };
+      const w = Number(style['stroke-width']);
+      if (style['stroke-width'] !== undefined && Number.isFinite(w)) style['stroke-width'] = String(w * scale);
+      // Lit as it faces (seen from behind, its back: the same drawing, lit from that side).
+      const o = turned(v, [mid[0], mid[1], 0]), f = turned(v, apply(card.m, [0, 0, 1]).map((x, i) => x + [mid[0], mid[1], 0][i]!) as Vec3);
+      let normal = unit([f[0] - o[0], f[1] - o[1], f[2] - o[2]]);
+      if (normal[2] < 0) normal = [-normal[0], -normal[1], -normal[2]];
+      let gradients = shape.gradients;
+      for (const key of ['fill', 'stroke'] as const) {
+        const own = style[key] && style[key] !== 'none' ? parseColor(style[key]!) : null;
+        if (!own) continue;
+        style[key] = lightOf(normal, own, centre).hex;
+        // A bulb lights the card unevenly: its corners' light, as a gradient across it.
+        if (bulb && key === 'fill') {
+          const b = boundsOf({ viewBox: geo.viewBox, shapes: [shape] });
+          const corners: Vec2[] = [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]];
+          const g = shadeGradient(corners.map(seen), corners.map((q) => lightOf(normal, own, at(q)).rgb), own[3]!);
+          if (g) { style.fill = `url(#${g.id})`; gradients = [...(gradients ?? []), g]; }
+        }
       }
+      return { depth: centre[2], shape: { ...shape, subpaths, style, ...(gradients ? { gradients } : {}), clone: card.copy, ...(card.row !== undefined ? { gridRow: card.row, gridColumn: card.column } : {}) } };
     });
     // (Stable: a copy's own shapes keep their order.)
     placed.sort((a, b) => a.depth - b.depth);
-    return { ...geo, shapes: placed.map((x) => x.shape) };
+    const shapes = placed.map((x) => x.shape);
+    return { ...geo, shapes, cards3d: { shapes, cards: placedCards, mid, view: own, size: base } };
   },
 });

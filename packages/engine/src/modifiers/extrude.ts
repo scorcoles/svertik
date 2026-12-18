@@ -42,13 +42,20 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
 export interface Face { points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; copy?: number; row?: number; column?: number }
 
 /** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
-export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number }
+export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number; size: number }
 
 /** Faces built in the solid's own space, turned as `v` says, drawn, and kept as a model (for Clone 3D). */
 export function solidResult(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Geometry {
   const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
   const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, light, shade, viewBox);
-  return { ...out, solid3d: { shapes: out.shapes, faces, view: v, shade } };
+  return { ...out, solid3d: { shapes: out.shapes, faces, view: v, shade, size: extent(faces.flatMap((f) => f.points)) } };
+}
+
+/** The largest extent of a set of points along x, y or z. */
+export function extent(points: Vec3[]): number {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of points) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[k]!); hi[k] = Math.max(hi[k]!, q[k]!); }
+  return points.length ? Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) : 0;
 }
 
 /** 3×3 matrices, row-major. */
@@ -88,18 +95,86 @@ function surfaceMap(v: SolidView, pts: Vec3[], uv: Vec2[]): number[] | null {
 }
 
 /**
+ * How the document's light (its default when off) colours a surface: the colour a normal (facing the viewer) gives
+ * `own` (rgba), and that light as a factor and a shine. Shade: how much the light changes it.
+ */
+export function lighting(light: ResolvedLight | undefined, shade: number, pivot: Vec2 = [0, 0]): (n: Vec3, own: number[], at?: Vec3) => { rgb: number[]; hex: string; shade: number; shine: number } {
+  const l = light ?? LIGHT_DEFAULTS;
+  const a = deg(l.angle), e = deg(l.elevation);
+  const sun: Vec3 = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
+  const point = l.type === 'bulb';
+  // (A bulb: its light as bright as the sun's on a face turned to the viewer when it shines on it from 45° at its Range.)
+  const flat = l.ambient + (1 - l.ambient) * (point ? Math.SQRT1_2 : Math.max(0.05, sun[2]));
+  const tint = parseColor(l.color) ?? [255, 255, 255, 1];
+  return (n, own, at) => {
+    // From the point lit (turned about `pivot`, the light's place in the document) to the bulb, and how far it reaches.
+    let toLight = sun, reach = 1;
+    if (point && at) {
+      const d: Vec3 = [l.x - (pivot[0] + at[0]), l.y - (pivot[1] + at[1]), l.height - at[2]];
+      const dist = Math.hypot(d[0], d[1], d[2]);
+      toLight = unit(d);
+      reach = l.range > 0 ? 1 / (1 + (dist / l.range) ** 2) * 2 : 1;
+    }
+    const half = unit([toLight[0], toLight[1], toLight[2] + 1]);
+    const lit = (l.ambient + (1 - l.ambient) * Math.max(0, dot(n, toLight)) * reach) / flat;
+    const shine = Math.max(0, Math.pow(Math.max(0, dot(n, half)), 32) - Math.pow(Math.max(0, half[2]), 32)) * l.shine;
+    // Less light than a face turned to the viewer darkens the colour; more takes it towards the light's colour (so a
+    // black solid shows its lit sides too, where multiplying would leave it black).
+    const k = (Math.min(lit, 1.6) - 1) * shade;
+    const channel = (c: number, t: number) => Math.round(Math.max(0, Math.min(255, (k < 0 ? c * (1 + k) : c + (t - c) * k * 0.6) + t * shine * shade)));
+    const rgb = [channel(own[0]!, tint[0]!), channel(own[1]!, tint[1]!), channel(own[2]!, tint[2]!)];
+    return { rgb, hex: toHex([rgb[0]!, rgb[1]!, rgb[2]!, own[3]!]), shade: k < 0 ? 1 + k : 1 + k * 0.6, shine: shine * shade };
+  };
+}
+
+/**
+ * A linear gradient over a drawing seen at `flatPts` (page points) whose colours there are `corners` (rgb): the way the
+ * light changes across it (the plane through their brightness, fitted by least squares) in its box as fractions,
+ * each channel fitted along it. Null when it hardly changes.
+ */
+export function shadeGradient(flatPts: Vec2[], corners: number[][], alpha: number): Gradient | null {
+  const luma = corners.map((c) => c[0]! * 0.3 + c[1]! * 0.59 + c[2]! * 0.11);
+  if (!(Math.max(...luma) - Math.min(...luma) > 2)) return null;
+  const xs = flatPts.map((q) => q[0]), ys = flatPts.map((q) => q[1]);
+  const bx = Math.min(...xs) - 0.5, by = Math.min(...ys) - 0.5, bw = Math.max(...xs) + 0.5 - bx || 1, bh = Math.max(...ys) + 0.5 - by || 1;
+  const uv = flatPts.map((q) => [(q[0] - bx) / bw, (q[1] - by) / bh] as Vec2);
+  const m = uv.length, cu = uv.reduce((s, q) => s + q[0], 0) / m, cv = uv.reduce((s, q) => s + q[1], 0) / m, cl = luma.reduce((s, x) => s + x, 0) / m;
+  let suu = 0, suv = 0, svv = 0, sul = 0, svl = 0;
+  uv.forEach((q, i) => { const du = q[0] - cu, dv = q[1] - cv, dl = luma[i]! - cl; suu += du * du; suv += du * dv; svv += dv * dv; sul += du * dl; svl += dv * dl; });
+  const det = suu * svv - suv * suv;
+  const ga = Math.abs(det) > 1e-12 ? (sul * svv - svl * suv) / det : 0, gb = Math.abs(det) > 1e-12 ? (svl * suu - sul * suv) / det : 0;
+  const len = Math.hypot(ga, gb);
+  if (!(len > 1e-9)) return null;
+  const d: Vec2 = [ga / len, gb / len];
+  const t = uv.map((q) => (q[0] - cu) * d[0] + (q[1] - cv) * d[1]);
+  const t0 = Math.min(...t), t1 = Math.max(...t);
+  const tm = t.reduce((s, x) => s + x, 0) / m, stt = t.reduce((s, x) => s + (x - tm) ** 2, 0) || 1;
+  const at = (ch: number, x: number) => {
+    const mean = corners.reduce((s, c) => s + c[ch]!, 0) / m;
+    const slope = corners.reduce((s, c, i) => s + (c[ch]! - mean) * (t[i]! - tm), 0) / stt;
+    return Math.round(Math.max(0, Math.min(255, mean + slope * (x - tm))));
+  };
+  const end = (x: number) => toHex([at(0, x), at(1, x), at(2, x), alpha]);
+  const r4 = (x: number) => Math.round(x * 10000) / 10000;
+  const [c0, c1] = [end(t0), end(t1)];
+  return {
+    id: `svk-face-${hashFace(`${c0}|${c1}|${r4(cu)},${r4(cv)}|${r4(d[0])},${r4(d[1])}|${r4(t0)},${r4(t1)}`)}`,
+    kind: 'linear',
+    x1: r4(cu + d[0] * t0), y1: r4(cv + d[1] * t0), x2: r4(cu + d[0] * t1), y2: r4(cv + d[1] * t1),
+    stops: [{ offset: 0, color: c0 }, { offset: 1, color: c1 }],
+  };
+}
+
+/**
  * The faces of a solid drawn as flat shapes: the ones turned away left out, the rest from the furthest to the nearest,
  * each one lit by `light` (the document's; its default when it has none): as bright as its own colour facing the
  * viewer straight, darker turned away from the light, brighter towards it, with its shine. Each face is an element.
  * `shade` (0–1): how much the light changes them.
  */
 export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Geometry {
-  const l = light ?? LIGHT_DEFAULTS;
-  const a = deg(l.angle), e = deg(l.elevation);
-  const toLight: Vec3 = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
-  const half = unit([toLight[0], toLight[1], toLight[2] + 1]);
-  const flat = l.ambient + (1 - l.ambient) * Math.max(0.05, toLight[2]);
-  const tint = parseColor(l.color) ?? [255, 255, 255, 1];
+  const lightOf = lighting(light, shade, v.pivot);
+  // (A bulb lights a flat face unevenly too: a gradient across it.)
+  const bulb = light?.type === 'bulb';
   const seen: { depth: number; shape: Shape; base: Shape; cap: boolean; face: Face }[] = [];
   // Each face's own normal (Newell's method: any polygon, however many corners; out of the solid, as built), and
   // the smooth faces that meet at each corner.
@@ -116,17 +191,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
   const meeting = new Map<string, number[]>();
   faces.forEach((f, i) => { if (f.smooth && normals[i]) for (const p of f.points) { const k = cornerKey(p); const list = meeting.get(k); if (list) list.push(i); else meeting.set(k, [i]); } });
   const CREASE = Math.cos((40 * Math.PI) / 180);
-  /** The colour a normal (facing the viewer) gives `own`, and that light as a factor and a shine. */
-  const lightOf = (n: Vec3, own: number[]) => {
-    const lit = (l.ambient + (1 - l.ambient) * Math.max(0, dot(n, toLight))) / flat;
-    const shine = Math.max(0, Math.pow(Math.max(0, dot(n, half)), 32) - Math.pow(Math.max(0, half[2]), 32)) * l.shine;
-    // Less light than a face turned to the viewer darkens the colour; more takes it towards the light's colour (so a
-    // black solid shows its lit sides too, where multiplying would leave it black).
-    const k = (Math.min(lit, 1.6) - 1) * shade;
-    const channel = (c: number, t: number) => Math.round(Math.max(0, Math.min(255, (k < 0 ? c * (1 + k) : c + (t - c) * k * 0.6) + t * shine * shade)));
-    const rgb = [channel(own[0]!, tint[0]!), channel(own[1]!, tint[1]!), channel(own[2]!, tint[2]!)];
-    return { rgb, hex: toHex([rgb[0]!, rgb[1]!, rgb[2]!, own[3]!]), shade: k < 0 ? 1 + k : 1 + k * 0.6, shine: shine * shade };
-  };
+
   faces.forEach((face, index) => {
     const pts = face.points;
     const own0 = pts.length >= 3 ? normals[index] : null;
@@ -145,7 +210,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     const style = { ...face.base.style };
     const key = face.paint === 'fill' ? 'fill' : 'stroke';
     const own = parseColor(style[key]) ?? [128, 128, 128, 1];
-    const lit = lightOf(n, own);
+    const lit = lightOf(n, own, centre);
     const colour = lit.hex;
     // (For a pattern laid on it: the same light as a factor, and the shine as light added.)
     const lightAs = { shade: lit.shade, shine: lit.shine };
@@ -160,50 +225,16 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     style.stroke = 'none';
     // Smooth: the light at each corner, and a gradient between the two that differ most (across the face).
     let gradient: Gradient | null = null;
-    if (face.smooth && !face.holes?.length) {
+    if ((face.smooth || bulb) && !face.holes?.length) {
       const corners = pts.map((p) => {
+        if (!face.smooth) return lightOf(n, own, p).rgb;
         let sum: Vec3 = [0, 0, 0];
         for (const g of meeting.get(cornerKey(p)) ?? [index]) { const m = normals[g]!; if (dot(m, own0) > CREASE) sum = [sum[0] + m[0], sum[1] + m[1], sum[2] + m[2]]; }
         const m = unit(sum);
-        return lightOf([m[0] * side, m[1] * side, m[2] * side], own).rgb;
+        return lightOf([m[0] * side, m[1] * side, m[2] * side], own, p).rgb;
       });
-      const luma = corners.map((c) => c[0]! * 0.3 + c[1]! * 0.59 + c[2]! * 0.11);
-      if (Math.max(...luma) - Math.min(...luma) > 2) {
-        // In the face's box as fractions (a gradient's own frame: across it, its lines are square to it there).
-        const flatPts = pts.map((p) => projected(v, p));
-        const xs = flatPts.map((q) => q[0]), ys = flatPts.map((q) => q[1]);
-        const bx = Math.min(...xs) - 0.5, by = Math.min(...ys) - 0.5, bw = Math.max(...xs) + 0.5 - bx || 1, bh = Math.max(...ys) + 0.5 - by || 1;
-        const uv = flatPts.map((q) => [(q[0] - bx) / bw, (q[1] - by) / bh] as Vec2);
-        // The way the light changes across it: the plane through its corners' brightness, fitted (least squares).
-        const m = uv.length, cu = uv.reduce((s, q) => s + q[0], 0) / m, cv = uv.reduce((s, q) => s + q[1], 0) / m, cl = luma.reduce((s, x) => s + x, 0) / m;
-        let suu = 0, suv = 0, svv = 0, sul = 0, svl = 0;
-        uv.forEach((q, i) => { const du = q[0] - cu, dv = q[1] - cv, dl = luma[i]! - cl; suu += du * du; suv += du * dv; svv += dv * dv; sul += du * dl; svl += dv * dl; });
-        const det = suu * svv - suv * suv;
-        const ga = Math.abs(det) > 1e-12 ? (sul * svv - svl * suv) / det : 0, gb = Math.abs(det) > 1e-12 ? (svl * suu - sul * suv) / det : 0;
-        const len = Math.hypot(ga, gb);
-        if (len > 1e-9) {
-          const d: Vec2 = [ga / len, gb / len];
-          const t = uv.map((q) => (q[0] - cu) * d[0] + (q[1] - cv) * d[1]);
-          const t0 = Math.min(...t), t1 = Math.max(...t);
-          // Each channel along it, fitted too: its value at both ends.
-          const tm = t.reduce((s, x) => s + x, 0) / m, stt = t.reduce((s, x) => s + (x - tm) ** 2, 0) || 1;
-          const at = (ch: number, x: number) => {
-            const mean = corners.reduce((s, c) => s + c[ch]!, 0) / m;
-            const slope = corners.reduce((s, c, i) => s + (c[ch]! - mean) * (t[i]! - tm), 0) / stt;
-            return Math.round(Math.max(0, Math.min(255, mean + slope * (x - tm))));
-          };
-          const end = (x: number) => toHex([at(0, x), at(1, x), at(2, x), own[3]!]);
-          const r4 = (x: number) => Math.round(x * 10000) / 10000;
-          const [c0, c1] = [end(t0), end(t1)];
-          gradient = {
-            id: `svk-face-${hashFace(`${c0}|${c1}|${r4(cu)},${r4(cv)}|${r4(d[0])},${r4(d[1])}|${r4(t0)},${r4(t1)}`)}`,
-            kind: 'linear',
-            x1: r4(cu + d[0] * t0), y1: r4(cv + d[1] * t0), x2: r4(cu + d[0] * t1), y2: r4(cv + d[1] * t1),
-            stops: [{ offset: 0, color: c0 }, { offset: 1, color: c1 }],
-          };
-          style.fill = `url(#${gradient.id})`;
-        }
-      }
+      gradient = shadeGradient(pts.map((p) => projected(v, p)), corners, own[3]!);
+      if (gradient) style.fill = `url(#${gradient.id})`;
     }
     style['fill-rule'] = 'evenodd';
     delete style['stroke-dasharray'];

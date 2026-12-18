@@ -3387,7 +3387,7 @@ export function polyhedron(...args: unknown[]): Effect<PolyhedronParams> { retur
 
 export interface Clone3dParams {
   /** Mode. Default "grid". */
-  mode?: "grid" | "radial" | "line";
+  mode?: "grid" | "radial" | "sphere" | "line";
   /** Columns. Default 3. 1 to 40. Only when mode is grid. */
   columns?: Num;
   /** Rows. Default 1. 1 to 40. Only when mode is grid. */
@@ -3400,13 +3400,15 @@ export interface Clone3dParams {
   spacingY?: Num;
   /** Spacing Z. Default 1.4. 0 to 10. In fractions of the size. Only when mode is grid. */
   spacingZ?: Num;
-  /** Count. Default 8. 1 to 200. Only when mode is radial or line. */
+  /** Count. Default 8. 1 to 400. Only when mode is radial or sphere or line. */
   count?: Num;
   /** Axis. Default "y". Only when mode is radial. */
   axis?: "x" | "y" | "z";
-  /** Radius. Default 1.5. 0 to 20. In fractions of the size. Only when mode is radial. */
+  /** Radius. Default 1.5. 0 to 20. In fractions of the size. Only when mode is radial or sphere. */
   radius?: Num;
-  /** Align. Default true. Only when mode is radial. */
+  /** Phase. Default 0. Only when mode is radial or sphere. */
+  phase?: Num;
+  /** Align. Default true. Only when mode is radial or sphere. */
   align?: boolean;
   /** Offset X. Default 1.2. -10 to 10. In fractions of the size. Only when mode is line. */
   offsetX?: Num;
@@ -3422,9 +3424,11 @@ export interface Clone3dParams {
   rotateZ?: Num;
   /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
   perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
 }
 
-/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes; Align turns each copy as the ring does) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective). Each copy is an element. */
+/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Align turns each copy as the ring does), Sphere (Count spread evenly over a sphere of Radius, Phase turns it; Align: each facing out) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
 export function clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(...args: unknown[]): Effect<Clone3dParams> { return effect<Clone3dParams>("clone3d", ...(args as [])); }
@@ -4809,7 +4813,7 @@ declare module './core' {
     /** Polyhedron. Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
     polyhedron(params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
     polyhedron(name: string, params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
-    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes; Align turns each copy as the ring does) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective). Each copy is an element. */
+    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Align turns each copy as the ring does), Sphere (Count spread evenly over a sphere of Radius, Phase turns it; Align: each facing out) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
     clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     /** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */

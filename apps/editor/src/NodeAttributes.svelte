@@ -145,6 +145,8 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     ...Object.entries(shapeDef?.params ?? {}).filter(([n]) => shapeDef?.timeDriven && (n === 'fill' || n === 'direction')),
     ...Object.entries(shapeDef?.params ?? {}).filter(([n, s]) => s.group === 'Generator' && n !== 'direction'),
   ]);
+  // A 3D shape's view: how it is turned and seen, and how much the light shades it.
+  const shapeView = $derived(Object.entries(shapeDef?.params ?? {}).filter(([, s]) => s.group === 'View' || s.group === 'Light'));
   const mouseFields = Object.entries(mouseParams).flatMap<[string, ParamSpec]>(([name, spec]) => name === 'offset'
     ? [['offsetX', { type: 'number', default: 0, step: 1, label: t('Offset X'), unit: 'px' }], ['offsetY', { type: 'number', default: 0, step: 1, label: t('Offset Y'), unit: 'px' }]]
     : [[name, spec]]);
@@ -329,6 +331,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     {#if shapeStroke.length && stroked}
       <Section title={t('Stroke')}>
         <ParamList swatches={editor.docColors} params={shapeStroke} values={node.params} keyOf={shapeKey} onkey={toggleShape} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
+      </Section>
+    {/if}
+    {#if shapeView.length}
+      <Section title={t('View')}>
+        <ParamList swatches={editor.docColors} params={shapeView} values={node.params} keyOf={shapeKey} onkey={toggleShape} onchange={(n, v) => editor.setShapeParam(node.id, n, v)} />
       </Section>
     {/if}
     {#if shapeGenerator.length}

@@ -45,9 +45,10 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
     const l = scene.light as unknown;
     if (!l || typeof l !== 'object' || Array.isArray(l)) errors.push('light must be an object: { angle, elevation, color, ambient, shine }');
     else {
-      const known = new Set(['angle', 'elevation', 'color', 'ambient', 'shine']);
+      const known = new Set(['angle', 'elevation', 'color', 'ambient', 'shine', 'x', 'y', 'height', 'range']);
       for (const [k, v] of Object.entries(l as Record<string, unknown>)) {
         if (k === 'off') { if (typeof v !== 'boolean') errors.push('light.off must be true or false'); continue; }
+        if (k === 'type') { if (v !== 'sun' && v !== 'bulb') errors.push('light.type must be "sun" or "bulb"'); continue; }
         if (!known.has(k)) warnings.push(`light: unknown value "${k}"`);
         else if (k === 'color') { if (typeof v !== 'string' || !parseColor(v)) errors.push('light.color must be a hex colour'); }
         else if (!(typeof v === 'number' && Number.isFinite(v)) && !(v && typeof v === 'object' && typeof (v as { $expr?: unknown }).$expr === 'string')) errors.push(`light.${k} must be a number or a formula`);

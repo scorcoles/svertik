@@ -572,6 +572,8 @@ export interface Geometry {
    * they are turned, for Clone 3D to place copies of it in space. Only while `shapes` is still that picture.
    */
   solid3d?: import('./modifiers/extrude').SolidModel;
+  /** Runtime: the flat drawings Clone 3D laid as cards in space (each with its turn and place), for another Clone 3D. */
+  cards3d?: import('./modifiers/clone3d').CardModel;
   /** SVG filters (shadow, blur…) of the objects that have them, by id. See `Shape.wrap`. */
   filters?: Record<string, FilterDef>;
   /** The objects Reliefs read as a height (ReliefFill.map), by key, placed in the document, and the box each takes. */

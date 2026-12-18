@@ -2,23 +2,24 @@
 
 `type: "clone3d"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **3D**.
 
-Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes; Align turns each copy as the ring does) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective). Each copy is an element.
+Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Align turns each copy as the ring does), Sphere (Count spread evenly over a sphere of Radius, Phase turns it; Align: each facing out) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `mode` | enum | `"grid"` | `grid`, `radial`, `line` | not animatable |
+| `mode` | enum | `"grid"` | `grid`, `radial`, `sphere`, `line` | not animatable |
 | `columns` | number | `3` | min 1, max 40, step 1 | only when `mode` is `grid` |
 | `rows` | number | `1` | min 1, max 40, step 1 | only when `mode` is `grid` |
 | `layers` | number | `3` | min 1, max 40, step 1 | only when `mode` is `grid` |
 | `spacingX` | number | `1.4` | min 0, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `grid`; label: Spacing X |
 | `spacingY` | number | `1.4` | min 0, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `grid`; label: Spacing Y |
 | `spacingZ` | number | `1.4` | min 0, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `grid`; label: Spacing Z |
-| `count` | number | `8` | min 1, max 200, step 1 | only when `mode` is `radial` or `line` |
+| `count` | number | `8` | min 1, max 400, step 1 | only when `mode` is `radial` or `sphere` or `line` |
 | `axis` | enum | `"y"` | `x`, `y`, `z` | not animatable; only when `mode` is `radial` |
-| `radius` | number | `1.5` | min 0, max 20, step 0.05 | fraction of the drawing size; only when `mode` is `radial` |
-| `align` | boolean | `true` |  | only when `mode` is `radial` |
+| `radius` | number | `1.5` | min 0, max 20, step 0.05 | fraction of the drawing size; only when `mode` is `radial` or `sphere` |
+| `phase` | angle | `0` | degrees | only when `mode` is `radial` or `sphere` |
+| `align` | boolean | `true` |  | only when `mode` is `radial` or `sphere` |
 | `offsetX` | number | `1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset X |
 | `offsetY` | number | `0` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset Y |
 | `offsetZ` | number | `-1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset Z |
@@ -26,6 +27,7 @@ Copies of the drawing placed in space and seen with one camera: Grid (Columns ×
 | `rotateY` | angle | `-30` | degrees | group: View; label: Rotate Y |
 | `rotateZ` | angle | `0` | degrees | group: View; label: Rotate Z |
 | `perspective` | number | `3` | min 0.5, max 20, step 0.1 | fraction of the drawing size; group: View |
+| `shade` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Light |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
 
@@ -48,6 +50,7 @@ Inside a node's `stack` (effects run top to bottom):
     "count": 8,
     "axis": "y",
     "radius": 1.5,
+    "phase": 0,
     "align": true,
     "offsetX": 1.2,
     "offsetY": 0,
@@ -55,7 +58,8 @@ Inside a node's `stack` (effects run top to bottom):
     "rotateX": -25,
     "rotateY": -30,
     "rotateZ": 0,
-    "perspective": 3
+    "perspective": 3,
+    "shade": 1
   }
 }
 ```

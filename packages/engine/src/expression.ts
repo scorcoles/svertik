@@ -880,6 +880,11 @@ export function resolveLight(scene: SceneV1, options: Pick<FormulaOptions, 'rand
     color: typeof l.color === 'string' && l.color ? l.color : LIGHT_DEFAULTS.color,
     ambient: unit(num(l.ambient, LIGHT_DEFAULTS.ambient)),
     shine: unit(num(l.shine, LIGHT_DEFAULTS.shine)),
+    type: l.type === 'bulb' ? 'bulb' : 'sun',
+    x: num(l.x, LIGHT_DEFAULTS.x),
+    y: num(l.y, LIGHT_DEFAULTS.y),
+    height: Math.max(1, num(l.height, LIGHT_DEFAULTS.height)),
+    range: Math.max(0, num(l.range, LIGHT_DEFAULTS.range)),
   };
 }
 

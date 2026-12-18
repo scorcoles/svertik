@@ -1353,6 +1353,7 @@ export const ES: Record<string, string> = {
   'Stars': 'Estrellas',
   'Subtle': 'Sutil',
   'Sun': 'Sol',
+  'Bulb': 'Bombilla',
   'Sway': 'Vaivén',
   'Swell': 'Marejada',
   'Thorns': 'Espinas',
