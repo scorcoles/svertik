@@ -4,6 +4,16 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.76
+
+### Added
+- Clone 3D (3D menu): copies placed in space and seen with one camera, in a grid (columns, rows, layers), a ring round an axis or a line. After a solid it copies the solid with its faces sorted together; a flat drawing becomes cards in space. Each copy is an element.
+- 3D shapes show colour axis arrows on the canvas that change their sizes, and Alt/Option + drag on the shape or its handles turns it.
+
+### Changed
+- A selected 3D shape shows its own handles instead of the 2D frame, and keeps its rings while one of its effects without rings is selected.
+- 3D shapes stand at their position (the axis, not the profile's box).
+
 ## 0.0.75
 
 ### Changed

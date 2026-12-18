@@ -1,7 +1,7 @@
 // Canvas actuators: an effect's "wire" (Spherize's sphere, Rotate 3D's rings…)
 // and the handles that change its parameters. All in the node's local coordinates (its reference
 // box); the canvas takes them to the screen with the node's matrix.
-import { apply, bones, builtins, IDENTITY, invert, resolveParams, squareToQuad, uprightBounds, type Mat, type Bounds, type Vec2, projected, solidView, turned } from '@svertik/engine';
+import { apply, bones, builtins, shapeRegistry, IDENTITY, invert, resolveParams, squareToQuad, uprightBounds, type Mat, type Bounds, type Vec2, projected, solidView, turned } from '@svertik/engine';
 
 type Params = Record<string, unknown>;
 
@@ -763,9 +763,80 @@ export function bonesPose(p: Params, b: Bounds): Vec2[] | null {
 const UPRIGHT: [number, number, number] = [-20, 0, 0];
 const SHAPE_TURN: Record<string, [number, number, number]> = { sphere: UPRIGHT, cube: SOLID_TURN, cylinder3d: UPRIGHT, cone: UPRIGHT, torus: [55, 0, 0], prism: UPRIGHT, pyramid: UPRIGHT, platonic: SOLID_TURN };
 export const solidShapeTypes = new Set(Object.keys(SHAPE_TURN));
+/** A 3D shape's Rotate X, Y and Z when they aren't stored. */
+export const solidShapeGizmoDefaults = (shape: string): [number, number, number] => SHAPE_TURN[shape] ?? SOLID_TURN;
 export function solidShapeGizmo(shape: string, params: Params): Gizmo | null {
   const d = SHAPE_TURN[shape];
   return d ? turner(params, CORNER_BOX, d) : null;
+}
+
+/**
+ * A 3D shape's size handles, on the solid as it is seen: radius on its rim, height at its top, tube, side. `b` is the
+ * box of its profile (what its solid effect starts from). Dragging one follows the way it moves on screen.
+ */
+export function solidSizeGizmo(shape: string, params: Params, b: Bounds): Gizmo | null {
+  const d = SHAPE_TURN[shape];
+  if (!d || !(b.width + b.height > 0)) return null;
+  const num = (v: unknown, f: number) => (Number.isFinite(Number(v ?? f)) ? Number(v ?? f) : f);
+  const look = (p: Params, pivot: Vec2, size: number, depthShift = 0) => {
+    const v = { pivot, rotateX: num(p.rotateX, d[0]), rotateY: num(p.rotateY, d[1]), rotateZ: num(p.rotateZ, d[2]), distance: Math.max(1, num(p.perspective, 3) * size) };
+    return (q: [number, number, number]) => projected(v, turned(v, [q[0], q[1], q[2] + depthShift]));
+  };
+  const revolved = shape !== 'cube' && shape !== 'platonic';
+  const tubeOf = (p: Params) => Math.min(num(p.tube, 40), num(p.radius, 100));
+  // Where the axis's middle (revolved) or the centre is: it stays put as the sizes change.
+  const o: Vec2 = shape === 'torus' ? [b.x - (num(params.radius, 100) - tubeOf(params)), b.y + b.height / 2] : revolved ? [b.x, b.y + b.height / 2] : [b.x + b.width / 2, b.y + b.height / 2];
+  // How it is seen, from its sizes (as its solid effect sees it), and its middle in 3D.
+  const seenBy = (p: Params): ((q: [number, number, number]) => Vec2) => {
+    if (shape === 'cube') { const s = num(p.size, 160); const f = look(p, o, s, s / 2); return (q) => f([q[0], q[1], q[2] - s / 2]); }
+    if (shape === 'platonic') return look(p, o, 2 * num(p.radius, 100));
+    const r = num(p.radius, 100), h = num(p.height, 200), t = tubeOf(p);
+    return look(p, o, 2 * (shape === 'sphere' ? 2 * r : shape === 'torus' ? 2 * t : Math.max(r, h)));
+  };
+  // Blender's way: an arrow along each of its own axes (X red, Y green up, Z blue towards the viewer), each changing
+  // the size that goes that way, a little beyond the surface.
+  const GAP = 28;
+  type Spot = { param: string; label: string; tone: 'x' | 'y' | 'z'; axis: [number, number, number]; reach: (p: Params) => number };
+  const r = (p: Params) => num(p.radius, 100);
+  const spots: Spot[] =
+    shape === 'cube' ? [
+      { param: 'size', label: 'Size', tone: 'x', axis: [1, 0, 0], reach: (p) => num(p.size, 160) / 2 },
+      { param: 'size', label: 'Size ', tone: 'y', axis: [0, -1, 0], reach: (p) => num(p.size, 160) / 2 },
+      { param: 'size', label: 'Size  ', tone: 'z', axis: [0, 0, 1], reach: (p) => num(p.size, 160) / 2 },
+    ] : shape === 'sphere' || shape === 'platonic' ? [
+      { param: 'radius', label: 'Radius', tone: 'x', axis: [1, 0, 0], reach: r },
+      { param: 'radius', label: 'Radius ', tone: 'y', axis: [0, -1, 0], reach: r },
+      { param: 'radius', label: 'Radius  ', tone: 'z', axis: [0, 0, 1], reach: r },
+    ] : shape === 'torus' ? [
+      { param: 'radius', label: 'Radius', tone: 'x', axis: [1, 0, 0], reach: (p) => r(p) + tubeOf(p) },
+      { param: 'tube', label: 'Tube', tone: 'y', axis: [0, -1, 0], reach: tubeOf },
+      { param: 'radius', label: 'Radius ', tone: 'z', axis: [0, 0, 1], reach: (p) => r(p) + tubeOf(p) },
+    ] : [
+      { param: 'radius', label: 'Radius', tone: 'x', axis: [1, 0, 0], reach: r },
+      { param: 'height', label: 'Height', tone: 'y', axis: [0, -1, 0], reach: (p) => num(p.height, 200) / 2 },
+      { param: 'radius', label: 'Radius ', tone: 'z', axis: [0, 0, 1], reach: r },
+    ];
+  const tip = (spot: Spot, p: Params, extra = GAP): Vec2 => {
+    const l = spot.reach(p) + extra;
+    return seenBy(p)([o[0] + spot.axis[0] * l, o[1] + spot.axis[1] * l, spot.axis[2] * l]);
+  };
+  const centre = seenBy(params)([o[0], o[1], 0]);
+  const drag = (spot: Spot): Drag => (p0, from, to) => {
+    const v0 = num(p0[spot.param], 1), a = tip(spot, p0), e = tip(spot, { ...p0, [spot.param]: v0 + 1 });
+    const dir: Vec2 = [e[0] - a[0], e[1] - a[1]];
+    const len2 = dir[0] * dir[0] + dir[1] * dir[1];
+    if (!(len2 > 1e-6)) return {};
+    return { [spot.param]: Math.max(1, Math.round(v0 + ((to[0] - from[0]) * dir[0] + (to[1] - from[1]) * dir[1]) / len2)) };
+  };
+  // Its shaft from the middle; the handle at its tip is its knob (as Blender's scale arrows end in one).
+  const arrow = (spot: Spot): GizmoLine[] => [{ pts: [centre, tip(spot, params)], tone: spot.tone }];
+  // (Drawn so the one pointing at the viewer is the least in the way: Z first.)
+  const order = [...spots].sort((a, c) => (a.tone === 'z' ? -1 : 0) - (c.tone === 'z' ? -1 : 0));
+  return {
+    lines: order.flatMap(arrow),
+    // (Labels kept apart by spaces: the canvas tells handles apart by them.)
+    handles: order.map((spot) => ({ at: tip(spot, params), label: spot.label, drag: drag(spot), tone: spot.tone })),
+  };
 }
 
 /**
@@ -955,7 +1026,7 @@ export function formatParam(spec: Record<string, unknown> | undefined, value: un
 
 /** What a dragged effect handle shows beside the pointer: its name and the values it changed, as the inspector reads them. */
 export function gizmoReadout(type: string, changed: Record<string, unknown>, label: string): string {
-  const specs = (builtins.find((d) => d.type === type)?.params ?? {}) as Record<string, Record<string, unknown>>;
+  const specs = (builtins.find((d) => d.type === type)?.params ?? shapeRegistry.get(type)?.params ?? {}) as Record<string, Record<string, unknown>>;
   const parts = Object.entries(changed).map(([key, v]) => formatParam(specs[key], v, label)).filter(Boolean);
   return parts.length ? `${label} ${parts.join(' · ')}` : label;
 }

@@ -12,7 +12,7 @@
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
-  import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, solidShapeGizmo, solidShapeTypes, gizmoReadout, type Drag, type Gizmo } from './gizmos';
+  import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, solidShapeGizmo, solidShapeGizmoDefaults, solidShapeTypes, solidSizeGizmo, gizmoReadout, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
   import MotionPath from './MotionPath.svelte';
   import TextEdit from './TextEdit.svelte';
@@ -1691,6 +1691,10 @@
     // Clicking another hit target switches selection immediately; clicking the current
     // target keeps it selected so the same gesture can move it.
     if (!editor.isSelected(id)) editor.selected = id;
+    // Alt on a 3D shape turns it, as a trackball (down leans it towards the viewer, across spins it), instead of the
+    // copy Alt makes of anything else; ⇧ snaps to 15°.
+    const solid = editor.selectedNodes.length === 1 && editor.selectedNodes[0]!.kind === 'shape' && solidShapeTypes.has(editor.selectedNodes[0]!.shape) ? editor.selectedNodes[0]! : null;
+    if (e.altKey && solid?.kind === 'shape') return turnSolid(e, solid);
     let ids = editor.selectedNodes.map((n) => n.id);
     const originalTree = selectedTreeIds();
     const partsFor = (which: string[]) => which.flatMap((nid) => {
@@ -1862,6 +1866,8 @@
     const info = ownerInfo();
     // Inside Step each copy uses its own centre; the actuator is drawn over the whole object
     // and changes the values just the same (the first copy's; the others multiply them).
+    // A 3D shape with nothing of its own selected: its size handles, on the profile its solid starts from.
+    if (!m && info && solidNode) return solidSizeGizmo(solidNode.shape, $state.snapshot(solidNode.params) as Record<string, unknown>, info.refs?.[`${solidNode.id}~solid`] ?? info.bounds);
     if (!m || !info) return null;
     if (cornerTypes.has(m.type)) return drawingGizmo(m.type, liveParams(m), refBox(info));
     const doc = editor.scene?.document;
@@ -1869,10 +1875,11 @@
     return gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
   });
   /** The actuator in the corner box (Rotate 3D), in its own pixels. */
-  /** A 3D shape selected with no effect: its rings turn the shape itself. */
+  /** A 3D shape selected (or one of its effects with no rings of its own): its rings turn the shape itself. */
   const solidNode = $derived.by(() => {
     const n = editor.activeNode;
-    return !editor.current && n?.kind === 'shape' && solidShapeTypes.has(n.shape) && editor.selectedNodes.length <= 1 ? n : null;
+    const own = editor.current && cornerTypes.has(editor.current.type);
+    return !own && n?.kind === 'shape' && solidShapeTypes.has(n.shape) && editor.selectedNodes.length <= 1 ? n : null;
   });
   const cornerGizmo = $derived.by(() => {
     const m = editor.current;
@@ -1989,10 +1996,41 @@
     for (const [k, v] of Object.entries(remove(liveParams(m)))) editor.setParam(k, v);
     editor.handle = null;
   }
+  /**
+   * Turns a 3D shape as a trackball while the pointer drags (down leans it towards the viewer, across spins it about
+   * its upright axis); ⇧ snaps to 15°. Alt+drag on the shape or on any of its handles.
+   */
+  function turnSolid(e: PointerEvent, solid: Extract<SceneNode, { kind: 'shape' }>) {
+    e.preventDefault();
+    e.stopPropagation();
+    const def = solidShapeGizmoDefaults(solid.shape);
+    const num = (v: unknown, d: number) => (Number.isFinite(Number(v ?? d)) ? Number(v ?? d) : d);
+    const x0 = num(solid.params.rotateX, def[0]), y0 = num(solid.params.rotateY, def[1]);
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    editor.adjusting = true;
+    const r = stage!.getBoundingClientRect();
+    const snap = (v: number, on: boolean) => Math.round(on ? Math.round(v / 15) * 15 : v);
+    const move = (ev: PointerEvent) => {
+      const rx = snap(x0 - (ev.clientY - e.clientY) * 0.5, ev.shiftKey), ry = snap(y0 + (ev.clientX - e.clientX) * 0.5, ev.shiftKey);
+      editor.setShapeParam(solid.id, 'rotateX', rx);
+      editor.setShapeParam(solid.id, 'rotateY', ry);
+      gesture = { text: `Rotate X ${rx}° · Y ${ry}°`, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
+    };
+    const up = () => {
+      gesture = null;
+      el.removeEventListener('pointermove', move as EventListener);
+      el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+    };
+    el.addEventListener('pointermove', move as EventListener);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+
   function dragGizmo(e: PointerEvent, drag: Drag, label: string, toLocal = toLocalNode) {
     const m = editor.current;
     // (A 3D shape's own rings: its values, not an effect's.)
-    const shape = toLocal === toCorner && !m ? solidNode : null;
+    const shape = toLocal === toCorner || !m ? solidNode : null;
+    if (e.altKey && solidNode?.kind === 'shape' && !space) return turnSolid(e, solidNode);
     if (space || (!m && !shape)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -2013,7 +2051,7 @@
       for (const [k, v] of Object.entries(changed)) shape ? editor.setShapeParam(shape.id, k, v) : editor.setParam(k, v);
       // In the corner box, the value goes on its left (next to the pointer it would cover the rings).
       const box = toLocal === toCorner ? cornerEl?.getBoundingClientRect() : undefined;
-      const text = gizmoReadout(shape ? 'rotate3d' : m!.type, changed, label);
+      const text = gizmoReadout(shape ? (toLocal === toCorner ? 'rotate3d' : shape.shape) : m!.type, changed, label);
       gesture = box
         ? { text, x: box.left - r.left - 8, y: box.top - r.top + box.height / 2 - 8, left: true }
         : { text, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
@@ -2284,7 +2322,8 @@
           <span class="doc-corner" data-corner={c} style:left="{p.x}px" style:top="{p.y}px" title={t('Resize the document (⇧ keeps its proportions, ⌥ from its centre)')} onpointerdown={(e) => resizeDocument(e, c)}></span>
         {/each}
       {/if}
-      {#if selection && !editor.tool && !editor.playing && !editor.editingPath && editor.currentNode?.kind !== 'camera'}
+      <!-- (A 3D shape has its own: its axis arrows and the rings in the corner.) -->
+      {#if selection && !editor.tool && !editor.playing && !editor.editingPath && editor.currentNode?.kind !== 'camera' && !(editor.currentNode?.kind === 'shape' && solidShapeTypes.has(editor.currentNode.shape))}
         {#if editor.currentNode?.kind === 'shape' && editor.currentNode.shape === 'text' && hasTextExpressions(editor.currentNode.params.text)}
           <button class="text-fx-badge" type="button" style:left="{selection.x + selection.w + 10}px" style:top="{selection.y - 22}px" title={t('Edit text expressions')} onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (editor.currentNode) editor.openTextFx(editor.currentNode.id); }}>ƒx</button>
         {/if}

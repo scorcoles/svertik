@@ -1215,6 +1215,25 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `perspective`: number, default `3`, 0.5..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
+42. **`clone3d`** (Clone 3D, menu 3D): Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes; Align turns each copy as the ring does) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective). Each copy is an element.
+   - `mode`: "grid" | "radial" | "line", default `"grid"`, not animatable
+   - `columns`: number, default `3`, 1..40, only when `mode` is `grid`
+   - `rows`: number, default `1`, 1..40, only when `mode` is `grid`
+   - `layers`: number, default `3`, 1..40, only when `mode` is `grid`
+   - `spacingX` (**Spacing X**): number, default `1.4`, 0..10, fraction, only when `mode` is `grid`
+   - `spacingY` (**Spacing Y**): number, default `1.4`, 0..10, fraction, only when `mode` is `grid`
+   - `spacingZ` (**Spacing Z**): number, default `1.4`, 0..10, fraction, only when `mode` is `grid`
+   - `count`: number, default `8`, 1..200, only when `mode` is `radial` or `line`
+   - `axis`: "x" | "y" | "z", default `"y"`, not animatable, only when `mode` is `radial`
+   - `radius`: number, default `1.5`, 0..20, fraction, only when `mode` is `radial`
+   - `align`: boolean, default `true`, only when `mode` is `radial`
+   - `offsetX` (**Offset X**): number, default `1.2`, -10..10, fraction, only when `mode` is `line`
+   - `offsetY` (**Offset Y**): number, default `0`, -10..10, fraction, only when `mode` is `line`
+   - `offsetZ` (**Offset Z**): number, default `-1.2`, -10..10, fraction, only when `mode` is `line`
+   - `rotateX` (**Rotate X**): angle, default `-25`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20, fraction
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
 
@@ -2300,6 +2319,7 @@ Three generators (the 3D menu; the editor shows it only with svertik → View �
 - **Extrude** (`extrude`): pushed back `depth` px. Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side (straight runs one side each), an open line a wall seen from both sides. Holes keep their sides facing into them.
 - **Revolve** (`revolve`): the drawing as a profile turned about an axis, as on a lathe. `axis` `vertical` or `horizontal`, `at` where it stands across the drawing's box (0: its left or top edge; negative or above 1: away from the drawing), `sweep` degrees (less than 360: an open solid, its ends closed with the profile when filled), `segments` steps round. A half circle beside the axis makes a ball, a circle away from it a ring, a rectangle touching it a cylinder.
 
+- **Clone 3D** (`clone3d`): copies placed in space and seen with one camera. `mode: "grid"` (`columns`, `rows`, `layers`; `spacingX`, `spacingY`, `spacingZ` in sizes of the drawing), `"radial"` (`count` round `axis` `x`, `y` or `z`, `radius` in sizes, `align` turns each copy with the ring) or `"line"` (`count`, each `offsetX`/`offsetY`/`offsetZ` further). After a solid (a 3D shape, Extrude, Revolve, Polyhedron: put it after them in the stack) it copies the solid as it is seen and lit, and the faces of all the copies are sorted together, so they hide one another; the camera stands back for the whole arrangement. On a flat drawing each copy is a card in space seen by Clone 3D's own `rotateX`, `rotateY`, `rotateZ` and `perspective` (not lit; strokes thinner further away). Each copy is an element (`element.index`; `row` and `column` in a grid). Clone keeps copying the picture as it is drawn.
 - **Polyhedron** (`polyhedron`): a regular solid in place of the drawing, `solid` `tetrahedron`, `cube`, `octahedron`, `dodecahedron` or `icosahedron`, as large as fits the drawing's box (its circumscribed sphere) and in its paint.
 
 The 3D shapes are primitives of their own, made solid by one of these inside them (not in their stack, which stays free): `sphere` (`radius`, `segments`), `cube` (`size`), `cylinder3d` (`radius`, `height`, `segments`), `cone` (`radius`, `height`, `segments`), `torus` (`radius`, `tube`, `segments`), `prism` (`radius`, `sides`, `height`, standing as the cylinder), `pyramid` (`radius`, `sides`, `height`) and `platonic` (`solid`, `radius`), each with `rotateX`, `rotateY`, `rotateZ`, `perspective`, `shade`, `fill` and `fillColor`. Extrude turns its solid about the middle of its depth.

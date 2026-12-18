@@ -567,6 +567,11 @@ export interface Geometry {
   diagnostics?: { code: string; effectId?: string; message: string; count?: number }[];
   /** viewBox of the source SVG: [x, y, width, height]. */
   viewBox: [number, number, number, number];
+  /**
+   * Runtime: the solid these shapes are a picture of (Extrude, Revolve, Polyhedron, the 3D shapes), its faces before
+   * they are turned, for Clone 3D to place copies of it in space. Only while `shapes` is still that picture.
+   */
+  solid3d?: import('./modifiers/extrude').SolidModel;
   /** SVG filters (shadow, blur…) of the objects that have them, by id. See `Shape.wrap`. */
   filters?: Record<string, FilterDef>;
   /** The objects Reliefs read as a height (ReliefFill.map), by key, placed in the document, and the box each takes. */

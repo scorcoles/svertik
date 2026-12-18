@@ -1,7 +1,7 @@
 import type { Geometry, Shape } from '../geometry';
 import { bounds } from '../geometry';
 import { defineModifier } from '../modifier';
-import { drawFaces, SOLID_VIEW_PARAMS, solidView, turned, type Face } from './extrude';
+import { SOLID_VIEW_PARAMS, solidResult, solidView, type Face } from './extrude';
 
 type V = [number, number, number];
 
@@ -82,8 +82,8 @@ export const polyhedron = defineModifier({
       const a = corners[0]!, u = unit([corners[1]![0] - a[0], corners[1]![1] - a[1], corners[1]![2] - a[2]]);
       const n = unit(cross(u, [corners[2]![0] - a[0], corners[2]![1] - a[1], corners[2]![2] - a[2]])), w = cross(n, u);
       const uv = corners.map((c): [number, number] => { const d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return [cx + d[0]! * u[0] + d[1]! * u[1] + d[2]! * u[2], cy + d[0]! * w[0] + d[1]! * w[1] + d[2]! * w[2]]; });
-      return { points: corners.map((c) => turned(v, c)), base, paint, uv };
+      return { points: corners, base, paint, uv };
     });
-    return drawFaces(faces, v, ctx.light, p.shade, geo.viewBox);
+    return solidResult(faces, v, ctx.light, p.shade, geo.viewBox);
   },
 });

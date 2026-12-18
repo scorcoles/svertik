@@ -196,6 +196,7 @@ export const icons = {
   // Revolve: a profile beside its axis, and the turn it makes round it.
   revolve: 'M5 1v14 M5 2.5c3 0 4.5 1.5 3.5 4s1 5-3.5 6.5 M1.5 10.5c0 1.4 3 2.5 7 2.5s6-1.2 6-2.5-1.6-2.2-4-2.5 M12 6.6l-1.6 1.5 1.9.9',
   // Polyhedron: a dodecahedron, its front face and the edges out of it.
+  clone3d: 'M2.5 6.5l3-2 3 2v4l-3 2-3-2z M2.5 6.5l3 2 3-2 M5.5 8.5v4 M9 3.5l2.5-1.5 2.5 1.5v3.5 M9 3.5l2.5 1.5 2.5-1.5 M11.5 5v1.5',
   polyhedron: 'M8 1.5l4.9 1.9 1.6 5.1-3 4.4H4.5l-3-4.4 1.6-5.1z M8 4.6l2.9 2.1-1.1 3.4H6.2L5.1 6.7z M8 1.5v3.1 M10.9 6.7l3.6 1.8 M9.8 10.1l1.7 2.8 M6.2 10.1l-1.7 2.8 M5.1 6.7L1.5 8.5',
   // The 3D shapes by their type (layers and the command line show a shape by it).
   sphere: 'M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M1.5 8c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2',

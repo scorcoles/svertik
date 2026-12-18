@@ -39,7 +39,17 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
 /** `smooth`: lit by the normals at its corners (each the mean of the faces that meet there and turn less than
  * 40° from it), as a gradient across it: a round surface looks round, while a crease stays sharp. `cap`: an end of an extrusion; the one that shows is in front of all its sides (they lie behind its plane), so
  * it goes after every side of the same drawing, whatever their centres say. `twoSided`: seen from behind too (a surface with no inside, Revolve's), lit on the side it shows. */
-export interface Face { points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean }
+export interface Face { points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; copy?: number; row?: number; column?: number }
+
+/** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
+export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number }
+
+/** Faces built in the solid's own space, turned as `v` says, drawn, and kept as a model (for Clone 3D). */
+export function solidResult(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Geometry {
+  const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
+  const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, light, shade, viewBox);
+  return { ...out, solid3d: { shapes: out.shapes, faces, view: v, shade } };
+}
 
 /** 3×3 matrices, row-major. */
 const mul3 = (a: number[], b: number[]) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
@@ -90,7 +100,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
   const half = unit([toLight[0], toLight[1], toLight[2] + 1]);
   const flat = l.ambient + (1 - l.ambient) * Math.max(0.05, toLight[2]);
   const tint = parseColor(l.color) ?? [255, 255, 255, 1];
-  const seen: { depth: number; shape: Shape; base: Shape; cap: boolean }[] = [];
+  const seen: { depth: number; shape: Shape; base: Shape; cap: boolean; face: Face }[] = [];
   // Each face's own normal (Newell's method: any polygon, however many corners; out of the solid, as built), and
   // the smooth faces that meet at each corner.
   const newell = (pts: Vec3[]): Vec3 | null => {
@@ -202,14 +212,18 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
     const pt = face.base.patternTransform;
     const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...lightAs } : undefined;
-    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap });
+    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
   });
   // A cap no nearer than the nearest side of its own drawing (by centres, a near edge's sides could pass it).
-  const nearest = new Map<Shape, number>();
-  for (const f of seen) if (!f.cap) nearest.set(f.base, Math.max(nearest.get(f.base) ?? -Infinity, f.depth));
-  for (const f of seen) if (f.cap) f.depth = Math.max(f.depth, (nearest.get(f.base) ?? -Infinity) + 1e-6);
+  // (By drawing and copy: each copy of Clone 3D is a solid of its own.)
+  const ids = new Map<Shape, number>();
+  const keyOf = (f: { base: Shape; face: Face }) => { let id = ids.get(f.base); if (id === undefined) ids.set(f.base, (id = ids.size)); return `${id}:${f.face.copy ?? 0}`; };
+  const nearest = new Map<string, number>();
+  for (const f of seen) if (!f.cap) nearest.set(keyOf(f), Math.max(nearest.get(keyOf(f)) ?? -Infinity, f.depth));
+  for (const f of seen) if (f.cap) f.depth = Math.max(f.depth, (nearest.get(keyOf(f)) ?? -Infinity) + 1e-6);
   seen.sort((x, y) => x.depth - y.depth);
-  return { viewBox, shapes: seen.map((s, i) => ({ ...s.shape, clone: i })) };
+  // Each face an element; copies of Clone 3D are the elements instead, their faces theirs.
+  return { viewBox, shapes: seen.map((s, i) => ({ ...s.shape, clone: s.face.copy ?? i, ...(s.face.row !== undefined ? { gridRow: s.face.row } : {}), ...(s.face.column !== undefined ? { gridColumn: s.face.column } : {}) })) };
 }
 
 function hashFace(s: string): string {
@@ -281,7 +295,7 @@ export const extrude = defineModifier({
     const size = Math.max(ctx.bounds.width, ctx.bounds.height);
     const faces: Face[] = [];
     // (About the middle of its depth: the solid turns in place.)
-    const t = (x: number, y: number, z: number) => turned(v, [x, y, z + p.depth / 2]);
+    const t = (x: number, y: number, z: number): Vec3 => [x, y, z + p.depth / 2];
     for (const shape of geo.shapes) {
       const filled = (shape.style.fill ?? 'black') !== 'none';
       const stroked = !!shape.style.stroke && shape.style.stroke !== 'none';
@@ -323,6 +337,6 @@ export const extrude = defineModifier({
       }
     }
     if (!faces.length) return geo;
-    return drawFaces(faces, v, ctx.light, p.shade, geo.viewBox);
+    return solidResult(faces, v, ctx.light, p.shade, geo.viewBox);
   },
 });

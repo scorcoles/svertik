@@ -691,30 +691,40 @@ const halfCircle = (r: number): SubPath => ({
 export const sphereShape = defineShape({
   type: 'sphere', label: 'Sphere', resize: { both: ['radius'] },
   params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...upright, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ radius }) => [halfCircle(radius)],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
 });
 export const cubeShape = defineShape({
   type: 'cube', label: 'Cube', resize: { both: ['size'] },
   params: { size: { type: 'number', default: 160, min: 1, step: 1, unit: 'px' }, ...view3d, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ size }) => [closed([[-size / 2, -size / 2], [size / 2, -size / 2], [size / 2, size / 2], [-size / 2, size / 2]])],
   solid: (p) => ({ type: 'extrude', params: { depth: p.size, ...viewOf(p) } }),
 });
 export const cylinderShape = defineShape({
   type: 'cylinder3d', label: 'Cylinder', resize: { x: ['radius'], y: ['height'] },
   params: { radius: { type: 'number', default: 80, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...upright, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ radius, height }) => [closed([[0, -height / 2], [radius, -height / 2], [radius, height / 2], [0, height / 2]])],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
 });
 export const coneShape = defineShape({
   type: 'cone', label: 'Cone', resize: { x: ['radius'], y: ['height'] },
   params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...upright, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ radius, height }) => [closed([[0, -height / 2], [radius, height / 2], [0, height / 2]])],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
 });
 export const torusShape = defineShape({
   type: 'torus', label: 'Torus', resize: { both: ['radius', 'tube'] },
   params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px', label: 'Radius' }, tube: { type: 'number', default: 40, min: 1, step: 1, unit: 'px', label: 'Tube' }, segments: segmentsParam, ...upright, rotateX: { ...view3d.rotateX, default: 55 }, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ radius, tube }) => {
     const t = Math.min(tube, radius), c = radius;
     return [{ start: [c + t, 0], closed: true, segs: [
@@ -728,6 +738,8 @@ export const torusShape = defineShape({
 export const prismShape = defineShape({
   type: 'prism', label: 'Prism', resize: { x: ['radius'], y: ['height'] },
   params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 6, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 160, min: 1, step: 1, unit: 'px' }, ...upright, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ radius, height }) => [closed([[0, -height / 2], [radius, -height / 2], [radius, height / 2], [0, height / 2]])],
   // (A cylinder of as many segments as sides: it stands as the others do.)
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: Math.max(3, Math.round(p.sides)), ...viewOf(p) } }),
@@ -735,12 +747,16 @@ export const prismShape = defineShape({
 export const pyramidShape = defineShape({
   type: 'pyramid', label: 'Pyramid', resize: { x: ['radius'], y: ['height'] },
   params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 4, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 180, min: 1, step: 1, unit: 'px' }, ...upright, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ radius, height }) => [closed([[0, -height / 2], [radius, height / 2], [0, height / 2]])],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: Math.max(3, Math.round(p.sides)), ...viewOf(p) } }),
 });
 export const platonicShape = defineShape({
   type: 'platonic', label: 'Platonic solid', resize: { both: ['radius'] },
   params: { solid: { type: 'enum', default: 'icosahedron', options: ['tetrahedron', 'cube', 'octahedron', 'dodecahedron', 'icosahedron'], label: 'Solid', animatable: false }, radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, ...view3d, ...solidStyle },
+  // (Its solid is centred on the profile's axis, not on the profile's box.)
+  origin: () => [0, 0],
   build: ({ radius }) => [closed(ring(64, () => radius, 0))],
   solid: (p) => ({ type: 'polyhedron', params: { solid: p.solid, ...viewOf(p) } }),
 });
