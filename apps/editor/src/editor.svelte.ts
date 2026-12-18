@@ -96,6 +96,8 @@ import { decodeState, encodeState, MAX_HASH, shortenState, shortLink, stateFromH
 export const registry = new Map<string, ModifierDef>(builtins.map((m) => [m.type, m as ModifierDef]));
 /** Effects that only live inside another one (Each › Shape, Field › Shape): in the menu only when what holds it is selected. */
 export const nestedOnly = new Set(['shapevalues']);
+/** Effects that shade by the document's light (Document › Lighting): adding one turns it on. */
+const LIT_EFFECTS = new Set(['lift', 'fold', 'relief']);
 export const modifierTypes = builtins.map((m) => m.type).filter((type) => !nestedOnly.has(type));
 /** How many effects the editor offers as finished: the Experimental ones are left out of the count. */
 export const effectCount = modifierTypes.filter((type) => menuOf(registry.get(type)!) !== 'Experimental').length;
@@ -3945,6 +3947,13 @@ export class Editor {
     this.collapsed = this.collapsed.filter((x) => x !== owner.id && x !== host);
     if (grouped) this.notice = t('Grouped first: Physics simulates the objects inside a group.');
     if (started) this.notice = t('A Physics group: put objects inside it to simulate them.');
+    // An effect that shades by the document's light turns it on, if it was off (with a way to it).
+    const root = this.#rootScene;
+    if (root && !root.light && LIT_EFFECTS.has(type)) {
+      root.light = { angle: LIGHT_DEFAULTS.angle, elevation: LIGHT_DEFAULTS.elevation, ambient: LIGHT_DEFAULTS.ambient, shine: LIGHT_DEFAULTS.shine };
+      this.notice = t('Light turned on in the document.');
+      this.noticeAction = { label: t('Show'), run: () => window.dispatchEvent(new CustomEvent('sv-show-light')) };
+    }
     this.record(true);
   }
 

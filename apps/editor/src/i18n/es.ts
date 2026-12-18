@@ -1451,6 +1451,8 @@ export const ES: Record<string, string> = {
   'Phase': 'Fase',
   'Lighting': 'Iluminación',
   'Document light': 'Luz del documento',
+  'Light turned on in the document.': 'Luz activada en el documento.',
+  'Show': 'Ver',
   'Light everything with relief from the same side': 'Iluminar desde el mismo lado todo lo que tiene relieve',
   'One light for everything with relief (Lift, Fold, Relief), so it is all lit from the same side; Fold and Relief take it instead of their own. GPU only.': 'Una sola luz para todo lo que tiene relieve (Lift, Fold, Relief), así todo se ilumina desde el mismo lado; Fold y Relief la usan en lugar de la suya. Solo GPU.',
   'Ambient': 'Ambiente',

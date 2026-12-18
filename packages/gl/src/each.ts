@@ -2489,14 +2489,20 @@ export const deferredEnds: ModifierDef<any> = {
  * Noise on a Clone's batch (or an Each's, a Swarm's): one field over the whole drawing that moves its copies, left to
  * the GPU as the other deformers. On anything else, `other` (deform.ts).
  */
+/** A Noise's warp (one field over the drawing, batch.ts `noise`): also what a Field › Points or a Keep Bounds holding one hands the shader. */
+const noiseWarp = (p: any, b: Bounds): Warp | null => {
+  const size = Math.max(b.width, b.height), amount = p.amount * size;
+  return amount && size > 0 ? { type: 'noise', values: [amount, p.scale / size, p.evolution, b.x, b.y, p.seed], size: size / Math.max(0.1, p.scale) } : null;
+};
+warpMakers.set('noise', noiseWarp);
+
 export const copiesNoise = (other: ModifierDef<any>): ModifierDef<any> => ({
   ...other,
   batches: true,
   apply(geo, p, ctx) {
     const marbled = (geo.shapes[0]?.batch as MarbleBatch | undefined)?.kind === 'marble';
     if (!geo.shapes.length || (!marbled && !geo.shapes.every((shape) => eachBatchOf(shape)))) return other.apply(geo, p, ctx);
-    const b = ctx.bounds, size = Math.max(b.width, b.height), amount = p.amount * size;
-    const found: Warp | null = amount && size > 0 ? { type: 'noise', values: [amount, p.scale / size, p.evolution, b.x, b.y, p.seed], size: size / Math.max(0.1, p.scale) } : null;
+    const found = noiseWarp(p, ctx.bounds);
     return withWarps(geo, found ? [found] : null, found === null, 'noise', ctx, (g) => other.apply(g, p, ctx));
   },
 });

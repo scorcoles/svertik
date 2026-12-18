@@ -73,6 +73,17 @@
     return () => window.removeEventListener('sv-select-use', go);
   });
 
+  // The notice of a light turned on: the Document tab, at its Lighting.
+  $effect(() => {
+    const show = async () => {
+      active = 'document';
+      await tick();
+      document.getElementById('doc-light')?.scrollIntoView({ block: 'center' });
+    };
+    window.addEventListener('sv-show-light', show);
+    return () => window.removeEventListener('sv-show-light', show);
+  });
+
   // ⌘/Ctrl+click on a document variable in a formula: the Document tab, and its list of variables shows it.
   $effect(() => {
     const show = async (event: Event) => {
