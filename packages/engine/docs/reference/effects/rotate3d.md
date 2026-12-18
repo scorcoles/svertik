@@ -8,9 +8,9 @@ Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D wit
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `rotateX` | angle | `30` | degrees | label: Tilt X |
-| `rotateY` | angle | `0` | degrees | label: Tilt Y |
-| `rotateZ` | angle | `0` | degrees | label: Spin Z |
+| `rotateX` | angle | `30` | degrees | label: Rotate X |
+| `rotateY` | angle | `0` | degrees | label: Rotate Y |
+| `rotateZ` | angle | `0` | degrees | label: Rotate Z |
 | `translateZ` | number | `0` | step 1 | unit: px; group: Position; label: Translate Z |
 | `perspective` | number | `2` | min 0.5, max 10, step 0.1 | fraction of the drawing size; group: Camera |
 | `pivot` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Camera |

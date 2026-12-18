@@ -139,6 +139,8 @@ export interface SceneLight {
   color?: string;
   ambient?: number | { $expr: string; fallback: number };
   shine?: number | { $expr: string; fallback: number };
+  /** Switched off, its values kept for when it is switched on again. */
+  off?: boolean;
 }
 
 /** The document's light with its values worked out, and its defaults. */

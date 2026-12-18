@@ -48,14 +48,20 @@ export const revolve = defineModifier({
         const pts = outlineOf(sp, size);
         if (pts.length < 2) continue;
         const ring = sp.closed ? [...pts, pts[0]!] : pts;
+        // Its surface: round the axis as long as the widest turn, down the profile as long as it is.
+        const reach = Math.max(...ring.map(([x, y]) => Math.abs(vertical ? x - ax : y - ay)), 1);
+        const across = (k: number) => ((sweep * k) / steps) * (Math.PI / 180) * reach;
+        let down = 0;
         for (let i = 0; i + 1 < ring.length; i++) {
           const a = ring[i]!, c = ring[i + 1]!;
-          for (let k = 0; k < steps; k++) faces.push({ points: [at(a, k), at(c, k), at(c, k + 1), at(a, k + 1)], base: shape, paint, twoSided: true });
+          const next = down + Math.hypot(c[0] - a[0], c[1] - a[1]);
+          for (let k = 0; k < steps; k++) faces.push({ points: [at(a, k), at(c, k), at(c, k + 1), at(a, k + 1)], base: shape, paint, twoSided: true, uv: [[across(k), down], [across(k), next], [across(k + 1), next], [across(k + 1), down]] });
+          down = next;
         }
         // An open solid's two ends: the profile itself, where it is filled.
         if (!full && sp.closed && filled && pts.length > 2) {
-          faces.push({ points: pts.map((q) => at(q, 0)), base: shape, paint, twoSided: true });
-          faces.push({ points: pts.map((q) => at(q, steps)), base: shape, paint, twoSided: true });
+          faces.push({ points: pts.map((q) => at(q, 0)), base: shape, paint, twoSided: true, uv: [...pts] });
+          faces.push({ points: pts.map((q) => at(q, steps)), base: shape, paint, twoSided: true, uv: [...pts] });
         }
       }
     }

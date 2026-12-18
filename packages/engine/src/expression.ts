@@ -2,6 +2,8 @@ import { noise2D, rng } from './random';
 import { copyScene } from './scene-copy';
 import { CLOCK_FIELDS, DEVICE_FIELDS, LIGHT_DEFAULTS, type ResolvedLight, customNumber, customTexts, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
+import { shapeRegistry } from './shapes';
+import { resolveParams } from './modifier';
 import type { ModifierInstance } from './engine';
 import { objectValues, readsObjects, sceneNames } from './object-names';
 
@@ -857,13 +859,13 @@ type FormulaOptions = { randomSalt?: number; memory?: ExpressionMemory; defaults
  * (the first, the fallbacks), until nothing changes; a cycle settles on what its last pass gave.
  */
 export function evaluateSceneExpressions(scene: SceneV1, options: FormulaOptions = {}): SceneV1 {
-  return ahead(lit(resolvePasses(scene, options), options));
+  return ahead(lit(solidify(resolvePasses(scene, options)), options));
 }
 
 /** The document's light with its formulas worked out at the scene's time (null when it has none). */
 export function resolveLight(scene: SceneV1, options: Pick<FormulaOptions, 'randomSalt' | 'memory'> = {}): ResolvedLight | null {
   const l = scene.light;
-  if (!l || typeof l !== 'object') return null;
+  if (!l || typeof l !== 'object' || l.off) return null;
   let context: ExpressionContext | null = null;
   const num = (v: unknown, fallback: number) => {
     if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -885,6 +887,24 @@ export function resolveLight(scene: SceneV1, options: Pick<FormulaOptions, 'rand
  * The document's light handed to what shades: Lift gets it whole (it has no light of its own), Fold and Relief
  * take it instead of their own (their angle, elevation, colour, ambient and shine).
  */
+/** 3D primitives: the effect that makes each one solid goes first in its stack (it isn't stored there). */
+function solidify(scene: SceneV1): SceneV1 {
+  let changed = false;
+  const node = (n: SceneNode): SceneNode => {
+    const kids = n.kind === 'group' ? n.children.map(node) : null;
+    const def = n.kind === 'shape' ? shapeRegistry.get(n.shape) : undefined;
+    if (n.kind === 'shape' && def?.solid) {
+      changed = true;
+      const made = def.solid(resolveParams(def.params, n.params) as never);
+      return { ...n, stack: [{ id: `${n.id}~solid`, type: made.type, params: made.params }, ...n.stack] } as SceneNode;
+    }
+    if (kids && kids.some((k, i) => k !== (n as { children: SceneNode[] }).children[i])) { changed = true; return { ...n, children: kids } as SceneNode; }
+    return n;
+  };
+  const objects = scene.objects.map(node);
+  return changed ? { ...scene, objects } : scene;
+}
+
 function lit(scene: SceneV1, options: FormulaOptions): SceneV1 {
   const light = resolveLight(scene, options);
   if (!light) return scene;
@@ -895,7 +915,7 @@ function lit(scene: SceneV1, options: FormulaOptions): SceneV1 {
     list.forEach((m, i) => {
       const children = stack(m.children);
       let next: ModifierInstance | null = null;
-      if (m.type === 'lift' || m.type === 'extrude' || m.type === 'revolve') next = { ...m, light };
+      if (m.type === 'lift' || m.type === 'extrude' || m.type === 'revolve' || m.type === 'polyhedron') next = { ...m, light };
       else if (m.type === 'fold') next = { ...m, params: { ...m.params, light: light.angle, highlight: light.color, shine: light.shine } };
       else if (m.type === 'relief') next = { ...m, params: { ...m.params, angle: light.angle, elevation: light.elevation, light: light.color, ambient: light.ambient, specular: light.shine } };
       if (!next && children === m.children) return;

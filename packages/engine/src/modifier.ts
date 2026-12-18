@@ -494,7 +494,7 @@ export const fromFraction = (b: Bounds, [fx, fy]: readonly [number, number]): [n
 export const deg = (a: number) => (a * Math.PI) / 180;
 
 /** The editor menus effects are grouped in, in the order the top bar shows them. */
-export const EFFECT_MENUS = ['Deform', 'Cut', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'GL', 'Glitch', 'Filters', 'Experimental'] as const;
+export const EFFECT_MENUS = ['Deform', 'Cut', 'Repeat', 'Draw', 'Effect', 'Motion', 'Style', 'GL', '3D', 'Glitch', 'Filters', 'Experimental'] as const;
 export type EffectMenu = (typeof EFFECT_MENUS)[number];
 
 /** Effects whose menu is not their kind's: what they are for, not how the engine runs them. */
@@ -513,7 +513,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', spiderweb: 'Draw', connect: 'Draw', trace: 'Draw',
   // Cutting the drawing into pieces, or part of it away.
-  boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut', extrude: 'Deform', revolve: 'Deform',
+  boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut', extrude: '3D', revolve: '3D', polyhedron: '3D',
   // Remaking its outline.
   metaball: 'Deform', expand: 'Deform', inline: 'Deform', lift: 'Deform', attractor: 'Deform',
   // Movement, simulation and following other objects.

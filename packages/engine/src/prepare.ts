@@ -32,11 +32,16 @@ function stackTypes(stack: ModifierInstance[], out: Set<string>): void {
 }
 
 /** Every effect type the scene uses. */
+/** The effect each 3D shape is made solid by (shapes.ts `solid`), without loading the shapes. */
+const SOLID_EFFECTS: Record<string, string> = { sphere: 'revolve', cylinder3d: 'revolve', cone: 'revolve', torus: 'revolve', pyramid: 'revolve', cube: 'extrude', prism: 'extrude', platonic: 'polyhedron' };
+
 export function sceneEffectTypes(scene: SceneV1): string[] {
   const out = new Set<string>();
   const walk = (nodes: SceneNode[]) => {
     for (const node of nodes) {
       stackTypes(node.stack ?? [], out);
+      // A 3D shape's own effect (Revolve, Extrude, Polyhedron: inside it, not in its stack).
+      if (node.kind === 'shape' && SOLID_EFFECTS[node.shape]) out.add(SOLID_EFFECTS[node.shape]!);
       if (node.children?.length) walk(node.children);
       if (node.kind === 'group' && node.composition) { walk(node.composition.scene.objects); if (node.composition.modulation) out.add(node.composition.modulation.type); }
     }

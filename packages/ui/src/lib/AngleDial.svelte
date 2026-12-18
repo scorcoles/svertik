@@ -42,6 +42,7 @@
     const next = snap ? Math.round(total / 15) * 15 : Math.round(total);
     if (next !== value) onchange?.(next);
   }
+  // (A double click puts it back to 0°.)
   function key(e: KeyboardEvent) {
     const step = e.shiftKey ? 15 : 1;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') onchange?.(shown + step);
@@ -63,6 +64,7 @@
     aria-valuetext={`${shown}°`}
     onpointerdown={down}
     onpointermove={move}
+    ondblclick={() => onchange?.(0)}
     onkeydown={key}
   >
     <circle cx="10" cy="10" r="8.5" />

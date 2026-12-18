@@ -476,6 +476,238 @@ export function pawn(a?: string | PawnParams, b?: PawnParams): Shape {
   return typeof a === 'string' ? new Shape("pawn", a, b as Record<string, unknown>) : new Shape("pawn", undefined, a as Record<string, unknown>);
 }
 
+export interface SphereParams {
+  /** Default 100. 1 to …. In px. */
+  radius?: Num;
+  /** Segments. Default 32. 3 to 128. */
+  segments?: Num;
+  /** Rotate X. Default 25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Sphere */
+export function sphere(params?: SphereParams): Shape;
+export function sphere(name: string, params?: SphereParams): Shape;
+export function sphere(a?: string | SphereParams, b?: SphereParams): Shape {
+  return typeof a === 'string' ? new Shape("sphere", a, b as Record<string, unknown>) : new Shape("sphere", undefined, a as Record<string, unknown>);
+}
+
+export interface CubeParams {
+  /** Default 160. 1 to …. In px. */
+  size?: Num;
+  /** Rotate X. Default 25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Cube */
+export function cube(params?: CubeParams): Shape;
+export function cube(name: string, params?: CubeParams): Shape;
+export function cube(a?: string | CubeParams, b?: CubeParams): Shape {
+  return typeof a === 'string' ? new Shape("cube", a, b as Record<string, unknown>) : new Shape("cube", undefined, a as Record<string, unknown>);
+}
+
+export interface Cylinder3dParams {
+  /** Default 80. 1 to …. In px. */
+  radius?: Num;
+  /** Default 200. 1 to …. In px. */
+  height?: Num;
+  /** Segments. Default 32. 3 to 128. */
+  segments?: Num;
+  /** Rotate X. Default 25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Cylinder */
+export function cylinder3d(params?: Cylinder3dParams): Shape;
+export function cylinder3d(name: string, params?: Cylinder3dParams): Shape;
+export function cylinder3d(a?: string | Cylinder3dParams, b?: Cylinder3dParams): Shape {
+  return typeof a === 'string' ? new Shape("cylinder3d", a, b as Record<string, unknown>) : new Shape("cylinder3d", undefined, a as Record<string, unknown>);
+}
+
+export interface ConeParams {
+  /** Default 90. 1 to …. In px. */
+  radius?: Num;
+  /** Default 200. 1 to …. In px. */
+  height?: Num;
+  /** Segments. Default 32. 3 to 128. */
+  segments?: Num;
+  /** Rotate X. Default 25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Cone */
+export function cone(params?: ConeParams): Shape;
+export function cone(name: string, params?: ConeParams): Shape;
+export function cone(a?: string | ConeParams, b?: ConeParams): Shape {
+  return typeof a === 'string' ? new Shape("cone", a, b as Record<string, unknown>) : new Shape("cone", undefined, a as Record<string, unknown>);
+}
+
+export interface TorusParams {
+  /** Radius. Default 100. 1 to …. In px. */
+  radius?: Num;
+  /** Tube. Default 40. 1 to …. In px. */
+  tube?: Num;
+  /** Segments. Default 32. 3 to 128. */
+  segments?: Num;
+  /** Rotate X. Default 55. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Torus */
+export function torus(params?: TorusParams): Shape;
+export function torus(name: string, params?: TorusParams): Shape;
+export function torus(a?: string | TorusParams, b?: TorusParams): Shape {
+  return typeof a === 'string' ? new Shape("torus", a, b as Record<string, unknown>) : new Shape("torus", undefined, a as Record<string, unknown>);
+}
+
+export interface PrismParams {
+  /** Default 90. 1 to …. In px. */
+  radius?: Num;
+  /** Default 6. 3 to 64. */
+  sides?: Num;
+  /** Default 160. 1 to …. In px. */
+  height?: Num;
+  /** Rotate X. Default 65. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Prism */
+export function prism(params?: PrismParams): Shape;
+export function prism(name: string, params?: PrismParams): Shape;
+export function prism(a?: string | PrismParams, b?: PrismParams): Shape {
+  return typeof a === 'string' ? new Shape("prism", a, b as Record<string, unknown>) : new Shape("prism", undefined, a as Record<string, unknown>);
+}
+
+export interface PyramidParams {
+  /** Default 100. 1 to …. In px. */
+  radius?: Num;
+  /** Default 4. 3 to 64. */
+  sides?: Num;
+  /** Default 180. 1 to …. In px. */
+  height?: Num;
+  /** Rotate X. Default 25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Pyramid */
+export function pyramid(params?: PyramidParams): Shape;
+export function pyramid(name: string, params?: PyramidParams): Shape;
+export function pyramid(a?: string | PyramidParams, b?: PyramidParams): Shape {
+  return typeof a === 'string' ? new Shape("pyramid", a, b as Record<string, unknown>) : new Shape("pyramid", undefined, a as Record<string, unknown>);
+}
+
+export interface PlatonicParams {
+  /** Solid. Default "icosahedron". */
+  solid?: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron";
+  /** Default 100. 1 to …. In px. */
+  radius?: Num;
+  /** Rotate X. Default 25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". */
+  fillColor?: string;
+}
+
+/** Platonic solid */
+export function platonic(params?: PlatonicParams): Shape;
+export function platonic(name: string, params?: PlatonicParams): Shape;
+export function platonic(a?: string | PlatonicParams, b?: PlatonicParams): Shape {
+  return typeof a === 'string' ? new Shape("platonic", a, b as Record<string, unknown>) : new Shape("platonic", undefined, a as Record<string, unknown>);
+}
+
 export interface RandomWaveParams {
   /** Default 900. 1 to …. In px. */
   width?: Num;
@@ -569,11 +801,11 @@ export function transform(name: string, params?: TransformParams, ...rest: Effec
 export function transform(...args: unknown[]): Effect<TransformParams> { return effect<TransformParams>("transform", ...(args as [])); }
 
 export interface Rotate3dParams {
-  /** Tilt X. Default 30. */
+  /** Rotate X. Default 30. */
   rotateX?: Num;
-  /** Tilt Y. Default 0. */
+  /** Rotate Y. Default 0. */
   rotateY?: Num;
-  /** Spin Z. Default 0. */
+  /** Rotate Z. Default 0. */
   rotateZ?: Num;
   /** Translate Z. Default 0. In px. */
   translateZ?: Num;
@@ -3086,11 +3318,11 @@ export function ribs(...args: unknown[]): Effect<RibsParams> { return effect<Rib
 export interface ExtrudeParams {
   /** Depth. Default 60. 0 to 2000. In px. */
   depth?: Num;
-  /** Tilt X. Default 25. */
+  /** Rotate X. Default 25. */
   rotateX?: Num;
-  /** Tilt Y. Default -30. */
+  /** Rotate Y. Default -30. */
   rotateY?: Num;
-  /** Spin Z. Default 0. */
+  /** Rotate Z. Default 0. */
   rotateZ?: Num;
   /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
   perspective?: Num;
@@ -3100,7 +3332,7 @@ export interface ExtrudeParams {
   shade?: Num;
 }
 
-/** Extrude. Pushes the drawing back Depth px into a solid and shows it turned in 3D (Tilt X, Tilt Y, Spin Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other. */
+/** Extrude. Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other. */
 export function extrude(params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): Effect<ExtrudeParams>;
 export function extrude(name: string, params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): Effect<ExtrudeParams>;
 export function extrude(...args: unknown[]): Effect<ExtrudeParams> { return effect<ExtrudeParams>("extrude", ...(args as [])); }
@@ -3114,11 +3346,11 @@ export interface RevolveParams {
   sweep?: Num;
   /** Segments. Default 32. 3 to 128. */
   segments?: Num;
-  /** Tilt X. Default 25. */
+  /** Rotate X. Default 25. */
   rotateX?: Num;
-  /** Tilt Y. Default -30. */
+  /** Rotate Y. Default -30. */
   rotateY?: Num;
-  /** Spin Z. Default 0. */
+  /** Rotate Z. Default 0. */
   rotateZ?: Num;
   /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
   perspective?: Num;
@@ -3126,10 +3358,32 @@ export interface RevolveParams {
   shade?: Num;
 }
 
-/** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Tilt X, Tilt Y, Spin Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+/** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
 export function revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParams>): Effect<RevolveParams>;
 export function revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): Effect<RevolveParams>;
 export function revolve(...args: unknown[]): Effect<RevolveParams> { return effect<RevolveParams>("revolve", ...(args as [])); }
+
+export interface PolyhedronParams {
+  /** Solid. Default "icosahedron". */
+  solid?: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron";
+  /** Rotate X. Default 25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  perspective?: Num;
+  /** Pivot. Default [0.5,0.5]. In fractions of the size. */
+  pivot?: [Num, Num];
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+}
+
+/** Polyhedron. Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+export function polyhedron(params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): Effect<PolyhedronParams>;
+export function polyhedron(name: string, params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): Effect<PolyhedronParams>;
+export function polyhedron(...args: unknown[]): Effect<PolyhedronParams> { return effect<PolyhedronParams>("polyhedron", ...(args as [])); }
 
 export interface TunnelParams {
   /** Profile. Default "tunnel". */
@@ -4502,12 +4756,15 @@ declare module './core' {
     /** Ribs. Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there; where that is nothing (Thickness 0 over flat ground) there is no rib, so a rib starts where something rises. Tilt lays each rib forwards or back about its foot (90°: lying flat; past it, over to the other side), Tilt step adds that much more to each rib from the furthest, and Lean slants them sideways along the cut. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib. */
     ribs(params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
     ribs(name: string, params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
-    /** Extrude. Pushes the drawing back Depth px into a solid and shows it turned in 3D (Tilt X, Tilt Y, Spin Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other. */
+    /** Extrude. Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other. */
     extrude(params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): this;
     extrude(name: string, params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): this;
-    /** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Tilt X, Tilt Y, Spin Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+    /** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
     revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
     revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
+    /** Polyhedron. Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+    polyhedron(params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
+    polyhedron(name: string, params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
     /** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */
     tunnel(params?: TunnelParams, ...rest: EffectRest<TunnelParams>): this;
     tunnel(name: string, params?: TunnelParams, ...rest: EffectRest<TunnelParams>): this;
@@ -4765,6 +5022,7 @@ export const EFFECT_METHODS = {
   ribs: "ribs",
   extrude: "extrude",
   revolve: "revolve",
+  polyhedron: "polyhedron",
   tunnel: "tunnel",
   castShadow: "castshadow",
   physics: "physics",

@@ -346,6 +346,12 @@ export interface Shape {
   rangeSelections?: string[];
   /** Runtime material frame, from pre-motion geometry to current stack coordinates. */
   patternTransform?: Mat;
+  /**
+   * A face of a solid (Extrude, Revolve, Polyhedron): `map` (3×3, row-major, projective) takes a point of the
+   * pre-motion frame to the face's own surface, so a Texture lies on it as on the solid, in perspective; `shade`
+   * multiplies the pattern and `shine` adds the light's colour, as the face's light does to a plain colour.
+   */
+  surface?: { map: number[]; shade: number; shine: number };
   /** Clone placement retained until a later Image Fill consumes it as the material frame. */
   materialTransform?: Mat;
   /** The values Each › Shape (or one in a Field, Range or Stagger) rebuilt this copy with: the next one starts from them. */

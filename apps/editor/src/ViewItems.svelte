@@ -9,10 +9,6 @@
 
   type Key = 'lightTheme' | 'showOriginal' | 'showWire' | 'onionSkin' | 'motionPath' | 'showBounds' | 'hideOutside' | 'showGrid' | 'showRulers' | 'showGuides' | 'smartGuides' | 'animationDisabled' | 'showInfo' | 'showPresets' | 'showLayers';
   const groups: { heading: string; options: { key: Key; label: string; hint?: string }[] }[] = [
-    { heading: t('Display'), options: [
-      { key: 'showOriginal', label: t('Original'), hint: t('The drawing before the stack') },
-      { key: 'showWire', label: t('Wire'), hint: t('Outlines only') },
-    ] },
     { heading: t('Document'), options: [
       { key: 'showBounds', label: t('Bounds'), hint: t('Document edge: what exports and plays') },
       { key: 'hideOutside', label: t('Hide outside'), hint: t('Clip artwork to the document bounds') },
@@ -67,6 +63,22 @@
         {#if checked}<svg viewBox="0 0 10 10"><path d="M2 5.2 4.2 7.4 8 2.8" /></svg>{/if}
       </span>
       <span class="text">{t('GL effects')}{#if editor.showInfo}<span class="hint">{t('Texture, Relief, Marble, Sand, Cloth, Flow, Pixel Sorting, Feedback: painted only by the GPU (svertikGL)')}</span>{/if}</span>
+    {/snippet}
+  </DropdownMenu.CheckboxItem>
+  <DropdownMenu.CheckboxItem class="sv-menu-item" closeOnSelect={false} checked={editor.show3D} onCheckedChange={(v) => (editor.show3D = v)}>
+    {#snippet children({ checked })}
+      <span class="box" data-checked={checked || undefined} aria-hidden="true">
+        {#if checked}<svg viewBox="0 0 10 10"><path d="M2 5.2 4.2 7.4 8 2.8" /></svg>{/if}
+      </span>
+      <span class="text">{t('3D effects')}{#if editor.showInfo}<span class="hint">{t('Extrude, Revolve and Polyhedron: solids of any drawing, lit by the document light')}</span>{/if}</span>
+    {/snippet}
+  </DropdownMenu.CheckboxItem>
+  <DropdownMenu.CheckboxItem class="sv-menu-item" closeOnSelect={false} checked={editor.showSolids} onCheckedChange={(v) => (editor.showSolids = v)}>
+    {#snippet children({ checked })}
+      <span class="box" data-checked={checked || undefined} aria-hidden="true">
+        {#if checked}<svg viewBox="0 0 10 10"><path d="M2 5.2 4.2 7.4 8 2.8" /></svg>{/if}
+      </span>
+      <span class="text">{t('3D primitives')}{#if editor.showInfo}<span class="hint">{t('A column beside the tools: sphere, cube, cylinder… each a shape with its 3D effect, all editable')}</span>{/if}</span>
     {/snippet}
   </DropdownMenu.CheckboxItem>
   <DropdownMenu.CheckboxItem class="sv-menu-item" closeOnSelect={false} checked={editor.showExperimental} onCheckedChange={(v) => (editor.showExperimental = v)}>

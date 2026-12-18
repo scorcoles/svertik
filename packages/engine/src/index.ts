@@ -54,3 +54,6 @@ export { spotAmount, spotsOf, MAX_SPOTS } from './area-field';
 export { blurLevels } from './modifiers/filters';
 export { edgesOf as outlineEdges, fieldValues } from './inflate-field';
 export { glitchHash, glitchMoment, rgbJump, rgbShift } from './glitch-signal';
+
+// The view of Extrude's solids (the editor's Depth handle follows it).
+export { solidView, turned, projected } from './modifiers/extrude';

@@ -4,12 +4,20 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.74
+
 ### Added
+- Document light (Document › Lighting, off by default): one light for everything with relief. Lift, Fold and Relief take it instead of their own, and adding one of them turns it on (a notice takes you to it). Switched off, it keeps its values.
+- 3D, behind svertik → View: Extrude (a drawing pushed back into a solid), Revolve (a profile turned about an axis) and Polyhedron (the five Platonic solids) in a 3D menu, and a column of 3D primitives beside the tools (Sphere, Cube, Cylinder, Cone, Torus, Prism, Pyramid, Platonic solid) that are shapes of their own, their stack left free. Faces lit by the document light, each one an element; a Texture lies on them in perspective. Rings in the canvas corner turn them, and a handle sets Extrude's depth.
+- Lift and Attractor deformers; Field › Contain › Points.
+- A double click on an angle dial puts it back to 0°.
 - The effect menus say at their foot what the effect pointed at does (with Show info on, in svertik → View).
 - Keep nested in a Range, Field or Stagger goes by the weight: of the elements its Where leaves out, a share as large as each one's weight goes. With Field › Image, a Clone of dots becomes a cloud as dense as a picture is bright; on the GPU too.
 - Timeline: buttons to go to the previous and next keyframe of the selection (or of any object), the time on the playhead, and a faint line down through the rows at each of the ruler's times.
 
 ### Changed
+- Transform 3D's angles are Rotate X, Rotate Y and Rotate Z (were Tilt X, Tilt Y and Spin Z).
+- svertik → View no longer has Original and Wire (W still toggles Wire).
 - Vector Grain is now Dust, in the Repeat menu and out of Experimental: it fills the drawing with grains, each an element, so a Field › Image › Keep thins them out by a picture and Each, Color, Noise or Wind work on them grain by grain. Several times faster when its values or its drawing change, and in svertikGL one draw however many grains there are. In svertikGL a Field and an Each after it add to the grains' one draw, with no shape made per grain: hundreds of thousands of grains thinned out by a map, falling and stirring at 60 fps; elsewhere (SVG, CLI) at most 60,000 grains go on as elements.
 - Values that go together (Width and Height, Start and End, Columns and Rows…) are one block of fields, and a word they share is written once. Labels end beside their controls, and the keyframe diamonds go on their left.
 - Timeline: its playback buttons are one block, the current time can be typed in its bar, and Infinite, Loop and Autoplay are in a Playback menu. While it is open the status bar doesn't repeat those controls.

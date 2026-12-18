@@ -19,6 +19,8 @@ export interface TextureUniforms {
   size: N; rotation: N; offset: N; seed: N; evolution: N; copyStep: N; contrast: N; jitter: N; edge: N; amount: N; warp: N; warpScale: N; count: N; colors: N[];
   /** Local mapping on a single shape: document → its own frame (the inverse of its patternTransform), two rows. */
   across: N; down: N;
+  /** A solid's face (shape.surface): the projective third row of that mapping, and its light (factor, shine added). */
+  through: N; shade: N; shine: N;
   /** A Custom formula's pixel.d: the drawing's distance field (as Relief › Inflate's) over its box, in its own frame. */
   field: N; fieldBox: N;
   /** How far the field's deepest point is from the outline, and how high Inflate's membrane stands, px in the drawing (Contours' bands are px apart). */
@@ -39,7 +41,7 @@ export function textureUniforms(): TextureUniforms {
     size: uniform(40), rotation: uniform(0), offset: uniform(new Vector2()), seed: uniform(1), evolution: uniform(0), copyStep: uniform(0),
     contrast: uniform(1), jitter: uniform(1), edge: uniform(0), amount: uniform(0.5), warp: uniform(0), warpScale: uniform(0.5), count: uniform(1),
     colors: Array.from({ length: MAX_TEXTURE_COLORS }, () => uniform(new Vector3())),
-    across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)),
+    across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), through: uniform(new Vector3(0, 0, 1)), shade: uniform(1), shine: uniform(0),
     field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)), fieldDepth: uniform(0), fieldHeight: uniform(0), fieldSolved: uniform(new Vector3()),
     levels: uniform(0), strata: uniform(new Vector3(24, 0.5, 0.65)),
   };
@@ -70,8 +72,20 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
     c.value.set(rgb ? rgb[0] / 255 : 0, rgb ? rgb[1] / 255 : 0, rgb ? rgb[2] / 255 : 0);
   });
   const back = invert(shape?.patternTransform ?? IDENTITY);
-  u.across.value.set(back[0], back[2], back[4]);
-  u.down.value.set(back[1], back[3], back[5]);
+  // A face of a solid: on to its surface, in perspective.
+  const s = shape?.surface;
+  const m = s ? [0, 1, 2].flatMap((r) => [back[0] * s.map[r * 3]! + back[1] * s.map[r * 3 + 1]!, back[2] * s.map[r * 3]! + back[3] * s.map[r * 3 + 1]!, back[4] * s.map[r * 3]! + back[5] * s.map[r * 3 + 1]! + s.map[r * 3 + 2]!]) : null;
+  if (m) {
+    u.across.value.set(m[0]!, m[1]!, m[2]!);
+    u.down.value.set(m[3]!, m[4]!, m[5]!);
+    u.through.value.set(m[6]!, m[7]!, m[8]!);
+  } else {
+    u.across.value.set(back[0], back[2], back[4]);
+    u.down.value.set(back[1], back[3], back[5]);
+    u.through.value.set(0, 0, 1);
+  }
+  u.shade.value = s?.shade ?? 1;
+  u.shine.value = s?.shine ?? 0;
   // How far inside the outline (pixel.d, Contours), only made when the look reads it.
   const outline = readsDepth(fill) ? drawing ?? (shape ? { subpaths: shape.subpaths, toLocal: back } : null) : null;
   // (The membrane only for Contours › Inflate; the rest read the distance.)
@@ -740,13 +754,14 @@ export function texturePass(fill: TextureFill, params: Record<string, unknown>, 
   // (Copies: the point of their shared drawing, before each copy's matrix; the pattern is laid on that drawing.)
   const world: N = copies ? null : varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N);
   const doc: N = copies ? vec3((varying(attribute('position', 'vec3') as N) as N).xy, 1) : vec3(world.xy.div(world.w), 1);
-  const at: N = fill.mapping === 'world' ? doc.xy : vec2(u.across.dot(doc), u.down.dot(doc));
+  const at: N = fill.mapping === 'world' ? doc.xy : vec2(u.across.dot(doc), u.down.dot(doc)).div(copies ? 1 : u.through.dot(doc));
   const material = new MeshBasicNodeMaterial(params as never);
   const heightAt = (q: N): N => patternSample(fill, u, q).height;
   const surface = relief ? relieved(r, heightAt, at, doc.xy, doc) : null;
   const seen: N = surface?.seen ?? at;
   const { colour } = patternSample(fill, u, seen);
-  material.colorNode = surface ? surface.lit(colour) : colour;
+  const painted: N = surface ? surface.lit(colour) : colour;
+  material.colorNode = copies ? painted : painted.mul(u.shade).add(u.shine);
   material.opacityNode = opacity;
   return {
     material,

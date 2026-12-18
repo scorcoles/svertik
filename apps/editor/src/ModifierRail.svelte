@@ -3,6 +3,7 @@
   import { ColorField, IconButton, PaintField } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
   import Tools from './Tools.svelte';
+  import Solids from './Solids.svelte';
 
   let { editor, placeAtCenter }: { editor: Editor; placeAtCenter?: (type: string) => void } = $props();
   const canPick = typeof window !== 'undefined' && 'EyeDropper' in window;
@@ -18,7 +19,11 @@
 </script>
 
 <nav class="rail" aria-label={t('Tools, modifiers and colors')}>
-  <Tools {editor} oncenter={placeAtCenter} />
+  <!-- The tools, and beside them (svertik → View → 3D primitives) the 3D primitives. -->
+  <div class="columns">
+    <Tools {editor} oncenter={placeAtCenter} />
+    {#if editor.showSolids}<Solids {editor} />{/if}
+  </div>
   <!-- Colours: fill and stroke, of the selection or of new primitives. -->
   <div class="colors" role="group" aria-label={t('Colors')}>
     <button class="color-tool" type="button" disabled={!canPick} aria-label={t('Pick fill color from screen')} title={canPick ? (editor.selectedNodes.length ? t('Eyedropper: apply the picked color to the selected object') : t('Eyedropper: pick a color for Fill')) : t('Screen color picker is not supported in this browser')} onclick={pickColor}>
@@ -58,13 +63,15 @@
     min-height: 0;
     overflow-y: auto;
   }
+  .columns { display: flex; align-items: flex-start; gap: var(--sv-space-4); }
   /* At the bottom of the rail: fill and stroke. */
   .colors {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--sv-space-6);
-    width: 32px;
+    /* As wide as the rail (two columns with the 3D primitives). */
+    align-self: stretch;
     margin-top: auto;
     padding-top: var(--sv-space-6);
     border-top: var(--sv-border-1) solid var(--sv-rule-default);
@@ -75,7 +82,7 @@
   .color-tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
   /* Pickers a bit smaller than the buttons, with their name above. */
   .swap :global(.sv-icon-button) { width: 20px; height: 16px; }
-  .color-row { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 32px; }
+  .color-row { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
   .colors :global(.sv-color[data-compact]), .colors :global(.sv-paint[data-compact]) { width: 28px; height: 28px; padding: 3px; }
   .colors :global(.sv-color-swatch), .colors :global(.sv-paint .swatch) { width: 20px; height: 20px; }
   /* Tight, and clipped rather than overflowing: the rail is as wide as its icons, and some languages run longer. */

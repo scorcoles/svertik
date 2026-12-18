@@ -130,10 +130,10 @@
   </Section>
   <Section title={t('Lighting')} bind:open={sectionOpen.light}>
     <ParamRow label={t('Document light')} for="doc-light" info={t('One light for everything with relief (Lift, Fold, Relief), so it is all lit from the same side; Fold and Relief take it instead of their own. GPU only.')} showInfo={editor.showInfo}>
-      <Checkbox id="doc-light" label={t('Light everything with relief from the same side')} checked={!!editor.projectScene?.light} onchange={(value) => editor.setLight(value)} />
+      <Checkbox id="doc-light" label={t('Light everything with relief from the same side')} checked={editor.lightOn} onchange={(value) => editor.setLight(value)} />
     </ParamRow>
-    {#if editor.projectScene?.light}
-      <ParamList swatches={editor.docColors} params={Object.entries(LIGHT_PARAMS)} values={editor.projectScene.light as Record<string, unknown>} onchange={(name, value) => editor.setLightParam(name, value)} />
+    {#if editor.lightOn}
+      <ParamList swatches={editor.docColors} params={Object.entries(LIGHT_PARAMS)} values={(editor.projectScene?.light ?? {}) as Record<string, unknown>} onchange={(name, value) => editor.setLightParam(name, value)} />
     {/if}
   </Section>
   <Section title={t('Time')} bind:open={sectionOpen.time}>

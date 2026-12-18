@@ -19,6 +19,11 @@ export interface ShapeDef<P extends ParamSchema = ParamSchema> {
   buildParts?(p: ParamValues<P>): SubPath[][];
   /** Tags for each piece (Text: its word and line), for Range by words or lines. */
   partTags?(p: ParamValues<P>): { word?: number; line?: number }[];
+  /**
+   * A 3D primitive: its build is a profile, and this effect (with these values) makes it the solid, first in its
+   * stack though not stored there (the formula pass puts it in).
+   */
+  solid?(p: ParamValues<P>): { type: string; params: Record<string, unknown> };
   /** New instances follow scene.time automatically. */
   timeDriven?: boolean;
   /** Draw a stroke without exposing a Stroke toggle to the user. */
@@ -662,10 +667,88 @@ export const manualPath = defineShape({
   origin: () => [0, 0],
 });
 
+// ── 3D primitives: a profile made solid by its effect (Revolve, Extrude, Polyhedron), which they carry themselves.
+
+const view3d = {
+  rotateX: { type: 'angle', default: 25, label: 'Rotate X', group: 'View' },
+  rotateY: { type: 'angle', default: -30, label: 'Rotate Y', group: 'View' },
+  rotateZ: { type: 'angle', default: 0, label: 'Rotate Z', group: 'View' },
+  perspective: { type: 'number', default: 3, min: 0.5, max: 20, step: 0.1, label: 'Perspective', group: 'View', ramp: false },
+  shade: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Shade', group: 'Light' },
+} as const;
+const viewOf = (p: Record<string, unknown>) => ({ rotateX: p.rotateX, rotateY: p.rotateY, rotateZ: p.rotateZ, perspective: p.perspective, shade: p.shade });
+const solidStyle: ParamSchema = { fill: style.fill!, fillColor: style.fillColor! };
+const segmentsParam = { type: 'number', default: 32, min: 3, max: 128, step: 1, label: 'Segments', ramp: false } as const;
+/** A quarter of a circle as a cubic, from `a` round to `b` about `c`. */
+const K = 0.5523;
+const halfCircle = (r: number): SubPath => ({
+  start: [0, -r], closed: true,
+  segs: [{ c1: [K * r, -r], c2: [r, -K * r], p: [r, 0] }, { c1: [r, K * r], c2: [K * r, r], p: [0, r] }, line([0, r], [0, -r])],
+});
+
+export const sphereShape = defineShape({
+  type: 'sphere', label: 'Sphere', resize: { both: ['radius'] },
+  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...view3d, ...solidStyle },
+  build: ({ radius }) => [halfCircle(radius)],
+  solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
+});
+export const cubeShape = defineShape({
+  type: 'cube', label: 'Cube', resize: { both: ['size'] },
+  params: { size: { type: 'number', default: 160, min: 1, step: 1, unit: 'px' }, ...view3d, ...solidStyle },
+  build: ({ size }) => [closed([[-size / 2, -size / 2], [size / 2, -size / 2], [size / 2, size / 2], [-size / 2, size / 2]])],
+  solid: (p) => ({ type: 'extrude', params: { depth: p.size, ...viewOf(p) } }),
+});
+export const cylinderShape = defineShape({
+  type: 'cylinder3d', label: 'Cylinder', resize: { x: ['radius'], y: ['height'] },
+  params: { radius: { type: 'number', default: 80, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...view3d, ...solidStyle },
+  build: ({ radius, height }) => [closed([[0, -height / 2], [radius, -height / 2], [radius, height / 2], [0, height / 2]])],
+  solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
+});
+export const coneShape = defineShape({
+  type: 'cone', label: 'Cone', resize: { x: ['radius'], y: ['height'] },
+  params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...view3d, ...solidStyle },
+  build: ({ radius, height }) => [closed([[0, -height / 2], [radius, height / 2], [0, height / 2]])],
+  solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
+});
+export const torusShape = defineShape({
+  type: 'torus', label: 'Torus', resize: { both: ['radius', 'tube'] },
+  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px', label: 'Radius' }, tube: { type: 'number', default: 40, min: 1, step: 1, unit: 'px', label: 'Tube' }, segments: segmentsParam, ...view3d, rotateX: { ...view3d.rotateX, default: 55 }, ...solidStyle },
+  build: ({ radius, tube }) => {
+    const t = Math.min(tube, radius), c = radius;
+    return [{ start: [c + t, 0], closed: true, segs: [
+      { c1: [c + t, K * t], c2: [c + K * t, t], p: [c, t] }, { c1: [c - K * t, t], c2: [c - t, K * t], p: [c - t, 0] },
+      { c1: [c - t, -K * t], c2: [c - K * t, -t], p: [c, -t] }, { c1: [c + K * t, -t], c2: [c + t, -K * t], p: [c + t, 0] },
+    ] }];
+  },
+  // (The axis at x = 0: At counts across the profile's box, from its left edge.)
+  solid: (p) => { const t = Math.min(p.tube, p.radius); return { type: 'revolve', params: { at: -(p.radius - t) / (2 * t), segments: p.segments, ...viewOf(p) } }; },
+});
+export const prismShape = defineShape({
+  type: 'prism', label: 'Prism', resize: { x: ['radius'], y: ['height'] },
+  params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 6, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 160, min: 1, step: 1, unit: 'px' }, ...view3d, rotateX: { ...view3d.rotateX, default: 65 }, ...solidStyle },
+  build: ({ radius, sides }) => [closed(ring(Math.max(3, Math.round(sides)), () => radius, 0))],
+  // (Its base lies on the page and the height goes back: turned 65° about X, it stands.)
+  solid: (p) => ({ type: 'extrude', params: { depth: p.height, ...viewOf(p) } }),
+});
+export const pyramidShape = defineShape({
+  type: 'pyramid', label: 'Pyramid', resize: { x: ['radius'], y: ['height'] },
+  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 4, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 180, min: 1, step: 1, unit: 'px' }, ...view3d, ...solidStyle },
+  build: ({ radius, height }) => [closed([[0, -height / 2], [radius, height / 2], [0, height / 2]])],
+  solid: (p) => ({ type: 'revolve', params: { at: 0, segments: Math.max(3, Math.round(p.sides)), ...viewOf(p) } }),
+});
+export const platonicShape = defineShape({
+  type: 'platonic', label: 'Platonic solid', resize: { both: ['radius'] },
+  params: { solid: { type: 'enum', default: 'icosahedron', options: ['tetrahedron', 'cube', 'octahedron', 'dodecahedron', 'icosahedron'], label: 'Solid', animatable: false }, radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, ...view3d, ...solidStyle },
+  build: ({ radius }) => [closed(ring(64, () => radius, 0))],
+  solid: (p) => ({ type: 'polyhedron', params: { solid: p.solid, ...viewOf(p) } }),
+});
+/** The 3D primitives (the editor's 3D column; not among the 2D tools). */
+export const solids = [sphereShape, cubeShape, cylinderShape, coneShape, torusShape, prismShape, pyramidShape, platonicShape];
+
 // The pawn stays last as the test shape.
 export const shapes = [rectangle, ellipseShape, donut, polygon, star, cross, arrow, lineShape, spiral, text, manualPath, pawn];
 
-export const shapeRegistry = new Map<string, ShapeDef>([...shapes, ...autonomousGenerators].map((s) => [s.type, s as ShapeDef]));
+export const shapeRegistry = new Map<string, ShapeDef>([...shapes, ...solids, ...autonomousGenerators].map((s) => [s.type, s as ShapeDef]));
 
 /** A primitive's geometry, with its style. */
 export function buildShape(type: string, given: Record<string, unknown> = {}, units: UnitContext = {}): Geometry {

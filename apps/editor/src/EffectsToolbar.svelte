@@ -28,6 +28,8 @@
     'color', 'gradient', 'imagefill', 'paint', 'tint', 'opacity', 'mask', 'feather', 'castshadow',
     // GL
     'texture', 'relief', 'marble', 'sand', 'cloth', 'flow', 'pixelsorting', 'edges', 'neon', 'feedback',
+    // 3D
+    'extrude', 'revolve', 'polyhedron',
     // Glitch
     'slices', 'blocks', 'scanlines', 'streaks', 'rgbsplit',
     // Filters
@@ -52,6 +54,8 @@
   const experimental = of('Experimental');
   // What only the GPU paints (svertikGL): only with svertik → View → GL effects.
   const gl = of('GL');
+  // Solids (Extrude, Revolve): only with svertik → View → 3D effects.
+  const solids = of('3D');
 </script>
 
 <nav class="effects" aria-label={t('Effects')}>
@@ -63,6 +67,7 @@
     {/each}
     <UtilsMenu {editor} />
     {#if editor.showGL}<GroupMenu {editor} label="GL" icon="relief" types={gl} />{/if}
+    {#if editor.show3D}<GroupMenu {editor} label="3D" icon="solid-cube" types={solids} compact />{/if}
     {#if editor.showExperimental}<GroupMenu {editor} label="Experimental" icon="experimental" types={experimental} compact />{/if}
   {/if}
 </nav>

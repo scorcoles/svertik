@@ -422,9 +422,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `scaleY` (**Scale Y**): number, default `1`
    - `pivot`: point, default `[0.5,0.5]`, fraction
 2. **`rotate3d`** (Transform 3D, menu Deform): Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing.
-   - `rotateX` (**Tilt X**): angle, default `30`
-   - `rotateY` (**Tilt Y**): angle, default `0`
-   - `rotateZ` (**Spin Z**): angle, default `0`
+   - `rotateX` (**Rotate X**): angle, default `30`
+   - `rotateY` (**Rotate Y**): angle, default `0`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
    - `translateZ` (**Translate Z**): number, default `0`, px
    - `perspective`: number, default `2`, 0.5..10, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
@@ -1189,23 +1189,31 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `tilt`: number, default `0`, -180..180, °
    - `tiltStep` (**Tilt step**): number, default `0`, -90..90, °
    - `lean`: number, default `0`, -80..80, °
-39. **`extrude`** (Extrude, menu Deform): Pushes the drawing back Depth px into a solid and shows it turned in 3D (Tilt X, Tilt Y, Spin Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other.
+39. **`extrude`** (Extrude, menu 3D): Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other.
    - `depth`: number, default `60`, 0..2000, px
-   - `rotateX` (**Tilt X**): angle, default `25`
-   - `rotateY` (**Tilt Y**): angle, default `-30`
-   - `rotateZ` (**Spin Z**): angle, default `0`
+   - `rotateX` (**Rotate X**): angle, default `25`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
    - `perspective`: number, default `3`, 0.5..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
-40. **`revolve`** (Revolve, menu Deform): Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Tilt X, Tilt Y, Spin Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
+40. **`revolve`** (Revolve, menu 3D): Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
    - `axis`: "vertical" | "horizontal", default `"vertical"`, not animatable
    - `at`: number, default `0`, -3..3
    - `sweep`: number, default `360`, 1..360, °
    - `segments`: number, default `32`, 3..128
-   - `rotateX` (**Tilt X**): angle, default `25`
-   - `rotateY` (**Tilt Y**): angle, default `-30`
-   - `rotateZ` (**Spin Z**): angle, default `0`
+   - `rotateX` (**Rotate X**): angle, default `25`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
    - `perspective`: number, default `3`, 0.5..20, fraction
+   - `shade`: number, default `1`, 0..1
+41. **`polyhedron`** (Polyhedron, menu 3D): Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
+   - `solid`: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron", default `"icosahedron"`, not animatable
+   - `rotateX` (**Rotate X**): angle, default `25`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
@@ -2287,12 +2295,16 @@ What is kept is the motion (and the hits, so Event › Impact and its Sounds sti
 
 ## Extrude and Revolve (solids)
 
-Two generators make a solid of any drawing and show it turned in 3D:
+Three generators (the 3D menu; the editor shows it only with svertik → View → 3D effects, off by default) make a solid of any drawing and show it turned in 3D:
 
 - **Extrude** (`extrude`): pushed back `depth` px. Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side (straight runs one side each), an open line a wall seen from both sides. Holes keep their sides facing into them.
 - **Revolve** (`revolve`): the drawing as a profile turned about an axis, as on a lathe. `axis` `vertical` or `horizontal`, `at` where it stands across the drawing's box (0: its left or top edge; negative or above 1: away from the drawing), `sweep` degrees (less than 360: an open solid, its ends closed with the profile when filled), `segments` steps round. A half circle beside the axis makes a ball, a circle away from it a ring, a rectangle touching it a cylinder.
 
-Both take `rotateX`, `rotateY`, `rotateZ` and `perspective` as Transform 3D (Extrude also `pivot`; Revolve turns about the middle of its axis). The faces are flat shapes drawn from the furthest to the nearest (by their centres), the ones turned away left out, each an element (`clone` index), so Each, Color or Explosion act face by face. Each face takes its paint's colour lit by the document light (Document › Lighting; a default one when it is off): as its own colour facing the viewer straight, darker turned away from the light, brighter towards it, with a shine; `shade` (0–1) is how much. Curves are sampled, so round sides are faceted. They work everywhere (SVG, Lottie, CLI, GPU). One solid per object: two solids that cross don't cut each other, they overlap by layer order.
+- **Polyhedron** (`polyhedron`): a regular solid in place of the drawing, `solid` `tetrahedron`, `cube`, `octahedron`, `dodecahedron` or `icosahedron`, as large as fits the drawing's box (its circumscribed sphere) and in its paint.
+
+The 3D shapes are primitives of their own, made solid by one of these inside them (not in their stack, which stays free): `sphere` (`radius`, `segments`), `cube` (`size`), `cylinder3d` (`radius`, `height`, `segments`), `cone` (`radius`, `height`, `segments`), `torus` (`radius`, `tube`, `segments`), `prism` (`radius`, `sides`, `height`), `pyramid` (`radius`, `sides`, `height`) and `platonic` (`solid`, `radius`), each with `rotateX`, `rotateY`, `rotateZ`, `perspective`, `shade`, `fill` and `fillColor`. Extrude turns its solid about the middle of its depth.
+
+All take `rotateX`, `rotateY`, `rotateZ` and `perspective` as Transform 3D (Extrude also `pivot`; Revolve turns about the middle of its axis). The faces are flat shapes drawn from the furthest to the nearest (by their centres), the ones turned away left out, each an element (`clone` index), so Each, Color or Explosion act face by face. Each face takes its paint's colour lit by the document light (Document › Lighting; a default one when it is off): as its own colour facing the viewer straight, darker turned away from the light, brighter towards it, with a shine; `shade` (0–1) is how much. Curves are sampled, so round sides are faceted. They work everywhere (SVG, Lottie, CLI, GPU). One solid per object: two solids that cross don't cut each other, they overlap by layer order.
 
 ## Document light (`light`)
 

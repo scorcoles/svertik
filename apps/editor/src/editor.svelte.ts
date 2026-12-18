@@ -823,11 +823,16 @@ export class Editor {
   /** The document's light (Document › Light): on with its defaults, or off (gone from the scene). */
   setLight(on: boolean) {
     const root = this.#rootScene;
-    if (!root || on === !!root.light) return;
-    if (on) root.light = { angle: LIGHT_DEFAULTS.angle, elevation: LIGHT_DEFAULTS.elevation, ambient: LIGHT_DEFAULTS.ambient, shine: LIGHT_DEFAULTS.shine };
-    else delete root.light;
+    if (!root || on === this.lightOn) return;
+    // Switched off, it keeps its values: switched on again, it is as it was.
+    if (on) {
+      const { off: _off, ...kept } = root.light ?? {};
+      root.light = root.light ? kept : { angle: LIGHT_DEFAULTS.angle, elevation: LIGHT_DEFAULTS.elevation, ambient: LIGHT_DEFAULTS.ambient, shine: LIGHT_DEFAULTS.shine };
+    } else root.light = { ...root.light, off: true };
     this.record();
   }
+  /** Whether the document's light is on. */
+  get lightOn() { const l = this.#rootScene?.light; return !!l && !l.off; }
   setLightParam(name: string, value: unknown) {
     const root = this.#rootScene;
     if (!root?.light) return;
@@ -1111,7 +1116,8 @@ export class Editor {
     this.#lightTheme = on;
     writePref('svertik.theme', on ? 'light' : 'dark');
   }
-  #showOriginal = $state(readPref('svertik.original') === 'on');
+  /** The drawing before the stack, as a ghost: out of the View menu, off (2026-12-18). */
+  #showOriginal = $state(false);
   get showOriginal() { return this.#showOriginal; }
   set showOriginal(on: boolean) { this.#showOriginal = on; writePref('svertik.original', on ? 'on' : 'off'); }
   // Inspector panels: Stack, Properties and Layers fold; the Layers panel is off until the View menu
@@ -1135,7 +1141,8 @@ export class Editor {
     this.#showLayers = true;
     this.#layersOpen = true;
   }
-  #showWire = $state(readPref('svertik.wire') === 'on');
+  /** Outlines only: off at every start, toggled with W on the canvas (out of the View menu). */
+  #showWire = $state(false);
   get showWire() { return this.#showWire; }
   set showWire(on: boolean) { this.#showWire = on; writePref('svertik.wire', on ? 'on' : 'off'); }
   #showInfo = $state(readPref('svertik.showInfo') !== 'off');
@@ -1146,6 +1153,14 @@ export class Editor {
   get showPresets() { return this.#showPresets; }
   set showPresets(on: boolean) { this.#showPresets = on; writePref('svertik.showPresets', on ? '' : 'off'); }
   /** The GL effects menu (what only svertikGL paints; those effects in the command line too): off by default, remembered in this browser. */
+  /** The 3D effects menu (Extrude, Revolve): off by default, remembered in this browser. */
+  #showSolids = $state(readPref('svertik.showSolids') === 'on');
+  /** The 3D primitives' column beside the tools (svertik → View). */
+  get showSolids() { return this.#showSolids; }
+  set showSolids(on: boolean) { this.#showSolids = on; writePref('svertik.showSolids', on ? 'on' : ''); }
+  #show3D = $state(readPref('svertik.show3D') === 'on');
+  get show3D() { return this.#show3D; }
+  set show3D(on: boolean) { this.#show3D = on; writePref('svertik.show3D', on ? 'on' : ''); }
   #showGL = $state(readPref('svertik.showGL') === 'on');
   get showGL() { return this.#showGL; }
   set showGL(on: boolean) { this.#showGL = on; writePref('svertik.showGL', on ? 'on' : ''); }
@@ -3949,8 +3964,9 @@ export class Editor {
     if (started) this.notice = t('A Physics group: put objects inside it to simulate them.');
     // An effect that shades by the document's light turns it on, if it was off (with a way to it).
     const root = this.#rootScene;
-    if (root && !root.light && LIT_EFFECTS.has(type)) {
-      root.light = { angle: LIGHT_DEFAULTS.angle, elevation: LIGHT_DEFAULTS.elevation, ambient: LIGHT_DEFAULTS.ambient, shine: LIGHT_DEFAULTS.shine };
+    if (root && !this.lightOn && LIT_EFFECTS.has(type)) {
+      const { off: _off, ...kept } = root.light ?? {};
+      root.light = root.light ? kept : { angle: LIGHT_DEFAULTS.angle, elevation: LIGHT_DEFAULTS.elevation, ambient: LIGHT_DEFAULTS.ambient, shine: LIGHT_DEFAULTS.shine };
       this.notice = t('Light turned on in the document.');
       this.noticeAction = { label: t('Show'), run: () => window.dispatchEvent(new CustomEvent('sv-show-light')) };
     }

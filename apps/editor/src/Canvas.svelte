@@ -12,7 +12,7 @@
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
-  import { CORNER_BOX, CORNER_SIZE, cornerTypes, gizmoFor, gizmoReadout, type Drag, type Gizmo } from './gizmos';
+  import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, gizmoReadout, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
   import MotionPath from './MotionPath.svelte';
   import TextEdit from './TextEdit.svelte';
@@ -1862,7 +1862,8 @@
     const info = ownerInfo();
     // Inside Step each copy uses its own centre; the actuator is drawn over the whole object
     // and changes the values just the same (the first copy's; the others multiply them).
-    if (!m || !info || cornerTypes.has(m.type)) return null;
+    if (!m || !info) return null;
+    if (cornerTypes.has(m.type)) return drawingGizmo(m.type, liveParams(m), refBox(info));
     const doc = editor.scene?.document;
     const frame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : undefined;
     return gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);

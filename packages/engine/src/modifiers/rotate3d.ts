@@ -10,9 +10,9 @@ export const rotate3d = defineModifier({
   label: 'Transform 3D',
   kind: 'deformer',
   params: {
-    rotateX: { type: 'angle', default: 30, label: 'Tilt X' },
-    rotateY: { type: 'angle', default: 0, label: 'Tilt Y' },
-    rotateZ: { type: 'angle', default: 0, label: 'Spin Z' },
+    rotateX: { type: 'angle', default: 30, label: 'Rotate X' },
+    rotateY: { type: 'angle', default: 0, label: 'Rotate Y' },
+    rotateZ: { type: 'angle', default: 0, label: 'Rotate Z' },
     translateZ: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Translate Z', group: 'Position' },
     perspective: { type: 'number', default: 2, min: 0.5, max: 10, step: 0.1, unit: 'fraction', group: 'Camera', ramp: false },
     pivot: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Camera' },

@@ -33,8 +33,45 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** A face of a solid: its corners turned (in order), and the paint it takes its colour from. */
-/** `twoSided`: seen from behind too (a surface with no inside, Revolve's), lit on the side it shows. */
-export interface Face { points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean }
+/** `cap`: an end of an extrusion; the one that shows is in front of all its sides (they lie behind its plane), so
+ * it goes after every side of the same drawing, whatever their centres say. `twoSided`: seen from behind too (a surface with no inside, Revolve's), lit on the side it shows. */
+export interface Face { points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[] }
+
+/** 3×3 matrices, row-major. */
+const mul3 = (a: number[], b: number[]) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
+function invert3(m: number[]): number[] | null {
+  const [a, b, c, d, e, f, g, h, i] = m as [number, number, number, number, number, number, number, number, number];
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (!(Math.abs(det) > 1e-12)) return null;
+  return [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((x) => x / det);
+}
+/**
+ * The page → surface map of a flat face: its turned corners and their surface coordinates (`uv`, px) give the plane
+ * P = O + s·U + t·V; projected with perspective, (s, t, 1) → page is projective, and its inverse is the map.
+ */
+function surfaceMap(v: SolidView, pts: Vec3[], uv: Vec2[]): number[] | null {
+  const p0 = pts[0]!, q0 = uv[0]!;
+  // The corner that makes the widest triangle with the first two (a face may have corners in a line).
+  let best = -1, bestArea = 0;
+  for (let k = 2; k < pts.length; k++) {
+    const area = Math.abs((uv[1]![0] - q0[0]) * (uv[k]![1] - q0[1]) - (uv[1]![1] - q0[1]) * (uv[k]![0] - q0[0]));
+    if (area > bestArea) { bestArea = area; best = k; }
+  }
+  if (best < 0 || !(bestArea > 1e-9)) return null;
+  const p1 = pts[1]!, p2 = pts[best]!, q1 = uv[1]!, q2 = uv[best]!;
+  const [s1, t1, s2, t2] = [q1[0] - q0[0], q1[1] - q0[1], q2[0] - q0[0], q2[1] - q0[1]];
+  const det = s1 * t2 - s2 * t1;
+  const d1 = sub(p1, p0), d2 = sub(p2, p0);
+  const U: Vec3 = [0, 1, 2].map((k) => (d1[k]! * t2 - d2[k]! * t1) / det) as Vec3;
+  const V: Vec3 = [0, 1, 2].map((k) => (d2[k]! * s1 - d1[k]! * s2) / det) as Vec3;
+  const O: Vec3 = [0, 1, 2].map((k) => p0[k]! - q0[0] * U[k]! - q0[1] * V[k]!) as Vec3;
+  const D = v.distance, [px, py] = v.pivot;
+  const dir = (w: Vec3) => [w[0] * D - px * w[2], w[1] * D - py * w[2], -w[2]];
+  const pos = (w: Vec3) => [px * (D - w[2]) + w[0] * D, py * (D - w[2]) + w[1] * D, D - w[2]];
+  const cu = dir(U), cv = dir(V), co = pos(O);
+  return invert3([cu[0]!, cv[0]!, co[0]!, cu[1]!, cv[1]!, co[1]!, cu[2]!, cv[2]!, co[2]!]);
+}
 
 /**
  * The faces of a solid drawn as flat shapes: the ones turned away left out, the rest from the furthest to the nearest,
@@ -49,7 +86,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
   const half = unit([toLight[0], toLight[1], toLight[2] + 1]);
   const flat = l.ambient + (1 - l.ambient) * Math.max(0.05, toLight[2]);
   const tint = parseColor(l.color) ?? [255, 255, 255, 1];
-  const seen: { depth: number; shape: Shape }[] = [];
+  const seen: { depth: number; shape: Shape; base: Shape; cap: boolean }[] = [];
   for (const face of faces) {
     const pts = face.points;
     if (pts.length < 3) continue;
@@ -73,27 +110,35 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     const style = { ...face.base.style };
     const key = face.paint === 'fill' ? 'fill' : 'stroke';
     const own = parseColor(style[key]) ?? [128, 128, 128, 1];
-    const k = 1 + (Math.min(lit, 1.35) - 1) * shade;
-    const colour = toHex([
-      Math.round(Math.max(0, Math.min(255, own[0] * k + tint[0] * shine * shade))),
-      Math.round(Math.max(0, Math.min(255, own[1] * k + tint[1] * shine * shade))),
-      Math.round(Math.max(0, Math.min(255, own[2] * k + tint[2] * shine * shade))),
-      own[3],
-    ]);
-    const ring = (list: Vec3[]): SubPath => {
-      const at = list.map((p) => projected(v, p));
+    // Less light than a face turned to the viewer darkens the colour; more takes it towards the light's colour (so a
+    // black solid shows its lit sides too, where multiplying would leave it black).
+    const k = (Math.min(lit, 1.6) - 1) * shade;
+    const channel = (c: number, l: number) => Math.round(Math.max(0, Math.min(255, (k < 0 ? c * (1 + k) : c + (l - c) * k * 0.6) + l * shine * shade)));
+    const colour = toHex([channel(own[0], tint[0]), channel(own[1], tint[1]), channel(own[2], tint[2]), own[3]]);
+    // (For a pattern laid on it: the same light as a factor, and the shine as light added.)
+    const lightAs = { shade: k < 0 ? 1 + k : 1 + k * 0.6, shine: shine * shade };
+    // Each face half a pixel larger all round (its holes half a pixel smaller): faces side by side overlap, no seam.
+    const ring = (list: Vec3[], grow = 0.5): SubPath => {
+      const flat = list.map((p) => projected(v, p));
+      const mid = flat.reduce((s, p) => [s[0] + p[0] / flat.length, s[1] + p[1] / flat.length] as Vec2, [0, 0] as Vec2);
+      const at = flat.map((p): Vec2 => { const dx = p[0] - mid[0], dy = p[1] - mid[1], d = Math.hypot(dx, dy) || 1; return [p[0] + (dx / d) * grow, p[1] + (dy / d) * grow]; });
       return { start: at[0]!, closed: true, segs: at.slice(1).concat([at[0]!]).map((p) => ({ c1: p, c2: p, p })) };
     };
     style.fill = colour;
-    // (Its own colour round its edge too: faces side by side show no seam between them.)
-    style.stroke = colour;
-    style['stroke-width'] = '0.6';
-    style['stroke-linejoin'] = 'round';
+    style.stroke = 'none';
     style['fill-rule'] = 'evenodd';
     delete style['stroke-dasharray'];
-    const subpaths = [ring(pts), ...(face.holes ?? []).map(ring)];
-    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths } });
+    const subpaths = [ring(pts), ...(face.holes ?? []).map((h) => ring(h, -0.5))];
+    // Its surface, from the drawing's frame before motion (the pattern's) through the page to the face.
+    const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
+    const pt = face.base.patternTransform;
+    const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...lightAs } : undefined;
+    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface } : {}) }, base: face.base, cap: !!face.cap });
   }
+  // A cap no nearer than the nearest side of its own drawing (by centres, a near edge's sides could pass it).
+  const nearest = new Map<Shape, number>();
+  for (const f of seen) if (!f.cap) nearest.set(f.base, Math.max(nearest.get(f.base) ?? -Infinity, f.depth));
+  for (const f of seen) if (f.cap) f.depth = Math.max(f.depth, (nearest.get(f.base) ?? -Infinity) + 1e-6);
   seen.sort((x, y) => x.depth - y.depth);
   return { viewBox, shapes: seen.map((s, i) => ({ ...s.shape, clone: i })) };
 }
@@ -104,9 +149,9 @@ export function solidView(p: { rotateX: number; rotateY: number; rotateZ: number
 }
 
 const VIEW = {
-  rotateX: { type: 'angle' as const, default: 25, label: 'Tilt X', group: 'View' },
-  rotateY: { type: 'angle' as const, default: -30, label: 'Tilt Y', group: 'View' },
-  rotateZ: { type: 'angle' as const, default: 0, label: 'Spin Z', group: 'View' },
+  rotateX: { type: 'angle' as const, default: 25, label: 'Rotate X', group: 'View' },
+  rotateY: { type: 'angle' as const, default: -30, label: 'Rotate Y', group: 'View' },
+  rotateZ: { type: 'angle' as const, default: 0, label: 'Rotate Z', group: 'View' },
   perspective: { type: 'number' as const, default: 3, min: 0.5, max: 20, step: 0.1, unit: 'fraction', label: 'Perspective', group: 'View', ramp: false },
   pivot: { type: 'point' as const, default: [0.5, 0.5] as [number, number], unit: 'fraction' as const, label: 'Pivot', group: 'View' },
   shade: { type: 'number' as const, display: 'percent' as const, default: 1, min: 0, max: 1, step: 0.01, label: 'Shade', group: 'Light' },
@@ -160,7 +205,8 @@ export const extrude = defineModifier({
     const v = solidView(p, ctx.bounds);
     const size = Math.max(ctx.bounds.width, ctx.bounds.height);
     const faces: Face[] = [];
-    const t = (x: number, y: number, z: number) => turned(v, [x, y, z]);
+    // (About the middle of its depth: the solid turns in place.)
+    const t = (x: number, y: number, z: number) => turned(v, [x, y, z + p.depth / 2]);
     for (const shape of geo.shapes) {
       const filled = (shape.style.fill ?? 'black') !== 'none';
       const stroked = !!shape.style.stroke && shape.style.stroke !== 'none';
@@ -172,8 +218,10 @@ export const extrude = defineModifier({
         // so the face looks out of the solid.
         const first = areaOf(closed[0]!.pts) >= 0;
         const ring = (pts: Vec2[], z: number, front: boolean) => { const q = pts.map(([x, y]) => t(x, y, z)); return first === front ? q : q.reverse(); };
-        faces.push({ points: ring(closed[0]!.pts, 0, true), holes: closed.slice(1).map((r) => ring(r.pts, 0, true)), base: shape, paint: 'fill' });
-        faces.push({ points: ring(closed[0]!.pts, -p.depth, false), holes: closed.slice(1).map((r) => ring(r.pts, -p.depth, false)), base: shape, paint: 'fill' });
+        // (A cap's surface is the drawing itself.)
+        const flatUv = (pts: Vec2[], front: boolean) => (first === front ? [...pts] : [...pts].reverse());
+        faces.push({ points: ring(closed[0]!.pts, 0, true), holes: closed.slice(1).map((r) => ring(r.pts, 0, true)), base: shape, paint: 'fill', cap: true, uv: flatUv(closed[0]!.pts, true) });
+        faces.push({ points: ring(closed[0]!.pts, -p.depth, false), holes: closed.slice(1).map((r) => ring(r.pts, -p.depth, false)), base: shape, paint: 'fill', cap: true, uv: flatUv(closed[0]!.pts, false) });
       }
       if (!(p.depth > 0)) continue;
       for (const r of rings) {
@@ -183,14 +231,19 @@ export const extrude = defineModifier({
         const hole = r.closed && closed.filter((o) => o !== r && insidePolygons([o.pts], r.pts[0]!)).length % 2 === 1;
         const out = (areaOf(r.pts) >= 0) !== hole;
         const paint = r.closed ? 'fill' : 'stroke';
+        // A side's surface: the outline unrolled (along it from where the ring starts) by the depth.
+        let along = 0;
         for (let i = 0; i < edges; i++) {
           const a = r.pts[i]!, b = r.pts[(i + 1) % n]!;
-          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
+          const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (length < 1e-6) continue;
           const quad = [t(a[0], a[1], 0), t(b[0], b[1], 0), t(b[0], b[1], -p.depth), t(a[0], a[1], -p.depth)];
-          const facing = out ? [...quad].reverse() : quad;
-          faces.push({ points: facing, base: shape, paint });
+          const flat: Vec2[] = [[along, 0], [along + length, 0], [along + length, p.depth], [along, p.depth]];
+          along += length;
+          const facing = out ? [...quad].reverse() : quad, uv = out ? [...flat].reverse() : flat;
+          faces.push({ points: facing, base: shape, paint, uv });
           // An open wall is seen from both sides.
-          if (!r.closed) faces.push({ points: [...facing].reverse(), base: shape, paint });
+          if (!r.closed) faces.push({ points: [...facing].reverse(), base: shape, paint, uv: [...uv].reverse() });
         }
       }
     }
