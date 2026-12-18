@@ -84,6 +84,44 @@ describe('Editor', () => {
     expect(group.name).toBe('Physics');
     expect(group.kind === 'group' && group.children[0]!.stack.map((m) => m.type)).toEqual(['rigidbody']);
   });
+  it('packs a group: its objects and effects out of sight, new effects after them; unpacked, a group with all of them', () => {
+    const e = new Editor();
+    e.scene = { version: 1, objects: [{ kind: 'group', id: 'g', name: 'G', stack: [{ id: 'old', type: 'twist', params: {} }], children: [
+      { kind: 'shape', id: 'a', name: 'A', stack: [{ id: 'own', type: 'noise', params: {} }], shape: 'ellipse', params: {} },
+    ] }] };
+    e.selected = 'g';
+    e.pack();
+    const g = e.scene!.objects[0]!;
+    expect(g.kind === 'group' && g.pack).toEqual({ hidden: ['old'] });
+    // What it holds selects the pack.
+    for (const id of ['a', 'own', 'old']) { e.selected = id; expect(e.selected).toBe('g'); }
+    e.add('wave');
+    expect(g.stack.map((m) => m.type)).toEqual(['twist', 'wave']);
+    // Nothing goes before what it hides, nor into it.
+    e.moveTo(g.stack[1]!.id, null, 0, 'g');
+    expect(g.stack.map((m) => m.type)).toEqual(['twist', 'wave']);
+    e.unpack('g');
+    expect(g.kind === 'group' && g.pack).toBeUndefined();
+    e.selected = 'a';
+    expect(e.selected).toBe('a');
+  });
+  it('packs several objects as a group of them', () => {
+    const e = new Editor();
+    e.scene = { version: 1, objects: ['a', 'b'].map((id) => ({ kind: 'shape' as const, id, name: id, stack: [], shape: 'ellipse', params: {} })) };
+    e.selected = 'a';
+    e.toggleSelect('b');
+    e.pack();
+    const g = e.scene!.objects[0]!;
+    expect(g.kind === 'group' && g.children.map((c) => c.id)).toEqual(['a', 'b']);
+    expect(g.kind === 'group' && g.pack).toEqual({ hidden: [] });
+  });
+  it('draws a new line in black when the stroke is off', () => {
+    const e = fresh();
+    e.strokeOn = false;
+    e.addShape('line');
+    const line = e.scene!.objects[0]!;
+    expect(line.kind === 'shape' && [line.params.stroke, line.params.strokeColor]).toEqual([true, '#000000']);
+  });
   it('shows the selection\'s fill and stroke in the rail, and the rail\'s own again without one', () => {
     const e = new Editor();
     e.scene = { version: 1, objects: [

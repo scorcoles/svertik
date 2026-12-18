@@ -1852,4 +1852,9 @@ export const ES: Record<string, string> = {
   'Soft bodies can’t be baked.': 'Los cuerpos blandos no se pueden guardar.',
   'Nothing falls here: there is nothing to bake.': 'Aquí no cae nada: no hay nada que guardar.',
   'It could not be baked.': 'No se ha podido guardar.',
+  'Unpack {name}': 'Desempaquetar {name}',
+  Unpack: 'Desempaquetar',
+  Pack: 'Empaquetar',
+  'A group again: what it holds and the effects it had show, followed by those added to the pack.': 'Vuelve a ser un grupo: se ven lo que contiene y los efectos que tenía, seguidos de los añadidos al paquete.',
+  'Show it closed: its objects and effects out of sight, new effects after them.': 'Mostrarlo cerrado: sus objetos y efectos quedan ocultos, y los efectos nuevos van detrás.',
 };

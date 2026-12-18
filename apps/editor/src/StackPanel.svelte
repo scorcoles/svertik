@@ -485,18 +485,19 @@
       <StackItem
         label={n.name}
         kind="object"
-        icon={(n.kind === 'group' ? n.composition ? 'composition' : (containerOf(n) ?? 'group') : n.kind === 'shape' ? shapeIcon(n) : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.kind === 'camera' ? 'camera' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
+        icon={(n.kind === 'group' ? n.composition ? 'composition' : n.pack ? 'pack' : (containerOf(n) ?? 'group') : n.kind === 'shape' ? shapeIcon(n) : n.kind === 'instance' ? n.mouse ? 'mouse-instance' : 'instance' : n.kind === 'effector' ? 'effector' : n.kind === 'camera' ? 'camera' : /<image\b/i.test(n.source) ? 'image' : 'object') as IconName}
         oniconactivate={n.locked ? undefined : n.kind === 'group' && n.composition ? () => editor.openComposition(n.id) : n.kind === 'shape' && n.shape === 'text' ? () => editor.editText(n.id) : undefined}
         iconAction={n.kind === 'shape' && n.shape === 'text' ? t('Edit the text of {name}', { name: n.name }) : undefined}
         {depth}
-        expanded={!n.locked && (n.stack.length || n.kind === 'group' || n.children?.length) ? open : undefined}
+        expanded={!n.locked && (n.kind === 'group' && n.pack ? n.stack.length > n.pack.hidden.length : n.stack.length || n.kind === 'group' || n.children?.length) ? open : undefined}
         selected={editor.isSelected(n.id)}
         onselect={(e) => { if (!editor.isLocked(n.id)) e.shiftKey || e.metaKey || e.ctrlKey ? editor.toggleSelect(n.id) : (editor.selected = n.id); }}
         onexpand={(v) => editor.toggleCollapsed(n.id, v)}
         onremove={n.locked ? undefined : () => editor.remove(n.id)}
         visible={n.visible !== false}
         onvisible={n.locked ? undefined : (v) => editor.setNode(n.id, 'visible', v, true)}
-        onungroup={!n.locked && n.kind === 'group' && !n.composition ? () => editor.ungroup(n.id) : undefined}
+        onungroup={!n.locked && n.kind === 'group' && !n.composition ? () => (n.pack ? editor.unpack(n.id) : editor.ungroup(n.id)) : undefined}
+        unpack={n.kind === 'group' && !!n.pack}
         onrename={n.locked ? undefined : (name) => editor.setNode(n.id, 'name', name, true)}
         locked={!!n.locked}
         onlock={() => editor.toggleLock(n.id)}
@@ -505,8 +506,9 @@
       />
     </div>
     {#if open}
-      {@render modifiers(n.stack, depth + 1)}
-      {#if n.children?.length && !(n.kind === 'group' && n.composition)}{@render nodes(n.children, depth + 1, locked)}{/if}
+      <!-- A pack: only the effects added to it, not what it holds. -->
+      {@render modifiers(n.kind === 'group' && n.pack ? n.stack.filter((m) => !n.pack!.hidden.includes(m.id)) : n.stack, depth + 1)}
+      {#if n.children?.length && !(n.kind === 'group' && (n.composition || n.pack))}{@render nodes(n.children, depth + 1, locked)}{/if}
     {/if}
     </div>
   {/each}

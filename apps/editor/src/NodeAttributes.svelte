@@ -587,10 +587,14 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     {#if node.kind !== 'camera' && node.kind !== 'effector' && !(node.kind === 'group' && node.layer) && node.transform?.rotation !== undefined && node.transform.rotation !== 0}
       <Button label={t('Reset frame')} title={t('Rotation 0 and the frame upright: the turn goes into the drawing (a Transform before its first Repeat effect), so it looks the same and its copies lay out upright')} onclick={() => editor.resetFrame(node.id)} />
     {/if}
-    {#if node.kind === 'group' && !node.composition}
+    {#if node.kind === 'group' && node.pack}
+      <Button label={t('Unpack')} title={t('A group again: what it holds and the effects it had show, followed by those added to the pack.')} onclick={() => editor.unpack(node.id)} />
+    {:else if node.kind === 'group' && !node.composition}
       <Button label={t('Ungroup')} onclick={() => editor.ungroup(node.id)} />
+      {#if !node.layer}<Button label={t('Pack')} title={t('Show it closed: its objects and effects out of sight, new effects after them.')} onclick={() => editor.pack(node.id)} />{/if}
     {:else if node.kind !== 'effector' && node.kind !== 'group'}
       <Button label={t('Group')} onclick={() => editor.group(node.id)} />
+      {#if node.kind !== 'camera'}<Button label={t('Pack')} title={t('Show it closed: its objects and effects out of sight, new effects after them.')} onclick={() => editor.pack(node.id)} />{/if}
     {/if}
     <Button label={t('Remove')} onclick={() => editor.remove(node.id)} />
   </div>

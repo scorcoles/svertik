@@ -149,6 +149,10 @@ Store a composition as a `kind: "group"` with `children: []` and `composition: {
 
 Composition clock fields support tracks with `on: "composition"`. Numeric time keys can freeze/reverse a scene; a Time expression replaces those keys. `frameRate: 0` means free playback, positive values quantize local time. Clock modulation accepts Oscillate/Wiggle/Pulse/Shake signals in seconds. Named local timeline markers are stored as `animation.markers: [{ id, name, t }]`.
 
+## Packs
+
+A group may carry `pack: { hidden: ["id", …] }` (editor: **Pack** / **Unpack**, on a group, an object or a multi-selection, which are grouped first): it is drawn as the group it is, while the editor shows it closed, its objects and the effects of its stack listed in `hidden` out of sight, and new effects go after them. Removing `pack` makes it a plain group again with all its effects. Keep it when editing a scene.
+
 ## Random Instance
 
 An instance with `of: ""` and `random: { targets: ["star", "circle", "letter"], seed?: 7 }` (editor: **Utils → Random Instance**, made from the selection) draws one of its targets per copy: add a Clone (Grid, Radial, Linear or Object) to its `stack` and each copy of that first enabled Clone picks a target at random, with repetitions, stable over time. `seed` (default 1, numbers or `{ "$expr", fallback }`) reshuffles the choice. Without a Clone it draws one target. Targets keep their own geometry, paint and effects (not their placement), may be hidden, and belong to the same scene scope; missing ones are skipped, none or a cycle draws nothing. Effects before that Clone apply to each chosen source; effects after it, to the whole collection. Grid spacing follows the first chosen source's bounds; each copy keeps its own size, centred on its cell. For cells that stay the same whichever sources are drawn, give that Clone `cell: "fixed"` with `cellSize: [w, h]` (px) and `cellFit` (`contain`, `cover`, `stretch` or `none`): each copy is fitted into its cell by its own box. As a Mouse Instance's source, each birth picks its own target. See Random Instance in `docs/ENGINE_AND_EFFECTS.md`.

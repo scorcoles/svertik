@@ -26,6 +26,9 @@
     'rule',
     { label: t('Duplicate'), icon: 'copy', key: '⌘D', run: () => editor.duplicate() },
     { label: t('Group'), icon: 'group', key: '⌘G', disabled: many < 1, run: () => editor.group() },
+    node?.kind === 'group' && node.pack
+      ? { label: t('Unpack'), icon: 'pack', run: () => editor.unpack(node.id) }
+      : { label: t('Pack'), icon: 'pack', disabled: many < 1 || node?.kind === 'camera' || node?.kind === 'effector' || (node?.kind === 'group' && (node.layer || !!node.composition)), run: () => editor.pack() },
     { label: many > 1 ? t('Delete {count} objects', { count: many }) : t('Delete'), icon: 'trash', key: '⌫', danger: true, run: () => editor.removeSelection() },
   ]);
 

@@ -955,6 +955,8 @@ export class Editor {
     return this.#selected;
   }
   set selected(id: string | null) {
+    // What is inside a pack (its objects, the effects it hides) selects the pack.
+    id = id ? this.packOf(id)?.id ?? id : id;
     if (id && this.scene) {
       const owner = locateNode(this.scene.objects, id)?.node ?? locateModifier(this.scene, id)?.owner;
       if (owner?.kind === 'group' && owner.layer) {
@@ -1542,6 +1544,7 @@ export class Editor {
 
   /** ⇧ + click: adds or removes a node from the selection; the last one added becomes the main one. */
   toggleSelect(id: string) {
+    id = this.packOf(id)?.id ?? id;
     if (this.isLocked(id)) return;
     const nodes = this.selectedNodes.map((n) => n.id);
     if (nodes.includes(id)) {
@@ -1721,6 +1724,8 @@ export class Editor {
         ...(def.timeDriven
           ? { time: { $expr: 'scene.time', fallback: 0 } }
           : { fillColor: this.fillColor, strokeColor: this.strokeColor, stroke: this.strokeOn, ...(this.fillOn ? {} : { fill: false }) }),
+        // A line (a drawing that is only a stroke) with the stroke off: drawn in black, its stroke on.
+        ...(!def.timeDriven && (def.params.stroke as { default?: unknown } | undefined)?.default === true && (def.params.fill as { default?: unknown } | undefined)?.default === false && !this.strokeOn ? { stroke: true, strokeColor: '#000000' } : {}),
         ...params,
       },
       stack: [],
@@ -2651,10 +2656,62 @@ export class Editor {
     this.record(true);
   }
 
+  /**
+   * The outermost pack that holds `id` (an object inside it, or an effect of it or of one of them, but not the
+   * effects it shows: those added after packing it), if any.
+   */
+  packOf(id: string): GroupNode | null {
+    if (!this.scene) return null;
+    const mod = locateModifier(this.scene, id);
+    let at = locateNode(this.scene.objects, mod ? mod.owner.id : id);
+    let found: GroupNode | null = null;
+    if (mod && at?.node.kind === 'group' && at.node.pack) {
+      let top = mod.inst;
+      for (let p = mod.parent; p; p = locateModifier(this.scene, p.id)?.parent ?? null) top = p;
+      if (at.node.pack.hidden.includes(top.id)) found = at.node;
+    }
+    for (at = at?.parent ? locateNode(this.scene.objects, at.parent.id) : null; at; at = at.parent ? locateNode(this.scene.objects, at.parent.id) : null) {
+      if (at.node.kind === 'group' && at.node.pack) found = at.node;
+    }
+    return found;
+  }
+
+  /**
+   * Packs: a group shows closed, its objects and the effects it has now out of sight, with room for new effects;
+   * another object, or several, are first grouped.
+   */
+  pack(id = this.activeNode?.id ?? null) {
+    if (!this.scene || !id || this.isLocked(id)) return;
+    let at = locateNode(this.scene.objects, id);
+    if (!at) return;
+    const own = at.node.kind === 'group' && !at.node.layer && !at.node.composition && this.selectedNodes.length <= 1;
+    if (at.node.kind === 'group' && at.node.pack) return;
+    if (!own) {
+      this.group(id);
+      at = this.#selected ? locateNode(this.scene.objects, this.#selected) : null;
+      if (!at || at.node.kind !== 'group') return;
+      at.node.name = 'Pack';
+    }
+    const g = at.node as GroupNode;
+    g.pack = { hidden: g.stack.map((m) => m.id) };
+    this.collapsed = this.collapsed.filter((x) => x !== g.id);
+    this.#selected = g.id;
+    this.also = [];
+    this.record(true);
+  }
+
+  /** Unpacks: a group again, with what it had and the effects added to the pack after them. */
+  unpack(id = this.currentNode?.id ?? null) {
+    const at = this.scene ? locateNode(this.scene.objects, id) : null;
+    if (!at || at.node.kind !== 'group' || !at.node.pack || this.isLocked(at.node.id)) return;
+    delete at.node.pack;
+    this.record(true);
+  }
+
   /** Ungroups: its children stay in place (the group's position and effects are lost). */
   ungroup(id = this.currentNode?.id ?? null) {
     const at = this.scene ? locateNode(this.scene.objects, id) : null;
-    if (!at || at.node.kind !== 'group' || at.node.composition) return;
+    if (!at || at.node.kind !== 'group' || at.node.composition || at.node.pack) return;
     at.list.splice(at.index, 1, ...at.node.children);
     this.selected = at.node.children[0]?.id ?? null;
     this.record(true);
@@ -2669,7 +2726,7 @@ export class Editor {
     // A node cannot become a child of one of its descendants.
     if (groupId && at.node.children?.length && locateNode(at.node.children, groupId)) return;
     const target = groupId ? locateNode(this.scene.objects, groupId)?.node : null;
-    if (groupId && (!target || target.kind === 'effector' || target.kind === 'camera' || (target.kind === 'group' && target.composition))) return;
+    if (groupId && (!target || target.kind === 'effector' || target.kind === 'camera' || (target.kind === 'group' && (target.composition || target.pack)))) return;
     // A camera moves only between layers (or stays at the top of the scene), never into a group.
     if (at.node.kind === 'camera' && target && !(target.kind === 'group' && target.layer)) return;
     if (target && !target.children) target.children = [];
@@ -4042,8 +4099,12 @@ export class Editor {
     if (parentId && (!target || !canNest(target.type, at.inst.type))) return;
     if (target) target.children ??= [];
     const list = target ? target.children! : stack;
+    // In a pack, only among the effects it shows (after the hidden ones), never inside one it hides.
+    const hidden = owner.kind === 'group' && owner.pack ? owner.pack.hidden : null;
+    if (hidden && target && this.packOf(target.id)) return;
+    if (hidden && at.owner === owner && hidden.includes(at.inst.id)) return;
     let m: ModifierInstance;
-    let i = index;
+    let i = hidden && !target ? Math.max(index, stack.filter((x) => hidden.includes(x.id)).length) : index;
     if (copy) m = freshModifier($state.snapshot(at.inst) as ModifierInstance);
     else {
       [m] = at.list.splice(at.index, 1) as [ModifierInstance];

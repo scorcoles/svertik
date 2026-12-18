@@ -85,6 +85,11 @@ export interface GroupNode extends NodeBase {
   elementIndex?: number;
   eventIndex?: number;
   children: SceneNode[];
+  /**
+   * A pack: drawn as the group it is; the editor shows it closed, without its objects nor the effects it had
+   * when it was packed (`hidden`, ids of its stack), and lets new effects go after them. Unpacked, it is a group.
+   */
+  pack?: { hidden: string[] };
   /** An isolated nested scene. Stored children are empty; the engine evaluates the local scene. */
   composition?: { scene: SceneV1; params?: Record<string, unknown>; modulation?: ClockModulation; /** Runtime copy context; omitted from authored scenes. */ randomSalt?: number; /** Runtime palette choice shared by copies from one input event. */ eventSalt?: number };
 }

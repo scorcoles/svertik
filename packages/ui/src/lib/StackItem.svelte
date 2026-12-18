@@ -33,6 +33,8 @@
     onvisible?: (visible: boolean) => void;
     /** Groups: ungroup in one click (appears on hover, like the bin). */
     onungroup?: () => void;
+    /** The ungroup button as Unpack (a pack's). */
+    unpack?: boolean;
     /** Rename: a pencil on hover (or double-click on the name) edits the name in the row itself. */
     onrename?: (name: string) => void;
     locked?: boolean;
@@ -62,6 +64,7 @@
     visible,
     onvisible,
     onungroup,
+    unpack = false,
     onrename,
     locked = false,
     onlock,
@@ -201,7 +204,7 @@
   {#if (active || editing) && onungroup}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <span class="remove ungroup" onclick={(e) => e.stopPropagation()}>
-      <IconButton icon="ungroup" label={`Ungroup ${label} (⇧⌘G)`} tabindex={-1} onclick={onungroup} />
+      <IconButton icon={unpack ? 'pack' : 'ungroup'} label={unpack ? t('Unpack {name}', { name: label }) : `Ungroup ${label} (⇧⌘G)`} tabindex={-1} onclick={onungroup} />
     </span>
   {/if}
   {#if (active || editing) && onremove}
