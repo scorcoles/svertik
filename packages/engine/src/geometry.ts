@@ -361,6 +361,11 @@ export interface Shape {
   shading?: number[];
   /** The fill `shading` goes with: another fill (an effect painted it since) and `shading` no longer stands. */
   shadingFill?: string;
+  /**
+   * A solid's face: how near the viewer each corner is (1 / its distance from the camera, which runs straight across
+   * the face as it is seen), and which space it is in: in one space, a renderer shows at each pixel the nearest face.
+   */
+  depths?: { at: number[]; space: object };
   /** Clone placement retained until a later Image Fill consumes it as the material frame. */
   materialTransform?: Mat;
   /** The values Each › Shape (or one in a Field, Range or Stagger) rebuilt this copy with: the next one starts from them. */

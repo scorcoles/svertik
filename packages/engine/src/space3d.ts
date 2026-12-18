@@ -104,6 +104,7 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext): Shap
     const first = was[0]!, fade = standing.opacity > 0 ? Number(first.style.opacity ?? 1) / standing.opacity : 1;
     const dress = (shape: Shape): Shape => ({
       ...shape, node,
+      ...(shape.depths ? { depths: { at: shape.depths.at, space: s } } : {}),
       ...(first.wrap ? { wrap: first.wrap } : {}),
       style: {
         ...shape.style,

@@ -219,6 +219,9 @@ function cornersOfCount(drawing: Shape, n: number): (x: number, y: number) => nu
   return (x, y) => { let best = 0, d = Infinity; pts.forEach((p, i) => { const e = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (e < d) { d = e; best = i; } }); return best; };
 }
 
+/** How much of the frame's depths (−900…1000) a space's faces take, at most. */
+const FACE_SPAN = 10;
+
 /**
  * A solid's face (Extrude, Revolve, a 3D shape…) as it came: plain colours at its corners and nothing else on it,
  * drawn with the faces next to it in one mesh written straight from its corners.
@@ -613,7 +616,8 @@ export function createPainter(tag = ''): Painter {
   // Meshes for runs of solid faces (see `solidFace`), reused frame after frame.
   const facePool: Mesh[] = [];
   const newFaces = (): Mesh => {
-    const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp }) as never);
+    // (With depth: where two faces of one space cross, each pixel shows the nearer one.)
+    const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }) as never);
     m.colorNode = varying(attribute('paint', 'vec4')) as never;
     const mesh = new Mesh(new Geometry3(), m as unknown as MeshBasicMaterial);
     mesh.frustumCulled = false;
@@ -865,13 +869,29 @@ export function createPainter(tag = ''): Painter {
         }
         const paints = mesh.geometry.getAttribute('paint') as BufferAttribute;
         const position = held.array as Float32Array, paint = paints.array as Float32Array;
+        // Each space (solids that cut one another) has a slice of the frame's depths, nearer than all before it, where
+        // its faces stand as far as they are; a face that doesn't say is simply nearer than the one before.
+        const spans = new Map<object, { lo: number; by: number }>(), ends = new Map<object, [number, number]>();
+        for (const { depths } of faceRun) if (depths) {
+          const e = ends.get(depths.space) ?? [Infinity, -Infinity];
+          for (const w of depths.at) { if (w < e[0]) e[0] = w; if (w > e[1]) e[1] = w; }
+          ends.set(depths.space, e);
+        }
+        const span = Math.min(FACE_SPAN, FACE_SPAN * 40 / Math.max(1, ends.size));
         let at = 0;
         faceRun.forEach((shape, i) => {
-          const pts = corners[i]!, c = shape.shading!;
+          const pts = corners[i]!, c = shape.shading!, near = shape.depths;
+          let slice = near && spans.get(near.space);
+          if (near && !slice) {
+            const [lo, hi] = ends.get(near.space)!;
+            spans.set(near.space, (slice = { lo: -900 + depth * DEPTH_STEP - lo * (span / Math.max(1e-12, hi - lo)), by: span / Math.max(1e-12, hi - lo) }));
+            depth += Math.ceil(span / DEPTH_STEP) + 1;
+          }
+          const own = slice ? 0 : -900 + depth++ * DEPTH_STEP;
           const alpha = number(shape.style.opacity, 1) * number(shape.style['fill-opacity'], 1);
           for (const k of tris[i]!) {
             const p = pts[k]!;
-            position[at * 3] = p[0]; position[at * 3 + 1] = p[1]; position[at * 3 + 2] = 0;
+            position[at * 3] = p[0]; position[at * 3 + 1] = p[1]; position[at * 3 + 2] = slice ? slice.lo + (near!.at[k] ?? 0) * slice.by : own;
             paint[at * 4] = c[k * 4]!; paint[at * 4 + 1] = c[k * 4 + 1]!; paint[at * 4 + 2] = c[k * 4 + 2]!; paint[at * 4 + 3] = c[k * 4 + 3]! * alpha;
             at++;
           }

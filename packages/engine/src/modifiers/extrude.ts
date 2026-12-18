@@ -222,6 +222,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
  * other things in space (a layer's shared 3D space).
  */
 export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number): { depth: number; shape: Shape; face: Face }[] {
+  const space = {};
   const lights = new Map<number, ReturnType<typeof lighting>>();
   const lightFor = (s: number) => { let l = lights.get(s); if (!l) lights.set(s, (l = lighting(light, s, v.pivot))); return l; };
   // (A bulb lights a flat face unevenly too: a gradient across it.)
@@ -304,7 +305,7 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
     const pt = face.base.patternTransform;
     const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...(ramp ? { shade: ramp.shade, shine: ramp.shine, ramp: { axis: ramp.axis, shadeTo: ramp.shadeTo, shineTo: ramp.shineTo } } : lightAs) } : undefined;
-    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface: cornerLight ? { ...surface, corners: cornerLight } : surface } : {}), ...(shading ? { shading, shadingFill: style.fill } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
+    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface: cornerLight ? { ...surface, corners: cornerLight } : surface } : {}), ...(shading ? { shading, shadingFill: style.fill, depths: { at: pts.map((q) => 1 / Math.max(v.distance - q[2], v.distance * 0.05)), space } } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
   });
   // A cap no nearer than the nearest side of its own drawing (by centres, a near edge's sides could pass it).
   // (By drawing and copy: each copy of Clone 3D is a solid of its own.)
