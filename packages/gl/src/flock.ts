@@ -23,6 +23,9 @@ const MAX_STEPS = 600;
 const FLUID_STRIDE = 4;
 /** Others each one looks at, at most: a larger flock is sampled evenly, another part of it every step. */
 const LOOKS = 4096;
+/** And all of them together in a step: the larger the flock, the fewer each looks at (a different share each time). */
+const PAIRS = 2 ** 24;
+const looksOf = (count: number) => Math.min(count, LOOKS, Math.ceil(PAIRS / count));
 /** With Depth: where the solids' triangles start among the walls. */
 const FACES_AT = SWARM_WALLS * 2;
 /** Goals the shader takes. */
@@ -162,7 +165,7 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     depth: uniform(0), distance: uniform(1), mid: uniform(new Vector2()),
   };
   const air = fluid ? fluid.at : airNode(u, u.time, noiseNode(tables), deep);
-  const looks = Math.min(count, LOOKS), stride = Math.ceil(count / looks);
+  const looks = looksOf(count), stride = Math.ceil(count / looks);
   const node = Fn(() => {
     const me: N = state.element(instanceIndex);
     const p: N = me.xy.toVar(), h: N = me.zw.toVar();
@@ -412,7 +415,7 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
   u.align.value = Math.min(1, Math.max(0, spec.alignment)); u.cohere.value = Math.min(1, Math.max(0, spec.cohesion));
   u.range.value = u.align.value > 0 || u.cohere.value > 0 ? Math.max(0, spec.range) : 0;
   // (Nothing that depends on the others: none is looked at, which is what costs.)
-  u.looks.value = u.reach.value > 0 || u.range.value > 0 ? Math.min(spec.count, LOOKS) : 0;
+  u.looks.value = u.reach.value > 0 || u.range.value > 0 ? looksOf(spec.count) : 0;
   u.arrive.value = Math.max(0, spec.arrive); u.clumps.value = u.reach.value > 0 ? Math.min(1, Math.max(0, spec.clumps)) : 0;
   u.seed.value = spec.seed % 1000;
   let steps = Math.floor((time - flock.time) / STEP + 1e-6);
