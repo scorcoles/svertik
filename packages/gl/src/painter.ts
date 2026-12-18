@@ -29,7 +29,7 @@ import { attachInstances, instanceColor, instanceData, instancePosition, markIns
 import { affine4, localMatrix, project } from './place';
 import { boxOf as gradientBox, gradientOf, gradientPass, updateGradient, type GradientPass } from './gradient';
 import { imagePass, pictureOf, setAdjust, sweepImages, tilingOf, type ImagePass } from './image';
-import { lookKey, reliefKind, reliefOver, reliefUniforms, texturePass, updateRelief, updateTexture, type ReliefUniforms, type TexturePass } from './texture';
+import { faceValues, lookKey, reliefKind, reliefOver, reliefUniforms, texturePass, updateRelief, updateTexture, type ReliefUniforms, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
@@ -61,7 +61,7 @@ interface Built {
    * Fill and stroke in one mesh, each vertex with its colour (see `tinted`): the colours it holds, to write
    * them again only when they change.
    */
-  tint: { position: Float32Array; colours: BufferAttribute | null; fill: number; last: string; drawn: string; rgba: Float32Array } | null;
+  tint: { position: Float32Array; colours: BufferAttribute | null; fill: number; last: string; drawn: string; rgba: Float32Array; ramp?: Float32Array } | null;
   /** Copies it can hold (0: a plain mesh for one shape, see shader.ts for the others). */
   capacity: number;
   /** Its stroke's copies are at their own depths. */
@@ -171,6 +171,8 @@ interface BuildOptions {
    * (and compile the nodes of) every one of them again.
    */
   spare: Map<string, PassMesh[]>;
+  /** Texture passes shared by the faces of solids, by look (kept for the painter's life: one per Texture). */
+  sharedTextures: Map<string, TexturePass>;
   /** A single shape's stroke, as wide as this in place of what the drawing says (kept in its own frame, see itemOf). */
   width?: number;
 }
@@ -194,7 +196,23 @@ const tinted = (): MeshBasicMaterial => {
   return tintedMaterial;
 };
 
-function build(drawing: Shape, detail: number, signature: string, { capacity, opaqueStroke, depthStroke, kept, sheet, deform, spare, width }: BuildOptions): Built | null {
+/**
+ * A fill's linear gradient of two stops laid on its box (no transform of its own): where along it each point of the
+ * drawing is (0–1). Null for any other gradient.
+ */
+function rampOf(drawing: Shape): ((x: number, y: number) => number) | null {
+  const g = gradientOf(drawing, drawing.style.fill);
+  if (!g || g.kind !== 'linear' || g.points?.length || g.stops.length !== 2 || g.gradientTransform || g.matrix || (g.gradientUnits ?? 'objectBoundingBox') !== 'objectBoundingBox' || (g.spreadMethod ?? 'pad') !== 'pad') return null;
+  if (g.stops[0]!.offset !== 0 || g.stops[1]!.offset !== 1) return null;
+  const b = bounds({ viewBox: [0, 0, 0, 0], shapes: [drawing] });
+  if (!(b.width > 0 && b.height > 0)) return null;
+  const x1 = b.x + (g.x1 ?? 0) * b.width, y1 = b.y + (g.y1 ?? 0) * b.height, x2 = b.x + (g.x2 ?? 1) * b.width, y2 = b.y + (g.y2 ?? 0) * b.height;
+  const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+  if (!(len2 > 1e-12)) return null;
+  return (x, y) => Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2));
+}
+
+function build(drawing: Shape, detail: number, signature: string, { capacity, opaqueStroke, depthStroke, kept, sheet, deform, spare, sharedTextures, width }: BuildOptions): Built | null {
   const meshes: PassMesh[] = [];
   let fillMesh_: PassMesh | null = null, strokeMesh: PassMesh | null = null;
   const data = capacity ? instanceData(capacity) : null;
@@ -241,10 +259,17 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
         mesh = old;
         refill(mesh, geometry);
       } else if (paint === 'picture' && drawing.texture) {
-        // A Texture: its pattern worked out per pixel (texture.ts).
-        const p = texturePass(drawing.texture, materialParams(pass), reliefKind(drawing.relief));
+        // A Texture: its pattern worked out per pixel (texture.ts). The faces of a solid share one (each face's
+        // frame and light on its own mesh): hundreds of faces, one material to build.
+        // (Not a look that reads how far inside each face's own outline it is: Contours, pixel.d.)
+        const t = drawing.texture;
+        const face = !!drawing.surface && !drawing.relief && t.pattern !== 'contours' && !(t.pattern === 'custom' && t.formula?.includes('pixel.d'));
+        const sharedKey = face ? kind : '';
+        const p = (face && sharedTextures.get(sharedKey)) || texturePass(drawing.texture, materialParams(pass), reliefKind(drawing.relief), false, face);
+        if (face) sharedTextures.set(sharedKey, p);
         mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
         mesh.userData.pass = p;
+        if (face) mesh.userData.shared = true;
       } else if (paint === 'picture') {
         const p = imagePass(materialParams(pass), reliefKind(drawing.relief));
         mesh = new Mesh(geometry, p.material as unknown as MeshBasicMaterial);
@@ -272,7 +297,10 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   const stroke = drawing.image ? null : paintOf(drawing, drawing.style.stroke);
   // A single shape that needs no stencil (a fill that doesn't cross itself; a stroke that is opaque, or on a sheet)
   // and no picture or gradient: fill and stroke in one mesh, the stroke's triangles after the fill's (drawn over it).
-  if (!data && !deform && !pictured && !gradients.fill && !gradients.stroke && (!fill || flat) && (!stroke || opaqueStroke || sheet) && (fill || stroke)) {
+  // A two-coloured linear gradient on a fill with no stroke (a solid's face, shaded smoothly): its colour per vertex,
+  // so it joins the others in one draw instead of a gradient pass of its own.
+  const ramp = gradients.fill && !gradients.stroke && !stroke ? rampOf(drawing) : null;
+  if (!data && !deform && !pictured && (!gradients.fill || ramp) && !gradients.stroke && (!fill || flat) && (!stroke || opaqueStroke || sheet) && (fill || stroke)) {
     const line = stroke ? strokePoints(drawing, detail, maxLength, width) : null;
     const inside = flat ? flat.index.length : 0;
     const count = inside + (line ? line.length / 3 : 0);
@@ -283,7 +311,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       // Only its points: on a sheet they are copied there and its colours come from the table. Its own mesh, with
       // a colour per vertex, is made if it is drawn on its own (thousands of strokes redone every frame would each
       // make a mesh nobody draws).
-      return { signature, meshes: [], fill: null, stroke: null, fillGradient: null, strokeGradient: null, fillImage: null, tint: { position, colours: null, fill: inside, last: '', drawn: '', rgba: new Float32Array(8) }, capacity, depth: false, data: null, frame: 0 };
+      return { signature, meshes: [], fill: null, stroke: null, fillGradient: null, strokeGradient: null, fillImage: null, tint: { position, colours: null, fill: inside, last: '', drawn: '', rgba: new Float32Array(8), ...(ramp ? { ramp: Float32Array.from({ length: count }, (_, i) => ramp(position[i * 3]!, position[i * 3 + 1]!)) } : {}) }, capacity, depth: false, data: null, frame: 0 };
     }
   }
   const fan = fill && !flat ? fanGeometry(drawing, detail, maxLength) : null;
@@ -363,7 +391,7 @@ function refill(mesh: PassMesh, next: BufferGeometry) {
 function free(built: Built) {
   for (const mesh of built.meshes) {
     mesh.geometry.dispose();
-    if (mesh.material !== tintedMaterial) mesh.material.dispose();
+    if (mesh.material !== tintedMaterial && !mesh.userData.shared) mesh.material.dispose();
   }
 }
 
@@ -505,6 +533,7 @@ export function createPainter(tag = ''): Painter {
   const patchTables = createNoiseTables(1024);
   let transient: Built[] = [];
   const spare = new Map<string, PassMesh[]>();
+  const sharedTextures = new Map<string, TexturePass>();
   let frame = 0;
   /**
    * A build that is over: its geometry goes, and its meshes stay as spare ones for the next shapes of their kind
@@ -542,11 +571,11 @@ export function createPainter(tag = ''): Painter {
     // own twice (where it lies over itself), without the stencil.
     const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }) as never);
     // Each vertex: which shape (its row of the table) and which part of it (0 its fill, 1 its stroke).
-    const part = attribute('part', 'vec2') as N, row = int(part.x);
+    const part = attribute('part', 'vec3') as N, row = int(part.x);
     const at = (column: number): N => (table as N).load(ivec2(column, row));
     const local = attribute('position', 'vec3') as N, ab = at(0), xy = at(1);
     m.positionNode = vec3(ab.x.mul(local.x).add(ab.z.mul(local.y)).add(xy.x), ab.y.mul(local.x).add(ab.w.mul(local.y)).add(xy.y), xy.z.add(part.y.mul(DEPTH_STEP))) as never;
-    m.colorNode = varying(mix(at(2), at(3), part.y)) as never;
+    m.colorNode = varying(mix(at(2), at(3), part.z)) as never;
     const mesh = new Mesh(new Geometry3(), m as unknown as MeshBasicMaterial);
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
@@ -760,7 +789,7 @@ export function createPainter(tag = ''): Painter {
             sheet.mesh.geometry.dispose();
             const geometry = new Geometry3();
             geometry.setAttribute('position', (held = new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage)));
-            geometry.setAttribute('part', new BufferAttribute(new Float32Array(room * 2), 2).setUsage(DynamicDrawUsage));
+            geometry.setAttribute('part', new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage));
             geometry.boundingSphere = NOWHERE;
             sheet.mesh.geometry = geometry;
           }
@@ -770,8 +799,9 @@ export function createPainter(tag = ''): Painter {
           waiting.forEach(({ built }, row) => {
             const from = built.tint!.position;
             position.set(from, at * 3);
-            const count = from.length / 3, inside = built.tint!.fill;
-            for (let i = 0; i < count; i++) { part[(at + i) * 2] = row; part[(at + i) * 2 + 1] = i < inside ? 0 : 1; }
+            const count = from.length / 3, inside = built.tint!.fill, ramp = built.tint!.ramp;
+            // (Row, part, and how far towards the second colour: a stroke all the way, a gradient's vertex its ramp.)
+            for (let i = 0; i < count; i++) { const o = (at + i) * 3, stroke = i < inside ? 0 : 1; part[o] = row; part[o + 1] = stroke; part[o + 2] = ramp ? ramp[i]! : stroke; }
             at += count;
           });
           held.needsUpdate = parts.needsUpdate = true;
@@ -817,7 +847,7 @@ export function createPainter(tag = ''): Painter {
         const maxLength = shared ? Math.min(...items.map((i) => i.maxLength)) : first.maxLength;
         const pad = shared ? Math.max(...items.map((i) => i.pad)) : first.pad;
         const signature = shared ? `${first.look}|${detail}|${first.deform ? `${maxLength}|${pad}` : ''}` : first.look;
-        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, kept: !!first.key, sheet: first.sheet, deform: first.deform ? { tables, maxLength, pad } : null, spare, width: !shared && first.width > 0 ? first.width : undefined };
+        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, kept: !!first.key, sheet: first.sheet, deform: first.deform ? { tables, maxLength, pad } : null, spare, sharedTextures, width: !shared && first.width > 0 ? first.width : undefined };
         let built: Built | undefined;
         if (first.key) {
           const pool = pools.get(first.key) ?? [];
@@ -859,10 +889,13 @@ export function createPainter(tag = ''): Painter {
           if (built.tint) {
             // Its colours, written when they change.
             const f = p.fill, k = p.stroke;
-            const key = `${f ? `${f.color.r},${f.color.g},${f.color.b},${f.opacity}` : ''}|${k ? `${k.color.r},${k.color.g},${k.color.b},${k.opacity}` : ''}`;
+            // (A gradient on a vertex ramp: its two stops, the second where a stroke's colour goes.)
+            const g = built.tint.ramp ? gradientOf(shape, shape.style.fill) : null;
+            const stop = (i: number) => { const c = parseColor(g!.stops[i]!.color) ?? [0, 0, 0, 1]; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3] * (g!.stops[i]!.opacity ?? 1) * own * number(shape.style['fill-opacity'], 1)]; };
+            const key = g ? `ramp|${g.stops[0]!.color}|${g.stops[1]!.color}|${own}|${shape.style['fill-opacity'] ?? ''}` : `${f ? `${f.color.r},${f.color.g},${f.color.b},${f.opacity}` : ''}|${k ? `${k.color.r},${k.color.g},${k.color.b},${k.opacity}` : ''}`;
             if (key !== built.tint.last) {
               built.tint.last = key;
-              built.tint.rgba.set([f?.color.r ?? 0, f?.color.g ?? 0, f?.color.b ?? 0, f?.opacity ?? 0, k?.color.r ?? 0, k?.color.g ?? 0, k?.color.b ?? 0, k?.opacity ?? 0]);
+              built.tint.rgba.set(g ? [...stop(0), ...stop(1)] : [f?.color.r ?? 0, f?.color.g ?? 0, f?.color.b ?? 0, f?.opacity ?? 0, k?.color.r ?? 0, k?.color.g ?? 0, k?.color.b ?? 0, k?.opacity ?? 0]);
             }
             if (!first.sheet && !built.meshes.length) {
               const geometry = new Geometry3();
@@ -876,14 +909,18 @@ export function createPainter(tag = ''): Painter {
               built.tint.drawn = key;
               const geometry = built.meshes[0]!.geometry;
               if (!built.tint.colours) geometry.setAttribute('tint', (built.tint.colours = new BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 4), 4)));
-              const a = built.tint.colours.array as Float32Array, split = built.tint.fill * 4, rgba = built.tint.rgba;
+              const a = built.tint.colours.array as Float32Array, split = built.tint.fill * 4, rgba = built.tint.rgba, ramp = built.tint.ramp;
               for (let i = 0; i < a.length; i += 4) {
-                const o = i < split ? 0 : 4;
-                a[i] = rgba[o]!; a[i + 1] = rgba[o + 1]!; a[i + 2] = rgba[o + 2]!; a[i + 3] = rgba[o + 3]!;
+                const t = ramp ? ramp[i / 4]! : i < split ? 0 : 1;
+                for (let c = 0; c < 4; c++) a[i + c] = rgba[c]! + (rgba[4 + c]! - rgba[c]!) * t;
               }
               built.tint.colours.needsUpdate = true;
             }
-          } else if (built.fillImage) built.fillImage.update(shape, own * (shape.image ? 1 : number(shape.style['fill-opacity'], 1)));
+          } else if (built.fillImage) {
+            built.fillImage.update(shape, own * (shape.image ? 1 : number(shape.style['fill-opacity'], 1)));
+            // (A solid's face sharing its Texture's material: its own frame and light, read when it is drawn.)
+            if (shape.surface && shape.texture) for (const mesh of built.meshes) mesh.userData.face = faceValues(shape);
+          }
           else if (fillGradient) built.fillGradient!.update(shape, fillGradient, own * number(shape.style['fill-opacity'], 1));
           else if (built.fill && p.fill) { built.fill.material.color.copy(p.fill.color); built.fill.material.opacity = p.fill.opacity; }
           if (strokeGradient) built.strokeGradient!.update(shape, strokeGradient, own * number(shape.style['stroke-opacity'], 1));
@@ -1566,7 +1603,7 @@ export function createPainter(tag = ''): Painter {
       for (const [kind, meshes] of spare) {
         const kept = meshes.filter((mesh) => {
           if (frame - (mesh.userData.since as number) <= SPARE_FRAMES) return true;
-          mesh.geometry.dispose(); mesh.material.dispose();
+          mesh.geometry.dispose(); if (!mesh.userData.shared) mesh.material.dispose();
           return false;
         });
         if (kept.length) spare.set(kind, kept); else spare.delete(kind);

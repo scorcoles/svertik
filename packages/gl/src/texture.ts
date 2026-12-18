@@ -6,7 +6,7 @@ import { bounds, IDENTITY, invert, multiply, parseColor, parseExpression, type E
 import { heightMapOf, mapHeight, reliefStep } from './height';
 import { inflateField } from './inflate';
 import { DataTexture, HalfFloatType, RGBAFormat, Vector2, Vector3, Vector4 } from 'three';
-import { If, Fn, abs, atan, attribute, ceil, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { If, Fn, abs, atan, attribute, ceil, clamp, int, mx_cell_noise_float, mx_fractal_noise_float, mx_noise_float, mx_worley_noise_float, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelWorldMatrix, normalize, positionLocal, pow, select, sin, smoothstep, sqrt, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,6 +21,8 @@ export interface TextureUniforms {
   across: N; down: N;
   /** A solid's face (shape.surface): the projective third row of that mapping, and its light (factor, shine added). */
   through: N; shade: N; shine: N;
+  /** Light changing across a face: t = clamp(x·page) and the factor and shine at its far end. */
+  ramp: N; shadeTo: N; shineTo: N;
   /** A Custom formula's pixel.d: the drawing's distance field (as Relief › Inflate's) over its box, in its own frame. */
   field: N; fieldBox: N;
   /** How far the field's deepest point is from the outline, and how high Inflate's membrane stands, px in the drawing (Contours' bands are px apart). */
@@ -41,9 +43,24 @@ export function textureUniforms(): TextureUniforms {
     size: uniform(40), rotation: uniform(0), offset: uniform(new Vector2()), seed: uniform(1), evolution: uniform(0), copyStep: uniform(0),
     contrast: uniform(1), jitter: uniform(1), edge: uniform(0), amount: uniform(0.5), warp: uniform(0), warpScale: uniform(0.5), count: uniform(1),
     colors: Array.from({ length: MAX_TEXTURE_COLORS }, () => uniform(new Vector3())),
-    across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), through: uniform(new Vector3(0, 0, 1)), shade: uniform(1), shine: uniform(0),
+    across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), through: uniform(new Vector3(0, 0, 1)), shade: uniform(1), shine: uniform(0), ramp: uniform(new Vector3(0, 0, 0)), shadeTo: uniform(1), shineTo: uniform(0),
     field: texture(FLAT_FIELD), fieldBox: uniform(new Vector4(0, 0, 1, 1)), fieldDepth: uniform(0), fieldHeight: uniform(0), fieldSolved: uniform(new Vector3()),
     levels: uniform(0), strata: uniform(new Vector3(24, 0.5, 0.65)),
+  };
+}
+
+/** What a shape's own frame gives its pattern: where it lies (a solid's face: its surface, in perspective) and its light. */
+export interface FaceValues { across: Vector3; down: Vector3; through: Vector3; shade: number; shine: number; ramp: Vector3; shadeTo: number; shineTo: number }
+export function faceValues(shape?: Shape): FaceValues {
+  const back = invert(shape?.patternTransform ?? IDENTITY);
+  const s = shape?.surface;
+  const m = s ? [0, 1, 2].flatMap((r) => [back[0] * s.map[r * 3]! + back[1] * s.map[r * 3 + 1]!, back[2] * s.map[r * 3]! + back[3] * s.map[r * 3 + 1]!, back[4] * s.map[r * 3]! + back[5] * s.map[r * 3 + 1]! + s.map[r * 3 + 2]!]) : null;
+  const shade = s?.shade ?? 1, shine = s?.shine ?? 0, ramp = s?.ramp;
+  return {
+    across: m ? new Vector3(m[0]!, m[1]!, m[2]!) : new Vector3(back[0], back[2], back[4]),
+    down: m ? new Vector3(m[3]!, m[4]!, m[5]!) : new Vector3(back[1], back[3], back[5]),
+    through: m ? new Vector3(m[6]!, m[7]!, m[8]!) : new Vector3(0, 0, 1),
+    shade, shine, ramp: new Vector3(ramp?.axis[0] ?? 0, ramp?.axis[1] ?? 0, ramp?.axis[2] ?? 0), shadeTo: ramp ? ramp.shadeTo : shade, shineTo: ramp ? ramp.shineTo : shine,
   };
 }
 
@@ -72,20 +89,9 @@ export function updateTexture(u: TextureUniforms, fill: TextureFill, shape?: Sha
     c.value.set(rgb ? rgb[0] / 255 : 0, rgb ? rgb[1] / 255 : 0, rgb ? rgb[2] / 255 : 0);
   });
   const back = invert(shape?.patternTransform ?? IDENTITY);
-  // A face of a solid: on to its surface, in perspective.
-  const s = shape?.surface;
-  const m = s ? [0, 1, 2].flatMap((r) => [back[0] * s.map[r * 3]! + back[1] * s.map[r * 3 + 1]!, back[2] * s.map[r * 3]! + back[3] * s.map[r * 3 + 1]!, back[4] * s.map[r * 3]! + back[5] * s.map[r * 3 + 1]! + s.map[r * 3 + 2]!]) : null;
-  if (m) {
-    u.across.value.set(m[0]!, m[1]!, m[2]!);
-    u.down.value.set(m[3]!, m[4]!, m[5]!);
-    u.through.value.set(m[6]!, m[7]!, m[8]!);
-  } else {
-    u.across.value.set(back[0], back[2], back[4]);
-    u.down.value.set(back[1], back[3], back[5]);
-    u.through.value.set(0, 0, 1);
-  }
-  u.shade.value = s?.shade ?? 1;
-  u.shine.value = s?.shine ?? 0;
+  const face = faceValues(shape);
+  u.across.value.copy(face.across); u.down.value.copy(face.down); u.through.value.copy(face.through); u.ramp.value.copy(face.ramp);
+  u.shade.value = face.shade; u.shine.value = face.shine; u.shadeTo.value = face.shadeTo; u.shineTo.value = face.shineTo;
   // How far inside the outline (pixel.d, Contours), only made when the look reads it.
   const outline = readsDepth(fill) ? drawing ?? (shape ? { subpaths: shape.subpaths, toLocal: back } : null) : null;
   // (The membrane only for Contours › Inflate; the rest read the distance.)
@@ -749,8 +755,13 @@ export function reliefOver(u: ReliefUniforms, ink: { colour(at: N): N; height(at
 }
 
 /** A single shape's fill painted with its Texture (the pass's other settings in `params`). */
-export function texturePass(fill: TextureFill, params: Record<string, unknown>, relief: ReliefKind = '', copies = false): TexturePass {
+export function texturePass(fill: TextureFill, params: Record<string, unknown>, relief: ReliefKind = '', copies = false, shared = false): TexturePass {
   const u = textureUniforms(), r = reliefUniforms(relief), opacity = uniform(1) as N;
+  // Shared by the faces of a solid (one material, built once): each face's frame and light read from its mesh.
+  if (shared) {
+    const own = <K extends keyof FaceValues>(key: K) => (u[key] as N).onObjectUpdate(({ object }: { object: { userData: { face?: FaceValues } } }) => object.userData.face?.[key] ?? (u[key] as N).value);
+    for (const key of ['across', 'down', 'through', 'ramp', 'shade', 'shine', 'shadeTo', 'shineTo'] as const) u[key] = own(key);
+  }
   // (Copies: the point of their shared drawing, before each copy's matrix; the pattern is laid on that drawing.)
   const world: N = copies ? null : varying((modelWorldMatrix as N).mul(vec4(positionLocal as N, 1)) as N);
   const doc: N = copies ? vec3((varying(attribute('position', 'vec3') as N) as N).xy, 1) : vec3(world.xy.div(world.w), 1);
@@ -761,7 +772,9 @@ export function texturePass(fill: TextureFill, params: Record<string, unknown>, 
   const seen: N = surface?.seen ?? at;
   const { colour } = patternSample(fill, u, seen);
   const painted: N = surface ? surface.lit(colour) : colour;
-  material.colorNode = copies ? painted : painted.mul(u.shade).add(u.shine);
+  // (A face of a solid: its light, changing across it where it is shaded smoothly or lit by a bulb.)
+  const along: N = copies ? null : clamp(u.ramp.dot(doc), 0, 1);
+  material.colorNode = copies ? painted : painted.mul(mix(u.shade, u.shadeTo, along)).add(mix(u.shine, u.shineTo, along));
   material.opacityNode = opacity;
   return {
     material,

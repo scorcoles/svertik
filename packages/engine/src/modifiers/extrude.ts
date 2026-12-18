@@ -72,6 +72,19 @@ function invert3(m: number[]): number[] | null {
  * P = O + s·U + t·V; projected with perspective, (s, t, 1) → page is projective, and its inverse is the map.
  */
 function surfaceMap(v: SolidView, pts: Vec3[], uv: Vec2[]): number[] | null {
+  // A four-cornered face (a ring's trapezoid): the whole quad on to its surface rectangle, so neighbours meet.
+  if (pts.length === 4) {
+    const quad = (q: Vec2[]) => {
+      const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q as [Vec2, Vec2, Vec2, Vec2];
+      const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+      const den = dx1 * dy2 - dx2 * dy1;
+      const g = Math.abs(den) > 1e-12 ? (dx3 * dy2 - dx2 * dy3) / den : 0, h = Math.abs(den) > 1e-12 ? (dx1 * dy3 - dx3 * dy1) / den : 0;
+      // Unit square (0,0) (1,0) (1,1) (0,1) → the quad, as (u, v, 1) → homogeneous page point.
+      return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+    };
+    const toPage = invert3(quad(pts.map((p) => projected(v, p))));
+    if (toPage) return mul3(quad(uv), toPage);
+  }
   const p0 = pts[0]!, q0 = uv[0]!;
   // The corner that makes the widest triangle with the first two (a face may have corners in a line).
   let best = -1, bestArea = 0;
@@ -125,6 +138,29 @@ export function lighting(light: ResolvedLight | undefined, shade: number, pivot:
     const rgb = [channel(own[0]!, tint[0]!), channel(own[1]!, tint[1]!), channel(own[2]!, tint[2]!)];
     return { rgb, hex: toHex([rgb[0]!, rgb[1]!, rgb[2]!, own[3]!]), shade: k < 0 ? 1 + k : 1 + k * 0.6, shine: shine * shade };
   };
+}
+
+/**
+ * The light's factor and shine across a face seen at `page` (their values at its corners), fitted along the way the
+ * factor changes most: where along it a page point is (0–1) and both values at its two ends. Null when even.
+ */
+function lightRamp(page: Vec2[], shade: number[], shine: number[]): { axis: [number, number, number]; shade: number; shadeTo: number; shine: number; shineTo: number } | null {
+  const m = page.length, cx = page.reduce((s, q) => s + q[0], 0) / m, cy = page.reduce((s, q) => s + q[1], 0) / m, cs = shade.reduce((s, x) => s + x, 0) / m;
+  let sxx = 0, sxy = 0, syy = 0, sxs = 0, sys = 0;
+  page.forEach((q, i) => { const dx = q[0] - cx, dy = q[1] - cy, ds = shade[i]! - cs; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; sxs += dx * ds; sys += dy * ds; });
+  const det = sxx * syy - sxy * sxy;
+  if (!(Math.abs(det) > 1e-12)) return null;
+  const ga = (sxs * syy - sys * sxy) / det, gb = (sys * sxx - sxs * sxy) / det, len = Math.hypot(ga, gb);
+  if (!(len > 1e-9)) return null;
+  const d: Vec2 = [ga / len, gb / len];
+  const t = page.map((q) => (q[0] - cx) * d[0] + (q[1] - cy) * d[1]);
+  const t0 = Math.min(...t), t1 = Math.max(...t), span = t1 - t0;
+  if (!(span > 1e-6)) return null;
+  const tm = t.reduce((s, x) => s + x, 0) / m, stt = t.reduce((s, x) => s + (x - tm) ** 2, 0) || 1;
+  const along = (vals: number[], x: number) => { const mean = vals.reduce((s, y) => s + y, 0) / m; return mean + (vals.reduce((s, y, i) => s + (y - mean) * (t[i]! - tm), 0) / stt) * (x - tm); };
+  // t = ((x, y) − centre)·d, then 0 at t0 and 1 at t1.
+  const axis: [number, number, number] = [d[0] / span, d[1] / span, -(cx * d[0] + cy * d[1] + t0) / span];
+  return { axis, shade: along(shade, t0), shadeTo: along(shade, t1), shine: along(shine, t0), shineTo: along(shine, t1) };
 }
 
 /**
@@ -225,16 +261,20 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     style.stroke = 'none';
     // Smooth: the light at each corner, and a gradient between the two that differ most (across the face).
     let gradient: Gradient | null = null;
+    let ramp: { axis: [number, number, number]; shade: number; shadeTo: number; shine: number; shineTo: number } | null = null;
     if ((face.smooth || bulb) && !face.holes?.length) {
-      const corners = pts.map((p) => {
-        if (!face.smooth) return lightOf(n, own, p).rgb;
+      const lights = pts.map((p) => {
+        if (!face.smooth) return lightOf(n, own, p);
         let sum: Vec3 = [0, 0, 0];
         for (const g of meeting.get(cornerKey(p)) ?? [index]) { const m = normals[g]!; if (dot(m, own0) > CREASE) sum = [sum[0] + m[0], sum[1] + m[1], sum[2] + m[2]]; }
         const m = unit(sum);
-        return lightOf([m[0] * side, m[1] * side, m[2] * side], own, p).rgb;
+        return lightOf([m[0] * side, m[1] * side, m[2] * side], own, p);
       });
-      gradient = shadeGradient(pts.map((p) => projected(v, p)), corners, own[3]!);
+      const page = pts.map((p) => projected(v, p));
+      gradient = shadeGradient(page, lights.map((l) => l.rgb), own[3]!);
       if (gradient) style.fill = `url(#${gradient.id})`;
+      // (For a pattern laid on it: the same change of light across it.)
+      if (face.uv) ramp = lightRamp(page, lights.map((l) => l.shade), lights.map((l) => l.shine));
     }
     style['fill-rule'] = 'evenodd';
     delete style['stroke-dasharray'];
@@ -242,7 +282,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     // Its surface, from the drawing's frame before motion (the pattern's) through the page to the face.
     const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
     const pt = face.base.patternTransform;
-    const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...lightAs } : undefined;
+    const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...(ramp ? { shade: ramp.shade, shine: ramp.shine, ramp: { axis: ramp.axis, shadeTo: ramp.shadeTo, shineTo: ramp.shineTo } } : lightAs) } : undefined;
     seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
   });
   // A cap no nearer than the nearest side of its own drawing (by centres, a near edge's sides could pass it).
