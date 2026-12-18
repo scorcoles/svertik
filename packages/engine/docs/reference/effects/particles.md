@@ -2,7 +2,7 @@
 
 `type: "particles"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Repeat**.
 
-Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow; or a Flow before it, a fluid that goes around other objects. Emitter: Object makes them be born along another object's outline as it is now (a text, a shape; hidden or moving), and Aim › Outward measures Direction from the way out of it there.
+Seeded particle generator that uses the complete source object as its particle: geometry, colours and relative proportions are preserved. Burst or continuous stream, lifetime and fade, emitter area (a circle may have a Hole: a ring), direction (fixed, or with Aim › Outward measured from the line out of the emitter's centre: 0 flies straight out, 90 goes around it), spread, velocity and spin. Free motion supports gravity, drag, constant wind drift, smooth seeded turbulence and spiral motion. Lifetimes can vary; particles can fade in, fade out and change size over their life, and Stretch by speed lengthens each one along its direction of travel (motion streaks for sparks, rain or fireworks). Explicit birth rate, prewarm and reference size separate emission and motion scale from the source artwork. Burst impulse mode passes velocity and spin to a following Gravity or to the Physics of an enclosing group. Time follows scene.time unless it is set (a number, keys or a formula). Up to 512 live particles, reduced for very complex sources; in Play, svertikGL simulates and draws them on the GPU, up to 500,000, and there a Wind before it is the air that carries them (they take its speed, gusts and eddies, Catch per second): smoke, dust, snow; or a Flow before it, a fluid that goes around other objects. Emitter: Object makes them be born along another object's outline as it is now (a text, a shape; hidden or moving), and Aim › Outward measures Direction from the way out of it there. With Depth (svertikGL) they fly in space, up to that far nearer and further, where they fade out: Spread opens a cone, Rise leans it towards the viewer, Thickness gives the emitter body (a circle becomes a ball), Emitter › Object on a 3D shape is its whole surface, and a 3D camera goes round them, in front of and behind its solids.
 
 ## Parameters
 
@@ -40,6 +40,10 @@ Seeded particle generator that uses the complete source object as its particle: 
 | `swirl` | angle | `0` | degrees | group: Motion; label: Swirl (°/s) |
 | `alignToMotion` | boolean | `false` |  | not animatable; group: Motion; label: Align to motion |
 | `stretch` | number | `0` | min 0, max 5, step 0.05 | group: Appearance; label: Stretch by speed |
+| `depth` | number | `0` | min 0, max 3000, step 1 | unit: px; group: Depth |
+| `perspective` | number | `2` | min 1.1, max 20, step 0.1 | group: Depth |
+| `rise` | angle | `0` | degrees | group: Depth |
+| `thickness` | number | `0` | min 0, max 3000, step 1 | unit: px; group: Depth |
 | `size` | number | `0.05` | min 0.001, max 1, step 0.001 | fraction of the drawing size; group: Appearance |
 | `sizeRandom` | number | `0.6` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Appearance; label: Size variation |
 | `rotationRandom` | angle | `360` | degrees | group: Appearance; label: Rotation variation |
@@ -103,6 +107,10 @@ Inside a node's `stack` (effects run top to bottom):
     "swirl": 0,
     "alignToMotion": false,
     "stretch": 0,
+    "depth": 0,
+    "perspective": 2,
+    "rise": 0,
+    "thickness": 0,
     "size": 0.05,
     "sizeRandom": 0.6,
     "rotationRandom": 360,

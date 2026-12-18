@@ -5,6 +5,7 @@ import { polylines } from './paths';
 import { bounds } from './geometry';
 import { rasterize } from './modifiers/flow';
 import { rng } from './random';
+import type { TargetSpace } from './spacewalls';
 
 /** How many points an outline is spread into. */
 export const OUTLINE_SAMPLES = 4096;
@@ -102,5 +103,50 @@ export function areaSamples(geo: Geometry, n = OUTLINE_SAMPLES, toward = -90, fa
   }
   if (!cached) areas.set(geo, (cached = new Map()));
   cached.set(key, out);
+  return out;
+}
+
+/**
+ * An emitter's points in space, for what flies in depth: x, y and the way out of it there, as above, and after them
+ * as many times how near each is, the way out towards the viewer and whether it is of a flat drawing (1) or not.
+ * `flat`: those of the drawing as it is seen, for one that is neither a solid (its whole surface) nor the copies of
+ * a Clone 3D (their centres).
+ */
+export function samplesInSpace(space: TargetSpace | null, flat: () => Float32Array | null, n = OUTLINE_SAMPLES): Float32Array | null {
+  const out = new Float32Array(n * 8), faces = space?.triangles?.(1024), points = faces ? null : space?.points?.();
+  const put = (i: number, q: number[], way: number[]) => {
+    const long = Math.hypot(way[0]!, way[1]!, way[2]!) || 1;
+    out.set([q[0]!, q[1]!, way[0]! / long, way[1]! / long], i * 4); out.set([q[2]!, way[2]! / long, 0, 0], (n + i) * 4);
+  };
+  if (faces?.length) {
+    const ends: number[] = [], ways: number[][] = [];
+    let area = 0, volume = 0;
+    for (let k = 0; k < faces.length; k += 9) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = faces.subarray(k, k + 9) as unknown as number[] as [number, number, number, number, number, number, number, number, number];
+      const way = [(by - ay) * (cz - az) - (bz - az) * (cy - ay), (bz - az) * (cx - ax) - (bx - ax) * (cz - az), (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)];
+      area += Math.hypot(way[0]!, way[1]!, way[2]!); ends.push(area); ways.push(way);
+      volume += ax * way[0]! + ay * way[1]! + az * way[2]!;
+    }
+    // (Which way round its faces run tells which way is out.)
+    const side = volume < 0 ? -1 : 1;
+    for (let i = 0, f = 0; i < n; i++) {
+      const s = ((i + 0.5) / n) * area;
+      while (f < ends.length - 1 && ends[f]! < s) f++;
+      let u = (i * 0.7548776662466927) % 1, v = (i * 0.5698402909980532) % 1;
+      if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const k = f * 9;
+      put(i, [0, 1, 2].map((c) => faces[k + c]! + (faces[k + 3 + c]! - faces[k + c]!) * u + (faces[k + 6 + c]! - faces[k + c]!) * v), ways[f]!.map((w) => w * side));
+    }
+    return out;
+  }
+  if (points?.length) {
+    const count = points.length / 3, middle = [0, 1, 2].map((c) => { let sum = 0; for (let k = c; k < points.length; k += 3) sum += points[k]!; return sum / count; });
+    for (let i = 0; i < n; i++) { const q = points.slice((i % count) * 3, (i % count) * 3 + 3); put(i, q, q.map((v, c) => v - middle[c]!)); }
+    return out;
+  }
+  const seen = flat();
+  if (!seen) return null;
+  out.set(seen);
+  for (let i = 0; i < n; i++) { out[(n + i) * 4] = space?.z ?? 0; out[(n + i) * 4 + 2] = 1; }
   return out;
 }

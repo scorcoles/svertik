@@ -558,11 +558,24 @@ const CROWD = 16;
 /** An object's shapes blend one by one up to this many in a row; more are blended together (see draw). */
 const BLEND_TOGETHER = 12;
 
+/** A drawing placed by `b` in a 3D space (its depth grows with it) and then seen by the camera `v`, as the rows of one matrix. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function standCamera(rows: readonly any[], v: number[], b: ArrayLike<number>, grown: number): void {
+  const w = b[15]!;
+  rows.forEach((row, r) => {
+    const [x, y, z, o] = [v[r * 4]!, v[r * 4 + 1]!, v[r * 4 + 2]!, v[r * 4 + 3]!];
+    row.value.set((x * b[0]! + y * b[1]!) / w, (x * b[4]! + y * b[5]!) / w, z * grown, (x * b[12]! + y * b[13]!) / w + o);
+  });
+}
+
+export interface Crew { flocks: Map<string, Flock>; clouds: Map<string, { particles: Particles; look: string; /** The painter that runs it, and when it last did. */ by: string; frame: number }> }
+export const createCrew = (): Crew => ({ flocks: new Map(), clouds: new Map() });
+
 /**
- * `tag`: told apart from other painters' blend groups in the same frame (a mask's painter). `crew`: the Swarms the
- * frame's own painter runs, for those that draw the same copies again (a map of blur).
+ * `tag`: told apart from other painters' blend groups in the same frame (a mask's painter). `crew`: the Swarms and the
+ * Particles the frame's own painter runs, for those that draw the same ones again (a map of blur).
  */
-export function createPainter(tag = '', crew = new Map<string, Flock>()): Painter {
+export function createPainter(tag = '', crew = createCrew()): Painter {
   const blends = new Map<string, Blend>();
   const flocks: Flock[] = [];
   const ropes: Ropes[] = [];
@@ -851,6 +864,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
       // drawn, what comes after takes another slice, in front of it.
       let slice: Slice | null = null;
       const standsIn = (one: Shape): [object, readonly number[]] | null => {
+        if (one.space && particleBatchOf(one)) return [one.space.key, one.space.reach];
         const flock = eachBatchOf(one)?.flock;
         if (flock && (flock.depth ?? 0) > 0) {
           if (one.space) return [one.space.key, one.space.reach];
@@ -1285,7 +1299,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
         const swarm = batch.flock ?? null;
         // (Drawn again, in a map of blur or on the other side of a flat drawing: the same copies, where the frame's own
         // painter has them.)
-        const borrows = !!swarm && (!!shape.tone || !!shape.space?.again), lent = borrows ? crew.get(swarm!.key) ?? null : null;
+        const borrows = !!swarm && (!!shape.tone || !!shape.space?.again), lent = borrows ? crew.flocks.get(swarm!.key) ?? null : null;
         if (borrows && !lent) return;
         const fits = (b: BatchBuilt) => b.frame !== frame && (lent ? b.flock === lent : swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count && b.flock.deep === (swarm.depth ?? 0) > 0 && fluidFits(b.flock.fluid, swarm.flow ?? null) : !b.flock && b.capacity >= layout.count);
         let built = pool.find((b) => b.signature === signature && fits(b));
@@ -1358,7 +1372,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
           built.version = binding.version;
           built.seedsVersion = binding.seedsVersion;
         }
-        if (built.flock && swarm && !lent) { updateFlock(built.flock, swarm, tables); flocks.push(built.flock); crew.set(swarm.key, built.flock); }
+        if (built.flock && swarm && !lent) { updateFlock(built.flock, swarm, tables); flocks.push(built.flock); crew.flocks.set(swarm.key, built.flock); }
         if (built.settle && settle && built.settleVersion !== settle.version) { (built.settle.array as Float32Array).set(settle.to); built.settle.needsUpdate = true; built.settleVersion = settle.version; }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
@@ -1426,11 +1440,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
           const { rows, centre, distance, slice: at, tone, between } = uniforms.space, own = built.flock.uniforms, sp = shape.space;
           if (sp) {
             // The drawing's place in the document first (its depth grows with it), then the camera.
-            const b = base.elements, v = sp.view, w = b[15]!, grown = baseScale;
-            rows.forEach((row, r) => {
-              const [x, y, z, o] = [v[r * 4]!, v[r * 4 + 1]!, v[r * 4 + 2]!, v[r * 4 + 3]!];
-              row.value.set((x * b[0]! + y * b[1]!) / w, (x * b[4]! + y * b[5]!) / w, z * grown, (x * b[12]! + y * b[13]!) / w + o);
-            });
+            standCamera(rows, sp.view, base.elements, baseScale);
             centre.value.set(sp.centre[0], sp.centre[1]);
             distance.value = sp.distance;
           } else {
@@ -1556,7 +1566,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
       };
 
       /** Draws a Particles left to the GPU (particles.ts): `shape` stands for them all. */
-      const drawParticles = (shape: Shape, batch: ParticleBatch) => {
+      const drawParticles = (shape: Shape, batch: ParticleBatch, stands: Slice | null) => {
         const { spec, drawing } = batch;
         const paints = colours(shape);
         const filled = batch.fill && !!paints.fill, stroked = batch.stroke && !!paints.stroke;
@@ -1569,11 +1579,16 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
         const style = shape.style;
         const lit = style['mix-blend-mode'] === 'screen';
         // As fine as the largest particle is drawn.
-        const detail = bucket(scale * baseScale * spec.size * Math.max(1, spec.sizeEnd));
-        const look = [spec.count, filled, stroked, lit, spec.flow ? `${spec.flow.cols}x${spec.flow.rows}` : ''].join('|');
+        const detail = bucket(scale * baseScale * spec.size * Math.max(1, spec.sizeEnd) * (spec.depth > 0 ? 1.5 : 1));
+        const deep = spec.depth > 0, sp = shape.space, toned = !!shape.tone;
+        // The simulation, one for all that draw it: the picture, what of it goes in front of a flat drawing, a map of blur.
+        const simLook = [spec.count, deep, spec.flow ? `${spec.flow.cols}x${spec.flow.rows}x${spec.flow.layers ?? 0}` : ''].join('|');
+        let cloud = crew.clouds.get(spec.key);
+        if (!cloud || cloud.look !== simLook) crew.clouds.set(spec.key, (cloud = { particles: createParticles(spec.key, spec.count, tables, spec.flow ? [spec.flow.cols, spec.flow.rows, spec.flow.layers] : null, deep), look: simLook, by: tag, frame: -1 }));
+        const look = [simLook, filled, stroked, lit, toned, !!sp].join('|'), key = `${spec.key}|${toned ? 'tone' : ''}|${sp?.between?.[0] ?? ''}`;
         const signature = [sourceId(drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail].join('|');
-        let built = particlePool.get(spec.key);
-        if (built && built.look !== look) { dropParticles(built); particlePool.delete(spec.key); built = undefined; }
+        let built = particlePool.get(key);
+        if (built && (built.look !== look || built.particles !== cloud.particles)) { dropParticles(built); particlePool.delete(key); built = undefined; }
         if (!built || built.signature !== signature) {
           const strip = copyGeometry({ ...drawing, style }, detail, Infinity, { fill: filled, stroke: stroked });
           if (!strip) return;
@@ -1587,9 +1602,11 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
             built.mesh.geometry = copies;
             built.signature = signature;
           } else {
-            const sim = createParticles(spec.key, spec.count, tables, spec.flow ? [spec.flow.cols, spec.flow.rows] : null), uniforms = particleUniforms(), nodes = particleNodes(sim, uniforms);
-            // (No depth: particles lie over each other in any order, as they come.)
-            const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: false }) as never);
+            const sim = cloud.particles, uniforms = particleUniforms(), nodes = particleNodes(sim, uniforms, toned);
+            // (No depth: particles lie over each other in any order, as they come. Among the solids of a 3D space, hidden
+            // by what is nearer.)
+            const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: !!sp }) as never);
+            node.depthWrite = false;
             node.positionNode = nodes.position;
             node.colorNode = nodes.color;
             node.opacityNode = nodes.opacity;
@@ -1605,17 +1622,31 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
             const mesh: PassMesh = new Mesh(copies, node as unknown as MeshBasicMaterial);
             mesh.frustumCulled = false;
             mesh.matrixAutoUpdate = false;
-            particlePool.set(spec.key, (built = { particles: sim, mesh, uniforms, look, signature, frame: 0 }));
+            particlePool.set(key, (built = { particles: sim, mesh, uniforms, look, signature, frame: 0 }));
           }
           made++;
         }
         if (built.frame === frame) return;
         built.frame = frame;
-        updateParticles(built.particles, spec, tables);
-        particles.push(built.particles);
+        if (!toned && cloud.frame !== frame) { cloud.frame = frame; updateParticles(built.particles, spec, tables); particles.push(built.particles); }
         const { uniforms, mesh } = built;
         uniforms.width.value = stroked ? number(style['stroke-width'], 1) : 0;
-        uniforms.scale.value = scale * baseScale;
+        uniforms.scale.value = sp ? scale : scale * baseScale;
+        if (deep) {
+          const { rows, centre, distance, turn, slice: at, reach, between, tone } = uniforms.space, b = base.elements;
+          if (sp) {
+            standCamera(rows, sp.view, b, baseScale);
+            centre.value.set(sp.centre[0], sp.centre[1]); distance.value = sp.distance; turn.value = Math.atan2(b[1]!, b[0]!);
+            reach.value.set(Math.min(...sp.reach), Math.max(...sp.reach));
+            between.value.set(Math.max(-1e9, (sp.between?.[0] ?? -Infinity) / baseScale), Math.min(1e9, (sp.between?.[1] ?? Infinity) / baseScale));
+            if (stands) at.value.set(stands.lo, stands.by);
+          } else {
+            const [x, y] = spec.emitter === 4 ? spec.centre : spec.origin;
+            rows[0].value.set(1, 0, 0, -x); rows[1].value.set(0, 1, 0, -y); rows[2].value.set(0, 0, 1, 0);
+            centre.value.set(x, y); distance.value = spec.distance;
+          }
+          if (shape.tone) tone.value.set(shape.tone[0], shape.tone[1]);
+        }
         if (paints.fill) uniforms.fill.value.set(paints.fill.color.r, paints.fill.color.g, paints.fill.color.b);
         if (paints.stroke) uniforms.stroke.value.set(paints.stroke.color.r, paints.stroke.color.g, paints.stroke.color.b);
         uniforms.fillOpacity.value = paints.fill?.opacity ?? 0;
@@ -1623,7 +1654,8 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
         (mesh.geometry as InstancedBufferGeometry).instanceCount = spec.count;
         closeSheet();
         mesh.renderOrder = order++;
-        mesh.matrix.copy(base);
+        // (In a 3D space the shader takes them all the way to the page.)
+        if (sp) mesh.matrix.identity(); else mesh.matrix.copy(base);
         mesh.matrixWorldNeedsUpdate = true;
         mesh.userData.wrap = wrap;
         mesh.geometry.boundingSphere ??= NOWHERE;
@@ -1778,6 +1810,15 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
           if (!shape.depths) slice = null;
           continue;
         }
+        const cloud = particleBatchOf(shape);
+        if (cloud) {
+          flush();
+          const stands = standsIn(shape);
+          if (!stands) slice = null;
+          else if ((slice as Slice | null)?.space !== stands[0]) closeSheet();
+          drawParticles(shape, cloud, stands ? sliceAt(at, stands[0]) : null);
+          continue;
+        }
         const batch = eachBatchOf(shape);
         if (batch) {
           flush();
@@ -1789,12 +1830,6 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
           continue;
         }
         slice = null;
-        const swarm = particleBatchOf(shape);
-        if (swarm) {
-          flush();
-          drawParticles(shape, swarm);
-          continue;
-        }
         const marbled = marbleBatchOf(shape) ?? sandBatchOf(shape);
         if (marbled) {
           flush();
@@ -1835,6 +1870,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
       // (Ropes not drawn for a while are let go: their chains start again if they come back.)
       for (const [key, b] of ropePool) if (frame - b.frame > 120) { dropRopes(b); ropePool.delete(key); }
       for (const [key, b] of particlePool) if (frame - b.frame > 120) { dropParticles(b); particlePool.delete(key); }
+      for (const [key, c] of crew.clouds) if (c.by === tag && c.frame >= 0 && frame - c.frame > 120) crew.clouds.delete(key);
       for (const [key, b] of marblePool) if (frame - b.frame > 120) { dropMarble(b); marblePool.delete(key); }
       for (const [key, pool] of batchPools) {
         const live = pool.filter((b) => b.frame === frame);

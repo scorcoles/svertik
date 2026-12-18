@@ -216,7 +216,8 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
     for (let i = first; i <= last; i++) {
       const part = first === last ? shape : { ...shape, space: { ...shape.space!, between: [(heights[i - 1] ?? -Infinity) - z, (heights[i] ?? Infinity) - z] as [number, number], ...(i > first ? { again: true } : {}) } };
       if (nearness) nearness.set(part, [0, 0, 0]);
-      between[i]!.push({ depth: -Infinity, shapes: [part] });
+      // (Particles are seen through, so they don't hide what is drawn after them: they go last, hidden by what is nearer.)
+      between[i]!.push({ depth: (shape.batch as Flying).kind === 'particles' ? Infinity : -Infinity, shapes: [part] });
     }
   }
   const slabs = between.map((list) => list.sort((a, b) => a.depth - b.depth).flatMap((i) => i.shapes));
@@ -237,8 +238,9 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
   return out;
 }
 
-/** Whether a shape is a Swarm with Depth left to the renderer, which places its copies in space itself. */
-const depthOf = (shape: Shape): number => Number((shape.batch as { flock?: { depth?: number } } | undefined)?.flock?.depth ?? 0);
+/** How far a Swarm or Particles with Depth left to the renderer fly nearer and further (it places them in space itself); 0 for any other shape. */
+const depthOf = (shape: Shape): number => { const b = shape.batch as Flying | undefined; return Number((b?.kind === 'particles' ? b.spec?.depth : b?.flock?.depth) ?? 0); };
+interface Flying { kind?: string; flock?: { depth?: number }; /** Particles: `wide`, how far from their drawing they get. */ spec?: { depth?: number; wide?: number } }
 
 /** How much an object's placement scales it. */
 const scaleOf = (m: Mat | null): number => (m ? Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1 : 1);
@@ -250,7 +252,9 @@ function flockShape(shape: Shape, s: Space, z0: number, depth: number): Shape {
   const view = [0, 1, 2].flatMap((r) => [...axes.map((a) => a[r]! - o[r]!), o[r]!]);
   // (They fly beyond where they start: half as far again.)
   const b = bounds({ viewBox: boxless, shapes: [shape] }), middle = at([b.x + b.width / 2, b.y + b.height / 2, 0])[2];
-  const far = Math.hypot(Math.hypot(b.width, b.height) * 0.75, depth) * s.zoom;
+  // (Particles: as far as they get, within what the camera has in front of it.)
+  const wide = (shape.batch as Flying).spec?.wide;
+  const far = wide === undefined ? Math.hypot(Math.hypot(b.width, b.height) * 0.75, depth) * s.zoom : Math.min(Math.hypot(wide, depth) * s.zoom, s.distance * 0.6);
   const near = (z: number) => 1 / Math.max(s.distance - z, s.distance * 0.05);
   return { ...shape, space: { view, centre: s.centre, distance: s.distance, reach: [near(middle - far), near(middle + far)], key: s } };
 }

@@ -688,12 +688,12 @@ export function createDocumentEvaluator(
       // `direct`: what the node draws goes to the frame only moved (no group above it has effects).
       /** How many groups around the node being worked out are translucent or blended. */
       let seenThrough = 0;
-      // What a 3D camera sees aslant is worked out here, point by point; only a Swarm with Depth may still be left to
-      // the renderer, which places its copies in that space itself (see space3d.ts).
+      // What a 3D camera sees aslant is worked out here, point by point; only a Swarm or Particles with Depth may still be left
+      // to the renderer, which places them in that space itself (see space3d.ts).
       let aslant = false;
       const flies = (stack: readonly ModifierInstance[]) => {
-        const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m)), i = on.findIndex((m) => m.type === 'swarm' && Number(m.params?.depth) > 0);
-        return i >= 0 && on.slice(i + 1).every((m) => ['color', 'arrange', 'stagger', 'range'].includes(m.type));
+        const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m)), i = on.findIndex((m) => (m.type === 'swarm' || m.type === 'particles') && Number(m.params?.depth) > 0);
+        return i >= 0 && on.slice(i + 1).every((m) => (on[i]!.type === 'swarm' ? ['color', 'arrange', 'stagger', 'range'] : ['wind', 'flow']).includes(m.type));
       };
       const isSeenThrough = (node: SceneNode) => (typeof node.opacity === 'number' && node.opacity < 1) || (!!node.blend && node.blend !== 'normal');
       const evalNode = (node: SceneNode, parentMatrix: Mat, direct = true): Shape[] => {
@@ -1049,7 +1049,7 @@ export function createDocumentEvaluator(
           // Depth of field: what it draws goes through one filter, with the same shapes as a map of how blurred each is.
           const on = space.lens!.on ? nodes.get(space.lens!.on) : undefined;
           const focused = on ? inSpace(space, [...centerOf(on.box), zOf(on.id)])[2] : 0;
-          // (What only the GPU can place, Particles, isn't in the map: it stays sharp.)
+          // (What only the GPU can place, Particles with no Depth, isn't in the map: it stays sharp.)
           const mine = shapes.slice(from).filter((s) => s.space || (!s.batch && !s.roams));
           const blur = blurMap(mine.map((shape) => ({ shape, near: nearness.get(shape)! })), space, space.distance - focused - space.lens!.focus);
           if (!blur) continue;

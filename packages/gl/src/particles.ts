@@ -5,12 +5,13 @@
 // `interval`), and what is random about it from its birth's number, so nothing is kept but its motion. Same
 // values as the engine's, not the same numbers; and unlike the engine's, they are carried by the air of a Wind
 // before it, which needs the motion stepped instead of worked out from the age.
-import { OUTLINE_SAMPLES, areaSamples, bounds, builtins, fromFraction, outlineSamples, parseColor, type FlowSpec, type Geometry, type ModifierDef, type Shape, type SubPath, type WindSpec } from '@svertik/engine';
-import { Fn, If, atan, attribute, cos, exp, float, instanceIndex, instancedArray, length, max, min, mix, select, sin, sqrt, uint, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { Vector2, Vector3 } from 'three';
+import { OUTLINE_SAMPLES, areaSamples, bounds, samplesInSpace, builtins, fromFraction, outlineSamples, parseColor, type FlowSpec, type Geometry, type ModifierDef, type Shape, type SubPath, type WindSpec } from '@svertik/engine';
+import { Fn, If, abs, asin, atan, attribute, cos, cross, dot, exp, float, instanceIndex, instancedArray, length, max, min, mix, select, sin, smoothstep, sqrt, uint, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Vector2, Vector3, Vector4 } from 'three';
 import { noiseNode, type NoiseTables } from './deform';
 import { airNode, airUniforms, setAir } from './air';
 import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
+import { createFluid3 } from './fluid3';
 import { FLOW_CPU, fillable, unpainted } from './each';
 import { tuning } from './tuning';
 
@@ -79,8 +80,14 @@ export interface ParticleSpec {
   wind: WindSpec | null;
   /** The fluid of a Flow before it (it takes the place of a Wind's air). */
   flow: FlowSpec | null;
-  /** Emitter Object: points along that object's outline, with the way out of it (x, y, nx, ny each). */
+  /** Emitter Object: points along that object's outline, with the way out of it (x, y, nx, ny each); with Depth, the rest of each after them all (z, nz, flat). */
   rim: Float32Array | null;
+  /** In space: how far nearer and further they may go (0: flat), the launch's lean, how thick the emitter is, where the drawing's own view stands and how far; and how far from their drawing they get at most. */
+  depth: number;
+  rise: number;
+  thickness: number;
+  distance: number;
+  wide: number;
 }
 
 /** What the shape that stands for the particles carries (`Shape.batch`). */
@@ -132,7 +139,13 @@ export const deferredParticles: ModifierDef<any> = {
     const fill = !unpainted(style.fill), stroke = !!style.stroke && !unpainted(style.stroke) && Number.parseFloat(style['stroke-width'] ?? '1') > 0;
     if (!fill && !stroke) return whole();
     if ((fill && !parseColor(style.fill ?? '#000000')) || (stroke && !parseColor(style.stroke)) || (fill && !fillable(first.subpaths, style['fill-rule']))) return whole();
-    const rim = p.emitter === 'object' ? (p.from ? (() => { const g = ctx.target?.(p.from); return g ? (p.within === 'inside' ? areaSamples(g, undefined, p.toward, p.falloff) : outlineSamples(g)) : null; })() : null) : null;
+    const depth = Math.max(0, p.depth);
+    const rim = p.emitter === 'object' && p.from ? (() => {
+      const g = ctx.target?.(p.from);
+      if (!g) return null;
+      const flat = () => (p.within === 'inside' ? areaSamples(g, undefined, p.toward, p.falloff) : outlineSamples(g));
+      return depth > 0 ? samplesInSpace(ctx.target!.space?.(p.from) ?? null, flat) : flat();
+    })() : null;
     // (Emitter Object with nothing there yet: still on the GPU, those born now are left out of sight, so nothing
     // is made again the moment it appears.)
     const lifetime = Math.max(0.05, p.lifetime);
@@ -153,8 +166,15 @@ export const deferredParticles: ModifierDef<any> = {
       drift: [p.wind[0] * size, p.wind[1] * size], drag: Math.max(0, p.drag), turbulence: Math.max(0, p.turbulence) * size,
       frequency: Math.max(0.05, p.turbulenceFrequency) * Math.PI * 2, swirl: rad(p.swirl), align: !!p.alignToMotion, stretch: Math.max(0, p.stretch), reference: size,
       size: (Math.max(0.001, p.size) * size) / extent, sizeRandom: unit(p.sizeRandom), rotationRandom: rad(p.rotationRandom), fade: unit(p.fade), fadeIn: unit(p.fadeIn),
-      sizeEnd: Math.max(0, p.sizeEnd), centre: [b.x + b.width / 2, b.y + b.height / 2], extent, wind: first.wind?.[0] ?? null, flow: first.flow ?? null, rim,
+      sizeEnd: Math.max(0, p.sizeEnd), centre: [b.x + b.width / 2, b.y + b.height / 2], extent, wind: first.wind?.[0] ?? null, flow: (depth > 0 ? first.flow?.deep?.(depth) : null) ?? first.flow ?? null, rim,
+      depth, rise: rad(p.rise), thickness: Math.max(0, p.thickness), distance: depth * Math.max(1.1, p.perspective), wide: 0,
     };
+    {
+      const blown = (a: { velocity: readonly [number, number]; rise?: number } | null) => (a ? Math.hypot(a.velocity[0], a.velocity[1], a.rise ?? 0) * 1.5 : 0);
+      const fast = spec.speed + Math.hypot(...spec.drift) + Math.max(blown(spec.wind), blown(spec.flow));
+      spec.wide = Math.max(...spec.area) / 2 + (fast + (spec.gravity * lifetime) / 2) * lifetime + spec.turbulence * 2;
+      if (rim) { const c = spec.centre; let far = 0; for (let i = 0; i < OUTLINE_SAMPLES; i += 16) far = Math.max(far, Math.hypot(rim[i * 4]! - c[0], rim[i * 4 + 1]! - c[1])); spec.wide += far; }
+    }
     const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
     const x0 = b.x, y0 = b.y, x1 = b.x + (b.width || 1), y1 = b.y + (b.height || 1);
     const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
@@ -169,6 +189,8 @@ export interface Particles {
   /** x, y and the velocity, per slot; and the number of the birth each slot holds (in two halves). */
   state: N;
   born: N;
+  /** With Depth: how near each is and how fast it comes nearer. */
+  high: N;
   uniforms: Record<string, N>;
   /** One step of every particle. */
   node: N;
@@ -207,24 +229,55 @@ const draws = (u: Record<string, N>, birth: N) => (k: number): N => {
   return float(h.bitXor(h.shiftRight(uint(16))).shiftRight(uint(8))).div(16777216);
 };
 
-export function createParticles(key: string, count: number, tables: NoiseTables, grid: [number, number] | null = null): Particles {
+export function createParticles(key: string, count: number, tables: NoiseTables, grid: [number, number, number?] | null = null, deep = false): Particles {
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const born: N = instancedArray(new Float32Array(count * 2).fill(-1), 'vec2');
-  const rim: N = instancedArray(new Float32Array(OUTLINE_SAMPLES * 4), 'vec4');
-  const fluid = grid ? createFluid(grid[0], grid[1], noiseNode(tables)) : null;
+  const high: N = deep ? instancedArray(new Float32Array(count * 2), 'vec2') : null;
+  const rim: N = instancedArray(new Float32Array(OUTLINE_SAMPLES * (deep ? 8 : 4)), 'vec4');
+  const fluid = grid ? (grid[2] ? createFluid3(grid[0], grid[1], grid[2], noiseNode(tables)) : createFluid(grid[0], grid[1], noiseNode(tables))) : null;
   const u: Record<string, N> = {
     ...airUniforms(), catch: uniform(0), time: uniform(0), dt: uniform(STEP), seed: uniform(0), lastHigh: uniform(0), lastLow: uniform(0), lag: uniform(0), interval: uniform(0),
     lifetime: uniform(1), lifetimeRandom: uniform(0), origin: uniform(new Vector2()), area: uniform(new Vector2()), emitter: uniform(0), hole: uniform(0), outward: uniform(0), direction: uniform(0), spread: uniform(0),
     speed: uniform(0), speedRandom: uniform(0), spin: uniform(0), gravity: uniform(0), drift: uniform(new Vector2()), drag: uniform(0), wander: uniform(0), frequency: uniform(1),
     swirl: uniform(0), align: uniform(0), stretch: uniform(0), reference: uniform(1), size: uniform(1), sizeRandom: uniform(0), rotationRandom: uniform(0), fade: uniform(0),
     fadeIn: uniform(0), sizeEnd: uniform(1), centre: uniform(new Vector2()), extent: uniform(1), flowCatch: uniform(0), rimmed: uniform(0),
+    depth: uniform(0), rise: uniform(0), thickness: uniform(0),
   };
-  const air = airNode(u, u.time, noiseNode(tables));
+  const air = airNode(u, u.time, noiseNode(tables), deep);
+  /** Born in space: where its thickness puts it, and launched within a cone about its way. */
+  const bornDeep = (who: ReturnType<typeof tenant>, p: N, v: N, up: N, { off, speed, a, b }: Record<string, N>) => {
+    const c: N = who.random(10).toVar(), thick: N = u.thickness.mul(0.5);
+    const through: N = select(u.emitter.greaterThan(0.5), c.sub(0.5).mul(u.thickness), float(0));
+    up.assign(vec2(through, 0));
+    const out: N = vec3(off, up.x).toVar();
+    // A circle with Thickness: a ball (Hole: a shell of it).
+    If(u.emitter.greaterThan(2.5).and(u.emitter.lessThan(3.5)).and(u.thickness.greaterThan(0)), () => {
+      const round: N = b.mul(Math.PI * 2), z: N = c.mul(2).sub(1).toVar(), flat: N = sqrt(max(float(0), float(1).sub(z.mul(z))));
+      const far: N = mix(u.hole.mul(u.hole).mul(u.hole), float(1), a).pow(1 / 3).toVar();
+      const shell: N = (vec3 as N)(cos(round).mul(flat).mul(u.area.x).mul(0.5), sin(round).mul(flat).mul(u.area.y).mul(0.5), z.mul(thick));
+      out.assign(shell.mul(far));
+      p.assign(u.origin.add(out.xy)); up.x.assign(out.z);
+    });
+    If(u.emitter.greaterThan(3.5), () => {
+      const i: N = (min as N)(uint(a.mul(OUTLINE_SAMPLES)), uint(OUTLINE_SAMPLES - 1)).toVar(), q: N = rim.element(i.add(uint(OUTLINE_SAMPLES))).toVar();
+      up.x.assign(q.x.add(c.sub(0.5).mul(u.thickness).mul(q.z)));
+      out.assign(vec3(rim.element(i).zw, q.y));
+    });
+    const long: N = length(out).toVar(), aimed: N = u.outward.greaterThan(0.5).and(long.greaterThan(1e-6)).toVar();
+    const way: N = u.direction.add(select(aimed.and(length(out.xy).greaterThan(1e-6)), atan(out.y, out.x), float(0))).toVar();
+    const lean: N = u.rise.add(select(aimed, asin(out.z.div(max(long, float(1e-6))).clamp(-1, 1)), float(0))).toVar();
+    const axis: N = vec3(cos(way).mul(cos(lean)), sin(way).mul(cos(lean)), sin(lean)).toVar(), side: N = vec3(sin(way).negate(), cos(way), 0).toVar();
+    const open: N = (mix as N)(float(1), cos(u.spread.mul(0.5)), who.random(2)).toVar(), about: N = who.random(11).mul(Math.PI * 2).toVar();
+    const launched: N = axis.mul(open).add(side.mul(cos(about)).add((cross as N)(axis, side).mul(sin(about))).mul(sqrt(max(float(0), float(1).sub(open.mul(open)))))).mul(speed).toVar();
+    v.assign(launched.xy); up.y.assign(launched.z);
+  };
   const node = Fn(() => {
     const who = tenant(u, count);
     If(who.here, () => {
       const me: N = state.element(instanceIndex);
       const p: N = me.xy.toVar(), v: N = me.zw.toVar(), dt: N = float(u.dt).toVar();
+      // (Deep: how near it is, and how fast it comes nearer.)
+      const up: N = deep ? high.element(instanceIndex).toVar() : null;
       // (The birth's number in two halves: a float holds 24 bits.)
       const mine: N = vec2(float(who.birth.shiftRight(uint(16))), float(who.birth.bitAnd(uint(65535)))).toVar();
       const held: N = born.element(instanceIndex).toVar();
@@ -245,7 +298,7 @@ export function createParticles(key: string, count: number, tables: NoiseTables,
           p.assign(select(u.rimmed.greaterThan(0.5), at.xy, vec2(1e7, 1e7)));
           angle.assign(u.direction.add(who.random(2).sub(0.5).mul(u.spread)).add(select(u.outward.greaterThan(0.5), atan(at.w, at.z), float(0))));
         });
-        v.assign(vec2(cos(angle), sin(angle)).mul(speed));
+        if (deep) bornDeep(who, p, v, up, { off, angle, speed, a, b }); else v.assign(vec2(cos(angle), sin(angle)).mul(speed));
         dt.assign(min(who.age, dt));
         born.element(instanceIndex).assign(mine);
       });
@@ -254,12 +307,18 @@ export function createParticles(key: string, count: number, tables: NoiseTables,
       v.addAssign(vec2(0, u.gravity.mul(dt)));
       const turn: N = u.swirl.mul(dt), c: N = cos(turn), s: N = sin(turn);
       v.assign(vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c))));
-      if (fluid) If(u.flowCatch.greaterThan(0), () => { v.assign(mix(v, fluid.at(p), float(1).sub(exp(u.flowCatch.mul(dt).negate())))); });
+      if (deep) {
+        up.y.mulAssign(exp(u.drag.mul(dt).negate()));
+        const taken = (speed: N, hold: N) => { const all: N = mix(vec3(v, up.y), speed, float(1).sub(exp(hold.mul(dt).negate()))).toVar(); v.assign(all.xy); up.y.assign(all.z); };
+        if (fluid) If(u.flowCatch.greaterThan(0), () => { taken(fluid.at(vec3(p, up.x)), u.flowCatch); });
+        else If(u.catch.greaterThan(0), () => { taken(air(vec3(p, up.x)), u.catch); });
+        high.element(instanceIndex).assign(vec2(up.x.add(up.y.mul(dt)), up.y));
+      } else if (fluid) If(u.flowCatch.greaterThan(0), () => { v.assign(mix(v, fluid.at(p), float(1).sub(exp(u.flowCatch.mul(dt).negate())))); });
       else If(u.catch.greaterThan(0), () => { v.assign(mix(v, air(p), float(1).sub(exp(u.catch.mul(dt).negate())))); });
       state.element(instanceIndex).assign(vec4(p.add(v.add(u.drift).mul(dt)), v));
     });
   })().compute(count);
-  return { key, count, state, born, uniforms: u, node, time: 0, started: '', place: false, steps: 0, spec: null, fluid, rim, held: null };
+  return { key, count, state, born, high, uniforms: u, node, time: 0, started: '', place: false, steps: 0, spec: null, fluid, rim, held: null };
 }
 
 /** The clock's values at `time`: the newest birth's number (in two halves: a float holds 24 bits) and how long ago it was. */
@@ -272,7 +331,7 @@ function clock(particles: Particles, spec: ParticleSpec, time: number) {
 }
 
 /** What decides where the particles are: how they are born and what moves them (the rest is only how they are drawn). */
-const MOTION = ['lifetime', 'origin', 'area', 'emitter', 'hole', 'outward', 'direction', 'spread', 'speed', 'speedRandom', 'gravity', 'drift', 'drag', 'swirl', 'wind', 'flow', 'rim'] as const;
+const MOTION = ['lifetime', 'origin', 'area', 'emitter', 'hole', 'outward', 'direction', 'spread', 'speed', 'speedRandom', 'gravity', 'drift', 'drag', 'swirl', 'wind', 'flow', 'rim', 'rise', 'thickness'] as const;
 /** Whether two values are the same, lists and objects by what they hold. */
 function same(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -302,9 +361,10 @@ export function updateParticles(particles: Particles, spec: ParticleSpec, tables
   u.wander.value = spec.turbulence; u.frequency.value = spec.frequency; u.swirl.value = spec.swirl; u.align.value = spec.align ? 1 : 0; u.stretch.value = spec.stretch;
   u.reference.value = spec.reference; u.size.value = spec.size; u.sizeRandom.value = spec.sizeRandom; u.rotationRandom.value = spec.rotationRandom; u.fade.value = spec.fade;
   u.fadeIn.value = spec.fadeIn; u.sizeEnd.value = spec.sizeEnd; (u.centre.value as Vector2).set(spec.centre[0], spec.centre[1]); u.extent.value = spec.extent;
-  if (spec.rim && spec.rim !== particles.held) { (particles.rim.value.array as Float32Array).set(spec.rim.subarray(0, OUTLINE_SAMPLES * 4)); particles.rim.value.needsUpdate = true; }
+  if (spec.rim && spec.rim !== particles.held) { (particles.rim.value.array as Float32Array).set(spec.rim); particles.rim.value.needsUpdate = true; }
   particles.held = spec.rim;
   u.rimmed.value = spec.rim ? 1 : 0;
+  u.depth.value = spec.depth; u.rise.value = spec.rise; u.thickness.value = spec.thickness;
   const fluid = particles.fluid && spec.flow ? particles.fluid : null;
   u.flowCatch.value = fluid ? spec.flow!.catch : 0;
   if (fluid) updateFluid(fluid, spec.flow!, tables);
@@ -349,24 +409,37 @@ export function stepParticles(particles: Particles, compute: (node: unknown) => 
 }
 
 /** What changes per frame in how they are drawn. */
-export interface ParticleUniforms { depth: N; width: N; fill: N; stroke: N; fillOpacity: N; strokeOpacity: N; /** Screen pixels per unit of the drawing. */ scale: N }
-export const particleUniforms = (): ParticleUniforms => ({ depth: uniform(0), width: uniform(1), fill: uniform(new Vector3()), stroke: uniform(new Vector3()), fillOpacity: uniform(1), strokeOpacity: uniform(1), scale: uniform(1) });
+export interface ParticleUniforms { depth: N; width: N; fill: N; stroke: N; fillOpacity: N; strokeOpacity: N; /** Screen pixels per unit of the drawing. */ scale: N;
+  /** With Depth: the camera (as a Swarm's, batch.ts), the drawing's turn, the depths of its slice and the nearness they cover, the copies drawn and the greys of a blur map. */
+  space: { rows: [N, N, N]; centre: N; distance: N; turn: N; slice: N; reach: N; between: N; tone: N } }
+export const particleUniforms = (): ParticleUniforms => ({ depth: uniform(0), width: uniform(1), fill: uniform(new Vector3()), stroke: uniform(new Vector3()), fillOpacity: uniform(1), strokeOpacity: uniform(1), scale: uniform(1),
+  space: { rows: [uniform(new Vector4()), uniform(new Vector4()), uniform(new Vector4())], centre: uniform(new Vector2()), distance: uniform(1), turn: uniform(0), slice: uniform(new Vector2()), reach: uniform(new Vector2(0, 1e9)), between: uniform(new Vector2(-1e9, 1e9)), tone: uniform(new Vector2()) } });
 
 /**
  * The position, colour and opacity nodes of the particles, for the drawing's `copyGeometry`: each slot's drawing
  * about its own centre, sized, turned and stretched as the engine does, where its slot says it is.
  */
-export function particleNodes(particles: Particles, uniforms: ParticleUniforms): { position: N; color: N; opacity: N } {
-  const { state, uniforms: u, count } = particles;
-  const own = uniforms as Record<string, N>;
+export function particleNodes(particles: Particles, uniforms: ParticleUniforms, toned = false): { position: N; color: N; opacity: N } {
+  const { state, high, uniforms: u, count } = particles;
+  const own = uniforms as unknown as Record<string, N>, cam = uniforms.space;
+  // Its own wander (the engine's Turbulence): a sway that grows from nothing as it is born.
+  const swayed = (who: ReturnType<typeof tenant>, k: number, rate: number): N => { const at: N = who.random(k).mul(Math.PI * 2).toVar(); return sin(u.frequency.mul(who.age).mul(rate).add(at)).sub(sin(at)).mul(u.wander).mul(float(1).sub(exp(u.frequency.mul(who.age).negate()))); };
+  /** With Depth: where the camera has it, how near that is (1 / its distance), how much larger it is seen, and its height. */
+  const placed = (who: ReturnType<typeof tenant>) => {
+    const me: N = state.element(instanceIndex), z: N = high.element(instanceIndex).x.add(swayed(who, 12, 0.63)).toVar();
+    const p: N = vec4(me.x.add(swayed(who, 8, 1)), me.y.add(swayed(who, 9, 0.79)), z, 1).toVar(), [a, b, c] = cam.rows;
+    const q: N = vec3(dot(a, p), dot(b, p), dot(c, p)).toVar(), near: N = float(1).div(max(cam.distance.sub(q.z), cam.distance.mul(0.05))).toVar();
+    const seen: N = near.mul(cam.distance).toVar();
+    return { q, z, near, seen, grown: seen.mul(length(a.xyz)).toVar() };
+  };
   /** 0 on the fill's vertices, 1 on the stroke's. */
   const layer: N = (attribute('push', 'vec3') as N).z;
   // A particle's scale, and how large that makes it on the screen (pixels across). One smaller than a pixel is drawn
   // a pixel across and as much fainter as it is smaller: drawn as it is it would light a pixel or none, by chance,
   // and a cloud of them would thin out and flicker as the scene is seen smaller.
-  const sized = (who: ReturnType<typeof tenant>) => {
+  const sized = (who: ReturnType<typeof tenant>, grown: N = float(1)) => {
     const progress: N = who.age.div(who.life).clamp(0, 1);
-    const scale: N = u.size.mul(float(1).sub(u.sizeRandom.mul(who.random(5)))).mul(float(1).add(u.sizeEnd.sub(1).mul(progress))).toVar();
+    const scale: N = u.size.mul(float(1).sub(u.sizeRandom.mul(who.random(5)))).mul(float(1).add(u.sizeEnd.sub(1).mul(progress))).mul(grown).toVar();
     const across: N = max(scale.mul(u.extent).mul(own.scale), float(1e-6)).toVar();
     return { scale, across };
   };
@@ -375,11 +448,18 @@ export function particleNodes(particles: Particles, uniforms: ParticleUniforms):
     const where: N = attribute('position', 'vec3'), push: N = attribute('push', 'vec3');
     const me: N = state.element(instanceIndex);
     const at: N = me.xy.toVar(), v: N = me.zw.add(u.drift).toVar();
-    const size = sized(who);
+    const stood = high ? placed(who) : null;
+    if (stood) {
+      // Seen by the camera: a picture facing it, and how it moves across the view.
+      const speed: N = vec3(v, high.element(instanceIndex).y).toVar(), [a, b, c] = cam.rows, dz: N = dot(c.xyz, speed).mul(stood.near).toVar();
+      v.assign(vec2(dot(a.xyz, speed).add(stood.q.x.mul(dz)), dot(b.xyz, speed).add(stood.q.y.mul(dz))).mul(stood.seen));
+      at.assign(cam.centre.add(stood.q.xy.mul(stood.seen)));
+    }
+    const size = sized(who, stood?.grown);
     const scale: N = size.scale.mul(max(float(1), float(1).div(size.across))).toVar();
     const fast: N = length(v).toVar(), way: N = select(fast.greaterThan(1e-6), v.div(max(fast, float(1e-9))), vec2(1, 0)).toVar();
     const heading: N = select(u.align.greaterThan(0.5).and(fast.greaterThan(1e-6)), atan(v.y, v.x), float(0));
-    const turn: N = u.rotationRandom.mul(who.random(6).sub(0.5)).add(u.spin.mul(who.random(4).mul(2).sub(1)).mul(who.age)).add(heading).toVar();
+    const turn: N = u.rotationRandom.mul(who.random(6).sub(0.5)).add(u.spin.mul(who.random(4).mul(2).sub(1)).mul(who.age)).add(stood ? select(u.align.greaterThan(0.5), heading, cam.turn) : heading).toVar();
     const c: N = cos(turn).mul(scale).toVar(), s: N = sin(turn).mul(scale).toVar();
     // (The stroke's vertices are pushed across the outline as wide as it is; it grows and shrinks with the particle.)
     const src: N = where.xy.add(push.xy.mul(own.width)).sub(u.centre).toVar();
@@ -387,10 +467,11 @@ export function particleNodes(particles: Particles, uniforms: ParticleUniforms):
     // Stretch by speed: longer along the way it goes only.
     const longer: N = u.stretch.mul(fast).div(u.reference);
     local.addAssign(way.mul(local.x.mul(way.x).add(local.y.mul(way.y)).mul(longer)));
-    // Its own wander (the engine's Turbulence): a sway that grows from nothing as it is born.
-    const reach: N = u.wander.mul(float(1).sub(exp(u.frequency.mul(who.age).negate())));
-    const px: N = who.random(8).mul(Math.PI * 2), py: N = who.random(9).mul(Math.PI * 2);
-    const sway: N = vec2(sin(u.frequency.mul(who.age).add(px)).sub(sin(px)), sin(u.frequency.mul(who.age).mul(0.79).add(py)).sub(sin(py))).mul(reach);
+    if (stood) {
+      const there: N = who.alive.and(abs(stood.z).lessThan(u.depth)).and(stood.z.greaterThanEqual(cam.between.x)).and(stood.z.lessThan(cam.between.y));
+      return vec3(at.add(select(there, local, vec2(0, 0))), own.depth.add(cam.slice.x).add(stood.near.clamp(cam.reach.x, cam.reach.y).mul(cam.slice.y)));
+    }
+    const sway: N = vec2(swayed(who, 8, 1), swayed(who, 9, 0.79));
     // (A slot with no one alive: all its vertices at one point, nothing drawn.)
     const xy: N = at.add(select(who.alive, sway.add(local), vec2(0, 0)));
     return vec3(xy, own.depth);
@@ -399,8 +480,13 @@ export function particleNodes(particles: Particles, uniforms: ParticleUniforms):
     const who = tenant(u, count);
     const out: N = select(u.fade.greaterThan(0), who.life.sub(who.age).div(who.life.mul(max(u.fade, float(1e-6)))).clamp(0, 1), float(1));
     const into: N = select(u.fadeIn.greaterThan(0), who.age.div(who.life.mul(max(u.fadeIn, float(1e-6)))).clamp(0, 1), float(1));
-    const across: N = min(sized(who).across, float(1));
-    return select(who.alive, out.mul(into).mul(across.mul(across)), float(0));
+    const stood = high ? placed(who) : null, across: N = min(sized(who, stood?.grown).across, float(1));
+    const lit: N = out.mul(into).mul(across.mul(across)).toVar();
+    // (Past the Depth they are gone: they fade as they come to it.)
+    if (stood) lit.mulAssign(float(1).sub(smoothstep(u.depth.mul(0.8), u.depth, abs(stood.z))));
+    return select(who.alive, lit, float(0));
   })());
-  return { position, color: (mix as N)(own.fill, own.stroke, layer), opacity: (mix as N)(own.fillOpacity, own.strokeOpacity, layer).mul(faded) };
+  // (In a blur map, the grey of how blurred it is: geometry.ts Shape.tone.)
+  const grey: N = toned ? varying(Fn(() => vec3(1, 1, 1).mul(cam.tone.x.add(placed(tenant(u, count)).near.mul(cam.tone.y)).clamp(0, 1)))()) : null;
+  return { position, color: grey ?? (mix as N)(own.fill, own.stroke, layer), opacity: (mix as N)(own.fillOpacity, own.strokeOpacity, layer).mul(faded) };
 }

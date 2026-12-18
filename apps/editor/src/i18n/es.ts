@@ -1165,6 +1165,7 @@ export const ES: Record<string, string> = {
   'Wind': 'Viento',
   'Steady': 'Constante',
   'Rise': 'Elevación',
+  'Thickness': 'Grosor',
   'Hole': 'Hueco',
   'Aim': 'Apunta',
   'Wobbly': 'Tambaleante',

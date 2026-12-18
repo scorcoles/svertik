@@ -48,6 +48,12 @@ export const particles = defineModifier({
     alignToMotion: { type: 'boolean', default: false, label: 'Align to motion', group: 'Motion', animatable: false },
     // Motion streaks: each particle lengthens along its direction of travel, in proportion to its speed.
     stretch: { type: 'number', default: 0, min: 0, max: 5, step: 0.05, label: 'Stretch by speed', group: 'Appearance', ramp: false },
+    // In space (svertikGL): how far nearer and further they may go (0: flat; past it they fade out), the launch leant
+    // towards the viewer, and how thick the emitter is (a circle: a ball).
+    depth: { type: 'number', default: 0, min: 0, max: 3000, step: 1, unit: 'px', label: 'Depth', ramp: false, group: 'Depth' },
+    perspective: { type: 'number', default: 2, min: 1.1, max: 20, step: 0.1, label: 'Perspective', ramp: false, group: 'Depth' },
+    rise: { type: 'angle', default: 0, min: -90, max: 90, label: 'Rise', ramp: false, group: 'Depth' },
+    thickness: { type: 'number', default: 0, min: 0, max: 3000, step: 1, unit: 'px', label: 'Thickness', ramp: false, group: 'Depth' },
     size: { type: 'number', default: 0.05, min: 0.001, max: 1, step: 0.001, unit: 'fraction', label: 'Size', group: 'Appearance' },
     sizeRandom: { type: 'number', display: 'percent', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Size variation', group: 'Appearance', ramp: false },
     rotationRandom: { type: 'angle', default: 360, label: 'Rotation variation', group: 'Appearance', ramp: false },

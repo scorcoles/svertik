@@ -73,4 +73,43 @@ describe('svertikGL Particles', () => {
       expect(editedStill(was, rain({ direction: 30 }, 1.1))).toBe(false);
     } finally { tuning.compute = false; }
   });
+
+  it('with Depth: born and launched in space, left to the GPU under a turned 3D camera, once on each side of a flat drawing', () => {
+    tuning.compute = true;
+    try {
+      const deep = { ...smoke, params: { ...smoke.params, depth: 300, rise: 30, thickness: 80 } };
+      const spec = particleBatchOf(at(scene([deep]), 1).shapes[0])!.spec;
+      expect([spec.depth, spec.thickness, spec.distance]).toEqual([300, 80, 600]);
+      expect(spec.rise).toBeCloseTo(Math.PI / 6);
+      expect(particleBatchOf(at(scene([smoke]), 1).shapes[0])!.spec.depth).toBe(0);
+      const seen = (stack: unknown[], more: unknown[] = []) => at({ version: 1, document: { width: 1000, height: 1000 }, objects: [
+        { kind: 'camera', id: 'cam', name: 'Cam', stack: [], transform: { rotateY: 40 } }, ...more, ...scene(stack).objects,
+      ] } as unknown as SceneV1, 1).shapes;
+      const [one, ...none] = seen([deep]);
+      expect(none).toHaveLength(0);
+      expect(particleBatchOf(one)).not.toBeNull();
+      expect(one!.space!.reach[0]).toBeLessThan(one!.space!.reach[1]);
+      const card = { kind: 'shape', id: 'card', name: 'Card', shape: 'rectangle', params: { width: 100, height: 100, fill: true }, transform: { z: 50 }, stack: [] };
+      const parts = seen([deep], [card]);
+      expect(parts.map((shape) => [shape.node, shape.space?.between, !!shape.space?.again])).toEqual([['dot', [-Infinity, 50], false], ['card', undefined, false], ['dot', [50, Infinity], true]]);
+      // Drawn twice, run once.
+      const painter = createPainter();
+      painter.update({ viewBox: [0, 0, 1000, 1000], shapes: parts }, 1);
+      expect(painter.particles).toHaveLength(1);
+      painter.dispose();
+      // Out of a solid: its whole surface, each point with the way out of it.
+      const ball = { kind: 'shape', id: 'ball', name: 'Ball', shape: 'sphere', params: { radius: 100 }, transform: { z: 20 }, stack: [] };
+      const out = at({ version: 1, document: { width: 1000, height: 1000 }, objects: [ball, ...scene([{ ...deep, params: { ...deep.params, emitter: 'object', from: 'ball' } }]).objects] } as unknown as SceneV1, 1);
+      const rim = out.shapes.map((shape) => particleBatchOf(shape)).find(Boolean)!.spec.rim!, n = rim.length / 8;
+      let behind = 0;
+      for (let i = 0; i < n; i += 37) {
+        const [x, y, nx, ny] = rim.subarray(i * 4, i * 4 + 4), [z, nz] = rim.subarray((n + i) * 4, (n + i) * 4 + 2);
+        const far = Math.hypot(x!, y!, z! - 20);
+        expect(far).toBeGreaterThan(88); expect(far).toBeLessThan(101);
+        expect((x! * nx! + y! * ny! + (z! - 20) * nz!) / far).toBeGreaterThan(0.9);
+        if (z! < 20) behind++;
+      }
+      expect(behind).toBeGreaterThan(n / 37 / 3);
+    } finally { tuning.compute = false; }
+  });
 });

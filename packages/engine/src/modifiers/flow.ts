@@ -44,9 +44,14 @@ export const flow = defineModifier({
       velocity: [Math.cos(a) * flat, Math.sin(a) * flat], ...(up ? { rise: Math.sin(up) * speed } : {}), turbulence: Math.max(0, Math.min(1, p.turbulence)),
       vorticity: Math.max(0, p.vorticity), catch: Math.max(0, p.catch), seed: p.seed, box, cols, rows, solid,
     };
+    const made = new Map<number, FlowSpec>();
     spec.deep = (depth) => {
+      const known = made.get(depth);
+      if (known) return known;
       const grid = gridInDepth(side, cols, depth), standing = others.map((drawing, i) => ({ drawing, space: ctx.target?.space?.(ids[i]!) ?? null }));
-      return { ...spec, cols: grid.across, rows: grid.across, layers: grid.layers, near: grid.near, solid: standing.length ? rasterizeInDepth(standing, box, grid.across, grid.layers, grid.near) : null };
+      const deep: FlowSpec = { ...spec, cols: grid.across, rows: grid.across, layers: grid.layers, near: grid.near, solid: standing.length ? rasterizeInDepth(standing, box, grid.across, grid.layers, grid.near) : null };
+      made.set(depth, deep);
+      return deep;
     };
     return { ...geo, shapes: geo.shapes.map((shape) => ({ ...shape, flow: spec })) };
   },

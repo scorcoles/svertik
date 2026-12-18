@@ -16,7 +16,7 @@ import { createSolver } from './fields';
 import { solveFieldsWith } from './inflate';
 import { createCopies } from './copies';
 import { tuning } from './tuning';
-import { createPainter, type Painter, type PainterStats } from './painter';
+import { createCrew, createPainter, type Painter, type PainterStats } from './painter';
 
 export interface GLView {
   /**
@@ -87,7 +87,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -1000, 1000);
   // (The Swarms it runs, for the painters that draw the same copies again.)
-  const crew: Parameters<typeof createPainter>[1] = new Map();
+  const crew = createCrew();
   const painter = createPainter('', crew);
   scene.add(painter.group);
   const filters = createFilters(renderer, options.filters && options.filters !== 'off' ? options.filters : null);

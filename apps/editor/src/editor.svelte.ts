@@ -1900,9 +1900,9 @@ export class Editor {
     const cam = list.find((n) => n.kind === 'camera' && n.visible !== false);
     return cam && this.is3d(cam) ? cam : null;
   }
-  /** Whether a Swarm flies in depth (or may), so its goals and what it avoids have a Position Z without a 3D camera too. */
+  /** Whether a Swarm or Particles fly in depth (or may), so what they go after, avoid or come out of has a Position Z without a 3D camera too. */
   fliesInDepth = $derived.by(() => {
-    if (this.scene) for (const { node } of walkNodes(this.scene.objects)) for (const m of node.stack) if (m.type === 'swarm') { const d: unknown = m.params?.depth; if (Number(d) > 0 || (typeof d === 'object' && d)) return true; }
+    if (this.scene) for (const { node } of walkNodes(this.scene.objects)) for (const m of node.stack) if (m.type === 'swarm' || m.type === 'particles') { const d: unknown = m.params?.depth; if (Number(d) > 0 || (typeof d === 'object' && d)) return true; }
     return false;
   });
   is3d = (camera: SceneNode) => { const p = camera.transform; return p?.rotateX !== undefined || p?.rotateY !== undefined || p?.perspective !== undefined; };
