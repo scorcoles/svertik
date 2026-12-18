@@ -1189,6 +1189,24 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `tilt`: number, default `0`, -180..180, °
    - `tiltStep` (**Tilt step**): number, default `0`, -90..90, °
    - `lean`: number, default `0`, -80..80, °
+39. **`extrude`** (Extrude, menu Deform): Pushes the drawing back Depth px into a solid and shows it turned in 3D (Tilt X, Tilt Y, Spin Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other.
+   - `depth`: number, default `60`, 0..2000, px
+   - `rotateX` (**Tilt X**): angle, default `25`
+   - `rotateY` (**Tilt Y**): angle, default `-30`
+   - `rotateZ` (**Spin Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `pivot`: point, default `[0.5,0.5]`, fraction
+   - `shade`: number, default `1`, 0..1
+40. **`revolve`** (Revolve, menu Deform): Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Tilt X, Tilt Y, Spin Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
+   - `axis`: "vertical" | "horizontal", default `"vertical"`, not animatable
+   - `at`: number, default `0`, -3..3
+   - `sweep`: number, default `360`, 1..360, °
+   - `segments`: number, default `32`, 3..128
+   - `rotateX` (**Tilt X**): angle, default `25`
+   - `rotateY` (**Tilt Y**): angle, default `-30`
+   - `rotateZ` (**Spin Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `shade`: number, default `1`, 0..1
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
 
@@ -2266,6 +2284,15 @@ A Gravity or a Physics can be **baked**: its motion is worked out once and kept,
 - **JSON**: `SceneV1.bakes`, by the id of the effect: `{ "fall": { fps, start, frames, seconds, unit, bodies, data, hits?, check } }`, or `{ "fall": { "href": "Name.bake.json" } }`. Don't write it by hand; `bakeSimulation(engine, scene, id, { seconds })` makes one. A bake whose file is missing is ignored: the scene simulates.
 
 What is kept is the motion (and the hits, so Event › Impact and its Sounds still fire); colours and other effects stay live. While baked, the pointer doesn't move the bodies (Click push, Hover push, Drag & throw, Burst), and the fall is the one of the size it was baked at: with Adapt, or with a seed that changes on load, it doesn't follow the screen or the seed. Soft bodies, and the simulations on the GPU (Sand, Marble, Swarm…), can't be baked.
+
+## Extrude and Revolve (solids)
+
+Two generators make a solid of any drawing and show it turned in 3D:
+
+- **Extrude** (`extrude`): pushed back `depth` px. Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side (straight runs one side each), an open line a wall seen from both sides. Holes keep their sides facing into them.
+- **Revolve** (`revolve`): the drawing as a profile turned about an axis, as on a lathe. `axis` `vertical` or `horizontal`, `at` where it stands across the drawing's box (0: its left or top edge; negative or above 1: away from the drawing), `sweep` degrees (less than 360: an open solid, its ends closed with the profile when filled), `segments` steps round. A half circle beside the axis makes a ball, a circle away from it a ring, a rectangle touching it a cylinder.
+
+Both take `rotateX`, `rotateY`, `rotateZ` and `perspective` as Transform 3D (Extrude also `pivot`; Revolve turns about the middle of its axis). The faces are flat shapes drawn from the furthest to the nearest (by their centres), the ones turned away left out, each an element (`clone` index), so Each, Color or Explosion act face by face. Each face takes its paint's colour lit by the document light (Document › Lighting; a default one when it is off): as its own colour facing the viewer straight, darker turned away from the light, brighter towards it, with a shine; `shade` (0–1) is how much. Curves are sampled, so round sides are faceted. They work everywhere (SVG, Lottie, CLI, GPU). One solid per object: two solids that cross don't cut each other, they overlap by layer order.
 
 ## Document light (`light`)
 

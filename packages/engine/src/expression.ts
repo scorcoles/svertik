@@ -895,7 +895,7 @@ function lit(scene: SceneV1, options: FormulaOptions): SceneV1 {
     list.forEach((m, i) => {
       const children = stack(m.children);
       let next: ModifierInstance | null = null;
-      if (m.type === 'lift') next = { ...m, light };
+      if (m.type === 'lift' || m.type === 'extrude' || m.type === 'revolve') next = { ...m, light };
       else if (m.type === 'fold') next = { ...m, params: { ...m.params, light: light.angle, highlight: light.color, shine: light.shine } };
       else if (m.type === 'relief') next = { ...m, params: { ...m.params, angle: light.angle, elevation: light.elevation, light: light.color, ambient: light.ambient, specular: light.shine } };
       if (!next && children === m.children) return;

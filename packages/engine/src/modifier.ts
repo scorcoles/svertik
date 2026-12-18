@@ -513,7 +513,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', spiderweb: 'Draw', connect: 'Draw', trace: 'Draw',
   // Cutting the drawing into pieces, or part of it away.
-  boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut',
+  boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut', extrude: 'Deform', revolve: 'Deform',
   // Remaking its outline.
   metaball: 'Deform', expand: 'Deform', inline: 'Deform', lift: 'Deform', attractor: 'Deform',
   // Movement, simulation and following other objects.

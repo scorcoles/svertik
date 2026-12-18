@@ -191,6 +191,10 @@ export const icons = {
   // Object Fill: a frame packed with shapes of several sizes.
   release: 'M8 1v5 M5.5 3.5L8 6l2.5-2.5 M8 9m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M2 15h12',
   layers: 'M1.5 9.5c0-2 2-3.5 6.5-3.5s6.5 1.5 6.5 3.5-2 4-6.5 4-6.5-2-6.5-4z M3.5 7c0-1.6 1.6-2.8 4.5-2.8s4.5 1.2 4.5 2.8 M5.5 4.6c0-1 1-1.9 2.5-1.9s2.5.9 2.5 1.9',
+  // Revolve: a profile turned about its axis into a round solid.
+  revolve: 'M8 1v14 M8 2.5c3.5 0 5.5 2 4 4.5s1 5.5-4 6.5 M2 8a6 1.8 0 0 0 12 0',
+  // Extrude: a square pushed back into a box.
+  extrude: 'M1.5 6.5h8v8h-8z M1.5 6.5l5-5h8v8l-5 5 M9.5 6.5l5-5',
   ribs: 'M1.5 12.5h13 M1.5 9.5c3 0 3.5-4 6.5-4s3.5 4 6.5 4 M1.5 6.5c3 0 3.5-4 6.5-4s3.5 4 6.5 4',
   tunnel: 'M8 8m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0 M8 8m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M8 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M8 1.5v5 M8 9.5v5 M1.5 8h5 M9.5 8h5',
   castshadow: 'M2 2h8.5v8.5H2z M4.5 13.5h9v-9 M13.5 13.5l-1.8-1.8 M10.5 13.5l-1.5-1.5 M13.5 10.5l-1.5-1.5',

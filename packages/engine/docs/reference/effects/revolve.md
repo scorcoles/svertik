@@ -1,0 +1,45 @@
+# Revolve
+
+`type: "revolve"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **Deform**.
+
+Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Tilt X, Tilt Y, Spin Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
+
+## Parameters
+
+| Param | Type | Default | Range | Notes |
+| --- | --- | --- | --- | --- |
+| `axis` | enum | `"vertical"` | `vertical`, `horizontal` | not animatable |
+| `at` | number | `0` | min -3, max 3, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
+| `sweep` | number | `360` | min 1, max 360, step 1 | unit: ° |
+| `segments` | number | `32` | min 3, max 128, step 1 |  |
+| `rotateX` | angle | `25` | degrees | group: View; label: Tilt X |
+| `rotateY` | angle | `-30` | degrees | group: View; label: Tilt Y |
+| `rotateZ` | angle | `0` | degrees | group: View; label: Spin Z |
+| `perspective` | number | `3` | min 0.5, max 20, step 0.1 | fraction of the drawing size; group: View |
+| `shade` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Light |
+
+Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
+
+## In a scene
+
+Inside a node's `stack` (effects run top to bottom):
+
+```json
+{
+  "id": "revolve-1",
+  "type": "revolve",
+  "params": {
+    "axis": "vertical",
+    "at": 0,
+    "sweep": 360,
+    "segments": 32,
+    "rotateX": 25,
+    "rotateY": -30,
+    "rotateZ": 0,
+    "perspective": 3,
+    "shade": 1
+  }
+}
+```
+
+Generated from the schema of `@svertik/engine`. See [the index](../index.md).

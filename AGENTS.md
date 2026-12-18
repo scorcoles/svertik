@@ -289,6 +289,10 @@ Example: `custom: { variation: { "$expr": "scene.cycle", "fallback": 0 } }` expo
 
 `bakes` on SceneV1, by the id of a Gravity or Physics, holds its motion, worked out once: the scene reads it instead of simulating, at any time, forwards or backwards, several times cheaper (scenes tied to a page's scroll, phones). Make it with the editor's **Bake** (in the effect's parameters) or `pnpm svertik bake scene.json -o baked.json --seconds 5 [--samples 30] [--effect id] [--apart]` (`--apart`: in a `.bake.json` file beside the project, as `{ "href": "…" }`); never write or edit `data` by hand. After its seconds everything stays. Rebake after changing anything that falls. While baked, the pointer doesn't push the bodies and the fall doesn't follow the screen's size (Adapt) or a seed that changes on load. Not for soft bodies nor GPU simulations. See Bake in `docs/ENGINE_AND_EFFECTS.md`.
 
+## Extrude and Revolve (solids)
+
+`extrude` (Extrude, Deform) pushes the drawing back `depth` px into a solid; `revolve` (Revolve, Deform) turns it about an axis (`axis` vertical or horizontal, `at` across the box, 0 its left or top edge; `sweep` degrees, `segments`): a half circle beside the axis is a ball, a circle away from it a ring. Both are seen turned (`rotateX`, `rotateY`, `rotateZ`, `perspective`; Extrude also `pivot`) and drawn as flat faces from the furthest to the nearest, faces turned away left out, each face an element (Each, Color, Explosion per face), lit by the document light (its default when off; `shade` 0–1). Everywhere: SVG, CLI, GPU. One solid per object: two solids don't cut each other.
+
 ## Document light (`light`)
 
 `light: { angle, elevation, color, ambient, shine }` on SceneV1 (absent = off; editor: **Document → Lighting**) lights everything with relief from one side: Lift is shaded by it (it has no light of its own), Fold and Relief take it instead of theirs; flat drawings are not lit. Numbers or formulas. svertikGL only. See Document light in `docs/ENGINE_AND_EFFECTS.md`.

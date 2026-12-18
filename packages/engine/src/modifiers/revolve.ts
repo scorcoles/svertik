@@ -1,0 +1,65 @@
+import type { Geometry, Vec2 } from '../geometry';
+import { defineModifier } from '../modifier';
+import { drawFaces, outlineOf, SOLID_VIEW_PARAMS, turned, type Face, type SolidView } from './extrude';
+
+const { pivot: _pivot, ...VIEW } = SOLID_VIEW_PARAMS;
+
+/**
+ * Revolve: the drawing as a profile turned about an axis into a solid (a half circle: a ball; a circle off the axis:
+ * a ring; a slanted line: a cone), seen turned in 3D. Axis: vertical or horizontal, At: where across the drawing's
+ * box it stands (0: its left or top edge). Sweep: how far round (less than 360°: an open solid, its ends closed with
+ * the profile when it is filled), Segments: how many steps round. Its faces are drawn from the furthest to the
+ * nearest, each an element, lit by the document's light (Document › Lighting; its default when off).
+ */
+export const revolve = defineModifier({
+  type: 'revolve',
+  label: 'Revolve',
+  kind: 'generator',
+  params: {
+    axis: { type: 'enum', default: 'vertical', options: ['vertical', 'horizontal'] as const, label: 'Axis', animatable: false },
+    at: { type: 'number', display: 'percent', default: 0, min: -3, max: 3, step: 0.01, label: 'At' },
+    sweep: { type: 'number', default: 360, min: 1, max: 360, step: 1, unit: '°', label: 'Sweep' },
+    segments: { type: 'number', default: 32, min: 3, max: 128, step: 1, label: 'Segments', ramp: false },
+    ...VIEW,
+  },
+  apply(geo, p, ctx): Geometry {
+    const b = ctx.bounds;
+    if (!(b.width > 0 || b.height > 0)) return geo;
+    const vertical = p.axis !== 'horizontal';
+    // The axis: a line through the box at At; the solid turns about its middle.
+    const ax = b.x + p.at * b.width, ay = b.y + p.at * b.height;
+    const pivot: Vec2 = vertical ? [ax, b.y + b.height / 2] : [b.x + b.width / 2, ay];
+    const size = Math.max(b.width, b.height);
+    const v: SolidView = { pivot, rotateX: p.rotateX, rotateY: p.rotateY, rotateZ: p.rotateZ, distance: Math.max(1, p.perspective * size * 2) };
+    const n = Math.max(3, Math.round(p.segments)), sweep = Math.max(1, Math.min(360, p.sweep));
+    const full = sweep >= 360, steps = full ? n : Math.max(1, Math.round((n * sweep) / 360));
+    // A profile point turned θ about the axis (z towards the viewer).
+    const round = ([x, y]: Vec2, th: number): [number, number, number] => {
+      const c = Math.cos(th), s = Math.sin(th);
+      return vertical ? [ax + (x - ax) * c, y, (x - ax) * s] : [x, ay + (y - ay) * c, (y - ay) * s];
+    };
+    const at = (q: Vec2, k: number) => turned(v, round(q, (((sweep * k) / steps) * Math.PI) / 180));
+    const faces: Face[] = [];
+    for (const shape of geo.shapes) {
+      const filled = (shape.style.fill ?? 'black') !== 'none';
+      const paint = filled ? 'fill' : 'stroke';
+      if (!filled && !(shape.style.stroke && shape.style.stroke !== 'none')) continue;
+      for (const sp of shape.subpaths) {
+        const pts = outlineOf(sp, size);
+        if (pts.length < 2) continue;
+        const ring = sp.closed ? [...pts, pts[0]!] : pts;
+        for (let i = 0; i + 1 < ring.length; i++) {
+          const a = ring[i]!, c = ring[i + 1]!;
+          for (let k = 0; k < steps; k++) faces.push({ points: [at(a, k), at(c, k), at(c, k + 1), at(a, k + 1)], base: shape, paint, twoSided: true });
+        }
+        // An open solid's two ends: the profile itself, where it is filled.
+        if (!full && sp.closed && filled && pts.length > 2) {
+          faces.push({ points: pts.map((q) => at(q, 0)), base: shape, paint, twoSided: true });
+          faces.push({ points: pts.map((q) => at(q, steps)), base: shape, paint, twoSided: true });
+        }
+      }
+    }
+    if (!faces.length) return geo;
+    return drawFaces(faces, v, ctx.light, p.shade, geo.viewBox);
+  },
+});

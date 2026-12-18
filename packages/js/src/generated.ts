@@ -3083,6 +3083,54 @@ export function ribs(params?: RibsParams, ...rest: EffectRest<RibsParams>): Effe
 export function ribs(name: string, params?: RibsParams, ...rest: EffectRest<RibsParams>): Effect<RibsParams>;
 export function ribs(...args: unknown[]): Effect<RibsParams> { return effect<RibsParams>("ribs", ...(args as [])); }
 
+export interface ExtrudeParams {
+  /** Depth. Default 60. 0 to 2000. In px. */
+  depth?: Num;
+  /** Tilt X. Default 25. */
+  rotateX?: Num;
+  /** Tilt Y. Default -30. */
+  rotateY?: Num;
+  /** Spin Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  perspective?: Num;
+  /** Pivot. Default [0.5,0.5]. In fractions of the size. */
+  pivot?: [Num, Num];
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+}
+
+/** Extrude. Pushes the drawing back Depth px into a solid and shows it turned in 3D (Tilt X, Tilt Y, Spin Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other. */
+export function extrude(params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): Effect<ExtrudeParams>;
+export function extrude(name: string, params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): Effect<ExtrudeParams>;
+export function extrude(...args: unknown[]): Effect<ExtrudeParams> { return effect<ExtrudeParams>("extrude", ...(args as [])); }
+
+export interface RevolveParams {
+  /** Axis. Default "vertical". */
+  axis?: "vertical" | "horizontal";
+  /** At. Default 0. -3 to 3. */
+  at?: Num;
+  /** Sweep. Default 360. 1 to 360. In °. */
+  sweep?: Num;
+  /** Segments. Default 32. 3 to 128. */
+  segments?: Num;
+  /** Tilt X. Default 25. */
+  rotateX?: Num;
+  /** Tilt Y. Default -30. */
+  rotateY?: Num;
+  /** Spin Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+}
+
+/** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Tilt X, Tilt Y, Spin Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+export function revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParams>): Effect<RevolveParams>;
+export function revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): Effect<RevolveParams>;
+export function revolve(...args: unknown[]): Effect<RevolveParams> { return effect<RevolveParams>("revolve", ...(args as [])); }
+
 export interface TunnelParams {
   /** Profile. Default "tunnel". */
   profile?: "tunnel" | "disc";
@@ -4454,6 +4502,12 @@ declare module './core' {
     /** Ribs. Cuts the drawing like a body by parallel planes, Spacing px apart along Angle: each cut a rib standing up, as the ribs of a wing. Its foot is the cut line inside the drawing, its top that line raised by Thickness plus Lift × the body's height there; where that is nothing (Thickness 0 over flat ground) there is no rib, so a rib starts where something rises. Tilt lays each rib forwards or back about its foot (90°: lying flat; past it, over to the other side), Tilt step adds that much more to each rib from the furthest, and Lean slants them sideways along the cut. Source Inflate: the drawing blown up as Relief's Inflate membrane (a hill on every lobe); Distance: a ridge along its middle; Image: another object's brightness (Map, white high, black flat, softened by Smoothing px), so a hidden white letter on black raises it in a sheet of stripes. Seen a little from above, the nearer ribs hide the ones behind; each rib is an element, the furthest first, so Color › Palette, Cast Shadow (shadows between them) and a Noise after it (waving them) act on every rib. */
     ribs(params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
     ribs(name: string, params?: RibsParams, ...rest: EffectRest<RibsParams>): this;
+    /** Extrude. Pushes the drawing back Depth px into a solid and shows it turned in 3D (Tilt X, Tilt Y, Spin Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other. */
+    extrude(params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): this;
+    extrude(name: string, params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): this;
+    /** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Tilt X, Tilt Y, Spin Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+    revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
+    revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
     /** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */
     tunnel(params?: TunnelParams, ...rest: EffectRest<TunnelParams>): this;
     tunnel(name: string, params?: TunnelParams, ...rest: EffectRest<TunnelParams>): this;
@@ -4709,6 +4763,8 @@ export const EFFECT_METHODS = {
   objectFill: "objectfill",
   layers: "layers",
   ribs: "ribs",
+  extrude: "extrude",
+  revolve: "revolve",
   tunnel: "tunnel",
   castShadow: "castshadow",
   physics: "physics",
