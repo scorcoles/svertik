@@ -2344,6 +2344,30 @@ The third argument supplements the document seed; it does not replace it. Identi
 
 Example numeric field: `{ "$expr": "random(40, 120, scene.cycle)", "fallback": 80 }`. A custom variable can store the same formula and be referenced with `scene.custom.name`. Compositions use their own/inherited seed and remapped local time, so their random variation follows their local `scene.frame`/`scene.cycle`.
 
+### Steps in time: a new value every so often
+
+`floor(scene.time / interval)` counts 0, 1, 2… and goes up once every `interval` seconds. As the salt of `random`, it gives a value that holds for that long and then jumps to another:
+
+```
+random(0, 360, floor(scene.time / 0.3))
+```
+
+a new angle every 300 ms. Two of these in different fields change together but differently when their salts differ (`floor(scene.time / 0.3) + 100`). Keep the interval in a document variable (`custom: { "interval": 0.3 }`) to tune it in one place: `floor(scene.time / $interval)`.
+
+To go from one value to the next instead of jumping, either follow it with `smooth`:
+
+```
+smooth(random(0, 360, floor(scene.time / 0.3)), 0.2)
+```
+
+which eases towards each new value over about 0.2 s (it remembers the frame before, so it shows while playing or exporting frame after frame; a single-frame render gets the value itself), or blend this step's value into the next one's:
+
+```
+lerp(random(0, 360, floor(scene.time / 0.3)), random(0, 360, floor(scene.time / 0.3) + 1), easeInOut(mod(scene.time / 0.3, 1)))
+```
+
+which works at any time, seeking and single frames included: `mod(scene.time / 0.3, 1)` goes from 0 to 1 within each step. With it the value never rests; to hold it and change only at the end of each step, use `smoothstep(0.6, 1, mod(scene.time / 0.3, 1))` as the third argument (still for 60 % of the step, turning in the last 40 %). For angles, a follower may go the long way round (350° to 10° turns 340°); the blend goes straight from one value to the other as well, so keep the range narrow if that matters.
+
 ### Mouse Instance expressions
 
 All Mouse Instance numeric controls accept ƒx: Rate, Min distance, Copies / event, Life, Max copies, Scale, Rotation, Position variation, Scale variation and Rotation variation. Offset X and Offset Y each have a separate ƒx control; JSON keeps them in `mouse.offset: [x, y]`, with a number or numeric expression per component. Event, While pressed and source remain selectors.
