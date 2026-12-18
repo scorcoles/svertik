@@ -5,6 +5,7 @@ import { apply } from '../matrix';
 import { defineModifier, fromFraction, type FieldPatch } from '../modifier';
 import { noise2D } from '../random';
 import { areaWithin } from './area';
+import { weighedDeformers } from './keepbounds';
 import { applyWeighted, keyFor, smooth, weightsBefore } from './weighted';
 
 /**
@@ -19,7 +20,10 @@ import { applyWeighted, keyFor, smooth, weightsBefore } from './weighted';
  * shapes the brightness and Invert takes the dark parts.
  * Noise: a soft random pattern over the drawing instead of a place: Frequency is how fine it is, Coverage how much
  * of the drawing it reaches, and Speed makes it change in time (patches that come and go, without moving sideways).
- * Contain says when an element is inside: its centre, all of it (full) or any part of it (partial).
+ * Contain says when an element is inside: its centre, all of it (full) or any part of it (partial). Points weighs
+ * every point of the drawing where it is instead: only the nested deformers act (Lift, Noise, Twist, Wave…), each
+ * point going as far as the field's weight there, so a drawing bends more where the field is (a Linear field: whole
+ * at the top, all lifted at the bottom). Blend and Decay don't apply to it.
  * Softness: how much of the edge is a transition (0, a hard cut; 1, all gradient).
  * Curve: how the weight goes across that transition (Smooth by default; the others, the timeline's curves).
  * Blend: how its weight meets the one the Field before it in the stack gave each element (Normal: its own alone).
@@ -72,7 +76,7 @@ export const field = defineModifier({
     coverage: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Coverage', ramp: false, showIf: { shape: ['noise'] } },
     speed: { type: 'number', default: 0, min: 0, max: 10, step: 0.01, label: 'Speed', ramp: false, showIf: { shape: ['noise'] } },
     seed: { type: 'seed', default: 1, showIf: { shape: ['noise'] } },
-    contain: { type: 'enum', default: 'center', options: ['center', 'full', 'partial'] as const, label: 'Contain', animatable: false },
+    contain: { type: 'enum', default: 'center', options: ['center', 'full', 'partial', 'points'] as const, label: 'Contain', animatable: false },
     softness: { type: 'number', display: 'percent', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', ramp: false, showIf: { shape: ['circle', 'linear', 'box', 'object', 'noise'] } },
     curve: { type: 'enum', default: 'smooth', options: CURVES, label: 'Curve', animatable: false },
     angle: { type: 'angle', default: 0, ramp: false, label: 'Angle', showIf: { shape: ['circle', 'linear', 'box'] } },
@@ -164,6 +168,14 @@ export const field = defineModifier({
       const t = 1 - (d - inner) / (1 - inner || 1);
       return p.curve === 'smooth' ? smooth(t) : Math.max(0, Math.min(1, ease(p.curve as Ease, t)));
     };
+    if (p.contain === 'points') {
+      const children = ctx.children.filter((c) => c.enabled && c.def.kind === 'deformer');
+      if (!children.length || !geo.shapes.length) return geo;
+      return weighedDeformers(geo, children, ctx, (q) => {
+        const w = falloff(distance(toField(q)));
+        return Math.max(0, Math.min(1, (p.invert ? 1 - w : w) * p.amount));
+      });
+    }
     const earlier = p.blend === 'normal' ? undefined : weightsBefore(geo, ctx.id);
     const wake = p.decay > 0 ? wakeOf(`${ctx.id ?? ''}|${p.unit}|${space ? space.world.join(',') : ''}`, p.time) : null;
     // A Noise by each element's centre is a rule a renderer can follow by itself, after others that are too.

@@ -33,6 +33,7 @@ function mapSourcesOf(type: string, q: Record<string, unknown> | undefined): str
   if (!q) return [];
   if (type === 'displace') return q.from === 'object' && typeof q.source === 'string' && q.source ? [q.source] : [];
   if (type === 'relief') return q.height === 'object' && typeof q.source === 'string' && q.source ? [q.source] : [];
+  if (type === 'lift') return q.from === 'object' && typeof q.source === 'string' && q.source ? [q.source] : [];
   if (type === 'reaction') return Array.isArray(q.zones) ? q.zones.filter((id): id is string => typeof id === 'string' && !!id) : [];
   return [];
 }
@@ -1046,8 +1047,9 @@ export function createDocumentEvaluator(
         const q = inst.params as Record<string, unknown> | undefined;
         for (const id of mapSourcesOf(inst.type, q)) {
           mapIds.add(id);
-          if (inst.type !== 'relief') continue;
-          const mapping = q!.mapping === 'world' ? 'world' : 'local';
+          if (inst.type !== 'relief' && inst.type !== 'lift') continue;
+          // (Lift's is laid over the object itself: its box, in the drawing's coordinates, says where.)
+          const mapping = inst.type === 'relief' && q!.mapping === 'world' ? 'world' : 'local';
           heightIds.set(heightKey(id, mapping), { source: id, mapping });
         }
         if (inst.children) lookForMaps(inst.children);

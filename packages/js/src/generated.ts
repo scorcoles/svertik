@@ -602,6 +602,62 @@ export function spherize(params?: SpherizeParams, ...rest: EffectRest<SpherizePa
 export function spherize(name: string, params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): Effect<SpherizeParams>;
 export function spherize(...args: unknown[]): Effect<SpherizeParams> { return effect<SpherizeParams>("spherize", ...(args as [])); }
 
+export interface LiftParams {
+  /** From. Default "noise". */
+  from?: "noise" | "object";
+  /** Object. Default "". Only when from is object. */
+  source?: Ref;
+  /** Softness. Default 12. 0 to 400. In px. Only when from is object. */
+  softness?: Num;
+  /** Edge. Default "center". Only when from is object. */
+  edge?: "center" | "outside" | "inside";
+  /** Height. Default 0.15. 0 to 1. In fractions of the size. */
+  height?: Num;
+  /** Frequency. Default 3. 0.1 to 40. Only when from is noise. */
+  scale?: Num;
+  /** Detail. Default 3. 1 to 4. Only when from is noise. */
+  octaves?: Num;
+  /** Tilt. Default 60. 0 to 89. */
+  tilt?: Num;
+  /** Turn. Default 0. */
+  turn?: Num;
+  /** Perspective. Default 0. 0 to 1. */
+  perspective?: Num;
+  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  center?: [Num, Num];
+  /** Default 0. Only when from is noise. */
+  evolution?: Num;
+  /** Default 1. Only when from is noise. */
+  seed?: Num;
+}
+
+/** Lift. Raises the drawing into a relief of smooth noise and shows it tilted, as a sheet held in front of the camera and leant back. Height (a fraction of the drawing's size), Frequency and Detail shape the relief, Evolution moves it and Seed changes it; Tilt leans it (0: seen from straight above, flat; towards 90: edge on), Turn sets the way it leans, Perspective makes what comes nearer larger, about Center. From Object takes the height from another object's brightness instead (white the highest: a hidden gradient, text or picture), Softness px soft at its edges: 0 sharp steps, more gentle slopes; Edge says where that slope lies: across the outline (Center), wholly Outside it (the object keeps its full height up to its outline) or Inside it (nothing rises past the outline; a Softness over half the object's thickness leaves it low). The noise's values are not used then. Points spread evenly over the sheet bunch up where it is seen edge on: after Dust, folds appear there by themselves, bright ridges of dust; lines become a landscape of wire. In svertikGL it bends the drawing on the GPU, after a Clone or Dust too. */
+export function lift(params?: LiftParams, ...rest: EffectRest<LiftParams>): Effect<LiftParams>;
+export function lift(name: string, params?: LiftParams, ...rest: EffectRest<LiftParams>): Effect<LiftParams>;
+export function lift(...args: unknown[]): Effect<LiftParams> { return effect<LiftParams>("lift", ...(args as [])); }
+
+export interface AttractorParams {
+  /** Targets. Default []. */
+  targets?: Ref[];
+  /** Towards. Default "outline". */
+  to?: "center" | "outline";
+  /** Move. Default "elements". */
+  move?: "elements" | "points";
+  /** Center. Default [0.5,0.5]. In fractions of the size. */
+  center?: [Num, Num];
+  /** Strength. Default 0.5. 0 to 1. */
+  strength?: Num;
+  /** Repel. Default false. */
+  repel?: boolean;
+  /** Reach. Default 300. 1 to 4000. In px. */
+  reach?: Num;
+}
+
+/** Attractor. Pulls the drawing's points towards other objects (Targets, as they are now: they may be hidden or move), or towards Center when there are none. Strength is how hard, as a share of Reach; Repel pushes them away instead. Towards Outline (the default) measures from the targets' outlines: Repel clears their inside (all of it at full Strength) and keeps what is near away from their edges, the pull brings points onto the outline; Towards Center goes by the centre of each. Move › Elements (the default) shifts each element (Clone copy, letter, piece) whole, by where its centre goes: they gather or clear out without bending; Points bends the drawing itself. Dust's grains move whole: they leave a gap, never a smear. Reach (px) is how far it is felt, fading smoothly to nothing there. A point never goes past the target, and several targets pull one after another. Nothing is simulated. Nested in a Field with Contain › Points it acts only where the field is; after Rigid Pieces it moves each copy or piece whole instead of bending it. In svertikGL it is a GPU warp, after a Clone or Dust too. */
+export function attractor(params?: AttractorParams, ...rest: EffectRest<AttractorParams>): Effect<AttractorParams>;
+export function attractor(name: string, params?: AttractorParams, ...rest: EffectRest<AttractorParams>): Effect<AttractorParams>;
+export function attractor(...args: unknown[]): Effect<AttractorParams> { return effect<AttractorParams>("attractor", ...(args as [])); }
+
 export interface TwistParams {
   /** Default [0.5,0.5]. In fractions of the size. */
   center?: [Num, Num];
@@ -2637,7 +2693,7 @@ export interface FieldParams {
   /** Default 1. Only when shape is noise. */
   seed?: Num;
   /** Contain. Default "center". */
-  contain?: "center" | "full" | "partial";
+  contain?: "center" | "full" | "partial" | "points";
   /** Softness. Default 0.5. 0 to 1. Only when shape is circle or linear or box or object or noise. */
   softness?: Num;
   /** Curve. Default "smooth". */
@@ -4098,6 +4154,12 @@ declare module './core' {
     /** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */
     spherize(params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): this;
     spherize(name: string, params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): this;
+    /** Lift. Raises the drawing into a relief of smooth noise and shows it tilted, as a sheet held in front of the camera and leant back. Height (a fraction of the drawing's size), Frequency and Detail shape the relief, Evolution moves it and Seed changes it; Tilt leans it (0: seen from straight above, flat; towards 90: edge on), Turn sets the way it leans, Perspective makes what comes nearer larger, about Center. From Object takes the height from another object's brightness instead (white the highest: a hidden gradient, text or picture), Softness px soft at its edges: 0 sharp steps, more gentle slopes; Edge says where that slope lies: across the outline (Center), wholly Outside it (the object keeps its full height up to its outline) or Inside it (nothing rises past the outline; a Softness over half the object's thickness leaves it low). The noise's values are not used then. Points spread evenly over the sheet bunch up where it is seen edge on: after Dust, folds appear there by themselves, bright ridges of dust; lines become a landscape of wire. In svertikGL it bends the drawing on the GPU, after a Clone or Dust too. */
+    lift(params?: LiftParams, ...rest: EffectRest<LiftParams>): this;
+    lift(name: string, params?: LiftParams, ...rest: EffectRest<LiftParams>): this;
+    /** Attractor. Pulls the drawing's points towards other objects (Targets, as they are now: they may be hidden or move), or towards Center when there are none. Strength is how hard, as a share of Reach; Repel pushes them away instead. Towards Outline (the default) measures from the targets' outlines: Repel clears their inside (all of it at full Strength) and keeps what is near away from their edges, the pull brings points onto the outline; Towards Center goes by the centre of each. Move › Elements (the default) shifts each element (Clone copy, letter, piece) whole, by where its centre goes: they gather or clear out without bending; Points bends the drawing itself. Dust's grains move whole: they leave a gap, never a smear. Reach (px) is how far it is felt, fading smoothly to nothing there. A point never goes past the target, and several targets pull one after another. Nothing is simulated. Nested in a Field with Contain › Points it acts only where the field is; after Rigid Pieces it moves each copy or piece whole instead of bending it. In svertikGL it is a GPU warp, after a Clone or Dust too. */
+    attractor(params?: AttractorParams, ...rest: EffectRest<AttractorParams>): this;
+    attractor(name: string, params?: AttractorParams, ...rest: EffectRest<AttractorParams>): this;
     /** Twist. A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. */
     twist(params?: TwistParams, ...rest: EffectRest<TwistParams>): this;
     twist(name: string, params?: TwistParams, ...rest: EffectRest<TwistParams>): this;
@@ -4547,6 +4609,8 @@ export const EFFECT_METHODS = {
   transform: "transform",
   rotate3d: "rotate3d",
   spherize: "spherize",
+  lift: "lift",
+  attractor: "attractor",
   twist: "twist",
   bend: "bend",
   bones: "bones",

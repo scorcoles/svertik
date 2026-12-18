@@ -34,6 +34,8 @@ import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
 import { fluidFits } from './fluid';
+import { heightMapOf } from './height';
+import { gridTexture } from './grids';
 import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
@@ -522,6 +524,8 @@ export function createPainter(tag = ''): Painter {
   // shapes on them change; their table (four texels a shape: its matrix and depth, its fill, its stroke) every frame.
   interface Sheet { mesh: PassMesh; members: Built[]; table: ReturnType<typeof texture>; data: Float32Array; rows: number }
   const sheets: Sheet[] = [];
+  /** Shapes on one sheet at most (a texture's rows). */
+  const MAX_SHEET_ROWS = 8192;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type N = any;
   const tableOf = (rows: number, data: Float32Array) => {
@@ -887,6 +891,8 @@ export function createPainter(tag = ''): Painter {
         }
         // A single shape in one mesh, flat (no perspective): on the sheet, with the others.
         if (built.tint && first.sheet) {
+          // (A sheet's table is a texture, a row a shape: past the rows a texture may have, another sheet.)
+          if (waiting.length >= MAX_SHEET_ROWS) closeSheet();
           waiting.push({ built, matrix: first.matrix });
           waitingVertices += built.tint.position.length / 3;
           return;
@@ -1151,7 +1157,14 @@ export function createPainter(tag = ''): Painter {
         uniforms.tints.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = tints[i]!.values[j]!; }));
         uniforms.warps.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = warps[i]!.values[j] ?? 0; }));
         // (A Noise's seed: the rows of the tables its two noises are in.)
-        warps.forEach((warp, i) => { if (warp.type === 'noise') { uniforms.warps[i]![5]!.value = tables.row(warp.values[5]!); uniforms.warps[i]![6]!.value = tables.row(warp.values[5]! + 7919); } });
+        warps.forEach((warp, i) => { if (warp.type === 'noise') { uniforms.warps[i]![5]!.value = tables.row(warp.values[5]!); uniforms.warps[i]![6]!.value = tables.row(warp.values[5]! + 7919); } else if (warp.type === 'lift') uniforms.warps[i]![5]!.value = tables.row(warp.values[5]!);
+          else if (warp.type === 'attractfield') { if (warp.grid && uniforms.attractMap) uniforms.attractMap.value = gridTexture(warp.grid); }
+          else if (warp.type === 'liftmap') {
+            // (The object a Lift reads, as the view painted it this frame: until then, the noise alone.)
+            const got = warp.map ? heightMapOf(warp.map) : null, us = uniforms.warps[i]!;
+            if (got && uniforms.liftMap) { uniforms.liftMap.value = got.texture; us[4]!.value = got.part[0]; us[5]!.value = got.part[1]; }
+            us[6]!.value = got && uniforms.liftMap ? 1 : 0;
+          } });
         uniforms.pre.forEach((us, i) => us.forEach((u: { value: number }, j: number) => { u.value = pre[i]!.values[j] ?? 0; }));
         if (tex && uniforms.texture) updateTexture(uniforms.texture, tex, undefined, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true });
         if (grad && uniforms.gradient) updateGradient(uniforms.gradient, grad, gradientBox(layout.drawing));
@@ -1171,7 +1184,7 @@ export function createPainter(tag = ''): Painter {
         }
         // (A picture that stays in the document is not laid on the copies' drawing: the height map covers that one.)
         if (rel && uniforms.relief) updateRelief(uniforms.relief, rel, { subpaths: layout.drawing.subpaths, toLocal: IDENTITY, local: true, ...(pic && pic.mapping !== 'world' ? { picture: pictureAt, tiling: tilingOf(shape) } : {}) });
-        if (rigid) {
+        if (rigid || warpKinds.includes('whole')) {
           // Each copy's pivot: its drawing's centre; its turn measured a short step away (the engine's mapDeformer).
           const b = rigidPivot(layout.drawing);
           (uniforms.rigid as unknown as { value: { set(x: number, y: number, z: number): void } }).value.set(b[0], b[1], b[2]);
@@ -1267,7 +1280,7 @@ export function createPainter(tag = ''): Painter {
         built.warps.forEach((us, i) => {
           const { type, values } = warps[i]!;
           us.forEach((u, j) => { u.value = values[j] ?? 0; });
-          if (type === 'noise') { us[5]!.value = tables.row(values[5]!); us[6]!.value = tables.row(values[5]! + 7919); }
+          if (type === 'noise') { us[5]!.value = tables.row(values[5]!); us[6]!.value = tables.row(values[5]! + 7919); } else if (type === 'lift') us[5]!.value = tables.row(values[5]!);
         });
         if (light && built.relief) updateRelief(built.relief, light, { subpaths: drawing.subpaths, toLocal: IDENTITY });
         built.marble.update(spec as never, tables);

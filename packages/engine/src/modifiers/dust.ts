@@ -68,6 +68,25 @@ export const dust = defineModifier({
       next += marks.count;
       for (const shape of made) out.push(shape);
     });
+    // Packed, the grains of one look from every shape go together: as many packs as looks, however many shapes.
+    if (ctx.packed) {
+      const merged: Shape[] = [];
+      const found = new Map<SubPath[], Map<string, number>>();
+      for (const shape of out) {
+        if (!shape.packed) { merged.push(shape); continue; }
+        const key = JSON.stringify(shape.style);
+        let byStyle = found.get(shape.packed.source);
+        if (!byStyle) found.set(shape.packed.source, (byStyle = new Map()));
+        const at = byStyle.get(key);
+        if (at === undefined) { byStyle.set(key, merged.length); merged.push(shape); continue; }
+        const a = merged[at]!.packed!, b = shape.packed;
+        const matrices = new Float64Array(a.matrices.length + b.matrices.length);
+        matrices.set(a.matrices); matrices.set(b.matrices, a.matrices.length);
+        merged[at] = { ...merged[at]!, packed: { ...a, matrices, box: [Math.min(a.box[0], b.box[0]), Math.min(a.box[1], b.box[1]), Math.max(a.box[2], b.box[2]), Math.max(a.box[3], b.box[3])] } };
+      }
+      out.length = 0;
+      for (const shape of merged) out.push(shape);
+    }
     return { viewBox: geo.viewBox, shapes: out };
   },
 });
@@ -353,7 +372,8 @@ function grainElements(marks: Marks, shape: string, first: number): Shape[] {
   order.forEach(({ at, i, style, level }, k) => {
     const { matrix, variant } = grainMatrix(at, i, shape);
     const source = unitMark(shape, variant, level);
-    out.push(placedCopy({ ...marks.meta, style, instance: { source, matrix }, clone: first + k }, source, matrix, true));
+    // (A grain is moved whole by the deformers after it, never bent: it leaves a gap, not a smear.)
+    out.push(placedCopy({ ...marks.meta, style, instance: { source, matrix }, clone: first + k, rigidGroup: first + k, rigidAmount: 1, rigidPivot: 'center' }, source, matrix, true));
   });
   return out;
 }

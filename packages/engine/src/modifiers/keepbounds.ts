@@ -51,6 +51,15 @@ export const keepbounds = defineModifier({
       const u = (x - b.x) / b.width, v = (y - b.y) / b.height;
       return smoothstep(soft, 1 - Math.abs(2 * u - 1)) * smoothstep(soft, 1 - Math.abs(2 * v - 1));
     };
+    return weighedDeformers(geo, children, ctx, weight);
+  },
+});
+
+/**
+ * The deformers `children` applied to `geo`, each point going only `weight(point)` of the way they take it (0: stays,
+ * 1: all of it): Keep Bounds' edges and Field's Points.
+ */
+export function weighedDeformers(geo: Geometry, children: ResolvedModifier[], ctx: ModifierContext, weight: (q: Vec2) => number): Geometry {
     // Where the children take each point, sent through them as loose points of their own (nothing to subdivide
     // or follow), so any deformer that moves points by where they are answers for it. First, the points the
     // deformation asks for: each the weight reaches moved a hair (as it will be), so a piece marked rigid asks
@@ -76,5 +85,4 @@ export const keepbounds = defineModifier({
       if (!d) remember(q, (d = through([q])?.[0] ?? q));
       return [q[0] + (d[0] - q[0]) * w, q[1] + (d[1] - q[1]) * w];
     }, ctx.resolution);
-  },
-});
+}

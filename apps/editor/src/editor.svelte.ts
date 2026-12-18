@@ -142,7 +142,7 @@ const pointHolders = new Set(['keepbounds', 'intersection', 'overlap']);
  * The deformers Intersection and Overlap take: those that say where any point goes by itself. The rest of the kind
  * need the whole path (Round Corners, Roughen, Morph…), its elements (Arrange, Keep…) or a simulation, and would do nothing there.
  */
-const pointDeformers = new Set(['transform', 'rotate3d', 'spherize', 'twist', 'bend', 'bones', 'taper', 'gather', 'compress', 'shear', 'wave', 'ripple', 'noise', 'melt', 'cylinder', 'perspective', 'fold', 'tunnel', 'envelope', 'pathwrap']);
+const pointDeformers = new Set(['transform', 'rotate3d', 'lift', 'attractor', 'spherize', 'twist', 'bend', 'bones', 'taper', 'gather', 'compress', 'shear', 'wave', 'ripple', 'noise', 'melt', 'cylinder', 'perspective', 'fold', 'tunnel', 'envelope', 'pathwrap']);
 /** The effectors that rebuild each copy's shape with the Shape they hold. */
 export const shapeHolders = new Set(['each', 'field', 'range', 'stagger']);
 export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersection', 'overlap']);

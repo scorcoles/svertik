@@ -513,7 +513,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   // Cutting the drawing into pieces, or part of it away.
   boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut',
   // Remaking its outline.
-  metaball: 'Deform', expand: 'Deform', inline: 'Deform',
+  metaball: 'Deform', expand: 'Deform', inline: 'Deform', lift: 'Deform', attractor: 'Deform',
   // Movement, simulation and following other objects.
   // Live inside Each and Event, with the effectors.
   shapevalues: 'Effect', sound: 'Effect',

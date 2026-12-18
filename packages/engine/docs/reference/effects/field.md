@@ -21,7 +21,7 @@ Takes nested effects (`children`), weighted per element by its position. Nested 
 | `coverage` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `shape` is `noise` |
 | `speed` | number | `0` | min 0, max 10, step 0.01 | only when `shape` is `noise` |
 | `seed` | seed | `1` | integer | only when `shape` is `noise` |
-| `contain` | enum | `"center"` | `center`, `full`, `partial` | not animatable |
+| `contain` | enum | `"center"` | `center`, `full`, `partial`, `points` | not animatable |
 | `softness` | number | `0.5` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `shape` is `circle` or `linear` or `box` or `object` or `noise` |
 | `curve` | enum | `"smooth"` | `smooth`, `linear`, `ease-in`, `ease-out`, `ease-in-out`, `expo-in`, `expo-out`, `bounce-out` | not animatable |
 | `angle` | angle | `0` | degrees | only when `shape` is `circle` or `linear` or `box` |

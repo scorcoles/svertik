@@ -1,7 +1,7 @@
 // The engine's effects as svertikGL evaluates them: the ones with a GPU version leave their work to the painter.
 import type { ModifierDef, Shape } from '@svertik/engine';
 import { deferredNoise } from './deform';
-import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorph, deferredEach, deferredStyles, deferredRope, deferredEnds, deferredKeepBounds, deferredRigidPieces, deferredTexture, deferredImageFill, deferredRelief, deferredSwarm, deferredHop, deferredWarps, deferredWeighted, deferredFlow, deferredWind, deferredDust, weighGL, fieldChained, unchained } from './each';
+import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorph, deferredEach, deferredStyles, deferredRope, deferredEnds, deferredKeepBounds, deferredRigidPieces, deferredTexture, deferredImageFill, deferredRelief, deferredSwarm, deferredHop, deferredWarps, deferredWeighted, deferredFlow, deferredWind, deferredDust, weighGL, fieldChained, fieldPoints, unchained } from './each';
 import { deferredEvent } from './event';
 import { deferredParticles } from './particles';
 import { deferredMarble } from './marble';
@@ -16,6 +16,7 @@ const weighted = (d: ModifierDef<any>): ModifierDef<any> => ({
   // (Dust's grains come as batches: a Field adds to their chain; the others take them as shapes.)
   batchesOf: d.type === 'field' ? ['dust'] : d.batchesOf,
   apply: (geo, p, ctx) => {
+    if (d.type === 'field' && p.contain === 'points') return fieldPoints(d, geo, p, ctx);
     if (geo.shapes.some((shape) => (shape.batch as { chain?: unknown } | undefined)?.chain)) {
       const out = d.type === 'field' ? fieldChained(d, geo, p, ctx) : null;
       return out ?? d.apply(unchained(geo), p, ctx.final ? { ...ctx, weigh: weighGL } : ctx);

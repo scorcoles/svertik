@@ -41,7 +41,7 @@ export interface Gizmo {
  * Effects whose actuator goes in a fixed box in a canvas corner, not over the drawing
  * (Rotate 3D: its rings covered too much). Built on CORNER_BOX, in the box's pixels.
  */
-export const cornerTypes = new Set(['rotate3d']);
+export const cornerTypes = new Set(['rotate3d', 'lift']);
 export const CORNER_SIZE = 128;
 export const CORNER_BOX: Bounds = { x: 0, y: 0, width: CORNER_SIZE, height: CORNER_SIZE };
 
@@ -259,6 +259,30 @@ const builders: Record<string, (p: Params, b: Bounds) => Gizmo> = {
         { at: [c[0] + Math.cos(az - Math.PI / 2) * R, c[1] + Math.sin(az - Math.PI / 2) * R], label: 'Spin Z', drag: spinZ, tone: 'z' },
         { at: [c[0] + Math.sin(ax) * r * k, c[1] - Math.cos(ax) * r], label: 'Tilt X', drag: trackball, tone: 'x' },
         { at: [c[0] + Math.sin(ay) * r, c[1] + Math.cos(ay) * r * k], label: 'Tilt Y', drag: trackball, tone: 'y' },
+      ],
+    };
+  },
+
+  lift(p, b) {
+    // As Transform 3D's, in the corner box: the ring turns the way the sheet leans (Turn); dragging inside leans it
+    // (Tilt, down leans it back). The sheet shows as a circle squashed by its tilt, along its turn.
+    const c = center(b);
+    const R = sizeOf(b) * 0.38;
+    // (Values left at their defaults aren't stored: read as Lift's own.)
+    const num = (v: unknown, fallback: number) => (Number.isFinite(Number(v ?? fallback)) ? Number(v ?? fallback) : fallback);
+    const tilt = num(p.tilt, 60), turnAngle = num(p.turn, 0);
+    const spin: Drag = (p0, from, to, snap) => ({ turn: snapDeg(num(p0.turn, 0) + turn(c, from, to), snap) });
+    const lean: Drag = (p0, from, to, snap) => ({ tilt: Math.max(0, Math.min(89, snapDeg(num(p0.tilt, 60) + (to[1] - from[1]) * (90 / (2 * R)), snap))) });
+    const r = R * 0.8, seen = r * Math.cos(rad(tilt)), tr = rad(turnAngle);
+    return {
+      lines: [
+        { pts: ellipse(c, R * 0.86, R * 0.86), closed: true, area: true, label: 'Tilt', drag: lean },
+        { pts: ellipse(c, R, R), closed: true, tone: 'z', ribbon: true, label: 'Turn', drag: spin },
+        { pts: ellipse(c, r, Math.max(1, seen), turnAngle), closed: true, tone: 'x', ribbon: true, label: 'Tilt' },
+      ],
+      handles: [
+        { at: [c[0] + Math.cos(tr - Math.PI / 2) * R, c[1] + Math.sin(tr - Math.PI / 2) * R], label: 'Turn', drag: spin, tone: 'z' },
+        { at: [c[0] + Math.sin(tr) * seen, c[1] - Math.cos(tr) * seen], label: 'Tilt', drag: lean, tone: 'x' },
       ],
     };
   },

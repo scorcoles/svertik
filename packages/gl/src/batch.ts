@@ -1,17 +1,17 @@
 // The shader of svertikGL's Each (each.ts): every copy placed, bent and coloured on the GPU, from its floats
 // (each.ts's COPY), the frame's values (uniforms) and the Each's nested effects compiled into the shader itself.
 // `copyOf` in each.ts is the same thing on the CPU, step by step: change them together.
-import { ELEMENT_FIELDS } from '@svertik/engine';
+import { ELEMENT_FIELDS, LIFT_TAPS } from '@svertik/engine';
 import type { InstancedInterleavedBuffer } from 'three';
 import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
-import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instanceIndex, instancedBufferAttribute, length, normalize, max, min, mix, modelWorldMatrix, pow, select, sin, smoothstep, sqrt, texture, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, atan, attribute, cbrt, clamp, cos, dot, exp, float, floor, instancedBufferAttribute, instanceIndex, length, max, min, mix, modelWorldMatrix, normalize, pow, select, sign, sin, smoothstep, sqrt, step, texture, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { noiseNode, type NoiseTables } from './deform';
 import { brightness, reliefStep } from './height';
 import { patternSample, relieved, reliefUniforms, textureUniforms, type ReliefKind, type ReliefUniforms, type TextureLook, type TextureUniforms, type Unbent } from './texture';
 import { adjusted, adjustUniforms, sampled, type AdjustUniforms } from './image';
 import { gradientColour, gradientUniforms, type GradientUniforms } from './gradient';
-import { COPY, MAX_FIELD_POINTS, elementSlot, type EachProgram, type EachStep } from './each';
+import { COPY, MAX_FIELD_POINTS, elementSlot, wholeEnd, type EachProgram, type EachStep } from './each';
 import { formulaNode, type Formula, type FormulaNodes } from './formula';
 
 // TSL's node types are too strict to write this with; it works on untyped nodes.
@@ -56,11 +56,17 @@ export interface BatchUniforms {
   picture?: { map: N; across: N; down: N; under: N; tiling: N; shown: N; texels: N; adjust: AdjustUniforms };
   /** A Relief over that Texture or Image Fill. */
   relief?: ReliefUniforms;
+  /** The object a Lift reads its height from (each.ts `liftmap`), painted by the view. */
+  liftMap?: N;
+  /** The distance grid an Attractor › Towards Outline reads (each.ts `attractfield`). */
+  attractMap?: N;
 }
 
 export function batchUniforms(program: EachProgram, warps: readonly string[] = [], tints: readonly string[] = [], fields: readonly string[] = [], textured = false, pictured = false, relief: ReliefKind = '', pre: readonly string[] = [], graded = false): BatchUniforms {
   return {
     ...(relief ? { relief: reliefUniforms(relief) } : {}),
+    ...(warps.includes('liftmap') ? { liftMap: texture(new Picture()) } : {}),
+    ...(warps.includes('attractfield') ? { attractMap: texture(new Picture()) } : {}),
     ...(textured ? { texture: textureUniforms() } : {}),
     ...(graded ? { gradient: gradientUniforms() } : {}),
     ...(pictured ? { picture: { map: texture(new Picture()), across: uniform(new Vector3(1, 0, 0)), down: uniform(new Vector3(0, 1, 0)), under: uniform(new Vector4()), tiling: uniform(0), shown: uniform(0), texels: uniform(new Vector2(1, 1)), adjust: adjustUniforms() } } : {}),
@@ -121,19 +127,71 @@ const scaleOf = (m: M6): N => sqrt(abs(m[0].mul(m[3]).sub(m[1].mul(m[2]))));
  * The warps one after another, with Keep Bounds' brackets: at `keep` the point is held, and at `keepend` it goes
  * only part of the way the warps between took it, by its weight in the box (each.ts `warpAll` on the CPU).
  */
-export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N, tables?: NoiseTables): [N, N] {
+export function warpedAll(kinds: readonly string[], us: N[][], x: N, y: N, tables?: NoiseTables, liftMap?: N, attractMap?: N, pivot?: [N, N]): [N, N] {
   let p: [N, N] = [x, y];
-  const held: { at: [N, N]; u: N[] }[] = [];
+  const held: { at: [N, N]; u: N[]; more?: N[] }[] = [];
+  let skip = -1;
   kinds.forEach((kind, i) => {
-    if (kind === 'foldlight' || kind === 'foldwave') return;
+    if (i <= skip) return;
+    if (kind === 'whole') {
+      // Moved whole (each.ts warpAll): by where the copy's centre, moved by what came before, goes.
+      const end = wholeEnd(kinds.map((type) => ({ type })), i);
+      const at = pivot ? warpedAll(kinds.slice(0, i), us.slice(0, i), pivot[0], pivot[1], tables, liftMap, attractMap) : p;
+      const ax: N = at[0].toVar(), ay: N = at[1].toVar();
+      const to = warpedAll(kinds.slice(i + 1, end), us.slice(i + 1, end), ax, ay, tables, liftMap, attractMap);
+      p = [p[0].add(to[0].sub(ax)).toVar(), p[1].add(to[1].sub(ay)).toVar()];
+      skip = end;
+      return;
+    }
+    if (kind === 'wholeend') return;
+    if (kind === 'foldlight' || kind === 'foldwave' || kind === 'liftview' || kind === 'liftmap' || kind === 'weighmore') return;
     if (kind === 'fold') { p = folded(us[i]!, us[i + 1]!, p[0], p[1]); return; }
+    if (kind === 'attractfield') { if (attractMap) p = attractedBy(us[i]!, attractMap, p[0], p[1]); return; }
+    if (kind === 'lift' && tables) { p = lifted(us[i]!, us[i + 1]!, p[0], p[1], tables, kinds[i + 2] === 'liftmap' && liftMap ? { u: us[i + 2]!, map: liftMap } : undefined); return; }
     if (kind === 'keep') held.push({ at: p, u: us[i]! });
+    else if (kind === 'weigh') held.push({ at: p, u: us[i]!, more: us[i + 1] });
     else if (kind === 'keepend') {
       const from = held.pop();
-      if (from) p = keepFaded(from.u, from.at, p);
+      if (from) p = from.more ? fieldFaded(from.u, from.more, from.at, p) : keepFaded(from.u, from.at, p);
     } else p = warped(kind, us[i]!, p[0], p[1], tables);
   });
   return p;
+}
+
+/**
+ * Attractor › Towards Outline (attractor.ts outlinePoint): `u` the distance grid's corner, cell, columns, rows, reach
+ * and strength (negative: repel); `map` the grid as a texture.
+ */
+function attractedBy(u: N[], map: N, x: N, y: N): [N, N] {
+  const size: N = vec2(u[3]!, u[4]!);
+  const far: N = u[5]!.mul(1.5);
+  const at = (px: N, py: N): N => {
+    const g: N = vec2(px.sub(u[0]!), py.sub(u[1]!)).div(u[2]!);
+    const inside: N = step(0, g.x).mul(step(0, g.y)).mul(step(g.x, size.x.sub(1))).mul(step(g.y, size.y.sub(1)));
+    return mix(far, map.sample(g.add(0.5).div(size)).level(0).r, inside);
+  };
+  const d: N = at(x, y).toVar(), e: N = u[2]!;
+  const ox: N = x.add(e.mul(0.13)).toVar(), oy: N = y.add(e.mul(0.29)).toVar();
+  const nx: N = at(ox.add(e), oy).sub(at(ox.sub(e), oy)).toVar(), ny: N = at(ox, oy.add(e)).sub(at(ox, oy.sub(e))).toVar();
+  const len: N = max(length(vec2(nx, ny)), float(1e-9)).toVar();
+  const fallOf = (t: N): N => { const k: N = clamp(float(1).sub(t.div(u[5]!)), 0, 1); return k.mul(k).mul(float(3).sub(k.mul(2))); };
+  const push: N = u[6]!.mul(u[5]!.mul(fallOf(max(d, float(0)))).sub(min(d, float(0))));
+  const pull: N = sign(d).mul(min(u[6]!.mul(u[5]!).mul(fallOf(abs(d))), abs(d)));
+  const m: N = select(u[6]!.lessThan(0), push, pull).mul(step(1e-6, length(vec2(nx, ny)))).toVar();
+  return [x.sub(nx.div(len).mul(m)).toVar(), y.sub(ny.div(len).mul(m)).toVar()];
+}
+
+/** From `a` towards `b` by the weight of `a` in a Field › Points (`u`, `m`: each.ts `fieldBy`). */
+function fieldFaded(u: N[], m: N[], a: [N, N], b: [N, N]): [N, N] {
+  const dx: N = a[0].sub(u[1]!).toVar(), dy: N = a[1].sub(u[2]!).toVar();
+  const along: N = dx.mul(u[3]!).add(dy.mul(u[4]!)).toVar(), across: N = dy.mul(u[3]!).sub(dx.mul(u[4]!));
+  const lx: N = along.div(u[5]!).toVar(), ly: N = across.div(u[6]!).toVar();
+  const round: N = length(vec2(lx, ly)), square: N = max(abs(lx), abs(ly)), plane: N = max(along, float(0)).div(u[7]!);
+  const d: N = select(u[0]!.greaterThan(1.5), square, select(u[0]!.greaterThan(0.5), plane, round));
+  const t: N = clamp(float(1).sub(d).div(max(float(1).sub(m[0]!), float(1e-6))), 0, 1).toVar();
+  const shaped: N = mix(t.mul(t).mul(float(3).sub(t.mul(2))), t, m[3]!);
+  const w: N = clamp(mix(shaped, float(1).sub(shaped), m[1]!).mul(m[2]!), 0, 1).toVar();
+  return [a[0].add(b[0].sub(a[0]).mul(w)).toVar(), a[1].add(b[1].sub(a[1]).mul(w)).toVar()];
 }
 
 /** From `a` towards `b` by the weight of `a` in the box `u` (x, y, width, height, softness): keepbounds.ts. */
@@ -165,6 +223,47 @@ function folded(u: N[], w: N[], x: N, y: N): [N, N] {
   const height: N = select(u[5]!.greaterThan(0.5), abs(at.sub(Math.PI)).mul(2 / Math.PI).sub(1), cos(at));
   const seen: N = side.div(float(1).sub(w[4]!.mul(height)));
   return [u[0]!.add(t.mul(c)).sub(seen.mul(s)).toVar(), u[1]!.add(t.mul(s)).add(seen.mul(c)).toVar()];
+}
+
+/**
+ * Where a Lift puts a point (engine's lift.ts liftPoint): raised by layered noise (`u`: height px, frequency,
+ * evolution, the box's corner, the tables' row, octaves, how much of the noise) and seen tilted (`w`: centre, tilt,
+ * turn, perspective, size); with `from`, over another object's brightness (its box, how much of its texture it
+ * takes, 1 once painted: each.ts `liftmap`), read in the vertex stage from a coarser level.
+ */
+function lifted(u: N[], w: N[], x: N, y: N, tables: NoiseTables, from?: { u: N[]; map: N }): [N, N] {
+  const noise = noiseNode(tables);
+  const a = x.sub(u[3]!).mul(u[1]!).add(u[2]!).toVar(), b = y.sub(u[4]!).mul(u[1]!).toVar();
+  let sum: N = float(0), total: N = float(0);
+  for (let k = 0, weight = 1, f = 1; k < 4; k++, weight *= 0.5, f *= 2) {
+    const on: N = select(float(k).lessThan(u[6]!), float(weight), float(0));
+    sum = sum.add(noise(a.mul(f).add(k * 17.3), b.mul(f).add(k * 31.7), u[5]!).mul(on));
+    total = total.add(on);
+  }
+  let ground: N = float(0);
+  if (from) {
+    // Softness (m7, px): the height read around the point as lift.ts `softened` does, tap by tap.
+    const m = from.u, w0: N = max(m[2]!, float(1e-6)), h0: N = max(m[3]!, float(1e-6));
+    const tap = (dx: number, dy: number): N => {
+      const at: N = vec2(x.add(m[7]!.mul(dx)).sub(m[0]!).div(w0), y.add(m[7]!.mul(dy)).sub(m[1]!).div(h0)).toVar();
+      const inside: N = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1));
+      return dot(from.map.sample(clamp(at, 0, 1).mul(vec2(m[4]!, m[5]!))).level(1).rgb, vec3(0.2126, 0.7152, 0.0722)).mul(inside);
+    };
+    let soft: N = float(0);
+    for (const [dx, dy, wt] of LIFT_TAPS) soft = soft.add(tap(dx, dy).mul(wt));
+    // Edge (the view's w6, lift.ts `toEdge`): the slope wholly outside the outline (1) or inside it (−1), with Softness.
+    const h: N = soft.div(LIFT_TAPS.reduce((t, [, , wt]) => t + wt, 0)).toVar();
+    const moved: N = select(w[6]!.greaterThan(0.5), min(h.mul(2), float(1)), select(w[6]!.lessThan(-0.5), max(h.mul(2).sub(1), float(0)), h));
+    ground = select(m[7]!.greaterThan(0), moved, h).mul(m[6]!);
+  }
+  const z: N = u[0]!.mul(ground.add(sum.div(max(total, float(1e-6))).mul(u[7]!))).toVar();
+  const ct: N = cos(w[3]!).toVar(), st: N = sin(w[3]!).toVar(), dx: N = x.sub(w[0]!).toVar(), dy: N = y.sub(w[1]!).toVar();
+  const along: N = dx.mul(ct).add(dy.mul(st)).toVar(), across: N = dy.mul(ct).sub(dx.mul(st)).toVar();
+  const c: N = cos(w[2]!).toVar(), s: N = sin(w[2]!).toVar();
+  const seen: N = across.mul(c).sub(z.mul(s)).toVar(), near: N = across.mul(s).add(z.mul(c));
+  const k: N = float(1).div(max(float(0.1), float(1).sub(w[4]!.mul(near).div(max(w[5]!, float(1e-6)))))).toVar();
+  const pu: N = along.mul(k).toVar(), pw: N = seen.mul(k).toVar();
+  return [w[0]!.add(pu.mul(ct)).sub(pw.mul(st)).toVar(), w[1]!.add(pu.mul(st)).add(pw.mul(ct)).toVar()];
 }
 
 export function warped(kind: string, u: N[], x: N, y: N, tables?: NoiseTables): [N, N] {
@@ -218,6 +317,13 @@ export function warped(kind: string, u: N[], x: N, y: N, tables?: NoiseTables): 
     const phi = a.div(u[2]).toVar(), r = u[2].sub(v).toVar();
     const na = r.mul(sin(phi)).toVar(), nv = u[2].sub(r.mul(cos(phi))).toVar();
     return [select(along, u[0].add(na), u[0].sub(nv)).toVar(), select(along, u[1].add(nv), u[1].add(na)).toVar()];
+  }
+  if (kind === 'attract') {
+    // Towards (u0, u1) by strength u3 × reach u2, fading smoothly to nothing at the reach, never past it (attractor.ts).
+    const dx = u[0].sub(x).toVar(), dy = u[1].sub(y).toVar(), d = length(vec2(dx, dy)).toVar();
+    const t = clamp(float(1).sub(d.div(u[2])), 0, 1).toVar();
+    const m = min(u[3].mul(u[2]).mul(t.mul(t).mul(float(3).sub(t.mul(2)))), d).div(max(d, float(1e-9))).toVar();
+    return [x.add(dx.mul(m)).toVar(), y.add(dy.mul(m)).toVar()];
   }
   if (kind === 'ripple') {
     const dx = x.sub(u[4]).toVar(), dy = y.sub(u[5]).toVar();
@@ -509,10 +615,12 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         [x, y] = rest(at[0].add(off[0]).toVar(), at[1].add(off[1]).toVar());
       }
     } else [x, y] = place(src);
+    // Each copy's centre, placed: what a `whole` bracket moves it by (Attractor › Move › Elements).
+    const copyCentre: [N, N] | undefined = warps.includes('whole') ? (([cx, cy]) => [cx.toVar(), cy.toVar()] as [N, N])(place(vec2(uniforms.rigid.x, uniforms.rigid.y))) : undefined;
     if (warps.length && rigid) {
       // Rigid Pieces: each copy moved whole, as the engine's mapDeformer does: its pivot (the drawing's centre, placed)
       // goes where the warps take it, and the copy turns as they turn what is a short step to its right.
-      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay, tables);
+      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay, tables, uniforms.liftMap, uniforms.attractMap, copyCentre);
       const pivot = place(vec2(uniforms.rigid.x, uniforms.rigid.y));
       const px: N = pivot[0].toVar(), py: N = pivot[1].toVar();
       const at = all(px, py), along = all(px.add(uniforms.rigid.z), py);
@@ -540,7 +648,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       const ox = x.sub(cx).toVar(), oy = y.sub(cy).toVar();
       const wide = length(vec2(ox, oy)).toVar();
       const step = max(wide.mul(0.05), float(0.01)).toVar();
-      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay, tables);
+      const all = (ax: N, ay: N): [N, N] => warpedAll(warps, uniforms.warps, ax, ay, tables, uniforms.liftMap, uniforms.attractMap, copyCentre);
       const at = all(cx, cy), alongX = all(cx.add(step), cy), alongY = all(cx, cy.add(step));
       const jxx = alongX[0].sub(at[0]).toVar(), jxy = alongX[1].sub(at[1]).toVar(), jyx = alongY[0].sub(at[0]).toVar(), jyy = alongY[1].sub(at[1]).toVar();
       // (Mirrored by the warp: the push still goes outwards.)
@@ -695,7 +803,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
   });
   if (prePoint) warps.forEach((kind, i) => {
     if (kind !== 'fold' || warps[i + 1] !== 'foldwave' || warps[i + 2] !== 'foldlight') return;
-    const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y, tables);
+    const [bx, by] = warpedAll(warps.slice(0, i), uniforms.warps.slice(0, i), prePoint.x, prePoint.y, tables, uniforms.liftMap, uniforms.attractMap);
     foldLit(uniforms.warps[i]!, uniforms.warps[i + 1]!, uniforms.warps[i + 2]!, bx, by, null);
   });
   return { position: position as unknown as Node, color: shown as unknown as Node, opacity: seen as unknown as Node };

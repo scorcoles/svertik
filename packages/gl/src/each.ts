@@ -12,11 +12,11 @@
 // polygon's radius): see stretchOf. Anything else stays with the engine's Each.
 import type { MarbleBatch } from './marble';
 import {
-  IDENTITY, arrangeMoves, bounds, builtins, rng, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
+  IDENTITY, arrangeMoves, bounds, heightKey, builtins, rng, echoesOf, elementsOf, alongMoves, flockAt, foldPoint, foldSheet, type FoldSheet, swarmSpots, hopShifts, type HopSettings, hslToRgb, instanceOf, isNumericExpression, mapPoints, mixColor, multiply, noise2D, parseColor, rgbToHsl, rgbToOklab, swarmGoals, obstaclesIn, type SwarmObstacles, SWARM_OBSTACLES, toHex, fromFraction, ropePoints, ROPE_KEEP, ropeGrip, tiesOf,
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
-import { spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
+import { attractPoint, attractionsOf, type DistanceGrid, edgeOf, liftPoint, liftView, spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
 import { flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
@@ -1211,6 +1211,8 @@ export const deferredDust: ModifierDef<any> = {
       let offset = 0;
       for (const batch of batches) { batch!.chain = { base: batch!.binding.layout, children: [], custom: {}, offset, total }; offset += batch!.binding.layout.count; }
     }
+    // (Each grain moved whole by the deformers after it: a gap, never a smear.)
+    for (const batch of batches) if (batch) batch.rigid = true;
     return { viewBox: made.viewBox, shapes: [...made.shapes.filter((shape) => !shape.packed), ...out] };
   },
 };
@@ -1242,7 +1244,7 @@ function chainOf(geo: Geometry): EachBatch[] | null {
   const out: EachBatch[] = [];
   for (const shape of geo.shapes) {
     const batch = eachBatchOf(shape);
-    if (!batch?.chain || batch.warps?.length || batch.pre?.length || batch.tints?.length || batch.flock || batch.fields?.length || batch.ropes || batch.settle || batch.rigid) return null;
+    if (!batch?.chain || batch.warps?.length || batch.pre?.length || batch.tints?.length || batch.flock || batch.fields?.length || batch.ropes || batch.settle) return null;
     out.push(batch);
   }
   return out;
@@ -1318,6 +1320,7 @@ function chained(geo: Geometry, packs: EachBatch[], children: ResolvedModifier[]
     }
     batch.chain = { ...chain, children: all, custom: values, ...(reads ? { expressions: reads } : {}), ...(w ? { weights: w } : {}) };
     if (old.weave) batch.weave = old.weave;
+    if (old.rigid) batch.rigid = true;
     out.push({ ...geo.shapes[n]!, subpaths: batch.binding.layout.outline, batch });
   }
   return { viewBox: geo.viewBox, shapes: out };
@@ -1683,8 +1686,10 @@ export interface Warp {
    * `keep` and `keepend` bracket the warps of a Keep Bounds: `keep` holds its box (x, y, width, height) and softness,
    * and at `keepend` each point goes only that part of the way the warps between took it (batch.ts `keptBy`).
    */
-  type: 'spherize' | 'twist' | 'tunnel' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'noise' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight';
-  values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number }
+  type: 'spherize' | 'twist' | 'tunnel' | 'cylinder' | 'wave' | 'bend' | 'ripple' | 'noise' | 'taper' | 'shear' | 'compress' | 'perspective' | 'keep' | 'keepend' | 'fold' | 'foldwave' | 'foldlight' | 'lift' | 'liftview' | 'weigh' | 'weighmore' | 'attract' | 'liftmap' | 'attractfield' | 'whole' | 'wholeend';
+  values: number[]; /** Across what it bends (how short the outline's pieces must be). */ size: number;
+  /** `liftmap`: the height map (Geometry.heights' key) the painter gives it. */ map?: string;
+  /** `attractfield`: the distance grid the painter gives it as a texture. */ grid?: DistanceGrid }
 
 /** Keep Bounds' weight of a point in its box (`keep`'s values): 0 on the outline, 1 from `softness` in (keepbounds.ts). */
 export function keptBy(u: readonly number[], x: number, y: number): number {
@@ -1692,21 +1697,90 @@ export function keptBy(u: readonly number[], x: number, y: number): number {
   return step(1 - Math.abs((2 * (x - u[0]!)) / (u[2] || 1) - 1)) * step(1 - Math.abs((2 * (y - u[1]!)) / (u[3] || 1) - 1));
 }
 
+/**
+ * A Field › Points' weight of a point (`weigh`'s values: shape 0 circle, 1 linear, 2 box, centre, its direction, half
+ * width and height, fade distance; `weighmore`'s: inner edge, invert, amount, 1 for a linear curve): field.ts.
+ */
+export function fieldBy(u: readonly number[], m: readonly number[], x: number, y: number): number {
+  const dx = x - u[1]!, dy = y - u[2]!, along = dx * u[3]! + dy * u[4]!, across = -dx * u[4]! + dy * u[3]!;
+  const lx = along / u[5]!, ly = across / u[6]!;
+  const d = u[0] === 1 ? Math.max(0, along) / u[7]! : u[0] === 2 ? Math.max(Math.abs(lx), Math.abs(ly)) : Math.hypot(lx, ly);
+  const t = Math.max(0, Math.min(1, (1 - d) / Math.max(1e-6, 1 - m[0]!)));
+  const w = m[3] === 1 ? t : t * t * (3 - 2 * t);
+  return Math.max(0, Math.min(1, (m[1] ? 1 - w : w) * m[2]!));
+}
+
+/** The brackets of a Field › Points for the shader; undefined when its field is one the shader can't weigh. */
+function fieldBracket(p: Record<string, any>, b: Bounds, scene: unknown): Warp[] | undefined {
+  const code = ({ circle: 0, linear: 1, box: 2 } as Record<string, number>)[p.shape];
+  if (code === undefined || scene || (p.curve !== 'smooth' && p.curve !== 'linear') || !(b.width > 0) || !(b.height > 0)) return undefined;
+  const size = Math.max(b.width, b.height), c = fromFraction(b, p.center), a = (Number(p.angle) * Math.PI) / 180;
+  return [
+    { type: 'weigh', values: [code, c[0], c[1], Math.cos(a), Math.sin(a), Math.max(1e-6, (p.width * size) / 2), Math.max(1e-6, (p.height * size) / 2), Math.max(1e-6, p.distance * size)], size: Infinity },
+    { type: 'weighmore', values: [1 - Math.max(0, Math.min(1, p.softness)), p.invert ? 1 : 0, p.amount, p.curve === 'linear' ? 1 : 0], size: Infinity },
+  ];
+}
+
+/**
+ * Field › Points on the GPU: its deformers, when the shader can do them all, between brackets that weigh each point
+ * by the field (Warp `weigh`); another field, or a deformer it can't do: the engine's.
+ */
+export function fieldPoints(real: ModifierDef<any>, geo: Geometry, p: Record<string, any>, ctx: ModifierContext): Geometry {
+  const children = ctx.children.filter((c) => c.enabled && c.def.kind === 'deformer');
+  if (!children.length) return geo;
+  const b = ctx.bounds, open = fieldBracket(p, b, ctx.scene), inner = open && nestedWarps(children, b, ctx);
+  if (inner && !inner.length) return geo;
+  const found = open && inner ? [...open, ...inner, { type: 'keepend' as const, values: [], size: Infinity }] : undefined;
+  return withWarps(geo, found, false, real.type, ctx, (g) => real.apply(unchained(g), p, ctx));
+}
+
+/** A Lift's warp on the CPU (batch.ts `lifted`): its two warps' values back as the engine's view. */
+const liftNoise = new Map<number, (x: number, y: number) => number>();
+function liftedPoint(u: readonly number[], w: readonly number[], x: number, y: number): [number, number] {
+  const seed = u[5] ?? 1;
+  let n = liftNoise.get(seed);
+  if (!n) { if (liftNoise.size > 16) liftNoise.clear(); liftNoise.set(seed, (n = noise2D(seed))); }
+  return liftPoint({ height: u[0]!, frequency: u[1]!, evolution: u[2]!, x0: u[3]!, y0: u[4]!, octaves: u[6]!, rough: u[7] ?? 1, cx: w[0]!, cy: w[1]!, tilt: w[2]!, turn: w[3]!, perspective: w[4]!, size: w[5]! }, n, x, y);
+}
+
 /** Where a list of warps takes a point, one after another (Keep Bounds' brackets too): batch.ts's on the CPU. */
-export function warpAll(warps: readonly Warp[], x: number, y: number): [number, number] {
+export function warpAll(warps: readonly Warp[], x: number, y: number, pivot?: readonly [number, number]): [number, number] {
   let p: [number, number] = [x, y];
-  const held: { at: [number, number]; values: number[] }[] = [];
-  for (const warp of warps) {
-    if (warp.type === 'foldlight' || warp.type === 'foldwave') continue;
+  const held: { at: [number, number]; values: number[]; more?: number[] }[] = [];
+  for (let i = 0; i < warps.length; i++) {
+    const warp = warps[i]!;
+    if (warp.type === 'whole') {
+      // What it holds moves the copy whole: by where the copy's centre (moved by what came before) goes.
+      const end = wholeEnd(warps, i);
+      const at = pivot ? warpAll(warps.slice(0, i), pivot[0], pivot[1]) : p;
+      const to = warpAll(warps.slice(i + 1, end), at[0], at[1]);
+      p = [p[0] + to[0] - at[0], p[1] + to[1] - at[1]];
+      i = end;
+      continue;
+    }
+    if (warp.type === 'wholeend') continue;
+    if (warp.type === 'foldlight' || warp.type === 'foldwave' || warp.type === 'liftview' || warp.type === 'liftmap' || warp.type === 'weighmore') continue;
+    if (warp.type === 'lift') { const view = warps[i + 1]; if (view) p = liftedPoint(warp.values, view.values, p[0], p[1]); continue; }
     if (warp.type === 'keep') held.push({ at: p, values: warp.values });
+    else if (warp.type === 'weigh') held.push({ at: p, values: warp.values, more: warps[i + 1]?.values });
     else if (warp.type === 'keepend') {
       const from = held.pop();
       if (!from) continue;
-      const w = keptBy(from.values, from.at[0], from.at[1]);
+      const w = from.more ? fieldBy(from.values, from.more, from.at[0], from.at[1]) : keptBy(from.values, from.at[0], from.at[1]);
       p = [from.at[0] + (p[0] - from.at[0]) * w, from.at[1] + (p[1] - from.at[1]) * w];
     } else p = warpPoint(warp, p[0], p[1]);
   }
   return p;
+}
+
+/** Where a `whole` bracket that opens at `i` closes. */
+export function wholeEnd(warps: readonly { type: string }[], i: number): number {
+  let depth = 0;
+  for (let j = i; j < warps.length; j++) {
+    if (warps[j]!.type === 'whole') depth++;
+    else if (warps[j]!.type === 'wholeend' && --depth === 0) return j;
+  }
+  return warps.length;
 }
 
 /**
@@ -1724,7 +1798,7 @@ export function warpRigid(warps: readonly Warp[], pivot: [number, number], step:
 /** A Fold's sheet back from its warp's values (its wave's terms follow them: see the Fold's warp maker). */
 const foldOf = (u: readonly number[]): FoldSheet => ({ ox: u[0]!, oy: u[1]!, angle: u[2]!, k: u[3]!, phase: u[4]!, sharp: u[5]! > 0.5, turn: u[8] ?? 0, seen: u[7]!, terms: [u[9] ?? 0, u[10] ?? 0, u[11] ?? 0], near: u[12] ?? 0 });
 
-export function warpPoint({ type, values: u }: Warp, x: number, y: number): [number, number] {
+export function warpPoint({ type, values: u, grid }: Warp, x: number, y: number): [number, number] {
   const n = (i: number) => u[i] ?? 0;
   if (type === 'fold') return foldPoint(foldOf(u), x, y);
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -1754,6 +1828,8 @@ export function warpPoint({ type, values: u }: Warp, x: number, y: number): [num
     const phi = a / n(2), r = n(2) - v, na = r * Math.sin(phi), nv = n(2) - r * Math.cos(phi);
     return along ? [n(0) + na, n(1) + nv] : [n(0) - nv, n(1) + na];
   }
+  if (type === 'attractfield' && grid) { const [ax, ay] = attractPoint({ x: 0, y: 0, reach: n(5), strength: n(6), grid }, x, y); return [ax, ay]; }
+  if (type === 'attract') { const [ax, ay] = attractPoint({ x: n(0), y: n(1), reach: n(2), strength: n(3) }, x, y); return [ax, ay]; }
   if (type === 'ripple') {
     const dx = x - n(4), dy = y - n(5), r = Math.hypot(dx, dy);
     const off = (n(0) * Math.sin(r * n(1) - n(2)) * Math.exp(-r * n(3))) / Math.max(r, 1e-9);
@@ -1789,19 +1865,19 @@ export function warpPoint({ type, values: u }: Warp, x: number, y: number): [num
  * nothing, undefined when the shader can't do it. Shapes that are not batches become batches of one copy when
  * nothing else reads them (`ctx.final`).
  */
-const warpMakers = new Map<string, (p: any, bounds: Bounds) => Warp | Warp[] | null | undefined>();
+const warpMakers = new Map<string, (p: any, bounds: Bounds, ctx?: ModifierContext) => Warp | Warp[] | null | undefined>();
 /**
  * The warp of a deformer with these values on this box, for what warps something else than shapes (a picture:
  * the deformers nested in a Halo). Null: it does nothing; undefined: not one the GPU does.
  */
-export const warpFor = (type: string, params: Record<string, unknown>, bounds: Bounds): Warp | Warp[] | null | undefined => warpMakers.get(type)?.(params, bounds);
-function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds) => Warp | Warp[] | null | undefined): ModifierDef<any> {
+export const warpFor = (type: string, params: Record<string, unknown>, bounds: Bounds, ctx?: ModifierContext): Warp | Warp[] | null | undefined => warpMakers.get(type)?.(params, bounds, ctx);
+function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds, ctx?: ModifierContext) => Warp | Warp[] | null | undefined): ModifierDef<any> {
   warpMakers.set(real.type, warp);
   return {
     ...real,
     batches: true,
     apply(geo, p, ctx) {
-      const found = warp(p, ctx.bounds);
+      const found = warp(p, ctx.bounds, ctx);
       return withWarps(geo, found && (Array.isArray(found) ? found : [found]), found === null, real.type, ctx, (g) => real.apply(g, p, ctx));
     },
   };
@@ -1960,21 +2036,21 @@ export const deferredRelief: ModifierDef<any> = {
 /**
  * The warps of a container's deformers for the shader, a Keep Bounds (Edges) nested in it too (with its brackets); undefined when one of them is something the shader can't do.
  */
-function nestedWarps(children: ModifierContext['children'], b: { x: number; y: number; width: number; height: number }): Warp[] | undefined {
+function nestedWarps(children: ModifierContext['children'], b: { x: number; y: number; width: number; height: number }, ctx?: ModifierContext): Warp[] | undefined {
   const out: Warp[] = [];
   for (const c of children) {
     if (!c.enabled || c.def.kind !== 'deformer') continue;
     const p = c.params as Record<string, unknown>;
     if (c.def.type === 'keepbounds') {
       if (p.mode !== 'edges' || !(b.width > 0) || !(b.height > 0)) return undefined;
-      const inner = nestedWarps(c.children, b);
+      const inner = nestedWarps(c.children, b, ctx);
       if (!inner) return undefined;
       if (!inner.length) continue;
       out.push(...keepBracket(p, b, inner));
       continue;
     }
     if (c.children.some((n) => n.enabled)) return undefined;
-    const w = warpFor(c.def.type, c.params, b);
+    const w = warpFor(c.def.type, c.params, b, ctx);
     if (w === undefined) return undefined;
     if (w) out.push(...(Array.isArray(w) ? w : [w]));
   }
@@ -1998,7 +2074,7 @@ export const deferredKeepBounds: ModifierDef<any> = {
     if (!children.length) return geo;
     let found: Warp[] | undefined;
     if (p.mode === 'edges' && b.width > 0 && b.height > 0) {
-      const inner = nestedWarps(children, b);
+      const inner = nestedWarps(children, b, ctx);
       if (inner && !inner.length) return geo;
       if (inner) found = keepBracket(p, b, inner);
     }
@@ -2427,6 +2503,32 @@ export const copiesNoise = (other: ModifierDef<any>): ModifierDef<any> => ({
 
 /** The deformers that keep a batch, by type. */
 export const deferredWarps: Record<string, ModifierDef<any>> = {
+  // (Up to 8 targets on the GPU; more, the engine's.)
+  attractor: deferredWarp(realOf('attractor'), (p, b, ctx) => {
+    if (!p.strength) return null;
+    const pulls = attractionsOf(p, { bounds: b, target: ctx?.target });
+    if (!pulls.length) return null;
+    const grid = pulls[0]!.grid;
+    if (!grid && pulls.length > 8) return undefined;
+    const inner: Warp[] = grid
+      ? [{ type: 'attractfield', values: [grid.x, grid.y, grid.cell, grid.columns, grid.rows, pulls[0]!.reach, pulls[0]!.strength, 0], size: grid.cell * 4, grid }]
+      : pulls.map((a) => ({ type: 'attract' as const, values: [a.x, a.y, a.reach, a.strength], size: a.reach / 4 }));
+    // Move › Elements: each copy shifted whole, by where its centre goes (warpAll's and batch.ts's `whole`).
+    return p.move === 'points' ? inner : [{ type: 'whole', values: [], size: Infinity }, ...inner, { type: 'wholeend', values: [], size: Infinity }];
+  }),
+  lift: deferredWarp(realOf('lift'), (p, b, ctx) => {
+    const v = liftView(p, b);
+    if (!v) return null;
+    const warps: Warp[] = [
+      { type: 'lift', values: [v.height, v.frequency, v.evolution, v.x0, v.y0, p.seed, v.octaves, v.rough], size: v.size / (Math.max(0.1, p.scale) * 2 ** (v.octaves - 1)) },
+      { type: 'liftview', values: [v.cx, v.cy, v.tilt, v.turn, v.perspective, v.size, edgeOf(p.edge)], size: Infinity },
+    ];
+    // From an object: its box here (the map the view paints spans it), the rest filled by the painter.
+    const other = p.from === 'object' && p.source ? ctx?.target?.(p.source) : null;
+    const ob = other?.shapes.length ? bounds(other) : null;
+    if (ob && ob.width > 0 && ob.height > 0) warps.push({ type: 'liftmap', values: [ob.x, ob.y, ob.width, ob.height, 1, 1, 0, Math.max(0, Number(p.softness ?? 0))], size: Math.max(ob.width, ob.height) / 64, map: heightKey(p.source, 'local') });
+    return warps;
+  }),
   spherize: deferredWarp(realOf('spherize'), (p, b) => {
     const radius = p.radius * Math.max(b.width, b.height);
     if (!(radius > 0) || !p.strength) return null;

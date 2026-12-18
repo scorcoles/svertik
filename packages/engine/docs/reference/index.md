@@ -11,6 +11,8 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Transform](effects/transform.md) | `transform` | Moves, rotates and scales the whole drawing, around a pivot. |
 | [Transform 3D](effects/rotate3d.md) | `rotate3d` | Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. |
 | [Spherize](effects/spherize.md) | `spherize` | Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. |
+| [Lift](effects/lift.md) | `lift` | Raises the drawing into a relief of smooth noise and shows it tilted, as a sheet held in front of the camera and leant back. |
+| [Attractor](effects/attractor.md) | `attractor` | Pulls the drawing's points towards other objects (Targets, as they are now: they may be hidden or move), or towards Center when there are none. |
 | [Twist](effects/twist.md) | `twist` | A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. |
 | [Bend](effects/bend.md) | `bend` | Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. |
 | [Taper](effects/taper.md) | `taper` | Narrows (or widens) one end: the width across the axis changes along it. |

@@ -761,6 +761,8 @@ export const ES: Record<string, string> = {
   'Delete keyframe (Del)': 'Borrar la clave (Supr)',
   'How many times this track plays its keys. 0: until the end': 'Cuántas veces reproduce esta pista sus claves. 0: hasta el final',
   'Repeat': 'Repetir',
+  'Repel': 'Repeler',
+  'Reach': 'Alcance',
   'Seconds from the start of one repeat to the next. Shorter than the keys: back to back': 'Segundos desde el inicio de una repetición hasta la siguiente. Menos que las claves: una tras otra',
   'every': 'cada',
   'Key here (K): a keyframe at the playhead on what is animated in the selection': 'Clave aquí (K): una clave en el cabezal sobre lo que está animado en la selección',
