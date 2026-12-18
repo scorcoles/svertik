@@ -4,6 +4,15 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+## 0.0.75
+
+### Changed
+- 3D solids turn about their own upright axis first and lean towards the viewer after it, so they stand straight; round ones stand upright by default, and Prism is built as Pyramid is, upright.
+- Round faces of Extrude and Revolve are shaded smoothly (a crease over 40° stays sharp), in SVG and on the GPU alike.
+
+### Added
+- A 3D shape selected with no effect shows its rotation rings in the canvas corner.
+
 ## 0.0.74
 
 ### Added

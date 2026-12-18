@@ -55,7 +55,7 @@ export const revolve = defineModifier({
         for (let i = 0; i + 1 < ring.length; i++) {
           const a = ring[i]!, c = ring[i + 1]!;
           const next = down + Math.hypot(c[0] - a[0], c[1] - a[1]);
-          for (let k = 0; k < steps; k++) faces.push({ points: [at(a, k), at(c, k), at(c, k + 1), at(a, k + 1)], base: shape, paint, twoSided: true, uv: [[across(k), down], [across(k), next], [across(k + 1), next], [across(k + 1), down]] });
+          for (let k = 0; k < steps; k++) faces.push({ points: [at(a, k), at(c, k), at(c, k + 1), at(a, k + 1)], base: shape, paint, twoSided: true, smooth: true, uv: [[across(k), down], [across(k), next], [across(k + 1), next], [across(k + 1), down]] });
           down = next;
         }
         // An open solid's two ends: the profile itself, where it is filled.

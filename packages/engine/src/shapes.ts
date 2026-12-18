@@ -670,12 +670,14 @@ export const manualPath = defineShape({
 // ── 3D primitives: a profile made solid by its effect (Revolve, Extrude, Polyhedron), which they carry themselves.
 
 const view3d = {
-  rotateX: { type: 'angle', default: 25, label: 'Rotate X', group: 'View' },
+  rotateX: { type: 'angle', default: -25, label: 'Rotate X', group: 'View' },
   rotateY: { type: 'angle', default: -30, label: 'Rotate Y', group: 'View' },
   rotateZ: { type: 'angle', default: 0, label: 'Rotate Z', group: 'View' },
   perspective: { type: 'number', default: 3, min: 0.5, max: 20, step: 0.1, label: 'Perspective', group: 'View', ramp: false },
   shade: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Shade', group: 'Light' },
 } as const;
+/** Round solids stand upright, seen a little from above (Rotate Y after X would lean their axis). */
+const upright = { ...view3d, rotateX: { ...view3d.rotateX, default: -20 }, rotateY: { ...view3d.rotateY, default: 0 } } as const;
 const viewOf = (p: Record<string, unknown>) => ({ rotateX: p.rotateX, rotateY: p.rotateY, rotateZ: p.rotateZ, perspective: p.perspective, shade: p.shade });
 const solidStyle: ParamSchema = { fill: style.fill!, fillColor: style.fillColor! };
 const segmentsParam = { type: 'number', default: 32, min: 3, max: 128, step: 1, label: 'Segments', ramp: false } as const;
@@ -688,7 +690,7 @@ const halfCircle = (r: number): SubPath => ({
 
 export const sphereShape = defineShape({
   type: 'sphere', label: 'Sphere', resize: { both: ['radius'] },
-  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...view3d, ...solidStyle },
+  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...upright, ...solidStyle },
   build: ({ radius }) => [halfCircle(radius)],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
 });
@@ -700,19 +702,19 @@ export const cubeShape = defineShape({
 });
 export const cylinderShape = defineShape({
   type: 'cylinder3d', label: 'Cylinder', resize: { x: ['radius'], y: ['height'] },
-  params: { radius: { type: 'number', default: 80, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...view3d, ...solidStyle },
+  params: { radius: { type: 'number', default: 80, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...upright, ...solidStyle },
   build: ({ radius, height }) => [closed([[0, -height / 2], [radius, -height / 2], [radius, height / 2], [0, height / 2]])],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
 });
 export const coneShape = defineShape({
   type: 'cone', label: 'Cone', resize: { x: ['radius'], y: ['height'] },
-  params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...view3d, ...solidStyle },
+  params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, height: { type: 'number', default: 200, min: 1, step: 1, unit: 'px' }, segments: segmentsParam, ...upright, ...solidStyle },
   build: ({ radius, height }) => [closed([[0, -height / 2], [radius, height / 2], [0, height / 2]])],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: p.segments, ...viewOf(p) } }),
 });
 export const torusShape = defineShape({
   type: 'torus', label: 'Torus', resize: { both: ['radius', 'tube'] },
-  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px', label: 'Radius' }, tube: { type: 'number', default: 40, min: 1, step: 1, unit: 'px', label: 'Tube' }, segments: segmentsParam, ...view3d, rotateX: { ...view3d.rotateX, default: 55 }, ...solidStyle },
+  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px', label: 'Radius' }, tube: { type: 'number', default: 40, min: 1, step: 1, unit: 'px', label: 'Tube' }, segments: segmentsParam, ...upright, rotateX: { ...view3d.rotateX, default: 55 }, ...solidStyle },
   build: ({ radius, tube }) => {
     const t = Math.min(tube, radius), c = radius;
     return [{ start: [c + t, 0], closed: true, segs: [
@@ -725,14 +727,14 @@ export const torusShape = defineShape({
 });
 export const prismShape = defineShape({
   type: 'prism', label: 'Prism', resize: { x: ['radius'], y: ['height'] },
-  params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 6, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 160, min: 1, step: 1, unit: 'px' }, ...view3d, rotateX: { ...view3d.rotateX, default: 65 }, ...solidStyle },
-  build: ({ radius, sides }) => [closed(ring(Math.max(3, Math.round(sides)), () => radius, 0))],
-  // (Its base lies on the page and the height goes back: turned 65° about X, it stands.)
-  solid: (p) => ({ type: 'extrude', params: { depth: p.height, ...viewOf(p) } }),
+  params: { radius: { type: 'number', default: 90, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 6, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 160, min: 1, step: 1, unit: 'px' }, ...upright, ...solidStyle },
+  build: ({ radius, height }) => [closed([[0, -height / 2], [radius, -height / 2], [radius, height / 2], [0, height / 2]])],
+  // (A cylinder of as many segments as sides: it stands as the others do.)
+  solid: (p) => ({ type: 'revolve', params: { at: 0, segments: Math.max(3, Math.round(p.sides)), ...viewOf(p) } }),
 });
 export const pyramidShape = defineShape({
   type: 'pyramid', label: 'Pyramid', resize: { x: ['radius'], y: ['height'] },
-  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 4, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 180, min: 1, step: 1, unit: 'px' }, ...view3d, ...solidStyle },
+  params: { radius: { type: 'number', default: 100, min: 1, step: 1, unit: 'px' }, sides: { type: 'number', default: 4, min: 3, max: 64, step: 1, ramp: false }, height: { type: 'number', default: 180, min: 1, step: 1, unit: 'px' }, ...upright, ...solidStyle },
   build: ({ radius, height }) => [closed([[0, -height / 2], [radius, height / 2], [0, height / 2]])],
   solid: (p) => ({ type: 'revolve', params: { at: 0, segments: Math.max(3, Math.round(p.sides)), ...viewOf(p) } }),
 });

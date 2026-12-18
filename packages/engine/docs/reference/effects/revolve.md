@@ -12,7 +12,7 @@ Turns the drawing about an axis into a solid, as on a lathe: a half circle besid
 | `at` | number | `0` | min -3, max 3, step 0.01 | shown as a percentage in the editor (0.5 is 50 %) |
 | `sweep` | number | `360` | min 1, max 360, step 1 | unit: ° |
 | `segments` | number | `32` | min 3, max 128, step 1 |  |
-| `rotateX` | angle | `25` | degrees | group: View; label: Rotate X |
+| `rotateX` | angle | `-25` | degrees | group: View; label: Rotate X |
 | `rotateY` | angle | `-30` | degrees | group: View; label: Rotate Y |
 | `rotateZ` | angle | `0` | degrees | group: View; label: Rotate Z |
 | `perspective` | number | `3` | min 0.5, max 20, step 0.1 | fraction of the drawing size; group: View |
@@ -33,7 +33,7 @@ Inside a node's `stack` (effects run top to bottom):
     "at": 0,
     "sweep": 360,
     "segments": 32,
-    "rotateX": 25,
+    "rotateX": -25,
     "rotateY": -30,
     "rotateZ": 0,
     "perspective": 3,

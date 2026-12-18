@@ -85,7 +85,7 @@ function radiusHandle(b: Bounds, c: Vec2, R: number): GizmoHandle {
 }
 
 /** Transform 3D's rings (and the solids'): `defaults` are its Rotate X, Y and Z when they aren't stored. */
-const SOLID_TURN: [number, number, number] = [25, -30, 0];
+const SOLID_TURN: [number, number, number] = [-25, -30, 0];
 function turner(p: Record<string, unknown>, b: Bounds, defaults: [number, number, number]): Gizmo {
   // Fixed rings, readable in 2D: Z, the circle (dragged to rotate); X, a narrow vertical ellipse;
   // Y, a narrow horizontal one. A dot on each ring marks its angle.
@@ -759,6 +759,15 @@ export function bonesPose(p: Params, b: Bounds): Vec2[] | null {
 }
 
 /** `frame`: the document box (document coordinates), for Gravity's floor on its bottom edge. */
+/** A 3D shape's rings in the corner box (it turns as Transform 3D does), with its own defaults. */
+const UPRIGHT: [number, number, number] = [-20, 0, 0];
+const SHAPE_TURN: Record<string, [number, number, number]> = { sphere: UPRIGHT, cube: SOLID_TURN, cylinder3d: UPRIGHT, cone: UPRIGHT, torus: [55, 0, 0], prism: UPRIGHT, pyramid: UPRIGHT, platonic: SOLID_TURN };
+export const solidShapeTypes = new Set(Object.keys(SHAPE_TURN));
+export function solidShapeGizmo(shape: string, params: Params): Gizmo | null {
+  const d = SHAPE_TURN[shape];
+  return d ? turner(params, CORNER_BOX, d) : null;
+}
+
 /**
  * Actuators over the drawing for effects whose main one is in the corner box: Extrude's Depth, a handle at the
  * back of the solid, along the way its depth goes on screen as it is seen now.
@@ -767,16 +776,18 @@ export function drawingGizmo(type: string, params: Params, b: Bounds): Gizmo | n
   if (type !== 'extrude' || !(b.width + b.height > 0)) return null;
   const num = (v: unknown, d: number) => (Number.isFinite(Number(v ?? d)) ? Number(v ?? d) : d);
   const viewOf = (p: Params) => solidView({
-    rotateX: num(p.rotateX, 25), rotateY: num(p.rotateY, -30), rotateZ: num(p.rotateZ, 0), perspective: num(p.perspective, 3),
+    rotateX: num(p.rotateX, -25), rotateY: num(p.rotateY, -30), rotateZ: num(p.rotateZ, 0), perspective: num(p.perspective, 3),
     pivot: (Array.isArray(p.pivot) ? [Number(p.pivot[0]), Number(p.pivot[1])] : [0.5, 0.5]) as [number, number],
   }, b);
   const c: Vec2 = [b.x + b.width / 2, b.y + b.height / 2];
   const seen = (p: Params, z: number) => projected(viewOf(p), turned(viewOf(p), [c[0], c[1], z]));
   const depth = num(params.depth, 60);
-  const front = seen(params, 0), back = seen(params, -depth);
+  // (Extrude turns about the middle of its depth: the front at +depth/2, the back at −depth/2.)
+  const front = seen(params, depth / 2), back = seen(params, -depth / 2);
   const drag: Drag = (p0, from, to) => {
     // How far the pointer went along the screen direction of the depth there, in px of depth.
-    const d0 = num(p0.depth, 60), a = seen(p0, -d0), e = seen(p0, -d0 - 1);
+    // (One px more of depth moves the back half a px further.)
+    const d0 = num(p0.depth, 60), a = seen(p0, -d0 / 2), e = seen(p0, -d0 / 2 - 0.5);
     const dir: Vec2 = [e[0] - a[0], e[1] - a[1]];
     const len2 = dir[0] * dir[0] + dir[1] * dir[1];
     if (!(len2 > 1e-6)) return {};

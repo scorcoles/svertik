@@ -481,9 +481,9 @@ export interface SphereParams {
   radius?: Num;
   /** Segments. Default 32. 3 to 128. */
   segments?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -20. */
   rotateX?: Num;
-  /** Rotate Y. Default -30. */
+  /** Rotate Y. Default 0. */
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
@@ -507,7 +507,7 @@ export function sphere(a?: string | SphereParams, b?: SphereParams): Shape {
 export interface CubeParams {
   /** Default 160. 1 to …. In px. */
   size?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -25. */
   rotateX?: Num;
   /** Rotate Y. Default -30. */
   rotateY?: Num;
@@ -537,9 +537,9 @@ export interface Cylinder3dParams {
   height?: Num;
   /** Segments. Default 32. 3 to 128. */
   segments?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -20. */
   rotateX?: Num;
-  /** Rotate Y. Default -30. */
+  /** Rotate Y. Default 0. */
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
@@ -567,9 +567,9 @@ export interface ConeParams {
   height?: Num;
   /** Segments. Default 32. 3 to 128. */
   segments?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -20. */
   rotateX?: Num;
-  /** Rotate Y. Default -30. */
+  /** Rotate Y. Default 0. */
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
@@ -599,7 +599,7 @@ export interface TorusParams {
   segments?: Num;
   /** Rotate X. Default 55. */
   rotateX?: Num;
-  /** Rotate Y. Default -30. */
+  /** Rotate Y. Default 0. */
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
@@ -627,9 +627,9 @@ export interface PrismParams {
   sides?: Num;
   /** Default 160. 1 to …. In px. */
   height?: Num;
-  /** Rotate X. Default 65. */
+  /** Rotate X. Default -20. */
   rotateX?: Num;
-  /** Rotate Y. Default -30. */
+  /** Rotate Y. Default 0. */
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
@@ -657,9 +657,9 @@ export interface PyramidParams {
   sides?: Num;
   /** Default 180. 1 to …. In px. */
   height?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -20. */
   rotateX?: Num;
-  /** Rotate Y. Default -30. */
+  /** Rotate Y. Default 0. */
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
@@ -685,7 +685,7 @@ export interface PlatonicParams {
   solid?: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron";
   /** Default 100. 1 to …. In px. */
   radius?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -25. */
   rotateX?: Num;
   /** Rotate Y. Default -30. */
   rotateY?: Num;
@@ -3318,7 +3318,7 @@ export function ribs(...args: unknown[]): Effect<RibsParams> { return effect<Rib
 export interface ExtrudeParams {
   /** Depth. Default 60. 0 to 2000. In px. */
   depth?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -25. */
   rotateX?: Num;
   /** Rotate Y. Default -30. */
   rotateY?: Num;
@@ -3346,7 +3346,7 @@ export interface RevolveParams {
   sweep?: Num;
   /** Segments. Default 32. 3 to 128. */
   segments?: Num;
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -25. */
   rotateX?: Num;
   /** Rotate Y. Default -30. */
   rotateY?: Num;
@@ -3366,7 +3366,7 @@ export function revolve(...args: unknown[]): Effect<RevolveParams> { return effe
 export interface PolyhedronParams {
   /** Solid. Default "icosahedron". */
   solid?: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron";
-  /** Rotate X. Default 25. */
+  /** Rotate X. Default -25. */
   rotateX?: Num;
   /** Rotate Y. Default -30. */
   rotateY?: Num;

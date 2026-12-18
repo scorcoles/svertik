@@ -1191,7 +1191,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `lean`: number, default `0`, -80..80, °
 39. **`extrude`** (Extrude, menu 3D): Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other.
    - `depth`: number, default `60`, 0..2000, px
-   - `rotateX` (**Rotate X**): angle, default `25`
+   - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
    - `perspective`: number, default `3`, 0.5..20, fraction
@@ -1202,14 +1202,14 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `at`: number, default `0`, -3..3
    - `sweep`: number, default `360`, 1..360, °
    - `segments`: number, default `32`, 3..128
-   - `rotateX` (**Rotate X**): angle, default `25`
+   - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
    - `perspective`: number, default `3`, 0.5..20, fraction
    - `shade`: number, default `1`, 0..1
 41. **`polyhedron`** (Polyhedron, menu 3D): Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
    - `solid`: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron", default `"icosahedron"`, not animatable
-   - `rotateX` (**Rotate X**): angle, default `25`
+   - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
    - `perspective`: number, default `3`, 0.5..20, fraction
@@ -2302,9 +2302,9 @@ Three generators (the 3D menu; the editor shows it only with svertik → View �
 
 - **Polyhedron** (`polyhedron`): a regular solid in place of the drawing, `solid` `tetrahedron`, `cube`, `octahedron`, `dodecahedron` or `icosahedron`, as large as fits the drawing's box (its circumscribed sphere) and in its paint.
 
-The 3D shapes are primitives of their own, made solid by one of these inside them (not in their stack, which stays free): `sphere` (`radius`, `segments`), `cube` (`size`), `cylinder3d` (`radius`, `height`, `segments`), `cone` (`radius`, `height`, `segments`), `torus` (`radius`, `tube`, `segments`), `prism` (`radius`, `sides`, `height`), `pyramid` (`radius`, `sides`, `height`) and `platonic` (`solid`, `radius`), each with `rotateX`, `rotateY`, `rotateZ`, `perspective`, `shade`, `fill` and `fillColor`. Extrude turns its solid about the middle of its depth.
+The 3D shapes are primitives of their own, made solid by one of these inside them (not in their stack, which stays free): `sphere` (`radius`, `segments`), `cube` (`size`), `cylinder3d` (`radius`, `height`, `segments`), `cone` (`radius`, `height`, `segments`), `torus` (`radius`, `tube`, `segments`), `prism` (`radius`, `sides`, `height`, standing as the cylinder), `pyramid` (`radius`, `sides`, `height`) and `platonic` (`solid`, `radius`), each with `rotateX`, `rotateY`, `rotateZ`, `perspective`, `shade`, `fill` and `fillColor`. Extrude turns its solid about the middle of its depth.
 
-All take `rotateX`, `rotateY`, `rotateZ` and `perspective` as Transform 3D (Extrude also `pivot`; Revolve turns about the middle of its axis). The faces are flat shapes drawn from the furthest to the nearest (by their centres), the ones turned away left out, each an element (`clone` index), so Each, Color or Explosion act face by face. Each face takes its paint's colour lit by the document light (Document › Lighting; a default one when it is off): as its own colour facing the viewer straight, darker turned away from the light, brighter towards it, with a shine; `shade` (0–1) is how much. Curves are sampled, so round sides are faceted. They work everywhere (SVG, Lottie, CLI, GPU). One solid per object: two solids that cross don't cut each other, they overlap by layer order.
+All take `rotateX`, `rotateY`, `rotateZ` and `perspective` (turned Z, then Y about the solid's own upright axis, then X towards the viewer, so its uprights stay upright; round faces are shaded smoothly, creases over 40° stay sharp) as Transform 3D (Extrude also `pivot`; Revolve turns about the middle of its axis). The faces are flat shapes drawn from the furthest to the nearest (by their centres), the ones turned away left out, each an element (`clone` index), so Each, Color or Explosion act face by face. Each face takes its paint's colour lit by the document light (Document › Lighting; a default one when it is off): as its own colour facing the viewer straight, darker turned away from the light, brighter towards it, with a shine; `shade` (0–1) is how much. Curves are sampled, so round sides are faceted. They work everywhere (SVG, Lottie, CLI, GPU). One solid per object: two solids that cross don't cut each other, they overlap by layer order.
 
 ## Document light (`light`)
 

@@ -12,7 +12,7 @@
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
-  import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, gizmoReadout, type Drag, type Gizmo } from './gizmos';
+  import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, solidShapeGizmo, solidShapeTypes, gizmoReadout, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
   import MotionPath from './MotionPath.svelte';
   import TextEdit from './TextEdit.svelte';
@@ -1869,10 +1869,16 @@
     return gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
   });
   /** The actuator in the corner box (Rotate 3D), in its own pixels. */
+  /** A 3D shape selected with no effect: its rings turn the shape itself. */
+  const solidNode = $derived.by(() => {
+    const n = editor.activeNode;
+    return !editor.current && n?.kind === 'shape' && solidShapeTypes.has(n.shape) && editor.selectedNodes.length <= 1 ? n : null;
+  });
   const cornerGizmo = $derived.by(() => {
     const m = editor.current;
-    if (!m || !cornerTypes.has(m.type)) return null;
-    const g = gizmoFor(m.type, $state.snapshot(m.params ?? {}) as Record<string, unknown>, CORNER_BOX);
+    const n = solidNode;
+    if (!n && (!m || !cornerTypes.has(m.type))) return null;
+    const g = n ? solidShapeGizmo(n.shape, $state.snapshot(n.params ?? {}) as Record<string, unknown>) : gizmoFor(m!.type, $state.snapshot(m!.params ?? {}) as Record<string, unknown>, CORNER_BOX);
     if (!g) return null;
     const d = (pts: readonly (readonly [number, number])[], closed?: boolean) =>
       pts.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('') + (closed ? 'Z' : '');
@@ -1985,16 +1991,18 @@
   }
   function dragGizmo(e: PointerEvent, drag: Drag, label: string, toLocal = toLocalNode) {
     const m = editor.current;
-    if (space || !m) return;
+    // (A 3D shape's own rings: its values, not an effect's.)
+    const shape = toLocal === toCorner && !m ? solidNode : null;
+    if (space || (!m && !shape)) return;
     e.preventDefault();
     e.stopPropagation();
     takeFocus();
     const el = e.currentTarget as Element;
     el.setPointerCapture(e.pointerId);
     const from = toLocal(e.clientX, e.clientY);
-    if (toLocal === toLocalNode) editor.handle = { effect: m.id, gizmo: label };
+    if (toLocal === toLocalNode && m) editor.handle = { effect: m.id, gizmo: label };
     // Start from the values as drawn (formulas resolved), so a handle never jumps on the first move.
-    const p0 = liveParams(m);
+    const p0 = shape ? ($state.snapshot(shape.params) as Record<string, unknown>) : liveParams(m!);
     const r = stage!.getBoundingClientRect();
     gizmoActive = true;
     editor.adjusting = true; // (until the pointer is let go: App)
@@ -2002,10 +2010,10 @@
       const to = toLocal(ev.clientX, ev.clientY);
       if (!from || !to) return;
       const changed = drag(p0, from, to, ev.shiftKey);
-      for (const [k, v] of Object.entries(changed)) editor.setParam(k, v);
+      for (const [k, v] of Object.entries(changed)) shape ? editor.setShapeParam(shape.id, k, v) : editor.setParam(k, v);
       // In the corner box, the value goes on its left (next to the pointer it would cover the rings).
       const box = toLocal === toCorner ? cornerEl?.getBoundingClientRect() : undefined;
-      const text = gizmoReadout(m.type, changed, label);
+      const text = gizmoReadout(shape ? 'rotate3d' : m!.type, changed, label);
       gesture = box
         ? { text, x: box.left - r.left - 8, y: box.top - r.top + box.height / 2 - 8, left: true }
         : { text, x: ev.clientX - r.left + 14, y: ev.clientY - r.top + 14 };
