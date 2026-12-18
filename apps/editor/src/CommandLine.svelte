@@ -142,7 +142,8 @@
     const node = editor.activeNode;
     if (!node && !(e.type === 'physics' && editor.scene)) return t('Select an object first, then run the command again.');
     if (node && editor.isLocked(node.id)) return t('The selected object is locked.');
-    if (!editor.canAdd(e.type)) return t('{effect} does not work on raster images.', { effect: e.label });
+    const why = editor.whyNot(e.type);
+    if (why) return `${e.label}: ${why}`;
     return null;
   }
 

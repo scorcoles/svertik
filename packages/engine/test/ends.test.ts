@@ -54,4 +54,27 @@ describe('ends', () => {
     expect(lines3d).toHaveLength(30);
     for (const line of lines3d) expect(Math.hypot(...line.subpaths[0]!.start)).toBeLessThan(1e-6);
   });
+
+  it('after a Clone 3D its ends stand in its space: facing the viewer, lying on the sphere or along their line', () => {
+    const tips = (orient: string) => {
+      const { shapes, cards3d } = createEngine(builtins).evaluateDocument({ version: 1, objects: [
+        { kind: 'shape', id: 'tip', name: 'Tip', visible: false, shape: 'rectangle', params: { width: 40, height: 40 }, stack: [] },
+        { kind: 'shape', id: 'l', name: 'L', shape: 'line', params: { length: 100 }, stack: [
+          { id: 'c', type: 'clone3d', params: { mode: 'radial', axis: 'y', count: 4, radius: 0, align: 'point', rotateX: 0, rotateY: 0 } },
+          { id: 'e', type: 'ends', params: { shape: 'object', target: 'tip', size: 10, orient, turn: false } },
+        ] },
+      ] } as never).resultOf('l')!;
+      expect(cards3d!.shapes).toBe(shapes);
+      expect(shapes).toHaveLength(8);
+      return shapes.filter((s) => s.subpaths[0]!.closed).map((s) => bounds({ viewBox: [0, 0, 1, 1], shapes: [s] })).sort((a, b) => a.x - b.x);
+    };
+    // Rays to the front, the back and both sides. Those at the sides: whole to the viewer, edge on lying on the surface.
+    const viewer = tips('viewer'), surface = tips('surface');
+    expect([viewer[0]!.width, viewer[3]!.width]).toEqual([expect.closeTo(10, 1), expect.closeTo(10, 1)]);
+    // (A little of their face shows: the perspective sees them from the middle.)
+    expect(surface[0]!.width).toBeLessThan(3);
+    expect(surface[0]!.height).toBeGreaterThan(9);
+    // The ones in front and behind lie flat to the viewer, larger the nearer.
+    expect(surface[1]!.width).toBeGreaterThan(8);
+  });
 });

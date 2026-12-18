@@ -801,11 +801,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `taperStart` (**Taper start**): number, default `0`, 0..2000, px
    - `taperEnd` (**Taper end**): number, default `0`, 0..2000, px
    - `cap` (**Ends**): "round" | "butt", default `"round"`, not animatable
-2. **`ends`** (Ends, menu Draw): A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. Shape › Object puts another object at each end instead of a dot, in its own paint, its longest side Size px; Turn points its right side the way the path goes out.
+2. **`ends`** (Ends, menu Draw): A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. Shape › Object puts another object at each end instead of a dot, in its own paint, its longest side Size px; Turn points its right side the way the path goes out. After a Clone 3D of a flat drawing the ends stand in its space: Orient faces them to the viewer, lays them on the surface the lines come out to (on a sphere of rays, on the sphere) or stands them along their line.
    - `at`: "end" | "start" | "both", default `"end"`, not animatable
    - `shape`: "dot" | "object", default `"dot"`, not animatable
    - `target` (**Object**): node, default `""`, only when `shape` is `object`
-   - `turn`: boolean, default `true`, only when `shape` is `object`
+   - `orient`: "viewer" | "surface" | "along", default `"viewer"`, not animatable
+   - `turn`: boolean, default `true`, only when `shape` is `object` and `orient` is `viewer`
    - `size`: number, default `8`, 0..400, px
    - `paint`: "stroke" | "color", default `"stroke"`, not animatable, only when `shape` is `dot`
    - `color`: color, default `"#ffffff"`, only when `shape` is `dot` and `paint` is `color`

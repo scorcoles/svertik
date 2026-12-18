@@ -115,6 +115,25 @@ describe('Editor', () => {
     expect(g.kind === 'group' && g.children.map((c) => c.id)).toEqual(['a', 'b']);
     expect(g.kind === 'group' && g.pack).toEqual({ hidden: [] });
   });
+  it('does not put on a solid the effects with nothing to do there, by the menu or by dragging; before it, yes', () => {
+    const e = new Editor();
+    e.scene = { version: 1, objects: [
+      { kind: 'shape', id: 'ball', name: 'Ball', stack: [], shape: 'sphere', params: {} },
+      { kind: 'shape', id: 'flat', name: 'Flat', shape: 'rectangle', params: {}, stack: [{ id: 'rc', type: 'roundcorners', params: {} }, { id: 'ex', type: 'extrude', params: {} }] },
+    ] };
+    e.selected = 'ball';
+    expect(e.canAdd('roundcorners')).toBe(false);
+    expect(e.canAdd('twist')).toBe(true);
+    e.add('roundcorners');
+    expect(e.scene!.objects[0]!.stack).toHaveLength(0);
+    expect(e.notice).toMatch(/Not on a 3D solid/);
+    e.moveTo('rc', null, 2, 'flat');
+    expect(e.scene!.objects[1]!.stack.map((m) => m.id)).toEqual(['rc', 'ex']);
+    e.selected = 'rc';
+    expect(e.canAdd('trim')).toBe(true);
+    e.selected = 'ex';
+    expect(e.canAdd('trim')).toBe(false);
+  });
   it('draws a new line in black when the stroke is off', () => {
     const e = fresh();
     e.strokeOn = false;

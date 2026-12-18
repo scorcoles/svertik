@@ -47,6 +47,8 @@ interface ParamBase {
   randomRelative?: boolean;
   /** Only shown (and only counts) when another parameter has one of these values: `{ tile: ['polygon'] }`. */
   showIf?: Record<string, readonly string[]>;
+  /** Only counts (and editors only show it) on what stands in space before this effect: the flat copies of a Clone 3D (see in3d.ts). */
+  in3d?: boolean;
   /**
    * A boolean that links one value to several (Rectangle: `radius` ↔ its four corners). Editors draw it as a
    * link button beside the values instead of a checkbox: linked shows `one`; unlinked shows `each`, two per row.

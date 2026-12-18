@@ -238,7 +238,6 @@ export const ES: Record<string, string> = {
   'No selection': 'Sin selección',
   'Select an object first, then run the command again.': 'Selecciona primero un objeto y vuelve a ejecutar el comando.',
   'The selected object is locked.': 'El objeto seleccionado está bloqueado.',
-  '{effect} does not work on raster images.': '{effect} no funciona con imágenes raster.',
   'Select an object or an effect first (click it, or: select <name>).': 'Selecciona primero un objeto o un efecto (haz clic en él, o: select <nombre>).',
   'Keyed {names} at {time} s': 'Clave en {names} a {time} s',
   'Set {names} on {target}': '{names} cambiado en {target}',
@@ -986,7 +985,6 @@ export const ES: Record<string, string> = {
   'This SVG has one shape: there is nothing to expand.': 'Este SVG tiene una sola forma: no hay nada que expandir.',
   'Expanded into {count} objects.': 'Expandido en {count} objetos.',
   'Boolean converted to a path. Its source objects, effects and animation were removed; Undo restores them.': 'Boolean convertido en trazado. Se han quitado sus objetos de origen, sus efectos y su animación; Deshacer los recupera.',
-  'This effect does not support raster images.': 'Este efecto no admite imágenes raster.',
   'Grouped first: Physics simulates the objects inside a group.': 'Agrupado primero: Physics simula los objetos que hay dentro de un grupo.',
   'A Physics group: put objects inside it to simulate them.': 'Un grupo con Physics: mete objetos dentro para simularlos.',
   'Show presets': 'Mostrar presets',
@@ -1862,4 +1860,6 @@ export const ES: Record<string, string> = {
   'Rotate Y': 'Girar Y',
   'Position Z': 'Posición Z',
   'The solids of its layer share one space and cut each other, its objects have a Z, and the camera can go round them.': 'Los sólidos de su capa comparten un mismo espacio y se cortan entre sí, sus objetos tienen Z y la cámara puede girar a su alrededor.',
+  'Not on a 3D solid': 'No se puede usar sobre un sólido 3D',
+  'Not after a Clone 3D': 'No se puede usar tras un Clone 3D',
 };

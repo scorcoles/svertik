@@ -43,6 +43,8 @@ import {
   setKey,
   placementOf,
   shapeRegistry,
+  spaceBefore,
+  unfitIn3d,
   randomizeParams,
   zeroParams,
   resolveParams,
@@ -3930,6 +3932,30 @@ export class Editor {
   /** Raster objects support affine transforms, opacity, masks and SVG pixel filters. */
   /** Whether `type` can go on the active node (on an image, only IMAGE_EFFECTS and filters). */
   canAdd(type: string, node = this.activeNode) {
+    return !this.whyNot(type, node);
+  }
+
+  /** Why `type` can't go on an object (null: it can): on a picture, or on a 3D drawing it has nothing to do with. */
+  whyNot(type: string, node = this.activeNode): string | null {
+    if (!this.#fitsPicture(type, node)) return registry.get(type)?.family === 'adjust' ? t('Only for images') : t('Not available for raster images');
+    if (!node || node.kind === 'group') return null;
+    // Where it would go: what comes before it there (inside an effect, what comes before that one).
+    const spot = node === this.activeNode ? this.insertion(type) : null;
+    const top = spot?.at ? node.stack.findIndex((m) => m.id === spot.at!.inst.id || !!locate(m.children ?? [], spot.at!.inst.id)) : -1;
+    const index = top < 0 ? node.stack.length : spot!.where === 'inside' || spot!.at!.parent ? top : top + 1;
+    return this.#unfit(type, node, index);
+  }
+  #unfit(type: string, node: SceneNode, index: number): string | null {
+    const unfit = unfitIn3d(type, node.stack, index, node.kind === 'shape' && !!shapeRegistry.get(node.shape)?.solid);
+    return unfit === 'solid' ? t('Not on a 3D solid') : unfit === 'cards' ? t('Not after a Clone 3D') : null;
+  }
+  /** Whether an effect's own drawing to work on stands in space (see in3d.ts): its parameters for that are shown. */
+  in3d(id: string): boolean {
+    const node = this.activeNode, at = node ? node.stack.findIndex((m) => m.id === id) : -1;
+    return !!node && at >= 0 && spaceBefore(node.stack, at, node.kind === 'shape' && !!shapeRegistry.get(node.shape)?.solid, (type) => registry.get(type)?.kind === 'filter' || !!registry.get(type)?.mask) === 'cards';
+  }
+
+  #fitsPicture(type: string, node: SceneNode | null): boolean {
     // An effect that works on a group's objects (Physics): on anything else, `add` groups it first.
     if (registry.get(type)?.group) return true;
     // Image adjustments only on a picture; on a picture, only what keeps it whole (IMAGE_EFFECTS).
@@ -3969,7 +3995,8 @@ export class Editor {
   add(type: string, params: Record<string, unknown> = {}) {
     if (this.activeNode && this.isLocked(this.activeNode.id)) return;
     if (this.activeNode?.kind === 'camera') { this.notice = t('A camera has no effects: add them to the objects of its layer.'); return; }
-    if (!this.canAdd(type)) { this.notice = t('This effect does not support raster images.'); return; }
+    const why = this.whyNot(type);
+    if (why) { this.notice = `${registry.get(type)?.label ?? type}: ${why}`; return; }
     // Boolean with several objects selected: they are grouped first (Boolean works on a group's children).
     if (type === 'boolean' && this.selectedNodes.length > 1 && !this.current) this.group();
     // An effect that works on a group's objects (Physics) is a group of its own: a loose object (or several
@@ -4120,6 +4147,10 @@ export class Editor {
     const hidden = owner.kind === 'group' && owner.pack ? owner.pack.hidden : null;
     if (hidden && target && this.packOf(target.id)) return;
     if (hidden && at.owner === owner && hidden.includes(at.inst.id)) return;
+    // (Nor after a solid, if it has nothing to do there.)
+    const below = target ? stack.findIndex((x) => x === target || !!locate(x.children ?? [], target.id)) : index;
+    const why = owner.kind === 'group' ? null : this.#unfit(at.inst.type, owner, below);
+    if (why && !(at.owner === owner && this.#unfit(at.inst.type, owner, at.owner.stack.findIndex((x) => x.id === id || !!locate(x.children ?? [], id))))) { this.notice = `${registry.get(at.inst.type)?.label}: ${why}`; return; }
     let m: ModifierInstance;
     let i = hidden && !target ? Math.max(index, stack.filter((x) => hidden.includes(x.id)).length) : index;
     if (copy) m = freshModifier($state.snapshot(at.inst) as ModifierInstance);

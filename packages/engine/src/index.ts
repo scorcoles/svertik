@@ -15,6 +15,7 @@ export { NO_ADJUST, composeAdjust, adjustMarkup, adjustCurve, adjustPixel, type 
 export * from './units';
 export { createEngine, type Engine, type EngineOptions, type StackInput, type ModifierInstance } from './engine';
 export * from './document';
+export { spaceBefore, unfitIn3d } from './in3d';
 export { bakeNode, objectToPaths, outlineNode } from './pack';
 export { attachSources, detachBakes, detachSources, missingSources, resolveSources } from './sources';
 export { toLottie, type LottieExport } from './lottie';

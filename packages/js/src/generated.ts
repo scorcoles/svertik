@@ -1081,7 +1081,9 @@ export interface EndsParams {
   shape?: "dot" | "object";
   /** Object. Default "". Only when shape is object. */
   target?: Ref;
-  /** Turn. Default true. Only when shape is object. */
+  /** Orient. Default "viewer". */
+  orient?: "viewer" | "surface" | "along";
+  /** Turn. Default true. Only when shape is object, orient is viewer. */
   turn?: boolean;
   /** Size. Default 8. 0 to 400. In px. */
   size?: Num;
@@ -1091,7 +1093,7 @@ export interface EndsParams {
   color?: string;
 }
 
-/** Ends. A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. Shape › Object puts another object at each end instead of a dot, in its own paint, its longest side Size px; Turn points its right side the way the path goes out. */
+/** Ends. A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. Shape › Object puts another object at each end instead of a dot, in its own paint, its longest side Size px; Turn points its right side the way the path goes out. After a Clone 3D of a flat drawing the ends stand in its space: Orient faces them to the viewer, lays them on the surface the lines come out to (on a sphere of rays, on the sphere) or stands them along their line. */
 export function ends(params?: EndsParams, ...rest: EffectRest<EndsParams>): Effect<EndsParams>;
 export function ends(name: string, params?: EndsParams, ...rest: EffectRest<EndsParams>): Effect<EndsParams>;
 export function ends(...args: unknown[]): Effect<EndsParams> { return effect<EndsParams>("ends", ...(args as [])); }
@@ -4545,7 +4547,7 @@ declare module './core' {
     /** Rope. Open paths hang as ropes pinned at both ends: a Verlet chain with the drawn length, Gravity and Damping, that settles and swings; a Wind before it blows it. Slack gives each rope that much more length than it was drawn with, so a straight line has something to fall and hang with; Elastic lets it stretch under its own weight and spring back. Pinned › Start leaves the far end free (a hair, a tentacle), and Keep shape pulls every point back to where it was drawn, so with no Gravity the strands stand as drawn and sway. Pointer and Radius place a round obstacle that pushes the ropes out of its way (bind Pointer to the cursor with `scene.mouse` formulas, Space set to Scene). Time follows scene.time unless it is set; the ropes keep their state between frames, also while the lines they are made of change (Wave Lines). A Pin before it says where the paths hang from instead of Pinned, closed ones too: each stretch between one held point and the next is a rope, and a closed path held at a single point hangs whole from it, keeping its fill (Pin's Radius and Regions keep what they cover as drawn). Closed paths no Pin holds are left alone. */
     rope(params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
     rope(name: string, params?: RopeParams, ...rest: EffectRest<RopeParams>): this;
-    /** Ends. A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. Shape › Object puts another object at each end instead of a dot, in its own paint, its longest side Size px; Turn points its right side the way the path goes out. */
+    /** Ends. A round dot at the ends of every open path: At chooses its end, its start or both, Size is the dot's diameter in px, and Paint takes the path's stroke colour or a Color of its own. Each dot belongs to its path's element (a Clone copy's dots are that copy's). After a Rope: a head at the tip of every strand. Shape › Object puts another object at each end instead of a dot, in its own paint, its longest side Size px; Turn points its right side the way the path goes out. After a Clone 3D of a flat drawing the ends stand in its space: Orient faces them to the viewer, lays them on the surface the lines come out to (on a sphere of rays, on the sphere) or stands them along their line. */
     ends(params?: EndsParams, ...rest: EffectRest<EndsParams>): this;
     ends(name: string, params?: EndsParams, ...rest: EffectRest<EndsParams>): this;
     /** Shear. Slants the drawing: X shifts with the height and Y with the width, around the center. */

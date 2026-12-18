@@ -49,7 +49,7 @@
     >
       {#each plain as type (type)}
         {@const source = autonomousGenerators.find((item) => item.type === type)}
-        <DropdownMenu.Item {...point(type)} class="sv-menu-item" disabled={!source && !editor.canAdd(type)} title={!source && !editor.canAdd(type) ? t('Not available for raster images') : undefined} onSelect={() => source ? editor.addShape(type) : editor.add(type)}>
+        <DropdownMenu.Item {...point(type)} class="sv-menu-item" disabled={!source && !editor.canAdd(type)} title={source ? undefined : editor.whyNot(type) ?? undefined} onSelect={() => source ? editor.addShape(type) : editor.add(type)}>
           <Icon name={type as IconName} />
           <span class="effect-name">{source?.label ?? registry.get(type)?.label}</span>
         </DropdownMenu.Item>
@@ -58,7 +58,7 @@
         <div class="sv-menu-rule" role="separator"></div>
         <div class="sv-menu-heading">{t('Image adjustments')}</div>
         {#each adjustments as type (type)}
-          <DropdownMenu.Item {...point(type)} class="sv-menu-item" disabled={!editor.canAdd(type)} title={!editor.canAdd(type) ? t('Only for images') : undefined} onSelect={() => editor.add(type)}>
+          <DropdownMenu.Item {...point(type)} class="sv-menu-item" disabled={!editor.canAdd(type)} title={editor.whyNot(type) ?? undefined} onSelect={() => editor.add(type)}>
             <Icon name={type as IconName} />
             <span class="effect-name">{registry.get(type)?.label}</span>
           </DropdownMenu.Item>

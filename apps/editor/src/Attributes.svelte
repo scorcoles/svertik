@@ -124,15 +124,15 @@
   // No group: at the top. With groups: collapsible sections, in schema order.
   const main = $derived(
     Object.entries(def?.params ?? {}).filter(
-      ([name, s]) => !s.group && !(m?.type === 'gradient' && name === 'transform'),
+      ([name, s]) => !s.group && (!s.in3d || (!!m && editor.in3d(m.id))) && !(m?.type === 'gradient' && name === 'transform'),
     ),
   );
   const groups = $derived.by(() => {
     const out = new Map<string, [string, ParamSpec][]>();
-    const visible = (spec: ParamSpec) => !spec.showIf || Object.entries(spec.showIf).every(([param, allowed]) => {
+    const visible = (spec: ParamSpec) => (!spec.in3d || (!!m && editor.in3d(m.id))) && (!spec.showIf || Object.entries(spec.showIf).every(([param, allowed]) => {
       const value = m?.params?.[param] ?? def?.params[param]?.default;
       return allowed.includes(String(value));
-    });
+    }));
     for (const [name, spec] of Object.entries(def?.params ?? {})) if (spec.group && visible(spec)) out.set(spec.group, [...(out.get(spec.group) ?? []), [name, spec]]);
     // With a `mode`, groups named like another mode are hidden (Clone: Grid, Radial, Linear, Object).
     const mode = def?.params.mode ?? def?.params.kind;

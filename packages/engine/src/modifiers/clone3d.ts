@@ -10,12 +10,12 @@ import { drawFaces, extent, lighting, shadeGradient, projected, SOLID_VIEW_PARAM
 
 type Vec3 = [number, number, number];
 /** A 3×3 turn, by rows. */
-type Mat3 = number[];
+export type Mat3 = number[];
 const { pivot: _pivot, ...VIEW } = SOLID_VIEW_PARAMS;
 
 const I3: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-const mul = (a: Mat3, b: Mat3): Mat3 => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
-const apply = (m: Mat3, q: Vec3): Vec3 => [m[0]! * q[0] + m[1]! * q[1] + m[2]! * q[2], m[3]! * q[0] + m[4]! * q[1] + m[5]! * q[2], m[6]! * q[0] + m[7]! * q[1] + m[8]! * q[2]];
+export const mul = (a: Mat3, b: Mat3): Mat3 => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
+export const apply = (m: Mat3, q: Vec3): Vec3 => [m[0]! * q[0] + m[1]! * q[1] + m[2]! * q[2], m[3]! * q[0] + m[4]! * q[1] + m[5]! * q[2], m[6]! * q[0] + m[7]! * q[1] + m[8]! * q[2]];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
@@ -28,7 +28,7 @@ function about(axis: 'x' | 'y' | 'z', angle: number): Mat3 {
 }
 
 /** The turn that takes the drawing's front (+z, towards the viewer) to `d`, its top staying up where it can. */
-function facing(d: Vec3): Mat3 {
+export function facing(d: Vec3): Mat3 {
   const z = unit(d);
   let x = cross([0, -1, 0], z);
   if (Math.hypot(x[0], x[1], x[2]) < 1e-6) x = [1, 0, 0];
