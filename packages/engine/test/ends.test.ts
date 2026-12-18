@@ -32,4 +32,26 @@ describe('ends', () => {
     const copies = run({}, [{ id: 'c', type: 'clone', params: { mode: 'linear', count: 3 } }]);
     expect(copies.filter((s) => s.style.fill === '#123456').map((s) => s.clone)).toEqual([0, 1, 2]);
   });
+
+  it('Shape › Object puts another object at the end, its longest side Size px, its right side the way the path goes out', () => {
+    const at = (turn: boolean) => createEngine(builtins).evaluateDocument({ version: 1, objects: [
+      { kind: 'shape', id: 'tip', name: 'Tip', visible: false, shape: 'rectangle', params: { width: 40, height: 20, fillColor: '#ff0000' }, stack: [] },
+      { kind: 'shape', id: 'l', name: 'L', shape: 'line', params: { length: 100, angle: 90 }, stack: [{ id: 'e', type: 'ends', params: { shape: 'object', target: 'tip', size: 10, turn } }] },
+    ] } as never).geometry.shapes;
+    const box = (turn: boolean) => { const shapes = at(turn); expect(shapes).toHaveLength(2); return bounds({ viewBox: [0, 0, 1, 1], shapes: [shapes[1]!] }); };
+    // The line goes down: the tip lies along it when turned, and stays as drawn when not.
+    const turned = box(true), still = box(false);
+    expect([turned.width, turned.height]).toEqual([expect.closeTo(5, 4), expect.closeTo(10, 4)]);
+    expect([still.width, still.height]).toEqual([expect.closeTo(10, 4), expect.closeTo(5, 4)]);
+    expect(turned.y + turned.height / 2).toBeCloseTo(50, 4);
+    expect(at(true)[1]!.style.fill).toBe('#ff0000');
+  });
+
+  it('a line lying flat points out of a Clone 3D sphere, every copy from the middle', () => {
+    const lines3d = createEngine(builtins).evaluateDocument({ version: 1, objects: [
+      { kind: 'shape', id: 'l', name: 'L', shape: 'line', params: { length: 100 }, stack: [{ id: 'c', type: 'clone3d', params: { mode: 'sphere', count: 30, radius: 0, align: 'point' } }] },
+    ] } as never).geometry.shapes;
+    expect(lines3d).toHaveLength(30);
+    for (const line of lines3d) expect(Math.hypot(...line.subpaths[0]!.start)).toBeLessThan(1e-6);
+  });
 });

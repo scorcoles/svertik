@@ -45,7 +45,7 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
 /** `smooth`: lit by the normals at its corners (each the mean of the faces that meet there and turn less than
  * 40° from it), as a gradient across it: a round surface looks round, while a crease stays sharp. `cap`: an end of an extrusion; the one that shows is in front of all its sides (they lie behind its plane), so
  * it goes after every side of the same drawing, whatever their centres say. `twoSided`: seen from behind too (a surface with no inside, Revolve's), lit on the side it shows. */
-export interface Face { points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; copy?: number; row?: number; column?: number }
+export interface Face { /** How much the light changes it, if not the solid's (faces of several solids drawn together). */ shade?: number; points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; copy?: number; row?: number; column?: number }
 
 /** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
 export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }
@@ -214,7 +214,16 @@ export function shadeGradient(flatPts: Vec2[], corners: number[][], alpha: numbe
  * `shade` (0–1): how much the light changes them.
  */
 export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Geometry {
-  const lightOf = lighting(light, shade, v.pivot);
+  return { viewBox, shapes: faceItems(faces, v, light, shade).map((x) => x.shape) };
+}
+
+/**
+ * The faces (turned) drawn, each with its depth (nearer: larger), from the furthest to the nearest: to draw them with
+ * other things in space (a layer's shared 3D space).
+ */
+export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number): { depth: number; shape: Shape }[] {
+  const lights = new Map<number, ReturnType<typeof lighting>>();
+  const lightFor = (s: number) => { let l = lights.get(s); if (!l) lights.set(s, (l = lighting(light, s, v.pivot))); return l; };
   // (A bulb lights a flat face unevenly too: a gradient across it.)
   const bulb = light?.type === 'bulb';
   const seen: { depth: number; shape: Shape; base: Shape; cap: boolean; face: Face }[] = [];
@@ -252,6 +261,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     const style = { ...face.base.style };
     const key = face.paint === 'fill' ? 'fill' : 'stroke';
     const own = parseColor(style[key]) ?? [128, 128, 128, 1];
+    const lightOf = lightFor(face.shade ?? shade);
     const lit = lightOf(n, own, centre);
     const colour = lit.hex;
     // (For a pattern laid on it: the same light as a factor, and the shine as light added.)
@@ -305,7 +315,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
   for (const f of seen) if (f.cap) f.depth = Math.max(f.depth, (nearest.get(keyOf(f)) ?? -Infinity) + 1e-6);
   seen.sort((x, y) => x.depth - y.depth);
   // Each face an element; copies of Clone 3D are the elements instead, their faces theirs.
-  return { viewBox, shapes: seen.map((s, i) => ({ ...s.shape, clone: s.face.copy ?? i, ...(s.face.row !== undefined ? { gridRow: s.face.row } : {}), ...(s.face.column !== undefined ? { gridColumn: s.face.column } : {}) })) };
+  return seen.map((s, i) => ({ depth: s.depth, shape: { ...s.shape, clone: s.face.copy ?? i, ...(s.face.row !== undefined ? { gridRow: s.face.row } : {}), ...(s.face.column !== undefined ? { gridColumn: s.face.column } : {}) } }));
 }
 
 function hashFace(s: string): string {

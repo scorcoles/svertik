@@ -2475,6 +2475,8 @@ export const deferredEnds: ModifierDef<any> = {
     let made: Geometry | undefined;
     const whole = () => (made ??= realEnds.apply(first.expand(), p, ctx));
     const own = p.paint === 'color' ? parseColor(p.color) : null;
+    // (Another object at the ends: the engine's copies of it.)
+    if (p.shape === 'object') return p.target && p.size > 0 ? whole() : geo;
     if (geo.shapes.length !== 1 || !first.ropes || first.ropes.tips || (p.paint === 'color' && !own)) return whole();
     if (!(p.size > 0)) return geo;
     const tips = { size: p.size, start: p.at !== 'end', end: p.at !== 'start', color: own ? [own[0] / 255, own[1] / 255, own[2] / 255] as [number, number, number] : null, opacity: own ? own[3] : -1 };

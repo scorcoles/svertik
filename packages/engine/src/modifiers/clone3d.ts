@@ -99,8 +99,10 @@ export const clone3d = defineModifier({
     // Pointing out, each copy stands on its foot (the bottom of the drawing) at Radius from the middle.
     let half = ctx.bounds.height / 2;
     if (model) { let lo = Infinity, hi = -Infinity; for (const f of model.faces) for (const q of f.points) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); } half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
+    // (A line lying flat has no top: it points out along itself, standing on its left end.)
+    const lying = !model && !cards && ctx.bounds.height < ctx.bounds.width * 0.02;
     let out = (d: Vec3, r: number): Copy => {
-      if (p.align === 'point') { const m = pointing(d), foot = apply(m, [0, half, 0]); return { m, t: [d[0] * r - foot[0], d[1] * r - foot[1], d[2] * r - foot[2]] }; }
+      if (p.align === 'point') { const m = lying ? mul(pointing(d), [0, 1, 0, -1, 0, 0, 0, 0, 1]) : pointing(d), foot = apply(m, lying ? [-ctx.bounds.width / 2, 0, 0] : [0, half, 0]); return { m, t: [d[0] * r - foot[0], d[1] * r - foot[1], d[2] * r - foot[2]] }; }
       return { m: p.align === 'face' ? facing(d) : I3, t: [d[0] * r, d[1] * r, d[2] * r] };
     };
     const copies: Copy[] = [];
@@ -167,7 +169,7 @@ export const clone3d = defineModifier({
       // Pointing out: its own foot (the bottom of the copy as changed) on the sphere.
       const dir = dirs[index];
       if (dir && part.shapes.length) {
-        const b = boundsOf(part), m = c.m, foot = apply(m, [0, b.y + b.height - mid[1], 0]);
+        const b = boundsOf(part), m = c.m, foot = apply(m, lying ? [b.x - mid[0], 0, 0] : [0, b.y + b.height - mid[1], 0]);
         c.t = [dir.d[0] * dir.r - foot[0], dir.d[1] * dir.r - foot[1], dir.d[2] * dir.r - foot[2]];
       }
       return part.shapes;
@@ -187,6 +189,11 @@ export const clone3d = defineModifier({
 
 /** Cards in space (`CardModel`'s) seen by `v`, lit as they face, drawn from the furthest to the nearest. */
 export function drawCards(placedCards: CardModel['cards'], mid: Vec2, v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Shape[] {
+  return cardItems(placedCards, mid, v, light, shade, viewBox).map((x) => x.shape);
+}
+
+/** The cards drawn, each with its depth (nearer: larger), from the furthest to the nearest (see `faceItems`). */
+export function cardItems(placedCards: CardModel['cards'], mid: Vec2, v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): { depth: number; shape: Shape }[] {
   const lightOf = lighting(light, shade, mid);
   const bulb = light?.type === 'bulb';
   const placed: { depth: number; shape: Shape }[] = placedCards.map((card) => {
@@ -223,5 +230,5 @@ export function drawCards(placedCards: CardModel['cards'], mid: Vec2, v: SolidVi
   });
   // (Stable: a copy's own shapes keep their order.)
   placed.sort((a, b) => a.depth - b.depth);
-  return placed.map((x) => x.shape);
+  return placed;
 }
