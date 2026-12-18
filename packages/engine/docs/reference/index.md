@@ -164,7 +164,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Extrude](effects/extrude.md) | `extrude` | Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). |
 | [Revolve](effects/revolve.md) | `revolve` | Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. |
 | [Polyhedron](effects/polyhedron.md) | `polyhedron` | Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). |
-| [Clone 3D](effects/clone3d.md) | `clone3d` | Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Align turns each copy as the ring does), Sphere (Count spread evenly over a sphere of Radius, Phase turns it; Align: each facing out) or Line (Count, each Offset further). |
+| [Clone 3D](effects/clone3d.md) | `clone3d` | Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) or Sphere (Count spread evenly over a sphere of Radius, Phase turns it); in Radial and Sphere, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, its foot at Radius: strands, spikes). |
 
 ### Glitch
 

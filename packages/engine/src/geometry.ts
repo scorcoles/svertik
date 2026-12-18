@@ -352,7 +352,15 @@ export interface Shape {
    * multiplies the pattern and `shine` adds the light's colour, as the face's light does to a plain colour.
    */
   /** `ramp`: light that changes across it (smooth shading, a bulb): t = clamp(ax·x + ay·y + offset) on the page, from [shade, shine] to [shadeTo, shineTo]. */
-  surface?: { map: number[]; shade: number; shine: number; ramp?: { axis: [number, number, number]; shadeTo: number; shineTo: number } };
+  surface?: { map: number[]; shade: number; shine: number; ramp?: { axis: [number, number, number]; shadeTo: number; shineTo: number }; corners?: number[] };
+  /**
+   * Runtime: the colour at each corner of its first contour (rgba 0–1, in order), for a renderer that blends them
+   * across it (a solid's face shaded smoothly: its neighbours meet it in the same colour). Its fill is the nearest a
+   * gradient gets; `surface.corners` is the same for a pattern on it: light factor and shine per corner.
+   */
+  shading?: number[];
+  /** The fill `shading` goes with: another fill (an effect painted it since) and `shading` no longer stands. */
+  shadingFill?: string;
   /** Clone placement retained until a later Image Fill consumes it as the material frame. */
   materialTransform?: Mat;
   /** The values Each › Shape (or one in a Field, Range or Stagger) rebuilt this copy with: the next one starts from them. */

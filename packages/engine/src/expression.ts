@@ -1065,8 +1065,8 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         // (Worked out again only when what it reads of the frame changes, as an Each.)
         item.eachKey = readsOf([{ params: perRing }], ctx) ?? plain;
       }
-      if (item.type === 'each' || item.type === 'event') {
-        // Each and Event evaluate their children's formulas per element (element.*, event.*): keep them, with the
+      if (item.type === 'each' || item.type === 'event' || (item.type === 'clone3d' && item.children?.length)) {
+        // Each, Event and Clone 3D evaluate their children's formulas per element (element.*, event.*): keep them, with the
         // context they run in.
         const { memory, ...plain } = ctx;
         // The followers' memory goes along out of sight: the context is part of the effect's key (as JSON), and
@@ -1076,7 +1076,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         if (own) item.eachOwn = own;
         // What its formulas read of the frame, for the engine to tell whether its result still stands (an Each
         // whose formulas only read element.* is not worked out again as time goes by).
-        if (item.type === 'each') item.eachKey = readsOf([...(item.children ?? []), ...(own ? [{ params: own }] : [])], ctx) ?? plain;
+        if (item.type === 'each' || item.type === 'clone3d') item.eachKey = readsOf([...(item.children ?? []), ...(own ? [{ params: own }] : [])], ctx) ?? plain;
         continue;
       }
       const custom = numericValues(item.props, ctx);

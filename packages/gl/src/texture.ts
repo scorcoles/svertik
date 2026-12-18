@@ -774,7 +774,9 @@ export function texturePass(fill: TextureFill, params: Record<string, unknown>, 
   const painted: N = surface ? surface.lit(colour) : colour;
   // (A face of a solid: its light, changing across it where it is shaded smoothly or lit by a bulb.)
   const along: N = copies ? null : clamp(u.ramp.dot(doc), 0, 1);
-  material.colorNode = copies ? painted : painted.mul(mix(u.shade, u.shadeTo, along)).add(mix(u.shine, u.shineTo, along));
+  // (The faces that share it: the light at each vertex, its corner's, blended across the face: neighbours meet.)
+  const light: N = shared ? (varying(attribute('light', 'vec2') as N) as N) : null;
+  material.colorNode = copies ? painted : shared ? painted.mul(light.x).add(light.y) : painted.mul(mix(u.shade, u.shadeTo, along)).add(mix(u.shine, u.shineTo, along));
   material.opacityNode = opacity;
   return {
     material,

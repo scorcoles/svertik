@@ -16,11 +16,11 @@
 import { bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, type Geometry, type InstanceRef, type Mat, type Shape, type ShapeDeform, type SubPath } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer,
-  InvertStencilOp, KeepStencilOp, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
+  InvertStencilOp, KeepStencilOp, ShapeUtils, Vector2, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
   type MeshBasicMaterial,
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { Fn, attribute, instancedDynamicBufferAttribute, int, ivec2, mix, positionGeometry, texture, uniform, varying, vec3 } from 'three/tsl';
+import { Fn, attribute, instancedDynamicBufferAttribute, int, ivec2, mix, positionGeometry, select, texture, uniform, varying, vec3 } from 'three/tsl';
 import { createNoiseTables, noiseNode, type NoiseTables } from './deform';
 import { marbleBatchOf, marbleSim, type GridSim, type MarbleBatch } from './marble';
 import { createSand, sandBatchOf, type SandBatch } from './sand';
@@ -61,7 +61,7 @@ interface Built {
    * Fill and stroke in one mesh, each vertex with its colour (see `tinted`): the colours it holds, to write
    * them again only when they change.
    */
-  tint: { position: Float32Array; colours: BufferAttribute | null; fill: number; last: string; drawn: string; rgba: Float32Array; ramp?: Float32Array } | null;
+  tint: { position: Float32Array; colours: BufferAttribute | null; fill: number; last: string; drawn: string; rgba: Float32Array; ramp?: Float32Array; corner?: Int32Array; paint?: Float32Array; painted?: string } | null;
   /** Copies it can hold (0: a plain mesh for one shape, see shader.ts for the others). */
   capacity: number;
   /** Its stroke's copies are at their own depths. */
@@ -200,6 +200,41 @@ const tinted = (): MeshBasicMaterial => {
  * A fill's linear gradient of two stops laid on its box (no transform of its own): where along it each point of the
  * drawing is (0–1). Null for any other gradient.
  */
+/** Whether a shape's colours at its corners (`shading`) are still those of its fill (no effect has painted it since). */
+function shadedFace(drawing: Shape): boolean {
+  const n = drawing.shading?.length ?? 0, first = drawing.subpaths[0];
+  const fill = drawing.style.fill ?? '', had = drawing.shadingFill ?? '';
+  // (A face's gradient may have been given another id since, keeping its start.)
+  return n >= 12 && !!first && (fill === had || (had.startsWith('url(#svk-face-') && fill.startsWith('url(#svk-face-')));
+}
+
+/** Which corner of a shape's first contour each point is nearest (its vertices: the corners, grown a little). */
+function cornersOf(drawing: Shape): (x: number, y: number) => number {
+  return cornersOfCount(drawing, Math.floor(drawing.shading!.length / 4));
+}
+
+function cornersOfCount(drawing: Shape, n: number): (x: number, y: number) => number {
+  const sp = drawing.subpaths[0]!;
+  const pts = [sp.start, ...sp.segs.map((s) => s.p)].slice(0, n);
+  return (x, y) => { let best = 0, d = Infinity; pts.forEach((p, i) => { const e = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (e < d) { d = e; best = i; } }); return best; };
+}
+
+/**
+ * A solid's face (Extrude, Revolve, a 3D shape…) as it came: plain colours at its corners and nothing else on it,
+ * drawn with the faces next to it in one mesh written straight from its corners.
+ */
+function solidFace(shape: Shape): boolean {
+  const style = shape.style;
+  return shadedFace(shape) && !shape.texture && !shape.image && !shape.imageFill && !shape.relief && !shape.deform?.length
+    && (style.stroke ?? 'none') === 'none' && (!style['mix-blend-mode'] || style['mix-blend-mode'] === 'normal');
+}
+
+/** A solid's face with a Texture whose faces share one material (not a look that reads how far inside each face's own outline it is: Contours, pixel.d). */
+function faceTexture(drawing: Shape): boolean {
+  const t = drawing.texture;
+  return !!t && !!drawing.surface && !drawing.relief && t.pattern !== 'contours' && !(t.pattern === 'custom' && t.formula?.includes('pixel.d'));
+}
+
 function rampOf(drawing: Shape): ((x: number, y: number) => number) | null {
   const g = gradientOf(drawing, drawing.style.fill);
   if (!g || g.kind !== 'linear' || g.points?.length || g.stops.length !== 2 || g.gradientTransform || g.matrix || (g.gradientUnits ?? 'objectBoundingBox') !== 'objectBoundingBox' || (g.spreadMethod ?? 'pad') !== 'pad') return null;
@@ -254,6 +289,17 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       // (A Texture's pattern and mapping are its shader's shape: meshes are only reused with the same.)
       const relieved = colourOf === 'fill' ? reliefKind(drawing.relief) : '';
       const kind = kindOf(paint === 'picture' && drawing.texture ? `texture:${lookKey(drawing.texture)}:${drawing.texture.mapping}:${reliefKind(drawing.relief)}` : paint === 'picture' ? `picture:${reliefKind(drawing.relief)}` : paint === 'gradient' ? `gradient:${relieved}` : paint, pass);
+        // Each vertex the light of the face's nearest corner (shade, shine), or the face's own where it has none.
+        if (paint === 'picture' && drawing.texture && faceTexture(drawing)) {
+          const pos = geometry.getAttribute('position'), light = new Float32Array(pos.count * 2);
+          const corners = drawing.surface!.corners, nearest = corners && drawing.subpaths[0] ? cornersOfCount(drawing, corners.length / 2) : null;
+          for (let i = 0; i < pos.count; i++) {
+            const k = nearest ? nearest(pos.getX(i), pos.getY(i)) : -1;
+            light[i * 2] = k >= 0 ? corners![k * 2]! : drawing.surface!.shade;
+            light[i * 2 + 1] = k >= 0 ? corners![k * 2 + 1]! : drawing.surface!.shine;
+          }
+          geometry.setAttribute('light', new BufferAttribute(light, 2));
+        }
       const old = spare.get(kind)?.pop();
       if (old) {
         mesh = old;
@@ -262,8 +308,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
         // A Texture: its pattern worked out per pixel (texture.ts). The faces of a solid share one (each face's
         // frame and light on its own mesh): hundreds of faces, one material to build.
         // (Not a look that reads how far inside each face's own outline it is: Contours, pixel.d.)
-        const t = drawing.texture;
-        const face = !!drawing.surface && !drawing.relief && t.pattern !== 'contours' && !(t.pattern === 'custom' && t.formula?.includes('pixel.d'));
+        const face = faceTexture(drawing);
         const sharedKey = face ? kind : '';
         const p = (face && sharedTextures.get(sharedKey)) || texturePass(drawing.texture, materialParams(pass), reliefKind(drawing.relief), false, face);
         if (face) sharedTextures.set(sharedKey, p);
@@ -300,6 +345,8 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
   // A two-coloured linear gradient on a fill with no stroke (a solid's face, shaded smoothly): its colour per vertex,
   // so it joins the others in one draw instead of a gradient pass of its own.
   const ramp = gradients.fill && !gradients.stroke && !stroke ? rampOf(drawing) : null;
+  // A face whose corners carry their colours (shaded smoothly): each vertex the colour of its corner, blended across.
+  const shaded = ramp && shadedFace(drawing) ? cornersOf(drawing) : null;
   if (!data && !deform && !pictured && (!gradients.fill || ramp) && !gradients.stroke && (!fill || flat) && (!stroke || opaqueStroke || sheet) && (fill || stroke)) {
     const line = stroke ? strokePoints(drawing, detail, maxLength, width) : null;
     const inside = flat ? flat.index.length : 0;
@@ -311,7 +358,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
       // Only its points: on a sheet they are copied there and its colours come from the table. Its own mesh, with
       // a colour per vertex, is made if it is drawn on its own (thousands of strokes redone every frame would each
       // make a mesh nobody draws).
-      return { signature, meshes: [], fill: null, stroke: null, fillGradient: null, strokeGradient: null, fillImage: null, tint: { position, colours: null, fill: inside, last: '', drawn: '', rgba: new Float32Array(8), ...(ramp ? { ramp: Float32Array.from({ length: count }, (_, i) => ramp(position[i * 3]!, position[i * 3 + 1]!)) } : {}) }, capacity, depth: false, data: null, frame: 0 };
+      return { signature, meshes: [], fill: null, stroke: null, fillGradient: null, strokeGradient: null, fillImage: null, tint: { position, colours: null, fill: inside, last: '', drawn: '', rgba: new Float32Array(8), ...(ramp ? { ramp: Float32Array.from({ length: count }, (_, i) => ramp(position[i * 3]!, position[i * 3 + 1]!)) } : {}), ...(shaded ? { corner: Int32Array.from({ length: count }, (_, i) => shaded(position[i * 3]!, position[i * 3 + 1]!)), paint: new Float32Array(count * 4) } : {}) }, capacity, depth: false, data: null, frame: 0 };
     }
   }
   const fan = fill && !flat ? fanGeometry(drawing, detail, maxLength) : null;
@@ -563,6 +610,17 @@ export function createPainter(tag = ''): Painter {
     t.needsUpdate = true;
     return t;
   };
+  // Meshes for runs of solid faces (see `solidFace`), reused frame after frame.
+  const facePool: Mesh[] = [];
+  const newFaces = (): Mesh => {
+    const m = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp }) as never);
+    m.colorNode = varying(attribute('paint', 'vec4')) as never;
+    const mesh = new Mesh(new Geometry3(), m as unknown as MeshBasicMaterial);
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    return mesh;
+  };
+
   const newSheet = (): Sheet => {
     const rows = 64, data = new Float32Array(rows * 16);
     const table = texture(tableOf(rows, data));
@@ -575,7 +633,8 @@ export function createPainter(tag = ''): Painter {
     const at = (column: number): N => (table as N).load(ivec2(column, row));
     const local = attribute('position', 'vec3') as N, ab = at(0), xy = at(1);
     m.positionNode = vec3(ab.x.mul(local.x).add(ab.z.mul(local.y)).add(xy.x), ab.y.mul(local.x).add(ab.w.mul(local.y)).add(xy.y), xy.z.add(part.y.mul(DEPTH_STEP))) as never;
-    m.colorNode = varying(mix(at(2), at(3), part.z)) as never;
+    const paint = attribute('paint', 'vec4') as N;
+    m.colorNode = varying(select(paint.w.greaterThanEqual(0), paint, mix(at(2), at(3), part.z))) as never;
     const mesh = new Mesh(new Geometry3(), m as unknown as MeshBasicMaterial);
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
@@ -774,12 +833,64 @@ export function createPainter(tag = ''): Painter {
       const woven = new Map<object, number>();
       // The sheet being filled: the shapes waiting to go on it, and how many sheets the frame has used.
       let waiting: { built: Built; matrix: Matrix4 | null }[] = [], waitingVertices = 0, used = 0;
+      // (A member's colours per vertex changed: its sheet's vertices are written again.)
+      let sheetDirty = false;
+      // Solid faces waiting to be drawn together, and how many face meshes the frame has used.
+      let faceRun: Shape[] = [], facesUsed = 0;
+      const flushFaces = () => {
+        if (!faceRun.length) return;
+        const mesh = (facePool[facesUsed] ??= newFaces());
+        facesUsed++;
+        // Each face's corners (its outline's points, the closing one left out) and its triangles: a fan when it
+        // has three or four, cut into triangles when it has more (a cap may be concave).
+        const corners = faceRun.map((shape) => {
+          const sp = shape.subpaths[0]!, n = Math.floor(shape.shading!.length / 4);
+          return [sp.start, ...sp.segs.map((g) => g.p)].slice(0, n);
+        });
+        const tris = faceRun.map((_, i) => {
+          const pts = corners[i]!;
+          if (pts.length <= 4) { const t: number[] = []; for (let k = 1; k + 1 < pts.length; k++) t.push(0, k, k + 1); return t; }
+          return ShapeUtils.triangulateShape(pts.map((p) => new Vector2(p[0], p[1])), []).flat();
+        });
+        const count = tris.reduce((n, t) => n + t.length, 0);
+        let held = mesh.geometry.getAttribute('position') as BufferAttribute | undefined;
+        if (!held || held.count < count || held.count > count * 4 + 4096) {
+          const room = Math.ceil(count * 1.25) + 64;
+          mesh.geometry.dispose();
+          const geometry = new Geometry3();
+          geometry.setAttribute('position', (held = new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage)));
+          geometry.setAttribute('paint', new BufferAttribute(new Float32Array(room * 4), 4).setUsage(DynamicDrawUsage));
+          geometry.boundingSphere = NOWHERE;
+          mesh.geometry = geometry;
+        }
+        const paints = mesh.geometry.getAttribute('paint') as BufferAttribute;
+        const position = held.array as Float32Array, paint = paints.array as Float32Array;
+        let at = 0;
+        faceRun.forEach((shape, i) => {
+          const pts = corners[i]!, c = shape.shading!;
+          const alpha = number(shape.style.opacity, 1) * number(shape.style['fill-opacity'], 1);
+          for (const k of tris[i]!) {
+            const p = pts[k]!;
+            position[at * 3] = p[0]; position[at * 3 + 1] = p[1]; position[at * 3 + 2] = 0;
+            paint[at * 4] = c[k * 4]!; paint[at * 4 + 1] = c[k * 4 + 1]!; paint[at * 4 + 2] = c[k * 4 + 2]!; paint[at * 4 + 3] = c[k * 4 + 3]! * alpha;
+            at++;
+          }
+        });
+        held.needsUpdate = paints.needsUpdate = true;
+        mesh.geometry.setDrawRange(0, count);
+        mesh.renderOrder = order++;
+        mesh.userData.wrap = wrap;
+        group.add(mesh);
+        batches++;
+        faceRun = [];
+      };
       const closeSheet = () => {
         if (!waiting.length) return;
         const sheet = (sheets[used] ??= newSheet());
         used++;
         const n = waiting.length;
-        if (sheet.members.length !== n || waiting.some((w, i) => w.built !== sheet.members[i])) {
+        if (sheetDirty || sheet.members.length !== n || waiting.some((w, i) => w.built !== sheet.members[i])) {
+          sheetDirty = false;
           // Other shapes than last frame: their triangles one after another, each vertex with its row and part.
           // Written over the buffers there are while they fit (shapes redone every frame: no new buffers on the
           // GPU each time); larger ones, with room to grow, when they don't.
@@ -790,11 +901,12 @@ export function createPainter(tag = ''): Painter {
             const geometry = new Geometry3();
             geometry.setAttribute('position', (held = new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage)));
             geometry.setAttribute('part', new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage));
+            geometry.setAttribute('paint', new BufferAttribute(new Float32Array(room * 4), 4).setUsage(DynamicDrawUsage));
             geometry.boundingSphere = NOWHERE;
             sheet.mesh.geometry = geometry;
           }
-          const parts = sheet.mesh.geometry.getAttribute('part') as BufferAttribute;
-          const position = held.array as Float32Array, part = parts.array as Float32Array;
+          const parts = sheet.mesh.geometry.getAttribute('part') as BufferAttribute, paints = sheet.mesh.geometry.getAttribute('paint') as BufferAttribute;
+          const position = held.array as Float32Array, part = parts.array as Float32Array, paintOf_ = paints.array as Float32Array;
           let at = 0;
           waiting.forEach(({ built }, row) => {
             const from = built.tint!.position;
@@ -802,9 +914,13 @@ export function createPainter(tag = ''): Painter {
             const count = from.length / 3, inside = built.tint!.fill, ramp = built.tint!.ramp;
             // (Row, part, and how far towards the second colour: a stroke all the way, a gradient's vertex its ramp.)
             for (let i = 0; i < count; i++) { const o = (at + i) * 3, stroke = i < inside ? 0 : 1; part[o] = row; part[o + 1] = stroke; part[o + 2] = ramp ? ramp[i]! : stroke; }
+            // (Its own colour per vertex, or none: alpha −1 takes the table's.)
+            const own = built.tint!.paint;
+            if (own) paintOf_.set(own, at * 4);
+            else for (let i = 0; i < count; i++) paintOf_[(at + i) * 4 + 3] = -1;
             at += count;
           });
-          held.needsUpdate = parts.needsUpdate = true;
+          held.needsUpdate = parts.needsUpdate = paints.needsUpdate = true;
           sheet.mesh.geometry.setDrawRange(0, waitingVertices);
           sheet.members = waiting.map((w) => w.built);
         }
@@ -897,6 +1013,23 @@ export function createPainter(tag = ''): Painter {
               built.tint.last = key;
               built.tint.rgba.set(g ? [...stop(0), ...stop(1)] : [f?.color.r ?? 0, f?.color.g ?? 0, f?.color.b ?? 0, f?.opacity ?? 0, k?.color.r ?? 0, k?.color.g ?? 0, k?.color.b ?? 0, k?.opacity ?? 0]);
             }
+            // Each vertex its corner's colour (a smooth face): written when they change.
+            const tint = built.tint;
+            if (tint.paint && tint.corner) {
+              const c = shadedFace(shape) ? shape.shading! : null;
+              const alpha = own * number(shape.style['fill-opacity'], 1);
+              const painted = c ? `${c.join(',')}|${alpha}` : '';
+              if (painted !== tint.painted) {
+                tint.painted = painted;
+                for (let i = 0; i < tint.corner.length; i++) {
+                  const o = tint.corner[i]! * 4;
+                  if (c) { tint.paint[i * 4] = c[o]!; tint.paint[i * 4 + 1] = c[o + 1]!; tint.paint[i * 4 + 2] = c[o + 2]!; tint.paint[i * 4 + 3] = c[o + 3]! * alpha; }
+                  else tint.paint[i * 4 + 3] = -1;
+                }
+                sheetDirty = true;
+                tint.drawn = '';
+              }
+            }
             if (!first.sheet && !built.meshes.length) {
               const geometry = new Geometry3();
               geometry.setAttribute('position', new BufferAttribute(built.tint.position, 3));
@@ -909,8 +1042,9 @@ export function createPainter(tag = ''): Painter {
               built.tint.drawn = key;
               const geometry = built.meshes[0]!.geometry;
               if (!built.tint.colours) geometry.setAttribute('tint', (built.tint.colours = new BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 4), 4)));
-              const a = built.tint.colours.array as Float32Array, split = built.tint.fill * 4, rgba = built.tint.rgba, ramp = built.tint.ramp;
+              const a = built.tint.colours.array as Float32Array, split = built.tint.fill * 4, rgba = built.tint.rgba, ramp = built.tint.ramp, paint = built.tint.paint;
               for (let i = 0; i < a.length; i += 4) {
+                if (paint && paint[i + 3]! >= 0) { a[i] = paint[i]!; a[i + 1] = paint[i + 1]!; a[i + 2] = paint[i + 2]!; a[i + 3] = paint[i + 3]!; continue; }
                 const t = ramp ? ramp[i / 4]! : i < split ? 0 : 1;
                 for (let c = 0; c < 4; c++) a[i + c] = rgba[c]! + (rgba[4 + c]! - rgba[c]!) * t;
               }
@@ -1507,6 +1641,8 @@ export function createPainter(tag = ''): Painter {
         }
       }
       for (const [at, shape] of geo.shapes.entries()) {
+        const face = solidFace(shape);
+        if (!face) flushFaces();
         // Shapes of different filter groups are never drawn together.
         let groups = wrapOf(shape.wrap, geo.filters);
         // A shape that blends with what is behind is a group of its own, the innermost.
@@ -1562,9 +1698,15 @@ export function createPainter(tag = ''): Painter {
           groups = [...groups, shared.id];
         } else shared = null;
         if (groups !== wrap && (groups.length !== wrap.length || groups.some((id, i) => id !== wrap[i]))) {
+          flushFaces();
           flush();
           closeSheet();
           wrap = groups;
+        }
+        if (face) {
+          if (!faceRun.length) { flush(); closeSheet(); }
+          faceRun.push(shape);
+          continue;
         }
         const batch = eachBatchOf(shape);
         if (batch) {
@@ -1596,6 +1738,7 @@ export function createPainter(tag = ''): Painter {
         if ((item.freeOrder && runGroup === item.group) || (item.inOrder && runInOrder) || !overlaps(item.box)) add(item);
         else startRun(item);
       }
+      flushFaces();
       flush();
       closeSheet();
       // Spare meshes no shape has taken for a while go. (Not at once: the same picture painted again takes none, and
@@ -1644,6 +1787,8 @@ export function createPainter(tag = ''): Painter {
       patchTables.dispose();
       for (const sheet of sheets) { sheet.mesh.geometry.dispose(); sheet.mesh.material.dispose(); sheet.table.value.dispose(); }
       sheets.length = 0;
+      for (const mesh of facePool) { mesh.geometry.dispose(); (mesh.material as MeshBasicMaterial).dispose(); }
+      facePool.length = 0;
       group.clear();
     },
   };

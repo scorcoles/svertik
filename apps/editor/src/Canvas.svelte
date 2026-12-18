@@ -529,6 +529,7 @@
     }
   }
   function keydown(e: KeyboardEvent) {
+    heldKeys(e);
     // ⌘0: the Fit button, also while typing in a field (the browser would reset its own zoom).
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.code === 'Digit0' || e.code === 'Numpad0') && editor.scene && !editor.presenting) { e.preventDefault(); refit(); return; }
     if (typing(e) || !editor.scene || editor.presenting) return;
@@ -645,6 +646,7 @@
     if (id && editCanvasNode(id)) { e.preventDefault(); e.stopPropagation(); }
   }
   function keyup(e: KeyboardEvent) {
+    heldKeys(e);
     if (e.code !== 'Space' || !space) return;
     e.preventDefault();
     space = false;
@@ -1124,6 +1126,11 @@
 
   /** What is being done with the frame, for the label next to the pointer. */
   let gesture = $state<{ text: string; x: number; y: number; left?: boolean } | null>(null);
+  // The keys held, for a 3D shape's axis handles: none moves it, Alt turns it, Cmd grows it along the axis,
+  // Cmd + Shift grows it all over.
+  let held = $state({ alt: false, ctrl: false, shift: false });
+  const heldKeys = (e: KeyboardEvent | PointerEvent) => { held = { alt: e.altKey, ctrl: e.metaKey, shift: e.shiftKey }; };
+  const solidMode = $derived(held.alt ? 'turn' : held.ctrl && held.shift ? 'scaleAll' : held.ctrl ? 'scale' : 'move');
 
   function transformFrom(e: PointerEvent, mode: 'scale' | 'rotate' | 'stretch-x-left' | 'stretch-x-right' | 'stretch-y-top' | 'stretch-y-bottom') {
     const node = editor.currentNode && nodes.has(editor.currentNode.id) ? editor.currentNode : editor.selectedNodes.find(n => nodes.has(n.id));
@@ -1867,7 +1874,7 @@
     // Inside Step each copy uses its own centre; the actuator is drawn over the whole object
     // and changes the values just the same (the first copy's; the others multiply them).
     // A 3D shape with nothing of its own selected: its size handles, on the profile its solid starts from.
-    if (!m && info && solidNode) return solidSizeGizmo(solidNode.shape, $state.snapshot(solidNode.params) as Record<string, unknown>, info.refs?.[`${solidNode.id}~solid`] ?? info.bounds);
+    if (!m && info && solidNode) return solidSizeGizmo(solidNode.shape, $state.snapshot(solidNode.params) as Record<string, unknown>, info.refs?.[`${solidNode.id}~solid`] ?? info.bounds, solidMode);
     if (!m || !info) return null;
     if (cornerTypes.has(m.type)) return drawingGizmo(m.type, liveParams(m), refBox(info));
     const doc = editor.scene?.document;
@@ -1901,7 +1908,7 @@
     return r ? [clientX - r.left, clientY - r.top] : null;
   };
   /** The gizmo already in stage pixels (recomputed after painting, like the handles). */
-  let gizmoScreen = $state<{ lines: { d: string; tone: string; dashed: boolean; ribbon: boolean; drag?: Drag; label?: string }[]; handles: { x: number; y: number; label: string; drag: Drag; tone: string; remove?: (p0: Record<string, unknown>) => Record<string, unknown> }[] } | null>(null);
+  let gizmoScreen = $state<{ lines: { d: string; tone: string; dashed: boolean; ribbon: boolean; drag?: Drag; label?: string }[]; handles: { x: number; y: number; label: string; drag: Drag; tone: string; mark?: 'move' | 'turn' | 'scale'; angle?: number; remove?: (p0: Record<string, unknown>) => Record<string, unknown> }[] } | null>(null);
   // Like the guides: a pending frame is never cancelled (while playing, the gizmo changes every frame
   // and cancelling would starve it); it draws the latest gizmo.
   let gizmoInput: Gizmo | null = null;
@@ -1923,7 +1930,9 @@
         }),
         handles: g.handles.flatMap((h) => {
           const q = s(h.at);
-          return q ? [{ x: q[0], y: q[1], label: h.label, drag: h.drag, tone: h.tone ?? 'accent', ...(h.remove ? { remove: h.remove } : {}) }] : [];
+          const w = h.toward ? s(h.toward) : null;
+          const angle = q && w ? (Math.atan2(w[1] - q[1], w[0] - q[0]) * 180) / Math.PI : 0;
+          return q ? [{ x: q[0], y: q[1], label: h.label, drag: h.drag, tone: h.tone ?? 'accent', mark: h.mark, angle, ...(h.remove ? { remove: h.remove } : {}) }] : [];
         }),
       };
     });
@@ -2030,8 +2039,10 @@
     const m = editor.current;
     // (A 3D shape's own rings: its values, not an effect's.)
     const shape = toLocal === toCorner || !m ? solidNode : null;
-    if (e.altKey && solidNode?.kind === 'shape' && !space) return turnSolid(e, solidNode);
+    // (Alt on a 3D shape's own axis handle turns it about that axis; on an effect's handles, the trackball.)
+    if (e.altKey && solidNode?.kind === 'shape' && !space && !(shape && toLocal === toLocalNode)) return turnSolid(e, solidNode);
     if (space || (!m && !shape)) return;
+    heldKeys(e);
     e.preventDefault();
     e.stopPropagation();
     takeFocus();
@@ -2041,6 +2052,7 @@
     if (toLocal === toLocalNode && m) editor.handle = { effect: m.id, gizmo: label };
     // Start from the values as drawn (formulas resolved), so a handle never jumps on the first move.
     const p0 = shape ? ($state.snapshot(shape.params) as Record<string, unknown>) : liveParams(m!);
+    const place0 = (() => { const p = shape ? placementOf(shape) : null; const n = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d); return { x: n(p?.x, 0), y: n(p?.y, 0), scale: n(p?.scale, 1), rotation: n(p?.rotation, 0) }; })();
     const r = stage!.getBoundingClientRect();
     gizmoActive = true;
     editor.adjusting = true; // (until the pointer is let go: App)
@@ -2048,6 +2060,13 @@
       const to = toLocal(ev.clientX, ev.clientY);
       if (!from || !to) return;
       const changed = drag(p0, from, to, ev.shiftKey);
+      // A move along an axis: its place, from where it was (its own coordinates turned and scaled as it is).
+      if (shape && ('@dx' in changed || '@dy' in changed)) {
+        const dx = Number(changed['@dx'] ?? 0), dy = Number(changed['@dy'] ?? 0);
+        const a = (place0.rotation * Math.PI) / 180, k = place0.scale;
+        editor.setNodePosition(shape.id, [place0.x + k * (dx * Math.cos(a) - dy * Math.sin(a)), place0.y + k * (dx * Math.sin(a) + dy * Math.cos(a))]);
+        delete changed['@dx']; delete changed['@dy'];
+      }
       for (const [k, v] of Object.entries(changed)) shape ? editor.setShapeParam(shape.id, k, v) : editor.setParam(k, v);
       // In the corner box, the value goes on its left (next to the pointer it would cover the rings).
       const box = toLocal === toCorner ? cornerEl?.getBoundingClientRect() : undefined;
@@ -2131,7 +2150,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => { space = false; spacePanned = false; }} />
+<svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => { space = false; spacePanned = false; held = { alt: false, ctrl: false, shift: false }; }} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
@@ -2398,6 +2417,8 @@
             type="button"
             class="gizmo-handle"
             data-tone={h.tone}
+            data-mark={h.mark}
+            style:--angle="{h.angle ?? 0}deg"
             data-handle={h.label}
             data-picked={editor.pickedPoint !== null && h.label === `Point ${editor.pickedPoint + 1}` ? '' : undefined}
             data-offset={editor.current?.type === 'crosshatch' && h.label === 'Offset' ? '' : undefined}
@@ -2800,6 +2821,13 @@
   .gizmo-handle[data-tone='x'],
   .gizmo-handle[data-tone='y'],
   .gizmo-handle[data-tone='z'] { width: 9px; height: 9px; border-radius: 50%; }
+  /* A 3D shape's axis handles: an arrow head (move), a ring (turn), a square (grow). */
+  .gizmo-handle[data-mark='move'] { width: 13px; height: 13px; border-radius: 0; clip-path: polygon(100% 50%, 0 0, 0 100%); transform: rotate(var(--angle)); box-shadow: none; }
+  .gizmo-handle[data-mark='turn'] { width: 12px; height: 12px; border-radius: 50%; background: transparent !important; border: 2.5px solid currentColor; }
+  .gizmo-handle[data-mark='scale'] { width: 10px; height: 10px; border-radius: 0; }
+  .gizmo-handle[data-mark='turn'][data-tone='x'] { color: #ff5c5c; }
+  .gizmo-handle[data-mark='turn'][data-tone='y'] { color: #6bdc6b; }
+  .gizmo-handle[data-mark='turn'][data-tone='z'] { color: #5c8cff; }
   .gizmo-handle[data-tone='x'] { background: #ff5c5c; }
   .gizmo-handle[data-tone='y'] { background: #6bdc6b; }
   .gizmo-handle[data-tone='z'] { background: #5c8cff; }

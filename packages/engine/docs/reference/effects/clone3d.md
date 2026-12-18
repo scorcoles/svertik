@@ -2,7 +2,7 @@
 
 `type: "clone3d"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **3D**.
 
-Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Align turns each copy as the ring does), Sphere (Count spread evenly over a sphere of Radius, Phase turns it; Align: each facing out) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element.
+Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) or Sphere (Count spread evenly over a sphere of Radius, Phase turns it); in Radial and Sphere, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, its foot at Radius: strands, spikes). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element.
 
 ## Parameters
 
@@ -19,7 +19,7 @@ Copies of the drawing placed in space and seen with one camera: Grid (Columns ×
 | `axis` | enum | `"y"` | `x`, `y`, `z` | not animatable; only when `mode` is `radial` |
 | `radius` | number | `1.5` | min 0, max 20, step 0.05 | fraction of the drawing size; only when `mode` is `radial` or `sphere` |
 | `phase` | angle | `0` | degrees | only when `mode` is `radial` or `sphere` |
-| `align` | boolean | `true` |  | only when `mode` is `radial` or `sphere` |
+| `align` | enum | `"face"` | `none`, `face`, `point` | not animatable; only when `mode` is `radial` or `sphere` |
 | `offsetX` | number | `1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset X |
 | `offsetY` | number | `0` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset Y |
 | `offsetZ` | number | `-1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset Z |
@@ -51,7 +51,7 @@ Inside a node's `stack` (effects run top to bottom):
     "axis": "y",
     "radius": 1.5,
     "phase": 0,
-    "align": true,
+    "align": "face",
     "offsetX": 1.2,
     "offsetY": 0,
     "offsetZ": -1.2,

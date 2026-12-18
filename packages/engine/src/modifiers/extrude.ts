@@ -262,6 +262,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     // Smooth: the light at each corner, and a gradient between the two that differ most (across the face).
     let gradient: Gradient | null = null;
     let ramp: { axis: [number, number, number]; shade: number; shadeTo: number; shine: number; shineTo: number } | null = null;
+    let shading: number[] | undefined, cornerLight: number[] | undefined;
     if ((face.smooth || bulb) && !face.holes?.length) {
       const lights = pts.map((p) => {
         if (!face.smooth) return lightOf(n, own, p);
@@ -275,7 +276,11 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
       if (gradient) style.fill = `url(#${gradient.id})`;
       // (For a pattern laid on it: the same change of light across it.)
       if (face.uv) ramp = lightRamp(page, lights.map((l) => l.shade), lights.map((l) => l.shine));
+      shading = lights.flatMap((l) => [l.rgb[0]! / 255, l.rgb[1]! / 255, l.rgb[2]! / 255, own[3]!]);
+      cornerLight = lights.flatMap((l) => [l.shade, l.shine]);
     }
+    // A flat face: the same colour at every corner (for a renderer that draws the faces together).
+    if (!shading && !face.holes?.length) shading = pts.flatMap(() => [lit.rgb[0]! / 255, lit.rgb[1]! / 255, lit.rgb[2]! / 255, own[3]!]);
     style['fill-rule'] = 'evenodd';
     delete style['stroke-dasharray'];
     const subpaths = [ring(pts), ...(face.holes ?? []).map((h) => ring(h, -0.5))];
@@ -283,7 +288,7 @@ export function drawFaces(faces: Face[], v: SolidView, light: ResolvedLight | un
     const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
     const pt = face.base.patternTransform;
     const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...(ramp ? { shade: ramp.shade, shine: ramp.shine, ramp: { axis: ramp.axis, shadeTo: ramp.shadeTo, shineTo: ramp.shineTo } } : lightAs) } : undefined;
-    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
+    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface: cornerLight ? { ...surface, corners: cornerLight } : surface } : {}), ...(shading ? { shading, shadingFill: style.fill } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
   });
   // A cap no nearer than the nearest side of its own drawing (by centres, a near edge's sides could pass it).
   // (By drawing and copy: each copy of Clone 3D is a solid of its own.)

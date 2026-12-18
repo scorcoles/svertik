@@ -139,14 +139,14 @@
   <IconButton icon="save" label={t('Save project (⌘S)')} disabled={!editor.scene} onclick={onsave} />
   <IconButton icon="undo" label={t('Undo (⌘Z)')} disabled={!editor.canUndo} onclick={() => editor.undo()} />
   <IconButton icon="redo" label={t('Redo (⇧⌘Z)')} disabled={!editor.canRedo} onclick={() => editor.redo()} />
-  {#if editor.commandInEffectsSlot}
+  {#if editor.scene && editor.commandInEffectsSlot}
     <CommandLine {editor} compact />
   {:else if editor.scene}
     <EffectsToolbar {editor} />
   {/if}
   <span class="spacer" bind:this={spacer}></span>
   <IconButton icon={fullscreen ? 'restore' : 'maximize'} label={fullscreen ? t('Exit full screen') : t('Enter full screen')} onclick={toggleFullscreen} />
-  <button class="play-button" class:compact={compactPlay} type="button" bind:this={playButton} disabled={!editor.scene} onclick={() => { editor.playing = false; editor.presenting = true; }} title={t('Play full screen (Esc to exit)')} aria-label={t('Play')}>
+  <button class="play-button" class:compact={compactPlay} type="button" bind:this={playButton} disabled={!editor.scene} onclick={(e) => { editor.playing = false; editor.presentDebug = e.altKey; editor.presenting = true; }} title={t('Play full screen (Esc to exit; Alt: with the debug panel)')} aria-label={t('Play')}>
     <Icon name="play" />{#if !compactPlay}<span>{t('Play')}</span>{/if}
   </button>
 </header>

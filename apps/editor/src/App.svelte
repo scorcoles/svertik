@@ -1023,7 +1023,7 @@
     </button>
   {/snippet}
   <footer class="status" class:no-inspector={panelMaximized}>
-    {#if !editor.commandInEffectsSlot}<CommandLine {editor} />{/if}
+    {#if editor.scene && !editor.commandInEffectsSlot}<CommandLine {editor} />{/if}
     {#if canvasStatus}
       <!-- Three groups, left to right: the canvas view, time, and the panels. -->
       <div class="canvas-status status-group" role="group" aria-label={t('Canvas view')}>
@@ -1052,7 +1052,7 @@
         {/if}
         {@render diagnosticsToggle()}
       </div>
-    {:else}
+    {:else if editor.scene}
       <div class="status-actions">{@render diagnosticsToggle()}</div>
     {/if}
   </footer>

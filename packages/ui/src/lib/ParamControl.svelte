@@ -93,6 +93,8 @@
   // A long unit (px/s) takes room from the number: the field grows by what it needs beyond a two-letter one.
   const unitExtra = $derived(Math.max(0, ((spec as { unit?: string }).unit?.length ?? 0) - 2) * 7);
   const numericFieldWidth = $derived(fieldWidth ?? (expression ? `${132 + unitExtra}px` : `${80 + unitExtra}px`));
+  // How much it goes on in a second when it follows time: its own rate, or 1 for a time that is scene.time by default.
+  const timeRate = $derived(spec.type === 'number' || spec.type === 'angle' ? (spec.rate ?? ('defaultExpr' in spec && spec.defaultExpr === 'scene.time' ? 1 : 0)) : 0);
   const expressionError = $derived(expression ? validateExpression(expression.$expr) : null);
   const NONE = '— none —';
   const id = $derived(`param-${name}`);
@@ -217,9 +219,9 @@
       {#if spec.type === 'angle'}
         <AngleDial value={value as number} {label} {onchange} />
       {/if}
-      {#if advanced && spec.rate && (spec.type === 'number' || spec.type === 'angle')}
+      {#if advanced && timeRate && (spec.type === 'number' || spec.type === 'angle')}
         <!-- It usually follows time: one click makes it go on by itself (a formula of scene.time, from where it is). -->
-        <IconButton icon="frame" label={t('Follow time')} title={t('Make it go on with time ({rate} a second), as a formula', { rate: String(spec.rate) })} onclick={() => { const from = Number(value) || 0; onchange({ $expr: `${from ? `${from} + ` : ''}scene.time * ${spec.rate}`, fallback: from }); }} />
+        <IconButton icon="frame" label={t('Follow time')} title={t('Make it go on with time ({rate} a second), as a formula', { rate: String(timeRate) })} onclick={() => { const from = Number(value) || 0; onchange({ $expr: `${from ? `${from} + ` : ''}scene.time${timeRate === 1 ? '' : ` * ${timeRate}`}`, fallback: from }); }} />
       {/if}
       {#if spec.type === 'number' && spec.min !== undefined && spec.max !== undefined && percent === null}
         <Slider value={value as number} min={spec.min} max={spec.max} step={spec.step ?? 0.01} curve={spec.sliderCurve} label={label} width={advanced ? '72px' : '100px'} {onchange} />

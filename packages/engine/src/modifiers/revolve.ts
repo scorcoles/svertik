@@ -19,6 +19,7 @@ export const revolve = defineModifier({
     axis: { type: 'enum', default: 'vertical', options: ['vertical', 'horizontal'] as const, label: 'Axis', animatable: false },
     at: { type: 'number', display: 'percent', default: 0, min: -3, max: 3, step: 0.01, label: 'At' },
     sweep: { type: 'number', default: 360, min: 1, max: 360, step: 1, unit: '°', label: 'Sweep' },
+    close: { type: 'boolean', default: false, label: 'Close gaps' },
     segments: { type: 'number', default: 32, min: 3, max: 128, step: 1, label: 'Segments', ramp: false },
     ...VIEW,
   },
@@ -45,9 +46,18 @@ export const revolve = defineModifier({
       const paint = filled ? 'fill' : 'stroke';
       if (!filled && !(shape.style.stroke && shape.style.stroke !== 'none')) continue;
       for (const sp of shape.subpaths) {
-        const pts = outlineOf(sp, size);
+        let pts = outlineOf(sp, size), closed = sp.closed;
         if (pts.length < 2) continue;
-        const ring = sp.closed ? [...pts, pts[0]!] : pts;
+        // Close gaps: an open profile is closed through the axis (its ends drawn in to it), so the solid has no
+        // holes where its ends turn, and an open sweep's two cuts are closed too.
+        if (p.close && !closed) {
+          const onAxis = ([x, y]: Vec2): Vec2 => (vertical ? [ax, y] : [x, ay]);
+          const near = (a: Vec2, c: Vec2) => Math.hypot(a[0] - c[0], a[1] - c[1]) < 1e-6 * size;
+          const first = onAxis(pts[0]!), last = onAxis(pts[pts.length - 1]!);
+          pts = [...(near(first, pts[0]!) ? [] : [first]), ...pts, ...(near(last, pts[pts.length - 1]!) ? [] : [last])];
+          closed = true;
+        }
+        const ring = closed ? [...pts, pts[0]!] : pts;
         // Its surface: round the axis as long as the widest turn, down the profile as long as it is.
         const reach = Math.max(...ring.map(([x, y]) => Math.abs(vertical ? x - ax : y - ay)), 1);
         const across = (k: number) => ((sweep * k) / steps) * (Math.PI / 180) * reach;
@@ -59,7 +69,7 @@ export const revolve = defineModifier({
           down = next;
         }
         // An open solid's two ends: the profile itself, where it is filled.
-        if (!full && sp.closed && filled && pts.length > 2) {
+        if (!full && closed && (filled || p.close) && pts.length > 2) {
           faces.push({ points: pts.map((q) => at(q, 0)), base: shape, paint, twoSided: true, uv: [...pts] });
           faces.push({ points: pts.map((q) => at(q, steps)), base: shape, paint, twoSided: true, uv: [...pts] });
         }

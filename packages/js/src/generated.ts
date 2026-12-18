@@ -479,7 +479,7 @@ export function pawn(a?: string | PawnParams, b?: PawnParams): Shape {
 export interface SphereParams {
   /** Default 100. 1 to …. In px. */
   radius?: Num;
-  /** Segments. Default 32. 3 to 128. */
+  /** Segments. Default 48. 3 to 128. */
   segments?: Num;
   /** Rotate X. Default -20. */
   rotateX?: Num;
@@ -535,7 +535,7 @@ export interface Cylinder3dParams {
   radius?: Num;
   /** Default 200. 1 to …. In px. */
   height?: Num;
-  /** Segments. Default 32. 3 to 128. */
+  /** Segments. Default 48. 3 to 128. */
   segments?: Num;
   /** Rotate X. Default -20. */
   rotateX?: Num;
@@ -565,7 +565,7 @@ export interface ConeParams {
   radius?: Num;
   /** Default 200. 1 to …. In px. */
   height?: Num;
-  /** Segments. Default 32. 3 to 128. */
+  /** Segments. Default 48. 3 to 128. */
   segments?: Num;
   /** Rotate X. Default -20. */
   rotateX?: Num;
@@ -595,7 +595,7 @@ export interface TorusParams {
   radius?: Num;
   /** Tube. Default 40. 1 to …. In px. */
   tube?: Num;
-  /** Segments. Default 32. 3 to 128. */
+  /** Segments. Default 48. 3 to 128. */
   segments?: Num;
   /** Rotate X. Default 55. */
   rotateX?: Num;
@@ -3344,6 +3344,8 @@ export interface RevolveParams {
   at?: Num;
   /** Sweep. Default 360. 1 to 360. In °. */
   sweep?: Num;
+  /** Close gaps. Default false. */
+  close?: boolean;
   /** Segments. Default 32. 3 to 128. */
   segments?: Num;
   /** Rotate X. Default -25. */
@@ -3358,7 +3360,7 @@ export interface RevolveParams {
   shade?: Num;
 }
 
-/** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+/** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Close gaps closes an open profile through the axis (its ends drawn in to it): no holes where its ends turn, and the cuts of an open sweep closed too; Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
 export function revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParams>): Effect<RevolveParams>;
 export function revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): Effect<RevolveParams>;
 export function revolve(...args: unknown[]): Effect<RevolveParams> { return effect<RevolveParams>("revolve", ...(args as [])); }
@@ -3408,8 +3410,8 @@ export interface Clone3dParams {
   radius?: Num;
   /** Phase. Default 0. Only when mode is radial or sphere. */
   phase?: Num;
-  /** Align. Default true. Only when mode is radial or sphere. */
-  align?: boolean;
+  /** Align. Default "face". Only when mode is radial or sphere. */
+  align?: "none" | "face" | "point";
   /** Offset X. Default 1.2. -10 to 10. In fractions of the size. Only when mode is line. */
   offsetX?: Num;
   /** Offset Y. Default 0. -10 to 10. In fractions of the size. Only when mode is line. */
@@ -3428,7 +3430,7 @@ export interface Clone3dParams {
   shade?: Num;
 }
 
-/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Align turns each copy as the ring does), Sphere (Count spread evenly over a sphere of Radius, Phase turns it; Align: each facing out) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
+/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) or Sphere (Count spread evenly over a sphere of Radius, Phase turns it); in Radial and Sphere, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, its foot at Radius: strands, spikes). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
 export function clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(...args: unknown[]): Effect<Clone3dParams> { return effect<Clone3dParams>("clone3d", ...(args as [])); }
@@ -4807,13 +4809,13 @@ declare module './core' {
     /** Extrude. Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side, and an open line becomes a wall. Faces turned away are left out and the rest are drawn from the furthest to the nearest, each one an element (Each, Color, Explosion act face by face), lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. One solid per object: two solids that cross don't cut each other. */
     extrude(params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): this;
     extrude(name: string, params?: ExtrudeParams, ...rest: EffectRest<ExtrudeParams>): this;
-    /** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
+    /** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Close gaps closes an open profile through the axis (its ends drawn in to it): no holes where its ends turn, and the cuts of an open sweep closed too; Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
     revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
     revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
     /** Polyhedron. Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
     polyhedron(params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
     polyhedron(name: string, params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
-    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Align turns each copy as the ring does), Sphere (Count spread evenly over a sphere of Radius, Phase turns it; Align: each facing out) or Line (Count, each Offset further). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
+    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) or Sphere (Count spread evenly over a sphere of Radius, Phase turns it); in Radial and Sphere, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, its foot at Radius: strands, spikes). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
     clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     /** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */

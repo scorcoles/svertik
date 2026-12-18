@@ -28,6 +28,10 @@ export interface GizmoHandle {
   label: string;
   drag: Drag;
   tone?: GizmoLine['tone'];
+  /** How it is drawn: an arrow head (moves along its axis), a ring (turns about it) or a square (grows along it). */
+  mark?: 'move' | 'turn' | 'scale';
+  /** A point further along its axis, so the arrow head points that way. */
+  toward?: Vec2;
   /** A double click on the handle: the parameters that change (Area › Points: the point is taken away). */
   remove?: (p0: Params) => Params;
 }
@@ -776,7 +780,13 @@ export function solidShapeGizmo(shape: string, params: Params): Gizmo | null {
  * A 3D shape's size handles, on the solid as it is seen: radius on its rim, height at its top, tube, side. `b` is the
  * box of its profile (what its solid effect starts from). Dragging one follows the way it moves on screen.
  */
-export function solidSizeGizmo(shape: string, params: Params, b: Bounds): Gizmo | null {
+/**
+ * What a 3D shape's axis handles do: move it along the axis (Moves change `@dx`/`@dy`, its place in its own
+ * coordinates), turn it about the axis, grow its size along it, or grow all its sizes together.
+ */
+export type SolidHandleMode = 'move' | 'turn' | 'scale' | 'scaleAll';
+
+export function solidSizeGizmo(shape: string, params: Params, b: Bounds, mode: SolidHandleMode = 'move'): Gizmo | null {
   const d = SHAPE_TURN[shape];
   if (!d || !(b.width + b.height > 0)) return null;
   const num = (v: unknown, f: number) => (Number.isFinite(Number(v ?? f)) ? Number(v ?? f) : f);
@@ -823,7 +833,32 @@ export function solidSizeGizmo(shape: string, params: Params, b: Bounds): Gizmo 
     return seenBy(p)([o[0] + spot.axis[0] * l, o[1] + spot.axis[1] * l, spot.axis[2] * l]);
   };
   const centre = seenBy(params)([o[0], o[1], 0]);
+  const sizes = [...new Set(spots.map((x) => x.param))];
   const drag = (spot: Spot): Drag => (p0, from, to) => {
+    const a0 = tip(spot, p0, 0), c0 = seenBy(p0)([o[0], o[1], 0]);
+    const unitDir = (): Vec2 | null => { const d: Vec2 = [a0[0] - c0[0], a0[1] - c0[1]], l = Math.hypot(d[0], d[1]); return l > 1e-6 ? [d[0] / l, d[1] / l] : null; };
+    if (mode === 'move') {
+      // Along the axis as it is seen: the pointer's way projected on it.
+      const u = unitDir();
+      if (!u) return {};
+      const k = (to[0] - from[0]) * u[0] + (to[1] - from[1]) * u[1];
+      return { '@dx': k * u[0], '@dy': k * u[1] };
+    }
+    if (mode === 'turn') {
+      // About the axis: the pointer's way across it turns it (half a degree a pixel), ⇧ in 15° steps.
+      const u = unitDir() ?? [1, 0];
+      const across = (to[0] - from[0]) * -u[1] + (to[1] - from[1]) * u[0];
+      const key = spot.tone === 'x' ? 'rotateX' : spot.tone === 'y' ? 'rotateY' : 'rotateZ';
+      const def = SHAPE_TURN[shape]![spot.tone === 'x' ? 0 : spot.tone === 'y' ? 1 : 2];
+      return { [key]: Math.round(num(p0[key], def) + across * 0.5) };
+    }
+    if (mode === 'scaleAll') {
+      // Every size by the same factor, from how far the tip goes along its axis.
+      const u = unitDir(), reach = Math.hypot(a0[0] - c0[0], a0[1] - c0[1]);
+      if (!u || !(reach > 1e-6)) return {};
+      const f = Math.max(0.02, (reach + (to[0] - from[0]) * u[0] + (to[1] - from[1]) * u[1]) / reach);
+      return Object.fromEntries(sizes.map((k) => [k, Math.max(1, Math.round(num(p0[k], k === 'size' ? 160 : k === 'height' ? 200 : k === 'tube' ? 40 : 100) * f))]));
+    }
     const v0 = num(p0[spot.param], 1), a = tip(spot, p0), e = tip(spot, { ...p0, [spot.param]: v0 + 1 });
     const dir: Vec2 = [e[0] - a[0], e[1] - a[1]];
     const len2 = dir[0] * dir[0] + dir[1] * dir[1];
@@ -837,7 +872,7 @@ export function solidSizeGizmo(shape: string, params: Params, b: Bounds): Gizmo 
   return {
     lines: order.flatMap(arrow),
     // (Labels kept apart by spaces: the canvas tells handles apart by them.)
-    handles: order.map((spot) => ({ at: tip(spot, params), label: spot.label, drag: drag(spot), tone: spot.tone })),
+    handles: order.map((spot) => ({ at: tip(spot, params), toward: tip(spot, params, GAP + 10), label: spot.label, drag: drag(spot), tone: spot.tone, mark: mode === 'turn' ? 'turn' : mode === 'move' ? 'move' : 'scale' })),
   };
 }
 

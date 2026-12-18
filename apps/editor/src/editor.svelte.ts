@@ -149,7 +149,7 @@ const pointHolders = new Set(['keepbounds', 'intersection', 'overlap']);
 const pointDeformers = new Set(['transform', 'rotate3d', 'lift', 'attractor', 'spherize', 'twist', 'bend', 'bones', 'taper', 'gather', 'compress', 'shear', 'wave', 'ripple', 'noise', 'melt', 'cylinder', 'perspective', 'fold', 'tunnel', 'envelope', 'pathwrap']);
 /** The effectors that rebuild each copy's shape with the Shape they hold. */
 export const shapeHolders = new Set(['each', 'field', 'range', 'stagger']);
-export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersection', 'overlap']);
+export const containers = new Set([...effectors, 'halo', 'keepbounds', 'intersection', 'overlap', 'clone3d']);
 /**
  * Can `child` go inside `parent`? Selectors can scope time signals to their selected elements. Rigid Pieces
  * also scopes geometry and per-piece style effects; other effectors do not contain effectors. Halo holds filters,
@@ -160,6 +160,8 @@ export function canNest(parent: string, child: string): boolean {
   if (!containers.has(parent)) return false;
   // Halo holds the filters that apply to the halo alone (not another Halo), and the deformers that warp its picture.
   if (parent === 'halo') return (registry.get(child)?.kind === 'filter' && child !== 'halo') || pictureWarps.has(child);
+  // Clone 3D holds what changes each copy of a drawing before it is placed: no effectors, no other Clone 3D.
+  if (parent === 'clone3d') return !effectors.has(child) && child !== 'clone3d' && registry.get(child)?.kind !== 'filter';
   if (parent === 'rigidpieces') return registry.get(child)?.kind === 'deformer' || rigidPieceStyles.has(child);
   // Keep Bounds holds the deformers it keeps inside the box, Intersection and Overlap those that act on their points or area (not one another).
   if (parent === 'intersection' || parent === 'overlap') return pointDeformers.has(child);
@@ -1324,6 +1326,8 @@ export class Editor {
   }
   /** Play mode: the scene full screen, no tools, with the exported code's player. */
   presenting = $state(false);
+  /** Play opened with its debug panel showing (Alt/Option + Play). */
+  presentDebug = $state(false);
   time = $state(0);
   #playing = $state(false);
   get playing() { return this.#playing; }
@@ -4678,6 +4682,7 @@ export class Editor {
     // Links shared from Play open in Play; those shared from the editor, in the editor.
     if (mode === 'p' || mode === 'l') {
       this.selected = null;
+      this.presentDebug = false;
       this.presenting = true;
     }
     return true;

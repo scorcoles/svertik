@@ -38,7 +38,7 @@
       editor.presenting = false;
       setTimeout(() => (editor.presenting = true));
     };
-    meter = createFpsMeter(document.body, false, { onRenderer: choose, onWire: () => wire?.toggle() });
+    meter = createFpsMeter(document.body, editor.presentDebug, { onRenderer: choose, onWire: () => wire?.toggle() });
     const start = (painter: GLPainter | null) => {
       if (gone) return painter?.dispose();
       gl = painter;

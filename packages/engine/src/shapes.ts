@@ -680,7 +680,7 @@ const view3d = {
 const upright = { ...view3d, rotateX: { ...view3d.rotateX, default: -20 }, rotateY: { ...view3d.rotateY, default: 0 } } as const;
 const viewOf = (p: Record<string, unknown>) => ({ rotateX: p.rotateX, rotateY: p.rotateY, rotateZ: p.rotateZ, perspective: p.perspective, shade: p.shade });
 const solidStyle: ParamSchema = { fill: style.fill!, fillColor: style.fillColor! };
-const segmentsParam = { type: 'number', default: 32, min: 3, max: 128, step: 1, label: 'Segments', ramp: false } as const;
+const segmentsParam = { type: 'number', default: 48, min: 3, max: 128, step: 1, label: 'Segments', ramp: false } as const;
 /** A quarter of a circle as a cubic, from `a` round to `b` about `c`. */
 const K = 0.5523;
 const halfCircle = (r: number): SubPath => ({
