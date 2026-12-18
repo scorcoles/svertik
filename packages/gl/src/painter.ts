@@ -1311,7 +1311,7 @@ export function createPainter(tag = '', crew = new Map<string, Flock>()): Painte
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked, fine: warpKinds.includes('lift') });
           if (!strip) return;
-          const flock = lent ?? (swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null, (swarm.depth ?? 0) > 0) : null);
+          const flock = lent ?? (swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows, swarm.flow.layers] : null, (swarm.depth ?? 0) > 0) : null);
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
           const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock ? { ...flock, unsorted: lit, toned: !!shape.tone, ...(settling ? { settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : {}) } : null, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping, stepped: !!tex.copyStep } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad, patchTables);

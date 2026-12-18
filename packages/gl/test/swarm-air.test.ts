@@ -60,6 +60,12 @@ describe('svertikGL Swarm carried by the air', () => {
       expect(fluid?.velocity[1]).toBeCloseTo(50);
       expect(fluid!.solid!.some((v) => v === 1)).toBe(true);
     }
+    // With Depth, a fluid in space: as many layers as it flies, and its stream leant by Rise.
+    const { flow: space } = flockOf([grid, { ...flow, params: { ...flow.params, rise: 90 } }, { ...swarm, params: { depth: 200 } }]);
+    expect(space!.layers!).toBeGreaterThan(5);
+    expect(space!.solid).toHaveLength(space!.cols * space!.rows * space!.layers!);
+    expect(space!.solid!.some((v) => v === 1)).toBe(true);
+    expect(space!.rise).toBeCloseTo(50); expect(space!.velocity[1]).toBeCloseTo(0);
     const alone = flockOf([grid, swarm]);
     expect(alone.wind).toBeNull(); expect(alone.flow).toBeNull();
   });

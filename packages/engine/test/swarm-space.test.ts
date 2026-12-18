@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, flockAt, flownOver, nearestWall, obstaclesIn, SWARM_FACES, swarmGoals, swarmObstacles, swarmSpots, type Geometry, type ModifierDef, type SceneV1, type SwarmObstacles } from '../src';
+import { gridInDepth, rasterizeInDepth } from '../src/modifiers/flow';
 import { airAt } from '../src/modifiers/wind-field';
 
 type Target = NonNullable<Parameters<typeof swarmGoals>[1]>;
@@ -95,5 +96,23 @@ describe('Swarm › Depth: other objects in space', () => {
     const homes = Array.from({ length: 30 }, (_, i) => [i * 20, 0]).flat();
     const fly = (rise: number) => { let f; for (let t = 0; t <= 30; t++) f = flockAt(`rise${rise}`, homes, { speed: 0, turn: 0, twitch: 0, separation: 0, depth: 400, time: t / 30, seed: 1 }, [], undefined, undefined, [{ ...calm, velocity: [0, 0], rise }]); return f!.z.reduce((a, b) => a + b, 0) / 30; };
     expect(fly(150) - fly(-150)).toBeGreaterThan(150);
+  });
+
+  it('a Flow in depth covers it with cubic cells, and its obstacles take their own body', () => {
+    const { across, layers, near } = gridInDepth(800, 192, 200);
+    expect(across * across * layers).toBeLessThanOrEqual(2 ** 18);
+    expect((layers * 800) / across).toBeGreaterThanOrEqual(400);
+    expect(near).toBeCloseTo((-layers * 800) / across / 2);
+    const cell = 800 / across, look = lookFrom([ball({ x: 100 }), card({ x: -200, z: 60 })]), box: [number, number, number, number] = [-400, -400, 800, 800];
+    const solid = rasterizeInDepth(['ball', 'card'].map((id) => ({ drawing: look(id)!, space: look.space!(id) })), box, across, layers, near);
+    const at = (x: number, y: number, z: number) => solid[Math.floor((z - near) / cell) * across * across + Math.floor((y + 400) / cell) * across + Math.floor((x + 400) / cell)];
+    expect([at(100, 0, 0), at(100, 0, 80), at(100, 0, -80), at(40, 50, 30)]).toEqual([1, 1, 1, 1]);
+    expect([at(100, 0, 130), at(100, 0, -130), at(230, 0, 0), at(180, 80, 60)]).toEqual([0, 0, 0, 0]);
+    // A sphere's share of cells, as its volume.
+    let count = 0;
+    for (let k = 0; k < solid.length; k++) if (solid[k] && (k % across) * cell - 400 > -60) count++;
+    expect((count * cell ** 3) / ((4 / 3) * Math.PI * 100 ** 3)).toBeGreaterThan(0.85); expect((count * cell ** 3) / ((4 / 3) * Math.PI * 100 ** 3)).toBeLessThan(1.1);
+    // A flat drawing: the one layer it stands in.
+    expect([at(-200, 0, 60), at(-200, 0, 60 - cell * 1.5), at(-200, 0, 60 + cell * 1.5)]).toEqual([1, 0, 0]);
   });
 });

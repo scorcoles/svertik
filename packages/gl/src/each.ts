@@ -2163,12 +2163,13 @@ export const deferredSwarm: ModifierDef<any> = {
     const obstacles = obstaclesOf(p.avoid, ctx.target, depth);
     if (tuning.compute) {
       // On the GPU: the batch as it is, and what the simulation needs (the painter runs it).
+      const flowing = geo.shapes[0]!.flow ?? null;
       const flock: FlockSpec = {
         key: ctx.id ?? 'swarm', count, home: Float32Array.from(centres), goals: goals ? goals.flat() : null, spots, time: p.time, seed: p.seed,
         speed: p.speed, turn: p.turn, twitch: (p.twitch * Math.PI) / 180, separation: p.separation, alignment: p.alignment, cohesion: p.cohesion,
         range: p.range, arrive: p.arrive, clumps: p.clumps, orient: !!p.orient, depth, perspective: p.perspective, obstacles, clearance: p.clearance,
         // (The first Wind, as Particles; a Flow takes its place.)
-        wind: geo.shapes[0]!.wind?.[0] ?? null, flow: geo.shapes[0]!.flow ?? null,
+        wind: geo.shapes[0]!.wind?.[0] ?? null, flow: flowing && depth > 0 ? flowing.deep?.(depth) ?? flowing : flowing,
       };
       flock.anchors = anchorsOf(geo.shapes[0]!.subpaths[0]);
       return { viewBox: geo.viewBox, shapes: [{ ...geo.shapes[0]!, batch: { ...from, flock, expand: whole } }] };

@@ -7,6 +7,7 @@ import { Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, floor, fract, ins
 import { Vector2, Vector3, Vector4 } from 'three';
 import { airNode, airUniforms, setAir } from './air';
 import { noiseNode, type NoiseTables } from './deform';
+import { createFluid3 } from './fluid3';
 import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -139,10 +140,10 @@ const patches = (p: N, seed: N): N => {
   return mix(mix(at(vec2(0, 0)), at(vec2(1, 0)), u.x), mix(at(vec2(0, 1)), at(vec2(1, 1)), u.x), u.y);
 };
 
-export function createFlock(key: string, count: number, tables: NoiseTables, grid: [number, number] | null = null, deep = false): Flock {
+export function createFlock(key: string, count: number, tables: NoiseTables, grid: [number, number, number?] | null = null, deep = false): Flock {
   // (Deep: the third of `carried` is where each started in depth, −1…1 of it; the fourth, its speed that way.)
   const carried: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
-  const fluid = grid ? createFluid(grid[0], grid[1], noiseNode(tables)) : null;
+  const fluid = grid ? (grid[2] ? createFluid3(grid[0], grid[1], grid[2], noiseNode(tables)) : createFluid(grid[0], grid[1], noiseNode(tables))) : null;
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const home: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
   // (Deep: spots and places with how near each is; each stretch of outline followed by how near its sheet is, whether

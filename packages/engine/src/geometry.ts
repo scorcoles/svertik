@@ -165,6 +165,12 @@ export interface FlowSpec {
   rows: number;
   /** The obstacles' cells, or null when there are none. */
   solid: Uint8Array | null;
+  /** How fast it comes towards the viewer (px/s; below 0, away), for what flies in depth. */
+  rise?: number;
+  /** The same fluid in space, for what flies up to `depth` px nearer and further: cols × rows × `layers` cells from `near` on. */
+  deep?: (depth: number) => FlowSpec;
+  layers?: number;
+  near?: number;
 }
 
 /**

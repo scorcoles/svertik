@@ -5,7 +5,7 @@
 // the grid takes the stream, wavering by Turbulence, which is what sets the eddies going behind the obstacles.
 import type { FlowSpec } from '@svertik/engine';
 import { Fn, abs, float, floor, instanceIndex, instancedArray, int, length, max, min, mix, select, uniform, vec2 } from 'three/tsl';
-import { Vector2 } from 'three';
+import { Vector2, type Vector3 } from 'three';
 import type { NoiseTables } from './deform';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,6 +18,8 @@ const QUICK = 8;
 export interface Fluid {
   cols: number;
   rows: number;
+  /** In space (fluid3.ts): how many cells deep it is. */
+  layers?: number;
   velocity: [N, N];
   pressure: [N, N];
   solid: N;
@@ -29,7 +31,7 @@ export interface Fluid {
   at(p: N): N;
 }
 
-export const fluidFits = (fluid: Fluid | null, spec: FlowSpec | null) => !spec ? !fluid : !!fluid && fluid.cols === spec.cols && fluid.rows === spec.rows;
+export const fluidFits = (fluid: Fluid | null, spec: FlowSpec | null) => !spec ? !fluid : !!fluid && fluid.cols === spec.cols && fluid.rows === spec.rows && fluid.layers === spec.layers;
 
 export function createFluid(cols: number, rows: number, noise: (x: N, y: N, row: N) => N): Fluid {
   const cells = cols * rows;
@@ -122,7 +124,8 @@ export function updateFluid(fluid: Fluid, spec: FlowSpec, tables: NoiseTables): 
   const u = fluid.uniforms;
   u.cell.value = spec.box[2] / spec.cols;
   (u.origin.value as Vector2).set(spec.box[0], spec.box[1]);
-  (u.stream.value as Vector2).set(spec.velocity[0], spec.velocity[1]);
+  if (fluid.layers) { (u.stream.value as Vector3).set(spec.velocity[0], spec.velocity[1], spec.rise ?? 0); u.near.value = spec.near ?? 0; }
+  else (u.stream.value as Vector2).set(spec.velocity[0], spec.velocity[1]);
   u.turbulence.value = spec.turbulence; u.vorticity.value = spec.vorticity;
   u.row.value = tables.row(Math.round(spec.seed));
   const solid = spec.solid;
@@ -138,7 +141,7 @@ export function updateFluid(fluid: Fluid, spec: FlowSpec, tables: NoiseTables): 
 export function resetFluid(fluid: Fluid, spec: FlowSpec): void {
   for (const v of fluid.velocity) {
     const cells = v.value.array as Float32Array;
-    for (let k = 0; k < cells.length; k += 2) { cells[k] = spec.velocity[0]; cells[k + 1] = spec.velocity[1]; }
+    for (let k = 0, each = fluid.layers ? 4 : 2; k < cells.length; k += each) { cells[k] = spec.velocity[0]; cells[k + 1] = spec.velocity[1]; if (each > 2) cells[k + 2] = spec.rise ?? 0; }
     v.value.needsUpdate = true;
   }
   for (const p of fluid.pressure) { (p.value.array as Float32Array).fill(0); p.value.needsUpdate = true; }
