@@ -675,6 +675,13 @@ export function createDocumentEvaluator(
       // `direct`: what the node draws goes to the frame only moved (no group above it has effects).
       /** How many groups around the node being worked out are translucent or blended. */
       let seenThrough = 0;
+      // What a 3D camera sees aslant is worked out here, point by point; only a Swarm with Depth may still be left to
+      // the renderer, which places its copies in that space itself (see space3d.ts).
+      let aslant = false;
+      const flies = (stack: readonly ModifierInstance[]) => {
+        const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m)), i = on.findIndex((m) => m.type === 'swarm' && Number(m.params?.depth) > 0);
+        return i >= 0 && on.slice(i + 1).every((m) => ['color', 'arrange', 'stagger', 'range'].includes(m.type));
+      };
       const isSeenThrough = (node: SceneNode) => (typeof node.opacity === 'number' && node.opacity < 1) || (!!node.blend && node.blend !== 'normal');
       const evalNode = (node: SceneNode, parentMatrix: Mat, direct = true): Shape[] => {
         seen.add(node.id);
@@ -836,7 +843,7 @@ export function createDocumentEvaluator(
           let head = split.head;
           // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
           // them is the last to make shapes, runStack knows).
-          if (options.locals && direct && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
+          if (options.locals && direct && (!aslant || flies(head)) && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
           const tail = split.tail;
           // Reuse the source key, including text font revisions and percentage dimensions.
           // Serializing the parameters again here would walk every point in a Path twice per frame.
@@ -941,7 +948,7 @@ export function createDocumentEvaluator(
         let refs: StackRefs = {};
         let result = inner;
         // A group's effects are told too when nothing else reads what its stack makes (see ModifierContext.final).
-        if (options.locals && direct && !node.composition && !shared.has(node.id)) stack = stack.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
+        if (options.locals && direct && (!aslant || flies(stack)) && !node.composition && !shared.has(node.id)) stack = stack.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and
           // it doesn't look at other objects (that is always redone): a Metaball isn't repeated in every pass of a frame.
@@ -1010,7 +1017,11 @@ export function createDocumentEvaluator(
           const space = spaces.get(list[i]!.id);
           if (!space) { shapes.push(...drawnIn(list[i++]!)); continue; }
           const made: Shape[] = [];
-          for (; i < list.length && spaces.get(list[i]!.id) === space; i++) for (const s of evalNode(list[i]!, IDENTITY, !space.tilted && !space.lens)) made.push(s);
+          for (; i < list.length && spaces.get(list[i]!.id) === space; i++) {
+            aslant = space.tilted || !!space.lens;
+            for (const s of evalNode(list[i]!, IDENTITY)) made.push(s);
+            aslant = false;
+          }
           // (A group with effects of its own has already drawn what it holds: flat.)
           const whole = (id: string) => { for (let n = parentOf.get(id); n; n = parentOf.get(n.id)) if (n.stack?.some((inst) => inst.enabled !== false && !options.passive?.(inst))) return true; return false; };
           const nearness: Parameters<typeof throughSpace>[3] = space.lens ? new Map() : undefined;
@@ -1026,7 +1037,7 @@ export function createDocumentEvaluator(
           const on = space.lens!.on ? nodes.get(space.lens!.on) : undefined;
           const focused = on ? inSpace(space, [...centerOf(on.box), zOf(on.id)])[2] : 0;
           // (What only the GPU can place, Particles, isn't in the map: it stays sharp.)
-          const mine = shapes.slice(from).filter((s) => !s.batch && !s.roams);
+          const mine = shapes.slice(from).filter((s) => s.space || (!s.batch && !s.roams));
           const blur = blurMap(mine.map((shape) => ({ shape, near: nearness.get(shape)! })), space, space.distance - focused - space.lens!.focus);
           if (!blur) continue;
           const id = `lens:${lenses.length}`, held = new Set(mine);
@@ -1376,7 +1387,8 @@ export function createDocumentEvaluator(
     // Depth of field, around everything its camera sees (SVG leaves it as it is). Its map keeps only the masks.
     for (const { id, most, shapes: map } of lenses) {
       const mine = shapes.filter((s) => s.wrap?.[0] === id), inner = new Set(mine.flatMap((s) => s.wrap!.slice(1)));
-      const b = union([bounds({ viewBox: [0, 0, 0, 0], shapes: mine }), ...[...inner].flatMap((w) => { const f = filters?.[w]; return f && f.kind !== 'mask' ? [{ x: f.region[0], y: f.region[1], width: f.region[2], height: f.region[3] }] : []; })]);
+      // (Copies the renderer moves may be anywhere in the document.)
+      const b = union([bounds({ viewBox: [0, 0, 0, 0], shapes: mine }), ...(mine.some((s) => s.space) && scene.document ? [docFrame(scene)] : []), ...[...inner].flatMap((w) => { const f = filters?.[w]; return f && f.kind !== 'mask' ? [{ x: f.region[0], y: f.region[1], width: f.region[2], height: f.region[3] }] : []; })]);
       const pad = most + strokeReach(mine);
       const masked = map.map((s) => { const wrap = s.wrap?.filter((w) => filters?.[w]?.kind === 'mask'); const { wrap: _w, ...rest } = s; return wrap?.length ? { ...rest, wrap } : rest; });
       (filters ??= {})[id] = { markup: '<feOffset dx="0" dy="0"/>', region: [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad], steps: [{ type: 'lens', params: { most }, size: 0, rotation: 0, map: masked }] };

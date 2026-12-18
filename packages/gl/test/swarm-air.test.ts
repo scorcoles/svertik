@@ -25,6 +25,26 @@ describe('svertikGL Swarm carried by the air', () => {
     expect(flockOf([grid, { ...swarm, params: { depth: 300, perspective: 3 } }])).toMatchObject({ depth: 300, perspective: 3 });
     expect(flockOf([grid, swarm]).depth).toBe(0);
   });
+  it('with Depth it is one draw for a 3D camera too, aslant or with Depth of field, among the faces of the solids', () => {
+    const seen = (stack: unknown[], camera: Record<string, number>) => createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ version: 1, document: { width: 800, height: 600 }, objects: [
+      { kind: 'camera', id: 'cam', name: 'Camera', stack: [], transform: { x: 0, y: 0, scale: 1, rotation: 0, ...camera } },
+      { kind: 'shape', id: 'o', name: 'o', shape: 'ellipse', params: { width: 4, height: 4, fill: true }, stack },
+      { kind: 'shape', id: 'ball', name: 'ball', shape: 'sphere', params: { radius: 50 }, stack: [] },
+    ] } as unknown as SceneV1).geometry;
+    const deep = [grid, { ...swarm, params: { depth: 300 } }];
+    for (const camera of [{ rotateY: 60 }, { perspective: 2, aperture: 3 }] as Record<string, number>[]) {
+      const { shapes } = seen(deep, camera), own = shapes.filter((s) => s.node === 'o');
+      expect(own).toHaveLength(1);
+      expect(eachBatchOf(own[0])!.flock!.depth).toBe(300);
+      // The solids' faces stand in the same space: cut against the copies pixel by pixel.
+      expect(shapes.find((s) => s.node === 'ball')!.depths!.space).toBe(own[0]!.space!.key);
+    }
+    // From the side, what is nearer the viewer is seen aside.
+    const { view } = seen(deep, { rotateY: 90 }).shapes.find((s) => s.node === 'o')!.space!;
+    expect(Math.abs(view[2]!)).toBeCloseTo(1); expect(Math.abs(view[0]!)).toBeCloseTo(0);
+    // Flat, or with something after it that needs each place: worked out by the engine, as ever.
+    for (const stack of [[grid, swarm], [...deep, { id: 'w', type: 'wave', params: {} }]]) expect(seen(stack, { rotateY: 60 }).shapes.filter((s) => s.node === 'o').some((s) => s.space)).toBe(false);
+  });
   it('takes the Wind or the Flow wherever it is before it, still one draw', () => {
     for (const stack of [[grid, wind, swarm], [wind, grid, swarm], [grid, wind, each, swarm]]) expect(flockOf(stack).wind?.velocity[0]).toBeCloseTo(80);
     for (const stack of [[grid, flow, swarm], [flow, grid, swarm], [grid, flow, each, swarm]]) {

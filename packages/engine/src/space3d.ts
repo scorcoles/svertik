@@ -113,7 +113,7 @@ export function blurMap(drawn: { shape: Shape; near: Nearness }[], s: Space, foc
   let most = 0;
   const each = drawn.map(({ shape, near: [base, gx, gy] }) => {
     const b = bounds({ viewBox: boxless, shapes: [shape] });
-    const ends = shape.depths ? shape.depths.at.map(blurAt) : [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => blurAt(base + gx * x! + gy * y!));
+    const ends = shape.space ? shape.space.reach.map(blurAt) : shape.depths ? shape.depths.at.map(blurAt) : [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => blurAt(base + gx * x! + gy * y!));
     for (const e of ends) most = Math.max(most, Math.abs(e));
     return ends;
   });
@@ -125,6 +125,7 @@ export function blurMap(drawn: { shape: Shape; near: Nearness }[], s: Space, foc
     if (!(Number(shape.style.opacity ?? 1) > 0)) return [];
     const ends = each[i]!, style: Shape['style'] = { ...shape.style, opacity: '1' };
     delete style['mix-blend-mode']; delete style['fill-opacity']; delete style['stroke-opacity'];
+    if (shape.space) return [{ ...shape, style, tone: [0.5 + k / most / 2, (-k * F) / most / 2] }];
     const filled = !!image || !!imageFill || !!marble || !!sand || (style.fill ?? 'none') !== 'none', lined = (style.stroke ?? 'none') !== 'none';
     const flat = grey(tone(ends.reduce((sum, e) => sum + e, 0) / Math.max(1, ends.length)));
     const paint = (fill: string) => ({ ...style, ...(filled ? { fill } : {}), ...(lined ? { stroke: fill } : {}) });
@@ -144,6 +145,7 @@ export function blurMap(drawn: { shape: Shape; near: Nearness }[], s: Space, foc
 export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearness?: Map<Shape, Nearness>): Shape[] {
   // One after another: a run of each object's shapes.
   const planes = new Map<number, Shape[]>();
+  const flocks: { z: number; shape: Shape }[] = [];
   const solids: { node: string; was: Shape[]; standing: Standing }[] = [];
   const known = new Map<string, { node: string; was: Shape[]; standing: Standing }>();
   for (const shape of shapes) {
@@ -154,7 +156,9 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
       run.was.push(shape);
       continue;
     }
-    const z = node ? ctx.zOf(node) : 0, plane = planes.get(z);
+    const z = node ? ctx.zOf(node) : 0, flies = depthOf(shape);
+    if (flies > 0) { flocks.push({ z, shape: flockShape(shape, s, z, flies) }); continue; }
+    const plane = planes.get(z);
     if (plane) plane.push(shape); else planes.set(z, [shape]);
   }
   const heights = [...planes.keys()].sort((a, b) => a - b);
@@ -205,6 +209,11 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
       between[slabOf(mean((i) => i.z))]!.push({ depth: mean((i) => i.depth), shapes: items.map(dressed) });
     } else for (const item of items) between[slabOf(item.z)]!.push({ depth: item.depth, shapes: [dressed(item)] });
   }
+  // (Copies that fly in depth: beside the solids of their slab, with which the renderer sorts them pixel by pixel.)
+  for (const { z, shape } of flocks) {
+    if (nearness) nearness.set(shape, [0, 0, 0]);
+    between[slabOf(z)]!.push({ depth: -Infinity, shapes: [shape] });
+  }
   const slabs = between.map((list) => list.sort((a, b) => a.depth - b.depth).flatMap((i) => i.shapes));
   const flats = heights.map((z) => planes.get(z)!.map((shape) => {
     const out = flatShape(shape, s, z, ctx);
@@ -221,6 +230,21 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
   for (let i = heights.length; i > at; i--) { add(slabs[i]!); add(flats[i - 1]!); }
   add(slabs[at]!);
   return out;
+}
+
+/** Whether a shape is a Swarm with Depth left to the renderer, which places its copies in space itself. */
+const depthOf = (shape: Shape): number => Number((shape.batch as { flock?: { depth?: number } } | undefined)?.flock?.depth ?? 0);
+
+/** Copies the renderer moves in depth: they stay as they are in the document, with how the camera sees it. */
+function flockShape(shape: Shape, s: Space, z0: number, depth: number): Shape {
+  const at = (q: Vec3) => inSpace(s, [q[0], q[1], q[2] + z0]);
+  const o = at([0, 0, 0]), axes = [at([1, 0, 0]), at([0, 1, 0]), at([0, 0, 1])];
+  const view = [0, 1, 2].flatMap((r) => [...axes.map((a) => a[r]! - o[r]!), o[r]!]);
+  // (They fly beyond where they start: half as far again.)
+  const b = bounds({ viewBox: boxless, shapes: [shape] }), middle = at([b.x + b.width / 2, b.y + b.height / 2, 0])[2];
+  const far = Math.hypot(Math.hypot(b.width, b.height) * 0.75, depth) * s.zoom;
+  const near = (z: number) => 1 / Math.max(s.distance - z, s.distance * 0.05);
+  return { ...shape, space: { view, centre: s.centre, distance: s.distance, reach: [near(middle - far), near(middle + far)], key: s } };
 }
 
 /** A flat drawing at `z`: seen straight on it is only moved and scaled; aslant, its points go where they are seen. */

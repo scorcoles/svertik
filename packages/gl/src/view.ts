@@ -86,7 +86,9 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
   const frame = createSubmissions((renderer.backend as unknown as { device: unknown }).device, () => renderer.getRenderTarget() === null);
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, 1, -1000, 1000);
-  const painter = createPainter();
+  // (The Swarms it runs, for the painters that draw the same copies again.)
+  const crew: Parameters<typeof createPainter>[1] = new Map();
+  const painter = createPainter('', crew);
   scene.add(painter.group);
   const filters = createFilters(renderer, options.filters && options.filters !== 'off' ? options.filters : null);
   // What draws each mask in use (its shapes come apart from the frame's): a painter each, kept while it is used.
@@ -115,7 +117,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
           if (masks.has(key)) continue;
           let own = maskPainters.get(key);
           if (!own) {
-            maskPainters.set(key, (own = createPainter(`${key}/`)));
+            maskPainters.set(key, (own = createPainter(`${key}/`, crew)));
             scene.add(own.group);
           }
           const made = own.update({ viewBox: geo.viewBox, shapes, filters: geo.filters }, scale);

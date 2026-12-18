@@ -221,6 +221,8 @@ function cornersOfCount(drawing: Shape, n: number): (x: number, y: number) => nu
 
 /** How much of the frame's depths (−900…1000) a space's faces take, at most. */
 const FACE_SPAN = 10;
+/** Where things of one space stand among the frame's depths: `lo` + `by` × how near each is (1 / its distance). */
+interface Slice { space: object; lo: number; by: number }
 
 /**
  * A solid's face (Extrude, Revolve, a 3D shape…) as it came: plain colours at its corners and nothing else on it,
@@ -556,8 +558,11 @@ const CROWD = 16;
 /** An object's shapes blend one by one up to this many in a row; more are blended together (see draw). */
 const BLEND_TOGETHER = 12;
 
-/** `tag`: told apart from other painters' blend groups in the same frame (a mask's painter). */
-export function createPainter(tag = ''): Painter {
+/**
+ * `tag`: told apart from other painters' blend groups in the same frame (a mask's painter). `crew`: the Swarms the
+ * frame's own painter runs, for those that draw the same copies again (a map of blur).
+ */
+export function createPainter(tag = '', crew = new Map<string, Flock>()): Painter {
   const blends = new Map<string, Blend>();
   const flocks: Flock[] = [];
   const ropes: Ropes[] = [];
@@ -840,7 +845,35 @@ export function createPainter(tag = ''): Painter {
       // (A member's colours per vertex changed: its sheet's vertices are written again.)
       let sheetDirty = false;
       // Solid faces waiting to be drawn together, and how many face meshes the frame has used.
-      let faceRun: Shape[] = [], facesUsed = 0;
+      let faceRun: Shape[] = [], faceSlices: (Slice | null)[] = [], facesUsed = 0;
+      // Each space (solids that cut one another, and the copies of a Swarm with Depth among them) has a slice of the
+      // frame's depths, nearer than all before it, where each thing stands as far as it is. Once something else is
+      // drawn, what comes after takes another slice, in front of it.
+      let slice: Slice | null = null;
+      const standsIn = (one: Shape): [object, readonly number[]] | null => {
+        const flock = eachBatchOf(one)?.flock;
+        if (flock && (flock.depth ?? 0) > 0) {
+          if (one.space) return [one.space.key, one.space.reach];
+          const far = flock.depth!, from = far * Math.max(1.1, flock.perspective ?? 2);
+          return [one, [1 / (from + far), 1 / (from - far)]];
+        }
+        return one.depths && solidFace(one) ? [one.depths.space, one.depths.at] : null;
+      };
+      let spaces = 0;
+      { const all = new Set<object>(); for (const one of geo.shapes) if (one.depths) all.add(one.depths.space); spaces = all.size; }
+      const sliceAt = (at: number, space: object): Slice => {
+        if (slice?.space === space) return slice;
+        let lo = Infinity, hi = -Infinity;
+        for (let i = at; i < geo.shapes.length; i++) {
+          const stands = standsIn(geo.shapes[i]!);
+          if (stands?.[0] !== space) break;
+          for (const w of stands[1]) { if (w < lo) lo = w; if (w > hi) hi = w; }
+        }
+        const span = Math.min(FACE_SPAN, (FACE_SPAN * 40) / Math.max(1, spaces)), by = span / Math.max(1e-12, hi - lo);
+        slice = { space, lo: -900 + depth * DEPTH_STEP - lo * by, by };
+        depth += Math.ceil(span / DEPTH_STEP) + 2;
+        return slice;
+      };
       const flushFaces = () => {
         if (!faceRun.length) return;
         const mesh = (facePool[facesUsed] ??= newFaces());
@@ -869,24 +902,10 @@ export function createPainter(tag = ''): Painter {
         }
         const paints = mesh.geometry.getAttribute('paint') as BufferAttribute;
         const position = held.array as Float32Array, paint = paints.array as Float32Array;
-        // Each space (solids that cut one another) has a slice of the frame's depths, nearer than all before it, where
-        // its faces stand as far as they are; a face that doesn't say is simply nearer than the one before.
-        const spans = new Map<object, { lo: number; by: number }>(), ends = new Map<object, [number, number]>();
-        for (const { depths } of faceRun) if (depths) {
-          const e = ends.get(depths.space) ?? [Infinity, -Infinity];
-          for (const w of depths.at) { if (w < e[0]) e[0] = w; if (w > e[1]) e[1] = w; }
-          ends.set(depths.space, e);
-        }
-        const span = Math.min(FACE_SPAN, FACE_SPAN * 40 / Math.max(1, ends.size));
         let at = 0;
         faceRun.forEach((shape, i) => {
           const pts = corners[i]!, c = shape.shading!, near = shape.depths;
-          let slice = near && spans.get(near.space);
-          if (near && !slice) {
-            const [lo, hi] = ends.get(near.space)!;
-            spans.set(near.space, (slice = { lo: -900 + depth * DEPTH_STEP - lo * (span / Math.max(1e-12, hi - lo)), by: span / Math.max(1e-12, hi - lo) }));
-            depth += Math.ceil(span / DEPTH_STEP) + 1;
-          }
+          const slice = faceSlices[i];
           const own = slice ? 0 : -900 + depth++ * DEPTH_STEP;
           const alpha = number(shape.style.opacity, 1) * number(shape.style['fill-opacity'], 1);
           for (const k of tris[i]!) {
@@ -903,6 +922,7 @@ export function createPainter(tag = ''): Painter {
         group.add(mesh);
         batches++;
         faceRun = [];
+        faceSlices = [];
       };
       const closeSheet = () => {
         if (!waiting.length) return;
@@ -1102,7 +1122,7 @@ export function createPainter(tag = ''): Painter {
       };
 
       /** Draws an Each's copies (see each.ts): `shape` stands for them all. */
-      const drawBatch = (shape: Shape, batch: EachBatch) => {
+      const drawBatch = (shape: Shape, batch: EachBatch, stands: Slice | null = null) => {
         const { binding } = batch;
         const { layout, program } = binding;
         const warps = batch.warps ?? [], warpKinds = warps.map((warp) => warp.type);
@@ -1259,11 +1279,14 @@ export function createPainter(tag = ''): Painter {
         const rel = (tex || pic) ? shape.relief ?? null : null;
         // A gradient fill (a drawing of its own: see plainBatch), painted per pixel.
         const grad = filled && !tex && !pic ? gradientOf(layout.drawing, style.fill) : null;
-        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}:${tex.copyStep ? 'step' : ''}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', reliefKind(rel), !!grad].join('|');
+        const look = [filled, stroked, flat, warpKinds.join(), preKinds.join(), tintTargets.join(), lit, fieldTargets.join(), settle ? (settle.turn ? 2 : 1) : 0, rigid, tex ? `${lookKey(tex)}:${tex.mapping}:${tex.copyStep ? 'step' : ''}` : '', pic ? `image:${pic.mapping ?? 'local'}` : '', reliefKind(rel), !!grad, shape.tone ? 'tone' : ''].join('|');
         const signature = [sourceId(layout.drawing.subpaths), style['fill-rule'], style['stroke-linejoin'], style['stroke-linecap'], style['stroke-miterlimit'], detail, maxLength, look].join('|');
         const pool = batchPools.get(program) ?? [];
         const swarm = batch.flock ?? null;
-        const fits = (b: BatchBuilt) => b.frame !== frame && (swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count && b.flock.deep === (swarm.depth ?? 0) > 0 && fluidFits(b.flock.fluid, swarm.flow ?? null) : !b.flock && b.capacity >= layout.count);
+        // (Drawn again in a map of blur: the same copies, where the frame's own painter has them.)
+        const lent = shape.tone && swarm ? crew.get(swarm.key) ?? null : null;
+        if (shape.tone && !lent) return;
+        const fits = (b: BatchBuilt) => b.frame !== frame && (lent ? b.flock === lent : swarm ? b.flock?.key === swarm.key && b.flock.count === swarm.count && b.flock.deep === (swarm.depth ?? 0) > 0 && fluidFits(b.flock.fluid, swarm.flow ?? null) : !b.flock && b.capacity >= layout.count);
         let built = pool.find((b) => b.signature === signature && fits(b));
         if (built) reused += layout.count;
         // The same object with another outline (it is being edited, or is seen at another size): its shader stays,
@@ -1287,10 +1310,10 @@ export function createPainter(tag = ''): Painter {
           const drawing: Shape = { ...layout.drawing, style };
           const strip = copyGeometry(drawing, detail, maxLength, { fill: filled, stroke: stroked, fine: warpKinds.includes('lift') });
           if (!strip) return;
-          const flock = swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null, (swarm.depth ?? 0) > 0) : null;
+          const flock = lent ?? (swarm ? createFlock(swarm.key, swarm.count, tables, swarm.flow ? [swarm.flow.cols, swarm.flow.rows] : null, (swarm.depth ?? 0) > 0) : null);
           const settling = flock && settle ? new InstancedBufferAttribute(new Float32Array(swarm!.count * 4), 4) : null;
           settling?.setUsage(DynamicDrawUsage);
-          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock ? { ...flock, unsorted: lit, ...(settling ? { settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : {}) } : null, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping, stepped: !!tex.copyStep } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad, patchTables);
+          const nodes = batchNodes(program, buffer, uniforms, tables, warpKinds, tintTargets, flock ? { ...flock, unsorted: lit, toned: !!shape.tone, ...(settling ? { settle: instancedDynamicBufferAttribute(settling as never, 'vec4'), turn: settle!.turn } : {}) } : null, fieldTargets, rigid, tex ? { pattern: tex.pattern, formula: tex.formula, mapping: tex.mapping, stepped: !!tex.copyStep } : null, pic ? pic.mapping ?? 'local' : null, preKinds, !!grad, patchTables);
           const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: flat }) as never);
           node.positionNode = nodes.position;
           node.colorNode = nodes.color as never;
@@ -1334,7 +1357,7 @@ export function createPainter(tag = ''): Painter {
           built.version = binding.version;
           built.seedsVersion = binding.seedsVersion;
         }
-        if (built.flock && swarm) { updateFlock(built.flock, swarm, tables); flocks.push(built.flock); }
+        if (built.flock && swarm && !lent) { updateFlock(built.flock, swarm, tables); flocks.push(built.flock); crew.set(swarm.key, built.flock); }
         if (built.settle && settle && built.settleVersion !== settle.version) { (built.settle.array as Float32Array).set(settle.to); built.settle.needsUpdate = true; built.settleVersion = settle.version; }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });
@@ -1398,17 +1421,37 @@ export function createPainter(tag = ''): Painter {
         else { woven.set(weave.group, from); depth += layout.count * weave.stride + 1; }
         uniforms.depth.value = flat ? -900 + (from + (weave?.offset ?? 0)) * DEPTH_STEP : 0;
         uniforms.layers.value = layers;
-        uniforms.copies.value = Math.max(0, layout.count - 1);
+        if (stands && built.flock) {
+          const { rows, centre, distance, slice: at, tone } = uniforms.space, own = built.flock.uniforms, sp = shape.space;
+          if (sp) {
+            // The drawing's place in the document first (its depth grows with it), then the camera.
+            const b = base.elements, v = sp.view, w = b[15]!, grown = baseScale;
+            rows.forEach((row, r) => {
+              const [x, y, z, o] = [v[r * 4]!, v[r * 4 + 1]!, v[r * 4 + 2]!, v[r * 4 + 3]!];
+              row.value.set((x * b[0]! + y * b[1]!) / w, (x * b[4]! + y * b[5]!) / w, z * grown, (x * b[12]! + y * b[13]!) / w + o);
+            });
+            centre.value.set(sp.centre[0], sp.centre[1]);
+            distance.value = sp.distance;
+          } else {
+            const mid = own.mid.value as { x: number; y: number };
+            rows[0].value.set(1, 0, 0, -mid.x); rows[1].value.set(0, 1, 0, -mid.y); rows[2].value.set(0, 0, 1, 0);
+            centre.value.set(mid.x, mid.y);
+            distance.value = own.distance.value;
+          }
+          at.value.set(stands.lo, stands.by);
+          if (shape.tone) tone.value.set(shape.tone[0], shape.tone[1]);
+        }
         uniforms.stride.value = weave?.stride || layers * span;
         uniforms.width.value = width;
-        uniforms.scale.value = baseScale;
+        uniforms.scale.value = shape.space ? 1 : baseScale;
         // (A gradient's own opacity is the shader's: not its first stop's.)
         uniforms.fillOpacity.value = grad ? number(style.opacity, 1) * number(style['fill-opacity'], 1) : paints.fill?.opacity ?? 0;
         uniforms.strokeOpacity.value = paints.stroke?.opacity ?? 0;
         (mesh.geometry as InstancedBufferGeometry).instanceCount = layout.count;
         closeSheet();
         mesh.renderOrder = order++;
-        mesh.matrix.copy(base);
+        // (In a 3D space the shader takes them all the way to the page.)
+        if (shape.space) mesh.matrix.identity(); else mesh.matrix.copy(base);
         mesh.matrixWorldNeedsUpdate = true;
         mesh.userData.wrap = wrap;
         mesh.geometry.boundingSphere ??= NOWHERE;
@@ -1723,18 +1766,24 @@ export function createPainter(tag = ''): Painter {
           flush();
           closeSheet();
           wrap = groups;
+          slice = null;
         }
         if (face) {
           if (!faceRun.length) { flush(); closeSheet(); }
           faceRun.push(shape);
+          faceSlices.push(shape.depths ? sliceAt(at, shape.depths.space) : null);
+          if (!shape.depths) slice = null;
           continue;
         }
         const batch = eachBatchOf(shape);
         if (batch) {
           flush();
-          drawBatch(shape, batch);
+          const stands = standsIn(shape);
+          if (!stands) slice = null;
+          drawBatch(shape, batch, stands ? sliceAt(at, stands[0]) : null);
           continue;
         }
+        slice = null;
         const swarm = particleBatchOf(shape);
         if (swarm) {
           flush();

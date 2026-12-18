@@ -366,6 +366,15 @@ export interface Shape {
    * the face as it is seen), and which space it is in: in one space, a renderer shows at each pixel the nearest face.
    */
   depths?: { at: number[]; space: object };
+  /**
+   * Copies the renderer moves itself in depth (a Swarm with Depth left to svertikGL) in a layer's 3D space: `view`
+   * (3×4, row-major) takes a point of the document and its px towards the viewer to the camera's own axes, about
+   * `centre` on the page, seen from `distance`; `reach`: the least and most near (as `depths`) any of them may come.
+   * `depths.space` of the solids there is `key`.
+   */
+  space?: { view: number[]; centre: Vec2; distance: number; reach: [number, number]; key: object };
+  /** In a map of blur (Depth of field), for those copies: each one's grey, tone[0] + tone[1] × how near it is. */
+  tone?: [number, number];
   /** Clone placement retained until a later Image Fill consumes it as the material frame. */
   materialTransform?: Mat;
   /** The values Each › Shape (or one in a Field, Range or Stagger) rebuilt this copy with: the next one starts from them. */
