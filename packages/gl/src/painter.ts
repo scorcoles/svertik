@@ -22,7 +22,7 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { Fn, attribute, instancedDynamicBufferAttribute, int, ivec2, mix, positionGeometry, select, texture, uniform, varying, vec3 } from 'three/tsl';
 import { createNoiseTables, noiseNode, type NoiseTables } from './deform';
-import { marbleBatchOf, marbleSim, type GridSim, type MarbleBatch } from './marble';
+import { liquidOf, marbleBatchOf, marbleSim, type GridSim, type Liquid, type MarbleBatch } from './marble';
 import { createSand, sandBatchOf, type SandBatch } from './sand';
 import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialParams, number, paintOf, strokeFrame, strokeGeometry, strokePoints, type Paint, type Pass } from './meshes';
 import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
@@ -586,6 +586,9 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
   /** Simulations on a grid (Marble, Sand), by their effect's id: the simulation, its mesh and when it was last drawn. */
   const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number; bent: string; warps: Uniform[][]; relief?: ReliefUniforms; thrown?: PassMesh }>();
   const dropMarble = (b: { mesh: PassMesh; thrown?: PassMesh }) => { dropParticles(b); if (b.thrown) dropParticles({ mesh: b.thrown }); };
+  /** Marbles on solids, by their effect's id: the liquid, its paint (one for all the faces that show it) and the meshes of their runs. */
+  const liquidPool = new Map<string, { sim: GridSim; look: string; material: MeshBasicMaterial; sheet: string; walls: BufferGeometry; meshes: Mesh[]; used: number; frame: number }>();
+  const dropLiquid = (b: { material: MeshBasicMaterial; walls: BufferGeometry; meshes: Mesh[] }) => { b.material.dispose(); b.walls.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
   /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
   const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
@@ -871,7 +874,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           const far = flock.depth!, from = far * Math.max(1.1, flock.perspective ?? 2);
           return [one, [1 / (from + far), 1 / (from - far)]];
         }
-        return one.depths && solidFace(one) ? [one.depths.space, one.depths.at] : null;
+        return one.depths && (solidFace(one) || liquidOf(one)) ? [one.depths.space, one.depths.at] : null;
       };
       let spaces = 0;
       { const all = new Set<object>(); for (const one of geo.shapes) if (one.depths) all.add(one.depths.space); spaces = all.size; }
@@ -937,6 +940,92 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         batches++;
         faceRun = [];
         faceSlices = [];
+      };
+      /** The faces that show one liquid, one after another in front of those before: drawn together. */
+      let wetRun: Shape[] = [], wetSlices: (Slice | null)[] = [], wet: Liquid | null = null;
+      const flushWet = () => {
+        if (!wetRun.length || !wet) return;
+        const { spec } = wet, start = spec.fill.start;
+        const look = `${spec.cols}x${spec.rows}|${spec.wrap}|${start ? lookKey(start) : ''}`;
+        let built = liquidPool.get(spec.key);
+        if (built && built.look !== look) { dropLiquid(built); liquidPool.delete(spec.key); built = undefined; }
+        if (!built) {
+          const sim = marbleSim(spec.key, spec.cols, spec.rows, noiseNode(tables), start, spec.wrap);
+          // (With depth, as the plain faces: where two of one space cross, each pixel shows the nearer one.)
+          const node = new MeshBasicNodeMaterial(materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }) as never);
+          const at = varying(attribute('sheet', 'vec3')) as N, light = varying(attribute('light', 'vec3')) as N;
+          node.colorNode = sim.inks!.colour(at.xy.div(at.z)).mul(light.x).add(light.y);
+          node.opacityNode = light.z;
+          liquidPool.set(spec.key, (built = { sim, look, material: node as unknown as MeshBasicMaterial, sheet: '', walls: new Geometry3(), meshes: [], used: 0, frame: 0 }));
+          made++;
+        }
+        if (built.frame !== frame) {
+          built.frame = frame;
+          built.used = 0;
+          built.sim.update(spec as never, tables);
+          // Its walls: the sheet, open where its sides meet.
+          const [x, y, w, h] = spec.box, sheet = spec.box.join();
+          if (built.sheet !== sheet) {
+            const cell = w / spec.cols, mx = spec.wrap?.[0] ? -cell : 2 * cell, my = spec.wrap?.[1] ? -cell : 2 * cell;
+            const [l, t, r, b] = [x + mx, y + my, x + w - mx, y + h - my];
+            built.walls.dispose();
+            built.walls = new Geometry3();
+            built.walls.setAttribute('position', new BufferAttribute(new Float32Array([l, t, 0, r, t, 0, r, b, 0, l, t, 0, r, b, 0, l, b, 0]), 3));
+            built.sheet = sheet;
+          }
+          built.sim.outline?.(built.walls);
+          marbles.push(built.sim);
+        }
+        let mesh = built.meshes[built.used];
+        if (!mesh) {
+          mesh = new Mesh(new Geometry3(), built.material);
+          mesh.frustumCulled = false;
+          mesh.matrixAutoUpdate = false;
+          built.meshes.push(mesh);
+        }
+        built.used++;
+        const rings = wetRun.map((shape) => shape.subpaths.map((sp) => [sp.start, ...sp.segs.slice(0, -1).map((g) => g.p)]));
+        const tris = rings.map(([outline, ...holes]) => {
+          const pts = outline!;
+          if (!holes.length && pts.length <= 4) { const t: number[] = []; for (let k = 1; k + 1 < pts.length; k++) t.push(0, k, k + 1); return t; }
+          const ring = (list: readonly (readonly [number, number])[]) => list.map((p) => new Vector2(p[0], p[1]));
+          return ShapeUtils.triangulateShape(ring(pts), holes.map(ring)).flat();
+        });
+        const count = tris.reduce((n, t) => n + t.length, 0);
+        let held = mesh.geometry.getAttribute('position') as BufferAttribute | undefined;
+        if (!held || held.count < count || held.count > count * 4 + 4096) {
+          const room = Math.ceil(count * 1.25) + 64;
+          mesh.geometry.dispose();
+          const geometry = new Geometry3();
+          geometry.setAttribute('position', (held = new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage)));
+          for (const name of ['sheet', 'light']) geometry.setAttribute(name, new BufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage));
+          geometry.boundingSphere = NOWHERE;
+          mesh.geometry = geometry;
+        }
+        const places = mesh.geometry.getAttribute('sheet') as BufferAttribute, lights = mesh.geometry.getAttribute('light') as BufferAttribute;
+        const position = held.array as Float32Array, place = places.array as Float32Array, light = lights.array as Float32Array;
+        let n = 0;
+        wetRun.forEach((shape, i) => {
+          const pts = rings[i]!.flat(), s = shape.surface!, on = wetSlices[i];
+          const own = on ? 0 : -900 + depth++ * DEPTH_STEP;
+          const alpha = number(shape.style.opacity, 1) * number(shape.style['fill-opacity'], 1);
+          for (const k of tris[i]!) {
+            const p = pts[k]!, o = n * 3;
+            position[o] = p[0]; position[o + 1] = p[1]; position[o + 2] = on ? on.lo + (shape.depths!.at[k] ?? 0) * on.by : own;
+            place[o] = s.at![k * 3]!; place[o + 1] = s.at![k * 3 + 1]!; place[o + 2] = s.at![k * 3 + 2]!;
+            light[o] = s.corners?.[k * 2] ?? s.shade; light[o + 1] = s.corners?.[k * 2 + 1] ?? s.shine; light[o + 2] = alpha;
+            n++;
+          }
+        });
+        held.needsUpdate = places.needsUpdate = lights.needsUpdate = true;
+        mesh.geometry.setDrawRange(0, count);
+        mesh.renderOrder = order++;
+        mesh.userData.wrap = wrap;
+        group.add(mesh);
+        batches++;
+        wetRun = [];
+        wetSlices = [];
+        wet = null;
       };
       const closeSheet = () => {
         if (!waiting.length) return;
@@ -1740,8 +1829,9 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         }
       }
       for (const [at, shape] of geo.shapes.entries()) {
-        const face = solidFace(shape);
+        const liquid = liquidOf(shape), face = !liquid && solidFace(shape);
         if (!face) flushFaces();
+        if (!liquid || liquid.spec.key !== (wet as Liquid | null)?.spec.key) flushWet();
         // Shapes of different filter groups are never drawn together.
         let groups = wrapOf(shape.wrap, geo.filters);
         // A shape that blends with what is behind is a group of its own, the innermost.
@@ -1798,10 +1888,19 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         } else shared = null;
         if (groups !== wrap && (groups.length !== wrap.length || groups.some((id, i) => id !== wrap[i]))) {
           flushFaces();
+          flushWet();
           flush();
           closeSheet();
           wrap = groups;
           slice = null;
+        }
+        if (liquid) {
+          if (!wetRun.length) { flush(); closeSheet(); }
+          wet = liquid;
+          wetRun.push(shape);
+          wetSlices.push(shape.depths ? sliceAt(at, shape.depths.space) : null);
+          if (!shape.depths) slice = null;
+          continue;
         }
         if (face) {
           if (!faceRun.length) { flush(); closeSheet(); }
@@ -1849,6 +1948,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         else startRun(item);
       }
       flushFaces();
+      flushWet();
       flush();
       closeSheet();
       // Spare meshes no shape has taken for a while go. (Not at once: the same picture painted again takes none, and
@@ -1872,6 +1972,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       for (const [key, b] of particlePool) if (frame - b.frame > 120) { dropParticles(b); particlePool.delete(key); }
       for (const [key, c] of crew.clouds) if (c.by === tag && c.frame >= 0 && frame - c.frame > 120) crew.clouds.delete(key);
       for (const [key, b] of marblePool) if (frame - b.frame > 120) { dropMarble(b); marblePool.delete(key); }
+      for (const [key, b] of liquidPool) if (frame - b.frame > 120) { dropLiquid(b); liquidPool.delete(key); }
       for (const [key, pool] of batchPools) {
         const live = pool.filter((b) => b.frame === frame);
         for (const b of pool) if (b.frame !== frame) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
@@ -1893,6 +1994,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       particlePool.clear();
       for (const b of marblePool.values()) dropMarble(b);
       marblePool.clear();
+      for (const b of liquidPool.values()) dropLiquid(b);
+      liquidPool.clear();
       transient = [];
       tables.dispose();
       patchTables.dispose();

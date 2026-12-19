@@ -121,7 +121,7 @@ export function blurMap(drawn: { shape: Shape; near: Nearness }[], s: Space, foc
   if (most < 0.25) return null;
   const tone = (blur: number) => 0.5 + blur / most / 2;
   const shapes = drawn.flatMap(({ shape, near: [base, gx, gy] }, i): Shape[] => {
-    const { texture: _t, image, imageFill, relief: _r, marble, sand, local: _l, instance: _i, gradients: _g, shading: _s, shadingFill: _f, surface: _u, ...rest } = shape;
+    const { texture: _t, image, imageFill, relief: _r, marble, liquid: _q, sand, local: _l, instance: _i, gradients: _g, shading: _s, shadingFill: _f, surface: _u, ...rest } = shape;
     if (!(Number(shape.style.opacity ?? 1) > 0)) return [];
     const ends = each[i]!, style: Shape['style'] = { ...shape.style, opacity: '1' };
     delete style['mix-blend-mode']; delete style['fill-opacity']; delete style['stroke-opacity'];

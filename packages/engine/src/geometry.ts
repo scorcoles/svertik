@@ -328,6 +328,8 @@ export interface Shape {
   wind?: WindSpec[];
   /** Marble: its fill is inks in a liquid on the GPU. */
   marble?: MarbleFill;
+  /** A solid's face that shows a liquid run over the whole solid (Marble on a 3D shape): the renderer's own, read at `surface.at`. */
+  liquid?: unknown;
   /** Sand: grains poured into it, on the GPU. */
   sand?: SandFill;
   /** The fluid that the next simulation moves this shape through (Flow; the last one counts). */
@@ -360,7 +362,7 @@ export interface Shape {
    * multiplies the pattern and `shine` adds the light's colour, as the face's light does to a plain colour.
    */
   /** `ramp`: light that changes across it (smooth shading, a bulb): t = clamp(ax·x + ay·y + offset) on the page, from [shade, shine] to [shadeTo, shineTo]. */
-  surface?: { map: number[]; shade: number; shine: number; ramp?: { axis: [number, number, number]; shadeTo: number; shineTo: number }; corners?: number[] };
+  surface?: { map: number[]; shade: number; shine: number; ramp?: { axis: [number, number, number]; shadeTo: number; shineTo: number }; corners?: number[]; /** With a `liquid`: where each corner is on its sheet (u·w, v·w, w), holes after the outline. */ at?: number[] };
   /**
    * Runtime: the colour at each corner of its first contour (rgba 0–1, in order), for a renderer that blends them
    * across it (a solid's face shaded smoothly: its neighbours meet it in the same colour). Its fill is the nearest a

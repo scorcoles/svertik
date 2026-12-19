@@ -4,6 +4,9 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Added
+- Marble on solids (3D shapes, Extrude, Revolve, Polyhedron): one liquid runs over the whole surface, lit as the solid is, round balls and rings with no seam, under a 3D camera and its Aperture, and on Clone 3D's copies.
+
 ## 0.0.76
 
 ### Added

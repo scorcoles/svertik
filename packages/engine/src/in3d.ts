@@ -12,7 +12,7 @@ export function spaceBefore(stack: readonly { type: string; enabled?: boolean }[
   for (const { type, enabled } of stack.slice(0, index)) {
     if (enabled === false || passive(type)) continue;
     if (MAKES.has(type)) now = type === 'clone3d' && now !== 'solid' ? 'cards' : 'solid';
-    else if (!KEEPS.has(type)) now = null;
+    else if (!KEEPS.has(type) && !(type === 'marble' && now === 'solid')) now = null;
   }
   return now;
 }
@@ -24,7 +24,7 @@ export function spaceBefore(stack: readonly { type: string; enabled?: boolean }[
  */
 const NOT_ON_SOLIDS = new Set([
   'simplify', 'roundcorners', 'blob', 'roughen', 'trim', 'inline', 'expand', 'separate', 'intersection', 'stringart', 'spiderweb', 'radialcut',
-  'boolean', 'metaball', 'layers', 'ribs', 'marble', 'sand', 'objectfill', 'morph', 'weave', 'spirograph', 'castshadow',
+  'boolean', 'metaball', 'layers', 'ribs', 'sand', 'objectfill', 'morph', 'weave', 'spirograph', 'castshadow',
   'rope', 'ends', 'widthprofile', 'softbody', 'pathwrap', 'shapevalues',
   'extrude', 'revolve', 'polyhedron', 'lift', 'relief', 'sort',
 ]);

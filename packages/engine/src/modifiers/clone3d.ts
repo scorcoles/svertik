@@ -54,6 +54,9 @@ interface Copy { m: Mat3; t: Vec3; row?: number; column?: number }
 /** Flat drawings laid as cards in space: each its drawing as it was, its turn and place about `mid`. */
 export interface CardModel { shapes: Shape[]; cards: { shape: Shape; m: Mat3; t: Vec3; copy: number; row?: number; column?: number }[]; mid: Vec2; view: SolidView; size: number; /** The view they are drawn with, and how much the light shades them. */ seen: SolidView; shade: number }
 
+/** The copies of a solid, while it and everything about them is the same (a Marble on it runs on by itself). */
+const laid = new WeakMap<Geometry, { like: string; geo: Geometry }>();
+
 /**
  * Clone 3D: copies of the drawing placed in space, seen with one camera: a grid of Columns × Rows × Layers (Spacing
  * along each axis, in sizes of the drawing), a ring of Count round an Axis (Radius in sizes, Phase turns the ring), a sphere of Count spread
@@ -90,6 +93,8 @@ export const clone3d = defineModifier({
     if (!geo.shapes.length) return geo;
     const model: SolidModel | undefined = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : undefined;
     const cards: CardModel | undefined = !model && geo.cards3d && geo.cards3d.shapes === geo.shapes ? geo.cards3d : undefined;
+    const like = model ? JSON.stringify([p, ctx.light ?? null, ctx.bounds]) : '', had = model ? laid.get(geo) : undefined;
+    if (had?.like === like) return had.geo;
     // Its size: what it copies, as large as it is in space (a solid, cards already placed, or the drawing).
     const base = model?.size ?? cards?.size ?? Math.max(ctx.bounds.width, ctx.bounds.height);
     let size = base;
@@ -147,7 +152,9 @@ export const clone3d = defineModifier({
       });
       const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
       const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, ctx.light, model.shade, geo.viewBox);
-      return { ...out, solid3d: { shapes: out.shapes, faces, view: model.view, shade: model.shade, size: model.size, seen: v } };
+      const made: Geometry = { ...out, solid3d: { shapes: out.shapes, faces, view: model.view, shade: model.shade, size: model.size, seen: v } };
+      laid.set(geo, { like, geo: made });
+      return made;
     }
     // Flat drawings: each copy a card in space (the cards of a Clone 3D before it, copied as they are placed).
     const own = cards?.view ?? solidView({ ...p, pivot: [0.5, 0.5] }, ctx.bounds);

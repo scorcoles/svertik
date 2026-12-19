@@ -113,6 +113,9 @@ function surfaceMap(v: SolidView, pts: Vec3[], uv: Vec2[]): number[] | null {
   return invert3([cu[0]!, cv[0]!, co[0]!, cu[1]!, cv[1]!, co[1]!, cu[2]!, cv[2]!, co[2]!]);
 }
 
+/** The first corner of a face that is in the same place as the next (−1: none). */
+const collapsed = (pts: Vec3[]): number => pts.findIndex((p, i) => { const q = pts[(i + 1) % pts.length]!; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6; });
+
 /**
  * How the document's light (its default when off) colours a surface: the colour a normal (facing the viewer) gives
  * `own` (rgba), and that light as a factor and a shine. Shade: how much the light changes it.
@@ -302,8 +305,20 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     // Its surface, from the drawing's frame before motion (the pattern's) through the page to the face.
     const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
     const pt = face.base.patternTransform;
-    const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...(ramp ? { shade: ramp.shade, shine: ramp.shine, ramp: { axis: ramp.axis, shadeTo: ramp.shadeTo, shineTo: ramp.shineTo } } : lightAs) } : undefined;
-    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface: cornerLight ? { ...surface, corners: cornerLight } : surface } : {}), ...(shading ? { shading, shadingFill: style.fill, depths: { at: pts.map((q) => 1 / Math.max(v.distance - q[2], v.distance * 0.05)), space } } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
+    // A liquid on it: each corner's place on the sheet, with its perspective, so it stays as it is moved.
+    let at: number[] | undefined;
+    if (face.base.liquid && face.uv?.length === pts.length) {
+      const page = [pts, ...(face.holes ?? [])].flatMap((r) => r.map((p) => projected(v, p)));
+      if (toSurface && !(pts.length === 4 && collapsed(pts) >= 0)) at = page.flatMap(([x, y]) => [0, 1, 2].map((r) => toSurface[r * 3]! * x + toSurface[r * 3 + 1]! * y + toSurface[r * 3 + 2]!));
+      else {
+        // (Two corners in one, at a ball's pole: halfway between their places, so the faces round it meet.)
+        const uv = face.uv.slice(), k = collapsed(pts), l = (k + 1) % pts.length;
+        if (k >= 0) uv[k] = uv[l] = [(uv[k]![0] + uv[l]![0]) / 2, (uv[k]![1] + uv[l]![1]) / 2];
+        at = pts.flatMap((p, i) => { const w = v.distance / Math.max(v.distance - p[2], v.distance * 0.05); return [uv[i]![0] * w, uv[i]![1] * w, w]; });
+      }
+    }
+    const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...(ramp ? { shade: ramp.shade, shine: ramp.shine, ramp: { axis: ramp.axis, shadeTo: ramp.shadeTo, shineTo: ramp.shineTo } } : lightAs) } : at ? { map: [1, 0, 0, 0, 1, 0, 0, 0, 1], ...lightAs } : undefined;
+    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface: { ...surface, ...(cornerLight ? { corners: cornerLight } : {}), ...(at ? { at } : {}) } } : {}), ...(shading ? { shading, shadingFill: style.fill, depths: { at: pts.map((q) => 1 / Math.max(v.distance - q[2], v.distance * 0.05)), space } } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
   });
   // A cap no nearer than the nearest side of its own drawing (by centres, a near edge's sides could pass it).
   // (By drawing and copy: each copy of Clone 3D is a solid of its own.)

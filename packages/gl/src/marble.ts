@@ -4,7 +4,7 @@
 // Jacobi passes); slow eddies of a drifting noise stir it and drops of ink push out as they fall in. The inks are
 // a colour per cell carried by the liquid with MacCormack's correction, so their threads stay sharp; the paint
 // reads them per pixel and lights them as a wet surface.
-import { OUTLINE_SAMPLES, IDENTITY, areaSamples, bounds, builtins, noise2D, parseColor, type Geometry, type MarbleFill, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
+import { OUTLINE_SAMPLES, IDENTITY, areaSamples, bounds, builtins, noise2D, parseColor, marbleFill, pouredSolid, solidSheet, type Geometry, type MarbleFill, type ModifierContext, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
 import { Fn, If, abs, dFdx, dFdy, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionGeometry, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type BufferAttribute, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type WebGPURenderer } from 'three/webgpu';
@@ -34,6 +34,8 @@ const QUICK = 8;
 /** Drops falling in at once, at most; and how long each pours (s). */
 export const MARBLE_DROPS = 4;
 const POUR = 0.4;
+/** Where a sheet's sides meet: from here on (a fraction of it) its eddies and first inks turn into the other side's. */
+const SEAM = 0.75;
 /** Colours of the palette the first inks are laid from. */
 const MAX_COLORS = 8;
 
@@ -48,7 +50,20 @@ export interface MarbleSpec {
   drawing: SubPath[];
   /** Where drops may fall (x, y, …, as `areaSamples`): worked out only when a drop is born. */
   spots: () => Float32Array | null;
+  /** On a solid: the sides of its sheet that meet (the liquid runs out of one and in by the other). */
+  wrap?: [boolean, boolean];
 }
+
+/** On a solid, what its faces show (Shape.liquid): one liquid for all of them, read at `surface.at`. */
+export interface Liquid { spec: MarbleSpec }
+export const liquidOf = (shape: Shape): Liquid | null => {
+  const at = shape.surface?.at;
+  if (!shape.liquid || !at) return null;
+  // (An effect that has cut or drawn its outline again since: its corners' places say nothing.)
+  let corners = 0;
+  for (const sp of shape.subpaths) corners += sp.segs.length;
+  return corners * 3 === at.length ? (shape.liquid as Liquid) : null;
+};
 
 export interface MarbleBatch {
   kind: 'marble';
@@ -76,10 +91,70 @@ const FILTERS = new Set([...builtins.filter((d) => d.kind === 'filter').map((d) 
 export const MOST_LIQUIDS = 24;
 export const LIQUIDS = 'Too many elements for a Marble each (24 at most). Take it out of the Each and put it after it: one liquid for all of them.';
 
+/** Where each solid's faces lie on its sheet, while its surface stays the same (it may turn): by its Marble's id. */
+const sheets = new Map<string, { sum: string; scaled: [number, number][][]; cols: number; rows: number; width: number; height: number; wrap: [boolean, boolean] }>();
+const rectangle = (x: number, y: number, width: number, height: number): SubPath[] => {
+  const corner = (a: number, b: number) => ({ c1: [a, b] as [number, number], c2: [a, b] as [number, number], p: [a, b] as [number, number] });
+  return [{ start: [x, y], closed: true, segs: [corner(x + width, y), corner(x + width, y + height), corner(x, y + height), corner(x, y)] } as SubPath];
+};
+/** A solid as Marble left it, while it is the same one in the same light: only what its liquid is doing changes. */
+const poured = new WeakMap<Geometry, { like: string; geo: Geometry; liquid: Liquid }>();
+/** Cells along a side of a solid's grid, at most; and how much its sheet may be stretched to keep the grid it has. */
+const MOST_CELLS = 2048;
+const STRETCH = 1.2;
+
+/** One liquid over a solid's whole surface, which each of its faces shows where it lies on it. */
+function onSolid(geo: Geometry, p: Record<string, any>, ctx: ModifierContext): Geometry | null {
+  const model = geo.solid3d!, fill = marbleFill(p, (at) => at);
+  if (!fill) return geo;
+  const key = `${ctx.id ?? 'marble'}#solid`;
+  let total = 0, count = 0;
+  for (const f of model.faces) for (const [u, v] of f.uv ?? []) { count++; total = (total * 31 + u * 7 + v) % 1e9; }
+  // (A pattern to start from has no reason to meet itself at the seam: it doesn't go round.)
+  const sum = `${model.faces.length}|${count}|${total}|${fill.resolution}|${!!fill.start}`;
+  let sheet = sheets.get(key);
+  if (sheet?.sum !== sum) {
+    const laid = solidSheet(model.faces);
+    if (!laid) return null;
+    const wrap: [boolean, boolean] = fill.start ? [false, false] : laid.wrap;
+    // As many cells as a square drawing would have. (Two spare ones for the wall at each side that doesn't meet another.)
+    const cell = Math.max(Math.sqrt(laid.width * laid.height) / fill.resolution, Math.max(laid.width, laid.height) / (MOST_CELLS - 4));
+    const spare = wrap.map((w) => (w ? 0 : 4)) as [number, number];
+    let cols = Math.max(8, Math.round(laid.width / cell)) + spare[0], rows = Math.max(8, Math.round(laid.height / cell)) + spare[1];
+    // The grid it has, if the sheet still fits it nearly as it is: a solid that changes size keeps its liquid.
+    if (sheet && sheet.wrap[0] === wrap[0] && sheet.wrap[1] === wrap[1]) {
+      const change = ((sheet.cols - spare[0]) / (sheet.rows - spare[1])) / (laid.width / laid.height);
+      const size = (sheet.cols * sheet.rows) / (cols * rows);
+      if (change < STRETCH && change > 1 / STRETCH && size < 1.5 && size > 1 / 1.5) ({ cols, rows } = sheet);
+    }
+    // The sheet made to fill its cells exactly, so that its sides meet.
+    const own = laid.width / (cols - spare[0]), down = ((rows - spare[1]) * own) / laid.height;
+    const done = new Map<[number, number][], [number, number][]>();
+    const scaled = laid.uv.map((uv) => { let s = done.get(uv); if (!s) done.set(uv, (s = uv.map(([u, v]) => [u, v * down]))); return s; });
+    sheets.set(key, (sheet = { sum, scaled, cols, rows, width: laid.width, height: laid.height * down, wrap }));
+  }
+  const { cols, rows, width, height, wrap } = sheet, cell = width / (cols - (wrap[0] ? 0 : 4));
+  const box: [number, number, number, number] = [wrap[0] ? 0 : -2 * cell, wrap[1] ? 0 : -2 * cell, cols * cell, rows * cell];
+  const drawing = rectangle(0, 0, width, height);
+  let spots: Float32Array | null | undefined;
+  const spec: MarbleSpec = {
+    key, fill: fill.stir ? { ...fill, stir: { ...fill.stir, at: [fill.stir.at[0] * width, fill.stir.at[1] * height] } } : fill,
+    box, cols, rows, drawing, wrap,
+    spots: () => (spots === undefined ? (spots = areaSamples({ viewBox: geo.viewBox, shapes: [{ subpaths: drawing, style: { fill: '#000000' } }] } as Geometry)) : spots),
+  };
+  const like = `${key}|${sum}|${cols}x${rows}|${fill.colors[0]}|${JSON.stringify(ctx.light ?? null)}`, had = poured.get(geo);
+  if (had?.like === like) { had.liquid.spec = spec; return had.geo; }
+  const liquid: Liquid = { spec }, made = pouredSolid(geo, model, fill.colors[0]!, ctx.light, { uv: sheet.scaled, of: liquid });
+  poured.set(geo, { like, geo: made, liquid });
+  return made;
+}
+
 /** Marble left to the GPU when it is the last thing done to the drawing and compute shaders run. */
 export const deferredMarble: ModifierDef<any> = {
   ...realMarble,
   apply(geo, p, ctx) {
+    // (Its faces are still a solid's, with their light: whatever comes after them finds them as ever.)
+    if (tuning.compute && geo.solid3d && geo.solid3d.shapes === geo.shapes) { const poured = onSolid(geo, p, ctx); if (poured) return poured; }
     const whole = realMarble.apply(geo, p, ctx);
     const fill = whole.shapes[0]?.marble;
     if (!ctx.final || !tuning.compute || !fill || !geo.shapes.length) return whole;
@@ -106,8 +181,7 @@ export const deferredMarble: ModifierDef<any> = {
     if (had && Math.max(had.cols, had.rows) === Math.max(cols, rows) && cols <= had.cols && rows <= had.rows && cols * rows >= 0.4 * had.cols * had.rows) ({ cols, rows } = had);
     else grids.set(key, { cols, rows });
     const box: [number, number, number, number] = [b.x + b.width / 2 - (cols * cell) / 2, b.y + b.height / 2 - (rows * cell) / 2, cols * cell, rows * cell];
-    const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
-    const outline: SubPath[] = [{ start: [b.x, b.y], closed: true, segs: [corner(b.x + b.width, b.y), corner(b.x + b.width, b.y + b.height), corner(b.x, b.y + b.height), corner(b.x, b.y)] } as SubPath];
+    const outline = rectangle(b.x, b.y, b.width, b.height);
     let spots: Float32Array | null | undefined;
     const spec: MarbleSpec = { key, fill, box, cols, rows, drawing: drawing.subpaths, spots: () => (spots === undefined ? (spots = areaSamples({ viewBox: geo.viewBox, shapes: [drawing] } as Geometry)) : spots) };
     const batch: MarbleBatch = { kind: 'marble', spec, drawing, outline };
@@ -133,8 +207,8 @@ export interface GridSim {
 }
 
 /** A Marble as a GridSim. */
-export function marbleSim(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N, start?: TextureLook): GridSim {
-  const marble = createMarble(key, cols, rows, noise, start);
+export function marbleSim(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N, start?: TextureLook, wrap?: [boolean, boolean]): GridSim {
+  const marble = createMarble(key, cols, rows, noise, start, wrap);
   return {
     key, paint: marble.paint, inks: marble.inks,
     update: (spec: MarbleSpec, tables: NoiseTables) => updateMarble(marble, spec, tables),
@@ -181,7 +255,7 @@ export interface Marble {
 
 const rgb = (hex: string): [number, number, number] => { const c = parseColor(hex) ?? [0, 0, 0, 1]; return [c[0] / 255, c[1] / 255, c[2] / 255]; };
 
-export function createMarble(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N, start?: TextureLook): Marble {
+export function createMarble(key: string, cols: number, rows: number, noise: (x: N, y: N, row: N) => N, start?: TextureLook, wrap: [boolean, boolean] = [false, false]): Marble {
   // With a pattern to start from, what the liquid carries isn't its colours, which would blur into each other as they
   // are stretched, but the place each bit of it comes from (xy): the pattern is painted there, sharp at any size. The
   // drops that have fallen go in z (which ink) and w (how much of it).
@@ -208,10 +282,13 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
   };
   const C = int(cols), R = int(rows);
   const imax: N = max, imin: N = min;
-  const index = (i: N, j: N): N => imax(int(0), imin(j, R.sub(1))).mul(C).add(imax(int(0), imin(i, C.sub(1))));
+  // (Where two sides meet, past one is in by the other.)
+  const col = (i: N): N => (wrap[0] ? i.add(C).mod(C) : imax(int(0), imin(i, C.sub(1)))), line = (j: N): N => (wrap[1] ? j.add(R).mod(R) : imax(int(0), imin(j, R.sub(1))));
+  const index = (i: N, j: N): N => line(j).mul(C).add(col(i));
+  const within = (v: N, n: number, round: boolean): N => (round ? v.sub(floor(v.div(n)).mul(n)) : v.clamp(0, n - 1));
   const where = () => { const c: N = int(instanceIndex); return { c, i: c.mod(C), j: c.div(C) }; };
   const sample = (field: N, g: N): N => {
-    const x: N = g.x.clamp(0, cols - 1), y: N = g.y.clamp(0, rows - 1);
+    const x: N = within(g.x, cols, wrap[0]), y: N = within(g.y, rows, wrap[1]);
     const i0: N = int(floor(x)), j0: N = int(floor(y)), fx: N = x.sub(float(i0)), fy: N = y.sub(float(j0));
     return mix(mix(field.element(index(i0, j0)), field.element(index(i0.add(1), j0)), fx), mix(field.element(index(i0, j0.add(1))), field.element(index(i0.add(1), j0.add(1))), fx), fy);
   };
@@ -219,8 +296,13 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
   // (Row j of the picture is row j of the grid: the camera's top is the box's top, painted first.)
   const wall = (c: N): N => (inside.load(ivec2(c.mod(C), c.div(C))) as N).r.lessThan(0.5);
   /** How much of drop `k` reaches a place (0–1), and its way out from the drop's centre. */
+  /** The way from a place to another, the short one where the sides meet. */
+  const away = (to: N): N => {
+    const round = (v: N, n: number): N => { const w: N = u.cell.mul(n); return v.sub(floor(v.div(w).add(0.5)).mul(w)); };
+    return wrap[0] || wrap[1] ? vec2(wrap[0] ? round(to.x, cols) : to.x, wrap[1] ? round(to.y, rows) : to.y) : to;
+  };
   const drop = (k: number, p: N) => {
-    const d: N = u.drops[k], off: N = p.sub(d.xy).toVar();
+    const d: N = u.drops[k], off: N = away(p.sub(d.xy)).toVar();
     const w: N = exp(dot(off, off).div(max(d.z.mul(d.z), float(1e-6))).negate()).mul(d.w);
     return { w, out: off.div(max(length(off), float(1e-6))) };
   };
@@ -232,11 +314,17 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
     const back: N = vec2(float(i), float(j)).sub(A.element(c).mul(u.dt).div(u.cell));
     const v: N = sample(A, back).toVar();
     const p: N = place(i, j), q: N = p.div(u.eddy).toVar(), t: N = u.time.mul(u.change), h = 0.05;
-    const psi = (x: N, y: N): N => noise(x.add(t.mul(0.37)), y.sub(t.mul(0.23)), u.row).add(noise(x.mul(2.1).sub(t.mul(0.51)), y.mul(2.1).add(t.mul(0.29)), u.row).mul(0.45));
+    const flat = (x: N, y: N): N => noise(x.add(t.mul(0.37)), y.sub(t.mul(0.23)), u.row).add(noise(x.mul(2.1).sub(t.mul(0.51)), y.mul(2.1).add(t.mul(0.29)), u.row).mul(0.45));
+    // (Where two sides meet, the eddies turn into those of the other side towards the end: they meet too.)
+    const turning = (one: (x: N, y: N) => N, axis: 0 | 1, n: number) => (x: N, y: N): N => {
+      const w: N = u.cell.mul(n).div(u.eddy), v: N = axis ? y : x;
+      return mix(one(x, y), axis ? one(x, y.sub(w)) : one(x.sub(w), y), smoothstep(w.mul(SEAM), w, v));
+    };
+    const round = wrap[0] ? turning(flat, 0, cols) : flat, psi = wrap[1] ? turning(round, 1, rows) : round;
     const swirl: N = vec2(psi(q.x, q.y.add(h)).sub(psi(q.x, q.y.sub(h))), psi(q.x.sub(h), q.y).sub(psi(q.x.add(h), q.y))).div(2 * h).mul(u.speed).mul(0.6).toVar();
     // (From a point: full there, less out to its reach, which grows; past it the liquid only gives way and calms down.)
     const reach: N = u.stir.z.add(max(u.stir.w, float(0)).mul(u.time));
-    swirl.mulAssign(select(u.stir.w.lessThan(0), float(1), float(1).sub(smoothstep(reach.sub(u.stir.z), reach, length(p.sub(u.stir.xy))))));
+    swirl.mulAssign(select(u.stir.w.lessThan(0), float(1), float(1).sub(smoothstep(reach.sub(u.stir.z), reach, length(away(p.sub(u.stir.xy)))))));
     v.addAssign(swirl.sub(v).mul(float(1).sub(exp(u.dt.mul(-0.8)))));
     for (let k = 0; k < MARBLE_DROPS; k++) { const d = drop(k, p); v.addAssign(d.out.mul(d.w).mul(u.speed).mul(u.dt).mul(14)); }
     B.element(c).assign(select(wall(c), vec2(0, 0), v));
@@ -329,7 +417,7 @@ export function createMarble(key: string, cols: number, rows: number, noise: (x:
   // The paint: the inks at the pixel (read only, from the fragment shader), their threads darkened, lit as wet.
   const seen: N = storage(D0.value, 'vec4', cells).toReadOnly();
   const carried = (g: N): N => {
-    const x: N = g.x.clamp(0, cols - 1), y: N = g.y.clamp(0, rows - 1);
+    const x: N = within(g.x, cols, wrap[0]), y: N = within(g.y, rows, wrap[1]);
     const i0: N = int(floor(x)), j0: N = int(floor(y)), fx: N = x.sub(float(i0)), fy: N = y.sub(float(j0));
     return (mix(mix(seen.element(index(i0, j0)), seen.element(index(i0.add(1), j0)), fx), mix(seen.element(index(i0, j0.add(1))), seen.element(index(i0.add(1), j0.add(1))), fx), fy) as N);
   };
@@ -392,10 +480,20 @@ function lay(marble: Marble, spec: MarbleSpec): void {
   const scale = Math.max(1, spec.fill.eddy * 1.4);
   const dye = marble.dye[0].value.array as Float32Array;
   const values = new Float32Array(cols * rows);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const x = (box[0] + (i + 0.5) * cell) / scale, y = (box[1] + (j + 0.5) * cell) / scale;
+  const flat = (x: number, y: number) => {
     const wx = x + warp(x * 0.7, y * 0.7) * 1.2, wy = y + warp(x * 0.7 + 9.1, y * 0.7 - 3.7) * 1.2;
-    values[j * cols + i] = n(wx, wy) + 0.5 * n(wx * 2.3, wy * 2.3);
+    return n(wx, wy) + 0.5 * n(wx * 2.3, wy * 2.3);
+  };
+  // (Where two sides meet, as the eddies do: towards the end, what the other side begins with.)
+  const turning = (one: (x: number, y: number) => number, axis: 0 | 1) => (x: number, y: number): number => {
+    const from = box[axis] / scale, w = box[axis + 2]! / scale, f = ((axis ? y : x) - from) / w;
+    if (f <= SEAM) return one(x, y);
+    const g = (f - SEAM) / (1 - SEAM), s = g * g * (3 - 2 * g);
+    return one(x, y) * (1 - s) + (axis ? one(x, y - w) : one(x - w, y)) * s;
+  };
+  const round = spec.wrap?.[0] ? turning(flat, 0) : flat, value = spec.wrap?.[1] ? turning(round, 1) : round;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    values[j * cols + i] = value((box[0] + (i + 0.5) * cell) / scale, (box[1] + (j + 0.5) * cell) / scale);
   }
   // Each ink as much as the others: by the rank of the noise, not its value (it gathers round the middle).
   const sorted = values.slice().sort();
