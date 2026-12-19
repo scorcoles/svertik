@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.78
 
 ### Added
 - Image Fill on solids (3D shapes, Extrude, Revolve, Inflate, Polyhedron): the picture wraps the surface and turns with it, and the solid stays whole on the GPU, with Material (a label on glass, a photo in chrome; its new Picture says how much it covers the glass), Clone 3D and the 3D camera.
