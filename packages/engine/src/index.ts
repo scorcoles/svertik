@@ -60,6 +60,7 @@ export { glitchHash, glitchMoment, rgbJump, rgbShift } from './glitch-signal';
 export { solidView, turned, projected, type Face } from './modifiers/extrude';
 export { transformGeo } from './document';
 export { LIGHT_DEFAULTS } from './scene';
+export { FIELD_CELLS, type SolidField, type SolidWall } from './solidfield';
 export { asFaces, isOneSolid, solidBatchOf, solidsApart, type SolidBatch } from './solidshape';
 
 // Marble on a solid: its surface laid out flat, its faces showing what runs on it (svertikGL's marble.ts).

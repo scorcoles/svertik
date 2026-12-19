@@ -6,6 +6,9 @@ import { elementsOf, perElement } from './each';
 import { airAt, catchOf } from './wind-field';
 import { drawCards, type CardModel } from './clone3d';
 import type { SolidView } from './extrude';
+import { FIELD_CELLS, fromSolid, solidField, type SolidWall } from '../solidfield';
+import { inverseRows } from '../solidshape';
+import type { TargetSpace } from '../spacewalls';
 
 /** The simulation's step, in seconds: the same whatever the frame rate. */
 const STEP = 1 / 60;
@@ -99,8 +102,10 @@ export const SWARM_WALLS = 2048;
 export const WALL_GAP = 0.5;
 export const WALL_ROOM = 2;
 
-/** Triangles of solids a Swarm with Depth keeps away from at most. */
-export const SWARM_FACES = 1024;
+/** Solids (and copies of them) a Swarm with Depth keeps away from at most. */
+export const SWARM_SOLIDS = 64;
+/** Triangles of the solids it covers (Aim Outline), at most. */
+const SWARM_FACES = 1024;
 
 type Target = ModifierContext['target'];
 /** A drawing to keep away from, and how near it stands (only told apart with Depth). */
@@ -116,15 +121,15 @@ export interface SwarmObstacles {
    */
   walls: Float64Array;
   sheets: { z: number; filled: number; count: number }[];
-  /** The faces of solids, as triangles (nine numbers each), with Depth. */
-  faces: Float64Array;
+  /** The solids, with Depth: how far their surfaces are, and where each stands. */
+  solids: SolidWall[];
 }
 
 /**
- * The obstacles in these drawings, besides the `points` already known and the `faces` of solids: their outlines, as
+ * The obstacles in these drawings, besides the `points` already known and the `solids`: their outlines, as
  * finely as SWARM_WALLS allows; with too many of them, the centre of each element instead.
  */
-export function obstaclesIn(drawings: readonly Obstacle[], points: readonly number[] = [], faces: Float64Array = new Float64Array(0)): SwarmObstacles {
+export function obstaclesIn(drawings: readonly Obstacle[], points: readonly number[] = [], solids: SolidWall[] = []): SwarmObstacles {
   for (const samples of [12, 8, 5, 3, 2, 1]) {
     const sheets = new Map<number, { filled: number[]; open: number[] }>();
     let total = 0;
@@ -156,7 +161,7 @@ export function obstaclesIn(drawings: readonly Obstacle[], points: readonly numb
     if (total <= SWARM_WALLS * 4) {
       const list = [...sheets].filter(([, s]) => s.filled.length + s.open.length);
       return {
-        points: Float64Array.from(points.slice(0, SWARM_OBSTACLES * 3)), walls: Float64Array.from(list.flatMap(([, s]) => [...s.filled, ...s.open])), faces,
+        points: Float64Array.from(points.slice(0, SWARM_OBSTACLES * 3)), walls: Float64Array.from(list.flatMap(([, s]) => [...s.filled, ...s.open])), solids,
         sheets: list.map(([z, s]) => ({ z, filled: s.filled.length / 4, count: (s.filled.length + s.open.length) / 4 })),
       };
     }
@@ -167,31 +172,34 @@ export function obstaclesIn(drawings: readonly Obstacle[], points: readonly numb
     const b = bounds({ viewBox: geo.viewBox, shapes: element.shapes });
     centres.push(b.x + b.width / 2, b.y + b.height / 2, z);
   }
-  return { points: Float64Array.from(centres.slice(0, SWARM_OBSTACLES * 3)), walls: new Float64Array(0), sheets: [], faces };
+  return { points: Float64Array.from(centres.slice(0, SWARM_OBSTACLES * 3)), walls: new Float64Array(0), sheets: [], solids };
 }
 
 /**
- * Who a Swarm keeps away from, object by object. With Depth a solid is its faces, a Clone 3D its copies' centres and
+ * Who a Swarm keeps away from, object by object. With Depth a solid is its surface, a Clone 3D its copies' centres and
  * any other drawing a sheet at its Z; without, each is its drawing. `other` takes the objects it knows better (the
  * renderer's batches): true when it did. Null while objects are named and none is there yet (as the goals: the flock waits).
  */
 export function swarmObstacles(ids: unknown, target: Target, deep = false, other?: (geo: Geometry, z: number, points: number[], drawings: Obstacle[]) => boolean): SwarmObstacles | null {
-  const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [], drawings: Obstacle[] = [], points: number[] = [], solids: ((most: number) => Float64Array)[] = [];
+  const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [], drawings: Obstacle[] = [], points: number[] = [], solids: NonNullable<TargetSpace['solid']>[] = [];
   let found = false;
   for (const id of named) {
     const geo = target?.(id);
     if (!geo?.shapes.length) continue;
     found = true;
     const space = deep ? target?.space?.(id) : null, z = space?.z ?? 0;
-    if (space?.triangles) solids.push(space.triangles);
+    if (space?.solid) solids.push(space.solid);
     else if (space?.points) for (const v of space.points()) points.push(v);
     else if (!other?.(geo, z, points, drawings)) drawings.push({ geo, z });
   }
   if (!found && named.length) return null;
-  const each = solids.map((of) => of(Math.floor(SWARM_FACES / solids.length))), faces = new Float64Array(each.reduce((n, f) => n + f.length, 0));
-  let at = 0;
-  for (const f of each) { faces.set(f, at); at += f.length; }
-  return obstaclesIn(drawings, points, faces);
+  // (The room there is, shared out among the different ones.)
+  const cells = Math.floor(FIELD_CELLS / Math.max(1, new Set(solids.map((s) => s.body)).size));
+  const stand = solids.flatMap(({ faces, body, places, scale }) => {
+    const field = solidField(faces, body, cells);
+    return places.flatMap((m): SolidWall[] => { const into = inverseRows(m); return into ? [{ field, into, scale }] : []; });
+  }).slice(0, SWARM_SOLIDS);
+  return obstaclesIn(drawings, points, stand);
 }
 
 /**
@@ -200,47 +208,11 @@ export function swarmObstacles(ids: unknown, target: Target, deep = false, other
  */
 export const flownOver = (z: number, depth: number, clear: number): boolean => depth > 0 && (depth - z >= clear || depth + z >= clear) && Math.abs(z) <= depth + clear;
 
-const over = (px: number, py: number, pz: number, qx: number, qy: number, qz: number, nx: number, ny: number, nz: number) => (py * qz - pz * qy) * nx + (pz * qx - px * qz) * ny + (px * qy - py * qx) * nz >= 0;
-/** The nearest point of an edge (its ends as where p is from them), kept in `out` when it is nearer than `best`. */
-function toEdge(px: number, py: number, pz: number, qx: number, qy: number, qz: number, best: number, out: Float64Array): number {
-  const ex = px - qx, ey = py - qy, ez = pz - qz, t = Math.min(1, Math.max(0, (px * ex + py * ey + pz * ez) / Math.max(1e-18, ex * ex + ey * ey + ez * ez)));
-  const ox = px - ex * t, oy = py - ey * t, oz = pz - ez * t, d = ox * ox + oy * oy + oz * oz;
-  if (d >= best) return best;
-  out[0] = ox; out[1] = oy; out[2] = oz;
-  return d;
-}
-
-/** The middle of the solids' faces and how far they reach from it: further away than that (and the Clearance) none matters. */
-const balls = new WeakMap<Float64Array, [number, number, number, number]>();
-export function facesBall(faces: Float64Array): [number, number, number, number] {
-  let ball = balls.get(faces);
-  if (ball) return ball;
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let k = 0; k < faces.length; k++) { const v = faces[k]!, c = k % 3; if (v < lo[c]!) lo[c] = v; if (v > hi[c]!) hi[c] = v; }
-  balls.set(faces, (ball = [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2, Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2]));
-  return ball;
-}
-
-/** The nearest point of a triangle to p, as where p is from it; returns the angle it is seen in from p (steradians, signed). */
-function fromTriangle(f: Float64Array, k: number, x: number, y: number, z: number, out: Float64Array): number {
-  const ax = x - f[k]!, ay = y - f[k + 1]!, az = z - f[k + 2]!, bx = x - f[k + 3]!, by = y - f[k + 4]!, bz = z - f[k + 5]!, cx = x - f[k + 6]!, cy = y - f[k + 7]!, cz = z - f[k + 8]!;
-  const e0x = ax - bx, e0y = ay - by, e0z = az - bz, e1x = ax - cx, e1y = ay - cy, e1z = az - cz;
-  // (Its plane, and whether p is over the triangle itself.)
-  const nx = e0y * e1z - e0z * e1y, ny = e0z * e1x - e0x * e1z, nz = e0x * e1y - e0y * e1x, n2 = nx * nx + ny * ny + nz * nz;
-  if (n2 > 1e-18 && over(ax, ay, az, bx, by, bz, nx, ny, nz) && over(bx, by, bz, cx, cy, cz, nx, ny, nz) && over(cx, cy, cz, ax, ay, az, nx, ny, nz)) {
-    const t = (ax * nx + ay * ny + az * nz) / n2;
-    out[0] = nx * t; out[1] = ny * t; out[2] = nz * t;
-  } else toEdge(cx, cy, cz, ax, ay, az, toEdge(bx, by, bz, cx, cy, cz, toEdge(ax, ay, az, bx, by, bz, Infinity, out), out), out);
-  const la = Math.sqrt(ax * ax + ay * ay + az * az), lb = Math.sqrt(bx * bx + by * by + bz * bz), lc = Math.sqrt(cx * cx + cy * cy + cz * cz);
-  const det = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
-  return 2 * Math.atan2(det, la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb);
-}
-
 /**
  * The nearest point of the obstacles to x, y, z, written to `out` as where x, y, z is from it, how far, and 1 when it
  * is inside one of them: of a solid, or of a filled drawing that can't be flown over (by winding).
  */
-export function nearestWall({ walls, sheets, faces }: SwarmObstacles, x: number, y: number, z: number, depth: number, clear: number, out: Float64Array): void {
+export function nearestWall({ walls, sheets, solids }: SwarmObstacles, x: number, y: number, z: number, depth: number, clear: number, out: Float64Array): void {
   let best = Infinity, bx = 0, by = 0, bz = 0, inside = 0, from = 0;
   for (const sheet of sheets) {
     const over = flownOver(sheet.z, depth, clear), dz = over ? z - sheet.z : 0;
@@ -261,15 +233,11 @@ export function nearestWall({ walls, sheets, faces }: SwarmObstacles, x: number,
     if (winding !== 0 && !over) { best = near; bx = nx; by = ny; bz = 0; inside = 1; break; }
     if (near < best) { best = near; bx = nx; by = ny; bz = nz; }
   }
-  const ball = faces.length && !inside ? facesBall(faces) : null;
-  if (ball && (Math.hypot(x - ball[0], y - ball[1], z - ball[2]) < ball[3] + clear + 1)) {
-    let angle = 0;
-    for (let k = 0; k < faces.length; k += 9) {
-      angle += fromTriangle(faces, k, x, y, z, out);
-      const d2 = out[0]! * out[0]! + out[1]! * out[1]! + out[2]! * out[2]!;
-      if (d2 < best) { best = d2; bx = out[0]!; by = out[1]!; bz = out[2]!; }
-    }
-    if (Math.abs(angle) > 2 * Math.PI) inside = 1;
+  if (!inside) for (const solid of solids) {
+    const d = fromSolid(solid, x, y, z, out);
+    if (d >= 0 && d * d >= best) continue;
+    best = d * d; bx = out[0]!; by = out[1]!; bz = out[2]!;
+    if (d < 0) { inside = 1; break; }
   }
   out[0] = bx; out[1] = by; out[2] = bz; out[3] = Math.sqrt(best); out[4] = inside;
 }
@@ -298,9 +266,11 @@ export function swarmGoals(ids: unknown, target: Target, depth = 0): [number, nu
  * after another, as long as they are) and moved `flow` px along them. Who goes where is by angle around the outlines'
  * middle, from where they start (`homes`), so each heads to the part of the outline on its side and none cross. With
  * `depth`, a solid's is its whole surface (Flow doesn't move those).
+ * With `stay` (the Swarm and its time) each keeps its spot while time goes on, however the goals move: it goes with them.
  * Null while goals are named and none is there yet; empty with no goals.
  */
-export function swarmSpots(ids: unknown, target: Target, homes: ArrayLike<number>, flow: number, depth = 0): Float64Array | null {
+const pairings = new Map<string, { key: string; time: number; who: Uint32Array }>();
+export function swarmSpots(ids: unknown, target: Target, homes: ArrayLike<number>, flow: number, depth = 0, stay?: { id: string; time: number }): Float64Array | null {
   const lines: { line: ReturnType<typeof polylines>[number]; z: number }[] = [], surfaces: Float64Array[] = [];
   const named = Array.isArray(ids) ? [...new Set(ids as string[])] : [];
   for (const id of named) {
@@ -339,14 +309,35 @@ export function swarmSpots(ids: unknown, target: Target, homes: ArrayLike<number
     for (let c = 0; c < 3; c++) { const w = f[o + c]! + (f[o + 3 + c]! - f[o + c]!) * u + (f[o + 6 + c]! - f[o + c]!) * v; out[k * 3 + c] = c === 2 ? within(w, depth) : w; }
   };
   const spot = (r: number, shift: number, out: Float64Array, k: number) => (r < drawn ? at(((r + 0.5) / drawn) * total + shift, out, k) : onFace(r - drawn, out, k));
-  const base = new Float64Array(n * 3);
-  for (let k = 0; k < n; k++) spot(k, 0, base, k);
-  let cx = 0, cy = 0;
-  for (let k = 0; k < n; k++) { cx += base[k * 3]!; cy += base[k * 3 + 1]!; }
-  cx /= n || 1; cy /= n || 1;
-  const byAngle = (xy: ArrayLike<number>, each: number) => Array.from({ length: n }, (_, i) => i).sort((a, b) => Math.atan2(xy[a * each + 1]! - cy, xy[a * each]! - cx) - Math.atan2(xy[b * each + 1]! - cy, xy[b * each]! - cx));
-  const spots = byAngle(base, 3), elements = byAngle(homes, 2), out = new Float64Array(n * 3);
-  for (let r = 0; r < n; r++) spot(spots[r]!, flow, out, elements[r]!);
+  const kept = stay ? pairings.get(stay.id) : undefined, key = `${n}|${drawn}|${named.join()}`, out = new Float64Array(n * 3);
+  let who = kept?.key === key && stay!.time >= kept.time - 1e-9 ? kept.who : null;
+  if (!who) {
+    const base = new Float64Array(n * 3);
+    for (let k = 0; k < n; k++) spot(k, 0, base, k);
+    let cx = 0, cy = 0;
+    for (let k = 0; k < n; k++) { cx += base[k * 3]!; cy += base[k * 3 + 1]!; }
+    cx /= n || 1; cy /= n || 1;
+    const byAngle = (xy: ArrayLike<number>, each: number) => {
+      const angle = Float64Array.from({ length: n }, (_, i) => Math.atan2(xy[i * each + 1]! - cy, xy[i * each]! - cx));
+      return Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => angle[a]! - angle[b]!);
+    };
+    const spots = byAngle(base, 3), elements = byAngle(homes, 2);
+    who = new Uint32Array(n);
+    for (let r = 0; r < n; r++) who[spots[r]!] = elements[r]!;
+  }
+  if (stay) { if (!kept && pairings.size > 64) pairings.clear(); pairings.set(stay.id, { key, time: stay.time, who }); }
+  // (One after another along the outlines: a single walk over them, however many there are.)
+  let l = 0, before = 0, i = 1;
+  for (let r = 0; r < drawn; r++) {
+    const s = (((((r + 0.5) / drawn) * total + flow) % total) + total) % total;
+    if (s < before) { l = 0; before = 0; i = 1; }
+    while (l < lines.length - 1 && s > before + lines[l]!.line.length) { before += lines[l]!.line.length; l++; i = 1; }
+    const { line: { pts, cum }, z } = lines[l]!, rest = s - before;
+    while (i < pts.length - 1 && cum[i]! < rest) i++;
+    const a = pts[i - 1]!, b = pts[i]!, t = Math.min(1, Math.max(0, (rest - cum[i - 1]!) / (cum[i]! - cum[i - 1]! || 1))), k = who[r]! * 3;
+    out[k] = a[0] + (b[0] - a[0]) * t; out[k + 1] = a[1] + (b[1] - a[1]) * t; out[k + 2] = z;
+  }
+  for (let r = drawn; r < n; r++) onFace(r - drawn, out, who[r]!);
   return out;
 }
 
@@ -396,7 +387,7 @@ export function flockAt(id: string, centres: ArrayLike<number>, p: SwarmSettings
   const edge = depth * DEPTH_EDGE;
   const pace0 = p.speed * STEP;
   const clear = Math.max(0, p.clearance ?? 0), clear2 = clear * clear, points = obstacles?.points, posts = clear > 0 && points ? points.length / 3 : 0;
-  const walled = obstacles && (obstacles.walls.length || (deep && obstacles.faces.length)) ? obstacles : null, room = Math.max(WALL_ROOM, clear), wall = new Float64Array(5);
+  const walled = obstacles && (obstacles.walls.length || (deep && obstacles.solids.length)) ? obstacles : null, room = Math.max(WALL_ROOM, clear), wall = new Float64Array(5);
   // (The air carries them besides where they fly, each taking its speed at Catch.)
   const taken = winds?.length ? 1 - Math.exp(-catchOf(winds) * STEP) : 0, air: [number, number, number] = [0, 0, 0];
   while (steps-- > 0) {
@@ -556,7 +547,7 @@ export const swarm = defineModifier({
     perElement(geo, p.seed, (part) => { const b = bounds(part); centres.push(b.x + b.width / 2, b.y + b.height / 2); return part; });
     const n = centres.length / 2;
     if (!n) return geo;
-    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time), p.depth) : undefined;
+    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time), p.depth, { id: ctx.id ?? 'swarm', time: p.time }) : undefined;
     const { home, at, heading, z, pitch } = flockAt(ctx.id ?? 'swarm', centres, p, swarmGoals(p.goals, ctx.target, p.depth), spots, swarmObstacles(p.avoid, ctx.target, p.depth > 0), geo.shapes.find((shape) => shape.wind?.length)?.wind);
     let i = 0;
     if (p.depth > 0) {

@@ -272,7 +272,7 @@ export const builtins = [
 export { elementsOf, type DrawingElement } from './each';
 export { alongMoves, arrangeMoves, type ArrangeMove } from './arrange';
 export { eventChanges, fireEvent, type Fired, type Look } from './event';
-export { flockAt, swarmGoals, obstaclesIn, swarmObstacles, swarmSpots, SWARM_OBSTACLES, SWARM_WALLS, SWARM_FACES, facesBall, flownOver, nearestWall, type Obstacle, DEPTH_EDGE, DEPTH_START, swarmDepths, swarmView, WALL_GAP, WALL_ROOM, type SwarmObstacles, type SwarmSettings } from './swarm';
+export { flockAt, swarmGoals, obstaclesIn, swarmObstacles, swarmSpots, SWARM_OBSTACLES, SWARM_WALLS, SWARM_SOLIDS, flownOver, nearestWall, type Obstacle, DEPTH_EDGE, DEPTH_START, swarmDepths, swarmView, WALL_GAP, WALL_ROOM, type SwarmObstacles, type SwarmSettings } from './swarm';
 export { foldAlong, foldNear, foldPoint, foldSheet, type FoldSheet } from './fold';
 export { echoesOf } from './echo';
 export { hopShifts, type HopSettings } from './hop';

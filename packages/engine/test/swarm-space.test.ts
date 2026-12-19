@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, flockAt, flownOver, nearestWall, obstaclesIn, SWARM_FACES, swarmGoals, swarmObstacles, swarmSpots, type Geometry, type ModifierDef, type SceneV1, type SwarmObstacles } from '../src';
+import { builtins, createEngine, flockAt, flownOver, nearestWall, obstaclesIn, swarmGoals, swarmObstacles, swarmSpots, type Geometry, type ModifierDef, type SceneV1, type SwarmObstacles } from '../src';
 import { gridInDepth, rasterizeInDepth } from '../src/modifiers/flow';
 import { airAt } from '../src/modifiers/wind-field';
 
@@ -35,8 +35,7 @@ describe('Swarm › Depth: other objects in space', () => {
 
   it('a solid is its real surface, on every side, inside and through its hole', () => {
     const round = swarmObstacles(['ball'], lookFrom([ball({ x: 30 })]), true)!;
-    expect(round.faces.length / 9).toBeLessThanOrEqual(SWARM_FACES);
-    expect(round.faces.length / 9).toBeGreaterThan(200);
+    expect(round.solids).toHaveLength(1);
     for (const [x, y, z] of [[230, 0, 0], [30, 0, 200], [30, -200, 0], [30 + 120, 120, -100]] as const) {
       const [ox, oy, oz, d, inside] = nearest(round, x, y, z), r = Math.hypot(x - 30, y, z);
       expect(d).toBeGreaterThan(r - 101); expect(d).toBeLessThan(r - 90); expect(inside).toBe(0);
@@ -45,6 +44,15 @@ describe('Swarm › Depth: other objects in space', () => {
     expect(nearest(round, 60, 10, 40)[4]).toBe(1);
     const ring = swarmObstacles(['ball'], lookFrom([ball({}, 'torus', { radius: 100, tube: 30 })]), true)!;
     expect(nearest(ring, 0, 0, 0)[4]).toBe(0);
+    // Turned, it is the same field in another place; the real surface on every side of it.
+    const turned = swarmObstacles(['ball'], lookFrom([ball({}, 'torus', { radius: 100, tube: 30, rotateX: 40, rotateY: 70 })]), true)!;
+    expect(turned.solids[0]!.field).toBe(ring.solids[0]!.field);
+    expect(turned.solids[0]!.into).not.toEqual(ring.solids[0]!.into);
+    // Away from the surface by what it says: what is left is on it.
+    for (const [x, y, z] of [[60, 10, 20], [-90, 70, -30], [20, -130, 60], [300, 0, 40]] as const) {
+      const [ox, oy, oz] = nearest(turned, x, y, z);
+      expect(Math.abs(nearest(turned, x - ox!, y - oy!, z - oz!)[3]!)).toBeLessThan(4);
+    }
     expect(nearest(ring, 100, 0, 0)[4]! + nearest(ring, 0, 100, 0)[4]! + nearest(ring, 0, 0, 100)[4]!).toBeGreaterThan(0);
   });
 
@@ -76,6 +84,12 @@ describe('Swarm › Depth: other objects in space', () => {
     let front = 0;
     for (let i = 0; i < 300; i++) { const r = Math.hypot(spots[i * 3]!, spots[i * 3 + 1]!, spots[i * 3 + 2]!); expect(r).toBeGreaterThan(90); expect(r).toBeLessThan(101); if (spots[i * 3 + 2]! > 0) front++; }
     expect(front).toBeGreaterThan(110); expect(front).toBeLessThan(190);
+  });
+
+  it('Aim Outline: each keeps its spot while the goals move', () => {
+    const homes = Array.from({ length: 40 }, (_, i) => [(i % 8) * 20, Math.floor(i / 8) * 20]).flat(), stay = (time: number) => ({ id: 'kept', time });
+    const first = swarmSpots(['ball'], lookFrom([card({}), ball({ x: 0 })]), homes, 0, 400, stay(0))!, after = swarmSpots(['ball'], lookFrom([ball({ x: 300, y: -200 })]), homes, 0, 400, stay(1))!;
+    for (let i = 0; i < 40; i++) { expect(after[i * 3]! - first[i * 3]!).toBeCloseTo(300); expect(after[i * 3 + 1]! - first[i * 3 + 1]!).toBeCloseTo(-200); }
   });
 
   it('a Wind leans towards the viewer by Rise, and its eddies change and push in depth too', () => {

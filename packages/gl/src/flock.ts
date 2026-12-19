@@ -2,9 +2,9 @@
 // once. Each copy's place and heading live in a storage buffer that the batch's vertex shader reads (batch.ts), so
 // nothing comes back to the CPU. Same forces and the same values as the engine's, not the same numbers: each one
 // looks at every other (or an even sample of them in a very large flock) instead of a grid's cells.
-import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_FACES, SWARM_OBSTACLES, SWARM_WALLS, facesBall, flownOver, WALL_GAP, WALL_ROOM, type FlowSpec, type SwarmObstacles, type WindSpec } from '@svertik/engine';
-import { Fn, If, Loop, abs, atan, cos, cross, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sign, sin, sqrt, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { Vector2, Vector3, Vector4 } from 'three';
+import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_OBSTACLES, SWARM_SOLIDS, SWARM_WALLS, FIELD_CELLS, flownOver, WALL_GAP, WALL_ROOM, type FlowSpec, type SolidField, type SwarmObstacles, type WindSpec } from '@svertik/engine';
+import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sign, sin, sqrt, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Vector2, Vector3, type BufferAttribute } from 'three';
 import { airNode, airUniforms, setAir } from './air';
 import { noiseNode, type NoiseTables } from './deform';
 import { createFluid3 } from './fluid3';
@@ -26,10 +26,12 @@ const LOOKS = 4096;
 /** And all of them together in a step: the larger the flock, the fewer each looks at (a different share each time). */
 const PAIRS = 2 ** 24;
 const looksOf = (count: number) => Math.min(count, LOOKS, Math.ceil(PAIRS / count));
-/** With Depth: where the solids' triangles start among the walls. */
-const FACES_AT = SWARM_WALLS * 2;
+/** With Depth: where the solids start among the walls (six places each: how it stands and its field's box) and, after them, their fields. */
+const SOLIDS_AT = SWARM_WALLS * 2;
+const SOLID_ROWS = 6;
+const FIELDS_AT = SOLIDS_AT + SWARM_SOLIDS * SOLID_ROWS;
 /** Goals the shader takes. */
-export const MAX_GOALS = 8;
+export const MAX_GOALS = 32;
 
 /** A Swarm left to the GPU: what the painter needs to run it (each.ts fills it in). */
 export interface FlockSpec {
@@ -83,13 +85,15 @@ export interface Flock {
   /** The obstacles (Avoid): places, as many as `avoidCount` says, and stretches of outline, `wallCount`. */
   obstacles: N;
   walls: N;
+  /** The solids' fields its walls hold (with Depth). */
+  fields: SolidField[];
   orient: N;
   /** The speed the air has given each (px/s), and the fluid of a Flow, when there was one as it was made. */
   carried: N;
   fluid: Fluid | null;
   flow: FlowSpec | null;
   /** What a step reads. */
-  uniforms: Record<string, N> & { goals: N[] };
+  uniforms: Record<string, N>;
   /** One step of the simulation. */
   node: N;
   /** The time it has reached, what it was started with, and whether its last frame was a jump. */
@@ -150,17 +154,17 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
   const state: N = instancedArray(new Float32Array(count * 4), 'vec4');
   const home: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
   // (Deep: spots and places with how near each is; each stretch of outline followed by how near its sheet is, whether
-  // it encloses, whether it is its sheet's last and whether the sheet can be flown over; and then the solids'
-  // triangles, a corner each. All in the buffers there are: a shader takes eight.)
+  // it encloses, whether it is its sheet's last and whether the sheet can be flown over; and then the
+  // solids and their fields. All in the buffers there are: a shader takes eight.)
   const spots: N = deep ? instancedArray(new Float32Array(count * 4), 'vec4') : instancedArray(new Float32Array(count * 2), 'vec2');
   const obstacles: N = deep ? instancedArray(new Float32Array(SWARM_OBSTACLES * 4), 'vec4') : instancedArray(new Float32Array(SWARM_OBSTACLES * 2), 'vec2');
-  const walls: N = instancedArray(new Float32Array((deep ? FACES_AT + SWARM_FACES * 3 : SWARM_WALLS) * 4), 'vec4');
-  const u: Record<string, N> & { goals: N[] } = {
+  const walls: N = instancedArray(new Float32Array((deep ? FIELDS_AT + FIELD_CELLS : SWARM_WALLS) * 4), 'vec4');
+  const u: Record<string, N> = {
     ...airUniforms(), catch: uniform(0),
     spotted: uniform(0), avoidCount: uniform(0, 'int'), clearance: uniform(0), wallCount: uniform(0, 'int'), wallFilled: uniform(0, 'int'), looks: uniform(0, 'int'),
-    goals: Array.from({ length: MAX_GOALS }, () => uniform(new Vector3())) as N[],
-    faceCount: uniform(0, 'int'), faceBall: uniform(new Vector4()),
-    goalCount: uniform(0), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
+    goals: uniformArray(Array.from({ length: MAX_GOALS }, () => new Vector3()), 'vec3'),
+    solidCount: uniform(0, 'int'),
+    goalCount: uniform(0, 'int'), speed: uniform(0), turn: uniform(0), twitch: uniform(0), reach: uniform(0), align: uniform(0), cohere: uniform(0),
     range: uniform(0), arrive: uniform(0), clumps: uniform(0), time: uniform(0), seed: uniform(0), phase: uniform(0),
     depth: uniform(0), distance: uniform(1), mid: uniform(new Vector2()),
   };
@@ -174,9 +178,10 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     const to: N = mine.xy.sub(p).toVar(), best: N = float(1e30).toVar();
     // (Deep: each has its own place in depth too.)
     const toZ: N = deep ? carried.element(instanceIndex).z.mul(u.depth).mul(DEPTH_START).sub(z).toVar() : null;
-    u.goals.forEach((goal, k) => {
+    Loop({ start: int(0), end: u.goalCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+      const goal: N = u.goals.element(i).toVar();
       const e: N = (deep ? goal.sub(vec3(p, z)) : goal.xy.sub(p)).toVar(), d: N = dot(e, e).toVar();
-      If(u.goalCount.greaterThan(k + 0.5).and(d.lessThan(best)), () => { best.assign(d); to.assign(e.xy); if (deep) toZ.assign(e.z); });
+      If(d.lessThan(best), () => { best.assign(d); to.assign(e.xy); if (deep) toZ.assign(e.z); });
     });
     If(u.spotted.greaterThan(0.5), () => { const spot: N = spots.element(instanceIndex).toVar(); to.assign(spot.xy.sub(p)); if (deep) toZ.assign(spot.z.sub(z)); });
     const far: N = max(deep ? length(vec3(to, toZ)) : length(to), float(1e-6)).toVar();
@@ -229,29 +234,24 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
           sheetNear.assign(1e30); winding.assign(0);
         });
       });
-      // The solids' faces, for those that come near them: the nearest point of each, and by the angle they are all
-      // seen in, whether it is inside.
-      const me3: N = vec3(p, z).toVar();
-      If(u.faceCount.greaterThan(int(0)).and(within.equal(int(0))).and(length(me3.sub(u.faceBall.xyz)).lessThan(u.faceBall.w)), () => {
-        const angle: N = float(0).toVar();
-        Loop({ start: int(0), end: u.faceCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
-          const k: N = i.mul(3).add(FACES_AT).toVar();
-          const a: N = me3.sub(walls.element(k).xyz).toVar(), b: N = me3.sub(walls.element(k.add(1)).xyz).toVar(), c: N = me3.sub(walls.element(k.add(2)).xyz).toVar();
-          const n: N = cross(a.sub(b), a.sub(c)).toVar(), n2: N = dot(n, n).toVar();
-          const o: N = vec3(0, 0, 0).toVar(), least: N = float(1e30).toVar();
-          const edge = (from: N, to: N) => {
-            const e: N = from.sub(to).toVar(), q: N = from.sub(e.mul(dot(from, e).div(max(dot(e, e), float(1e-12))).clamp(0, 1))).toVar(), d: N = dot(q, q).toVar();
-            If(d.lessThan(least), () => { least.assign(d); o.assign(q); });
-          };
-          If(n2.greaterThan(1e-12).and(dot(cross(a, b), n).greaterThanEqual(0)).and(dot(cross(b, c), n).greaterThanEqual(0)).and(dot(cross(c, a), n).greaterThanEqual(0)), () => {
-            o.assign(n.mul(dot(a, n).div(n2))); least.assign(dot(o, o));
-          }).Else(() => { edge(a, b); edge(b, c); edge(c, a); });
-          If(least.lessThan(near), () => { near.assign(least); off.assign(o); });
-          const la: N = length(a).toVar(), lb: N = length(b).toVar(), lc: N = length(c).toVar();
-          const up: N = dot(a, cross(b, c)).toVar(), down: N = la.mul(lb).mul(lc).add(dot(a, b).mul(lc)).add(dot(b, c).mul(la)).add(dot(c, a).mul(lb)).toVar();
-          If(abs(up).add(abs(down)).greaterThan(1e-9), () => { angle.addAssign(atan(up, down).mul(2)); });
-        });
-        If(abs(angle).greaterThan(2 * Math.PI), () => { within.assign(1); });
+      // The solids: how far their surface is, read from each one's field in its own space (the engine's fromSolid).
+      Loop({ start: int(0), end: u.solidCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+        If(within.notEqual(int(0)), () => { Break(); });
+        const k: N = i.mul(SOLID_ROWS).add(SOLIDS_AT).toVar(), me4: N = vec4(p, z, 1).toVar();
+        const r0: N = walls.element(k).toVar(), r1: N = walls.element(k.add(1)).toVar(), r2: N = walls.element(k.add(2)).toVar();
+        const box: N = walls.element(k.add(3)).toVar(), size: N = walls.element(k.add(4)).toVar(), scale: N = walls.element(k.add(5)).x.toVar();
+        const own: N = vec3(dot(r0, me4), dot(r1, me4), dot(r2, me4)).sub(box.xyz).div(box.w).toVar();
+        const held: N = max(vec3(0, 0, 0), min(size.xyz.sub(1.001), own)).toVar(), base: N = floor(held).toVar(), f: N = held.sub(base).toVar();
+        // (Each place holds its corner and the next ones across and down; the layer above, the other four.)
+        const at: N = int(size.w).add(int(base.x)).add(int(size.x).mul(int(base.y).add(int(size.y).mul(int(base.z))))).toVar();
+        const low: N = walls.element(at).toVar(), high: N = walls.element(at.add(int(size.x).mul(int(size.y)))).toVar();
+        const q: N = mix(low, high, f.z).toVar(), e: N = high.sub(low).toVar();
+        const far: N = mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y).toVar();
+        const slope: N = vec3(mix(q.y.sub(q.x), q.w.sub(q.z), f.y), mix(q.z.sub(q.x), q.w.sub(q.y), f.x), mix(mix(e.x, e.y, f.x), mix(e.z, e.w, f.x), f.y)).toVar();
+        const o: N = slope.mul(far.div(max(length(slope), float(1e-9)))).add(own.sub(held).mul(box.w)).mul(scale).mul(scale).toVar();
+        const back: N = r0.xyz.mul(o.x).add(r1.xyz.mul(o.y)).add(r2.xyz.mul(o.z)).toVar(), d2: N = dot(back, back).toVar();
+        If(far.lessThan(0).or(d2.lessThan(near)), () => { near.assign(d2); off.assign(back); });
+        If(far.lessThan(0), () => { within.assign(1); });
       });
     }
     const gap: N = sqrt(near).toVar(), away: N = off.div(max(gap, float(1e-6))).toVar(), inside: N = (deep ? within : winding).notEqual(int(0)).toVar();
@@ -330,10 +330,22 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
     if (deep) home.element(instanceIndex).assign(vec4(mine.xy, z.add(moveZ).clamp(u.depth.negate(), u.depth), steep));
     state.element(instanceIndex).assign(vec4(p.add(move), unit));
   })().compute(count);
-  return { deep, key, count, state, home, spots, obstacles, walls, orient: uniform(1), carried, fluid, flow: null, uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
+  return { deep, key, count, state, home, spots, obstacles, walls, fields: [], orient: uniform(1), carried, fluid, flow: null, uniforms: u, node, time: 0, started: '', jumped: false, steps: 0 };
 }
 
-const NOTHING: SwarmObstacles = { points: new Float64Array(0), walls: new Float64Array(0), sheets: [], faces: new Float64Array(0) };
+const NOTHING: SwarmObstacles = { points: new Float64Array(0), walls: new Float64Array(0), sheets: [], solids: [] };
+/** Only this part of a buffer goes to the GPU (the first time, all of it). */
+const upload = (buffer: BufferAttribute, start: number, count: number) => {
+  if (!buffer.updateRanges.some((r) => r.start === start && r.count >= count)) buffer.addUpdateRange(start, count);
+  buffer.needsUpdate = true;
+};
+/** A field as the shader reads it: at each corner its distance, the next one's across, the next one's down and the one after both. */
+function packField({ size: [nx, ny, nz], data }: SolidField, into: Float32Array, at: number): void {
+  for (let z = 0, i = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++, at += 4) {
+    const across = x < nx - 1 ? 1 : 0, down = y < ny - 1 ? nx : 0;
+    into[at] = data[i]!; into[at + 1] = data[i + across]!; into[at + 2] = data[i + down]!; into[at + 3] = data[i + across + down]!;
+  }
+}
 /** Places (x, y, z each) into a buffer of `each` numbers a place. */
 const repack = (from: ArrayLike<number>, to: Float32Array, each: number, count: number) => {
   for (let i = 0; i < count; i++) { to[i * each] = from[i * 3]!; to[i * each + 1] = from[i * 3 + 1]!; if (each > 2) to[i * each + 2] = from[i * 3 + 2]!; }
@@ -372,7 +384,7 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
   // Its goals not known yet: it stays where it was.
   if (!spec.goals) return;
   const goals = Math.min(MAX_GOALS, spec.goals.length / 3);
-  for (let k = 0; k < goals; k++) (u.goals[k].value as Vector3).set(spec.goals[k * 3]!, spec.goals[k * 3 + 1]!, spec.goals[k * 3 + 2]!);
+  for (let k = 0; k < goals; k++) (u.goals.array[k] as Vector3).set(spec.goals[k * 3]!, spec.goals[k * 3 + 1]!, spec.goals[k * 3 + 2]!);
   u.goalCount.value = goals;
   // Aim Outline: each its own spot (null: the goals are not there yet, it waits).
   if (spec.spots === null) return;
@@ -381,7 +393,7 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
   if (spotted) { repack(spec.spots!, flock.spots.value.array as Float32Array, flock.deep ? 4 : 2, spec.count); flock.spots.value.needsUpdate = true; }
   if (spec.obstacles === null) return;
   // Avoid: the obstacles where they are now.
-  const { points, walls, sheets, faces } = spec.obstacles ?? NOTHING, depth = flock.deep ? spec.depth ?? 0 : 0;
+  const { points, walls, sheets, solids } = spec.obstacles ?? NOTHING, depth = flock.deep ? spec.depth ?? 0 : 0;
   const posts = (spec.clearance ?? 0) > 0 ? Math.min(SWARM_OBSTACLES, points.length / 3) : 0;
   u.avoidCount.value = posts;
   u.wallCount.value = Math.min(SWARM_WALLS, walls.length / 4);
@@ -400,15 +412,19 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
         into[at * 8 + 4] = z; into[at * 8 + 5] = k < filled ? 1 : 0; into[at * 8 + 6] = k === count - 1 ? 1 : 0; into[at * 8 + 7] = over;
       }
     }
-    const count = Math.min(SWARM_FACES, faces.length / 9);
-    u.faceCount.value = count;
-    if (count) {
-      for (let k = 0; k < count * 3; k++) for (let c = 0; c < 3; c++) into[(FACES_AT + k) * 4 + c] = faces[k * 3 + c]!;
-      // (Far from it all, none of it matters.)
-      const [x, y, z, reach] = facesBall(faces);
-      (u.faceBall.value as Vector4).set(x, y, z, reach + clear + 1);
+    if (walls.length) upload(flock.walls.value, 0, at * 8);
+    // The solids where they are now; their fields only when they are others (they turn and move as they are).
+    const stand = solids.slice(0, SWARM_SOLIDS), fields = [...new Set(stand.map((s) => s.field))], starts = new Map<SolidField, number>();
+    let next = FIELDS_AT;
+    for (const field of fields) { starts.set(field, next); next += field.data.length; }
+    if (fields.length !== flock.fields.length || fields.some((field, k) => field !== flock.fields[k])) {
+      for (const field of fields) packField(field, into, starts.get(field)! * 4);
+      flock.fields = fields;
+      upload(flock.walls.value, FIELDS_AT * 4, (next - FIELDS_AT) * 4);
     }
-    if (walls.length || count) flock.walls.value.needsUpdate = true;
+    stand.forEach(({ field, into: rows, scale }, k) => into.set([...rows, ...field.origin, field.cell, ...field.size, starts.get(field)!, scale, 0, 0, 0], (SOLIDS_AT + k * SOLID_ROWS) * 4));
+    u.solidCount.value = stand.length;
+    if (stand.length) upload(flock.walls.value, SOLIDS_AT * 4, stand.length * SOLID_ROWS * 4);
   }
   u.speed.value = spec.speed; u.turn.value = Math.min(1, Math.max(0, spec.turn)); u.twitch.value = spec.twitch;
   u.reach.value = Math.max(0, spec.separation);

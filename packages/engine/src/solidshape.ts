@@ -27,7 +27,15 @@ export function rowsOf(move: (q: Vec3) => Vec3): number[] {
   return [0, 1, 2].flatMap((r) => [x[r]! - o[r]!, y[r]! - o[r]!, z[r]! - o[r]!, o[r]!]);
 }
 
-const placedAt = (m: readonly number[], o: number, [x, y, z]: Vec3): Vec3 => [m[o]! * x + m[o + 1]! * y + m[o + 2]! * z + m[o + 3]!, m[o + 4]! * x + m[o + 5]! * y + m[o + 6]! * z + m[o + 7]!, m[o + 8]! * x + m[o + 9]! * y + m[o + 10]! * z + m[o + 11]!];
+/** The move back of one given by its rows (null: it flattens space). */
+export function inverseRows(m: readonly number[]): number[] | null {
+  const [a, b, c, x, d, e, f, y, g, h, i, z] = m as [number, number, number, number, number, number, number, number, number, number, number, number];
+  const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  if (!(Math.abs(det) > 1e-12)) return null;
+  const r = [[A, c * h - b * i, b * f - c * e], [B, a * i - c * g, c * d - a * f], [C, b * g - a * h, a * e - b * d]].map((row) => row.map((v) => v / det));
+  return r.flatMap(([p, q, s]) => [p!, q!, s!, -(p! * x + q! * y + s! * z)]);
+}
+export const placedAt = (m: readonly number[], o: number, [x, y, z]: Vec3): Vec3 => [m[o]! * x + m[o + 1]! * y + m[o + 2]! * z + m[o + 3]!, m[o + 4]! * x + m[o + 5]! * y + m[o + 6]! * z + m[o + 7]!, m[o + 8]! * x + m[o + 9]! * y + m[o + 10]! * z + m[o + 11]!];
 /** All the faces of a solid, those of each copy of it one after another. */
 export function allFaces({ faces, copies }: Pick<SolidModel, 'faces' | 'copies'>): Face[] {
   if (!copies) return faces;

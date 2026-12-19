@@ -25,7 +25,7 @@ import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector3, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
-import { Fn, If, Loop, abs, asin, atan, cos, dot, exp, float, floor, fract, fwidth, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
+import { Fn, If, Loop, abs, asin, atan, cos, dot, exp, float, floor, fract, fwidth, int, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { sortPixel } from './pixel-sorting';
 import { createTurbulenceTables, turbulenceNode } from './turbulence';
@@ -97,6 +97,9 @@ export interface MaskMeshes { meshes: readonly Object3D[]; wraps: readonly (read
  * a phone's GPU then never takes out of its own memory).
  */
 export const SMOOTHED = { samples: 4, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false, storeMultisampledStencilBuffer: false };
+
+/** Depth of field: the side of the tiles it works out first how far to look in, in pixels. */
+const LENS_TILE = 16;
 
 export interface Filters {
   /**
@@ -739,15 +742,44 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // Depth of field: each pixel gathers what lies around it, on a spiral, as far as each of those pixels is blurred
   // (`picture`, see blurMap: grey in focus, white behind, black in front, as much as `most` pixels). What is behind
   // the pixel never spreads over it more than the pixel itself is blurred, so a sharp edge stays clean in front of a
-  // blurred background, and a blurred edge in front spreads over what is behind. `far`: how far it looks (pixels).
+  // blurred background, and a blurred edge in front spreads over what is behind. It looks only as far as something
+  // blurred reaches there (`tiles`, worked out first at a sixteenth of the size): what is sharp, with nothing blurred
+  // near it, costs nothing. `again`: a short second look, over what the first left between its samples.
   const lens = (() => {
-    const src = map(), picture = map(), most = uniform(1) as N, far = uniform(1) as N, px = uniform(new Vector2()) as N, taps = uniform(32) as N;
+    const src = map(), picture = map(), tiles = map(), most = uniform(1) as N, again = uniform(0) as N, px = uniform(new Vector2()) as N;
     // (Nothing drawn: the furthest of all, as blurred as can be.)
     const blurAt = (where: N): N => { const m: N = read(picture, where).level(0).toVar(); return select(m.a.lessThan(0.02), most, m.r.div(max(m.a, float(0.02))).sub(0.5).mul(2).mul(most)); };
+    // The most blurred of what is drawn in each tile, as a share of `most`.
+    const tiled = material(Fn(() => {
+      const best: N = float(0).toVar();
+      Loop({ start: 0, end: LENS_TILE * LENS_TILE, type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+        const off: N = vec2(float(i.mod(LENS_TILE)), float(i.div(LENS_TILE))).sub(LENS_TILE / 2 - 0.5);
+        const m: N = read(picture, at.add(off.mul(px))).level(0).toVar();
+        If(m.a.greaterThan(0.02), () => { best.assign(max(best, abs(m.r.div(m.a).sub(0.5)).mul(2))); });
+      });
+      return vec4(min(best, 1), 0, 0, 1);
+    })() as N);
+    // How far each tile has to look: to the furthest tile whose blur gets there, and twice its own.
+    const reach = uniform(1, 'int') as N;
+    const spread = material(Fn(() => {
+      const best: N = float(0).toVar(), wide: N = reach.mul(2).add(1).toVar();
+      Loop({ start: int(0), end: wide.mul(wide), type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+        const off: N = vec2(float(i.mod(wide).sub(reach)), float(i.div(wide).sub(reach))).toVar();
+        const there: N = read(tiles, at.add(off.mul(px).mul(LENS_TILE))).level(0).r.toVar(), away: N = max(abs(off.x), abs(off.y)).toVar();
+        If(away.lessThan(1.5), () => { best.assign(max(best, there.mul(2))); });
+        If(there.mul(most).greaterThan(away.sub(2).mul(LENS_TILE)), () => { best.assign(max(best, there)); });
+      });
+      return vec4(min(best, 1), 0, 0, 1);
+    })() as N);
     const m = material(Fn(() => {
+      const wide: N = read(tiles, at).level(0).r.mul(most).toVar();
+      const result: N = read(src, at).level(0).toVar();
+      If(wide.greaterThan(0.6), () => {
+      const many: N = floor(clamp(wide.mul(4), 12, 96)).toVar();
+      const far: N = mix(wide, max(float(1), wide.div(sqrt(many)).mul(1.5)), again).toVar(), taps: N = mix(many, float(16), again).toVar();
       const here: N = blurAt(at).toVar(), own: N = abs(here).toVar();
-      const total: N = float(far.div(taps).mul(0.5)).toVar(), sum: N = read(src, at).level(0).mul(total).toVar();
-      Loop({ start: 0, end: taps, type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+      const total: N = float(far.div(taps).mul(0.5)).toVar(), sum: N = result.mul(total).toVar();
+      Loop({ start: int(0), end: int(taps), type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
         const k: N = float(i).add(0.5), r: N = k.div(taps).mul(far).toVar(), turn: N = k.mul(2.39996323);
         const where: N = at.add(vec2(cos(turn), sin(turn)).mul(r).mul(px)).toVar();
         const there: N = blurAt(where).toVar(), size: N = abs(there).toVar();
@@ -757,9 +789,11 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         sum.addAssign(mix(sum.div(total), read(src, where).level(0), held).mul(r));
         total.addAssign(r);
       });
-      return sum.div(total);
+      result.assign(sum.div(total));
+      });
+      return result;
     })() as N);
-    return { src, picture, most, far, px, taps, material: m };
+    return { src, picture, tiles, most, again, px, reach, tiled, spread, material: m };
   })();
   // Glass: fluted glass. `rib`: across the ribs (cos, sin), their width and the glass's offset (document px); `bend`:
   // refraction, shift (px along the rib), dispersion, frost (px along the rib); `toUv`: document px to the picture.
@@ -1576,16 +1610,19 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       lens.picture.value = mapPicture.texture;
       lens.most.value = reach;
       lens.px.value.set(1 / size.x, 1 / size.y);
-      // All the way out, then a short one over what the first left between its samples.
-      const taps = Math.round(Math.max(24, Math.min(96, reach * 4)));
+      const blurred = take('plain', LENS_TILE), looks = take('plain', LENS_TILE);
+      run(lens.tiled, blurred);
+      lens.tiles.value = blurred.texture;
+      lens.reach.value = Math.ceil(reach / LENS_TILE) + 1;
+      run(lens.spread, looks);
+      lens.tiles.value = looks.texture;
       const first = take('plain');
-      lens.src.value = input.texture;
-      lens.far.value = reach; lens.taps.value = taps;
+      lens.src.value = input.texture; lens.again.value = 0;
       run(lens.material, first);
       out = take('plain');
-      lens.src.value = first.texture;
-      lens.far.value = Math.max(1, (reach / Math.sqrt(taps)) * 1.5); lens.taps.value = 16;
+      lens.src.value = first.texture; lens.again.value = 1;
       run(lens.material, out);
+      give(blurred); give(looks);
       give(first);
     } else if (s.type === 'displace' && (p.from === 'stripes' || p.from === 'waves' || p.from === 'grid')) {
       const turn = (num(p.patternAngle) + s.rotation) * Math.PI / 180;
@@ -2087,6 +2124,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       sides.clear();
       free.clear();
       overlay.removeFromParent();
+      lens.tiled.dispose(); lens.spread.dispose();
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();

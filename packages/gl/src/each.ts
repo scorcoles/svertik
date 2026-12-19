@@ -2159,7 +2159,7 @@ export const deferredSwarm: ModifierDef<any> = {
       centres[i * 2 + 1] = w[m + 1]! * cx + w[m + 3]! * cy + w[m + 5]!;
     }
     const depth = Math.max(0, p.depth), goals = swarmGoals(p.goals, ctx.target, depth);
-    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time), depth) : undefined;
+    const spots = p.aim === 'outline' ? swarmSpots(p.goals, ctx.target, centres, p.flow * Math.max(0, p.time), depth, { id: ctx.id ?? 'swarm', time: p.time }) : undefined;
     const obstacles = obstaclesOf(p.avoid, ctx.target, depth);
     if (tuning.compute) {
       // On the GPU: the batch as it is, and what the simulation needs (the painter runs it).
