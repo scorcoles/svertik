@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.77
 
 ### Added
 - Material (3D menu, on the GPU): what a solid is made of. Glass that bends what is behind it as a lens does, with dispersion, tint and frost; metal, pearl and the studio they mirror. Presets: Crystal, Frosted, Chrome, Pearl.
