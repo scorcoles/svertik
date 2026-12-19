@@ -13,15 +13,24 @@ export type Vec3 = [number, number, number];
  */
 export interface SolidView { pivot: Vec2; rotateX: number; rotateY: number; rotateZ: number; distance: number; after?: number[]; shiftZ?: number }
 
+/** The sines and cosines of the last turns asked for (every point of a solid asks for the same one or two). */
+const turns: { x: number; y: number; z: number; sx: number; cx: number; sy: number; cy: number; sz: number; cz: number }[] = [];
+let nextTurn = 0;
+const turnOf = (x: number, y: number, z: number) => {
+  for (const t of turns) if (t.x === x && t.y === y && t.z === z) return t;
+  const made = { x, y, z, sx: Math.sin(deg(x)), cx: Math.cos(deg(x)), sy: Math.sin(deg(y)), cy: Math.cos(deg(y)), sz: Math.sin(deg(z)), cz: Math.cos(deg(z)) };
+  turns[nextTurn] = made;
+  nextTurn = (nextTurn + 1) % 3;
+  return made;
+};
+
 /**
  * A point of the solid (x, y in the drawing, z towards the viewer) turned as `view` says: Z, then Y (about its own
  * upright axis), then X (leaning it towards the viewer), as a camera looks at it: its uprights stay upright.
  */
 export function turned(v: SolidView, [x0, y0, z0]: Vec3): Vec3 {
   let x = x0 - v.pivot[0], y = y0 - v.pivot[1], z = z0;
-  const [sx, cx] = [Math.sin(deg(v.rotateX)), Math.cos(deg(v.rotateX))];
-  const [sy, cy] = [Math.sin(deg(v.rotateY)), Math.cos(deg(v.rotateY))];
-  const [sz, cz] = [Math.sin(deg(v.rotateZ)), Math.cos(deg(v.rotateZ))];
+  const { sx, cx, sy, cy, sz, cz } = turnOf(v.rotateX, v.rotateY, v.rotateZ);
   [x, y] = [x * cz - y * sz, x * sz + y * cz];
   [x, z] = [x * cy + z * sy, -x * sy + z * cy];
   [y, z] = [y * cx - z * sx, y * sx + z * cx];
@@ -45,7 +54,7 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
 /** `smooth`: lit by the normals at its corners (each the mean of the faces that meet there and turn less than
  * 40° from it), as a gradient across it: a round surface looks round, while a crease stays sharp. `cap`: an end of an extrusion; the one that shows is in front of all its sides (they lie behind its plane), so
  * it goes after every side of the same drawing, whatever their centres say. `twoSided`: seen from behind too (a surface with no inside, Revolve's), lit on the side it shows. */
-export interface Face { /** How much the light changes it, if not the solid's (faces of several solids drawn together). */ shade?: number; points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; copy?: number; row?: number; column?: number }
+export interface Face { /** How much the light changes it, if not the solid's (faces of several solids drawn together). */ shade?: number; points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; /** Of a mesh (Inflate): which of its corners each one is, lit as one with all the faces that share it, each as much as its `angles` there. */ corners?: number[]; angles?: number[]; copy?: number; row?: number; column?: number }
 
 /** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
 export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }
@@ -243,8 +252,22 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
   };
   const normals = faces.map((f) => (f.points.length >= 3 ? newell(f.points) : null));
   const cornerKey = (p: Vec3) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)},${Math.round(p[2] * 100)}`;
+  // A mesh's corners know which they are: what way each one faces, then its light and where it is seen, once for all its faces.
+  interface Corner { n: Vec3; light?: ReturnType<ReturnType<typeof lighting>> }
+  const mesh = new Map<number, Corner>(), idOf = (f: Face, i: number) => (f.copy ?? 0) * 2 ** 24 + f.corners![i]!;
+  faces.forEach((f, i) => {
+    const m = f.corners ? normals[i] : null;
+    if (m) f.corners!.forEach((_, j) => {
+      const id = idOf(f, j), w = f.angles?.[j] ?? 1;
+      let c = mesh.get(id);
+      if (!c) mesh.set(id, (c = { n: [0, 0, 0] }));
+      c.n[0] += m[0] * w; c.n[1] += m[1] * w; c.n[2] += m[2] * w;
+    });
+  });
+  const paints = new Map<string, number[]>();
+  const paintOf = (colour: string | undefined): number[] => { const k = colour ?? ''; let c = paints.get(k); if (!c) paints.set(k, (c = parseColor(colour) ?? [128, 128, 128, 1])); return c; };
   const meeting = new Map<string, number[]>();
-  faces.forEach((f, i) => { if (f.smooth && normals[i]) for (const p of f.points) { const k = cornerKey(p); const list = meeting.get(k); if (list) list.push(i); else meeting.set(k, [i]); } });
+  faces.forEach((f, i) => { if (f.smooth && !f.corners && normals[i]) for (const p of f.points) { const k = cornerKey(p); const list = meeting.get(k); if (list) list.push(i); else meeting.set(k, [i]); } });
   const CREASE = Math.cos((40 * Math.PI) / 180);
 
   faces.forEach((face, index) => {
@@ -264,7 +287,7 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     }
     const style = { ...face.base.style };
     const key = face.paint === 'fill' ? 'fill' : 'stroke';
-    const own = parseColor(style[key]) ?? [128, 128, 128, 1];
+    const own = paintOf(style[key]);
     const lightOf = lightFor(face.shade ?? shade);
     const lit = lightOf(n, own, centre);
     const colour = lit.hex;
@@ -282,18 +305,20 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     let ramp: { axis: [number, number, number]; shade: number; shadeTo: number; shine: number; shineTo: number } | null = null;
     let shading: number[] | undefined, cornerLight: number[] | undefined;
     if ((face.smooth || bulb) && !face.holes?.length) {
-      const lights = pts.map((p) => {
+      const lights = pts.map((p, i) => {
+        if (face.corners) { const c = mesh.get(idOf(face, i))!; return (c.light ??= lightOf(unit(c.n), own, p)); }
         if (!face.smooth) return lightOf(n, own, p);
         let sum: Vec3 = [0, 0, 0];
         for (const g of meeting.get(cornerKey(p)) ?? [index]) { const m = normals[g]!; if (dot(m, own0) > CREASE) sum = [sum[0] + m[0], sum[1] + m[1], sum[2] + m[2]]; }
         const m = unit(sum);
         return lightOf([m[0] * side, m[1] * side, m[2] * side], own, p);
       });
-      const page = pts.map((p) => projected(v, p));
-      gradient = shadeGradient(page, lights.map((l) => l.rgb), own[3]!);
+      // (A mesh's small triangles are a flat colour each where there is no GPU to blend their corners.)
+      const page = face.corners ? null : pts.map((p) => projected(v, p));
+      if (page) gradient = shadeGradient(page, lights.map((l) => l.rgb), own[3]!);
       if (gradient) style.fill = `url(#${gradient.id})`;
       // (For a pattern laid on it: the same change of light across it.)
-      if (face.uv) ramp = lightRamp(page, lights.map((l) => l.shade), lights.map((l) => l.shine));
+      if (page && face.uv) ramp = lightRamp(page, lights.map((l) => l.shade), lights.map((l) => l.shine));
       shading = lights.flatMap((l) => [l.rgb[0]! / 255, l.rgb[1]! / 255, l.rgb[2]! / 255, own[3]!]);
       cornerLight = lights.flatMap((l) => [l.shade, l.shine]);
     }
@@ -307,7 +332,7 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     const pt = face.base.patternTransform;
     // A liquid on it: each corner's place on the sheet, with its perspective, so it stays as it is moved.
     let at: number[] | undefined;
-    if (face.base.liquid && face.uv?.length === pts.length) {
+    if ((face.base.liquid || face.base.texture) && face.uv?.length === pts.length) {
       const page = [pts, ...(face.holes ?? [])].flatMap((r) => r.map((p) => projected(v, p)));
       if (toSurface && !(pts.length === 4 && collapsed(pts) >= 0)) at = page.flatMap(([x, y]) => [0, 1, 2].map((r) => toSurface[r * 3]! * x + toSurface[r * 3 + 1]! * y + toSurface[r * 3 + 2]!));
       else {

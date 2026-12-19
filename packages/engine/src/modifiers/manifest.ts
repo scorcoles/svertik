@@ -106,6 +106,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   ribs: one(() => import('./ribs'), 'ribs'),
   extrude: one(() => import('./extrude'), 'extrude'),
   revolve: one(() => import('./revolve'), 'revolve'),
+  inflate: one(() => import('./inflate'), 'inflate'),
   polyhedron: one(() => import('./polyhedron'), 'polyhedron'),
   clone3d: one(() => import('./clone3d'), 'clone3d'),
   tunnel: one(() => import('./tunnel'), 'tunnel'),

@@ -56,13 +56,14 @@ export interface MarbleSpec {
 
 /** On a solid, what its faces show (Shape.liquid): one liquid for all of them, read at `surface.at`. */
 export interface Liquid { spec: MarbleSpec }
-export const liquidOf = (shape: Shape): Liquid | null => {
+export const liquidOf = (shape: Shape): Liquid | null => (shape.liquid && laidOut(shape) ? (shape.liquid as Liquid) : null);
+/** Whether a solid's face still knows where each of its corners is on the surface: no effect has cut or drawn its outline again. */
+export const laidOut = (shape: Shape): boolean => {
   const at = shape.surface?.at;
-  if (!shape.liquid || !at) return null;
-  // (An effect that has cut or drawn its outline again since: its corners' places say nothing.)
+  if (!at) return false;
   let corners = 0;
   for (const sp of shape.subpaths) corners += sp.segs.length;
-  return corners * 3 === at.length ? (shape.liquid as Liquid) : null;
+  return corners * 3 === at.length;
 };
 
 export interface MarbleBatch {

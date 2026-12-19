@@ -45,7 +45,7 @@ export interface Gizmo {
  * Effects whose actuator goes in a fixed box in a canvas corner, not over the drawing
  * (Rotate 3D: its rings covered too much). Built on CORNER_BOX, in the box's pixels.
  */
-export const cornerTypes = new Set(['rotate3d', 'lift', 'extrude', 'revolve', 'polyhedron', 'clone3d']);
+export const cornerTypes = new Set(['rotate3d', 'lift', 'extrude', 'revolve', 'inflate', 'polyhedron', 'clone3d']);
 export const CORNER_SIZE = 128;
 export const CORNER_BOX: Bounds = { x: 0, y: 0, width: CORNER_SIZE, height: CORNER_SIZE };
 
@@ -275,6 +275,7 @@ const builders: Record<string, (p: Params, b: Bounds) => Gizmo> = {
   // Extrude, Revolve and Polyhedron turn their solid as Transform 3D turns the drawing: the same rings.
   extrude(p, b) { return turner(p, b, SOLID_TURN); },
   revolve(p, b) { return turner(p, b, SOLID_TURN); },
+  inflate(p, b) { return turner(p, b, SOLID_TURN); },
   polyhedron(p, b) { return turner(p, b, SOLID_TURN); },
   // (Its own view: how a flat drawing's cards are seen.)
   clone3d(p, b) { return turner(p, b, SOLID_TURN); },

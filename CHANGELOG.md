@@ -5,7 +5,12 @@ svertik is alpha software. Save project files regularly.
 ## Unreleased
 
 ### Added
+- Inflate (3D menu): a filled drawing, a logo or a text, swells into a solid, two sheets sewn along its outline with air inside. Amount, Back, Roundness and Detail; Texture, Marble, Clone 3D and the 3D camera work on it.
 - Marble on solids (3D shapes, Extrude, Revolve, Polyhedron): one liquid runs over the whole surface, lit as the solid is, round balls and rings with no seam, under a 3D camera and its Aperture, and on Clone 3D's copies.
+
+### Changed
+- A Texture on a solid leaves it a solid: Clone 3D and the 3D camera work after it, it cuts the solids it crosses pixel by pixel, and its faces are painted together, several times faster.
+- Solids that turn take less time each frame.
 
 ## 0.0.76
 

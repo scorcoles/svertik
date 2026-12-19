@@ -192,7 +192,7 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
       const faces = standing.solid.faces.map((f): Face => {
         const points = f.points.map(world);
         const turn = (list: Vec3[]) => { const out = list.map((q) => inSpace(s, q)); return mirrored ? out.reverse() : out; };
-        const face: Face = { ...f, points: turn(points), ...(f.holes ? { holes: f.holes.map((h) => turn(h.map(world))) } : {}), ...(f.uv && mirrored ? { uv: f.uv.slice().reverse() } : {}) };
+        const face: Face = { ...f, points: turn(points), ...(f.holes ? { holes: f.holes.map((h) => turn(h.map(world))) } : {}), ...(f.uv && mirrored ? { uv: f.uv.slice().reverse() } : {}), ...(f.corners && mirrored ? { corners: f.corners.slice().reverse(), angles: f.angles?.slice().reverse() } : {}) };
         heightOf.set(face, points.reduce((sum, q) => sum + q[2], 0) / Math.max(1, points.length));
         return face;
       });

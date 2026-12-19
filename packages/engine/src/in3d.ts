@@ -1,9 +1,9 @@
 /** Effects that put the drawing in space, and those that leave it there for the one after them. */
-const MAKES = new Set(['extrude', 'revolve', 'polyhedron', 'clone3d']);
+const MAKES = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'clone3d']);
 const KEEPS = new Set(['clone3d', 'rotate3d', 'ends']);
 
 /**
- * What an effect at `index` of a stack gets in space: `solid` (faces of a 3D shape, Extrude, Revolve or Polyhedron),
+ * What an effect at `index` of a stack gets in space: `solid` (faces of a 3D shape, Extrude, Revolve, Inflate or Polyhedron),
  * `cards` (the flat copies of a Clone 3D) or null, a flat drawing. `solidShape`: the stack is a 3D shape's.
  * `passive`: effects that don't touch the drawing (filters, masks).
  */
@@ -12,7 +12,7 @@ export function spaceBefore(stack: readonly { type: string; enabled?: boolean }[
   for (const { type, enabled } of stack.slice(0, index)) {
     if (enabled === false || passive(type)) continue;
     if (MAKES.has(type)) now = type === 'clone3d' && now !== 'solid' ? 'cards' : 'solid';
-    else if (!KEEPS.has(type) && !(type === 'marble' && now === 'solid')) now = null;
+    else if (!KEEPS.has(type) && !((type === 'marble' || type === 'texture') && now === 'solid')) now = null;
   }
   return now;
 }
@@ -26,10 +26,10 @@ const NOT_ON_SOLIDS = new Set([
   'simplify', 'roundcorners', 'blob', 'roughen', 'trim', 'inline', 'expand', 'separate', 'intersection', 'stringart', 'spiderweb', 'radialcut',
   'boolean', 'metaball', 'layers', 'ribs', 'sand', 'objectfill', 'morph', 'weave', 'spirograph', 'castshadow',
   'rope', 'ends', 'widthprofile', 'softbody', 'pathwrap', 'shapevalues',
-  'extrude', 'revolve', 'polyhedron', 'lift', 'relief', 'sort',
+  'extrude', 'revolve', 'inflate', 'polyhedron', 'lift', 'relief', 'sort',
 ]);
 /** …and on the flat copies of a Clone 3D, each still a drawing of its own. */
-const NOT_ON_CARDS = new Set(['extrude', 'revolve', 'polyhedron', 'lift', 'layers', 'ribs', 'shapevalues', 'sort']);
+const NOT_ON_CARDS = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'lift', 'layers', 'ribs', 'shapevalues', 'sort']);
 
 /**
  * Whether an effect placed at `index` of a stack would work on a 3D drawing it has nothing to do with: `solid`, `cards`

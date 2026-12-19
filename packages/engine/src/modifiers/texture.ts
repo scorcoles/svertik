@@ -1,3 +1,4 @@
+import { repaintedSolid } from '../liquid3d';
 import { parseExpression, PIXEL_FIELDS } from '../expression';
 import { TEXTURE_PATTERNS } from '../geometry';
 import { IDENTITY, multiply } from '../matrix';
@@ -45,7 +46,7 @@ export const texture = defineModifier({
     blend: blendParam,
     opacity: paintOpacityParam,
   },
-  apply(geo, p) {
+  apply(geo, p, ctx) {
     const colors = p.colors.filter((c: string) => /^#[0-9a-f]{6}$/i.test(c));
     if (!colors.length) return geo;
     const fill = {
@@ -74,6 +75,11 @@ export const texture = defineModifier({
       if (!own) fills.set(place, (own = { ...fill, evolution: fill.evolution + place * copyStep }));
       return own;
     };
+    // On a solid it is on the solid itself, which stays one for what follows (a Clone 3D, a 3D camera).
+    const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
+    if (solid && !copyStep && fill.mapping === 'local' && (!p.blend || p.blend === 'normal') && p.opacity >= 1) {
+      return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: fill }));
+    }
     const shapes = geo.shapes.flatMap((shape): Shape[] => {
       if ((shape.style.fill ?? 'black') === 'none') return [shape];
       // A Clone copy's placement becomes the pattern's frame (as Image Fill does): local follows each copy.

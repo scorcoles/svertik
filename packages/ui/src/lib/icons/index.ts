@@ -198,6 +198,7 @@ export const icons = {
   // Polyhedron: a dodecahedron, its front face and the edges out of it.
   clone3d: 'M2.5 6.5l3-2 3 2v4l-3 2-3-2z M2.5 6.5l3 2 3-2 M5.5 8.5v4 M9 3.5l2.5-1.5 2.5 1.5v3.5 M9 3.5l2.5 1.5 2.5-1.5 M11.5 5v1.5',
   frame: 'M2.5 3.5h11v9h-11z M2.5 5.5h11 M2.5 10.5h11 M4.5 3.5v2 M7 3.5v2 M9.5 3.5v2 M12 3.5v2 M4.5 10.5v2 M7 10.5v2 M9.5 10.5v2 M12 10.5v2',
+  inflate: 'M1.5 8C2.8 4.6 5 3.2 8 3.2s5.2 1.4 6.5 4.8C13.2 11.4 11 12.8 8 12.8S2.8 11.4 1.5 8z M1.5 8h13 M5.2 5.9c.7-.6 1.6-.9 2.6-.9',
   polyhedron: 'M8 1.5l4.9 1.9 1.6 5.1-3 4.4H4.5l-3-4.4 1.6-5.1z M8 4.6l2.9 2.1-1.1 3.4H6.2L5.1 6.7z M8 1.5v3.1 M10.9 6.7l3.6 1.8 M9.8 10.1l1.7 2.8 M6.2 10.1l-1.7 2.8 M5.1 6.7L1.5 8.5',
   // The 3D shapes by their type (layers and the command line show a shape by it).
   sphere: 'M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M1.5 8c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2',

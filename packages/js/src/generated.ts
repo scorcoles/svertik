@@ -3389,6 +3389,34 @@ export function revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParam
 export function revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): Effect<RevolveParams>;
 export function revolve(...args: unknown[]): Effect<RevolveParams> { return effect<RevolveParams>("revolve", ...(args as [])); }
 
+export interface InflateParams {
+  /** Amount. Default 0.6. 0 to 3. */
+  amount?: Num;
+  /** Back. Default 1. 0 to 1. */
+  back?: Num;
+  /** Roundness. Default 1. 0 to 1. */
+  roundness?: Num;
+  /** Detail. Default 32. 8 to 80. */
+  detail?: Num;
+  /** Rotate X. Default -25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  perspective?: Num;
+  /** Pivot. Default [0.5,0.5]. In fractions of the size. */
+  pivot?: [Num, Num];
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+}
+
+/** Inflate. Blows the filled drawing up into a solid: two sheets sewn together along its outline (holes too) with air between them, higher where the drawing is wide, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Amount is how much air (100 %: a circle becomes a ball; 0: flat), Back how much of it the sheet behind swells (0 %: flat, a relief), Roundness how it leaves the outline: straight up as a balloon, or sloping as a cushion. Detail is how fine its triangles are, smaller by themselves where the drawing is narrow. Each shape of the drawing (a letter, a piece of a logo) swells on its own, in its paint; lines with no fill are left out. Lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes it. */
+export function inflate(params?: InflateParams, ...rest: EffectRest<InflateParams>): Effect<InflateParams>;
+export function inflate(name: string, params?: InflateParams, ...rest: EffectRest<InflateParams>): Effect<InflateParams>;
+export function inflate(...args: unknown[]): Effect<InflateParams> { return effect<InflateParams>("inflate", ...(args as [])); }
+
 export interface PolyhedronParams {
   /** Solid. Default "icosahedron". */
   solid?: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron";
@@ -4836,6 +4864,9 @@ declare module './core' {
     /** Revolve. Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Close gaps closes an open profile through the axis (its ends drawn in to it): no holes where its ends turn, and the cuts of an open sweep closed too; Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
     revolve(params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
     revolve(name: string, params?: RevolveParams, ...rest: EffectRest<RevolveParams>): this;
+    /** Inflate. Blows the filled drawing up into a solid: two sheets sewn together along its outline (holes too) with air between them, higher where the drawing is wide, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Amount is how much air (100 %: a circle becomes a ball; 0: flat), Back how much of it the sheet behind swells (0 %: flat, a relief), Roundness how it leaves the outline: straight up as a balloon, or sloping as a cushion. Detail is how fine its triangles are, smaller by themselves where the drawing is narrow. Each shape of the drawing (a letter, a piece of a logo) swells on its own, in its paint; lines with no fill are left out. Lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes it. */
+    inflate(params?: InflateParams, ...rest: EffectRest<InflateParams>): this;
+    inflate(name: string, params?: InflateParams, ...rest: EffectRest<InflateParams>): this;
     /** Polyhedron. Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
     polyhedron(params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
     polyhedron(name: string, params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
@@ -5099,6 +5130,7 @@ export const EFFECT_METHODS = {
   ribs: "ribs",
   extrude: "extrude",
   revolve: "revolve",
+  inflate: "inflate",
   polyhedron: "polyhedron",
   clone3d: "clone3d",
   tunnel: "tunnel",

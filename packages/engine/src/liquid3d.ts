@@ -79,16 +79,20 @@ export function solidSheet(faces: readonly Face[]): Sheet | null {
   return { uv, width, height, wrap };
 }
 
-/** A solid with its faces in `fill` and, on the GPU, showing `liquid` where `uv` says; still a solid for what follows. */
-export function pouredSolid(geo: Geometry, model: SolidModel, fill: string, light: ResolvedLight | undefined, liquid?: { uv: Vec2[][]; of: unknown }): Geometry {
+/** A solid with what its faces are painted with changed by `paint` (once for each drawing they come from); still a solid for what follows. */
+export function repaintedSolid(geo: Geometry, model: SolidModel, light: ResolvedLight | undefined, paint: (base: Face['base']) => Face['base'], uv?: Vec2[][]): Geometry {
   const bases = new Map<Face['base'], Face['base']>();
-  const baseOf = (base: Face['base']) => {
-    let own = bases.get(base);
-    if (!own) bases.set(base, (own = { ...base, style: { ...base.style, fill, ...((base.style.stroke ?? 'none') !== 'none' ? { stroke: fill } : {}) }, ...(liquid ? { liquid: liquid.of } : {}) }));
-    return own;
-  };
-  const faces = model.faces.map((f, i): Face => ({ ...f, base: baseOf(f.base), ...(liquid ? { uv: liquid.uv[i]! } : {}) }));
+  const baseOf = (base: Face['base']) => { let own = bases.get(base); if (!own) bases.set(base, (own = paint(base))); return own; };
+  const faces = model.faces.map((f, i): Face => ({ ...f, base: baseOf(f.base), ...(uv ? { uv: uv[i]! } : {}) }));
   const v = model.seen ?? model.view, turn = (q: Vec3[]) => q.map((x) => turned(v, x));
   const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, light, model.shade, geo.viewBox);
   return { ...geo, shapes: out.shapes, solid3d: { ...model, shapes: out.shapes, faces } };
+}
+
+/** A solid with its faces in `fill` and, on the GPU, showing `liquid` where `uv` says; still a solid for what follows. */
+export function pouredSolid(geo: Geometry, model: SolidModel, fill: string, light: ResolvedLight | undefined, liquid?: { uv: Vec2[][]; of: unknown }): Geometry {
+  return repaintedSolid(geo, model, light, (base) => ({
+    ...base, texture: undefined, liquid: liquid?.of,
+    style: { ...base.style, fill, ...((base.style.stroke ?? 'none') !== 'none' ? { stroke: fill } : {}) },
+  }), liquid?.uv);
 }
