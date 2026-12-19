@@ -76,6 +76,8 @@ export function cornersOf(faces: readonly Face[], body: object = faces, copies?:
   cornersHeld.set(copies ?? body, made);
   return made;
 }
+/** A solid cut out of another one takes up no more room than it: `body` is measured by the corners of that one, far fewer. */
+export function cornersWithin(body: object, corners: Corners): void { if (!cornersHeld.has(body)) cornersHeld.set(body, corners); }
 
 const box = (x0: number, y0: number, x1: number, y1: number): SubPath[] => {
   const to = (x: number, y: number) => ({ c1: [x, y] as Vec2, c2: [x, y] as Vec2, p: [x, y] as Vec2 });

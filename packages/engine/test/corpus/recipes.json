@@ -601,7 +601,7 @@
      },
      {
       "id": "bevel-lighting",
-      "type": "bevel",
+      "type": "emboss",
       "params": {
        "depth": 5,
        "height": 4,

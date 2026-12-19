@@ -812,13 +812,13 @@ const rgb01 = (c: string): [number, number, number] => {
 };
 
 /**
- * Relief (bevel): light and shade on the edges, as if the drawing had volume. The light comes from `angle`
- * (0, the right; -135, top left) at its `elevation`; `depth`, the bevel width (px); `height`, how much it
+ * Relief (emboss): light and shade on the edges, as if the drawing had volume. The light comes from `angle`
+ * (0, the right; -135, top left) at its `elevation`; `depth`, how wide the edge is (px); `height`, how much it
  * stands out; `strength`, how visible it is; `shine`, the highlight and `shininess`, how concentrated.
  */
-export const bevel = defineModifier({
-  type: 'bevel',
-  label: 'Bevel',
+export const emboss = defineModifier({
+  type: 'emboss',
+  label: 'Emboss',
   kind: 'filter',
   params: {
     depth: { type: 'number', default: 4, min: 0.5, max: 60, step: 0.5, unit: 'px', label: 'Depth' },

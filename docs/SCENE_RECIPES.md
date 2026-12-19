@@ -537,7 +537,7 @@ Combines effects that follow other objects (Motion and Draw menus):
 
 ---
 
-## Recipe 6: Risograph Halftone Print with Embossed Bevel
+## Recipe 6: Risograph Halftone Print with Emboss
 
 A chess pawn shape rasterized into an ink halftone dot screen with tactile 3D bevel lighting relief and film grain.
 
@@ -581,7 +581,7 @@ A chess pawn shape rasterized into an ink halftone dot screen with tactile 3D be
         },
         {
           "id": "bevel-lighting",
-          "type": "bevel",
+          "type": "emboss",
           "params": {
             "depth": 5,
             "height": 4,

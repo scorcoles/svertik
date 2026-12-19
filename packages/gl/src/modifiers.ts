@@ -38,7 +38,7 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 } });
 
 /** The effects that make a solid, and those that take one the GPU draws whole (solids.ts) and leave it so. */
-const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate'], KEEPERS = ['texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d'];
+const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate'], KEEPERS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d'];
 /** A solid goes to the GPU as one shape when nothing after it needs its faces. */
 const solids = (d: ModifierDef<any>, filters: ReadonlySet<string>): ModifierDef<any> => MAKERS.includes(d.type)
   ? { ...d, apply: (geo, p, ctx) => d.apply(geo, p, ctx.final && (ctx.following ?? ['?']).every((t) => KEEPERS.includes(t) || filters.has(t)) ? { ...ctx, solids: true } : ctx) }

@@ -242,6 +242,11 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Beetle'), params: { depth: 10, angle: 225, elevation: 45, ambient: 0.2, specular: 0.9, roughness: 0.15, reflection: 0.8, metalness: 0.8, iridescence: 0.8, thickness: 1.6 } },
     { name: t('Disco'), tip: t('Little mirrors that sparkle as the studio turns'), params: { depth: 0, inflate: 1, angle: 225, elevation: 45, ambient: 0.05, specular: 0, reflection: 1, metalness: 1, sky: '#23252f', ground: '#020203', horizon: 0.5, dispersion: 0.015, spots: 70, tile: 16, gap: 1.6, tilt: 0.12, envRotation: fx('scene.time * 12', 0) } },
   ],
+  bevel: [
+    { name: t('Soft edge'), params: { size: 6, profile: 'round' } },
+    { name: t('Pebble'), params: { size: 40, profile: 'round' } },
+    { name: t('Chamfer'), params: { size: 10, profile: 'flat' } },
+  ],
   material: [
     { name: t('Crystal'), params: { glass: 1, refraction: 1.5, body: 60, tint: 0.15, dispersion: 0.5, roughness: 0, specular: 1, metalness: 0, iridescence: 0, reflection: 1, horizon: 0.3 } },
     { name: t('Frosted'), params: { glass: 1, refraction: 1.35, body: 50, tint: 0.3, dispersion: 0, roughness: 0.7, specular: 0.4, metalness: 0, iridescence: 0, reflection: 0.6, horizon: 1 } },
@@ -496,7 +501,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Shimmer'), params: { amount: 8, scale: 30, seed: fx('floor(scene.time * 12)', 1) } },
     { name: t('Melt'), params: { scale: 30, area: 'points', points: [[0.5, 0, 0], [0.5, 1, 30]] } },
   ],
-  bevel: [
+  emboss: [
     { name: t('Button'), params: {} },
     { name: t('Deep'), params: { depth: 12, height: 6 } },
     { name: t('Glossy'), params: { shine: 1.5, shininess: 60 } },

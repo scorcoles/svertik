@@ -29,6 +29,43 @@ const holds = (ring: readonly Vector2[], p: Vector2): boolean => {
   return within;
 };
 
+/**
+ * Of the triangles of a flat face whose sides were drawn in until they crossed, what is as far inside its outline before
+ * (`rings`) as their corners are: the rest would lie over its bevel. One that is partly so is cut in four (`half`: a new
+ * corner between two).
+ */
+function keptFlat(tris: readonly number[][], rings: readonly Vector2[][], wide: number, at: (k: number) => [number, number], half: (p: number, q: number) => number): number[][] {
+  // (The sides by the squares of a grid they go through, each as wide as the bevel: further than that is inside enough.)
+  const cells = new Map<string, [Vector2, Vector2][]>(), cell = (v: number) => Math.floor(v / wide);
+  for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[j]!, b = ring[i]!;
+    for (let x = cell(Math.min(a.x, b.x)); x <= cell(Math.max(a.x, b.x)); x++) for (let y = cell(Math.min(a.y, b.y)); y <= cell(Math.max(a.y, b.y)); y++) { const key = `${x},${y}`, l = cells.get(key); if (l) l.push([a, b]); else cells.set(key, [[a, b]]); }
+  }
+  const deep = ([x, y]: readonly [number, number]) => {
+    let least = wide * wide;
+    const cx = cell(x), cy = cell(y);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of cells.get(`${cx + i},${cy + j}`) ?? []) {
+      const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))), ex = x - a.x - dx * t, ey = y - a.y - dy * t, d = ex * ex + ey * ey;
+      if (d < least) least = d;
+    }
+    return Math.sqrt(least);
+  };
+  const depth = new Map<number, number>(), depthOf = (k: number) => { let d = depth.get(k); if (d === undefined) depth.set(k, (d = deep(at(k)))); return d; };
+  const middles = new Map<string, number>(), middle = (p: number, q: number) => { const key = p < q ? `${p}|${q}` : `${q}|${p}`; let m = middles.get(key); if (m === undefined) middles.set(key, (m = half(p, q))); return m; };
+  const out: number[][] = [];
+  const keep = (t: number[], need: number, left: number) => {
+    const [p, q, r] = t as [number, number, number], [a, b, c] = [at(p), at(q), at(r)];
+    const asked: [number, number][] = [[(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3], ...([[a, b], [b, c], [c, a]] as const).map(([u, v]): [number, number] => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2])];
+    const fits = [p, q, r].every((k) => depthOf(k) >= need) && asked.every((m) => deep(m) >= need);
+    if (fits) { out.push(t); return; }
+    if (!left || Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(b[0] - c[0], b[1] - c[1]), Math.hypot(c[0] - a[0], c[1] - a[1])) < need * 0.25) return;
+    const x = middle(p, q), y = middle(q, r), z = middle(r, p);
+    for (const s of [[p, x, z], [x, q, y], [z, y, r], [x, y, z]]) keep(s, need, left - 1);
+  };
+  for (const t of tris) keep(t, Math.min(...t.map(depthOf)) * 0.93, 4);
+  return out;
+}
+
 /** The triangles of a solid's faces, those of each drawing they come from together (`parts`: `first` is one of its faces). */
 export interface SolidMesh { count: number; position: BufferAttribute; normal: BufferAttribute; side: BufferAttribute; sheet: BufferAttribute; parts: { first: number; from: number; count: number; shade: number | undefined }[] }
 const meshes = new WeakMap<object, WeakMap<object, SolidMesh>>();
@@ -59,6 +96,7 @@ function meshOf(faces: readonly Face[]): SolidMesh {
     });
   });
   const cornerOf = (f: Face, i: number, own: V3): V3 => {
+    if (f.normals) return f.normals[i]!;
     if (f.corners) return unit(shared.get(idOf(f, i)) ?? own) ?? own;
     if (!f.smooth) return own;
     let sum: V3 = [0, 0, 0];
@@ -80,21 +118,45 @@ function meshOf(faces: readonly Face[]): SolidMesh {
     for (const i of list) {
       const f = faces[i]!, n = facing[i]!, pts = [f.points, ...(f.holes ?? [])].flat() as V3[], normals = pts.map((_, k) => (k < f.points.length ? cornerOf(f, k, n) : n));
       const places = placesOf(f, pts), tris: number[][] = [];
-      if (!f.cap && !f.holes?.length && f.points.length <= 4) for (let k = 1; k + 1 < pts.length; k++) tris.push([0, k, k + 1]);
+      if ((!f.cap || f.normals) && !f.holes?.length && f.points.length <= 4) for (let k = 1; k + 1 < pts.length; k++) tris.push([0, k, k + 1]);
       else {
         // (Cut into triangles as seen along the axis it faces most.)
         const [a, b] = Math.abs(n[2]) >= Math.abs(n[0]) && Math.abs(n[2]) >= Math.abs(n[1]) ? [0, 1] : Math.abs(n[0]) >= Math.abs(n[1]) ? [1, 2] : [0, 2];
-        const rings = [f.points, ...(f.holes ?? [])].map((ring) => ring.map((p) => new Vector2(p[a]!, p[b]!)));
+        const flat = (list: readonly (readonly V3[])[]) => list.map((ring) => ring.map((p) => new Vector2(p[a]!, p[b]!)));
+        const now = flat([f.points, ...(f.holes ?? [])]), was = f.before ? flat(f.before) : now;
         const starts: number[] = [];
-        rings.reduce((at, ring) => (starts.push(at), at + ring.length), 0);
+        now.reduce((at, ring) => (starts.push(at), at + ring.length), 0);
         // (Even-odd: a ring inside an odd number of others is a hole in the innermost of them; any other, a piece of its own, as the dot of an i.)
-        const inside = rings.map((ring, i) => rings.flatMap((other, j) => (j !== i && holds(other, ring[0]!) ? [j] : [])));
-        rings.forEach((ring, i) => {
+        const inside = was.map((ring, i) => was.flatMap((other, j) => (j !== i && holds(other, ring[0]!) ? [j] : [])));
+        let crossed: Vector2[][] | null = null;
+        was.forEach((_, i) => {
           if (inside[i]!.length % 2) return;
-          const holes = rings.flatMap((_, j) => (inside[j]!.length === inside[i]!.length + 1 && inside[j]!.includes(i) ? [j] : []));
-          const ids = [i, ...holes].flatMap((j) => rings[j]!.map((_, k) => starts[j]! + k));
-          for (const t of ShapeUtils.triangulateShape(ring, holes.map((j) => rings[j]!))) tris.push(t.map((k) => ids[k]!));
+          const holes = was.flatMap((_, j) => (inside[j]!.length === inside[i]!.length + 1 && inside[j]!.includes(i) ? [j] : []));
+          const ids = [i, ...holes].flatMap((j) => now[j]!.map((_, k) => starts[j]! + k));
+          const cut = (rings: Vector2[][]) => ShapeUtils.triangulateShape(rings[i]!.slice(), holes.map((j) => rings[j]!.slice()));
+          let made = cut(now);
+          if (f.before) {
+            // Its triangles should cover as much as it does; when its sides cross they don't.
+            const points = [i, ...holes].flatMap((j) => now[j]!), covered = made.reduce((sum, [p, q, r]) => sum + Math.abs(ShapeUtils.area([points[p!]!, points[q!]!, points[r!]!])), 0);
+            const all = Math.abs(ShapeUtils.area(now[i]!)) - holes.reduce((sum, j) => sum + Math.abs(ShapeUtils.area(now[j]!)), 0);
+            if (Math.abs(covered - all) > Math.abs(all) * 1e-3 + 1e-6) { crossed = was; made = [...made, ...cut(was)]; }
+          }
+          for (const t of made) tris.push(t.map((k) => ids[k]!));
         });
+        if (crossed) tris.splice(0, tris.length, ...keptFlat(tris, crossed, Math.max(1e-3, ...f.before!.flat().map((o, k) => Math.hypot(...sub(pts[k]!, o)))), (k) => { const p = pts[k]!; return [p[a]!, p[b]!]; }, (p, q) => {
+          const half = (list: V3[]) => list.push([0, 1, 2].map((c) => (list[p]![c]! + list[q]![c]!) / 2) as V3);
+          half(pts); half(normals); half(places);
+          return pts.length - 1;
+        }));
+        if (crossed) {
+          // (A lip inwards from each side, so that no slit is left between two that nearly meet.)
+          const before = f.before!.flat() as V3[], lip = before.map((o, k) => {
+            const p = pts[k]!, d = sub(p, o), l = Math.hypot(...d) || 1, deep = 0.17 * l;
+            pts.push([p[0] + (d[0] / l) * deep, p[1] + (d[1] / l) * deep, p[2] + (d[2] / l) * deep]); normals.push(normals[k]!); places.push(places[k]!);
+            return pts.length - 1;
+          });
+          now.forEach((ring, r) => ring.forEach((_, i) => { const k = starts[r]! + i, l = starts[r]! + ((i + 1) % ring.length); tris.push([k, l, lip[l]!], [k, lip[l]!, lip[k]!]); }));
+        }
       }
       for (const t of tris) {
         const [p, q, r] = t.map((k) => pts[k]!) as [V3, V3, V3], turn = cross(sub(q, p), sub(r, p)), own = unit(turn);

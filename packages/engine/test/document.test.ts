@@ -690,12 +690,12 @@ describe('mask', () => {
   });
 });
 
-describe('bevel, thicken and tone filters', () => {
+describe('emboss, thicken and tone filters', () => {
   const svgWith = (type: string, params: Record<string, unknown> = {}) =>
     engine().toSVG({ version: 1, objects: [{ kind: 'object', id: 'a', name: 'a', source: rect(50, 50, '#ff0000'), stack: [{ id: 'f', type, params }] }] } as SceneV1);
 
-  it('bevel: diffuse and specular light on the alpha, clipped to the drawing', () => {
-    const s = svgWith('bevel');
+  it('emboss: diffuse and specular light on the alpha, clipped to the drawing', () => {
+    const s = svgWith('emboss');
     expect(s).toMatch(/<feDiffuseLighting[^>]*><feDistantLight azimuth="225" elevation="45"\/><\/feDiffuseLighting>/);
     expect(s).toMatch(/<feSpecularLighting/);
     expect(s).toMatch(/<g filter="url\(#sv-f-a\)">/);

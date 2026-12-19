@@ -6,6 +6,11 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 - Image Fill on solids (3D shapes, Extrude, Revolve, Inflate, Polyhedron): the picture wraps the surface and turns with it, and the solid stays whole on the GPU, with Material (a label on glass, a photo in chrome; its new Picture says how much it covers the glass), Clone 3D and the 3D camera.
+- Bevel (3D menu): the sharp edges and corners of a solid (3D shapes, Extrude with letters and holes, Revolve, Polyhedron) made round or cut flat, as wide as fits where it is thin. Pictures and Textures go on over the edge, and the solid stays whole on the GPU. Presets: Soft edge, Pebble, Chamfer.
+
+### Changed
+- The Bevel filter (light and shade on the edges of a flat drawing) is now Emboss (`emboss`).
+- Extrude and Revolve give large curves more sides: a big ring looks round.
 
 ## 0.0.77
 

@@ -40,7 +40,7 @@ import { createCloth, updateCloth, stepCloth, clothGeometry, clothNodes, gridOf,
 type N = any;
 
 /** The effects computed here; a group whose filters are all others is drawn as if it had none. */
-const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'edges', 'neon', 'glass', 'bevel', 'reaction', 'feedback', 'cloth', 'lens']);
+const DONE = new Set(['blur', 'shadow', 'glow', 'halo', 'innershadow', 'thicken', 'tone', 'grain', 'ink', 'displace', 'scrape', 'rgbsplit', 'pixelsorting', 'edges', 'neon', 'glass', 'emboss', 'reaction', 'feedback', 'cloth', 'lens']);
 
 /** Under which key a filter's map (its step `i`'s other object) is painted: as a mask's drawing is. */
 export const mapKey = (filter: string, i: number) => `${filter}#map${i}`;
@@ -908,9 +908,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     const lines: N = vec4(r.x, g.y, b.z, r.w.add(g.w).add(b.w).div(3));
     return { material: material(mix(vec4(colour.mul(own.a), own.a), lines, glassPass.bare)) };
   })();
-  // Bevel: light and shade from the slope of `height` (the drawing's opacity, blurred). `light`: its direction;
+  // Emboss: light and shade from the slope of `height` (the drawing's opacity, blurred). `light`: its direction;
   // `shape`: how much it stands out, strength, shine, shininess; `flat`: what a flat area is lit by (kept as it is).
-  const bevel = (() => {
+  const emboss = (() => {
     const src = map(), height = map(), source = map(), light = uniform(new Vector4(0, 0, 1, 0)) as N, shape = uniform(new Vector4(3, 0.8, 0.5, 20)) as N;
     const h = (dx: number, dy: number): N => read(height, at.add(pixel.mul(vec2(dx, dy)))).a;
     // Sobel: the slope along each axis.
@@ -1796,18 +1796,18 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       renderer.autoClear = false;
       renderer.render(h.meshes[1] as never, net.camera);
       renderer.autoClear = keep;
-    } else if (s.type === 'bevel') {
+    } else if (s.type === 'emboss') {
       const sigma = (Math.max(0.25, num(p.depth, 4)) / 2) * scale;
       const made = blurred(source.texture, sigma, sigma);
       const turn = (num(p.angle, -135) * Math.PI) / 180, lift = (Math.max(5, Math.min(85, num(p.elevation, 45))) * Math.PI) / 180;
       out = take('plain');
-      bevel.src.value = input.texture;
-      bevel.height.value = made.texture;
-      bevel.source.value = source.texture;
-      bevel.light.value.set(Math.cos(turn) * Math.cos(lift), Math.sin(turn) * Math.cos(lift), Math.sin(lift), 0);
+      emboss.src.value = input.texture;
+      emboss.height.value = made.texture;
+      emboss.source.value = source.texture;
+      emboss.light.value.set(Math.cos(turn) * Math.cos(lift), Math.sin(turn) * Math.cos(lift), Math.sin(lift), 0);
       // The slope is read a pixel apart: the same relief at any size of the canvas.
-      bevel.shape.value.set(num(p.height, 3) * scale, Math.max(0, Math.min(1, num(p.strength, 0.8))), num(p.shine, 0.5), Math.max(1, Math.min(128, num(p.shininess, 20))));
-      run(bevel.material, out);
+      emboss.shape.value.set(num(p.height, 3) * scale, Math.max(0, Math.min(1, num(p.strength, 0.8))), num(p.shine, 0.5), Math.max(1, Math.min(128, num(p.shininess, 20))));
+      run(emboss.material, out);
       give(made.target);
     }
     // Area: only inside its circle or band.
@@ -2144,7 +2144,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       for (const l of laidAll) (l.mesh.material as unknown as NodeMaterial).dispose();
       corners.dispose();
       blank.dispose();
-      for (const m of [...blurs, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, bevel, glassPass, blockPass, scrape, rgbSplit, sorting, edging, neonTone, neonRim, brights, lighting, periodic, displaceMapped, lens, ...displace]) m.material.dispose();
+      for (const m of [...blurs, dilate, erode, under, outside, inner, invert, posterize, duotone, area, masking, copy, grainTone, stippleSeeds, stippleDots, emboss, glassPass, blockPass, scrape, rgbSplit, sorting, edging, neonTone, neonRim, brights, lighting, periodic, displaceMapped, lens, ...displace]) m.material.dispose();
       for (const m of inked.made.values()) m.dispose();
       for (const m of haloUnder.modes.values()) m.dispose();
       tables.dispose();

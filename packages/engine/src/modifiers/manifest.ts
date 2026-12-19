@@ -107,6 +107,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   extrude: one(() => import('./extrude'), 'extrude'),
   revolve: one(() => import('./revolve'), 'revolve'),
   inflate: one(() => import('./inflate'), 'inflate'),
+  bevel: one(() => import('./bevel'), 'bevel'),
   material: one(() => import('./material'), 'material'),
   polyhedron: one(() => import('./polyhedron'), 'polyhedron'),
   clone3d: one(() => import('./clone3d'), 'clone3d'),
@@ -141,7 +142,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   paint: one(() => import('./paint'), 'paint'),
   tint: one(() => import('./tint'), 'tint'),
   // Filters
-  bevel: one(() => import('./filters'), 'bevel'),
+  emboss: one(() => import('./filters'), 'emboss'),
   cloth: one(() => import('./cloth'), 'cloth'),
   reaction: one(() => import('./filters'), 'reaction'),
   feedback: one(() => import('./filters'), 'feedback'),

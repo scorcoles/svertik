@@ -110,7 +110,7 @@ Funciones nuevas: preguntar antes de empezar cada una.
 - Transform, Transform 3D, Clone, Noise en el shader de vértices.
 - Clone + Each en lote (trazos y rellenos), Event › Sound sobre el lote.
 - GL por defecto en los dos Play.
-- Filtros: Blur, Shadow, Glow, Inner shadow, Thicken, Tone, Grain, Displace, Bevel, con Area; cada grupo limitado a su zona.
+- Filtros: Blur, Shadow, Glow, Inner shadow, Thicken, Tone, Grain, Displace, Emboss, con Area; cada grupo limitado a su zona.
 - Máscaras: Shape, Invert, Luminance.
 - Imágenes: objeto imagen e Image Fill (Cover, Contain, Stretch).
 - Modos de fusión: los quince de la norma.

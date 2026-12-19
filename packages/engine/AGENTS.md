@@ -151,7 +151,7 @@ Every node: `id` (unique), `name`, `stack` (effects, applied top to bottom), and
   Mirror… produced. `[0.5, 0.5]` is the centre.
 - **Percentages**: some px params also take text like `"50%"` (Rectangle/Ellipse `width` and `height`
   of the document, Rectangle radii of half the shorter side). A plain number is px. See the reference.
-- **Order matters**: the stack runs top to bottom. Filters (Shadow, Blur, Glow, Grain, Displace, Bevel,
+- **Order matters**: the stack runs top to bottom. Filters (Shadow, Blur, Glow, Grain, Displace, Emboss,
   Thicken, Tone) and Mask always apply after the whole stack, whatever their position.
 - **Effect responsibility**: keep each effect focused on one job and compose effects through the stack.
   Clone generates and places copies; Color assigns their colours. Avoid adding another effect's

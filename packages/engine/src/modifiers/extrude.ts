@@ -56,7 +56,7 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
 /** `smooth`: lit by the normals at its corners (each the mean of the faces that meet there and turn less than
  * 40° from it), as a gradient across it: a round surface looks round, while a crease stays sharp. `cap`: an end of an extrusion; the one that shows is in front of all its sides (they lie behind its plane), so
  * it goes after every side of the same drawing, whatever their centres say. `twoSided`: seen from behind too (a surface with no inside, Revolve's), lit on the side it shows. */
-export interface Face { /** How much the light changes it, if not the solid's (faces of several solids drawn together). */ shade?: number; points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; /** Of a mesh (Inflate): which of its corners each one is, lit as one with all the faces that share it, each as much as its `angles` there. */ corners?: number[]; angles?: number[]; copy?: number; row?: number; column?: number }
+export interface Face { /** How much the light changes it, if not the solid's (faces of several solids drawn together). */ shade?: number; points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; /** What way it faces at each of its corners, when it is known (Bevel), for a renderer that lights it at each pixel. */ normals?: Vec3[]; /** Where its corners were (its outline, its holes) before they were drawn in: what it is cut into triangles by when that made its sides cross. */ before?: Vec3[][]; /** Of a mesh (Inflate): which of its corners each one is, lit as one with all the faces that share it, each as much as its `angles` there. */ corners?: number[]; angles?: number[]; copy?: number; row?: number; column?: number }
 
 /** The copies of a solid: for each one, the rows (3 × 4) that take the solid's own space to where it is, and its place in the grid. */
 export interface SolidCopies { at: number[]; places: { row?: number; column?: number }[] }
@@ -398,13 +398,16 @@ export const SOLID_VIEW_PARAMS = VIEW;
 
 /** Points along a subpath, finer the larger the drawing (straight segments stay two points). */
 export function outlineOf(sp: SubPath, size: number): Vec2[] {
-  const per = Math.max(4, Math.min(24, Math.round(size / 40)));
   const out: Vec2[] = [sp.start];
   let p0 = sp.start;
   for (const s of sp.segs) {
     const straight = s.c1[0] === p0[0] && s.c1[1] === p0[1] && s.c2[0] === s.p[0] && s.c2[1] === s.p[1];
     if (straight) out.push(s.p);
-    else out.push(...flatten({ start: p0, segs: [s], closed: false }, per).slice(1));
+    else {
+      // (As many as its own length asks for: a large arc looks round, a letter's small ones stay few.)
+      const long = Math.hypot(s.c1[0] - p0[0], s.c1[1] - p0[1]) + Math.hypot(s.c2[0] - s.c1[0], s.c2[1] - s.c1[1]) + Math.hypot(s.p[0] - s.c2[0], s.p[1] - s.c2[1]);
+      out.push(...flatten({ start: p0, segs: [s], closed: false }, Math.max(3, Math.min(24, Math.ceil(Math.sqrt(long))))).slice(1));
+    }
     p0 = s.p;
   }
   if (sp.closed && out.length > 1) {

@@ -161,6 +161,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
+| [Bevel](effects/bevel.md) | `bevel` | Takes the edge off a solid (a 3D shape, Extrude, Revolve, Polyhedron), put right after it: its sharp edges and corners become Round, as a pebble's, or Flat, as a chamfer, and catch the light; Material's glass and metal gain most. |
 | [Material](effects/material.md) | `material` | What a solid is made of (a 3D shape, Extrude, Revolve, Inflate, Polyhedron, or Clone 3D of one), worked out per pixel on the GPU (svertikGL), in the document's light and over its own colour, a Texture, an Image Fill or a Marble. |
 | [Extrude](effects/extrude.md) | `extrude` | Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). |
 | [Revolve](effects/revolve.md) | `revolve` | Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. |
@@ -192,7 +193,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Displace](effects/displace.md) | `displace` | The edges tremble or ripple with organic noise. |
 | [Glass](effects/glass.md) | `glass` | Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. |
 | [Scrape](effects/scrape.md) | `scrape` | Stretches a line of pixels through Center in the direction of Angle. |
-| [Bevel](effects/bevel.md) | `bevel` | Relief: light and shade on the edges, as if the drawing had volume. |
+| [Emboss](effects/emboss.md) | `emboss` | Relief: light and shade on the edges, as if the drawing had volume. |
 | [Thicken](effects/thicken.md) | `thicken` | Makes the drawing thicker (or thinner with a negative amount), or adds a coloured outline around it like a sticker (`outline`). |
 | [Tone](effects/tone.md) | `tone` | Tone: posterize (few levels per channel, like a poster), duotone (shadows in one colour and lights in another) or invert the colours. |
 | [Brightness](effects/brightness.md) | `brightness` | Lighter or darker picture: every channel multiplied (negative darkens). |
