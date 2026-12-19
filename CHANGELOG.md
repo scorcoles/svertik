@@ -11,6 +11,7 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 - A Texture on a solid leaves it a solid: Clone 3D and the 3D camera work after it, it cuts the solids it crosses pixel by pixel, and its faces are painted together, several times faster.
 - Solids (3D shapes, Extrude, Revolve, Polyhedron, Inflate and their Clone 3D) are turned and lit by the GPU, at each pixel: one that turns, or a 3D camera that goes round, takes about a millisecond where it took tens. A solid that goes through a flat drawing is cut cleanly by it.
+- Play's buttons are their icon alone, with no frame or background, in black or white, whichever shows over the scene; they stand out under the pointer.
 
 ## 0.0.76
 

@@ -1,3 +1,4 @@
+import { iconMask } from './icon-mask';
 import '@fontsource/commit-mono/400.css';
 import '@fontsource/commit-mono/700.css';
 // The Play page (play.html#p=…): a shared link's scene, full screen, with the
@@ -25,6 +26,7 @@ const tools = document.getElementById('tools')!;
 // Embeds can hide export controls; standalone playback keeps them by default.
 const query = new URLSearchParams(location.search);
 tools.hidden = query.get('controls') === '0';
+for (const button of tools.querySelectorAll('button')) iconMask(button);
 const capture = document.getElementById('capture') as HTMLButtonElement;
 const video = document.getElementById('video') as HTMLButtonElement;
 const fullscreen = document.getElementById('fullscreen') as HTMLButtonElement;
@@ -46,10 +48,6 @@ if (document.fullscreenEnabled) {
   });
   document.addEventListener('fullscreenchange', () => {
     showFullscreen();
-    // The page has moved under the pointer: the buttons stay a while before fading.
-    tools.dataset.active = '';
-    clearTimeout(toolsTimer);
-    toolsTimer = setTimeout(() => delete tools.dataset.active, 2500);
   });
 }
 let sceneName = 'svertik';
@@ -66,12 +64,6 @@ capture.addEventListener('click', async () => {
   }
 });
 let timer: ReturnType<typeof setTimeout> | undefined;
-let toolsTimer: ReturnType<typeof setTimeout> | undefined;
-addEventListener('pointermove', () => {
-  tools.dataset.active = 'true';
-  clearTimeout(toolsTimer);
-  toolsTimer = setTimeout(() => delete tools.dataset.active, 1500);
-}, { passive: true });
 const say = (text: string, ms = 2400) => {
   // Texts come in English and show in the page's language.
   msg.textContent = t(text);

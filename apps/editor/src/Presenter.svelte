@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconMask } from './icon-mask';
   import { t } from '@svertik/ui';
   // Play mode: the scene full screen, with no tools, over the canvas colour. It uses the same
   // player as the exported code (timeline, hover, click, enter, "reduce motion"):
@@ -167,22 +168,22 @@
 <div class="presenter" role="dialog" aria-label={t('Play')} style:background={wireOn ? '#101216' : stageBackground(editor.background)}>
   <svg bind:this={svg} class="stage" class:full-viewport={!!editor.viewportFit} aria-label={t('svertik scene')}></svg>
   <div class="tools" data-active={controlsVisible || undefined}>
-    <button type="button" onclick={capture} disabled={capturing} aria-label={t('Download current frame as PNG')} title={t('Download current frame as PNG')}>
+    <button use:iconMask type="button" onclick={capture} disabled={capturing} aria-label={t('Download current frame as PNG')} title={t('Download current frame as PNG')}>
       <Icon name="image" />
     </button>
-    <button type="button" onclick={share} aria-label={t('Share a link to this scene')} title={t('Share a link to this scene')}>
+    <button use:iconMask type="button" onclick={share} aria-label={t('Share a link to this scene')} title={t('Share a link to this scene')}>
       <Icon name="share" />
     </button>
     {#if editor.hasSound}
       <!-- The scene's sounds (Event › Sound): the same setting as the editor's, remembered. -->
-      <button type="button" onclick={() => { editor.setSoundMuted(!editor.soundMuted); livePlayer?.setMuted(editor.soundMuted); }} aria-pressed={!editor.soundMuted} aria-label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} title={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')}><Icon name={editor.soundMuted ? 'mute' : 'sound'} /></button>
+      <button use:iconMask type="button" onclick={() => { editor.setSoundMuted(!editor.soundMuted); livePlayer?.setMuted(editor.soundMuted); }} aria-pressed={!editor.soundMuted} aria-label={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')} title={editor.soundMuted ? t('Sound off: turn it on') : t('Sound on: mute it')}><Icon name={editor.soundMuted ? 'mute' : 'sound'} /></button>
     {/if}
     {#if canFullscreen}
-      <button type="button" onclick={toggleFullscreen} aria-pressed={fullscreen} aria-label={fullscreen ? t('Leave full screen') : t('Full screen')} title={fullscreen ? t('Leave full screen') : t('Full screen')}>
+      <button use:iconMask type="button" onclick={toggleFullscreen} aria-pressed={fullscreen} aria-label={fullscreen ? t('Leave full screen') : t('Full screen')} title={fullscreen ? t('Leave full screen') : t('Full screen')}>
         <Icon name={fullscreen ? 'minimize' : 'maximize'} />
       </button>
     {/if}
-    <button type="button" onclick={close} aria-label={t('Back to the editor (Esc)')} title={t('Back to the editor (Esc)')}><Icon name="close" /></button>
+    <button use:iconMask type="button" onclick={close} aria-label={t('Back to the editor (Esc)')} title={t('Back to the editor (Esc)')}><Icon name="close" /></button>
   </div>
   <p class="hint" data-hidden={(!hint && !said) || undefined} aria-live="polite">{said ?? t('Esc goes back to the editor, D shows debug and W the wire.')}</p>
 </div>
@@ -197,59 +198,45 @@
     right: max(16px, env(safe-area-inset-right));
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px;
-    color: var(--sv-overlay-light-strong);
-    background: rgb(24 25 24 / 0.6);
-    border: 1px solid var(--sv-overlay-light-soft);
-    border-radius: 0;
-    backdrop-filter: blur(12px);
-    opacity: 0;
-    transform: translateY(-6px);
+    gap: 4px;
     pointer-events: none;
-    transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms, border-color 180ms;
   }
-  .tools[data-active], .tools:hover, .tools:focus-within {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
-    background: rgb(24 25 24 / 0.68);
-    border-color: var(--sv-overlay-light);
-  }
+  .tools[data-active], .tools:hover, .tools:focus-within { pointer-events: auto; }
   .tools button {
     position: relative;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     padding: 0;
-    color: inherit;
-    background: transparent;
+    background: none;
     border: 0;
     border-radius: 0;
     cursor: pointer;
-    transition: color 140ms, background 140ms;
   }
-  .tools button + button::before {
+  /* The icon alone, in black or white, whichever shows over what is behind it (icon-mask.ts gives `--icon`). */
+  .tools button::before {
     content: '';
     position: absolute;
-    left: -5px;
-    top: 9px;
-    bottom: 9px;
-    width: 1px;
-    background: var(--sv-overlay-light);
+    inset: calc(50% - 8px);
+    opacity: 0;
+    -webkit-backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(40);
+    backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(40);
+    -webkit-mask: var(--icon, linear-gradient(#0000, #0000)) center / 16px 16px no-repeat;
+    mask: var(--icon, linear-gradient(#0000, #0000)) center / 16px 16px no-repeat;
+    transition: opacity 180ms;
   }
-  .tools button:hover { color: #fff; background: var(--sv-overlay-light-soft); }
-  .tools button:disabled { opacity: 0.45; cursor: wait; }
-  .tools button:active { background: var(--sv-overlay-light); }
+  .tools[data-active] button::before, .tools:hover button::before, .tools:focus-within button::before { opacity: 0.4; }
+  .tools button:hover::before, .tools button:focus-visible::before { opacity: 0.8; }
+  .tools button:disabled { cursor: wait; }
+  .tools button:disabled::before { opacity: 0.2; }
   .tools button:focus-visible { outline: 2px solid var(--sv-accent-fill, #09fdd1); outline-offset: 1px; }
-  .tools :global(.sv-icon) { width: 16px; height: 16px; }
+  .tools :global(.sv-icon) { visibility: hidden; width: 16px; height: 16px; }
   @media (pointer: coarse) {
     .tools button { width: 40px; height: 40px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .tools, .tools button { transition: none; }
-    .tools { transform: none; }
+    .tools button::before { transition: none; }
   }
   .hint {
     position: absolute;

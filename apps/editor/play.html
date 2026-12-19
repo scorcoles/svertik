@@ -23,16 +23,21 @@
       body.wire { background: #101216 !important; }
       #stage { width: min(92vw, 100%); height: 92vh; overflow: visible; }
       #stage.full-viewport { width: 100vw; height: 100dvh; overflow: hidden; }
-      #tools { position: fixed; top: 12px; right: 12px; z-index: 10; display: flex; gap: 4px; opacity: 0.46; transition: opacity 180ms; }
+      /* The buttons: their icon alone, in black or white, whichever shows over what is behind it (src/icon-mask.ts gives `--icon`). */
+      #tools { position: fixed; top: 12px; right: 12px; z-index: 10; display: flex; gap: 4px; }
       #tools[hidden] { display: none; }
-      #tools[data-active], #tools:hover, #tools:focus-within { opacity: 1; }
-      #tools button {
-        display: grid; place-items: center; height: 28px; padding: 0 10px; font: inherit; color: #fff; text-decoration: none;
-        background: rgb(10 12 16 / 0.94); border: 1px solid rgb(255 255 255 / 0.48); cursor: pointer;
-      }
+      #tools button { position: relative; width: 36px; height: 36px; padding: 0; background: none; border: 0; cursor: pointer; }
       #tools button[hidden] { display: none; }
-      #tools button:disabled { opacity: 0.45; cursor: wait; }
-      #tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; }
+      #tools button::before {
+        content: ''; position: absolute; inset: calc(50% - 8px); opacity: 0.4; transition: opacity 180ms;
+        -webkit-backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(40); backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(40);
+        -webkit-mask: var(--icon, linear-gradient(#0000, #0000)) center / 16px 16px no-repeat; mask: var(--icon, linear-gradient(#0000, #0000)) center / 16px 16px no-repeat;
+      }
+      #tools button:hover::before, #tools button:focus-visible::before { opacity: 0.8; }
+      #tools button:disabled { cursor: wait; }
+      #tools button:disabled::before { opacity: 0.2; }
+      #tools svg { visibility: hidden; width: 16px; height: 16px; fill: none; stroke: currentColor; }
+      @media (prefers-reduced-motion: reduce) { #tools button::before { transition: none; } }
       /* Over the scene, svertikGL's canvas included; touches go through it to what is under it. */
       #msg { position: fixed; bottom: 16px; z-index: 10; margin: 0; padding: 4px 8px; background: rgb(0 0 0 / 0.4); transition: opacity 400ms; pointer-events: none; }
       #msg[hidden] { display: block; opacity: 0; }
