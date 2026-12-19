@@ -221,6 +221,11 @@ export interface ShapeDeform {
   before: Mat | null;
 }
 
+/** See Shape.finish (modifiers/material.ts). */
+export interface FinishFill {
+  glass: number; refraction: number; body: number; tint: number; dispersion: number; roughness: number; specular: number; metalness: number;
+  iridescence: number; film: number; reflection: number; sky: string; ground: string; horizon: number; envRotation: number; spots: number;
+}
 /** See Shape.relief (modifiers/relief.ts). */
 export interface ReliefFill {
   /** px; light angle (degrees, the direction it comes from, clockwise from the right) and elevation (degrees). */
@@ -435,6 +440,8 @@ export interface Shape {
    * picture's brightness as a surface lit by svertikGL. SVG and other exports leave it out.
    */
   relief?: ReliefFill;
+  /** What a solid's faces are made of (Material), for svertikGL. */
+  finish?: FinishFill;
   subpaths: SubPath[];
   style: Style;
   /** Copy number given by Clone (for effectors like Step). */

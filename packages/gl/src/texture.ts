@@ -674,6 +674,12 @@ export function lit(colour: N, heightAt: (p: N) => N, frame: N, at: N, u: Relief
  * from the light, the studio it mirrors and its film. Relief's surfaces use it.
  */
 export function shade(colour: N, normal: N, u: ReliefUniforms): N {
+  const { base, film, highlight, mirror } = surface(colour, normal, u);
+  return mix(base, base.mul(film).mul(1.6), u.iridescence.mul(0.45)).add(highlight).add(mirror).add(film.mul(u.iridescence.mul(0.12))).clamp(0, 1);
+}
+
+/** What `shade` adds up: its own colour lit, the film's, the light's shine and the studio it mirrors (`fresnel`: how much of it at this slope). */
+export function surface(colour: N, normal: N, u: ReliefUniforms): { base: N; film: N; highlight: N; mirror: N; fresnel: N } {
   // Lights › RGB: red where the light is, green and blue a third of a turn further each, so every way a slope faces
   // has its hue and a flat face, lit by the three alike, none.
   const third = (c: number, s: number): N => vec3(u.light.x.mul(c).sub(u.light.y.mul(s)), u.light.x.mul(s).add(u.light.y.mul(c)), u.light.z);
@@ -717,7 +723,7 @@ export function shade(colour: N, normal: N, u: ReliefUniforms): N {
   const base: N = colour.mul(lightness).mul(float(1).sub(u.metalness.mul(u.reflection)));
   const highlight: N = u.tint.mul(shine).mul(mix(vec3(1), colour, u.metalness)).mul(sheen);
   const mirror: N = studio.mul(fresnel).mul(u.reflection);
-  return mix(base, base.mul(film).mul(1.6), u.iridescence.mul(0.45)).add(highlight).add(mirror).add(film.mul(u.iridescence.mul(0.12))).clamp(0, 1);
+  return { base, film, highlight, mirror, fresnel };
 }
 
 export interface TexturePass {

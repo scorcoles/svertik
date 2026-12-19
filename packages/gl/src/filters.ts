@@ -25,6 +25,7 @@ import {
   BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, Group, HalfFloatType, OrthographicCamera, LinearFilter, NearestFilter, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, RenderTarget, Vector2, Vector3, Vector4,
   Color, type Camera, type Object3D, type Scene, type Texture,
 } from 'three';
+import type { Finish } from './solids';
 import { Fn, If, Loop, abs, asin, atan, cos, dot, exp, float, floor, fract, fwidth, int, length, log, max, min, mix, sign, sqrt, normalize, pow, select, sin, smoothstep, step as edge, texture, uniform, uv, vec2, vec3, vec4, clamp } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { sortPixel } from './pixel-sorting';
@@ -1995,7 +1996,22 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         };
         const walk = (list: Piece<Object3D>[]) => {
           for (const piece of list) {
-            if ('items' in piece) { settle(); shown.push(...piece.items); since.push(...piece.items); continue; }
+            if ('items' in piece) {
+              settle();
+              let glass: unknown = null;
+              for (const mesh of piece.items) {
+                // Glass (Material): what is painted before it, for it to look through. A solid's pieces share one.
+                const clear = mesh.userData.glass as { finish: Finish; of: unknown } | undefined;
+                if (clear && clear.of !== glass) {
+                  behind();
+                  clear.finish.back.value = base!.texture;
+                  clear.finish.px.value.set(scale / stage.rect[2], scale / stage.rect[3]);
+                }
+                glass = clear?.of ?? null;
+                shown.push(mesh); since.push(mesh);
+              }
+              continue;
+            }
             const blend = blends?.get(piece.filter);
             const def = filters[piece.filter];
             if (debug === 'direct' || (def?.kind === 'mask' && (!masks?.get(piece.filter) || open.has(piece.filter)))) { walk(piece.pieces); continue; }

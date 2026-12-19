@@ -242,6 +242,12 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Beetle'), params: { depth: 10, angle: 225, elevation: 45, ambient: 0.2, specular: 0.9, roughness: 0.15, reflection: 0.8, metalness: 0.8, iridescence: 0.8, thickness: 1.6 } },
     { name: t('Disco'), tip: t('Little mirrors that sparkle as the studio turns'), params: { depth: 0, inflate: 1, angle: 225, elevation: 45, ambient: 0.05, specular: 0, reflection: 1, metalness: 1, sky: '#23252f', ground: '#020203', horizon: 0.5, dispersion: 0.015, spots: 70, tile: 16, gap: 1.6, tilt: 0.12, envRotation: fx('scene.time * 12', 0) } },
   ],
+  material: [
+    { name: t('Crystal'), params: { glass: 1, refraction: 1.5, body: 60, tint: 0.15, dispersion: 0.5, roughness: 0, specular: 1, metalness: 0, iridescence: 0, reflection: 1, horizon: 0.3 } },
+    { name: t('Frosted'), params: { glass: 1, refraction: 1.35, body: 50, tint: 0.3, dispersion: 0, roughness: 0.7, specular: 0.4, metalness: 0, iridescence: 0, reflection: 0.6, horizon: 1 } },
+    { name: t('Chrome'), params: { glass: 0, dispersion: 0, roughness: 0.05, specular: 1, metalness: 1, iridescence: 0, reflection: 1, sky: '#e8eef7', ground: '#15171c', horizon: 0.2 } },
+    { name: t('Pearl'), params: { glass: 0, dispersion: 0, roughness: 0.3, specular: 0.7, metalness: 0, iridescence: 0.7, film: 1.1, reflection: 0.5, horizon: 1 } },
+  ],
   imagefill: [
     { name: t('Tiles'), params: { mapping: 'local', repeat: 'repeat', fit: 'contain', scale: 0.25, rotation: 0 } },
     { name: t('Kaleido'), params: { mapping: 'local', repeat: 'mirror', fit: 'contain', scale: 0.35, rotation: fx('scene.time * 20', 0) } },
@@ -510,7 +516,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
  * of the drawing, this fraction of its size, instead of the whole of it.
  */
 /** Effects only svertikGL paints (or paints in full: Glass's rings, Fold's light): their thumbnails are drawn by it when the canvas uses it (PresetStrip). */
-export const GPU_PRESETS = new Set(['pixelsorting', 'edges', 'neon', 'imagefill', 'relief', 'glass', 'fold', 'marble']);
+export const GPU_PRESETS = new Set(['pixelsorting', 'edges', 'neon', 'imagefill', 'relief', 'glass', 'fold', 'marble', 'material']);
 
 export const PRESET_ZOOM: Record<string, number> = {
   halftone: 0.35, dithering: 0.35, crosshatch: 0.4, pixelate: 0.5, scanlines: 0.4, wavelines: 0.5, grain: 0.4,

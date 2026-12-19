@@ -161,6 +161,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 
 | Effect | Type | What it does |
 | --- | --- | --- |
+| [Material](effects/material.md) | `material` | What a solid is made of (a 3D shape, Extrude, Revolve, Inflate, Polyhedron, or Clone 3D of one), worked out per pixel on the GPU (svertikGL), in the document's light and over its own colour, a Texture or a Marble. |
 | [Extrude](effects/extrude.md) | `extrude` | Pushes the drawing back Depth px into a solid and shows it turned in 3D (Rotate X, Rotate Y, Rotate Z about Pivot, with Perspective). |
 | [Revolve](effects/revolve.md) | `revolve` | Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. |
 | [Inflate](effects/inflate.md) | `inflate` | Blows the filled drawing up into a solid: two sheets sewn together along its outline (holes too) with air between them, higher where the drawing is wide, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). |

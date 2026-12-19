@@ -51,6 +51,16 @@ describe('Solids on the GPU', () => {
     // A square with a hole and an island in it, and another square beside it.
     expect(sum).toBeCloseTo(400 - 100 + 16 + 400, 3);
   });
+  it('stay whole under a Material, before or after what else keeps them', () => {
+    const glass = { type: 'material', params: { glass: 1, refraction: 9 } };
+    for (const stack of [[{ type: 'inflate' }, glass], [{ type: 'extrude' }, glass, { type: 'clone3d' }], [{ type: 'extrude' }, stripes, glass, { type: 'rotate3d' }], [{ type: 'extrude' }, glass, stripes]]) {
+      const batch = batchOf(stack);
+      expect(batch!.faces.every((f) => f.base.finish?.glass === 1 && f.base.finish.refraction === 2.5)).toBe(true);
+    }
+    expect(batchOf([{ type: 'extrude' }, stripes, glass])!.faces[0]!.base.texture).toBeDefined();
+    // On a flat drawing it does nothing.
+    expect(shapesOf([glass])).toEqual(shapesOf([]));
+  });
   it('are cut by the flat drawings they go through in a 3D space', () => {
     const camera = { kind: 'camera', id: 'cam', name: 'Camera', stack: [], transform: { x: 0, y: 0, scale: 1, rotation: 0, rotateY: 30 } };
     const sheet = { ...object([], 'rectangle'), id: 'sheet' };

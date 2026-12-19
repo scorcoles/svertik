@@ -104,7 +104,7 @@ export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierIns
 }
 
 /** The effects that make a solid, and those after which it is still one. */
-const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate']), SOLID_KEEPERS = new Set(['texture', 'marble', 'clone3d', 'rotate3d']);
+const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate']), SOLID_KEEPERS = new Set(['texture', 'marble', 'material', 'clone3d', 'rotate3d']);
 
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 
@@ -1688,6 +1688,7 @@ function hashOf(geo: Geometry): number {
       h ^= stringHash(`${s.imageFill.fit}|${s.imageFill.background}|${s.imageFill.mapping}|${s.imageFill.repeat}|${s.imageFill.rotation}`); h = Math.imul(h, 16777619);
       for (const value of [s.imageFill.x, s.imageFill.y, s.imageFill.width, s.imageFill.height, s.imageFill.sourceWidth, s.imageFill.sourceHeight, s.imageFill.scale, ...s.imageFill.position, ...(s.patternTransform ?? [])]) add(value);
     }
+    if (s.finish) { h ^= stringHash(JSON.stringify(s.finish)); h = Math.imul(h, 16777619); }
     if (s.relief) { h ^= stringHash(JSON.stringify(s.relief)); h = Math.imul(h, 16777619); if (!s.texture && !s.imageFill) for (const value of s.patternTransform ?? []) add(value); }
     if (s.texture) {
       h ^= stringHash(JSON.stringify(s.texture)); h = Math.imul(h, 16777619);

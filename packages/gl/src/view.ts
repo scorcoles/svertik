@@ -102,7 +102,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
     const meshes = painter.group.children;
     const wrapsOf = (list: readonly { userData: Record<string, unknown> }[]) => list.map((mesh) => mesh.userData.wrap as string[]);
     const wraps = wrapsOf(meshes);
-    const grouped = options.filters !== 'off' && wraps.some((w) => w.length);
+    const grouped = options.filters !== 'off' && (wraps.some((w) => w.length) || meshes.some((mesh) => mesh.userData.glass));
     const blends = new Map<string, Blend>(painter.blends);
     // The masks the frame uses, and those that those use.
     const masks = new Map<string, MaskMeshes>();

@@ -1466,6 +1466,46 @@ export function relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>)
 export function relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): Effect<ReliefParams>;
 export function relief(...args: unknown[]): Effect<ReliefParams> { return effect<ReliefParams>("relief", ...(args as [])); }
 
+export interface MaterialParams {
+  /** Glass. Default 1. 0 to 1. */
+  glass?: Num;
+  /** Refraction. Default 1.5. 1 to 2.5. */
+  refraction?: Num;
+  /** Thickness. Default 60. 0 to 600. In px. */
+  body?: Num;
+  /** Tint. Default 0.2. 0 to 1. */
+  tint?: Num;
+  /** Dispersion. Default 0.3. 0 to 1. */
+  dispersion?: Num;
+  /** Roughness. Default 0.1. 0 to 1. */
+  roughness?: Num;
+  /** Specular. Default 0.8. 0 to 1. */
+  specular?: Num;
+  /** Metalness. Default 0. 0 to 1. */
+  metalness?: Num;
+  /** Iridescence. Default 0. 0 to 1. */
+  iridescence?: Num;
+  /** Film. Default 1. 0.1 to 4. */
+  film?: Num;
+  /** Reflection. Default 1. 0 to 1. */
+  reflection?: Num;
+  /** Sky. Default "#dfe8f5". */
+  sky?: string;
+  /** Ground. Default "#20242c". */
+  ground?: string;
+  /** Horizon. Default 0.4. 0 to 1. */
+  horizon?: Num;
+  /** Env rotation. Default 0. */
+  envRotation?: Num;
+  /** Spots. Default 0. 0 to 200. */
+  spots?: Num;
+}
+
+/** Material. What a solid is made of (a 3D shape, Extrude, Revolve, Inflate, Polyhedron, or Clone 3D of one), worked out per pixel on the GPU (svertikGL), in the document's light and over its own colour, a Texture or a Marble. Glass lets what is behind it through, bent as a lens bends it: Refraction how much (1 not at all, 1.5 glass, 2.4 diamond), Thickness how far that carries it, Tint how much of the solid's colour it takes, Dispersion a rainbow where it bends most. Roughness frosts it, and spreads the shine. With Glass at 0 it is opaque: Metalness makes it metal (the reflection takes its colour), Iridescence a pearl or a soap film whose colours follow the slope (Film), Specular the light's shine. Studio: what it mirrors, a Sky and a Ground that meet at a Horizon (0: a sharp line), turned by Env rotation, with Spots round lights in it; Reflection how much. Glass shows everything painted before it and what shares its 3D space, but not another glass of that space behind it nor its own back. On a flat drawing it does nothing (Relief is for those). SVG and other exports keep the plain solid. */
+export function material(params?: MaterialParams, ...rest: EffectRest<MaterialParams>): Effect<MaterialParams>;
+export function material(name: string, params?: MaterialParams, ...rest: EffectRest<MaterialParams>): Effect<MaterialParams>;
+export function material(...args: unknown[]): Effect<MaterialParams> { return effect<MaterialParams>("material", ...(args as [])); }
+
 export interface PathWrapParams {
   /** Path. Default "". */
   target?: Ref;
@@ -4642,6 +4682,9 @@ declare module './core' {
     /** Relief. Depth and light over what a Texture or Image Fill before it paints, worked out per pixel on the GPU (svertikGL): Voronoi cells bulge, Noise becomes hills, Checker squares are bevelled, and a picture’s brightness is its height. Height › Object takes the height from another object’s brightness instead (Map: white stands out, black and nothing lie low), over any fill, a plain colour too: a picture, a text, a Texture or a gradient, hidden or moving, with its own filters (a Blur rounds its edges). Mapping Local lays it on the drawing, where its Image Fill’s picture is or covering its box; World leaves it where it is in the document. Inflate blows the drawing itself up from its outline like a soap film, smooth with no ridges, over those or over a plain fill: a circle becomes a sphere, a letter puffs up (up to 300 %, taller); Occlusion darkens it towards the outline, as where rounded things touch; Dome bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut into Voronoi cells: pillows on a ball). Light angle and Elevation say where the light comes from (it stays put in the document, so a copy that turns shows it moving over its relief); Lights RGB puts three in its place, red from Light angle and green and blue a third of a turn further each: grey where the surface is flat and a hue for each way a slope faces (holographic folds; turn Light angle to run through them, Ambient at 0 for the strongest). Ambient, Specular and Roughness shape the shading and the shine. Finish: Reflection mirrors a studio around it (Sky above, Ground below, a bright horizon, turned by Env rotation; Horizon from a sharp line at 0 to soft at 100 %), Dispersion splits the mirrored studio by colour so a sharp horizon shows a rainbow along it, as in glass, Metalness makes it metal (the reflection takes its colour and its diffuse light goes), Iridescence adds a thin-film shimmer whose colours follow the slope (Thickness). Spots hangs that many round lights in the studio, in the light's colour. Mirrors cuts the surface into flat square tiles as a disco ball's: Tile px across (0: smooth), Gap px apart, each reflecting one point of the studio and leaning its own way by Tilt; a deformer after it (Twist, Wave, Spherize…) bends the tiles with the drawing, and turning Env rotation makes them sparkle. Parallax shifts the pattern or picture by its height, as if seen from View angle: animate the angle and the relief seems to have real depth. The shape stays flat for every other effect. SVG, Lottie and the command line leave it out. */
     relief(params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
     relief(name: string, params?: ReliefParams, ...rest: EffectRest<ReliefParams>): this;
+    /** Material. What a solid is made of (a 3D shape, Extrude, Revolve, Inflate, Polyhedron, or Clone 3D of one), worked out per pixel on the GPU (svertikGL), in the document's light and over its own colour, a Texture or a Marble. Glass lets what is behind it through, bent as a lens bends it: Refraction how much (1 not at all, 1.5 glass, 2.4 diamond), Thickness how far that carries it, Tint how much of the solid's colour it takes, Dispersion a rainbow where it bends most. Roughness frosts it, and spreads the shine. With Glass at 0 it is opaque: Metalness makes it metal (the reflection takes its colour), Iridescence a pearl or a soap film whose colours follow the slope (Film), Specular the light's shine. Studio: what it mirrors, a Sky and a Ground that meet at a Horizon (0: a sharp line), turned by Env rotation, with Spots round lights in it; Reflection how much. Glass shows everything painted before it and what shares its 3D space, but not another glass of that space behind it nor its own back. On a flat drawing it does nothing (Relief is for those). SVG and other exports keep the plain solid. */
+    material(params?: MaterialParams, ...rest: EffectRest<MaterialParams>): this;
+    material(name: string, params?: MaterialParams, ...rest: EffectRest<MaterialParams>): this;
     /** Path Wrap. Wraps the drawing along another object's path (its longest one). The drawing's axis follows the path; what is across it moves away from it. `stretch` fills the whole path; `keep` keeps its length and starts at `offset`. */
     pathWrap(params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
     pathWrap(name: string, params?: PathWrapParams, ...rest: EffectRest<PathWrapParams>): this;
@@ -5056,6 +5099,7 @@ export const EFFECT_METHODS = {
   fold: "fold",
   texture: "texture",
   relief: "relief",
+  material: "material",
   pathWrap: "pathwrap",
   followPath: "followpath",
   waveLines: "wavelines",

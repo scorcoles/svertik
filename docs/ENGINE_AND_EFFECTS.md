@@ -1469,7 +1469,24 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `tilt`: number, default `0.15`, 0..1
    - `parallax`: number, default `0`, 0..100, px
    - `view` (**View angle**): angle, default `270`
-3. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. Harder events play louder, larger elements lower (Size pitch), Pitch moves it up or down in semitones, and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
+3. **`material`** (Material, menu 3D): What a solid is made of (a 3D shape, Extrude, Revolve, Inflate, Polyhedron, or Clone 3D of one), worked out per pixel on the GPU (svertikGL), in the document's light and over its own colour, a Texture or a Marble. Glass lets what is behind it through, bent as a lens bends it: Refraction how much (1 not at all, 1.5 glass, 2.4 diamond), Thickness how far that carries it, Tint how much of the solid's colour it takes, Dispersion a rainbow where it bends most. Roughness frosts it, and spreads the shine. With Glass at 0 it is opaque: Metalness makes it metal (the reflection takes its colour), Iridescence a pearl or a soap film whose colours follow the slope (Film), Specular the light's shine. Studio: what it mirrors, a Sky and a Ground that meet at a Horizon (0: a sharp line), turned by Env rotation, with Spots round lights in it; Reflection how much. Glass shows everything painted before it and what shares its 3D space, but not another glass of that space behind it nor its own back. On a flat drawing it does nothing (Relief is for those). SVG and other exports keep the plain solid.
+   - `glass`: number, default `1`, 0..1
+   - `refraction`: number, default `1.5`, 1..2.5
+   - `body` (**Thickness**): number, default `60`, 0..600, px
+   - `tint`: number, default `0.2`, 0..1
+   - `dispersion`: number, default `0.3`, 0..1
+   - `roughness`: number, default `0.1`, 0..1
+   - `specular`: number, default `0.8`, 0..1
+   - `metalness`: number, default `0`, 0..1
+   - `iridescence`: number, default `0`, 0..1
+   - `film`: number, default `1`, 0.1..4
+   - `reflection`: number, default `1`, 0..1
+   - `sky`: color, default `"#dfe8f5"`
+   - `ground`: color, default `"#20242c"`
+   - `horizon`: number, default `0.4`, 0..1
+   - `envRotation` (**Env rotation**): angle, default `0`
+   - `spots`: number, default `0`, 0..200
+4. **`sound`** (Sound, menu Effect): Inside an Event, plays a note each time it fires, with Tone.js: a Material (struck: Wood, Marimba, Metal, Bell, Glass; played: Pluck, Bass, Pad; noises: Paper, Click; drums: Drum, Kick, Snare, Hihat) shaped by its Character: Length stretches or shortens it, Brightness makes it duller or brighter, Echo repeats it and Reverb puts it in a room. Harder events play louder, larger elements lower (Size pitch), Pitch moves it up or down in semitones, and the note sits left or right where it happened (Pan). It plays in the editor while playing and in Play, with a mute button (browsers only allow sound after a click on the page), and goes into the MP4 export as its sound track.
    - `preset` (**Material**): "wood" | "marimba" | "metal" | "bell" | "glass" | "pluck" | "bass" | "pad" | "paper" | "click" | "drum" | "kick" | "snare" | "hihat", default `"wood"`, not animatable
    - `patch`: text, default `""`, not animatable, JSON only, not shown in the editor
    - `volume`: number, default `0.8`, 0..1
@@ -1480,13 +1497,13 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `brightness`: number, default `0`, -1..1
    - `echo`: number, default `0`, 0..1
    - `reverb`: number, default `0`, 0..1
-4. **`castshadow`** (Cast Shadow, menu Style): Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. Stretch (0: off) is light grazing past things that stand up: the shadow is the element stretched away from its base towards Offset, up to Stretch × its height at each point, fading as it goes, so tall parts cast long shadows and low parts short ones (raised Ribs darken the ones behind, flat ones hardly); then Softness is not used.
+5. **`castshadow`** (Cast Shadow, menu Style): Each element (Clone copy, letter, Layers' layer, piece) casts its own soft shadow, drawn just behind it: over the elements before it and under itself. In a stack each layer shades the ones below, and where several are close the shadows add up and the crevices darken. Offset moves the shadow (px), Softness is how far it fades past the outline (px), in Color at Opacity. Made of vectors (the outline, then outlines further out, fainter and fainter, as Feather › Contour), so it exports as it looks; unlike the Shadow filter, which shades the whole drawing at once. Stretch (0: off) is light grazing past things that stand up: the shadow is the element stretched away from its base towards Offset, up to Stretch × its height at each point, fading as it goes, so tall parts cast long shadows and low parts short ones (raised Ribs darken the ones behind, flat ones hardly); then Softness is not used.
    - `offset`: point, default `[0,8]`, px
    - `softness`: number, default `10`, 0..100, px
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.5`, 0..1
    - `stretch`: number, default `0`, 0..5
-5. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
+6. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
    - `mode`: "solid" | "shift" | "gradient" | "random" | "palette" | "field", default `"shift"`, not animatable
    - `palette` (**Colors**): palette, default `["#ff6b5e","#ffc857","#09fdd1","#4d8dff","#b894f6"]`, not animatable, only when `mode` is `palette`
    - `paletteMode` (**Choose**): "random" | "index", default `"random"`, not animatable, only when `mode` is `palette`
@@ -1502,11 +1519,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `variation`: number, default `0.3`, 0..1
    - `seed`: seed, default `1`
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-6. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
+7. **`tint`** (Tint, menu Style): Pushes the colour towards a target colour. Inside Step the amount grows copy by copy (white lightens, black darkens).
    - `color`: color, default `"#ffffff"`
    - `amount`: number, default `0.3`, 0..1
    - `target`: "fill" | "stroke" | "both", default `"fill"`, not animatable
-7. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
+8. **`paint`** (Paint, menu Style): Fill and stroke: lays a colour over the fill (amount 1 replaces it) and adds or changes the stroke: width, opacity, joins, caps, dashes and paint order.
    - `fill`: boolean, default `true`, not animatable
    - `fillColor` (**Color**): color, default `"#09fdd1"`
    - `fillAmount` (**Amount**): number, default `1`, 0..1
@@ -1522,7 +1539,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gap`: number, default `0`, 0..400, px, only when `stroke` is `true`
    - `dashOffset` (**Dash offset**): number, default `0`, -10000..10000, px, only when `stroke` is `true`
    - `behind` (**Behind fill**): boolean, default `false`, not animatable, only when `stroke` is `true`
-8. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. Points: colours placed anywhere on the drawing (Points, each with its colour beside it; drag them on the canvas), blended smoothly between them, each its own colour at its place; Sharpness from soft blends (0) to almost cells (100 %). Up to 16. svertikGL paints them; SVG draws a radial gradient through them, an approximation. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through.
+9. **`gradient`** (Gradient, menu Style): A gradient on the fill or the stroke: linear (with an angle) or radial (centre, radius and focus), with an optional middle colour (`via`) that has its own opacity, for a band denser or fainter than both ends. It spans the whole drawing (a text's whole word, a Clone's whole set) and goes along with it; inside an Each, every letter or copy gets it whole. Points: colours placed anywhere on the drawing (Points, each with its colour beside it; drag them on the canvas), blended smoothly between them, each its own colour at its place; Sharpness from soft blends (0) to almost cells (100 %). Up to 16. svertikGL paints them; SVG draws a radial gradient through them, an approximation. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through.
    - `kind`: "linear" | "radial" | "points", default `"linear"`, not animatable
    - `from`: color, default `"#09fdd1"`, only when `kind` is `linear` or `radial`
    - `to`: color, default `"#5c3cff"`, only when `kind` is `linear` or `radial`
@@ -1545,7 +1562,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `apply` (**Apply to**): "fill" | "stroke", default `"fill"`, not animatable
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable
    - `opacity`: number, default `1`, 0..1
-9. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through.
+10. **`imagefill`** (Image Fill, menu Style): Fills each shape from a raster image object in the scene. Hide source is on by default: the image stays available as a fill but is not drawn or treated as a separate physics body. Turn it off to show the source object. Cover preserves proportions and crops, Contain preserves proportions and leaves the fill colour behind, and Stretch fills the whole shape. Local (default) keeps the picture on the drawing: Crack shards and Voronoi cells share one frame from the original bounds and carry their part as they move (with Gravity too), and each Clone copy shows the whole picture fitted to its drawing. World lays it over the document, and the shapes are windows on it. Rotation turns it; Repeat tiles it (Mirror turns every other tile over) on the GPU, while SVG draws one picture. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through.
    - `source`: node, default `""`, not animatable
    - `hideSource` (**Hide source**): boolean, default `true`, not animatable
    - `fit`: "cover" | "contain" | "stretch", default `"cover"`, not animatable
@@ -1556,52 +1573,52 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `repeat`: "none" | "repeat" | "mirror", default `"none"`, not animatable
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable
    - `opacity`: number, default `1`, 0..1
-10. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter). Contour: the fade follows the real outline of each separate piece (every blob of a Metaball), as Bands outlines further and further out, more and more transparent. Radial: one native radial gradient from the centre of the whole drawing (a text's whole word, a Clone's whole set); inside an Each, each element gets its own, much lighter for hundreds of round copies (dots, particles).
+11. **`feather`** (Feather, menu Style): Softens a solid fill outwards from its edge, keeping it solid inside, with vectors (no raster filter). Contour: the fade follows the real outline of each separate piece (every blob of a Metaball), as Bands outlines further and further out, more and more transparent. Radial: one native radial gradient from the centre of the whole drawing (a text's whole word, a Clone's whole set); inside an Each, each element gets its own, much lighter for hundreds of round copies (dots, particles).
    - `mode`: "contour" | "radial", default `"contour"`, not animatable
    - `softness`: number, default `0.2`, 0..0.6, fraction
    - `bands`: number, default `12`, 3..32, not animatable, only when `mode` is `contour`
-11. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
+12. **`mask`** (Mask, menu Style): Native SVG mask: the object only shows where another object lets it (`source`). `shape`: inside the mask's shape (`invert`: outside). `luminance`: the mask's colours decide (white shows, black hides; a gradient gives soft fades). Whole elements discards copies crossing the boundary instead of clipping them (shape mode). The mask can be hidden and still works.
    - `source` (**Mask**): node, default `""`
    - `mode`: "shape" | "luminance", default `"shape"`, not animatable
    - `whole` (**Whole elements**): boolean, default `false`, not animatable, only when `mode` is `shape`
    - `invert`: boolean, default `false`, not animatable, only when `mode` is `shape`
-12. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
+13. **`opacity`** (Opacity, menu Style): Makes the drawing transparent. With Range or Field, letters or pieces that appear or fade away.
    - `opacity`: number, default `0.5`, 0..1
-13. **`brightness`** (Brightness, menu Filters): Lighter or darker picture: every channel multiplied (negative darkens). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+14. **`brightness`** (Brightness, menu Filters): Lighter or darker picture: every channel multiplied (negative darkens). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `0.2`, -1..1
-14. **`contrast`** (Contrast, menu Filters): More or less difference between light and dark, about mid grey. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+15. **`contrast`** (Contrast, menu Filters): More or less difference between light and dark, about mid grey. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `0.2`, -1..1
-15. **`levels`** (Levels, menu Filters): Stretches the tones: Black point becomes black and White point white, the rest spread between them. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+16. **`levels`** (Levels, menu Filters): Stretches the tones: Black point becomes black and White point white, the rest spread between them. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `black` (**Black point**): number, default `0.1`, 0..0.95
    - `white` (**White point**): number, default `0.9`, 0.05..1
-16. **`shadows`** (Shadows, menu Filters): Lifts the dark tones (negative sinks them), leaving black, white and the mid tones almost as they are. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+17. **`shadows`** (Shadows, menu Filters): Lifts the dark tones (negative sinks them), leaving black, white and the mid tones almost as they are. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `0.4`, -1..1
-17. **`highlights`** (Highlights, menu Filters): Brings the light tones down (positive brightens them), leaving the shadows. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+18. **`highlights`** (Highlights, menu Filters): Brings the light tones down (positive brightens them), leaving the shadows. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `-0.4`, -1..1
-18. **`gamma`** (Gamma, menu Filters): Bends the tones: above 1 lighter mid tones, below 1 darker; black and white stay. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+19. **`gamma`** (Gamma, menu Filters): Bends the tones: above 1 lighter mid tones, below 1 darker; black and white stay. Applied before the colour adjustments. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `gamma`: number, default `1.4`, 0.2..5
-19. **`fade`** (Fade, menu Filters): Lifts the blacks towards grey: a matte, faded print. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+20. **`fade`** (Fade, menu Filters): Lifts the blacks towards grey: a matte, faded print. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `0.5`, 0..1
-20. **`saturation`** (Saturation, menu Filters): More or less colour: −100 % is grey, positive makes colours more vivid. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+21. **`saturation`** (Saturation, menu Filters): More or less colour: −100 % is grey, positive makes colours more vivid. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `-1`, -1..1
-21. **`vibrance`** (Vibrance, menu Filters): Saturates the dull colours more than the vivid ones, so skin doesn't overdo it. Applied after the colour adjustments; SVG draws it as a plain saturation. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+22. **`vibrance`** (Vibrance, menu Filters): Saturates the dull colours more than the vivid ones, so skin doesn't overdo it. Applied after the colour adjustments; SVG draws it as a plain saturation. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `0.5`, -1..1
-22. **`hue`** (Hue, menu Filters): Turns every colour around the colour wheel by Angle. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+23. **`hue`** (Hue, menu Filters): Turns every colour around the colour wheel by Angle. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `angle`: angle, default `90`
-23. **`temperature`** (Temperature, menu Filters): Warmer (more red, less blue) or cooler. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+24. **`temperature`** (Temperature, menu Filters): Warmer (more red, less blue) or cooler. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `0.4`, -1..1
-24. **`tintbalance`** (Tint balance, menu Filters): Magenta (positive) or green: Temperature's partner in a white balance. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+25. **`tintbalance`** (Tint balance, menu Filters): Magenta (positive) or green: Temperature's partner in a white balance. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `0.4`, -1..1
-25. **`sepia`** (Sepia, menu Filters): Brownish old-photo tones, by Amount. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+26. **`sepia`** (Sepia, menu Filters): Brownish old-photo tones, by Amount. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `1`, 0..1
-26. **`colorize`** (Colorize, menu Filters): The picture in one Color, each pixel as light as it was; Amount is how much of the way. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+27. **`colorize`** (Colorize, menu Filters): The picture in one Color, each pixel as light as it was; Amount is how much of the way. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `1`, 0..1
    - `color`: color, default `"#e0a060"`
-27. **`invert`** (Invert, menu Filters): A negative of the picture, by Amount (50 % is flat grey). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+28. **`invert`** (Invert, menu Filters): A negative of the picture, by Amount (50 % is flat grey). An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `amount`: number, default `1`, 0..1
-28. **`posterize`** (Posterize, menu Filters): Few tones: each channel cut into Levels steps. Applied after the colour adjustments; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+29. **`posterize`** (Posterize, menu Filters): Few tones: each channel cut into Levels steps. Applied after the colour adjustments; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `levels`: number, default `4`, 2..16
-29. **`threshold`** (Threshold, menu Filters): Black and white only: white where the pixel is lighter than Level. Applied last; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
+30. **`threshold`** (Threshold, menu Filters): Black and white only: white where the pixel is lighter than Level. Applied last; a second one replaces the first. An image adjustment (Filters › Image adjustments): only on images, cheap on the GPU and in SVG, and it adds up with the others in the stack's order.
    - `level`: number, default `0.5`, 0..1
 
 ### 7.5 SVG filters (`kind: "filter"`): applied by the browser after the whole stack
@@ -2355,6 +2372,23 @@ The 3D shapes are primitives of their own, made solid by one of these inside the
 All take `rotateX`, `rotateY`, `rotateZ` and `perspective` (turned Z, then Y about the solid's own upright axis, then X towards the viewer, so its uprights stay upright; round faces are shaded smoothly, creases over 40° stay sharp) as Transform 3D (Extrude also `pivot`; Revolve turns about the middle of its axis). The faces are flat shapes drawn from the furthest to the nearest (by their centres), the ones turned away left out, each an element (`clone` index), so Each, Color or Explosion act face by face. Each face takes its paint's colour lit by the document light (Document › Lighting; a default one when it is off): as its own colour facing the viewer straight, darker turned away from the light, brighter towards it, with a shine; `shade` (0–1) is how much. Curves are sampled, so round sides are faceted. They work everywhere (SVG, Lottie, CLI, GPU). One solid per object: two solids that cross don't cut each other, they overlap by layer order.
 
 In svertikGL a solid goes to the GPU whole: turning it, moving the camera or the light costs next to nothing, and it is lit at each pixel. That holds while it is opaque and only Texture (Local mapping, not Contours nor blended), Marble, Clone 3D, Transform 3D or filters follow it; translucent or blended, or with any other effect after it (Color, Explosion, Each…), its faces are worked out one by one every frame: thousands of them are slow.
+
+### Material (glass, metal, pearl)
+
+Material (`material`, 3D menu, svertikGL only; SVG keeps the plain solid) says what a solid is made of: a 3D shape, Extrude, Revolve, Inflate, Polyhedron or a Clone 3D of one, over its colour, a Texture or a Marble, in the document's light. The solid stays whole on the GPU, so Clone 3D, Transform 3D, Texture and Marble may go before or after it.
+
+- **Glass** (`glass` 0–1) shows what is behind it through a lens: `refraction` (1: none, 1.5: glass, 2.4: diamond), `body` px of thickness (how far what is seen is carried), `tint` (how much of the solid's own colour it takes), `dispersion` (a rainbow where it bends most) and `roughness` (frosted).
+- **Opaque** (`glass: 0`): `metalness`, `iridescence` with `film`, `specular`, `roughness`.
+- **Studio**: `reflection` of a `sky` and a `ground` that meet at a `horizon`, turned by `envRotation`, with `spots` round lights.
+
+Glass looks through to everything painted before it and to what shares its 3D space (particles and a Swarm's elements in front of it stay in front, and are seen through it as well). Two glasses of one space don't show each other, nor does a glass show its own back. Glass needs something behind it: over an empty background only its reflections are seen.
+
+```json
+[
+  { "id": "swell", "type": "inflate", "params": { "amount": 0.6, "detail": 64 } },
+  { "id": "glass", "type": "material", "params": { "glass": 1, "refraction": 1.5, "body": 120, "tint": 0, "dispersion": 0.45, "roughness": 0, "horizon": 0.12 } }
+]
+```
 
 ## Document light (`light`)
 
