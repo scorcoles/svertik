@@ -104,7 +104,7 @@ export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierIns
 }
 
 /** The effects that make a solid, and those after which it is still one. */
-const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate']), SOLID_KEEPERS = new Set(['texture', 'marble', 'material', 'clone3d', 'rotate3d']);
+const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate']), SOLID_KEEPERS = new Set(['texture', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d']);
 
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 

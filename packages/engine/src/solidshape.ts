@@ -14,7 +14,7 @@ import type { ResolvedLight } from './scene';
  */
 export interface SolidBatch {
   kind: 'solid'; faces: Face[]; body: object; uvs: object; /** Copies of those faces (Clone 3D), each where its rows say. */ copies?: SolidCopies; view: number[]; centre: Vec2; distance: number; seen: SolidView;
-  light: ResolvedLight | undefined; shade: number; outline: SubPath[]; reach: [number, number];
+  light: ResolvedLight | undefined; shade: number; /** How opaque its paint is (absent: all of it). */ alpha?: number; outline: SubPath[]; reach: [number, number];
 }
 
 export const solidBatchOf = (shape: Shape): SolidBatch | null => { const b = shape.batch as SolidBatch | undefined; return b?.kind === 'solid' ? b : null; };
@@ -95,27 +95,33 @@ export function seenBox(corners: Corners, m: readonly number[], centre: Vec2, di
   return { outline: box(x0, y0, x1, y1), reach: [least, most] };
 }
 
-/** Whether the renderer can draw faces of this paint itself: opaque, in plain colour, a liquid or a Texture laid on it. */
-function plain(base: Shape, paint: Face['paint'], laid: boolean): boolean {
-  const s = base.style, one = (v: unknown) => v === undefined || Number(v) >= 1;
-  if (!one(s.opacity) || !one(s['fill-opacity']) || (paint === 'stroke' && !one(s['stroke-opacity']))) return false;
-  if ((s['mix-blend-mode'] ?? 'normal') !== 'normal' || (parseColor(s[paint])?.[3] ?? 1) < 1) return false;
+/** How opaque a face is by its own paint. */
+function alphaOf({ base: { style: s }, paint }: Face): number {
+  const one = (v: unknown) => (v === undefined ? 1 : Math.min(1, Math.max(0, Number(v))));
+  return one(s.opacity) * one(s[paint === 'stroke' ? 'stroke-opacity' : 'fill-opacity']) * (parseColor(s[paint])?.[3] ?? 1);
+}
+
+/** Whether the renderer can draw faces of this paint itself: in plain colour, a liquid or a Texture laid on it. */
+function plain(base: Shape, laid: boolean): boolean {
+  if ((base.style['mix-blend-mode'] ?? 'normal') !== 'normal') return false;
   if (base.image || base.imageFill || base.relief || base.deform?.length || base.batch || base.packed || base.marble || base.sand || base.wrap?.length) return false;
   const t = base.texture;
   if (t && (t.mapping !== 'local' || t.pattern === 'contours' || (t.pattern === 'custom' && t.formula?.includes('pixel.d')))) return false;
   return laid || (!t && !base.liquid);
 }
-const fits = new WeakMap<readonly Face[], boolean>();
-function drawable(faces: readonly Face[]): boolean {
+/** How opaque faces the renderer can draw are, all of them alike; null when it can't. */
+const fits = new WeakMap<readonly Face[], number | null>();
+function drawable(faces: readonly Face[]): number | null {
   let ok = fits.get(faces);
   if (ok === undefined) {
     const known = new Set<string>(), ids = new Map<Shape, number>();
+    const alpha = faces.length ? alphaOf(faces[0]!) : 1;
     ok = faces.length > 0 && faces.every((f) => {
       let id = ids.get(f.base);
       if (id === undefined) ids.set(f.base, (id = ids.size));
       const laid = f.uv?.length === f.points.length, key = `${id}${f.paint}${laid}`;
-      return known.has(key) || (plain(f.base, f.paint, laid) && !!known.add(key));
-    });
+      return known.has(key) || (plain(f.base, laid) && Math.abs(alphaOf(f) - alpha) < 1e-6 && !!known.add(key));
+    }) ? alpha : null;
     fits.set(faces, ok);
   }
   return ok;
@@ -124,9 +130,10 @@ function drawable(faces: readonly Face[]): boolean {
 /** A solid seen and lit: one shape for the renderer to draw (`one`, when it can), or a shape per face, from the furthest to the nearest. */
 export function showSolid(viewBox: Geometry['viewBox'], model: Omit<SolidModel, 'shapes'>, light: ResolvedLight | undefined, one: boolean): Geometry {
   const v = model.seen ?? model.view, { faces, copies } = model;
-  if (one && drawable(faces)) {
+  const alpha = one ? drawable(faces) : null;
+  if (alpha !== null) {
     const body = model.body ?? faces, view = rowsOf((q) => turned(v, q)), { outline, reach } = seenBox(cornersOf(faces, body, copies), view, v.pivot, v.distance);
-    const batch: SolidBatch = { kind: 'solid', faces, body, uvs: model.uvs ?? body, ...(copies ? { copies } : {}), view, centre: v.pivot, distance: v.distance, seen: v, light, shade: model.shade, outline, reach };
+    const batch: SolidBatch = { kind: 'solid', faces, body, uvs: model.uvs ?? body, ...(copies ? { copies } : {}), view, centre: v.pivot, distance: v.distance, seen: v, light, shade: model.shade, ...(alpha < 1 ? { alpha } : {}), outline, reach };
     const first = faces[0]!, shapes: Shape[] = [{ subpaths: outline, style: { fill: first.base.style[first.paint] ?? '#808080', stroke: 'none' }, clone: 0, batch }];
     return { viewBox, shapes, solid3d: { ...model, shapes } };
   }

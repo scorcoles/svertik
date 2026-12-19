@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bounds, builtins, createEngine, solidBatchOf, type SceneV1 } from '@svertik/engine';
 import { glModifiers } from '../src/modifiers';
-import { solidMesh } from '../src/solids';
+import { solidAlpha, solidMesh } from '../src/solids';
 
 type Extra = { opacity?: number; transform?: object; params?: object };
 const object = (stack: object[], shape = 'rectangle', { params = {}, ...extra }: Extra = {}) => ({ kind: 'shape', id: 'o', name: 'O', shape, params, stack: stack.map((m, i) => ({ id: `m${i}`, params: {}, ...m })), ...extra });
@@ -21,10 +21,8 @@ describe('Solids on the GPU', () => {
     expect(batchOf([{ type: 'extrude' }, stripes, { type: 'clone3d' }, { type: 'rotate3d' }])).not.toBeNull();
     expect(batchOf([], 'sphere', { transform: { x: 50, y: 20, scale: 2, rotation: 30 } })).not.toBeNull();
   });
-  it('go by faces for an effect that works on them, and when they are seen through', () => {
+  it('go by faces for an effect that works on them', () => {
     for (const stack of [[{ type: 'extrude' }, { type: 'color' }], [{ type: 'extrude' }, { type: 'voronoi' }], [{ type: 'extrude' }, { type: 'texture', params: { mapping: 'world' } }]]) expect(batchOf(stack)).toBeNull();
-    expect(batchOf([], 'cube', { opacity: 0.5 })).toBeNull();
-    expect(batchOf([], 'cube', { params: { fillColor: '#ff000080' } })).toBeNull();
   });
   it('are as large on the page as their faces', () => {
     for (const stack of [[{ type: 'inflate' }], [{ type: 'extrude' }, { type: 'clone3d' }, { type: 'rotate3d' }]]) {
@@ -50,6 +48,14 @@ describe('Solids on the GPU', () => {
     }
     // A square with a hole and an island in it, and another square beside it.
     expect(sum).toBeCloseTo(400 - 100 + 16 + 400, 3);
+  });
+  it('stay whole when they are translucent or blended', () => {
+    for (const extra of [{ opacity: 0.5 }, { blend: 'screen' }]) expect(batchOf([{ type: 'inflate' }, { type: 'material' }], 'rectangle', extra as Extra)).not.toBeNull();
+    const alpha = (stack: object[], extra: Extra) => { const [shape] = shapesOf(stack, 'cube', extra); return solidAlpha(shape!, solidBatchOf(shape!)!); };
+    expect(alpha([], {})).toBe(1);
+    expect(alpha([], { opacity: 0.5 })).toBeCloseTo(0.5);
+    expect(alpha([{ type: 'opacity', params: { opacity: 0.5 } }, { type: 'clone3d' }], { opacity: 0.5 })).toBeCloseTo(0.25);
+    expect(alpha([], { opacity: 0.5, params: { fillColor: '#ff000080' } })).toBeCloseTo(0.25, 2);
   });
   it('stay whole under a Material, before or after what else keeps them', () => {
     const glass = { type: 'material', params: { glass: 1, refraction: 9 } };

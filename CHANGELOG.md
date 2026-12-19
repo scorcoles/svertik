@@ -12,6 +12,7 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 - A Texture on a solid leaves it a solid: Clone 3D and the 3D camera work after it, it cuts the solids it crosses pixel by pixel, and its faces are painted together, several times faster.
 - Solids (3D shapes, Extrude, Revolve, Polyhedron, Inflate and their Clone 3D) are turned and lit by the GPU, at each pixel: one that turns, or a 3D camera that goes round, takes about a millisecond where it took tens. A solid that goes through a flat drawing is cut cleanly by it.
+- A translucent or blended solid, or one with an Opacity after it, stays whole on the GPU: lowering its opacity costs nothing, where it took each face apart every frame.
 - Play's buttons are their icon alone, with no frame or background, in black or white, whichever shows over the scene; they stand out under the pointer.
 - Swarm goes round solids (Avoid, with Depth) some twenty times faster: how far their surface is is worked out once for each solid, finer than before, and goes with it as it turns, moves or is copied by Clone 3D (64 of them at most).
 - Swarm takes up to 32 goals on the GPU (8 before). With Aim › Outline each element keeps its own spot while the goals move and goes with them, and placing them costs a fraction of what it did.

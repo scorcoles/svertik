@@ -39,7 +39,7 @@ import { gridTexture } from './grids';
 import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
-import { partColour, partGeometry, placeCopies, solidLook, createFinish, type Finish, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
+import { partColour, partGeometry, placeCopies, solidAlpha, solidLook, createFinish, type Finish, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -606,7 +606,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
   const paintId = (built: object): number => { let id = paintIds.get(built); if (id === undefined) paintIds.set(built, (id = ++paintCount)); return id; };
   const patternPool = new Map<string, { u: ReturnType<typeof textureUniforms>; fill: TextureFill; material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[]; used: number; frame: number }[]>();
   /** The solids drawn whole (solids.ts): a mesh for each stretch of one paint, and the shaders of those in plain colours. */
-  const solidPool = new Map<string, { mesh: PassMesh; colours: string; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null }>(), solidLooks = new Map<string, MeshBasicMaterial>();
+  const solidPool = new Map<string, { mesh: PassMesh; /** Translucent: where its nearest side stands, painted before it. */ ahead?: PassMesh; colours: string; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null }>(), solidLooks = new Map<string, MeshBasicMaterial>();
   const dropPattern = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropLiquid = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; walls: BufferGeometry; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); b.walls.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
@@ -1700,13 +1700,14 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
 
       /** Draws a solid left whole to the GPU (solids.ts): a mesh for each stretch of its faces in one paint. */
       const solidsSeen = new Map<string, number>();
-      // Glass waits for the rest of its space: it is painted over what it lets through, a picture of it all (filters.ts).
-      let clearMeshes: PassMesh[] = [];
+      // Glass and translucent solids wait for the rest of their space and go over it, the furthest first (glass, over a
+      // picture of it all: filters.ts).
+      let clearMeshes: { near: number; meshes: PassMesh[] }[] = [];
       let clearSpace: object | null = null;
       const flushClear = () => {
         if (!clearMeshes.length) return;
         flushFaces(); flushWet(); flush(); closeSheet();
-        for (const mesh of clearMeshes) { mesh.renderOrder = order++; group.add(mesh); batches++; }
+        for (const mesh of clearMeshes.sort((a, b) => a.near - b.near).flatMap((one) => one.meshes)) { mesh.renderOrder = order++; group.add(mesh); batches++; }
         clearMeshes = []; clearSpace = null;
       };
       const finishOf = (fill: FinishFill): { finish: Finish; looks: Map<string, MeshBasicMaterial>; frame: number } => {
@@ -1717,8 +1718,9 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         return built;
       };
       const drawSolid = (shape: Shape, batch: SolidBatch, stands: Slice) => {
-        const affine = moved(batch.outline, shape.subpaths);
-        if (!affine) return;
+        const affine = moved(batch.outline, shape.subpaths), alpha = solidAlpha(shape, batch);
+        if (!affine || !(alpha > 0)) return;
+        const ahead: PassMesh[] = [], after: PassMesh[] = [];
         const mesh = solidMesh(batch), look = solidLook(shape, batch), toned = !!shape.tone;
         const values = solidValues();
         writeSolid(values, shape, batch, affine, stands);
@@ -1738,11 +1740,11 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           const built = paint ? ('spec' in paint ? ofLiquid(paint) : ofPattern(paint)) : null, looks = built?.solids ?? solidLooks;
           let finished = fill && finishes.get(fill);
           if (fill && !finished) finishes.set(fill, (finished = finishOf(fill)));
-          const clear = !!fill && fill.glass > 0, own3 = finished ? `${look}|${clear}|${built ? paintId(built) : ''}` : look, kept = finished?.looks ?? looks;
+          const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', own3 = finished ? `${look}|${way}|${built ? paintId(built) : ''}` : `${look}|${way}`, kept = finished?.looks ?? looks;
           let material = kept.get(own3);
           if (!material) {
             const on = !built ? undefined : 'sim' in built ? (at: N) => built.sim.inks!.colour(at) : (at: N) => patternColour(built.fill, built.u, at);
-            kept.set(own3, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, clear)));
+            kept.set(own3, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way)));
             made++;
           }
           const key = `${sourceId(mesh)}|${start}|${count}`, n = solidsSeen.get(key) ?? 0;
@@ -1777,11 +1779,26 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           held.mesh.userData.solid = own;
           held.mesh.userData.wrap = wrap;
           held.mesh.userData.glass = clear ? { finish: finished!.finish, of: shape } : undefined;
-          if (clear) { clearMeshes.push(held.mesh); clearSpace = stands.space; continue; }
+          if (way === 'through') {
+            let first = solidLooks.get(`${look}|ahead`);
+            if (!first) { solidLooks.set(`${look}|ahead`, (first = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), undefined, undefined, 'ahead'))); made++; }
+            if (!held.ahead) {
+              held.ahead = new Mesh(held.mesh.geometry, first);
+              held.ahead.frustumCulled = false;
+              held.ahead.matrixAutoUpdate = false;
+            }
+            held.ahead.geometry = held.mesh.geometry;
+            held.ahead.material = first;
+            held.ahead.userData.solid = own;
+            held.ahead.userData.wrap = wrap;
+            ahead.push(held.ahead);
+          }
+          if (way !== 'solid') { after.push(held.mesh); continue; }
           held.mesh.renderOrder = order++;
           group.add(held.mesh);
           batches++;
         }
+        if (after.length) { const [least, most] = shape.space?.reach ?? batch.reach; clearMeshes.push({ near: least! + most!, meshes: [...ahead, ...after] }); clearSpace = stands.space; }
       };
 
       /** Draws a Particles left to the GPU (particles.ts): `shape` stands for them all. */
