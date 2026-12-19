@@ -83,6 +83,8 @@ export interface ShapeNode extends NodeBase {
   kind: 'shape';
   shape: string;
   params: Record<string, unknown>;
+  /** Model: the 3D model itself, as `packModel` writes it (from a GLB, `readGlb`). */
+  mesh?: string;
 }
 
 export interface ClockModulation { type: 'oscillate' | 'wiggle' | 'pulse' | 'shake'; params?: Record<string, unknown>; enabled?: boolean }

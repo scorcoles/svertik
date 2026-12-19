@@ -17,6 +17,7 @@ import type { ModifierInstance } from './engine';
 import type { ModifierDef, ParamSchema } from './modifier';
 import { builtins } from './modifiers';
 import { shapeRegistry } from './shapes';
+import { modelKey, modelOf } from './model3d';
 
 export interface SceneReport {
   errors: string[];
@@ -198,6 +199,7 @@ export function validateScene(value: unknown, modifiers: readonly ModifierDef<an
         else {
           n.params ??= {};
           checkParams(def.params, n.params, name(n));
+          if (n.shape === 'model' && !(n.mesh && modelOf(modelKey(n.mesh)))) warnings.push(`${name(n)}: a Model needs its "mesh" (svertik model file.glb makes one); it draws nothing`);
         }
       }
       n.stack ??= [];

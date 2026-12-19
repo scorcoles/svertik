@@ -2,6 +2,7 @@
   import { t } from '@svertik/ui';
   import { IconButton, type IconName } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
+  import { importModel } from './model-import';
 
   let { editor }: { editor: Editor } = $props();
   // The Platonic ones are one shape with its Solid; the rest, a shape each.
@@ -12,12 +13,19 @@
     ['sphere', 'Sphere'], ['cube', 'Cube'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['torus', 'Torus'], ['prism', 'Prism'], ['pyramid', 'Pyramid'],
     ['tetrahedron', 'Tetrahedron'], ['octahedron', 'Octahedron'], ['dodecahedron', 'Dodecahedron'], ['icosahedron', 'Icosahedron'],
   ];
+  let modelInput = $state<HTMLInputElement>();
+  async function addModel(files: FileList | null) {
+    for (const file of Array.from(files ?? [])) { const said = await importModel(editor, file); if (said) editor.notice = said; }
+    if (modelInput) modelInput.value = '';
+  }
 </script>
 
 <div class="solids" role="toolbar" aria-label={t('3D primitives')} aria-orientation="vertical">
   {#each SOLIDS as [id, label] (id)}
     <IconButton icon={`solid-${id}` as IconName} label={t('{tool} — adds it in the center: a shape made solid by its effect, all editable', { tool: label })} disabled={!editor.scene} onclick={() => addSolid(id)} />
   {/each}
+  <IconButton icon="solid-model" label={t('Model — a 3D model from a GLB file, with its colors and pictures')} disabled={!editor.scene} onclick={() => modelInput?.click()} />
+  <input bind:this={modelInput} type="file" accept=".glb,.gltf" multiple hidden onchange={(e) => addModel(e.currentTarget.files)} />
 </div>
 
 <style>

@@ -2,12 +2,13 @@
 //   svertik render <input> [-o out.svg|.png] [--time s] [--scale n] [--background colour]
 //                          [--frames folder] [--fps n] [--font "Name=path.ttf"]
 //   svertik bake <input> [-o out.json] [--seconds s] [--samples n] [--effect id] [--apart]
+//   svertik model <file.glb> [-o out.json]
 //   svertik info <input>
 //   svertik effects [--json]
 //   svertik docs [folder]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { detachBakes } from '@svertik/engine';
+import { detachBakes, GlbError, packModel, readGlb } from '@svertik/engine';
 import { generateDocs, updateGuide } from './docs';
 import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, registerFontFile, renderPNG, renderSVG } from './lib';
 
@@ -27,6 +28,9 @@ const HELP = `svertik: draws svertik projects (JSON, SVG, or svertikJS scripts: 
       --samples <n>       positions a second (default 60)
       --effect <id>       only this Gravity or Physics
       --apart             each bake in a file of its own next to the project
+  svertik model <file.glb> [-o out.json]
+                                a project with that 3D model in it, as a Model object (60000 triangles at most;
+                                the editor makes larger ones lighter)
   svertik info <input>          summarises objects, effects and animation
   svertik effects [--json]      lists the effects and primitives with their parameters
   svertik docs [folder]         writes the reference in Markdown (default: packages/engine/docs)
@@ -62,6 +66,13 @@ try {
     const d = describeEffects();
     if (args.includes('--json')) process.stdout.write(JSON.stringify(d, null, 2) + '\n');
     else for (const e of [...d.effects, ...d.shapes.map((s) => ({ ...s, kind: 'shape' }))]) process.stdout.write(`${e.type.padEnd(12)} ${String(e.kind).padEnd(10)} ${Object.keys(e.params).join(', ')}\n`);
+  } else if (command === 'model') {
+    if (!input) fail('missing input (svertik model <file.glb>)');
+    const name = basename(input).replace(/\.(glb|gltf)$/i, ''), out = flag('-o') ?? flag('--out') ?? join(dirname(input), `${name}.json`);
+    const { model, triangles, left } = await readGlb(readFileSync(input), { most: 60_000 }).catch((e: unknown) => fail(e instanceof GlbError && e.problem === 'too-large' ? `${input} has ${e.detail} triangles, more than 60000: open it in the editor, which makes it lighter` : e instanceof Error ? e.message.replace(/^svertik: /, '') : String(e)));
+    const scene = { version: 1, document: { width: 800, height: 600 }, objects: [{ kind: 'shape', id: 'model', name, shape: 'model', params: { size: 400 }, mesh: packModel(model), stack: [] }] };
+    writeFileSync(out, JSON.stringify({ svertik: 'project', version: 1, name, scene }, null, 2) + '\n');
+    process.stdout.write(`${out}: ${triangles[1]} triangles${left.length ? `, without its ${left.join(', ')}` : ''}\n`);
   } else {
     if (!input) fail(`missing input (svertik ${command} <file>)`);
     await registerBundledFonts();

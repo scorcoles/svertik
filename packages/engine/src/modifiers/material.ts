@@ -41,6 +41,6 @@ export const material = defineModifier({
       roughness: share(p.roughness), specular: share(p.specular), metalness: share(p.metalness), iridescence: share(p.iridescence), film: Math.max(0.1, p.film),
       reflection: share(p.reflection), sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#20242c'), horizon: share(p.horizon), envRotation: p.envRotation, spots: Math.max(0, Math.round(p.spots)),
     };
-    return repaintedSolid(geo, solid, ctx.light, (base) => ({ ...base, finish }));
+    return repaintedSolid(geo, solid, ctx.light, (base) => ({ ...base, finish }), undefined, JSON.stringify(finish));
   },
 });

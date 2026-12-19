@@ -7,6 +7,7 @@ svertik is alpha software. Save project files regularly.
 ### Added
 - Image Fill on solids (3D shapes, Extrude, Revolve, Inflate, Polyhedron): the picture wraps the surface and turns with it, and the solid stays whole on the GPU, with Material (a label on glass, a photo in chrome; its new Picture says how much it covers the glass), Clone 3D and the 3D camera.
 - Bevel (3D menu): the sharp edges and corners of a solid (3D shapes, Extrude with letters and holes, Revolve, Polyhedron) made round or cut flat, as wide as fits where it is thin. Pictures and Textures go on over the edge, and the solid stays whole on the GPU. Presets: Soft edge, Pebble, Chamfer.
+- 3D models: drop a GLB on the editor, open it, or use Model in the 3D primitives. It comes in with its materials' colours and pictures as one more solid, so Material, Image Fill, Texture, Clone 3D and a 3D camera work on it, whole on the GPU. Heavy ones are made lighter (60,000 triangles). `svertik model file.glb` makes a project of one.
 
 ### Changed
 - The Bevel filter (light and shade on the edges of a flat drawing) is now Emboss (`emboss`).

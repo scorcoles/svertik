@@ -708,6 +708,34 @@ export function platonic(a?: string | PlatonicParams, b?: PlatonicParams): Shape
   return typeof a === 'string' ? new Shape("platonic", a, b as Record<string, unknown>) : new Shape("platonic", undefined, a as Record<string, unknown>);
 }
 
+export interface ModelParams {
+  /** Size. Default 300. 1 to …. In px. */
+  size?: Num;
+  /** Colors. Default "model". */
+  paint?: "model" | "one";
+  /** Rotate X. Default -15. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. */
+  perspective?: Num;
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+  /** Fill. Default true. */
+  fill?: boolean | string;
+  /** Fill color. Default "#d9d9d9". Only when paint is one. */
+  fillColor?: string;
+}
+
+/** Model */
+export function model(params?: ModelParams): Shape;
+export function model(name: string, params?: ModelParams): Shape;
+export function model(a?: string | ModelParams, b?: ModelParams): Shape {
+  return typeof a === 'string' ? new Shape("model", a, b as Record<string, unknown>) : new Shape("model", undefined, a as Record<string, unknown>);
+}
+
 export interface RandomWaveParams {
   /** Default 900. 1 to …. In px. */
   width?: Num;
@@ -3493,6 +3521,30 @@ export function polyhedron(params?: PolyhedronParams, ...rest: EffectRest<Polyhe
 export function polyhedron(name: string, params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): Effect<PolyhedronParams>;
 export function polyhedron(...args: unknown[]): Effect<PolyhedronParams> { return effect<PolyhedronParams>("polyhedron", ...(args as [])); }
 
+export interface MeshParams {
+  /** Mesh. Default "". */
+  mesh?: string;
+  /** Colors. Default "model". */
+  paint?: "model" | "one";
+  /** Rotate X. Default -25. */
+  rotateX?: Num;
+  /** Rotate Y. Default -30. */
+  rotateY?: Num;
+  /** Rotate Z. Default 0. */
+  rotateZ?: Num;
+  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  perspective?: Num;
+  /** Pivot. Default [0.5,0.5]. In fractions of the size. */
+  pivot?: [Num, Num];
+  /** Shade. Default 1. 0 to 1. */
+  shade?: Num;
+}
+
+/** Mesh. The 3D model that an object of shape Model carries (made from a GLB file: drop it on the editor, or svertik model on the command line), with its own colours and pictures, or all in one colour (Colors: one). The object puts this effect in by itself: there is nothing to add by hand. */
+export function mesh(params?: MeshParams, ...rest: EffectRest<MeshParams>): Effect<MeshParams>;
+export function mesh(name: string, params?: MeshParams, ...rest: EffectRest<MeshParams>): Effect<MeshParams>;
+export function mesh(...args: unknown[]): Effect<MeshParams> { return effect<MeshParams>("mesh", ...(args as [])); }
+
 export interface Clone3dParams {
   /** Mode. Default "grid". */
   mode?: "grid" | "radial" | "sphere" | "line";
@@ -4930,6 +4982,9 @@ declare module './core' {
     /** Polyhedron. Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them. */
     polyhedron(params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
     polyhedron(name: string, params?: PolyhedronParams, ...rest: EffectRest<PolyhedronParams>): this;
+    /** Mesh. The 3D model that an object of shape Model carries (made from a GLB file: drop it on the editor, or svertik model on the command line), with its own colours and pictures, or all in one colour (Colors: one). The object puts this effect in by itself: there is nothing to add by hand. */
+    mesh(params?: MeshParams, ...rest: EffectRest<MeshParams>): this;
+    mesh(name: string, params?: MeshParams, ...rest: EffectRest<MeshParams>): this;
     /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) or Sphere (Count spread evenly over a sphere of Radius, Phase turns it); in Radial and Sphere, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
     clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
@@ -5194,6 +5249,7 @@ export const EFFECT_METHODS = {
   revolve: "revolve",
   inflate: "inflate",
   polyhedron: "polyhedron",
+  mesh: "mesh",
   clone3d: "clone3d",
   tunnel: "tunnel",
   castShadow: "castshadow",

@@ -1,3 +1,4 @@
+import { modelKey } from './model3d';
 import { manualPathParts, pathPoint } from './manual-path';
 // Primitives: shapes generated from parameters, not imported SVG.
 
@@ -23,7 +24,7 @@ export interface ShapeDef<P extends ParamSchema = ParamSchema> {
    * A 3D primitive: its build is a profile, and this effect (with these values) makes it the solid, first in its
    * stack though not stored there (the formula pass puts it in).
    */
-  solid?(p: ParamValues<P>): { type: string; params: Record<string, unknown> };
+  solid?(p: ParamValues<P>, /** The object's own `mesh` (Model). */ mesh?: string): { type: string; params: Record<string, unknown> };
   /** New instances follow scene.time automatically. */
   timeDriven?: boolean;
   /** Draw a stroke without exposing a Stroke toggle to the user. */
@@ -760,8 +761,21 @@ export const platonicShape = defineShape({
   build: ({ radius }) => [closed(ring(64, () => radius, 0))],
   solid: (p) => ({ type: 'polyhedron', params: { solid: p.solid, ...viewOf(p) } }),
 });
+/** A model brought from another program (a GLB): the object carries it in `mesh`, and its effect puts it here. */
+export const modelShape = defineShape({
+  type: 'model', label: 'Model', resize: { both: ['size'] },
+  params: {
+    size: { type: 'number', default: 300, min: 1, step: 1, unit: 'px', label: 'Size' },
+    paint: { type: 'enum', default: 'model', options: ['model', 'one'], label: 'Colors', animatable: false },
+    ...view3d, rotateX: { ...view3d.rotateX, default: -15 },
+    fill: solidStyle.fill!, fillColor: { ...solidStyle.fillColor!, showIf: { paint: ['one'] } } as ParamSchema[string],
+  },
+  origin: () => [0, 0],
+  build: ({ size }) => [closed(ring(64, () => size / 2, 0))],
+  solid: (p, mesh) => ({ type: 'mesh', params: { mesh: mesh ? modelKey(mesh) : '', paint: p.paint, ...viewOf(p) } }),
+});
 /** The 3D primitives (the editor's 3D column; not among the 2D tools). */
-export const solids = [sphereShape, cubeShape, cylinderShape, coneShape, torusShape, prismShape, pyramidShape, platonicShape];
+export const solids = [sphereShape, cubeShape, cylinderShape, coneShape, torusShape, prismShape, pyramidShape, platonicShape, modelShape];
 
 // The pawn stays last as the test shape.
 export const shapes = [rectangle, ellipseShape, donut, polygon, star, cross, arrow, lineShape, spiral, text, manualPath, pawn];

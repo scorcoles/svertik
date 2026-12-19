@@ -1,5 +1,5 @@
 /** Effects that put the drawing in space, and those that leave it there for the one after them. */
-const MAKES = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'clone3d']);
+const MAKES = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'clone3d']);
 const KEEPS = new Set(['clone3d', 'rotate3d', 'ends']);
 
 /**
@@ -26,10 +26,10 @@ const NOT_ON_SOLIDS = new Set([
   'simplify', 'roundcorners', 'blob', 'roughen', 'trim', 'inline', 'expand', 'separate', 'intersection', 'stringart', 'spiderweb', 'radialcut',
   'boolean', 'metaball', 'layers', 'ribs', 'sand', 'objectfill', 'morph', 'weave', 'spirograph', 'castshadow',
   'rope', 'ends', 'widthprofile', 'softbody', 'pathwrap', 'shapevalues',
-  'extrude', 'revolve', 'inflate', 'polyhedron', 'lift', 'relief', 'sort',
+  'extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'lift', 'relief', 'sort',
 ]);
 /** …and on the flat copies of a Clone 3D, each still a drawing of its own. */
-const NOT_ON_CARDS = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'lift', 'layers', 'ribs', 'shapevalues', 'sort']);
+const NOT_ON_CARDS = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'lift', 'layers', 'ribs', 'shapevalues', 'sort']);
 
 /**
  * Whether an effect placed at `index` of a stack would work on a 3D drawing it has nothing to do with: `solid`, `cards`

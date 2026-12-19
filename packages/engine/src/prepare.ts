@@ -33,7 +33,7 @@ function stackTypes(stack: ModifierInstance[], out: Set<string>): void {
 
 /** Every effect type the scene uses. */
 /** The effect each 3D shape is made solid by (shapes.ts `solid`), without loading the shapes. */
-const SOLID_EFFECTS: Record<string, string> = { sphere: 'revolve', cylinder3d: 'revolve', cone: 'revolve', torus: 'revolve', pyramid: 'revolve', cube: 'extrude', prism: 'revolve', platonic: 'polyhedron' };
+const SOLID_EFFECTS: Record<string, string> = { sphere: 'revolve', cylinder3d: 'revolve', cone: 'revolve', torus: 'revolve', pyramid: 'revolve', cube: 'extrude', prism: 'revolve', platonic: 'polyhedron', model: 'mesh' };
 
 export function sceneEffectTypes(scene: SceneV1): string[] {
   const out = new Set<string>();

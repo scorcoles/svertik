@@ -1706,7 +1706,7 @@ export class Editor {
   }
 
   /** Adds a primitive (rectangle, star…) at `at` (centre, in the document) with its parameters. */
-  addShape(type: string, params: Record<string, unknown> = {}, at: { x: number; y: number } = { x: 0, y: 0 }, options: { keepTool?: boolean; record?: boolean } = {}) {
+  addShape(type: string, params: Record<string, unknown> = {}, at: { x: number; y: number } = { x: 0, y: 0 }, options: { keepTool?: boolean; record?: boolean; /** Model: the model itself, and what to call it. */ mesh?: string; name?: string } = {}) {
     const def = shapeRegistry.get(type);
     if (!def) return;
     // A new text starts empty, left-aligned and anchored at its left (it grows to the right of where it was
@@ -1714,8 +1714,9 @@ export class Editor {
     const typing = type === 'text' && !('text' in params);
     if (typing) params = { text: '', align: 'left', anchor: 'left', ...params };
     const taken = new Set(this.scene ? [...walkNodes(this.scene.objects)].map((x) => x.node.name) : []);
-    let name = def.label;
-    for (let i = 2; taken.has(name); i++) name = `${def.label} ${i}`;
+    const called = options.name || def.label;
+    let name = called;
+    for (let i = 2; taken.has(name); i++) name = `${called} ${i}`;
     const node: ShapeNode = {
       kind: 'shape',
       id: `${type}-${uid()}`,
@@ -1730,6 +1731,7 @@ export class Editor {
         ...(!def.timeDriven && (def.params.stroke as { default?: unknown } | undefined)?.default === true && (def.params.fill as { default?: unknown } | undefined)?.default === false && !this.strokeOn ? { stroke: true, strokeColor: '#000000' } : {}),
         ...params,
       },
+      ...(options.mesh ? { mesh: options.mesh } : {}),
       stack: [],
       transform: { x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100 },
     };
@@ -4256,7 +4258,7 @@ export class Editor {
 
   #shrinkForAgent(value: unknown, key = ''): unknown {
     if (typeof value === 'string') {
-      const long = value.length > 1000 && (key === 'source' || key === 'href' || value.startsWith('<') || value.startsWith('data:'));
+      const long = value.length > 1000 && (key === 'source' || key === 'mesh' || key === 'href' || value.startsWith('<') || value.startsWith('data:'));
       if (!long) return value;
       let token = this.#agentKeptByValue.get(value);
       if (!token) {

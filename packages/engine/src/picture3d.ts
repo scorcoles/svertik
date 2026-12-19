@@ -98,9 +98,13 @@ function upOn(f: Face, n: Vec3): [number, number] {
   return [gx, gy];
 }
 
+const pictured = new WeakMap<readonly Face[], { key: string; frames: Frames; faces: Face[] }>();
 /** A solid with a picture laid on its surface; still a solid for what follows. */
 export function picturedSolid(geo: Geometry, model: SolidModel, light: ResolvedLight | undefined, fill: Omit<NonNullable<Face['base']['imageFill']>, 'x' | 'y' | 'width' | 'height' | 'background'>): Geometry {
   const surface = model.uvs ?? model.body ?? model.faces, frames = pictureFrames(model.faces, surface);
+  const key = JSON.stringify(fill), had = pictured.get(model.faces);
+  const show = (faces: Face[]) => ({ ...geo, ...showSolid(geo.viewBox, { ...model, faces, body: model.body ?? model.faces, uvs: frames.key }, light, isOneSolid(geo)) });
+  if (had?.key === key && had.frames === frames) return show(had.faces);
   const bases = new Map<Face['base'], Map<Frame, Face['base']>>();
   const faces = model.faces.map((f, i): Face => {
     const frame = frames.of[i];
@@ -114,5 +118,6 @@ export function picturedSolid(geo: Geometry, model: SolidModel, light: ResolvedL
     }
     return { ...f, base };
   });
-  return { ...geo, ...showSolid(geo.viewBox, { ...model, faces, body: model.body ?? model.faces, uvs: frames.key }, light, isOneSolid(geo)) };
+  pictured.set(model.faces, { key, frames, faces });
+  return show(faces);
 }

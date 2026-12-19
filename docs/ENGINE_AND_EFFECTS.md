@@ -1242,7 +1242,16 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `perspective`: number, default `3`, 0.5..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
-43. **`clone3d`** (Clone 3D, menu 3D): Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) or Sphere (Count spread evenly over a sphere of Radius, Phase turns it); in Radial and Sphere, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element.
+43. **`mesh`** (Mesh, menu 3D): The 3D model that an object of shape Model carries (made from a GLB file: drop it on the editor, or svertik model on the command line), with its own colours and pictures, or all in one colour (Colors: one). The object puts this effect in by itself: there is nothing to add by hand.
+   - `mesh`: text, default `""`, not animatable
+   - `paint` (**Colors**): "model" | "one", default `"model"`, not animatable
+   - `rotateX` (**Rotate X**): angle, default `-25`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `pivot`: point, default `[0.5,0.5]`, fraction
+   - `shade`: number, default `1`, 0..1
+44. **`clone3d`** (Clone 3D, menu 3D): Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) or Sphere (Count spread evenly over a sphere of Radius, Phase turns it); in Radial and Sphere, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element.
    - `mode`: "grid" | "radial" | "sphere" | "line", default `"grid"`, not animatable
    - `columns`: number, default `3`, 1..40, only when `mode` is `grid`
    - `rows`: number, default `1`, 1..40, only when `mode` is `grid`
@@ -2380,6 +2389,14 @@ In svertikGL a solid goes to the GPU whole: turning it, moving the camera or the
 ### Bevel (round or flat edges)
 
 Bevel (`bevel`, 3D menu), right after a solid (a 3D shape, Extrude, Revolve, Polyhedron), takes the edge off it: its sharp edges and corners become `profile` `round` or `flat` (a chamfer), `size` px. Where the solid is too thin for that (a fine stroke of a letter) the edge is as wide as fits. Edges that turn less than 40° are part of a curved surface and stay as they are, as do those that go inwards and the tip of a cone; a ball, a ring and an Inflate have none to round. Pictures (Image Fill) and Textures go on over the edge, before or after it, and the solid stays whole on the GPU, so Material, Clone 3D, Transform 3D and a 3D camera may follow. Its shape is worked out once for each Size: turning the solid costs nothing, animating Size on a long text does. The filter that paints light and shade on the edges of a flat drawing is **Emboss** (`emboss`).
+
+### Models (GLB)
+
+A shape object with `shape: "model"` is a 3D model brought from another program, kept in the object's `mesh` (a text, as an SVG object keeps its `source`; never write or edit it by hand). It is made from a glTF 2.0 file, a `.glb` or a `.gltf` with its data inside: drop it on the editor, use **Model** in the 3D primitives column, or `pnpm svertik model chair.glb -o chair.json`. In code, `packModel((await readGlb(bytes)).model)`.
+
+Its parameters are `size` (its longest side, px), `paint` (Colors: `model`, the colour and picture of each of its materials; `one`, all of it in `fillColor`) and the view of any 3D shape (`rotateX`, `rotateY`, `rotateZ`, `perspective`, `shade`). It is a solid as the others: Material, Image Fill and Texture (laid by the model's own UVs; seen from the front where it has none), Marble, Opacity and Clone 3D keep it whole on the GPU, and so does a 3D camera. Bevel leaves it as it is. Any other effect after it works on its faces one by one: thousands of them are slow.
+
+It is a still model: animations are left out (a skinned figure keeps the pose of its nodes), and so are transparency, colours per vertex, metalness, roughness and normal maps (put a Material after it). Draco-compressed files aren't read; meshopt ones are, in the editor. The editor makes a model of more than 60,000 triangles lighter and its pictures at most 2048 px; the CLI refuses a larger one. Animate the object's scale rather than `size`, which makes the solid again.
 
 ### Material (glass, metal, pearl)
 

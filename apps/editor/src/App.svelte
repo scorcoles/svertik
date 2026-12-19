@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { importModel, isModelFile } from './model-import';
   import { toolForKey } from './tool-keys';
   import { t } from '@svertik/ui';
   import { shareScene } from './share-action';
@@ -371,6 +372,11 @@
   };
 
   async function openFile(file: File) {
+    if (isModelFile(file)) {
+      const said = await importModel(editor, file);
+      if (said) { recordActivity('Imported model'); say(said); }
+      return;
+    }
     if (/^image\/(png|webp|jpeg)$/i.test(file.type) || /\.(png|webp|jpe?g)$/i.test(file.name)) {
       const bitmap = await createImageBitmap(file);
       const { width, height } = bitmap;
@@ -1059,7 +1065,7 @@
   <input
     bind:this={fileInput}
     type="file"
-    accept=".svg,image/svg+xml,.png,image/png,.webp,image/webp,.jpg,.jpeg,image/jpeg,.json,application/json"
+    accept=".svg,image/svg+xml,.png,image/png,.webp,image/webp,.jpg,.jpeg,image/jpeg,.glb,.gltf,.json,application/json"
     multiple
     hidden
     onchange={async (e) => {

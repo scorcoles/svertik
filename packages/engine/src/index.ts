@@ -24,6 +24,8 @@ export { analyzeMotion, type MotionAnalysis, type MotionLayer } from './motion';
 export { bakeCheck, bakeSimulation, BakeError, type Bake, type BakeOptions } from './bake';
 export * from './matrix';
 export * from './shapes';
+export { packModel, unpackModel, type Model3D, type ModelPart } from './model3d';
+export { readGlb, GlbError, type GlbLeft, type GlbModel, type GlbOptions, type GlbProblem } from './glb';
 export { objectValues, readsObjects, renameReferences, renameVariable, sceneNames, systemName, variableUses, type SceneNames, type VariableUse } from './object-names';
 export { resizeOffset, resizeShapeParams, shapeResizes } from './resize';
 export * from './fonts';

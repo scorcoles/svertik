@@ -768,7 +768,7 @@ export function bonesPose(p: Params, b: Bounds): Vec2[] | null {
 /** `frame`: the document box (document coordinates), for Gravity's floor on its bottom edge. */
 /** A 3D shape's rings in the corner box (it turns as Transform 3D does), with its own defaults. */
 const UPRIGHT: [number, number, number] = [-20, 0, 0];
-const SHAPE_TURN: Record<string, [number, number, number]> = { sphere: UPRIGHT, cube: SOLID_TURN, cylinder3d: UPRIGHT, cone: UPRIGHT, torus: [55, 0, 0], prism: UPRIGHT, pyramid: UPRIGHT, platonic: SOLID_TURN };
+const SHAPE_TURN: Record<string, [number, number, number]> = { sphere: UPRIGHT, cube: SOLID_TURN, cylinder3d: UPRIGHT, cone: UPRIGHT, torus: [55, 0, 0], prism: UPRIGHT, pyramid: UPRIGHT, platonic: SOLID_TURN, model: [-15, -30, 0] };
 export const solidShapeTypes = new Set(Object.keys(SHAPE_TURN));
 /** A 3D shape's Rotate X, Y and Z when they aren't stored. */
 export const solidShapeGizmoDefaults = (shape: string): [number, number, number] => SHAPE_TURN[shape] ?? SOLID_TURN;
@@ -795,13 +795,14 @@ export function solidSizeGizmo(shape: string, params: Params, b: Bounds, mode: S
     const v = { pivot, rotateX: num(p.rotateX, d[0]), rotateY: num(p.rotateY, d[1]), rotateZ: num(p.rotateZ, d[2]), distance: Math.max(1, num(p.perspective, 3) * size) };
     return (q: [number, number, number]) => projected(v, turned(v, [q[0], q[1], q[2] + depthShift]));
   };
-  const revolved = shape !== 'cube' && shape !== 'platonic';
+  const revolved = shape !== 'cube' && shape !== 'platonic' && shape !== 'model';
   const tubeOf = (p: Params) => Math.min(num(p.tube, 40), num(p.radius, 100));
   // Where the axis's middle (revolved) or the centre is: it stays put as the sizes change.
   const o: Vec2 = shape === 'torus' ? [b.x - (num(params.radius, 100) - tubeOf(params)), b.y + b.height / 2] : revolved ? [b.x, b.y + b.height / 2] : [b.x + b.width / 2, b.y + b.height / 2];
   // How it is seen, from its sizes (as its solid effect sees it), and its middle in 3D.
   const seenBy = (p: Params): ((q: [number, number, number]) => Vec2) => {
     if (shape === 'cube') { const s = num(p.size, 160); const f = look(p, o, s, s / 2); return (q) => f([q[0], q[1], q[2] - s / 2]); }
+    if (shape === 'model') return look(p, o, num(p.size, 300));
     if (shape === 'platonic') return look(p, o, 2 * num(p.radius, 100));
     const r = num(p.radius, 100), h = num(p.height, 200), t = tubeOf(p);
     return look(p, o, 2 * (shape === 'sphere' ? 2 * r : shape === 'torus' ? 2 * t : Math.max(r, h)));
@@ -816,6 +817,10 @@ export function solidSizeGizmo(shape: string, params: Params, b: Bounds, mode: S
       { param: 'size', label: 'Size', tone: 'x', axis: [1, 0, 0], reach: (p) => num(p.size, 160) / 2 },
       { param: 'size', label: 'Size ', tone: 'y', axis: [0, -1, 0], reach: (p) => num(p.size, 160) / 2 },
       { param: 'size', label: 'Size  ', tone: 'z', axis: [0, 0, 1], reach: (p) => num(p.size, 160) / 2 },
+    ] : shape === 'model' ? [
+      { param: 'size', label: 'Size', tone: 'x', axis: [1, 0, 0], reach: (p) => num(p.size, 300) / 2 },
+      { param: 'size', label: 'Size ', tone: 'y', axis: [0, -1, 0], reach: (p) => num(p.size, 300) / 2 },
+      { param: 'size', label: 'Size  ', tone: 'z', axis: [0, 0, 1], reach: (p) => num(p.size, 300) / 2 },
     ] : shape === 'sphere' || shape === 'platonic' ? [
       { param: 'radius', label: 'Radius', tone: 'x', axis: [1, 0, 0], reach: r },
       { param: 'radius', label: 'Radius ', tone: 'y', axis: [0, -1, 0], reach: r },

@@ -38,7 +38,8 @@
     'rope', 'bones', 'reaction', 'spirograph',
   ];
   const rank = (type: string) => { const i = ORDER.indexOf(type); return i < 0 ? ORDER.length : i; };
-  const of = (menu: string) => modifierTypes.filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; }).sort((a, b) => rank(a) - rank(b));
+  // (Mesh is put in by the object that carries one, never by hand.)
+  const of = (menu: string) => modifierTypes.filter((type) => type !== 'mesh').filter((type) => { const d = registry.get(type); return !!d && categoryOf(d) === menu; }).sort((a, b) => rank(a) - rank(b));
   const groups = [
     { label: 'Deform', icon: 'spherize', types: of('Deform') },
     { label: 'Cut', icon: 'partition', types: of('Cut') },

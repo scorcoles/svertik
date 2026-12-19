@@ -80,12 +80,18 @@ export function solidSheet(faces: readonly Face[]): Sheet | null {
   return { uv, width, height, wrap };
 }
 
+/** The faces of a solid as `key` last painted them: while it only turns they are the same. */
+const repaints = new WeakMap<readonly Face[], { key: string; faces: Face[] }>();
 /** A solid with what its faces are painted with changed by `paint` (once for each drawing they come from); still a solid for what follows. */
-export function repaintedSolid(geo: Geometry, model: SolidModel, light: ResolvedLight | undefined, paint: (base: Face['base']) => Face['base'], uv?: Vec2[][]): Geometry {
+export function repaintedSolid(geo: Geometry, model: SolidModel, light: ResolvedLight | undefined, paint: (base: Face['base']) => Face['base'], uv?: Vec2[][], key?: string): Geometry {
+  const show = (faces: Face[]) => ({ ...geo, ...showSolid(geo.viewBox, { ...model, faces, body: model.body ?? model.faces, uvs: uv ?? model.uvs ?? model.body ?? model.faces }, light, isOneSolid(geo)) });
+  const had = key === undefined ? undefined : repaints.get(model.faces);
+  if (had && had.key === key) return show(had.faces);
   const bases = new Map<Face['base'], Face['base']>();
   const baseOf = (base: Face['base']) => { let own = bases.get(base); if (!own) bases.set(base, (own = paint(base))); return own; };
   const faces = model.faces.map((f, i): Face => ({ ...f, base: baseOf(f.base), ...(uv ? { uv: uv[i]! } : {}) }));
-  return { ...geo, ...showSolid(geo.viewBox, { ...model, faces, body: model.body ?? model.faces, uvs: uv ?? model.uvs ?? model.body ?? model.faces }, light, isOneSolid(geo)) };
+  if (key !== undefined) repaints.set(model.faces, { key, faces });
+  return show(faces);
 }
 
 /** A solid with its faces in `fill` and, on the GPU, showing `liquid` where `uv` says; still a solid for what follows. */

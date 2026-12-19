@@ -110,6 +110,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   bevel: one(() => import('./bevel'), 'bevel'),
   material: one(() => import('./material'), 'material'),
   polyhedron: one(() => import('./polyhedron'), 'polyhedron'),
+  mesh: one(() => import('./mesh'), 'mesh'),
   clone3d: one(() => import('./clone3d'), 'clone3d'),
   tunnel: one(() => import('./tunnel'), 'tunnel'),
   castshadow: one(() => import('./castshadow'), 'castshadow'),
