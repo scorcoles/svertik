@@ -1,6 +1,7 @@
 import type { Geometry, Vec2 } from '../geometry';
 import { defineModifier } from '../modifier';
 import { outlineOf, solidResult, SOLID_VIEW_PARAMS, type Face, type SolidView } from './extrude';
+import { builtFaces } from '../solidshape';
 
 const { pivot: _pivot, ...VIEW } = SOLID_VIEW_PARAMS;
 
@@ -40,6 +41,7 @@ export const revolve = defineModifier({
       return vertical ? [ax + (x - ax) * c, y, (x - ax) * s] : [x, ay + (y - ay) * c, (y - ay) * s];
     };
     const at = (q: Vec2, k: number) => round(q, (((sweep * k) / steps) * Math.PI) / 180);
+    const faces = builtFaces('revolve', geo, p, b, () => {
     const faces: Face[] = [];
     for (const shape of geo.shapes) {
       const filled = (shape.style.fill ?? 'black') !== 'none';
@@ -75,7 +77,9 @@ export const revolve = defineModifier({
         }
       }
     }
+    return faces;
+    });
     if (!faces.length) return geo;
-    return solidResult(faces, v, ctx.light, p.shade, geo.viewBox);
+    return solidResult(faces, v, ctx.light, p.shade, geo.viewBox, ctx.solids);
   },
 });

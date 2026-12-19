@@ -384,7 +384,7 @@ export interface Shape {
    * scale) are drawn here, the others by another shape with the same copies (`again`: not the first), so the flat
    * drawings of the space go between them.
    */
-  space?: { view: number[]; centre: Vec2; distance: number; reach: [number, number]; key: object; between?: [number, number]; again?: boolean };
+  space?: { view: number[]; centre: Vec2; distance: number; reach: [number, number]; key: object; between?: [number, number]; again?: boolean; /** A solid: the row that gives how high each of its points is, as `between` counts. */ height?: number[] };
   /** In a map of blur (Depth of field), for those copies: each one's grey, tone[0] + tone[1] × how near it is. */
   tone?: [number, number];
   /** Clone placement retained until a later Image Fill consumes it as the material frame. */

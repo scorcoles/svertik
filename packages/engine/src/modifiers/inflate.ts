@@ -4,6 +4,7 @@ import { delaunay } from '../delaunay';
 import { edgesOf } from '../inflate-field';
 import { defineModifier } from '../modifier';
 import { SOLID_VIEW_PARAMS, solidResult, solidView, type Face } from './extrude';
+import { builtFaces } from '../solidshape';
 import type { SubPath } from '../geometry';
 
 /**
@@ -203,8 +204,10 @@ export const inflate = defineModifier({
     ...SOLID_VIEW_PARAMS,
   },
   apply(geo, p, ctx): Geometry {
-    const v = solidView(p, ctx.bounds), long = Math.max(ctx.bounds.width, ctx.bounds.height), faces: Face[] = [];
+    const v = solidView(p, ctx.bounds), long = Math.max(ctx.bounds.width, ctx.bounds.height);
     if (!(long > 0)) return geo;
+    const all = builtFaces('inflate', geo, p, ctx.bounds, () => {
+    const faces: Face[] = [];
     let first = 0;
     const round = p.roundness > 0.6 && p.amount > 0.25 && p.back > 0.25;
     const amount = Math.max(0, p.amount), power = 1 - Math.min(1, Math.max(0, p.roundness)) / 2, behind = Math.min(1, Math.max(0, p.back));
@@ -231,6 +234,8 @@ export const inflate = defineModifier({
       }
       first += film.at.length * 2;
     }
-    return faces.length ? solidResult(faces, v, ctx.light, p.shade, geo.viewBox) : geo;
+    return faces;
+    });
+    return all.length ? solidResult(all, v, ctx.light, p.shade, geo.viewBox, ctx.solids) : geo;
   },
 });

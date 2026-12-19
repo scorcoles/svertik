@@ -57,7 +57,10 @@ export { edgesOf as outlineEdges, fieldValues } from './inflate-field';
 export { glitchHash, glitchMoment, rgbJump, rgbShift } from './glitch-signal';
 
 // The view of Extrude's solids (the editor's Depth handle follows it).
-export { solidView, turned, projected } from './modifiers/extrude';
+export { solidView, turned, projected, type Face } from './modifiers/extrude';
+export { transformGeo } from './document';
+export { LIGHT_DEFAULTS } from './scene';
+export { asFaces, isOneSolid, solidBatchOf, solidsApart, type SolidBatch } from './solidshape';
 
 // Marble on a solid: its surface laid out flat, its faces showing what runs on it (svertikGL's marble.ts).
 export { solidSheet, pouredSolid, type Sheet } from './liquid3d';

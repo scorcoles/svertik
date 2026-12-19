@@ -2,6 +2,7 @@ import { bounds, mapPoints, type Geometry, type Shape, type Vec2 } from './geome
 import { apply, IDENTITY, type Mat } from './matrix';
 import { faceItems, turned, type Face, type SolidModel, type SolidView, type Vec3 } from './modifiers/extrude';
 import { cardItems, type CardModel } from './modifiers/clone3d';
+import { allFaces, cornersOf, rowsOf, seenBox, solidBatchOf, solidsApart } from './solidshape';
 import type { Placement, ResolvedLight, SceneV1 } from './scene';
 
 /**
@@ -142,7 +143,9 @@ export function blurMap(drawn: { shape: Shape; near: Nearness }[], s: Space, foc
 }
 
 /** What a layer draws (its shapes in the document, from the back to the front), seen through its camera. */
-export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearness?: Map<Shape, Nearness>): Shape[] {
+export function throughSpace(given: Shape[], s: Space, ctx: SpaceContext, nearness?: Map<Shape, Nearness>): Shape[] {
+  // (A solid left to the renderer that another effect has moved since is a flat drawing: its faces.)
+  const shapes = given.flatMap((shape) => (solidBatchOf(shape) && !(shape.node && ctx.standing(shape.node)) ? solidsApart({ viewBox: boxless, shapes: [shape] }, ctx.move).shapes : [shape]));
   // One after another: a run of each object's shapes.
   const planes = new Map<number, Shape[]>();
   const flocks: { z: number; shape: Shape }[] = [];
@@ -174,6 +177,23 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
       return [u, v, z * scale + z0];
     };
     const first = was[0]!, fade = standing.opacity > 0 ? Number(first.style.opacity ?? 1) / standing.opacity : 1;
+    const one = standing.solid && solidBatchOf(first);
+    if (one) {
+      // Left to the renderer: how the camera sees it. Where it goes through flat drawings, a part of it on each side.
+      const corners = cornersOf(one.faces, one.body, one.copies), height = rowsOf(world).slice(8), seen = rowsOf((q) => inSpace(s, world(q)));
+      const { outline, reach } = seenBox(corners, seen, s.centre, s.distance);
+      let least = Infinity, most = -Infinity;
+      for (let i = 0; i < corners.at.length; i += 3) { const z = height[0]! * corners.at[i]! + height[1]! * corners.at[i + 1]! + height[2]! * corners.at[i + 2]! + height[3]!; least = Math.min(least, z); most = Math.max(most, z); }
+      const whole: Shape = { ...first, subpaths: outline, batch: { ...one, light: ctx.light }, space: { view: seen, centre: s.centre, distance: s.distance, reach, key: s, height } };
+      // (Under a filter or a mask it is one picture: whole, where its middle is.)
+      const from = slabOf(first.wrap?.length ? (least + most) / 2 : least), to = first.wrap?.length ? from : slabOf(most);
+      for (let i = from; i <= to; i++) {
+        const part: Shape = from === to ? whole : { ...whole, space: { ...whole.space!, between: [heights[i - 1] ?? -Infinity, heights[i] ?? Infinity], ...(i > from ? { again: true } : {}) } };
+        if (nearness) nearness.set(part, [0, 0, 0]);
+        between[i]!.push({ depth: s.distance - 2 / (reach[0] + reach[1]), shapes: [part] });
+      }
+      continue;
+    }
     const dress = (shape: Shape): Shape => ({
       ...shape, node,
       ...(shape.depths ? { depths: { at: shape.depths.at, space: s } } : {}),
@@ -189,7 +209,7 @@ export function throughSpace(shapes: Shape[], s: Space, ctx: SpaceContext, nearn
       // (Seen in a mirror, by a flip of the object or of the camera, its faces run the other way round.)
       const mirrored = (m[0] * m[3] - m[1] * m[2]) * (s.flat[0] * s.flat[3] - s.flat[1] * s.flat[2]) < 0;
       const heightOf = new Map<Face, number>();
-      const faces = standing.solid.faces.map((f): Face => {
+      const faces = allFaces(standing.solid).map((f): Face => {
         const points = f.points.map(world);
         const turn = (list: Vec3[]) => { const out = list.map((q) => inSpace(s, q)); return mirrored ? out.reverse() : out; };
         const face: Face = { ...f, points: turn(points), ...(f.holes ? { holes: f.holes.map((h) => turn(h.map(world))) } : {}), ...(f.uv && mirrored ? { uv: f.uv.slice().reverse() } : {}), ...(f.corners && mirrored ? { corners: f.corners.slice().reverse(), angles: f.angles?.slice().reverse() } : {}) };

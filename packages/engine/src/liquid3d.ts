@@ -1,6 +1,7 @@
 // A solid's surface laid out flat, for a liquid that runs over it (Marble on a 3D shape, svertikGL).
 import type { Geometry } from './geometry';
-import { drawFaces, turned, type Face, type SolidModel } from './modifiers/extrude';
+import type { Face, SolidModel } from './modifiers/extrude';
+import { isOneSolid, showSolid } from './solidshape';
 import type { ResolvedLight } from './scene';
 
 type Vec2 = [number, number];
@@ -84,9 +85,7 @@ export function repaintedSolid(geo: Geometry, model: SolidModel, light: Resolved
   const bases = new Map<Face['base'], Face['base']>();
   const baseOf = (base: Face['base']) => { let own = bases.get(base); if (!own) bases.set(base, (own = paint(base))); return own; };
   const faces = model.faces.map((f, i): Face => ({ ...f, base: baseOf(f.base), ...(uv ? { uv: uv[i]! } : {}) }));
-  const v = model.seen ?? model.view, turn = (q: Vec3[]) => q.map((x) => turned(v, x));
-  const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, light, model.shade, geo.viewBox);
-  return { ...geo, shapes: out.shapes, solid3d: { ...model, shapes: out.shapes, faces } };
+  return { ...geo, ...showSolid(geo.viewBox, { ...model, faces, body: model.body ?? model.faces, uvs: uv ?? model.uvs ?? model.body ?? model.faces }, light, isOneSolid(geo)) };
 }
 
 /** A solid with its faces in `fill` and, on the GPU, showing `liquid` where `uv` says; still a solid for what follows. */

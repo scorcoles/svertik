@@ -1,6 +1,7 @@
 // The objects under a point of the evaluated document, for a canvas that isn't drawn as SVG paths (svertikGL: the
 // editor's canvas, and the players' clicks on objects and Physics bodies): the same answer the SVG's own
 // hit-testing gives (a fill inside its outline, a stroke on its line), front first.
+import { solidBatchOf, solidOutline } from './solidshape';
 import type { Geometry, Shape, SubPath } from './geometry';
 import { toPathData } from './render';
 
@@ -48,6 +49,8 @@ function zonesOf(geo: Geometry, places: Places | undefined): Zone[] {
     // particles are too small and too many to be clicked, and the engine's own aren't where the GPU has them.
     const emitter = emitterOf(shape);
     if (emitter) { zones.push({ node, ...placed(emitter.path, emitter.box, at), fill: emitter.fill, rule: 'nonzero', stroke: emitter.fill ? 0 : 12 }); return; }
+    // A solid the renderer draws whole: its faces, as they are seen.
+    if (solidBatchOf(shape)) { const subpaths = solidOutline(shape); zones.push({ node, ...placed(new Path2D(toPathData({ subpaths, style: {} } as Shape)), boxOf(subpaths), at), fill: true, rule: 'nonzero', stroke: 0 }); return; }
     // Copies the GPU draws, in their object's own coordinates: each of them where it is (a Swarm on the GPU: where
     // the simulation has it), while they are not too many and the object is only placed; else their box.
     if (batch?.expand && !at) {

@@ -13,7 +13,7 @@
 //   mesh, a "sheet": their triangles stay on the GPU, each vertex saying which shape it is of, and a small table
 //   (a row per shape: its matrix and colours) is all that is written each frame. three's cost is per mesh drawn.
 // - Anything else is built for its frame only.
-import { bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, type Geometry, type InstanceRef, type Mat, type Shape, type ShapeDeform, type SubPath, type TextureFill } from '@svertik/engine';
+import { bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, solidBatchOf, type SolidBatch, type Geometry, type InstanceRef, type Mat, type Shape, type ShapeDeform, type SubPath, type TextureFill } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, ShapeUtils, Vector2, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
@@ -39,6 +39,7 @@ import { gridTexture } from './grids';
 import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
+import { partColour, partGeometry, placeCopies, solidLook, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -595,11 +596,13 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
   const marblePool = new Map<string, { marble: GridSim; mesh: PassMesh; look: string; signature: string; frame: number; bent: string; warps: Uniform[][]; relief?: ReliefUniforms; thrown?: PassMesh }>();
   const dropMarble = (b: { mesh: PassMesh; thrown?: PassMesh }) => { dropParticles(b); if (b.thrown) dropParticles({ mesh: b.thrown }); };
   /** Marbles on solids, by their effect's id: the liquid, its paint (one for all the faces that show it) and the meshes of their runs. */
-  const liquidPool = new Map<string, { sim: GridSim; look: string; material: MeshBasicMaterial; sheet: string; walls: BufferGeometry; meshes: Mesh[]; used: number; frame: number }>();
+  const liquidPool = new Map<string, { sim: GridSim; look: string; material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; sheet: string; walls: BufferGeometry; meshes: Mesh[]; used: number; frame: number }>();
   /** Textures on solids, by their pattern: the paint and the meshes of the faces that show it. */
-  const patternPool = new Map<string, { u: ReturnType<typeof textureUniforms>; fill: TextureFill; material: MeshBasicMaterial; meshes: Mesh[]; used: number; frame: number }[]>();
-  const dropPattern = (b: { material: MeshBasicMaterial; meshes: Mesh[] }) => { b.material.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
-  const dropLiquid = (b: { material: MeshBasicMaterial; walls: BufferGeometry; meshes: Mesh[] }) => { b.material.dispose(); b.walls.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
+  const patternPool = new Map<string, { u: ReturnType<typeof textureUniforms>; fill: TextureFill; material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[]; used: number; frame: number }[]>();
+  /** The solids drawn whole (solids.ts): a mesh for each stretch of one paint, and the shaders of those in plain colours. */
+  const solidPool = new Map<string, { mesh: PassMesh; colours: string; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null }>(), solidLooks = new Map<string, MeshBasicMaterial>();
+  const dropPattern = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
+  const dropLiquid = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; walls: BufferGeometry; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); b.walls.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
   /** Ropes on the GPU, by their Rope's id: the simulation, its mesh and when it was last drawn. */
   const ropePool = new Map<string, { ropes: Ropes; mesh: PassMesh; uniforms: RopeUniforms; look: string; frame: number; tips?: { mesh: PassMesh; uniforms: TipUniforms; look: string } }>();
@@ -878,6 +881,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       // drawn, what comes after takes another slice, in front of it.
       let slice: Slice | null = null;
       const standsIn = (one: Shape): [object, readonly number[]] | null => {
+        const solid = solidBatchOf(one);
+        if (solid) return one.space ? [one.space.key, one.space.reach] : [one, solid.reach];
         if (one.space && particleBatchOf(one)) return [one.space.key, one.space.reach];
         const flock = eachBatchOf(one)?.flock;
         if (flock && (flock.depth ?? 0) > 0) {
@@ -888,7 +893,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         return one.depths && (solidFace(one) || onSurface(one)) ? [one.depths.space, one.depths.at] : null;
       };
       let spaces = 0;
-      { const all = new Set<object>(); for (const one of geo.shapes) if (one.depths) all.add(one.depths.space); spaces = all.size; }
+      { const all = new Set<object>(); for (const one of geo.shapes) { if (one.depths) all.add(one.depths.space); if (solidBatchOf(one)) all.add(one.space?.key ?? one); } spaces = all.size; }
       const sliceAt = (at: number, space: object): Slice => {
         if (slice?.space === space) return slice;
         let lo = Infinity, hi = -Infinity;
@@ -971,7 +976,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         let built = held.find((b) => b.frame === frame && b.fill === fill) ?? held.find((b) => b.frame !== frame);
         if (!built) {
           const u = textureUniforms();
-          held.push((built = { u, fill, material: onFaces((at) => patternColour(fill, u, at)), meshes: [], used: 0, frame: 0 }));
+          held.push((built = { u, fill, material: onFaces((at) => patternColour(fill, u, at)), solids: new Map(), meshes: [], used: 0, frame: 0 }));
           made++;
         }
         if (built.frame !== frame) { built.frame = frame; built.used = 0; built.fill = fill; updateTexture(built.u, fill); }
@@ -984,7 +989,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         if (built && built.look !== look) { dropLiquid(built); liquidPool.delete(spec.key); built = undefined; }
         if (!built) {
           const sim = marbleSim(spec.key, spec.cols, spec.rows, noiseNode(tables), start, spec.wrap);
-          liquidPool.set(spec.key, (built = { sim, look, material: onFaces((at) => sim.inks!.colour(at)), sheet: '', walls: new Geometry3(), meshes: [], used: 0, frame: 0 }));
+          liquidPool.set(spec.key, (built = { sim, look, material: onFaces((at) => sim.inks!.colour(at)), solids: new Map(), sheet: '', walls: new Geometry3(), meshes: [], used: 0, frame: 0 }));
           made++;
         }
         if (built.frame !== frame) {
@@ -1687,6 +1692,68 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         batches++;
       };
 
+      /** Draws a solid left whole to the GPU (solids.ts): a mesh for each stretch of its faces in one paint. */
+      const solidsSeen = new Map<string, number>();
+      const drawSolid = (shape: Shape, batch: SolidBatch, stands: Slice) => {
+        const affine = moved(batch.outline, shape.subpaths);
+        if (!affine) return;
+        const mesh = solidMesh(batch), look = solidLook(shape, batch), toned = !!shape.tone;
+        const values = solidValues();
+        writeSolid(values, shape, batch, affine, stands);
+        const paintOfPart = (i: number): Liquid | TextureFill | null => { const b = batch.faces[mesh.parts[i]!.first]!.base; return toned ? null : (b.liquid as Liquid | undefined) ?? b.texture ?? null; };
+        closeSheet();
+        for (let i = 0; i < mesh.parts.length;) {
+          const paint = paintOfPart(i), { from, shade } = mesh.parts[i]!, start = i;
+          let count = 0;
+          for (; i < mesh.parts.length && mesh.parts[i]!.shade === shade; i++) {
+            const other = paintOfPart(i);
+            if (other !== paint && !(other && paint && samePaint(other, paint))) break;
+            count += mesh.parts[i]!.count;
+          }
+          const built = paint ? ('spec' in paint ? ofLiquid(paint) : ofPattern(paint)) : null, looks = built?.solids ?? solidLooks;
+          let material = looks.get(look);
+          if (!material) {
+            const on = !built ? undefined : 'sim' in built ? (at: N) => built.sim.inks!.colour(at) : (at: N) => patternColour(built.fill, built.u, at);
+            looks.set(look, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on)));
+            made++;
+          }
+          const key = `${sourceId(mesh)}|${start}|${count}`, n = solidsSeen.get(key) ?? 0;
+          solidsSeen.set(key, n + 1);
+          const { copies } = batch, many = copies?.places.length ?? 0;
+          let held = solidPool.get(`${key}|${n}`);
+          if (held && (!!held.room !== !!many || held.room < many)) { held.mesh.geometry.dispose(); held = undefined; }
+          if (!held) {
+            const room = many ? Math.ceil(many * 1.25) : 0, drawn: PassMesh = new Mesh(partGeometry(mesh, from, count, room || undefined), material);
+            drawn.frustumCulled = false;
+            drawn.matrixAutoUpdate = false;
+            drawn.geometry.boundingSphere = NOWHERE;
+            solidPool.set(`${key}|${n}`, (held = { mesh: drawn, colours: '', frame, room, copies: null }));
+            made++;
+          }
+          held.frame = frame;
+          held.mesh.material = material;
+          if (copies && held.copies !== copies) { placeCopies(held.mesh.geometry, copies); held.copies = copies; }
+          if (!paint && !toned) {
+            // Its own colours, a drawing after another.
+            const parts = mesh.parts.slice(start, i), own = parts.map((part) => partColour(batch.faces[part.first]!)), colours = own.join();
+            if (held.colours !== colours) {
+              let attr = held.mesh.geometry.getAttribute('paint') as BufferAttribute | undefined;
+              if (!attr) held.mesh.geometry.setAttribute('paint', (attr = new BufferAttribute(new Float32Array(mesh.count * 3), 3)));
+              parts.forEach((part, k) => { for (let j = part.from; j < part.from + part.count; j++) (attr!.array as Float32Array).set(own[k]!, j * 3); });
+              attr.needsUpdate = true;
+              held.colours = colours;
+            }
+          }
+          let own: SolidValues = values;
+          if (shade !== undefined) { own = { ...values, look: values.look.clone().setZ(shade) }; }
+          held.mesh.userData.solid = own;
+          held.mesh.renderOrder = order++;
+          held.mesh.userData.wrap = wrap;
+          group.add(held.mesh);
+          batches++;
+        }
+      };
+
       /** Draws a Particles left to the GPU (particles.ts): `shape` stands for them all. */
       const drawParticles = (shape: Shape, batch: ParticleBatch, stands: Slice | null) => {
         const { spec, drawing } = batch;
@@ -1942,6 +2009,13 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           if (!shape.depths) slice = null;
           continue;
         }
+        const solid = solidBatchOf(shape);
+        if (solid) {
+          flush();
+          if ((slice as Slice | null)?.space !== (shape.space?.key ?? shape)) closeSheet();
+          drawSolid(shape, solid, sliceAt(at, shape.space?.key ?? shape));
+          continue;
+        }
         const cloud = particleBatchOf(shape);
         if (cloud) {
           flush();
@@ -2004,6 +2078,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       for (const [key, b] of ropePool) if (frame - b.frame > 120) { dropRopes(b); ropePool.delete(key); }
       for (const [key, b] of particlePool) if (frame - b.frame > 120) { dropParticles(b); particlePool.delete(key); }
       for (const [key, c] of crew.clouds) if (c.by === tag && c.frame >= 0 && frame - c.frame > 120) crew.clouds.delete(key);
+      for (const [key, b] of solidPool) if (frame - b.frame > 120) { b.mesh.geometry.dispose(); solidPool.delete(key); }
       for (const [key, b] of marblePool) if (frame - b.frame > 120) { dropMarble(b); marblePool.delete(key); }
       for (const [key, b] of liquidPool) if (frame - b.frame > 120) { dropLiquid(b); liquidPool.delete(key); }
       for (const [key, held] of patternPool) { const live = held.filter((b) => frame - b.frame <= 120 || (dropPattern(b), false)); if (live.length) patternPool.set(key, live); else patternPool.delete(key); }
@@ -2026,6 +2101,10 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       ropePool.clear();
       for (const b of particlePool.values()) dropParticles(b);
       particlePool.clear();
+      for (const b of solidPool.values()) b.mesh.geometry.dispose();
+      solidPool.clear();
+      for (const m of solidLooks.values()) m.dispose();
+      solidLooks.clear();
       for (const b of marblePool.values()) dropMarble(b);
       marblePool.clear();
       for (const b of liquidPool.values()) dropLiquid(b);

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { builtins, createEngine, type SceneV1, type Shape } from '@svertik/engine';
+import { builtins, createEngine, solidBatchOf, solidsApart, transformGeo, type SceneV1, type Shape } from '@svertik/engine';
 import { liquidOf } from '../src/marble';
 import { glModifiers } from '../src/modifiers';
 import { tuning } from '../src/tuning';
@@ -13,7 +13,9 @@ describe('Marble on solids', () => {
     version: 1, document: { width: 800, height: 600 },
     objects: [...(camera ? [{ kind: 'camera', id: 'cam', name: 'Camera', stack: [], transform: camera }] : []), { kind: 'shape', id: 'o', name: 'O', shape, params, stack }],
   }) as unknown as SceneV1;
-  const drawn = (...args: Parameters<typeof scene>) => createEngine(glModifiers(builtins), { locals: true }).evaluateDocument(scene(...args)).geometry;
+  const whole = (...args: Parameters<typeof scene>) => createEngine(glModifiers(builtins), { locals: true }).evaluateDocument(scene(...args)).geometry;
+  /** Its faces, which the GPU draws as one. */
+  const drawn = (...args: Parameters<typeof scene>) => solidsApart(whole(...args), transformGeo);
   const specs = (shapes: Shape[]) => new Set(shapes.map((shape) => liquidOf(shape)?.spec));
 
   it('runs one liquid over all its faces, each with its light', () => {
@@ -48,8 +50,8 @@ describe('Marble on solids', () => {
     expect(specs(copies).size).toBe(1); expect(liquidOf(copies[0]!)).not.toBeNull();
     const after = drawn('sphere', {}, [{ id: 'c', type: 'clone3d', params: { columns: 2, rows: 1, layers: 1 } }, marble]).shapes;
     expect(specs(after).size).toBe(1); expect(liquidOf(after[0]!)).not.toBeNull();
-    const seen = drawn('torus', {}, [marble], { x: 0, y: 0, scale: 1, rotation: 0, rotateY: 30 }).shapes;
-    expect(seen.every((s) => liquidOf(s) && s.depths)).toBe(true);
+    const [seen] = whole('torus', {}, [marble], { x: 0, y: 0, scale: 1, rotation: 0, rotateY: 30 }).shapes;
+    expect(seen!.space).toBeDefined(); expect(solidBatchOf(seen!)!.faces.every((f) => f.base.liquid)).toBe(true);
   });
   it('is the first colour, lit, once an effect has cut its faces', () => {
     const { shapes } = drawn('cube', {}, [marble, { id: 'v', type: 'voronoi', params: {} }]);

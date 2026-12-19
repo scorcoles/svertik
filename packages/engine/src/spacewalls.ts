@@ -1,6 +1,7 @@
 /// <reference path="./earcut.d.ts" />
 // What another object is in depth, for the simulations that fly nearer and further (Swarm › Depth): how near it
 // stands (its Z), and, when it is a solid or the copies of a Clone 3D, its faces as triangles or its copies' centres.
+import { allFaces } from './solidshape';
 import earcut from 'earcut';
 import { bounds, type Geometry } from './geometry';
 import { apply, type Mat } from './matrix';
@@ -73,6 +74,10 @@ export function solidTriangles(faces: Face[], most: number): Float64Array {
   return made;
 }
 
+/** A solid's faces with its copies', the same ones while it is the same solid. */
+const facesHeld = new WeakMap<SolidModel, Face[]>();
+const facesOf = (solid: SolidModel): Face[] => { let faces = facesHeld.get(solid); if (!faces) facesHeld.set(solid, (faces = allFaces(solid))); return faces; };
+
 /** `geo`, as its stack left it, in the depth of an asker: `to` takes its coordinates to the asker's, `z` is how much nearer it stands. */
 export function targetSpace(geo: Geometry | undefined, to: Mat, z: number): TargetSpace {
   const solid: SolidModel | undefined = geo?.solid3d?.shapes === geo?.shapes ? geo?.solid3d : undefined, cards: CardModel | undefined = geo?.cards3d?.shapes === geo?.shapes ? geo?.cards3d : undefined;
@@ -84,7 +89,7 @@ export function targetSpace(geo: Geometry | undefined, to: Mat, z: number): Targ
     return [u, v, near * scale + z];
   };
   if (solid) return { z, triangles: (most) => {
-    const own = solidTriangles(solid.faces, most), out = new Float64Array(own.length);
+    const own = solidTriangles(facesOf(solid), most), out = new Float64Array(own.length);
     for (let i = 0; i < own.length; i += 3) out.set(place([own[i]!, own[i + 1]!, own[i + 2]!]), i);
     return out;
   } };

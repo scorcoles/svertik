@@ -3,6 +3,7 @@ import { flatten, insidePolygons } from '../geometry';
 import { parseColor, toHex } from '../color';
 import { defineModifier, deg, fromFraction } from '../modifier';
 import { LIGHT_DEFAULTS, type ResolvedLight } from '../scene';
+import { builtFaces, cornersOf, showSolid } from '../solidshape';
 
 export type Vec3 = [number, number, number];
 
@@ -56,14 +57,15 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
  * it goes after every side of the same drawing, whatever their centres say. `twoSided`: seen from behind too (a surface with no inside, Revolve's), lit on the side it shows. */
 export interface Face { /** How much the light changes it, if not the solid's (faces of several solids drawn together). */ shade?: number; points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; /** Of a mesh (Inflate): which of its corners each one is, lit as one with all the faces that share it, each as much as its `angles` there. */ corners?: number[]; angles?: number[]; copy?: number; row?: number; column?: number }
 
-/** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
-export interface SolidModel { shapes: Shape[]; faces: Face[]; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }
+/** The copies of a solid: for each one, the rows (3 × 4) that take the solid's own space to where it is, and its place in the grid. */
+export interface SolidCopies { at: number[]; places: { row?: number; column?: number }[] }
 
-/** Faces built in the solid's own space, turned as `v` says, drawn, and kept as a model (for Clone 3D). */
-export function solidResult(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox']): Geometry {
-  const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
-  const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, light, shade, viewBox);
-  return { ...out, solid3d: { shapes: out.shapes, faces, view: v, shade, size: extent(faces.flatMap((f) => f.points)) } };
+/** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
+export interface SolidModel { shapes: Shape[]; faces: Face[]; /** The same object while the faces' places are the same, whatever paints them, and the same while they lie the same way on their surface (the faces themselves when absent): what is worked out from them is kept by these. */ body?: object; uvs?: object; /** Clone 3D: where each copy of those faces is (`faces` are one copy's; see allFaces). */ copies?: SolidCopies; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }
+
+/** Faces built in the solid's own space, turned as `v` says, drawn (`one`: left to the renderer, if it can), and kept as a model (for Clone 3D). */
+export function solidResult(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox'], one = false): Geometry {
+  return showSolid(viewBox, { faces, view: v, shade, size: cornersOf(faces).size }, light, one);
 }
 
 /** The largest extent of a set of points along x, y or z. */
@@ -424,6 +426,7 @@ export const extrude = defineModifier({
   apply(geo, p, ctx): Geometry {
     const v = solidView(p, ctx.bounds);
     const size = Math.max(ctx.bounds.width, ctx.bounds.height);
+    const faces = builtFaces('extrude', geo, p, ctx.bounds, () => {
     const faces: Face[] = [];
     // (About the middle of its depth: the solid turns in place.)
     const t = (x: number, y: number, z: number): Vec3 => [x, y, z + p.depth / 2];
@@ -467,7 +470,9 @@ export const extrude = defineModifier({
         }
       }
     }
+    return faces;
+    });
     if (!faces.length) return geo;
-    return solidResult(faces, v, ctx.light, p.shade, geo.viewBox);
+    return solidResult(faces, v, ctx.light, p.shade, geo.viewBox, ctx.solids);
   },
 });

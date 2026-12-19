@@ -1,0 +1,246 @@
+// A solid drawn whole (the engine's solidshape.ts): its mesh stays on the GPU, where it is turned, lit at each pixel and
+// seen through its camera, so that turning one costs no more than writing a few numbers.
+import { LIGHT_DEFAULTS, parseColor, type Face, type Shape, type SolidBatch } from '@svertik/engine';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, ShapeUtils, Vector2, Vector4, type MeshBasicMaterial } from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { Discard, Fn, attribute, dot, float, max, min, mix, normalize, positionGeometry, pow, select, step, uniform, varying, vec3, vec4 } from 'three/tsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+type V3 = [number, number, number];
+const deg = (a: number) => (a * Math.PI) / 180;
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dotOf = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** As long as 1; nothing when it has no length. */
+const unit = (a: V3): V3 | null => { const l = Math.hypot(a[0], a[1], a[2]); return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : null; };
+/** Which way a ring of points faces (Newell's). */
+const faceOf = (p: readonly V3[]): V3 | null => {
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < p.length; i++) { const a = p[i]!, b = p[(i + 1) % p.length]!; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); }
+  return unit([x, y, z]);
+};
+
+/** Whether a ring goes round a point. */
+const holds = (ring: readonly Vector2[], p: Vector2): boolean => {
+  let within = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i]!, b = ring[j]!; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) within = !within; }
+  return within;
+};
+
+/** The triangles of a solid's faces, those of each drawing they come from together (`parts`: `first` is one of its faces). */
+export interface SolidMesh { count: number; position: BufferAttribute; normal: BufferAttribute; side: BufferAttribute; sheet: BufferAttribute; parts: { first: number; from: number; count: number; shade: number | undefined }[] }
+const meshes = new WeakMap<object, WeakMap<object, SolidMesh>>();
+
+export function solidMesh({ faces, body, uvs }: Pick<SolidBatch, 'faces' | 'body' | 'uvs'>): SolidMesh {
+  let byUv = meshes.get(body);
+  if (!byUv) meshes.set(body, (byUv = new WeakMap()));
+  let mesh = byUv.get(uvs);
+  if (!mesh) byUv.set(uvs, (mesh = meshOf(faces)));
+  return mesh;
+}
+
+const CREASE = Math.cos(deg(40));
+function meshOf(faces: readonly Face[]): SolidMesh {
+  const facing = faces.map((f) => (f.points.length >= 3 ? faceOf(f.points) : null));
+  // What way each corner faces: of a mesh, with all the faces that share it; of any other smooth one, with those that turn little from it.
+  const idOf = (f: Face, i: number) => (f.copy ?? 0) * 2 ** 24 + f.corners![i]!;
+  const keyOf = (p: V3) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)},${Math.round(p[2] * 100)}`;
+  const shared = new Map<number, V3>(), meeting = new Map<string, number[]>();
+  faces.forEach((f, i) => {
+    const n = facing[i];
+    if (!n || !f.smooth) return;
+    f.points.forEach((p, j) => {
+      if (f.corners) {
+        const id = idOf(f, j), w = f.angles?.[j] ?? 1, sum = shared.get(id);
+        if (sum) { sum[0] += n[0] * w; sum[1] += n[1] * w; sum[2] += n[2] * w; } else shared.set(id, [n[0] * w, n[1] * w, n[2] * w]);
+      } else { const key = keyOf(p), list = meeting.get(key); if (list) list.push(i); else meeting.set(key, [i]); }
+    });
+  });
+  const cornerOf = (f: Face, i: number, own: V3): V3 => {
+    if (f.corners) return unit(shared.get(idOf(f, i)) ?? own) ?? own;
+    if (!f.smooth) return own;
+    let sum: V3 = [0, 0, 0];
+    for (const g of meeting.get(keyOf(f.points[i]!)) ?? []) { const m = facing[g]!; if (dotOf(m, own) > CREASE) sum = [sum[0] + m[0], sum[1] + m[1], sum[2] + m[2]]; }
+    return unit(sum) ?? own;
+  };
+  // By drawing and paint, each in the order it first comes.
+  const groups = new Map<Shape, Map<string, number[]>>();
+  faces.forEach((f, i) => {
+    if (!facing[i]) return;
+    let own = groups.get(f.base);
+    if (!own) groups.set(f.base, (own = new Map()));
+    const key = `${f.paint}|${f.shade ?? ''}`, list = own.get(key);
+    if (list) list.push(i); else own.set(key, [i]);
+  });
+  const position: number[] = [], normal: number[] = [], side: number[] = [], sheet: number[] = [], parts: SolidMesh['parts'] = [];
+  for (const own of groups.values()) for (const list of own.values()) {
+    const from = position.length / 3;
+    for (const i of list) {
+      const f = faces[i]!, n = facing[i]!, pts = [f.points, ...(f.holes ?? [])].flat() as V3[], normals = pts.map((_, k) => (k < f.points.length ? cornerOf(f, k, n) : n));
+      const places = placesOf(f, pts), tris: number[][] = [];
+      if (!f.cap && !f.holes?.length && f.points.length <= 4) for (let k = 1; k + 1 < pts.length; k++) tris.push([0, k, k + 1]);
+      else {
+        // (Cut into triangles as seen along the axis it faces most.)
+        const [a, b] = Math.abs(n[2]) >= Math.abs(n[0]) && Math.abs(n[2]) >= Math.abs(n[1]) ? [0, 1] : Math.abs(n[0]) >= Math.abs(n[1]) ? [1, 2] : [0, 2];
+        const rings = [f.points, ...(f.holes ?? [])].map((ring) => ring.map((p) => new Vector2(p[a]!, p[b]!)));
+        const starts: number[] = [];
+        rings.reduce((at, ring) => (starts.push(at), at + ring.length), 0);
+        // (Even-odd: a ring inside an odd number of others is a hole in the innermost of them; any other, a piece of its own, as the dot of an i.)
+        const inside = rings.map((ring, i) => rings.flatMap((other, j) => (j !== i && holds(other, ring[0]!) ? [j] : [])));
+        rings.forEach((ring, i) => {
+          if (inside[i]!.length % 2) return;
+          const holes = rings.flatMap((_, j) => (inside[j]!.length === inside[i]!.length + 1 && inside[j]!.includes(i) ? [j] : []));
+          const ids = [i, ...holes].flatMap((j) => rings[j]!.map((_, k) => starts[j]! + k));
+          for (const t of ShapeUtils.triangulateShape(ring, holes.map((j) => rings[j]!))) tris.push(t.map((k) => ids[k]!));
+        });
+      }
+      for (const t of tris) {
+        const [p, q, r] = t.map((k) => pts[k]!) as [V3, V3, V3], turn = cross(sub(q, p), sub(r, p)), own = unit(turn);
+        if (!own) continue;
+        const way = dotOf(own, n) < 0 ? -1 : 1;
+        for (const k of t) {
+          position.push(...pts[k]!); normal.push(...normals[k]!); sheet.push(...places[k]!);
+          side.push(own[0] * way, own[1] * way, own[2] * way, f.twoSided ? 1 : 0);
+        }
+      }
+    }
+    const count = position.length / 3 - from;
+    if (count) parts.push({ first: list[0]!, from, count, shade: faces[list[0]!]!.shade });
+  }
+  const held = (list: number[], size: number) => new BufferAttribute(Float32Array.from(list), size);
+  return { count: position.length / 3, position: held(position, 3), normal: held(normal, 3), side: held(side, 4), sheet: held(sheet, 3), parts };
+}
+
+/** Where each corner is on the face's surface (u·w, v·w, w: a ring's trapezoid shows its rectangle whole, with no bend where it is cut in two). */
+function placesOf(f: Face, pts: V3[]): V3[] {
+  const uv = f.uv;
+  if (!uv || uv.length !== f.points.length) return pts.map(() => [0, 0, 1]);
+  const n = f.points.length, out = uv.map(([u, v]): V3 => [u, v, 1]);
+  const same = f.points.findIndex((p, i) => { const q = f.points[(i + 1) % n]!; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6; });
+  if (same >= 0) {
+    // (Two corners in one, at a ball's pole: halfway between their places, so the faces round it meet.)
+    const next = (same + 1) % n;
+    out[same] = out[next] = [(uv[same]![0] + uv[next]![0]) / 2, (uv[same]![1] + uv[next]![1]) / 2, 1];
+  } else if (n === 4 && Math.hypot(uv[0]![0] + uv[2]![0] - uv[1]![0] - uv[3]![0], uv[0]![1] + uv[2]![1] - uv[1]![1] - uv[3]![1]) < 1e-6 * Math.hypot(uv[0]![0] - uv[2]![0], uv[0]![1] - uv[2]![1])) {
+    const [a, b, c, d] = f.points as [V3, V3, V3, V3], u = sub(c, a), w = sub(d, b), o = sub(b, a);
+    // Where its two diagonals cross, along each.
+    const uu = dotOf(u, u), ww = dotOf(w, w), uw = dotOf(u, w), den = uu * ww - uw * uw;
+    if (den > 1e-9) {
+      const s = (dotOf(o, u) * ww - dotOf(o, w) * uw) / den, t = (dotOf(o, u) * uw - dotOf(o, w) * uu) / den;
+      if (s > 0.01 && s < 0.99 && t > 0.01 && t < 0.99) [1 / (1 - s), 1 / (1 - t), 1 / s, 1 / t].forEach((by, i) => { out[i] = [uv[i]![0] * by, uv[i]![1] * by, by]; });
+    }
+  }
+  if (pts.length > n) {
+    // Its holes, on the same plane: from the widest triangle of its outline.
+    const p0 = f.points[0]!, q0 = uv[0]!;
+    let best: [number, number] = [1, 2], widest = 0;
+    for (let i = 1; i + 1 < n; i++) { const c = cross(sub(f.points[i]!, p0), sub(f.points[i + 1]!, p0)), area = Math.hypot(...c); if (area > widest) { widest = area; best = [i, i + 1]; } }
+    const e = sub(f.points[best[0]]!, p0), g = sub(f.points[best[1]]!, p0), ee = dotOf(e, e), gg = dotOf(g, g), eg = dotOf(e, g), den = ee * gg - eg * eg || 1;
+    const qe = uv[best[0]]!, qg = uv[best[1]]!;
+    for (const p of pts.slice(n)) {
+      const d = sub(p, p0), de = dotOf(d, e), dg = dotOf(d, g), s = (de * gg - dg * eg) / den, t = (dg * ee - de * eg) / den;
+      out.push([q0[0] + s * (qe[0] - q0[0]) + t * (qg[0] - q0[0]), q0[1] + s * (qe[1] - q0[1]) + t * (qg[1] - q0[1]), 1]);
+    }
+  }
+  return out;
+}
+
+/** A part's own colour (0–1), as the engine's light takes it. */
+export const partColour = (face: Face): V3 => { const c = parseColor(face.base.style[face.paint]) ?? [128, 128, 128, 1]; return [c[0] / 255, c[1] / 255, c[2] / 255]; };
+
+/** A mesh over a stretch of a solid's triangles, the buffers the solid's own; drawn `copies` times, each where `placeCopies` says. */
+export function partGeometry(mesh: SolidMesh, from: number, count: number, copies?: number): BufferGeometry {
+  const geometry = copies === undefined ? new BufferGeometry() : new InstancedBufferGeometry();
+  for (const name of ['position', 'normal', 'side', 'sheet'] as const) geometry.setAttribute(name, mesh[name]);
+  geometry.setDrawRange(from, count);
+  if (copies !== undefined) for (const name of COPY_ROWS) geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(copies * 4), 4).setUsage(DynamicDrawUsage));
+  return geometry;
+}
+const COPY_ROWS = ['copy0', 'copy1', 'copy2'] as const;
+export function placeCopies(geometry: BufferGeometry, { at, places }: NonNullable<SolidBatch['copies']>): void {
+  COPY_ROWS.forEach((name, r) => {
+    const row = geometry.getAttribute(name) as InstancedBufferAttribute, out = row.array as Float32Array;
+    for (let c = 0; c < places.length; c++) for (let k = 0; k < 4; k++) out[c * 4 + k] = at[c * 12 + r * 4 + k]!;
+    row.needsUpdate = true;
+  });
+  (geometry as InstancedBufferGeometry).instanceCount = places.length;
+}
+
+/** What each solid's mesh tells the shader (`userData.solid`). */
+const FIELDS = ['row0', 'row1', 'row2', 'turn0', 'turn1', 'turn2', 'height', 'camera', 'place', 'shift', 'slice', 'sun', 'tint', 'look'] as const;
+export type SolidValues = Record<(typeof FIELDS)[number], Vector4>;
+export const solidValues = (): SolidValues => Object.fromEntries(FIELDS.map((name) => [name, new Vector4()])) as SolidValues;
+
+/** `affine`: how its object is placed on the page. `slice`: where it stands among the frame's depths. */
+export function writeSolid(v: SolidValues, shape: Shape, batch: SolidBatch, affine: readonly number[], slice: { lo: number; by: number }): void {
+  const s = shape.space, m = s?.view ?? batch.view, centre = s?.centre ?? batch.centre, distance = s?.distance ?? batch.distance;
+  [v.row0, v.row1, v.row2].forEach((row, r) => row.set(m[r * 4]!, m[r * 4 + 1]!, m[r * 4 + 2]!, m[r * 4 + 3]!));
+  // (What way its faces look, whatever it is stretched: across the two other rows, and the right way round in a mirror.)
+  const rows = [0, 1, 2].map((r) => [m[r * 4]!, m[r * 4 + 1]!, m[r * 4 + 2]!] as V3) as [V3, V3, V3];
+  const turns = [cross(rows[1], rows[2]), cross(rows[2], rows[0]), cross(rows[0], rows[1])], way = dotOf(rows[0], turns[0]!) < 0 ? -1 : 1, by = way / (Math.cbrt(Math.abs(dotOf(rows[0], turns[0]!))) ** 2 || 1);
+  [v.turn0, v.turn1, v.turn2].forEach((row, r) => row.set(turns[r]![0] * by, turns[r]![1] * by, turns[r]![2] * by, 0));
+  if (s?.height) v.height.set(s.height[0]!, s.height[1]!, s.height[2]!, s.height[3]!);
+  v.camera.set(centre[0], centre[1], distance, 0);
+  const [a, b, c, d, x, y] = s ? [1, 0, 0, 1, 0, 0] : affine;
+  v.place.set(a!, b!, c!, d!);
+  v.shift.set(x!, y!, shape.tone?.[0] ?? 0, shape.tone?.[1] ?? 0);
+  v.slice.set(slice.lo, slice.by, Math.max(-1e9, s?.between?.[0] ?? -Infinity), Math.min(1e9, s?.between?.[1] ?? Infinity));
+  // The light, as the engine's `lighting` has it.
+  const l = batch.light ?? LIGHT_DEFAULTS, point = l.type === 'bulb', e = deg(l.elevation), up = Math.sin(e);
+  if (point) v.sun.set(l.x - centre[0], l.y - centre[1], l.height, Math.max(0, l.range));
+  else v.sun.set(Math.cos(deg(l.angle)) * Math.cos(e), Math.sin(deg(l.angle)) * Math.cos(e), up, 0);
+  const tint = parseColor(l.color) ?? [255, 255, 255, 1];
+  v.tint.set(tint[0] / 255, tint[1] / 255, tint[2] / 255, l.ambient);
+  v.look.set(l.shine, l.ambient + (1 - l.ambient) * (point ? Math.SQRT1_2 : Math.max(0.05, up)), batch.shade, 0);
+}
+
+/** Which shader a solid takes: under a bulb, cut by the flat drawings it goes through, in a map of blur. */
+export const solidLook = (shape: Shape, batch: SolidBatch): string => `${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}`;
+
+/** The shader: `colour` gives what is laid on its surface at a place of it (a liquid, a Texture); its own plain colour without it. */
+export function solidMaterial(look: string, params: object, colour?: (at: N) => N): MeshBasicMaterial {
+  const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
+  const bulb = look.startsWith('bulb'), toned = look.startsWith('tone'), many = look.includes('many'), cut = look.endsWith('cut');
+  // (A copy's place first: turned and moved, never stretched.)
+  const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], source: N = vec4(positionGeometry as N, 1);
+  const own = (n: N): N => (many ? vec3(...(rows.map((row) => dot(row.xyz, n)) as [N, N, N])) : n);
+  const local: N = many ? vec4(...(rows.map((row) => dot(row, source)) as [N, N, N]), 1) : source, side: N = attribute('side', 'vec4'), distance: N = u.camera.z;
+  const at: N = vec3(dot(u.row0, local), dot(u.row1, local), dot(u.row2, local));
+  const turned = (n: N): N => vec3(dot(u.turn0.xyz, n), dot(u.turn1.xyz, n), dot(u.turn2.xyz, n));
+  const near: N = float(1).div(max(distance.sub(at.z), distance.mul(0.05)));
+  // Towards the viewer when it faces them; a face with two sides is lit on the one it shows.
+  const shows: N = step(0, dot(turned(own(side.xyz)), vec3(0, 0, distance).sub(at)));
+  const material = new MeshBasicNodeMaterial(params as never) as N;
+  material.positionNode = Fn(() => {
+    const page: N = at.xy.mul(near).mul(distance).add(u.camera.xy).toVar();
+    const placed: N = vec3(u.place.xy.mul(page.x).add(u.place.zw.mul(page.y)).add(u.shift.xy), u.slice.x.add(near.mul(u.slice.y)));
+    // (The ones behind the solid are nowhere: all their corners in one place.)
+    return mix(vec3(0, 0, 0), placed, max(shows, side.w));
+  })();
+  // (Across a face seen in perspective, what runs straight on the page is each value times how near it is.)
+  const nearness: N = varying(near);
+  const seenNormal: N = varying(turned(own(attribute('normal', 'vec3'))).mul(mix(-1, 1, shows)).mul(near));
+  const seenAt: N = bulb ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
+  const seenPlace: N = colour ? varying((attribute('sheet', 'vec3') as N).mul(near)) : null, paint: N = colour || toned ? null : varying(attribute('paint', 'vec3') as N);
+  material.colorNode = Fn(() => {
+    if (cut) { const z: N = seenHeight.div(nearness); Discard(z.lessThan(u.slice.z).or(z.greaterThanEqual(u.slice.w))); }
+    if (toned) return vec3(1, 1, 1).mul(u.shift.z.add(nearness.mul(u.shift.w)).clamp(0, 1));
+    const n: N = normalize(seenNormal).toVar(), ambient: N = u.tint.w;
+    let sun: N = u.sun.xyz, reach: N = float(1);
+    if (bulb) {
+      const way: N = u.sun.xyz.sub(seenAt.div(nearness)).toVar(), far: N = max(way.length(), 1e-6).toVar(), part: N = far.div(max(u.sun.w, 1e-6));
+      sun = way.div(far).toVar();
+      reach = select(u.sun.w.greaterThan(0), float(2).div(part.mul(part).add(1)), float(1));
+    }
+    const half: N = normalize(sun.add(vec3(0, 0, 1))).toVar();
+    const lit: N = ambient.add(ambient.oneMinus().mul(max(0, dot(n, sun))).mul(reach)).div(u.look.y);
+    const shine: N = max(0, pow(max(0, dot(n, half)), 32).sub(pow(max(0, half.z), 32))).mul(u.look.x).mul(u.look.z);
+    const k: N = min(lit, 1.6).sub(1).mul(u.look.z).toVar();
+    // (Less light darkens its colour; more takes it towards the light's.)
+    if (colour) return colour(seenPlace.xy.div(seenPlace.z)).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
+    return mix(paint.mul(k.add(1)), mix(paint, u.tint.xyz, k.mul(0.6)), step(0, k)).add(u.tint.xyz.mul(shine)).clamp(0, 1);
+  })();
+  material.opacityNode = float(1);
+  return material as unknown as MeshBasicMaterial;
+}

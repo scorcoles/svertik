@@ -1,0 +1,187 @@
+// A whole solid as one shape: what the renderer needs to turn it, light it and see it through a camera itself (svertikGL),
+// instead of a shape per face worked out here every frame.
+import { parseColor } from './color';
+import { type Geometry, type Shape, type SubPath, type Vec2 } from './geometry';
+import type { Mat } from './matrix';
+import { drawFaces, turned, type Face, type SolidCopies, type SolidModel, type SolidView, type Vec3 } from './modifiers/extrude';
+import type { ResolvedLight } from './scene';
+
+/**
+ * `Shape.batch` of a solid left to the renderer. `body`: the same object while its faces' places are the same (whatever
+ * paints them), and `uvs` while they lie the same way on their surface: what a mesh made of them is kept by. `view`: the
+ * rows of the matrix that takes a point of it to where it is seen from `centre`, `distance` px away. `outline`: its box on
+ * the page before its object is placed. `reach`: how near it gets (1 / distance), least and most.
+ */
+export interface SolidBatch {
+  kind: 'solid'; faces: Face[]; body: object; uvs: object; /** Copies of those faces (Clone 3D), each where its rows say. */ copies?: SolidCopies; view: number[]; centre: Vec2; distance: number; seen: SolidView;
+  light: ResolvedLight | undefined; shade: number; outline: SubPath[]; reach: [number, number];
+}
+
+export const solidBatchOf = (shape: Shape): SolidBatch | null => { const b = shape.batch as SolidBatch | undefined; return b?.kind === 'solid' ? b : null; };
+/** Whether a drawing is one solid left to the renderer: what is done to it next may leave it so. */
+export const isOneSolid = (geo: Geometry): boolean => geo.shapes.length === 1 && !!solidBatchOf(geo.shapes[0]!);
+
+/** The rows (3 × 4) of a straight-lined move of space, from what it does to a few points. */
+export function rowsOf(move: (q: Vec3) => Vec3): number[] {
+  const o = move([0, 0, 0]), x = move([1, 0, 0]), y = move([0, 1, 0]), z = move([0, 0, 1]);
+  return [0, 1, 2].flatMap((r) => [x[r]! - o[r]!, y[r]! - o[r]!, z[r]! - o[r]!, o[r]!]);
+}
+
+const placedAt = (m: readonly number[], o: number, [x, y, z]: Vec3): Vec3 => [m[o]! * x + m[o + 1]! * y + m[o + 2]! * z + m[o + 3]!, m[o + 4]! * x + m[o + 5]! * y + m[o + 6]! * z + m[o + 7]!, m[o + 8]! * x + m[o + 9]! * y + m[o + 10]! * z + m[o + 11]!];
+/** All the faces of a solid, those of each copy of it one after another. */
+export function allFaces({ faces, copies }: Pick<SolidModel, 'faces' | 'copies'>): Face[] {
+  if (!copies) return faces;
+  return copies.places.flatMap((place, copy) => {
+    const at = (q: Vec3) => placedAt(copies.at, copy * 12, q);
+    return faces.map((f): Face => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}), copy, ...place }));
+  });
+}
+
+/** The corners of a solid (with its copies), each place once, and the box around them. */
+export interface Corners { at: Float64Array; lo: Vec3; hi: Vec3; size: number }
+/** More corners than this, and each copy counts as its box. */
+const MOST_CORNERS = 60_000;
+const cornersHeld = new WeakMap<object, Corners>();
+function boxed(at: Float64Array): Corners {
+  const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < at.length; i++) { const k = i % 3, v = at[i]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v; }
+  return { at, lo, hi, size: at.length ? Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0 };
+}
+export function cornersOf(faces: readonly Face[], body: object = faces, copies?: SolidCopies): Corners {
+  const had = cornersHeld.get(copies ?? body);
+  if (had) return had;
+  let made: Corners;
+  if (copies) {
+    const { at: own, lo, hi } = cornersOf(faces, body), n = copies.places.length;
+    const from = (own.length / 3) * n <= MOST_CORNERS ? own : Float64Array.from([0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]]));
+    const at = new Float64Array(from.length * n);
+    for (let c = 0, o = 0; c < n; c++) for (let i = 0; i < from.length; i += 3, o += 3) at.set(placedAt(copies.at, c * 12, [from[i]!, from[i + 1]!, from[i + 2]!]), o);
+    made = boxed(at);
+  } else {
+    const seen = new Set<string>(), out: number[] = [];
+    for (const f of faces) for (const q of f.points) {
+      const key = `${Math.round(q[0] * 100)},${Math.round(q[1] * 100)},${Math.round(q[2] * 100)}`;
+      if (!seen.has(key)) { seen.add(key); out.push(q[0], q[1], q[2]); }
+    }
+    made = boxed(Float64Array.from(out));
+  }
+  cornersHeld.set(copies ?? body, made);
+  return made;
+}
+
+const box = (x0: number, y0: number, x1: number, y1: number): SubPath[] => {
+  const to = (x: number, y: number) => ({ c1: [x, y] as Vec2, c2: [x, y] as Vec2, p: [x, y] as Vec2 });
+  return [{ start: [x0, y0], closed: true, segs: [to(x1, y0), to(x1, y1), to(x0, y1), to(x0, y0)] }];
+};
+/** Where a solid's corners are seen: their box on the page and how near they get. */
+export function seenBox(corners: Corners, m: readonly number[], centre: Vec2, distance: number): { outline: SubPath[]; reach: [number, number] } {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, least = Infinity, most = -Infinity;
+  const { at } = corners;
+  for (let i = 0; i < at.length; i += 3) {
+    const a = at[i]!, b = at[i + 1]!, c = at[i + 2]!;
+    const near = 1 / Math.max(distance - (m[8]! * a + m[9]! * b + m[10]! * c + m[11]!), distance * 0.05), by = near * distance;
+    const x = centre[0] + (m[0]! * a + m[1]! * b + m[2]! * c + m[3]!) * by, y = centre[1] + (m[4]! * a + m[5]! * b + m[6]! * c + m[7]!) * by;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    if (near < least) least = near; if (near > most) most = near;
+  }
+  return { outline: box(x0, y0, x1, y1), reach: [least, most] };
+}
+
+/** Whether the renderer can draw faces of this paint itself: opaque, in plain colour, a liquid or a Texture laid on it. */
+function plain(base: Shape, paint: Face['paint'], laid: boolean): boolean {
+  const s = base.style, one = (v: unknown) => v === undefined || Number(v) >= 1;
+  if (!one(s.opacity) || !one(s['fill-opacity']) || (paint === 'stroke' && !one(s['stroke-opacity']))) return false;
+  if ((s['mix-blend-mode'] ?? 'normal') !== 'normal' || (parseColor(s[paint])?.[3] ?? 1) < 1) return false;
+  if (base.image || base.imageFill || base.relief || base.deform?.length || base.batch || base.packed || base.marble || base.sand || base.wrap?.length) return false;
+  const t = base.texture;
+  if (t && (t.mapping !== 'local' || t.pattern === 'contours' || (t.pattern === 'custom' && t.formula?.includes('pixel.d')))) return false;
+  return laid || (!t && !base.liquid);
+}
+const fits = new WeakMap<readonly Face[], boolean>();
+function drawable(faces: readonly Face[]): boolean {
+  let ok = fits.get(faces);
+  if (ok === undefined) {
+    const known = new Set<string>(), ids = new Map<Shape, number>();
+    ok = faces.length > 0 && faces.every((f) => {
+      let id = ids.get(f.base);
+      if (id === undefined) ids.set(f.base, (id = ids.size));
+      const laid = f.uv?.length === f.points.length, key = `${id}${f.paint}${laid}`;
+      return known.has(key) || (plain(f.base, f.paint, laid) && !!known.add(key));
+    });
+    fits.set(faces, ok);
+  }
+  return ok;
+}
+
+/** A solid seen and lit: one shape for the renderer to draw (`one`, when it can), or a shape per face, from the furthest to the nearest. */
+export function showSolid(viewBox: Geometry['viewBox'], model: Omit<SolidModel, 'shapes'>, light: ResolvedLight | undefined, one: boolean): Geometry {
+  const v = model.seen ?? model.view, { faces, copies } = model;
+  if (one && drawable(faces)) {
+    const body = model.body ?? faces, view = rowsOf((q) => turned(v, q)), { outline, reach } = seenBox(cornersOf(faces, body, copies), view, v.pivot, v.distance);
+    const batch: SolidBatch = { kind: 'solid', faces, body, uvs: model.uvs ?? body, ...(copies ? { copies } : {}), view, centre: v.pivot, distance: v.distance, seen: v, light, shade: model.shade, outline, reach };
+    const first = faces[0]!, shapes: Shape[] = [{ subpaths: outline, style: { fill: first.base.style[first.paint] ?? '#808080', stroke: 'none' }, clone: 0, batch }];
+    return { viewBox, shapes, solid3d: { ...model, shapes } };
+  }
+  const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
+  const out = drawFaces(allFaces(model).map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, light, model.shade, viewBox);
+  return { ...out, solid3d: { ...model, shapes: out.shapes } };
+}
+
+/** How a box drawn as `from` was moved to `to`. */
+function movedBox(from: readonly SubPath[], to: readonly SubPath[]): Mat {
+  const a = from[0]!, b = to[0]!, [x, y] = a.start, w = a.segs[0]!.p[0] - x, h = a.segs[2]!.p[1] - y;
+  const p0 = b.start, p1 = b.segs[0]!.p, p3 = b.segs[2]!.p;
+  const ax = w ? (p1[0] - p0[0]) / w : 1, ay = w ? (p1[1] - p0[1]) / w : 0, cx = h ? (p3[0] - p0[0]) / h : 0, cy = h ? (p3[1] - p0[1]) / h : 1;
+  return [ax, ay, cx, cy, p0[0] - ax * x - cx * y, p0[1] - ay * x - cy * y];
+}
+
+/** The faces of the solids a drawing holds as one shape each, as shapes, where those are now (for what works on outlines). */
+export function solidsApart(geo: Geometry, move: (geo: Geometry, m: Mat) => Geometry): Geometry {
+  if (!geo.shapes.some(solidBatchOf)) return geo;
+  const shapes = geo.shapes.flatMap((shape): Shape[] => {
+    const b = solidBatchOf(shape);
+    if (!b) return [shape];
+    const made = showSolid(geo.viewBox, { faces: b.faces, copies: b.copies, view: b.seen, shade: b.shade, size: 0 }, b.light, false);
+    const { subpaths: _s, style, batch: _b, local: _l, clone: _c, ...rest } = shape;
+    return move(made, movedBox(b.outline, shape.subpaths)).shapes.map((face) => ({ ...face, ...rest, style: { ...face.style, ...(style.opacity !== undefined ? { opacity: style.opacity } : {}), ...(style['mix-blend-mode'] ? { 'mix-blend-mode': style['mix-blend-mode'] } : {}) } }));
+  });
+  return { viewBox: geo.viewBox, shapes };
+}
+
+/** A drawing as its effect takes it: a solid left to the renderer as its faces, where it was made. */
+export const asFaces = (geo: Geometry): Geometry => solidsApart(geo, (g) => g);
+
+/** The outline of a solid left to the renderer, as it is seen now: its faces' own, all turned the same way round (filled nonzero, all of it). */
+export function solidOutline(shape: Shape): SubPath[] {
+  const b = solidBatchOf(shape)!, s = shape.space, m = s?.view ?? b.view, centre = s?.centre ?? b.centre, distance = s?.distance ?? b.distance;
+  const [a, e, c, d, x0, y0] = s ? [1, 0, 0, 1, 0, 0] : movedBox(b.outline, shape.subpaths);
+  return allFaces(b).map((f): SubPath => {
+    const pts = f.points.map(([x, y, z]): Vec2 => {
+      const by = distance / Math.max(distance - (m[8]! * x + m[9]! * y + m[10]! * z + m[11]!), distance * 0.05);
+      const px = centre[0] + (m[0]! * x + m[1]! * y + m[2]! * z + m[3]!) * by, py = centre[1] + (m[4]! * x + m[5]! * y + m[6]! * z + m[7]!) * by;
+      return [a! * px + c! * py + x0!, e! * px + d! * py + y0!];
+    });
+    let area = 0;
+    pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]!; area += p[0] * q[1] - q[0] * p[1]; });
+    if (area < 0) pts.reverse();
+    return { start: pts[0]!, closed: true, segs: [...pts.slice(1), pts[0]!].map((p) => ({ c1: p, c2: p, p })) };
+  });
+}
+
+/** Faces made by an effect, kept while it makes them of the same drawing with the same values (it only turns): the last few of each small drawing made again every frame, as a 3D shape's profile is, and those of each drawing that stays. */
+const builtOf = new WeakMap<Geometry, { key: string; faces: Face[] }>();
+const builtLately = new Map<string, Face[]>();
+const VIEWED = new Set(['rotateX', 'rotateY', 'rotateZ', 'perspective', 'pivot', 'shade']);
+export function builtFaces(type: string, geo: Geometry, params: object, at: object, make: () => Face[]): Face[] {
+  const key = JSON.stringify([type, Object.entries(params).filter(([k]) => !VIEWED.has(k)), at]), had = builtOf.get(geo);
+  if (had?.key === key) return had.faces;
+  let points = 0;
+  for (const s of geo.shapes) for (const sp of s.subpaths) points += sp.segs.length;
+  const plainly = points <= 400 && geo.shapes.every((s) => !s.batch && !s.image && !s.liquid && !s.marble && !s.sand && !s.local);
+  const whole = plainly ? `${key}${JSON.stringify(geo.shapes)}` : '';
+  let faces = whole ? builtLately.get(whole) : undefined;
+  if (faces) builtLately.delete(whole); else faces = make();
+  if (whole) { builtLately.set(whole, faces); if (builtLately.size > 64) builtLately.delete(builtLately.keys().next().value!); }
+  builtOf.set(geo, { key, faces });
+  return faces;
+}

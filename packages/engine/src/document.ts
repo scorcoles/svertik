@@ -103,6 +103,9 @@ export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierIns
   return { head: [...stack.slice(0, i), ...stack.slice(i).filter(passive)], tail };
 }
 
+/** The effects that make a solid, and those after which it is still one. */
+const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate']), SOLID_KEEPERS = new Set(['texture', 'marble', 'clone3d', 'rotate3d']);
+
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 
 /**
@@ -154,7 +157,7 @@ const rebuilds = new Map<string, Map<string, Geometry>>();
 
 /** What a drawing became under a matrix the last time: the same drawing moved the same way is not moved again. */
 const movedGeos = new WeakMap<Geometry, { shapes: Shape[]; m: Mat; out: Geometry }>();
-const transformGeo = (geo: Geometry, m: Mat): Geometry => {
+export const transformGeo = (geo: Geometry, m: Mat): Geometry => {
   if (m.every((v, i) => v === IDENTITY[i])) return geo;
   const kept = movedGeos.get(geo);
   if (kept && kept.shapes === geo.shapes && kept.m.every((v, i) => v === m[i])) return kept.out;
@@ -692,7 +695,10 @@ export function createDocumentEvaluator(
       // to the renderer, which places them in that space itself (see space3d.ts).
       let aslant = false;
       const flies = (stack: readonly ModifierInstance[]) => {
-        const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m)), i = on.findIndex((m) => (m.type === 'swarm' || m.type === 'particles') && Number(m.params?.depth) > 0);
+        const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m));
+        // (And a solid, which goes whole.)
+        if (on[0] && SOLID_MAKERS.has(on[0].type) && on.slice(1).every((m) => SOLID_KEEPERS.has(m.type))) return true;
+        const i = on.findIndex((m) => (m.type === 'swarm' || m.type === 'particles') && Number(m.params?.depth) > 0);
         return i >= 0 && on.slice(i + 1).every((m) => (on[i]!.type === 'swarm' ? ['color', 'arrange', 'stagger', 'range'] : ['wind', 'flow']).includes(m.type));
       };
       const isSeenThrough = (node: SceneNode) => (typeof node.opacity === 'number' && node.opacity < 1) || (!!node.blend && node.blend !== 'normal');

@@ -4,7 +4,7 @@
 // Jacobi passes); slow eddies of a drifting noise stir it and drops of ink push out as they fall in. The inks are
 // a colour per cell carried by the liquid with MacCormack's correction, so their threads stay sharp; the paint
 // reads them per pixel and lights them as a wet surface.
-import { OUTLINE_SAMPLES, IDENTITY, areaSamples, bounds, builtins, noise2D, parseColor, marbleFill, pouredSolid, solidSheet, type Geometry, type MarbleFill, type ModifierContext, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
+import { asFaces, OUTLINE_SAMPLES, IDENTITY, areaSamples, bounds, builtins, noise2D, parseColor, marbleFill, pouredSolid, solidSheet, type Geometry, type MarbleFill, type ModifierContext, type ModifierDef, type Shape, type SubPath } from '@svertik/engine';
 import { Fn, If, abs, dFdx, dFdy, dot, exp, float, floor, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, normalize, pow, positionGeometry, select, smoothstep, storage, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { Color, DoubleSide, Mesh, NearestFilter, OrthographicCamera, Scene, Vector2, Vector3, Vector4, type BufferAttribute, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type WebGPURenderer } from 'three/webgpu';
@@ -156,6 +156,7 @@ export const deferredMarble: ModifierDef<any> = {
   apply(geo, p, ctx) {
     // (Its faces are still a solid's, with their light: whatever comes after them finds them as ever.)
     if (tuning.compute && geo.solid3d && geo.solid3d.shapes === geo.shapes) { const poured = onSolid(geo, p, ctx); if (poured) return poured; }
+    geo = asFaces(geo);
     const whole = realMarble.apply(geo, p, ctx);
     const fill = whole.shapes[0]?.marble;
     if (!ctx.final || !tuning.compute || !fill || !geo.shapes.length) return whole;

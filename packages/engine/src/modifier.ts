@@ -230,6 +230,10 @@ export interface ModifierContext {
    * a later effect could not see. Absent when not known.
    */
   following?: readonly string[];
+  /** The renderer draws solids itself: one that nothing else reads by its faces may go to it as one shape (see solidshape.ts). */
+  solids?: boolean;
+  /** Its object, or a group around it, is translucent or blended. */
+  seeThrough?: boolean;
   /** `final`, and what comes after works on the whole drawing (filters) or only says what air there is (Wind), with the object opaque (seen through, each line shows over the next): its shapes may be joined. */
   last?: boolean;
   /**

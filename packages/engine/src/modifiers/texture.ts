@@ -1,4 +1,5 @@
 import { repaintedSolid } from '../liquid3d';
+import { asFaces } from '../solidshape';
 import { parseExpression, PIXEL_FIELDS } from '../expression';
 import { TEXTURE_PATTERNS } from '../geometry';
 import { IDENTITY, multiply } from '../matrix';
@@ -64,7 +65,7 @@ export const texture = defineModifier({
     };
     // Per copy: each copy (element) of a Clone or an Echo further into the pattern's evolution than the one before.
     const { copyStep } = p, places = new Map<number, number>();
-    if (copyStep) [...new Set(geo.shapes.flatMap((shape) => shape.clone ?? []))].sort((a, b) => a - b).forEach((key, i) => places.set(key, i));
+    if (copyStep) [...new Set(asFaces(geo).shapes.flatMap((shape) => shape.clone ?? []))].sort((a, b) => a - b).forEach((key, i) => places.set(key, i));
     const fills = new Map<number, typeof fill>();
     const fillOf = (shape: Shape) => {
       if (!copyStep) return fill;
@@ -80,7 +81,7 @@ export const texture = defineModifier({
     if (solid && !copyStep && fill.mapping === 'local' && (!p.blend || p.blend === 'normal') && p.opacity >= 1) {
       return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: fill }));
     }
-    const shapes = geo.shapes.flatMap((shape): Shape[] => {
+    const shapes = asFaces(geo).shapes.flatMap((shape): Shape[] => {
       if ((shape.style.fill ?? 'black') === 'none') return [shape];
       // A Clone copy's placement becomes the pattern's frame (as Image Fill does): local follows each copy.
       const { materialTransform, ...painted } = shape;

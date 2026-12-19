@@ -1,6 +1,7 @@
 import { mapPoints, subdivide } from '../geometry';
 import { defineModifier, deg, fromFraction } from '../modifier';
-import { drawFaces, turned as turnedBy, type SolidView } from './extrude';
+import type { SolidView } from './extrude';
+import { isOneSolid, showSolid } from '../solidshape';
 import { drawCards } from './clone3d';
 
 /** Transform 3D's turn as a matrix (row by row): Z, then X, then Y, as it turns a flat drawing. */
@@ -37,9 +38,7 @@ export const rotate3d = defineModifier({
     const model = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : null;
     if (model) {
       const seen = further(model.seen ?? model.view, m, p.translateZ);
-      const turn = (q: [number, number, number][]) => q.map((x) => turnedBy(seen, x));
-      const out = drawFaces(model.faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), seen, ctx.light, model.shade, geo.viewBox);
-      return { ...out, solid3d: { ...model, shapes: out.shapes, view: further(model.view, m, p.translateZ), ...(model.seen ? { seen } : {}) } };
+      return showSolid(geo.viewBox, { ...model, view: further(model.view, m, p.translateZ), ...(model.seen ? { seen } : {}) }, ctx.light, isOneSolid(geo));
     }
     const cards = geo.cards3d && geo.cards3d.shapes === geo.shapes ? geo.cards3d : null;
     if (cards) {

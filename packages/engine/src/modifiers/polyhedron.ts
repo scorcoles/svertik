@@ -2,6 +2,7 @@ import type { Geometry, Shape } from '../geometry';
 import { bounds } from '../geometry';
 import { defineModifier } from '../modifier';
 import { SOLID_VIEW_PARAMS, solidResult, solidView, type Face } from './extrude';
+import { builtFaces } from '../solidshape';
 
 type V = [number, number, number];
 
@@ -70,6 +71,7 @@ export const polyhedron = defineModifier({
     if (!base) return geo;
     const b = geo.shapes.length ? bounds(geo) : ctx.bounds;
     const v = solidView(p, ctx.bounds);
+    const all = builtFaces('polyhedron', geo, p, ctx.bounds, () => {
     const made = (SOLIDS[p.solid] ?? SOLIDS.icosahedron!)();
     const far = Math.max(...made.points.map((q) => Math.hypot(q[0], q[1], q[2])));
     // As large as fits the box (its circumscribed sphere), about the box's middle.
@@ -84,6 +86,8 @@ export const polyhedron = defineModifier({
       const uv = corners.map((c): [number, number] => { const d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return [cx + d[0]! * u[0] + d[1]! * u[1] + d[2]! * u[2], cy + d[0]! * w[0] + d[1]! * w[1] + d[2]! * w[2]]; });
       return { points: corners, base, paint, uv };
     });
-    return solidResult(faces, v, ctx.light, p.shade, geo.viewBox);
+    return faces;
+    });
+    return solidResult(all, v, ctx.light, p.shade, geo.viewBox, ctx.solids);
   },
 });

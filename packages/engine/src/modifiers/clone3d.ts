@@ -6,7 +6,8 @@ import { bounds as boundsOf } from '../geometry';
 import type { ElementValues } from '../expression';
 import { rng } from '../random';
 import { applyFor } from './each';
-import { drawFaces, extent, lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type Face, type SolidModel, type SolidView } from './extrude';
+import { lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type SolidCopies, type SolidModel, type SolidView } from './extrude';
+import { cornersOf, isOneSolid, showSolid } from '../solidshape';
 
 type Vec3 = [number, number, number];
 /** A 3×3 turn, by rows. */
@@ -98,12 +99,12 @@ export const clone3d = defineModifier({
     // Its size: what it copies, as large as it is in space (a solid, cards already placed, or the drawing).
     const base = model?.size ?? cards?.size ?? Math.max(ctx.bounds.width, ctx.bounds.height);
     let size = base;
-    if (model) size = extent(model.faces.flatMap((f) => f.points));
+    if (model) size = cornersOf(model.faces, model.body, model.copies).size;
     else if (cards) size = base + 2 * Math.max(0, ...cards.cards.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     if (!(size > 0)) return geo;
     // Pointing out, each copy stands on its foot (the bottom of the drawing) at Radius from the middle.
     let half = ctx.bounds.height / 2;
-    if (model) { let lo = Infinity, hi = -Infinity; for (const f of model.faces) for (const q of f.points) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); } half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
+    if (model) { const { lo: [, lo], hi: [, hi] } = cornersOf(model.faces, model.body, model.copies); half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
     // (A line lying flat has no top: it points out along itself, standing on its left end.)
     const lying = !model && !cards && ctx.bounds.height < ctx.bounds.width * 0.02;
     let out = (d: Vec3, r: number): Copy => {
@@ -145,14 +146,19 @@ export const clone3d = defineModifier({
     if (model) {
       // The solid's copies, in its own space about its middle, then all seen and drawn together.
       const v: SolidView = { ...model.view, distance: model.view.distance * across }, mid: Vec3 = [v.pivot[0], v.pivot[1], 0];
-      const before = Math.max(0, ...model.faces.map((f) => f.copy ?? 0)) + 1;
-      const faces: Face[] = copies.flatMap((c, index) => {
-        const at = (q: Vec3): Vec3 => { const s = apply(c.m, [q[0] - mid[0], q[1] - mid[1], q[2]]); return [s[0] + mid[0] + c.t[0], s[1] + mid[1] + c.t[1], s[2] + c.t[2]]; };
-        return model.faces.map((f) => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}), copy: index * before + (f.copy ?? 0), ...(c.row !== undefined ? { row: c.row, column: c.column } : {}) }));
-      });
-      const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
-      const out = drawFaces(faces.map((f) => ({ ...f, points: turn(f.points), ...(f.holes ? { holes: f.holes.map(turn) } : {}) })), v, ctx.light, model.shade, geo.viewBox);
-      const made: Geometry = { ...out, solid3d: { shapes: out.shapes, faces, view: model.view, shade: model.shade, size: model.size, seen: v } };
+      // Each copy's place, and within it those of a Clone 3D before it: the faces stay one copy's.
+      const inner = model.copies, at: number[] = [], places: SolidCopies['places'] = [];
+      for (const c of copies) {
+        const back = apply(c.m, [mid[0], mid[1], 0]), m = c.m, t = [mid[0] + c.t[0] - back[0], mid[1] + c.t[1] - back[1], c.t[2] - back[2]];
+        const rows = [0, 1, 2].flatMap((r) => [m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, t[r]!]), own = c.row !== undefined ? { row: c.row, column: c.column } : null;
+        if (!inner) { for (const v of rows) at.push(v); places.push(own ?? {}); continue; }
+        for (let k = 0; k < inner.places.length; k++) {
+          const n = inner.at, o = k * 12;
+          for (let r = 0; r < 12; r += 4) for (let j = 0; j < 4; j++) at.push(rows[r]! * n[o + j]! + rows[r + 1]! * n[o + 4 + j]! + rows[r + 2]! * n[o + 8 + j]! + (j === 3 ? rows[r + 3]! : 0));
+          places.push(own ?? inner.places[k]!);
+        }
+      }
+      const made = showSolid(geo.viewBox, { faces: model.faces, body: model.body, uvs: model.uvs, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));
       laid.set(geo, { like, geo: made });
       return made;
     }

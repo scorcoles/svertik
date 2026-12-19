@@ -36,8 +36,8 @@ describe('svertikGL Swarm carried by the air', () => {
       const { shapes } = seen(deep, camera), own = shapes.filter((s) => s.node === 'o');
       expect(own).toHaveLength(1);
       expect(eachBatchOf(own[0])!.flock!.depth).toBe(300);
-      // The solids' faces stand in the same space: cut against the copies pixel by pixel.
-      expect(shapes.find((s) => s.node === 'ball')!.depths!.space).toBe(own[0]!.space!.key);
+      // The solids stand in the same space: cut against the copies pixel by pixel.
+      expect(shapes.find((s) => s.node === 'ball')!.space!.key).toBe(own[0]!.space!.key);
     }
     // A flat drawing in the middle of their Depth: one draw on each side of it, the second with the same copies.
     const { shapes } = createEngine(glModifiers(builtins), { locals: true }).evaluateDocument({ version: 1, document: { width: 800, height: 600 }, objects: [
