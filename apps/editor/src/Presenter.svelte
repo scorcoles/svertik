@@ -220,8 +220,8 @@
     position: absolute;
     inset: calc(50% - 8px);
     opacity: 0;
-    -webkit-backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(40);
-    backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(40);
+    -webkit-backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(1000);
+    backdrop-filter: blur(6px) grayscale(1) invert(1) contrast(1000);
     -webkit-mask: var(--icon, linear-gradient(#0000, #0000)) center / 16px 16px no-repeat;
     mask: var(--icon, linear-gradient(#0000, #0000)) center / 16px 16px no-repeat;
     transition: opacity 180ms;
