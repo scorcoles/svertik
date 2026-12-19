@@ -12,7 +12,7 @@ export function spaceBefore(stack: readonly { type: string; enabled?: boolean }[
   for (const { type, enabled } of stack.slice(0, index)) {
     if (enabled === false || passive(type)) continue;
     if (MAKES.has(type)) now = type === 'clone3d' && now !== 'solid' ? 'cards' : 'solid';
-    else if (!KEEPS.has(type) && !((type === 'marble' || type === 'texture' || type === 'material' || type === 'opacity') && now === 'solid')) now = null;
+    else if (!KEEPS.has(type) && !((type === 'marble' || type === 'texture' || type === 'imagefill' || type === 'material' || type === 'opacity') && now === 'solid')) now = null;
   }
   return now;
 }

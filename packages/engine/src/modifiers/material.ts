@@ -18,6 +18,7 @@ export const material = defineModifier({
     refraction: { type: 'number', default: 1.5, min: 1, max: 2.5, step: 0.01, label: 'Refraction', group: 'Glass' },
     body: { type: 'number', default: 60, min: 0, max: 600, step: 1, unit: 'px', label: 'Thickness', group: 'Glass', sliderCurve: 'quadratic' },
     tint: { type: 'number', display: 'percent', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Tint', group: 'Glass' },
+    print: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Picture', group: 'Glass' },
     dispersion: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Dispersion' },
     roughness: { type: 'number', display: 'percent', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Roughness', group: 'Finish' },
     specular: { type: 'number', display: 'percent', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Specular', group: 'Finish' },
@@ -36,7 +37,7 @@ export const material = defineModifier({
     if (!solid) return asFaces(geo);
     const hex = (c: string, or: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : or), share = (v: number) => Math.min(1, Math.max(0, v));
     const finish: FinishFill = {
-      glass: share(p.glass), refraction: Math.min(2.5, Math.max(1, p.refraction)), body: Math.max(0, p.body), tint: share(p.tint), dispersion: share(p.dispersion),
+      glass: share(p.glass), print: share(p.print), refraction: Math.min(2.5, Math.max(1, p.refraction)), body: Math.max(0, p.body), tint: share(p.tint), dispersion: share(p.dispersion),
       roughness: share(p.roughness), specular: share(p.specular), metalness: share(p.metalness), iridescence: share(p.iridescence), film: Math.max(0.1, p.film),
       reflection: share(p.reflection), sky: hex(p.sky, '#dfe8f5'), ground: hex(p.ground, '#20242c'), horizon: share(p.horizon), envRotation: p.envRotation, spots: Math.max(0, Math.round(p.spots)),
     };

@@ -46,6 +46,8 @@ g.self ??= globalThis;
 g.devicePixelRatio ??= 1;
 
 // Pictures (Image Fill, images): decoded by ffmpeg into RGBA and handed to three as data, as no browser decodes them here.
+/** Pictures still being decoded: the last picture is painted once they are all there. */
+const loading = new Set<Promise<void>>();
 if (!g.Image) {
   // (three's own module, by its real path: the one the painter loads.)
   const core = Deno.realPathSync(new URL('packages/gl/node_modules/three/build/three.core.js', root));
@@ -56,6 +58,9 @@ if (!g.Image) {
     naturalWidth = 0; naturalHeight = 0; width = 0; height = 0; data: Uint8Array | null = null; decoded = false;
     onload: (() => void) | null = null; onerror: (() => void) | null = null; crossOrigin = '';
     set src(href: string) {
+      let done = () => {};
+      const wait: Promise<void> = new Promise<void>((ok) => { done = ok; }).then(() => { loading.delete(wait); });
+      loading.add(wait);
       queueMicrotask(() => {
         try {
           const bytes = href.startsWith('data:') ? Uint8Array.from(atob(href.slice(href.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : Deno.readFileSync(href);
@@ -68,8 +73,8 @@ if (!g.Image) {
             const out = await dec.output();
             this.data = out.stdout; this.width = this.naturalWidth = w!; this.height = this.naturalHeight = h!; this.decoded = true;
             this.onload?.();
-          });
-        } catch { this.onerror?.(); }
+          }).catch(() => this.onerror?.()).finally(done);
+        } catch { this.onerror?.(); done(); }
       });
     }
   };
@@ -156,6 +161,8 @@ if (play > 0) {
 }
 view.render(frame);
 await new Promise((r) => setTimeout(r, Number(Deno.env.get('GL_WAIT') ?? 50)));
+// (One picture may bring another: a map with its own.)
+for (let i = 0; i < 5 && loading.size; i++) { await Promise.all(loading); view.render(frame); }
 view.render(frame);
 // GL_FRAMES=n: that many more frames of the same picture first (what grows from frame to frame, as a Reaction).
 for (let i = Number(Deno.env.get('GL_FRAMES') ?? 0); i > 0; i--) view.render(frame);

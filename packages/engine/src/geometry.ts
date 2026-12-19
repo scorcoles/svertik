@@ -223,7 +223,7 @@ export interface ShapeDeform {
 
 /** See Shape.finish (modifiers/material.ts). */
 export interface FinishFill {
-  glass: number; refraction: number; body: number; tint: number; dispersion: number; roughness: number; specular: number; metalness: number;
+  glass: number; /** How much a picture on it covers the glass. */ print: number; refraction: number; body: number; tint: number; dispersion: number; roughness: number; specular: number; metalness: number;
   iridescence: number; film: number; reflection: number; sky: string; ground: string; horizon: number; envRotation: number; spots: number;
 }
 /** See Shape.relief (modifiers/relief.ts). */
@@ -428,6 +428,8 @@ export interface Shape {
     /** An image object's picture drawn as this fill (svertikGL, to deform it), and its adjustments. */
     fromImage?: boolean;
     adjust?: ImageAdjust;
+    /** On a solid: how much of it is laid over the fill (absent: all). */
+    fade?: number;
   };
   /**
    * A procedural pattern painted inside this path by svertikGL (the Texture effect); SVG and other exports draw the

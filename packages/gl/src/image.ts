@@ -128,6 +128,29 @@ export function adjusted(u: AdjustUniforms, rgb: N): N {
   return select(u.post.z.greaterThan(-0.5), vec3(step(u.post.z, lum(stepped))), stepped);
 }
 
+/** A picture on a solid's surface: its colour over the fill at a place on it, and how much it covers there (`w`). */
+export interface PicturePaint { at(place: N): N; update(shape: Shape): void }
+export function picturePaint(): PicturePaint {
+  const across = uniform(new Vector3(1, 0, 0)) as N, down = uniform(new Vector3(0, 1, 0)) as N;
+  const shown = uniform(0) as N, tiling = uniform(0) as N, under = uniform(new Vector3()) as N, adjust = adjustUniforms(), map = texture(new Texture()) as N;
+  return {
+    at(place) {
+      const doc: N = vec3(place, 1), { inside, texel } = sampled(map, vec2(across.dot(doc), down.dot(doc)), tiling);
+      const seen: N = texel.toVar(), a: N = seen.a.mul(inside).mul(shown);
+      return vec4(mix(under, adjusted(adjust, seen.rgb), a), a);
+    },
+    update(shape) {
+      const fill = shape.imageFill!, p = pictureOf(fill.href), place = p && p.width ? imagePlace(shape, p.width, p.height) : null, back = place ? invert(place) : null;
+      if (p && back) { across.value.set(back[0], back[2], back[4]); down.value.set(back[1], back[3], back[5]); map.value = p.texture; }
+      shown.value = p && back ? fill.fade ?? 1 : 0;
+      tiling.value = tilingOf(shape);
+      setAdjust(adjust, fill.adjust);
+      const bg = parseColor(fill.background);
+      under.value.set(bg ? bg[0] / 255 : 0, bg ? bg[1] / 255 : 0, bg ? bg[2] / 255 : 0);
+    },
+  };
+}
+
 export interface ImagePass {
   material: MeshBasicNodeMaterial;
   /** This frame's picture for `shape` (as the engine drew it), at `opacity`. */
@@ -174,7 +197,7 @@ export function imagePass(params: Record<string, unknown>, relief: ReliefKind = 
         map.value = p.texture;
         texels.value.set(p.width, p.height);
       }
-      shown.value = p && back ? 1 : 0;
+      shown.value = p && back ? shape.imageFill?.fade ?? 1 : 0;
       tiling.value = tilingOf(shape);
       opacity.value = o;
       setAdjust(adjust, shape.image?.adjust ?? shape.imageFill?.adjust);

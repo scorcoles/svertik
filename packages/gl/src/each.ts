@@ -2006,6 +2006,8 @@ export const deferredImageFill: ModifierDef<any> = {
   batches: true,
   apply(geo, p, ctx) {
     const out = realOf('imagefill').apply(geo, p, ctx);
+    // (A solid is known by its very shapes.)
+    if (!out.shapes.some(eachBatchOf)) return out;
     return { ...out, shapes: out.shapes.map((shape) => {
       const batch = eachBatchOf(shape);
       if (!batch || !shape.imageFill || shape.imageFill.mapping === 'world') return shape;

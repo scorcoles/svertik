@@ -1,5 +1,6 @@
 import type { Geometry, Gradient, Shape, SubPath, Vec2 } from '../geometry';
 import { flatten, insidePolygons } from '../geometry';
+import { IDENTITY, multiply, type Mat } from '../matrix';
 import { parseColor, toHex } from '../color';
 import { defineModifier, deg, fromFraction } from '../modifier';
 import { LIGHT_DEFAULTS, type ResolvedLight } from '../scene';
@@ -88,6 +89,19 @@ function invert3(m: number[]): number[] | null {
  * The page → surface map of a flat face: its turned corners and their surface coordinates (`uv`, px) give the plane
  * P = O + s·U + t·V; projected with perspective, (s, t, 1) → page is projective, and its inverse is the map.
  */
+function pagePlace(v: SolidView, pts: Vec3[], uv: Vec2[]): Mat | null {
+  const [a, b] = uv as [Vec2, Vec2];
+  let best = -1, det = 0;
+  for (let k = 2; k < pts.length; k++) { const d = (b[0] - a[0]) * (uv[k]![1] - a[1]) - (b[1] - a[1]) * (uv[k]![0] - a[0]); if (Math.abs(d) > Math.abs(det)) { det = d; best = k; } }
+  if (best < 0 || Math.abs(det) < 1e-9) return null;
+  const c = uv[best]!, [p, q, r] = [pts[0]!, pts[1]!, pts[best]!].map((x) => projected(v, x)) as [Vec2, Vec2, Vec2];
+  const along = (i: 0 | 1): [number, number] => {
+    const e = q[i] - p[i], f = r[i] - p[i];
+    return [(e * (c[1] - a[1]) - f * (b[1] - a[1])) / det, (f * (b[0] - a[0]) - e * (c[0] - a[0])) / det];
+  };
+  const [x, y] = [along(0), along(1)];
+  return [x[0], y[0], x[1], y[1], p[0] - x[0] * a[0] - x[1] * a[1], p[1] - y[0] * a[0] - y[1] * a[1]];
+}
 function surfaceMap(v: SolidView, pts: Vec3[], uv: Vec2[]): number[] | null {
   // A four-cornered face (a ring's trapezoid): the whole quad on to its surface rectangle, so neighbours meet.
   if (pts.length === 4) {
@@ -332,6 +346,8 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
     // Its surface, from the drawing's frame before motion (the pattern's) through the page to the face.
     const toSurface = face.uv && face.uv.length === pts.length ? surfaceMap(v, pts, face.uv) : null;
     const pt = face.base.patternTransform;
+    // A picture on it: from its surface to the page, as straight as the face is flat.
+    const picture = face.base.imageFill && face.base.imageFill.mapping !== 'world' && toSurface ? pagePlace(v, pts, face.uv!) : null;
     // A liquid on it: each corner's place on the sheet, with its perspective, so it stays as it is moved.
     let at: number[] | undefined;
     if ((face.base.liquid || face.base.texture) && face.uv?.length === pts.length) {
@@ -345,7 +361,7 @@ export function faceItems(faces: Face[], v: SolidView, light: ResolvedLight | un
       }
     }
     const surface = toSurface ? { map: pt ? mul3(toSurface, [pt[0], pt[2], pt[4], pt[1], pt[3], pt[5], 0, 0, 1]) : toSurface, ...(ramp ? { shade: ramp.shade, shine: ramp.shine, ramp: { axis: ramp.axis, shadeTo: ramp.shadeTo, shineTo: ramp.shineTo } } : lightAs) } : at ? { map: [1, 0, 0, 0, 1, 0, 0, 0, 1], ...lightAs } : undefined;
-    seen.push({ depth: centre[2], shape: { ...face.base, style, subpaths, ...(surface ? { surface: { ...surface, ...(cornerLight ? { corners: cornerLight } : {}), ...(at ? { at } : {}) } } : {}), ...(shading ? { shading, shadingFill: style.fill, depths: { at: pts.map((q) => 1 / Math.max(v.distance - q[2], v.distance * 0.05)), space } } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
+    seen.push({ depth: centre[2], shape: { ...face.base, ...(picture ? { patternTransform: multiply(picture, pt ?? IDENTITY) } : {}), style, subpaths, ...(surface ? { surface: { ...surface, ...(cornerLight ? { corners: cornerLight } : {}), ...(at ? { at } : {}) } } : {}), ...(shading ? { shading, shadingFill: style.fill, depths: { at: pts.map((q) => 1 / Math.max(v.distance - q[2], v.distance * 0.05)), space } } : {}), gradients: gradient ? [gradient] : undefined }, base: face.base, cap: !!face.cap, face });
   });
   // A cap no nearer than the nearest side of its own drawing (by centres, a near edge's sides could pass it).
   // (By drawing and copy: each copy of Clone 3D is a solid of its own.)

@@ -1,6 +1,8 @@
 import { defineModifier } from '../modifier';
 import { IDENTITY, multiply } from '../matrix';
 import { bounds, type Shape } from '../geometry';
+import { picturedSolid } from '../picture3d';
+import { asFaces } from '../solidshape';
 import { blendParam, laid, paintOpacityParam } from './laid';
 
 /** Paints each filled path from another node's raster image in a shared, movable material frame. */
@@ -20,13 +22,25 @@ export const imagefill = defineModifier({
     blend: blendParam,
     opacity: paintOpacityParam,
   },
-  apply(geo, p, ctx) {
+  apply(whole, p, ctx) {
+    let geo = whole;
     if (!p.source) return geo;
     const source = ctx.target?.(p.source)?.shapes.find((shape) => shape.image)?.image;
     if (!source) return geo;
     const frame = ctx.scene?.documentFrame ?? ctx.scene?.frame;
     // (Without a fixed document there is nowhere to stay: local.)
     const world = p.mapping === 'world' && !!frame && !!ctx.scene?.document;
+    // On a solid it goes round its surface, and the solid stays one for what follows (a Material, a Clone 3D, a 3D camera).
+    const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
+    if (solid && !world && (!p.blend || p.blend === 'normal')) {
+      return picturedSolid(geo, solid, ctx.light, {
+        href: source.href, sourceWidth: source.width, sourceHeight: source.height, fit: p.fit as 'cover' | 'contain' | 'stretch', scale: p.scale,
+        position: [Math.max(0, Math.min(1, p.position[0])), Math.max(0, Math.min(1, p.position[1]))],
+        ...(p.repeat !== 'none' ? { repeat: p.repeat as 'repeat' | 'mirror' } : {}), ...(p.rotation ? { rotation: p.rotation } : {}),
+        ...(p.opacity < 1 ? { fade: Math.max(0, p.opacity) } : {}),
+      });
+    }
+    geo = asFaces(geo);
     // World: the document's box, where it stays (the object's own placement, folded in later, is undone here).
     // Local: the stack keeps its original source bounds even after Crack has emitted many pieces, so every shard
     // samples the same region of one frame; Clone copies (which keep their source) each have it fitted to that source.

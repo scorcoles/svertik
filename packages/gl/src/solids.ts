@@ -206,11 +206,12 @@ export function solidAlpha(shape: Shape, batch: SolidBatch): number {
 export const solidLook = (shape: Shape, batch: SolidBatch): string => `${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}`;
 
 /** A Material's values, and the picture its glass looks through: what is behind it, as large as what is painted (`px`: one unit of the page across and down it). */
-export interface Finish { u: ReliefUniforms; glass: N; bend: N; back: N; px: N; set(fill: FinishFill): void }
+export interface Finish { u: ReliefUniforms; glass: N; print: N; bend: N; back: N; px: N; set(fill: FinishFill): void }
 export function createFinish(): Finish {
-  const u = reliefUniforms(), glass = uniform(1) as N, bend = uniform(new Vector4()) as N, back = texture(new Texture()) as N, px = uniform(new Vector2()) as N;
-  return { u, glass, bend, back, px, set(f) {
+  const u = reliefUniforms(), glass = uniform(1) as N, print = uniform(1) as N, bend = uniform(new Vector4()) as N, back = texture(new Texture()) as N, px = uniform(new Vector2()) as N;
+  return { u, glass, print, bend, back, px, set(f) {
     glass.value = f.glass;
+    print.value = f.print;
     bend.value.set(f.refraction, f.body, f.tint, f.roughness);
     const rgb = (v: N, hex: string) => { const c = parseColor(hex); if (c) v.value.set(c[0] / 255, c[1] / 255, c[2] / 255); };
     rgb(u.sky, f.sky); rgb(u.ground, f.ground);
@@ -228,8 +229,8 @@ const GLASS_LOOKS = 12;
  */
 export type SolidWay = 'solid' | 'glass' | 'ahead' | 'through';
 
-/** The shader: `colour` gives what is laid on its surface at a place of it (a liquid, a Texture); its own plain colour without it. */
-export function solidMaterial(look: string, params: object, colour?: (at: N) => N, finish?: Finish, way: SolidWay = 'solid'): MeshBasicMaterial {
+/** The shader (`covers`: `colour` also says, in `w`, how much of the solid it covers): `colour` gives what is laid on its surface at a place of it (a liquid, a Texture); its own plain colour without it. */
+export function solidMaterial(look: string, params: object, colour?: (at: N) => N, finish?: Finish, way: SolidWay = 'solid', covers = false): MeshBasicMaterial {
   const clear = way === 'glass';
   const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
   const bulb = look.startsWith('bulb'), toned = look.startsWith('tone'), many = look.includes('many'), cut = look.endsWith('cut');
@@ -266,7 +267,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N) => 
       reach = select(u.sun.w.greaterThan(0), float(2).div(part.mul(part).add(1)), float(1));
     }
     if (finish) {
-      const own: N = (colour ? colour(seenPlace.xy.div(seenPlace.z)) : paint).toVar(), lamp: N = u.tint.xyz.mul(reach);
+      const laid: N = (colour ? colour(seenPlace.xy.div(seenPlace.z)) : paint).toVar(), own: N = covers ? laid.xyz : laid, lamp: N = u.tint.xyz.mul(reach);
       // (Right at its edge a slope is as good as guessed, and everything there is stretched without end.)
       n.assign(normalize(vec3(n.xy, max(n.z, 0.16))));
       const { base, film, highlight, mirror, fresnel } = surface(own, n, { ...finish.u, light: sun, tint: lamp, ambient });
@@ -295,7 +296,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N) => 
       const added: N = highlight.add(mirror).add(within).add(film.mul(f.iridescence).mul(fresnel.add(0.06))).add(own.mul(finish.bend.z).mul(ambient.add(0.1))).toVar();
       const rgb: N = behind.mul(mix(vec3(1, 1, 1), own, finish.bend.z)).mul(fresnel.oneMinus()).add(added);
       const alpha: N = max(sum.w.div(GLASS_LOOKS), max(added.x, max(added.y, added.z))).clamp(0, 1);
-      const glass: N = mix(vec4(solid.add(highlight).add(mirror).clamp(0, 1), 1), vec4(min(rgb, vec3(alpha, alpha, alpha)), alpha), finish.glass);
+      const glass: N = mix(vec4(solid.add(highlight).add(mirror).clamp(0, 1), 1), vec4(min(rgb, vec3(alpha, alpha, alpha)), alpha), covers ? finish.glass.mul(laid.w.mul(finish.print).oneMinus()) : finish.glass);
       // (Less opaque, what is right behind it shows as it was.)
       return mix(finish.back.sample(screenUV).level(0), glass, u.look.w);
     }
@@ -304,7 +305,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N) => 
     const shine: N = max(0, pow(max(0, dot(n, half)), 32).sub(pow(max(0, half.z), 32))).mul(u.look.x).mul(u.look.z);
     const k: N = min(lit, 1.6).sub(1).mul(u.look.z).toVar();
     // (Less light darkens its colour; more takes it towards the light's.)
-    if (colour) return colour(seenPlace.xy.div(seenPlace.z)).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
+    if (colour) return (covers ? colour(seenPlace.xy.div(seenPlace.z)).xyz : colour(seenPlace.xy.div(seenPlace.z))).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
     return mix(paint.mul(k.add(1)), mix(paint, u.tint.xyz, k.mul(0.6)), step(0, k)).add(u.tint.xyz.mul(shine)).clamp(0, 1);
   })();
   if (clear) {

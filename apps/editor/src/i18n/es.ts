@@ -1238,6 +1238,7 @@ export const ES: Record<string, string> = {
   'Reverse': 'Invertir',
   'Echo': 'Eco',
   'Glass': 'Cristal',
+  'Picture': 'Imagen',
   'Source code and licence': 'Código fuente y licencia',
   '© 2026 VERTIK · GPL-3.0-only, without warranty': '© 2026 VERTIK · GPL-3.0-only, sin garantía',
   'Reeded': 'Acanalado',

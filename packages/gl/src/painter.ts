@@ -28,7 +28,7 @@ import { copyGeometry, coverGeometry, fanGeometry, fillMesh, material, materialP
 import { attachInstances, instanceColor, instanceData, instancePosition, markInstances, writeInstance, type InstanceData } from './shader';
 import { affine4, localMatrix, project } from './place';
 import { boxOf as gradientBox, gradientOf, gradientPass, updateGradient, type GradientPass } from './gradient';
-import { imagePass, pictureOf, setAdjust, sweepImages, tilingOf, type ImagePass } from './image';
+import { imagePass, picturePaint, pictureOf, type PicturePaint, setAdjust, sweepImages, tilingOf, type ImagePass } from './image';
 import { faceValues, lookKey, patternColour, textureUniforms, reliefKind, reliefOver, reliefUniforms, texturePass, updateRelief, updateTexture, type ReliefUniforms, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
@@ -247,7 +247,7 @@ function onSurface(shape: Shape): Liquid | TextureFill | null {
   if (liquid) return liquid;
   return shape.texture && shape.texture.mapping === 'local' && !shape.deform?.length && !shape.image && !shape.imageFill && (shape.style.stroke ?? 'none') === 'none' && faceTexture(shape) && laidOut(shape) ? shape.texture : null;
 }
-const samePaint = (a: Liquid | TextureFill, b: Liquid | TextureFill): boolean => ('spec' in a ? 'spec' in b && a.spec.key === b.spec.key : a === b);
+const samePaint = (a: Liquid | TextureFill | Shape, b: Liquid | TextureFill | Shape): boolean => ('spec' in a ? 'spec' in b && a.spec.key === b.spec.key : a === b);
 
 function rampOf(drawing: Shape): ((x: number, y: number) => number) | null {
   const g = gradientOf(drawing, drawing.style.fill);
@@ -604,6 +604,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
   const paintIds = new WeakMap<object, number>();
   let paintCount = 0;
   const paintId = (built: object): number => { let id = paintIds.get(built); if (id === undefined) paintIds.set(built, (id = ++paintCount)); return id; };
+  const picturePool: { picture: PicturePaint; base: Shape; solids: Map<string, MeshBasicMaterial>; frame: number }[] = [];
   const patternPool = new Map<string, { u: ReturnType<typeof textureUniforms>; fill: TextureFill; material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[]; used: number; frame: number }[]>();
   /** The solids drawn whole (solids.ts): a mesh for each stretch of one paint, and the shaders of those in plain colours. */
   const solidPool = new Map<string, { mesh: PassMesh; /** Translucent: where its nearest side stands, painted before it. */ ahead?: PassMesh; colours: string; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null }>(), solidLooks = new Map<string, MeshBasicMaterial>();
@@ -986,6 +987,13 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           made++;
         }
         if (built.frame !== frame) { built.frame = frame; built.used = 0; built.fill = fill; updateTexture(built.u, fill); }
+        return built;
+      };
+      /** A picture on a solid's surface (`base`: what the faces are painted with). */
+      const ofPicture = (base: Shape) => {
+        let built = picturePool.find((b) => b.frame === frame && b.base === base) ?? picturePool.find((b) => b.frame !== frame);
+        if (!built) { picturePool.push((built = { picture: picturePaint(), base, solids: new Map(), frame: 0 })); made++; }
+        if (built.frame !== frame) { built.frame = frame; built.base = base; built.picture.update(base); }
         return built;
       };
       const ofLiquid = (liquid: Liquid) => {
@@ -1724,7 +1732,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         const mesh = solidMesh(batch), look = solidLook(shape, batch), toned = !!shape.tone;
         const values = solidValues();
         writeSolid(values, shape, batch, affine, stands);
-        const paintOfPart = (i: number): Liquid | TextureFill | null => { const b = batch.faces[mesh.parts[i]!.first]!.base; return toned ? null : (b.liquid as Liquid | undefined) ?? b.texture ?? null; };
+        const paintOfPart = (i: number): Liquid | TextureFill | Shape | null => { const b = batch.faces[mesh.parts[i]!.first]!.base; return toned ? null : (b.liquid as Liquid | undefined) ?? b.texture ?? (b.imageFill ? b : null); };
         closeSheet();
         const finishOfPart = (i: number) => (toned ? undefined : batch.faces[mesh.parts[i]!.first]!.base.finish);
         const finishes = new Map<FinishFill, ReturnType<typeof finishOf>>();
@@ -1737,14 +1745,14 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
             if (other !== paint && !(other && paint && samePaint(other, paint))) break;
             count += mesh.parts[i]!.count;
           }
-          const built = paint ? ('spec' in paint ? ofLiquid(paint) : ofPattern(paint)) : null, looks = built?.solids ?? solidLooks;
+          const built = paint ? ('spec' in paint ? ofLiquid(paint) : 'subpaths' in paint ? ofPicture(paint) : ofPattern(paint)) : null, looks = built?.solids ?? solidLooks;
           let finished = fill && finishes.get(fill);
           if (fill && !finished) finishes.set(fill, (finished = finishOf(fill)));
           const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', own3 = finished ? `${look}|${way}|${built ? paintId(built) : ''}` : `${look}|${way}`, kept = finished?.looks ?? looks;
           let material = kept.get(own3);
           if (!material) {
-            const on = !built ? undefined : 'sim' in built ? (at: N) => built.sim.inks!.colour(at) : (at: N) => patternColour(built.fill, built.u, at);
-            kept.set(own3, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way)));
+            const on = !built ? undefined : 'sim' in built ? (at: N) => built.sim.inks!.colour(at) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N) => patternColour(built.fill, built.u, at);
+            kept.set(own3, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way, !!built && 'picture' in built)));
             made++;
           }
           const key = `${sourceId(mesh)}|${start}|${count}`, n = solidsSeen.get(key) ?? 0;
@@ -2161,6 +2169,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       marblePool.clear();
       for (const b of liquidPool.values()) dropLiquid(b);
       liquidPool.clear();
+      for (const b of picturePool) for (const m of b.solids.values()) m.dispose();
+      picturePool.length = 0;
       for (const held of patternPool.values()) for (const b of held) dropPattern(b);
       patternPool.clear();
       transient = [];

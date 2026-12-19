@@ -104,10 +104,10 @@ function alphaOf({ base: { style: s }, paint }: Face): number {
 /** Whether the renderer can draw faces of this paint itself: in plain colour, a liquid or a Texture laid on it. */
 function plain(base: Shape, laid: boolean): boolean {
   if ((base.style['mix-blend-mode'] ?? 'normal') !== 'normal') return false;
-  if (base.image || base.imageFill || base.relief || base.deform?.length || base.batch || base.packed || base.marble || base.sand || base.wrap?.length) return false;
+  if (base.image || base.imageFill?.mapping === 'world' || base.relief || base.deform?.length || base.batch || base.packed || base.marble || base.sand || base.wrap?.length) return false;
   const t = base.texture;
   if (t && (t.mapping !== 'local' || t.pattern === 'contours' || (t.pattern === 'custom' && t.formula?.includes('pixel.d')))) return false;
-  return laid || (!t && !base.liquid);
+  return laid || (!t && !base.liquid && !base.imageFill);
 }
 /** How opaque faces the renderer can draw are, all of them alike; null when it can't. */
 const fits = new WeakMap<readonly Face[], number | null>();
