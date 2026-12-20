@@ -31,6 +31,8 @@ describe('docs', () => {
   it('each primitive example, too', () => {
     const engine = createEngine(builtins);
     for (const f of readdirSync(join(out, 'reference/shapes'))) {
+      // A Model is only made from a GLB (its mesh is never written by hand): its page shows the parameters alone.
+      if (f === 'model.md') continue;
       const node = jsonOf(readFileSync(join(out, 'reference/shapes', f), 'utf8'));
       const scene = { version: 1, objects: [node] } as SceneV1;
       expect(validateScene(scene), f).toEqual({ errors: [], warnings: [] });

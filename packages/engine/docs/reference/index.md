@@ -240,3 +240,24 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Text](shapes/text.md) | `text` | Text turned into outlines, one piece per letter (so Step, Stagger and Range can treat letters, words and lines separately). |
 | [Path](shapes/path.md) | `path` | An editable source path with open or closed cubic Bézier contours. |
 | [Pawn](shapes/pawn.md) | `pawn` | A chess pawn: svertik's test shape, with curves and straight parts. |
+
+### Generators
+
+| Primitive | Shape | What it is |
+| --- | --- | --- |
+| [Random wave](shapes/randomwave.md) | `randomwave` | An autonomous synthesizer-style wave source with random, sine, square, triangle and sawtooth modes. |
+| [Random bars](shapes/randombars.md) | `randombars` | An autonomous seeded signal drawn as vertical bars extending from a horizontal centreline. |
+
+### 3D primitives
+
+| Primitive | Shape | What it is |
+| --- | --- | --- |
+| [Sphere](shapes/sphere.md) | `sphere` | A ball of Radius px, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade: how much the light changes it); Segments is how smooth it is. |
+| [Cube](shapes/cube.md) | `cube` | A cube of Size px a side, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade). |
+| [Cylinder](shapes/cylinder3d.md) | `cylinder3d` | A cylinder of Radius and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. |
+| [Cone](shapes/cone.md) | `cone` | A cone of Radius (its base) and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. |
+| [Torus](shapes/torus.md) | `torus` | A ring: a tube of Tube px round a circle of Radius px, seen turned in 3D and lit by the document's light; Segments is how smooth it is. |
+| [Prism](shapes/prism.md) | `prism` | An upright prism of Sides faces round, Radius px across to its edges and Height px tall, seen turned in 3D and lit by the document's light. |
+| [Pyramid](shapes/pyramid.md) | `pyramid` | A pyramid on a base of Sides sides, Radius px to its corners and Height px tall, seen turned in 3D and lit by the document's light. |
+| [Platonic solid](shapes/platonic.md) | `platonic` | A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. |
+| [Model](shapes/model.md) | `model` | A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. |

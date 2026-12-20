@@ -450,6 +450,33 @@ export const ES_EFFECTS: Record<string, string> = {
   // spiral
   'An Archimedean spiral, by radius and number of turns. Stroke only by default.':
     'Una espiral de Arquímedes, por radio y número de vueltas. Solo contorno por defecto.',
+  // sphere
+  "A ball of Radius px, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade: how much the light changes it); Segments is how smooth it is. A solid: Texture, Image Fill, Marble and Material wrap its surface, Clone 3D copies it, and under a 3D camera it shares one space with the other solids.":
+    "Una bola de Radius px, vista girada en 3D (Rotate X, Y, Z, Perspective) e iluminada por la luz del documento (Shade: cuánto la cambia la luz); Segments es lo suave que es. Un sólido: Texture, Image Fill, Marble y Material envuelven su superficie, Clone 3D la copia y bajo una cámara 3D comparte un mismo espacio con los demás sólidos.",
+  // cube
+  "A cube of Size px a side, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade). A solid, as Sphere: an Image Fill shows whole on each side, Bevel takes its edges off.":
+    "Un cubo de Size px de lado, visto girado en 3D (Rotate X, Y, Z, Perspective) e iluminado por la luz del documento (Shade). Un sólido, como Sphere: un Image Fill se ve entero en cada cara y Bevel le quita las aristas.",
+  // cylinder3d
+  "A cylinder of Radius and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere.":
+    "Un cilindro de Radius y Height px, visto girado en 3D e iluminado por la luz del documento; Segments es lo suave que es su lado redondo. Un sólido, como Sphere.",
+  // cone
+  "A cone of Radius (its base) and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere.":
+    "Un cono de Radius (su base) y Height px, visto girado en 3D e iluminado por la luz del documento; Segments es lo suave que es su lado redondo. Un sólido, como Sphere.",
+  // torus
+  "A ring: a tube of Tube px round a circle of Radius px, seen turned in 3D and lit by the document's light; Segments is how smooth it is. A solid, as Sphere: a Marble or an Image Fill goes round it with no seam.":
+    "Un anillo: un tubo de Tube px alrededor de un círculo de Radius px, visto girado en 3D e iluminado por la luz del documento; Segments es lo suave que es. Un sólido, como Sphere: un Marble o un Image Fill le dan la vuelta sin costura.",
+  // prism
+  "An upright prism of Sides faces round, Radius px across to its edges and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.":
+    "Un prisma vertical de Sides caras alrededor, Radius px hasta sus aristas y Height px de alto, visto girado en 3D e iluminado por la luz del documento. Un sólido, como Sphere.",
+  // pyramid
+  "A pyramid on a base of Sides sides, Radius px to its corners and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.":
+    "Una pirámide sobre una base de Sides lados, Radius px hasta sus esquinas y Height px de alto, vista girada en 3D e iluminada por la luz del documento. Un sólido, como Sphere.",
+  // platonic
+  "A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. A solid, as Sphere.":
+    "Un sólido regular (Solid: tetraedro, cubo, octaedro, dodecaedro o icosaedro) de Radius px, visto girado en 3D e iluminado por la luz del documento, cada cara un elemento. Un sólido, como Sphere.",
+  // model
+  "A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. Seen turned in 3D and lit by the document's light; a solid, as Sphere. Up to 60,000 triangles.":
+    "Un modelo 3D de un archivo GLB (soltado en el editor, o `svertik model archivo.glb`), guardado en el objeto: Size px es su lado más largo, Colors Model conserva sus colores e imágenes y One lo pinta del color de relleno. Visto girado en 3D e iluminado por la luz del documento; un sólido, como Sphere. Hasta 60.000 triángulos.",
   // randomwave
   'An autonomous synthesizer-style wave source with random, sine, square, triangle and sawtooth modes. Cycles, speed, phase and amplitude shape the signal; it needs no input shape.':
     'Una fuente de onda autónoma al estilo de un sintetizador, con modos aleatorio, seno, cuadrada, triángulo y diente de sierra. Cycles, speed, phase y amplitude dan forma a la señal; no necesita ninguna forma de entrada.',

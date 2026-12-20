@@ -1,7 +1,7 @@
 # Comprehensive svertik Engine & Effects Guide
 
 > **Technical Reference for AI Agents & Headless Developers**<br>
-> Complete documentation for authoring procedural SVG motion graphics, scenes, and demos directly with `@svertik/engine` and the terminal CLI, **without requiring a graphical user interface (UI) or MCP server**.
+> Complete documentation for authoring procedural SVG motion graphics and scenes directly with `@svertik/engine` and the terminal CLI, **without requiring a graphical user interface (UI) or MCP server**.
 
 ---
 
@@ -207,7 +207,6 @@ Validation warns about a Shape outside Each, on something that is not a shape ob
 
 where the copies left out keep the small square over the Cross, the same colour once a Color paints the copy.
 
-
 ---
 
 ## 4. Node Types (`SceneNode`)
@@ -406,6 +405,104 @@ All shapes share these style parameters:
    - `contours`: path, default `[{"closed":false,"points":[{"point":[-100,50],"in":[0,0],"out":[0,0],"mode":"corner"},{"point":[0,-50],"in":[-40,0],"out":[40,0],"mode":"symmetric"},{"point":[100,50],"in":[0,0],"out":[0,0],"mode":"corner"}]}]`, not animatable
 12. **`pawn`** (Pawn): A chess pawn: svertik's test shape, with curves and straight parts.
    - `height`: number, default `200`, 1..∞, px
+13. **`randomwave`** (Random wave): An autonomous synthesizer-style wave source with random, sine, square, triangle and sawtooth modes. Cycles, speed, phase and amplitude shape the signal; it needs no input shape.
+   - `width`: number, default `900`, 1..∞, px
+   - `height`: number, default `360`, 1..∞, px
+   - `points` (**Samples**): number, default `90`, 8..600
+   - `amplitude`: number, default `0.46`, 0..1
+   - `waveform`: "random" | "sine" | "square" | "triangle" | "sawtooth", default `"random"`
+   - `cycles`: number, default `3`, 0.1..30
+   - `speed`: number, default `0.5`, -10..10
+   - `phase`: angle, default `0`
+   - `direction`: "middle" | "bottom", default `"middle"`
+   - `seed`: seed, default `1`
+   - `time`: number, default `0`, 0..3600
+   - `fps` (**Update rate**): number, default `12`, 1..60
+14. **`randombars`** (Random bars): An autonomous seeded signal drawn as vertical bars extending from a horizontal centreline. Bar heights and directions refresh at the selected update rate.
+   - `width`: number, default `900`, 1..∞, px
+   - `height`: number, default `360`, 1..∞, px
+   - `bars`: number, default `72`, 4..500
+   - `amplitude`: number, default `0.9`, 0..1
+   - `direction`: "both" | "top" | "bottom", default `"both"`
+   - `seed`: seed, default `1`
+   - `time`: number, default `0`, 0..3600
+   - `fps` (**Update rate**): number, default `12`, 1..60
+15. **`sphere`** (Sphere): A ball of Radius px, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade: how much the light changes it); Segments is how smooth it is. A solid: Texture, Image Fill, Marble and Material wrap its surface, Clone 3D copies it, and under a 3D camera it shares one space with the other solids.
+   - `radius`: number, default `100`, 1..∞, px
+   - `segments`: number, default `48`, 3..128
+   - `rotateX` (**Rotate X**): angle, default `-20`
+   - `rotateY` (**Rotate Y**): angle, default `0`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+16. **`cube`** (Cube): A cube of Size px a side, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade). A solid, as Sphere: an Image Fill shows whole on each side, Bevel takes its edges off.
+   - `size`: number, default `160`, 1..∞, px
+   - `rotateX` (**Rotate X**): angle, default `-25`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+17. **`cylinder3d`** (Cylinder): A cylinder of Radius and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere.
+   - `radius`: number, default `80`, 1..∞, px
+   - `height`: number, default `200`, 1..∞, px
+   - `segments`: number, default `48`, 3..128
+   - `rotateX` (**Rotate X**): angle, default `-20`
+   - `rotateY` (**Rotate Y**): angle, default `0`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+18. **`cone`** (Cone): A cone of Radius (its base) and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere.
+   - `radius`: number, default `90`, 1..∞, px
+   - `height`: number, default `200`, 1..∞, px
+   - `segments`: number, default `48`, 3..128
+   - `rotateX` (**Rotate X**): angle, default `-20`
+   - `rotateY` (**Rotate Y**): angle, default `0`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+19. **`torus`** (Torus): A ring: a tube of Tube px round a circle of Radius px, seen turned in 3D and lit by the document's light; Segments is how smooth it is. A solid, as Sphere: a Marble or an Image Fill goes round it with no seam.
+   - `radius`: number, default `100`, 1..∞, px
+   - `tube`: number, default `40`, 1..∞, px
+   - `segments`: number, default `48`, 3..128
+   - `rotateX` (**Rotate X**): angle, default `55`
+   - `rotateY` (**Rotate Y**): angle, default `0`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+20. **`prism`** (Prism): An upright prism of Sides faces round, Radius px across to its edges and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.
+   - `radius`: number, default `90`, 1..∞, px
+   - `sides`: number, default `6`, 3..64
+   - `height`: number, default `160`, 1..∞, px
+   - `rotateX` (**Rotate X**): angle, default `-20`
+   - `rotateY` (**Rotate Y**): angle, default `0`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+21. **`pyramid`** (Pyramid): A pyramid on a base of Sides sides, Radius px to its corners and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.
+   - `radius`: number, default `100`, 1..∞, px
+   - `sides`: number, default `4`, 3..64
+   - `height`: number, default `180`, 1..∞, px
+   - `rotateX` (**Rotate X**): angle, default `-20`
+   - `rotateY` (**Rotate Y**): angle, default `0`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+22. **`platonic`** (Platonic solid): A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. A solid, as Sphere.
+   - `solid`: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron", default `"icosahedron"`, not animatable
+   - `radius`: number, default `100`, 1..∞, px
+   - `rotateX` (**Rotate X**): angle, default `-25`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
+23. **`model`** (Model): A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. Seen turned in 3D and lit by the document's light; a solid, as Sphere. Up to 60,000 triangles.
+   - `size`: number, default `300`, 1..∞, px
+   - `paint` (**Colors**): "model" | "one", default `"model"`, not animatable
+   - `rotateX` (**Rotate X**): angle, default `-15`
+   - `rotateY` (**Rotate Y**): angle, default `-30`
+   - `rotateZ` (**Rotate Z**): angle, default `0`
+   - `perspective`: number, default `3`, 0.5..20
+   - `shade`: number, default `1`, 0..1
 
 ## 7. Complete Modifier Catalog
 
@@ -1984,9 +2081,9 @@ The points are chosen when the element starts (the simulation's start, or its bi
 
 For selected copies, use **Clone → Range (Transform + Soft Body) → Gravity**. Putting Range/Soft Body after Gravity assigns a material after the simulation has already run; it cannot affect that earlier motion. Validation warns about this order. In a Physics group, put Soft Body on the child; keep Time, Acceleration, Solids, Friction and Bounce on the group's Physics effect. Gravity's Physics toggle must remain enabled to simulate elastic material.
 
-The internal deformable solver uses fixed 120 Hz steps and cached checkpoints, using the Gravity/Physics Time up to 3600 seconds. In a Physics group it runs in Physics' live world (see Physics), so a soft body born at runtime joins the running simulation instead of replaying it. Forces, material values and targets are held at their current values throughout replay, as with the rigid simulation. It handles the floor, filled static solids and optional body contacts; no self-collision is applied within one material body. Contacts are sampled, rather than exact analytic curve intersections. A particle inside another body leaves by the side its own body is on (the other's edge nearest its body's centre), so a body pushed deep into another or into a thin wall comes back out the way it went in, and one born inside another (a click on a pile) gets out by its side; only open fibres born crossed (a hatching screen) ignore each other until they separate. Keep input topology stable during a simulation: changing cuts or tessellation rebuilds the material cage and replays that input from rest. Use fewer samples for complex imported paths. Run `node scripts/bench-softbody.mjs` for a CPU-only benchmark of nine crosses, four with the material; the sample scene is `apps/editor/public/demos/softbody-material.json`. Merge on Crosshatch keeps its marks in one elastic structure; off leaves separate fibres. Merely assigning Soft Body does not turn on a simulation or Wire's body diagnostics.
+The internal deformable solver uses fixed 120 Hz steps and cached checkpoints, using the Gravity/Physics Time up to 3600 seconds. In a Physics group it runs in Physics' live world (see Physics), so a soft body born at runtime joins the running simulation instead of replaying it. Forces, material values and targets are held at their current values throughout replay, as with the rigid simulation. It handles the floor, filled static solids and optional body contacts; no self-collision is applied within one material body. Contacts are sampled, rather than exact analytic curve intersections. A particle inside another body leaves by the side its own body is on (the other's edge nearest its body's centre), so a body pushed deep into another or into a thin wall comes back out the way it went in, and one born inside another (a click on a pile) gets out by its side; only open fibres born crossed (a hatching screen) ignore each other until they separate. Keep input topology stable during a simulation: changing cuts or tessellation rebuilds the material cage and replays that input from rest. Use fewer samples for complex imported paths. Run `node scripts/bench-softbody.mjs` for a CPU-only benchmark of nine crosses, four with the material; the sample scene is `scripts/fixtures/softbody-material.json`. Merge on Crosshatch keeps its marks in one elastic structure; off leaves separate fibres. Merely assigning Soft Body does not turn on a simulation or Wire's body diagnostics.
 
-**Performance.** The material plan and its replay checkpoints are cached by the input's content (outlines and material), so sequential playback only advances the few solver steps since the previous frame: per-frame cost stays flat over time. As a reference, 26 soft circles piling up in a Physics group take about 16 ms per frame on average (6 circles: about 3 ms). Seeking to a far, uncached time still simulates up to it. The editor's **Soft Cells** demo is that scene: soft donuts (a pin-hole as the white mark) falling into a pile against hidden floor and wall solids.
+**Performance.** The material plan and its replay checkpoints are cached by the input's content (outlines and material), so sequential playback only advances the few solver steps since the previous frame: per-frame cost stays flat over time. As a reference, 26 soft circles piling up in a Physics group take about 16 ms per frame on average (6 circles: about 3 ms). Seeking to a far, uncached time still simulates up to it.
 
 ### Wind (`wind`)
 
@@ -2060,8 +2157,7 @@ Rigid Body's `velocity` is the child’s initial `[x, y]` velocity in px/s; `spi
 
 **A live world.** Physics keeps one world per effect that steps forward from frame to frame and remembers what happened: bodies born, gone or cut, and a snapshot every quarter second. Playing costs only the steps since the previous frame. When a body appears (a Mouse Instance click, a child that starts to exist, an Explosion), it joins the running simulation at that moment, at rest where it is (with its Rigid Body impulse); the other bodies go on exactly as they were, and nothing before that moment changes or is recomputed. Seeking back restores the nearest snapshot and replays what was recorded; a runtime copy whose birth lies after the new time disappears. Editing the scene (any parameter, shape or object other than runtime copies) starts the world again from 0. `time` goes up to 3600 s, so infinite interactive scenes can keep simulating; bind it to `scene.time`. Rigid bodies and Soft Body materials use the same world. A Gravity on a child adds its own pull and floor to that child's bodies (see Gravity).
 
-**When the pieces change.** If what enters Physics changes over time (a Mosaic on a child whose rows are animated, an Explosion that starts, children that appear), the simulation does not start over with the new pieces. Physics reads its own input in the past (the engine evaluates the scene at earlier times with the stack cut right before Physics, on a quarter-second grid refined to the exact 120 Hz step of each change) and simulates stretch by stretch: at each change, every new piece starts where the earlier body it comes from was (the one of the same object that overlaps it most at rest), with its angle, its spin and the speed of that point of the body. A piece with no origin starts at rest where it is, with its own Rigid Body impulse. The result is the same playing, jumping or exporting; the first jump far into a long simulation costs one evaluation of the scene per sample, and later frames only search the time since the previous one. Changes of shape that keep the same pieces (an animated outline) carry each body over rigidly, with its state, at the frame they are seen. A re-cut that crosses earlier cuts (Mosaic recuts the whole source, not its pieces) gives each new piece the motion of the earlier piece it overlaps most. Effects that read their past declare `history: true` and receive `ctx.history`. The editor's **Lift & Sink** demo puts it together: a Physics group with an upward Acceleration (balloons rise), cells with their own Gravity (they sink), all Soft Body, two Mouse Instances in the group (click drops a cell, right-click releases a balloon with a palette colour per click) Click push (click a body to push it) Double-click burst (double-click a body to break it into pieces) and Drag & throw (drag a body and let go). **Fridge Magnets** does it without gravity: letter magnets (Text, one body per glyph) on a door, with Air drag so a thrown letter slides, knocks the others and stops.
-
+**When the pieces change.** If what enters Physics changes over time (a Mosaic on a child whose rows are animated, an Explosion that starts, children that appear), the simulation does not start over with the new pieces. Physics reads its own input in the past (the engine evaluates the scene at earlier times with the stack cut right before Physics, on a quarter-second grid refined to the exact 120 Hz step of each change) and simulates stretch by stretch: at each change, every new piece starts where the earlier body it comes from was (the one of the same object that overlaps it most at rest), with its angle, its spin and the speed of that point of the body. A piece with no origin starts at rest where it is, with its own Rigid Body impulse. The result is the same playing, jumping or exporting; the first jump far into a long simulation costs one evaluation of the scene per sample, and later frames only search the time since the previous one. Changes of shape that keep the same pieces (an animated outline) carry each body over rigidly, with its state, at the frame they are seen. A re-cut that crosses earlier cuts (Mosaic recuts the whole source, not its pieces) gives each new piece the motion of the earlier piece it overlaps most. Effects that read their past declare `history: true` and receive `ctx.history`. Put together, for example: a Physics group with an upward Acceleration (balloons rise), cells with their own Gravity (they sink), all Soft Body, two Mouse Instances in the group (click drops a cell, right-click releases a balloon with a palette colour per click) Click push (click a body to push it) Double-click burst (double-click a body to break it into pieces) and Drag & throw (drag a body and let go). **Fridge Magnets** does it without gravity: letter magnets (Text, one body per glyph) on a door, with Air drag so a thrown letter slides, knocks the others and stops.
 
 ### Cloth (`cloth`)
 
@@ -2081,7 +2177,7 @@ Every **open** path becomes a hanging rope pinned at its first and last point (c
 
 - `time`: seconds; left out, it follows `scene.time`.
 
-The editor's **Wires** demo is a stress test: one Path with 48 slack open contours between two poles, Rope at 120 segments (about 5,800 particles), a Wind before it (gusts and travelling eddies) and the Pointer bound to `scene.mouse` (Pointer in: Scene, Radius `0.055 * scene.mouse.inside`) so it parts the wires as it moves through them.
+A stress test: one Path with 48 slack open contours between two poles, Rope at 120 segments (about 5,800 particles), a Wind before it (gusts and travelling eddies) and the Pointer bound to `scene.mouse` (Pointer in: Scene, Radius `0.055 * scene.mouse.inside`) so it parts the wires as it moves through them.
 - `gravity`: fraction of the drawing size per s², default `1`. Wind comes from a **Wind** effect before Rope (see Wind), which drags each link towards the air's speed across the rope.
 - `damping` (1/s), `stiffness` (constraint iterations, higher = less stretch; default 14), `segments` (chain links per path, 4–120; default 24). The cost grows with paths × segments × stiffness: 16 segments and stiffness 8 look the same on smooth threads and cost about a third.
 - `pointer` and `radius` (fraction of the size, `0` = off): a round obstacle that pushes the ropes out of its way. `space: "box"` (default) reads `pointer` as fractions of the rope's box; `space: "scene"` reads it in px of the rope's own coordinates, which is what `scene.mouse.posX`/`posY` give: `pointer: [{ "$expr": "scene.mouse.posX", "fallback": 0 }, { "$expr": "scene.mouse.posY", "fallback": 0 }]`, `radius: { "$expr": "scene.mouse.inside * 0.07", "fallback": 0 }`. That replaces the follow + hover pair below, which still works. Bind `pointer` with a `follow` interaction (`stay: true`) and tween `radius` on `hover` so it only exists while the cursor is over the drawing.
@@ -2094,8 +2190,7 @@ Set Explosion's `motion` to `impulse` to launch pieces using `force` (source siz
 
 The default `motion: "offset"` preserves Explosion's direct displacement/rotation behavior and also supplies a launch velocity to a following Gravity. Use `impulse` when the launch should be integrated entirely by physics, without adding a positional offset. Impulses are local geometry metadata, transformed with Transform/node placement and consumed by Gravity; they do not render into SVG. Other deformations do not remap their velocity field.
 
-Run `node scripts/bench-gravity.mjs` for stage-by-stage timings of the circle demo. It reports median, p95 and slowest engine evaluation after warm-up, plus sample frames. These are machine-dependent CPU timings; browser DOM updates and painting are excluded. The first seek to an uncached late frame still needs to simulate up to that time.
-
+The first seek to an uncached late frame still needs to simulate up to that time.
 
 #### Collisions and solid targets
 
@@ -2135,29 +2230,23 @@ For bursts, `motion: "impulse"` leaves particles at their birth positions and pa
 
 Count is capped at 512 live particles and reduced for complex source objects to a budget of roughly 100,000 segments per frame. Multiple paths of one particle share a clone tag, so following effectors operate on the whole particle. The source bounds are computed once per evaluation, and stream evaluation visits only live births rather than all past particles.
 
-Example: `apps/editor/public/demos/particles.json` contains a circle stream and a two-colour rectangle stream on a 1280×900 canvas. Additional validated studies are `particles-dust.json`, `particles-sparks.json`, `particles-confetti.json` and `particles-swirl.json` in the same folder. The Particles inspector offers ten motion presets: Dust, Sparks, Confetti, Fireworks, Fountain, Rain, Snow, Smoke, Bubbles and Swirl. Each sets its own Reference size, so it behaves the same whatever the size of the source; Rain and Snow emit from a wide line (place the source above the scene), Fountain, Smoke and Bubbles rise from it. Presets preserve the source artwork/colors, emitter position, seed and Time expression, and apply as one undo step. Color and Glow remain separate effects. The **Harbor Fireworks** demo in the editor's demo menu combines the Fireworks preset, Trace rocket tails, per-cycle `random()` and a Mirror reflection.
-
+The Particles inspector offers ten motion presets: Dust, Sparks, Confetti, Fireworks, Fountain, Rain, Snow, Smoke, Bubbles and Swirl. Each sets its own Reference size, so it behaves the same whatever the size of the source; Rain and Snow emit from a wide line (place the source above the scene), Fountain, Smoke and Bubbles rise from it. Presets preserve the source artwork/colors, emitter position, seed and Time expression, and apply as one undo step. Color and Glow remain separate effects.
 
 ### Editor: new document dimensions
 
 New editor documents start with a fixed 1400×900 frame centred at the origin. This also applies when the first primitive, imported SVG or pasted objects create a document. Opening an existing project preserves its saved frame or automatic sizing. Automatic sizing remains available in the document controls.
 
-
 ### Color: assigning a colour
 
 In **Color**, select `solid` to assign a colour with the colour picker; Target chooses `fill`, `stroke`, or `both`. Shapes with `fill: none` stay unfilled and missing strokes are not enabled. Newly added Color effects in the editor start in Solid mode. Existing scenes keep their stored mode; the headless schema default remains Shift for compatibility. Shift, Gradient and Random remain available for variations, including inside Step.
-
 
 ### Filling a shape with other objects
 
 For a regular pattern, create a small Cross, apply **Clone → Grid**, then **Mask** with a triangle as its source. Make the grid cover the whole triangle and hide the triangle itself: hidden objects still work as masks. Enable **Whole elements** in Mask to discard boundary-crossing copies and keep every cross complete. With it off, the mask trims the crosses at the boundary. For a random distribution, use **Clone → Object → Inside** and select the triangle; this places particle centres inside it, and an additional Mask trims any arms crossing its border.
 
-`apps/editor/public/demos/cross-fill.json` is an editable regular-grid example on an 800×650 document. Size and Width belong to the source Cross; Columns, Rows and Spacing belong to Clone; the triangle controls the mask.
-
 Clone Grid sliders support up to **64 columns × 64 rows**, with a quadratic slider curve for finer control at small counts. Columns and Rows can be linked to change proportionally. Count is hidden in Grid: the total is Columns × Rows.
 
 Grid can optionally pack large 2×2 copies. Set **Pack large copies** to `2x2`, then set **Big / normal**, **Gap** in pixels, and the seed. A large copy is exactly twice the source width and height. The generator reserves its four cells before placing normal copies, so the grid copies do not overlap. Each copy stays a separate element and can be varied with Range, Step or other effectors.
-
 
 ### Clone: concentric radial rings
 
@@ -2177,7 +2266,7 @@ Both are effector containers: nest Transform, Color, Opacity or another non-effe
 - **Oscillate** (`oscillate`): `wave` is `sine` (default), `triangle`, `square` or `saw`; each has a bipolar range −1 to 1.
 - **Wiggle** (`wiggle`): smooth bounded seeded noise, with `seed` (default 1). In Per element mode each element has an independent signal. Seeking, reverse playback and export are deterministic, without simulation history. Frequency zero freezes the signal at its phase.
 
-In the editor both start with a Transform child so they work immediately. The example `apps/editor/public/demos/motion-crosses.json` combines independent rotation/drift with a phased wave of position, scale and hue, without keyframes.
+In the editor both start with a Transform child so they work immediately.
 
 ### Pulse and Shake — rhythm and impacts
 
@@ -2185,8 +2274,6 @@ Like Oscillate and Wiggle, these are effector containers with non-effector child
 
 - **Pulse** (`pulse`) uses the shared Time, Frequency, Amplitude, Offset, Phase, Per element and Element phase controls. Its signal is unipolar (0–1) before amplitude and offset. `attack` (default 0.1) and `decay` (default 0.4) are fractions of a cycle, with smooth transitions and rest for the remainder. If their sum exceeds 1, both are proportionally shortened to fit one period. Zero attack gives an immediate hit; zero decay returns immediately after the peak. Both zero produce rest. Frequency zero freezes at the specified phase. Default child: Transform scale 1.2.
 - **Shake** (`shake`) is a single decaying seeded disturbance. `start` (default 0 seconds), `duration` (default 1 second), `frequency` (default 8 Hz), `amplitude` (default 1), `decay` (default 2; higher settles faster), `seed` (default 1). It is exactly neutral before Start and at/after Start + Duration. `perElement` defaults false so the object moves as one body; enabling it gives independent signals, local pivots and an `elementDelay` (default 0.04 seconds per element). Default child: Transform x 12, y 8, rotation 3°. Shake does not repeat by itself; loop/remap its Time expression to repeat hits.
-
-The example `apps/editor/public/demos/rhythm-crosses.json` pulses five crosses and sends one delayed impact through them at 2 seconds, without keyframes.
 
 ### Layers — splitting a scene into work zones
 
@@ -2231,8 +2318,6 @@ A composition is stored as a group with empty `children` and a `composition` con
 - Position, scale, rotation, opacity, blend and effect stacks act on the composition in the parent. The child document provides a stable transform frame, including empty scenes. Its frame does not crop content in this first version. Interactions of internal objects are retained and can be tested while the child is open; dispatching them from the parent is pending. Native masks/filters retain the existing group rendering semantics.
 - Cyclic or deeper-than-32 nesting is rejected. Existing document caches still reuse unchanged geometry/effect results; exporting SVG/PNG and sampled animation evaluates the same nested scene clocks.
 
-The example `apps/editor/public/demos/compositions-boom.json` places two copies of the BOOM demo side by side at normal and 60% speed.
-
 ### Time Remap, clock signals, stop motion and markers
 
 Composition numeric clock fields support tracks with `on: "composition"`: `time`, `start`, `speed`, `offset`, and `frameRate`. Use **Animate time** in the inspector to replace the default scene.time expression with a numeric key at the playhead. Editing Time then auto-keys an existing track; equal values or hold easing freeze a frame, descending values rewind. **Follow scene time** restores the expression and removes the Time track. Expressions have the usual priority over keyframes on the same field.
@@ -2243,7 +2328,7 @@ Composition numeric clock fields support tracks with `on: "composition"`: `time`
 
 `animation.markers` is an optional array of `{ id, name, t }` in scene-local seconds. Add markers at the playhead with the timeline flag button, rename/change time/remove them in the Markers list, and click their ruler flags to seek. The compact playback controls offer **Markers** jumps even with the timeline closed. A composition's **From marker** picker copies a child marker's time into Offset. Markers are scoped to each scene and preserved in projects, navigation and undo; shortening the timeline clamps them to its duration.
 
-The example `apps/editor/public/demos/time-remap-boom.json` demonstrates keyed clocks, a hold, reverse playback, a clock signal and 8-FPS stop motion across three staggered copies. The editor's **Title Sequence** demo keys a title card's composition Time to play, freeze, rewind and play out, so the card's own `{{fixed(scene.time, 2, 2)}}` timecode runs backwards during the rewind.
+A title card can key its composition Time to play, freeze, rewind and play out, so the card's own `{{fixed(scene.time, 2, 2)}}` timecode runs backwards during the rewind.
 
 ### Number fields in the inspector
 
@@ -2585,7 +2670,6 @@ Mirror now receives the copies already placed, so it reflects their complete ani
 
 The runtime collection has the generator's ID, so references can address its evaluated result. Stable element/emission metadata keeps Color Random choices per birth and Color Palette choices per click when new copies arrive. Mouse limit/lifetime govern source births; geometry produced by downstream Mirror disappears with its source birth. No extra Mouse symmetry options are stored. Generated collections and click history remain temporary in Play; authored JSON keeps the Mouse generator plus ordinary effects.
 
-
 ## Wire view and selection
 
 Press **W** in the editor or either player to switch the evaluated geometry to Wire. The views share body classification, palette and screen-sized hatch patterns: mobile bodies use cyan, fixed bodies use yellow. Wire changes presentation only. Its invisible interaction geometry retains the original fills, stroke widths, opacity and masks, so selecting, dragging and clicking use the same areas as normal rendering. Wire is never saved as scene paint or exported.
@@ -2596,10 +2680,9 @@ In the editor, selecting a Range in the stack highlights only the elements that 
 
 In Wire, in the editor and in both players, every visible object with Bones shows its chain (bones and joints, root marked) as it is in that frame, following formulas and playback. The evaluated document gives them as `doc.guides()` (document coordinates; `effectGuides` and `drawGuides` are exported for custom hosts). In the editor, selecting a Bones effect draws its chain as an actuator: drag a joint to turn the bone that ends there (⇧ snaps to 15°); with IK, move Target instead.
 
-
 ## Keep Bounds (deformers that stay in their box)
 
-`keepbounds` (Keep Bounds, menu Deform) holds deformers in its `children` (Twist, Wave, Spherize, Ripple, Bend, Noise…; only deformers) and keeps what they do inside the drawing's box. `mode: "edges"` (default) fades their movement out towards the box, so the outline stays exactly where it was: a Twist turns the middle and leaves the border pinned, a Spherize is a fisheye that never grows past its box. `softness` (0.01–1, default 1) is how much of the way from the outline to the middle that fade takes: 1, smooth all across; low, a hard rim with the deformation in full inside. `mode: "box"` lets them act in full and stretches the result back into the box it had (a Wave whose edges ripple too, still filling the same rectangle). Envelope stays as it is: put Keep Bounds before or after it. The canvas shows the box and, in Edges, the inner box where the deformation is full; its corner handle sets Softness. Each nested deformer keeps its own handles. Deformers that add or drop points (rather than moving each one by where it is) act unfaded. In svertikGL, Edges stays on the GPU (after a Clone or Each, or on a plain shape as the last effect) when every deformer in it is one the GPU does (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective): the shader fades them by the same weight. Box, or any other deformer inside, runs on the CPU. Its presets (Swirl, Hard rim, Fisheye, Pond, Flag) bring the deformer they hold, replacing what was inside. The editor's **Hold the Line** demo (Keep Bounds) puts a twisting text block, a rippling grid of 1,296 dots and a breathing lens on 900 squares side by side, each inside its own frame.
+`keepbounds` (Keep Bounds, menu Deform) holds deformers in its `children` (Twist, Wave, Spherize, Ripple, Bend, Noise…; only deformers) and keeps what they do inside the drawing's box. `mode: "edges"` (default) fades their movement out towards the box, so the outline stays exactly where it was: a Twist turns the middle and leaves the border pinned, a Spherize is a fisheye that never grows past its box. `softness` (0.01–1, default 1) is how much of the way from the outline to the middle that fade takes: 1, smooth all across; low, a hard rim with the deformation in full inside. `mode: "box"` lets them act in full and stretches the result back into the box it had (a Wave whose edges ripple too, still filling the same rectangle). Envelope stays as it is: put Keep Bounds before or after it. The canvas shows the box and, in Edges, the inner box where the deformation is full; its corner handle sets Softness. Each nested deformer keeps its own handles. Deformers that add or drop points (rather than moving each one by where it is) act unfaded. In svertikGL, Edges stays on the GPU (after a Clone or Each, or on a plain shape as the last effect) when every deformer in it is one the GPU does (Spherize, Twist, Cylinder, Wave, Bend, Ripple, Taper, Shear, Compress, Perspective): the shader fades them by the same weight. Box, or any other deformer inside, runs on the CPU. Its presets (Swirl, Hard rim, Fisheye, Pond, Flag) bring the deformer they hold, replacing what was inside.
 
 ```json
 { "id": "kb", "type": "keepbounds", "params": { "mode": "edges", "softness": 1 },
@@ -2645,13 +2728,13 @@ A glass that follows the pointer in Play: an ellipse with `x`/`y` of `spring(sce
 
 Texture (`texture`, GL menu: shown with svertik → View → GL effects, off by default) paints a procedural pattern inside every filled path, worked out per pixel by svertikGL. `pattern`: `checker` (the first two of `colors`), `noise` (smooth noise across the list as a gradient; `contrast`), `voronoi` (a colour per cell from the list after the first, which draws the edges `edge` px wide; `jitter` 0–1 how irregular the cells are), `stripes` and `rings` (lines a cell apart, across or around the centre, `amount` 0–1 as wide, each band the next colour after the first), `contours` (bands that follow the drawing's outline inwards, `size` px apart and `amount` as wide, the first starting on the outline, each the next colour after the first, as contour lines: on a letter bent by Blob or Noise, the stripes of a psychedelic poster; Warp bends them and Evolution moves them inwards, a whole band each 1; `source`: `distance` (parallel to the outline) or `inflate` (the heights of Relief's Inflate membrane, smooth: a drawing with lobes gives a hill on each, ringed); `levels` (0 = all the way) stops them after so many bands, the rest a flat top in a band's colour; `offset` ([x, y] px) moves each height by its share of it, the outline still and the top the whole offset (a view from aside; animate it); for layers really stacked, each with its own outline and shadow, use Layers and Cast Shadow), `dots` (a dot per cell, `amount` as big, from the colours after the first), `smoke` (layered noise), `marble` (veins), `wood` (growth rings with grain), `strata` (fine lines that follow the level curves of a smooth relief, as agate or layered rock: `lines`, `detail` 0–1 the finest threads, `stretch` 0–1 how drawn out; `size` is how large each curve is, so give it a large one), `caustics` (a net of light, as at the bottom of a pool; `amount` how wide), `glitter` (flakes that catch the light as Evolution goes on; `amount` how many), `bubbles` (Worley cells, dark at their points, `jitter`) or `custom`: `formula`, a ƒx formula giving each pixel a value 0–1 through the colours, with `pixel.x`, `pixel.y` (in cells, after Warp), `pixel.r`, `pixel.a` (polar, radians), `pixel.t` (the Evolution) and `pixel.d` (how far inside the drawing's outline: 0 on it, 1 at the deepest point, as Relief › Inflate measures it: bands of it follow the drawing's shape like contour lines; `floor((pixel.d * 4 + noise2(pixel.x, pixel.y, pixel.t)) * 6) / 6` over colours that alternate, under a Relief, is a shape in lit terraces), the math functions and `noise2(x, y, z?)` (smooth noise over a plane in −1…1; also available in every other formula), `perlin`, `fbm`, `worley` and `cells` (MaterialX's noises from three.js), e.g. `0.5 + 0.5 * sin(pixel.r * 5 - pixel.t * 3 + noise2(pixel.x, pixel.y, pixel.t) * 3)`; each formula is its own shader, built once. `contrast` steepens the value patterns (Noise, Smoke, Marble, Wood, Custom). `warp` (cells, 0 = off) and `warpScale` bend any pattern with noise: a checker or stripes turned liquid. `size` is a cell across in px, with `rotation`, `offset` ([x, y] px) and `seed`; `evolution` makes Noise and Voronoi change in place (animate it, e.g. `{ "$expr": "scene.time * 0.8" }`): numbers are uniforms, so animating them builds nothing again. `mapping`: `local` (the drawing's own frame: the pattern goes along with the shape, and each Clone copy has its own, turning and scaling with it) or `world` (document coordinates: one pattern the shapes are windows on). `colors` takes up to 8 `#rrggbb`. `copyStep` (Per copy, added to `evolution`) makes each copy of the Clone › Each or Morph › Steps before it that much further into the pattern than the one before, in one draw. Open tubes whose colours run inwards: a small grid of Donuts, Morph (`amount: 1`, `steps: 100`) to a hidden larger grid, then Texture `custom`, `mapping: "world"`, `formula: "mod(pixel.a / (2 * pi) + pixel.t, 1)"` (the last colour the same as the first), `copyStep: 0.007`. Morph pairs elements in order, the first with the first; with `steps` between copies of one drawing in one colour it is one draw.
 
-On a single shape it is its own pass; after a Clone, or a Clone › Each, it stays the batch's one draw (put it after the Clone). It is GPU-only: SVG, animated SVG, Lottie and the command line draw the shape's fill colour instead, and the editor's SVG, animated SVG and Lottie exports say so; PNG and MP4 export paint with svertikGL when the canvas does. Demo: **Windows** (the same Voronoi Local and World on two grids of 100 circles). In the editor its patterns are chosen from a gallery, painted by svertikGL in the effect's own colours; it has no presets. Image Fill has the presets Tiles and Kaleido, whose thumbnails svertikGL paints too when it paints the canvas.
+On a single shape it is its own pass; after a Clone, or a Clone › Each, it stays the batch's one draw (put it after the Clone). It is GPU-only: SVG, animated SVG, Lottie and the command line draw the shape's fill colour instead, and the editor's SVG, animated SVG and Lottie exports say so; PNG and MP4 export paint with svertikGL when the canvas does. In the editor its patterns are chosen from a gallery, painted by svertikGL in the effect's own colours; it has no presets. Image Fill has the presets Tiles and Kaleido, whose thumbnails svertikGL paints too when it paints the canvas.
 
 ### Relief (light and depth on the GPU)
 
 Feedback (`feedback`, GL menu, a filter) makes the picture keep its history. Each frame, what was painted before is turned `turn` degrees a second, grown `zoom` a second (0.2: 20 % larger; negative, smaller) and moved `drift` px a second, about `center` (a fraction of the document: its middle by default), and fades with `persistence` (the seconds it takes to fade to half); the drawing as it is now goes over it. A dot that moves leaves a trail; a word that stays with Zoom and Turn becomes a tunnel or a vortex. Its area is the whole document (the trails may go anywhere); its state goes on from the frame before, kept in document coordinates (panning or zooming the canvas doesn't move it), so it shows while playing and exporting frame after frame, not in a single-frame render; it runs the same playing backwards; a jump of more than a second (a seek) clears it (`time` follows `scene.time`). Its settings changed with time standing still (while editing) make its history again as if the drawing had stayed as it is for a few seconds, so what they do shows at once. Use it with `animation.infinite: true`. SVG, Lottie and the command line show the drawing as it is.
 
-Relief (`relief`, GL menu) lights what a Texture or Image Fill before it paints as a surface, per pixel in svertikGL. `inflate` (0–3) blows the drawing itself up from its outline as a membrane (a soap film held at the outline: smooth, with no ridge along the middle of a stroke nor creases from its corners), over those or over a plain colour fill: a circle becomes a sphere, a letter or any shape puffs up (at 1 a circle's top is as high as its radius; up to 3 times that); `occlusion` (0–1) darkens it towards the outline, as where rounded things touch; `dome` (0–1) bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut by Voronoi with `inflate` ~0.4: pillows on a ball; not across a Clone's copies, each of which is its own drawing). Both work on single shapes and on a Clone's copies, still one draw. Without Inflate or Occlusion, and with no Texture or Image Fill before it, it does nothing. The height is the pattern's (Voronoi: cells high in the middle, low along their edges; Noise: its value; Checker: squares bevelled at their edges) or the picture's brightness, times `depth` px. `angle` (degrees, where the light comes from, clockwise from the right; default 225, the top left) and `elevation` (1–90°) place the light, which stays put in the document: a copy that turns shows the light moving over its relief. `ambient` (0–1) is how much of the colour shows in shade, `specular` and `roughness` (0–1) the shine (low roughness: a small sharp highlight), `light` its colour. The slope is sampled a pixel away in the pattern or picture (two more samples per pixel, smooth across hard edges) and it stays one draw on a Clone (or Clone › Each). Finish: `reflection` (0–1) mirrors a procedural studio around it (`sky` above, `ground` below, a bright horizon, turned by `envRotation` degrees), more at grazing angles; `metalness` (0–1) makes it metal (the reflection and highlight take its colour, its diffuse light goes); `iridescence` (0–1) adds a thin-film shimmer whose colours follow the slope, `thickness` (0.1–4) shifting them. Parallax: `parallax` (px) shifts the pattern or picture by its height, the high parts against the low, as if seen from `view` (degrees, default 270: from the top); animate `view` for a relief that seems to have real depth (one step: keep it a fraction of the pattern's detail). The geometry stays flat for every other effect. SVG, Lottie and the CLI leave it out. Presets: Stone, Hammered, Emboss, Glossy, Deep, Chrome, Gold, Brushed, Soap, Beetle. Demos: **Surface** (one light going round a stone circle and 64 glossy tiles that turn) and **Finishes** (stone, chrome and soap on the same surface and light).
+Relief (`relief`, GL menu) lights what a Texture or Image Fill before it paints as a surface, per pixel in svertikGL. `inflate` (0–3) blows the drawing itself up from its outline as a membrane (a soap film held at the outline: smooth, with no ridge along the middle of a stroke nor creases from its corners), over those or over a plain colour fill: a circle becomes a sphere, a letter or any shape puffs up (at 1 a circle's top is as high as its radius; up to 3 times that); `occlusion` (0–1) darkens it towards the outline, as where rounded things touch; `dome` (0–1) bulges the whole drawing, all its pieces, as one sphere over its box (a disc cut by Voronoi with `inflate` ~0.4: pillows on a ball; not across a Clone's copies, each of which is its own drawing). Both work on single shapes and on a Clone's copies, still one draw. Without Inflate or Occlusion, and with no Texture or Image Fill before it, it does nothing. The height is the pattern's (Voronoi: cells high in the middle, low along their edges; Noise: its value; Checker: squares bevelled at their edges) or the picture's brightness, times `depth` px. `angle` (degrees, where the light comes from, clockwise from the right; default 225, the top left) and `elevation` (1–90°) place the light, which stays put in the document: a copy that turns shows the light moving over its relief. `ambient` (0–1) is how much of the colour shows in shade, `specular` and `roughness` (0–1) the shine (low roughness: a small sharp highlight), `light` its colour. The slope is sampled a pixel away in the pattern or picture (two more samples per pixel, smooth across hard edges) and it stays one draw on a Clone (or Clone › Each). Finish: `reflection` (0–1) mirrors a procedural studio around it (`sky` above, `ground` below, a bright horizon, turned by `envRotation` degrees), more at grazing angles; `metalness` (0–1) makes it metal (the reflection and highlight take its colour, its diffuse light goes); `iridescence` (0–1) adds a thin-film shimmer whose colours follow the slope, `thickness` (0.1–4) shifting them. Parallax: `parallax` (px) shifts the pattern or picture by its height, the high parts against the low, as if seen from `view` (degrees, default 270: from the top); animate `view` for a relief that seems to have real depth (one step: keep it a fraction of the pattern's detail). The geometry stays flat for every other effect. SVG, Lottie and the CLI leave it out. Presets: Stone, Hammered, Emboss, Glossy, Deep, Chrome, Gold, Brushed, Soap, Beetle.
 
 **Height map** (`height: "object"`, `source`: an object's id, `mapping`): the height is that object's brightness (white high; black, or where it draws nothing, 0) instead of the fill's own, so the colour comes from one place and the relief from another. It works over any fill: a Texture, an Image Fill, a gradient, a plain colour. The map may be a picture, a text, a Texture, a gradient or a group, hidden or moving, and it is painted with its own filters (a Blur rounds its edges; it also fades at the map's own border). `mapping: "local"` (default) lays it on the drawing, going along with it: where its Image Fill's picture is (a photo and its height map line up, Scale, Rotation and Repeat included), or else covering the drawing's box without distortion, on each copy of a Clone. `"world"` leaves it where it is in the document, and the drawing is seen passing over it. Parallax and Mirrors follow the map too. It is light only: the outline stays as it is. Particles, Marble, Sand, Swarm and Rope as a map are not simulated there.
 
@@ -2695,7 +2778,6 @@ In the editor, use Path (pencil) to click corners or drag symmetric Bézier hand
 
 Ordinary text is edited on the canvas by double-click or Enter. The inspector groups typography (font, weight, italic, size), Text layout (align, tracking, line height, anchor), and Dynamic text. It has no content textarea. **Text ƒx** opens a resizable lower panel with a template editor, insertion presets, expression tips and the same text zoom/copy/maximize controls as Notes. Convert to plain text freezes the evaluated template at the current editor time, keeps its evaluated anchor and supports Undo. The Clock preset runs on real local time in Play and displays `00:00:00` in the canvas/headless exports. A text containing `{{…}}` opens that panel on double-click/Enter and shows a green ƒx badge outside the upper-right corner of its selection. Dynamic text's **Update rate** is the last property, under Text playback.
 
-
 #### Path point selection and animation
 
 The Edit points tool uses its own cursor. Drag empty canvas to marquee-select source anchors; Shift extends the selection, and Shift-click toggles individual anchors. Dragging a selected anchor moves the selected anchors together; arrow keys and point-mode controls affect the selection. These gestures do not move/select whole objects. Double-click a segment's widened hit area to insert a point without changing its cubic geometry. The overlay follows canvas resize, panel changes, zoom and pan.
@@ -2703,7 +2785,6 @@ The Edit points tool uses its own cursor. Drag empty canvas to marquee-select so
 **Alt/Option-click an anchor** adds or replaces its position keyframe at the current timeline time. It does not drag the point or remove an existing key. Change time, move a point, then Alt-click again to author another position; moving a point at an existing key updates that key. Keyed anchors are marked on the canvas and their tracks are named Point N → Position. Position keys interpolate as `[x, y]` pairs before the procedural effect stack.
 
 Animated points have an optional stable `id` (unique within their Path). A normal shape track targets `param: "point:<id>:point"`; `:in` and `:out` address handle offsets for headless authoring. Inserting a point does not retarget existing animation. Removing a keyed anchor removes its tracks in the editor; Undo restores geometry and keys together.
-
 
 ## Random Instance
 

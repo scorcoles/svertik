@@ -3,7 +3,10 @@
 // They ship inside the npm package (docs/), so an agent working with the engine reads the version installed.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { builtins, effectDescriptions, EFFECT_MENUS, menuOf, shapeDescriptions, shapes, type ModifierDef, type ParamSpec } from '@svertik/engine';
+import { autonomousGenerators, builtins, effectDescriptions, EFFECT_MENUS, menuOf, shapeDescriptions, shapes, solids, type ModifierDef, type ParamSpec } from '@svertik/engine';
+
+/** Every primitive documented: the flat shapes, the generators that need no input, and the 3D ones. */
+const primitives = [...shapes, ...autonomousGenerators, ...solids] as unknown as (typeof shapes)[number][];
 
 /** Effects that take nested effects (`children`) and how. */
 const CONTAINERS: Record<string, string> = {
@@ -152,9 +155,14 @@ function indexPage(pkg: string): string {
     for (const m of list) lines.push(`| [${m.label}](effects/${m.type}.md) | \`${m.type}\` | ${first(effectDescriptions[m.type] ?? '')} |`);
     lines.push('');
   }
-  lines.push('## Primitives', '', '| Primitive | Shape | What it is |', '| --- | --- | --- |');
-  for (const s of shapes) lines.push(`| [${s.label}](shapes/${s.type}.md) | \`${s.type}\` | ${first(shapeDescriptions[s.type] ?? '')} |`);
-  lines.push('');
+  const table = (title: string, list: readonly (typeof shapes)[number][]) => {
+    lines.push(title, '', '| Primitive | Shape | What it is |', '| --- | --- | --- |');
+    for (const s of list) lines.push(`| [${s.label}](shapes/${s.type}.md) | \`${s.type}\` | ${first(shapeDescriptions[s.type] ?? '')} |`);
+    lines.push('');
+  };
+  table('## Primitives', shapes);
+  table('### Generators', autonomousGenerators as unknown as (typeof shapes)[number][]);
+  table('### 3D primitives', solids as unknown as (typeof shapes)[number][]);
   return lines.join('\n');
 }
 
@@ -166,8 +174,8 @@ export function generateDocs(out: string, pkg = '@svertik/engine'): number {
   mkdirSync(join(dir, 'shapes'), { recursive: true });
   writeFileSync(join(dir, 'index.md'), indexPage(pkg));
   for (const m of builtins as ModifierDef[]) writeFileSync(join(dir, 'effects', `${m.type}.md`), effectPage(m, pkg));
-  for (const s of shapes) writeFileSync(join(dir, 'shapes', `${s.type}.md`), shapePage(s, pkg));
-  return 1 + builtins.length + shapes.length;
+  for (const s of primitives) writeFileSync(join(dir, 'shapes', `${s.type}.md`), shapePage(s, pkg));
+  return 1 + builtins.length + primitives.length;
 }
 
 // ── The catalog in the engine guide (docs/ENGINE_AND_EFFECTS.md), between two markers: primitives and effects
@@ -195,7 +203,7 @@ function catalog(): string {
   lines.push('All shapes share these style parameters:', '');
   for (const n of STYLE) { const spec = (first.params as Record<string, ParamSpec>)[n]; if (spec) lines.push(bullet(n, spec).replace(/^   /, '')); }
   lines.push('', '### Shape Registry', '');
-  shapes.forEach((s, i) => {
+  primitives.forEach((s, i) => {
     lines.push(`${i + 1}. **\`${s.type}\`** (${s.label}): ${shapeDescriptions[s.type] ?? ''}`);
     for (const [n, spec] of Object.entries(s.params as Record<string, ParamSpec>)) if (!STYLE.includes(n)) lines.push(bullet(n, spec));
   });
