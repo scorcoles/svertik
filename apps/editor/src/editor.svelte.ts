@@ -1355,16 +1355,6 @@ export class Editor {
   effectWarnings = $state<Record<string, string>>({});
   /** Request to open the command line with some text (the stack's +, "/", ⌘K). `n` tells identical requests apart. */
   commandRequest = $state<{ text: string; n: number } | null>(null);
-  /** The demo this document was opened from, while it is still that demo (null: the person's own work). */
-  demoOrigin = $state<string | null>(null);
-  /** From a demo to a piece of one's own: a new name, so saving never looks like editing the demo. */
-  makeOwn() {
-    if (!this.demoOrigin) return;
-    this.name = `my-${this.name}`;
-    this.demoOrigin = null;
-    this.playing = false;
-    this.notice = t('Now it is yours: “{name}”. Save it with ⌘S.', { name: this.name });
-  }
   /** The keyboard shortcut sheet ("?" or the svertik menu). */
   showShortcuts = $state(false);
   /** Set by the app: runs an export by format (the command line's "export png"). */
@@ -4532,7 +4522,7 @@ export class Editor {
   // ── Saving: what would be lost by starting another file
 
   #saved: string | undefined;
-  /** The current state counts as saved (on save, opening a project or a demo). */
+  /** The current state counts as saved (on save or opening a project). */
   markSaved() {
     this.flush();
     this.#saved = this.#history[this.#index];
@@ -4560,7 +4550,6 @@ export class Editor {
   newFile(width = DEFAULT_DOCUMENT.width, height = DEFAULT_DOCUMENT.height) {
     this.compositionPath = [];
     this.#compositionViews = [];
-    this.demoOrigin = null;
     this.scene = { ...newScene(), document: { width: Math.max(1, Math.min(10000, Number(width) || DEFAULT_DOCUMENT.width)), height: Math.max(1, Math.min(10000, Number(height) || DEFAULT_DOCUMENT.height)) } };
     this.name = 'untitled';
     this.script = DEFAULT_SCRIPT;
@@ -4643,7 +4632,6 @@ export class Editor {
     if (report.warnings.length) console.warn(`svertik: ${report.warnings.length} problem(s) in the project:\n${report.warnings.join('\n')}`);
     this.compositionPath = [];
     this.#compositionViews = [];
-    this.demoOrigin = null;
     adoptCanvas(scene, data.canvas);
     this.scene = scene;
     this.#revealLayers(scene);
@@ -4689,7 +4677,7 @@ export class Editor {
     }
     if (write !== this.#sessionWrite) return;
     writeSession(encoded);
-    // Among the recent scenes once it has changes (an untouched demo or file doesn't count), and from then on.
+    // Among the recent scenes once it has changes (an untouched file doesn't count), and from then on.
     const dirty = this.dirty;
     if (!dirty && !this.#recentKept) return;
     if (!this.#recentId) this.#newRecent();

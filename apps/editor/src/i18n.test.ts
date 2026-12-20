@@ -5,7 +5,6 @@ import { setTranslations, t } from '@svertik/ui/i18n';
 import { detectLocale } from './i18n';
 import { ES } from './i18n/es';
 import { ES_EFFECTS } from './i18n/es-effects';
-import demos from './demo-metadata.json';
 
 // The sources as text (Vite reads them): the editor's and the UI package's components and modules.
 const SOURCES: Record<string, string> = {
@@ -61,9 +60,8 @@ describe('Spanish', () => {
     expect(mismatched).toEqual([]);
   });
 
-  it('has the help of every effect and shape, and every demo description', () => {
+  it('has the help of every effect and shape', () => {
     const help = { ...effectDescriptions, ...shapeDescriptions };
     expect(Object.entries(help).filter(([, text]) => !ES_EFFECTS[text]).map(([type]) => type)).toEqual([]);
-    expect(demos.filter((demo) => !ES[demo.description]).map((demo) => demo.which)).toEqual([]);
   });
 });

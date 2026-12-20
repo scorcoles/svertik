@@ -2,7 +2,6 @@
   import BrushStrip from './BrushStrip.svelte';
   import { boxSelection } from './box-selection';
   import { t } from '@svertik/ui';
-  import type { DemoName } from './demo-catalog';
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
@@ -24,8 +23,6 @@
     editor: Editor;
     onimport: () => void;
     onfile: (file: File) => void;
-    /** Opens a demo (it replaces the current scene, asking if there are changes). */
-    ondemo: (which: DemoName) => void;
     /** The canvas publishes here how to place a primitive at the centre of the view (the rail uses it). */
     placeAtCenter?: (type: string) => void;
     status?: CanvasStatus | null;
@@ -33,7 +30,7 @@
     profileFrame?: { runId: number; index: number } | null;
     onprofileframe?: (runId: number, index: number, ms: number) => void;
   }
-  let { editor, onimport, onfile, ondemo, placeAtCenter = $bindable(), status = $bindable(null), ondiagnostic, profileFrame = null, onprofileframe }: Props = $props();
+  let { editor, onimport, onfile, placeAtCenter = $bindable(), status = $bindable(null), ondiagnostic, profileFrame = null, onprofileframe }: Props = $props();
 
   // Canvas engine; "Redraw" swaps it for a new one (with nothing kept from before) and repaints everything.
   let engine = $state.raw(createEngine(builtins));
@@ -2565,7 +2562,7 @@
     {/if}
     {#if renderError}<p class="error" role="alert">{renderError}</p>{/if}
   {:else}
-    <DropArea {editor} {onimport} {ondemo} />
+    <DropArea {editor} {onimport} />
   {/if}
 </section>
 

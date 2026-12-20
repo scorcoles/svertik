@@ -16,7 +16,6 @@
   import Canvas from './Canvas.svelte';
   import { DEFAULT_CANVAS, Editor, locateModifier, locateNode, modifierTypes } from './editor.svelte';
   import { providePalettes } from '@svertik/ui';
-  import { DEMOS, type DemoName } from './demo-catalog';
   import { canPickFiles, download, saveProjectFile, saveSourceFiles, sceneJSON } from './exporters';
   import InspectorPanel from './InspectorPanel.svelte';
   import Presenter from './Presenter.svelte';
@@ -463,7 +462,7 @@
       return false;
     }
   }
-  // Whatever changes the file (new, opening a project, a demo) asks first if there are unsaved changes.
+  // Whatever changes the file (new, opening a project) asks first if there are unsaved changes.
   let pending = $state<(() => void) | null>(null);
   function guard(run: () => void) {
     if (editor.dirty) pending = run;
@@ -591,7 +590,6 @@
       URL.revokeObjectURL(url);
     }
   }
-  // The demo: a project that opens and plays by itself.
   // The tour: by itself the first time a scene is open (once per browser), and from the svertik menu.
   let touring = $state(false);
   let tourOffered = false;
@@ -608,27 +606,8 @@
   function startTour() {
     tourOffered = true;
     editor.presenting = false;
-    if (!editor.scene) startDemo('title');
+    if (!editor.scene) editor.newFile();
     touring = true;
-  }
-  function openDemo(which: DemoName = 'shatter') {
-    guard(() => startDemo(which));
-  }
-  function startDemo(which: DemoName) {
-    const demo = DEMOS.find((item) => item.which === which);
-    if (!demo) return;
-    if (editor.openProject(JSON.stringify(demo.create()))) {
-      projectHandle = null; projectFolder = null;
-      recordActivity('Opened demo', which);
-      editor.demoOrigin = demo.which;
-      editor.selected = null;
-      editor.timelineOpen = demo.view === 'timeline';
-      editor.setTime(0);
-      // With "reduce motion" on, a demo opens paused: the timeline's play button starts it.
-      const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      editor.playing = !!editor.animation && demo.view !== 'presenter' && !reduceMotion;
-      editor.presenting = demo.view === 'presenter';
-    }
   }
   // Lottie: the animation for apps and the web; what cannot be carried over goes in a report at the end.
   let report = $state<{ title: string; summary: string; warnings: string[] } | null>(null);
@@ -959,7 +938,6 @@
     onexportlottie={exportLottie}
     onexportweb={askWeb}
     onexportanimsvg={exportAnimatedSVG}
-    ondemo={openDemo}
     ontour={startTour}
     onrecent={(recent) => guard(async () => {
       if (await editor.openRecent(recent)) { projectHandle = null; projectFolder = null; recordActivity('Opened recent', recent.name); }
@@ -983,7 +961,7 @@
           ...(editor.timelineOpen && editor.scene ? ['6px', panelHeights.timeline ? `${panelHeights.timeline}px` : 'minmax(120px, 30%)'] : []),
         ].join(' ')}
     >
-      {#if !panelMaximized}<Canvas {editor} {profileFrame} onprofileframe={onProfileFrame} onimport={() => fileInput.click()} onfile={openFile} ondemo={openDemo} bind:placeAtCenter bind:status={canvasStatus} ondiagnostic={(level, message, stack) => addDiagnostic('Canvas', level, message, stack)} />{/if}
+      {#if !panelMaximized}<Canvas {editor} {profileFrame} onprofileframe={onProfileFrame} onimport={() => fileInput.click()} onfile={openFile} bind:placeAtCenter bind:status={canvasStatus} ondiagnostic={(level, message, stack) => addDiagnostic('Canvas', level, message, stack)} />{/if}
       {#if editor.textFxNode && editor.scene && (!panelMaximized || maximizedPanel === 'textFx')}
         {@const textFx = locateNode(editor.scene.objects, editor.textFxNode)?.node}
         {#if textFx?.kind === 'shape' && textFx.shape === 'text'}

@@ -32,7 +32,7 @@ An experiment by [VERTIK](https://www.vertik.net).
 ```bash
 pnpm install
 pnpm editor     # launches the web editor
-pnpm player     # the player (the demo page of the embeddable bundle)
+pnpm player     # the player (the test page of the embeddable bundle)
 pnpm test       # runs tests (engine, svertikGL, svertikJS, UI, CLI, player and editor)
 pnpm typecheck
 pnpm storybook  # UI components

@@ -56,7 +56,6 @@
                 "bending": 0.69,
                 "volume": 0.9,
                 "damping": 0.56,
-                "pins": "free",
                 "segments": 37
               }
             }
@@ -78,7 +77,6 @@
             "rotation": 0,
             "collisions": true,
             "solids": [],
-            "physics": true,
             "friction": 0.7,
             "bounce": 0.37,
             "floorAt": "object"

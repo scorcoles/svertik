@@ -104,7 +104,7 @@ what lies outside the document), `custom` (variables to declare even if unused),
 `toCode(scene)` writes any SceneV1 as svertikJS (the editor's JS tab shows it), and `runCode(code)` runs such
 code and builds its scene. Going round keeps everything but ids nothing points at (they become readable,
 from the names) and parameters at their default (left out); printing the result again gives the same code.
-A test runs every demo and recipe round, checking that it validates and draws the same paths.
+A test runs every doc recipe round, checking that it validates and draws the same paths.
 
 ## Keeping it in step with the engine
 

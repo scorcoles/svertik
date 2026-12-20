@@ -1,7 +1,6 @@
 <script lang="ts">
-  // The «svertik» menu: new, open, save, fork, export, share, the demos, the view options and the language. The only place to export from.
+  // The «svertik» menu: new, open, save, fork, export, share, the view options and the language. The only place to export from.
   import { DropdownMenu } from 'bits-ui';
-  import DemoItems from './DemoItems.svelte';
   import ViewItems from './ViewItems.svelte';
   import ExportItems from './ExportItems.svelte';
   import { Icon, t, type IconName } from '@svertik/ui';
@@ -10,7 +9,6 @@
   import { effectCount, type Editor } from './editor.svelte';
   import { version } from '../package.json';
   import { build } from './build-info';
-  import type { DemoName } from './demo-catalog';
 
   interface Props {
     editor: Editor;
@@ -20,7 +18,6 @@
     onsaveas?: () => void;
     onshare: () => void;
     ontour: () => void;
-    ondemo: (which: DemoName) => void;
     /** Opens a recent scene (after asking about unsaved changes). */
     onrecent: (recent: Recent) => void;
     onexportsvg: () => void;
@@ -31,7 +28,7 @@
     onexportweb: () => void;
     oncopyjson: () => void;
   }
-  let { editor, onnew, onopen, onsave, onsaveas, onshare, ontour, ondemo, onrecent, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, onexportweb, oncopyjson }: Props = $props();
+  let { editor, onnew, onopen, onsave, onsaveas, onshare, ontour, onrecent, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, onexportweb, oncopyjson }: Props = $props();
   // The recent scenes, read when the menu opens (other tabs may have written since); not the one open here.
   let recents = $state<Recent[]>([]);
   async function refresh(open: boolean) {
@@ -114,16 +111,6 @@
               <span class="recent-saved">{recent.saved ? '' : t('unsaved')}</span>
             </DropdownMenu.Item>
           {/each}
-        </DropdownMenu.SubContent>
-      </DropdownMenu.Sub>
-      <DropdownMenu.Sub>
-        <DropdownMenu.SubTrigger class="sv-menu-item">
-          <Icon name="play" />
-          <span class="label">{t('Demos')}</span>
-          <span class="key" aria-hidden="true">▸</span>
-        </DropdownMenu.SubTrigger>
-        <DropdownMenu.SubContent class="sv-menu sv-demos" side="right" align="start" sideOffset={4}>
-          <DemoItems {ondemo} />
         </DropdownMenu.SubContent>
       </DropdownMenu.Sub>
       <!-- Workspace and canvas view options (never exported), ticked without closing the menu. -->

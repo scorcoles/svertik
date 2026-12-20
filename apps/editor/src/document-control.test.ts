@@ -45,7 +45,7 @@ it('Full affects only Play and preserves the editor frame, margins and bounds', 
     disconnect() {}
   });
   const doc = mount(DocumentAttributes, { target, props: { editor } });
-  const canvas = mount(Canvas, { target, props: { editor, onimport() {}, onfile() {}, ondemo() {} } });
+  const canvas = mount(Canvas, { target, props: { editor, onimport() {}, onfile() {} } });
   try {
     flushSync();
     resize([{ contentRect: { width: 800, height: 600 } }]);

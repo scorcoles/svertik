@@ -534,7 +534,7 @@
   {:else}
     {#if editor.showInfo}<div class="hint">
       <p>{t('No source yet.')}</p>
-      <p class="dim">{t('Draw, import or open a demo to start stacking modifiers.')}</p>
+      <p class="dim">{t('Draw or import something to start stacking modifiers.')}</p>
     </div>{/if}
   {/if}
 </section>

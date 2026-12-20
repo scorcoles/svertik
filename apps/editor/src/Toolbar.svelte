@@ -3,7 +3,6 @@
   import { tick, untrack } from 'svelte';
   import { Icon, IconButton } from '@svertik/ui';
   import type { Editor } from './editor.svelte';
-  import type { DemoName } from './demo-catalog';
   import AppMenu from './AppMenu.svelte';
   import EffectsToolbar from './EffectsToolbar.svelte';
   import CommandLine from './CommandLine.svelte';
@@ -18,7 +17,7 @@
     oncopyjson: () => void;
     /** Copies (or, on touch screens, shares) a link that opens the scene in Play. */
     onshare: () => void;
-    /** Starts the editor tour (opening a demo first when nothing is open). */
+    /** Starts the editor tour (on a new scene when nothing is open). */
     ontour: () => void;
     onexport: () => void;
     onexportpng: () => void;
@@ -26,17 +25,16 @@
     onexportlottie: () => void;
     onexportweb: () => void;
     onexportanimsvg: () => void;
-    ondemo: (which: DemoName) => void;
     onnew: () => void;
     onrecent: (recent: Recent) => void;
   }
-  let { editor, onimport, onsave, onsaveas, oncopyjson, onshare, ontour, onexport, onexportpng, onexportmp4, onexportlottie, onexportweb, onexportanimsvg, ondemo, onnew, onrecent }: Props = $props();
+  let { editor, onimport, onsave, onsaveas, oncopyjson, onshare, ontour, onexport, onexportpng, onexportmp4, onexportlottie, onexportweb, onexportanimsvg, onnew, onrecent }: Props = $props();
   let fullscreen = $state(false);
   let renaming = $state(false);
   let draftName = $state('');
   let nameInput = $state<HTMLInputElement>();
   let nameButton = $state<HTMLButtonElement>();
-  /** The scene the name was being changed for: another one opened (a demo, a file, a new one) closes the field. */
+  /** The scene the name was being changed for: another one opened (a file, a new one) closes the field. */
   let renamingScene: unknown = null;
   async function openRename() {
     draftName = editor.name;
@@ -112,7 +110,7 @@
 <div class="toolbar-area">
 <header class="toolbar" class:stacked class:command-in-slot={editor.commandInEffectsSlot} bind:this={header}>
   <div class="doc">
-    <AppMenu {editor} {onnew} onopen={onimport} {onsave} {onsaveas} {onshare} {ontour} {ondemo} {onrecent} onexportsvg={onexport} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {onexportweb} {oncopyjson} />
+    <AppMenu {editor} {onnew} onopen={onimport} {onsave} {onsaveas} {onshare} {ontour} {onrecent} onexportsvg={onexport} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {onexportweb} {oncopyjson} />
     {#if editor.scene}
       <span class="slash">/</span>
       <button

@@ -1,7 +1,7 @@
 # svertik Guide for AI Agents (Headless & No-MCP)
 
 > **svertik** is a non-destructive SVG procedural generation and motion graphics engine.  
-> Projects and scenes are expressed in **pure JSON (`SceneV1`)**, evaluated through a stack of modifiers on cubic Bézier paths, and output as standard SVG. **No UI or MCP server is needed** to generate demos, construct scenes, or build animated graphics.
+> Projects and scenes are expressed in **pure JSON (`SceneV1`)**, evaluated through a stack of modifiers on cubic Bézier paths, and output as standard SVG. **No UI or MCP server is needed** to construct scenes, or build animated graphics.
 
 ---
 

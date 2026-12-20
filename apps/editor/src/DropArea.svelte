@@ -1,20 +1,16 @@
 <script lang="ts">
   import { t } from '@svertik/ui';
   import { DropdownMenu } from 'bits-ui';
-  import DemoItems from './DemoItems.svelte';
-  import DemoReel from './DemoReel.svelte';
   import { Button, Icon, IconButton } from '@svertik/ui';
   import { DEFAULT_DOCUMENT, type Editor } from './editor.svelte';
   import { ago, type Recent } from './recents';
-  import type { DemoName } from './demo-catalog';
 
   interface Props {
     editor: Editor;
     onimport: () => void;
-    ondemo: (which: DemoName) => void;
     showWelcome?: boolean;
   }
-  let { editor, onimport, ondemo, showWelcome = false }: Props = $props();
+  let { editor, onimport, showWelcome = false }: Props = $props();
   let width = $state(DEFAULT_DOCUMENT.width);
   let height = $state(DEFAULT_DOCUMENT.height);
 
@@ -66,21 +62,7 @@
         {/if}
       </section>
     {/if}
-    <DemoReel {ondemo} />
     <div class="start">
-      <div class="open-document">
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            {#snippet child({ props })}<Button {...props} class="all-demos" kind="primary" label={t('All demos')} iconAfter="down" />{/snippet}
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content class="sv-menu sv-demos" side="right" align="start" sideOffset={4} collisionPadding={8}>
-              <DemoItems {ondemo} />
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      </div>
-      <span class="separator" aria-hidden="true"></span>
       <div class="new-document">
         <span class="row-label">{t('New scene')}</span>
         <div class="new-document-controls">
@@ -183,9 +165,6 @@
     gap: 0;
     margin-top: var(--sv-space-8);
   }
-  .open-document { display: flex; justify-content: center; width: 100%; }
-  /* Wide enough for its label in any language, on one line. */
-  :global(.sv-button.all-demos) { min-width: 200px; white-space: nowrap; }
   .new-document { display: grid; justify-items: center; gap: var(--sv-space-8); padding: 0; }
   .row-label { margin-right: var(--sv-space-4); color: var(--sv-text-primary); }
   .new-document-controls { display: flex; align-items: center; justify-content: center; gap: var(--sv-space-8); }
@@ -194,7 +173,6 @@
   .dimension input:hover { border-color: var(--sv-rule-strong); }
   .dimension input:focus { border-color: var(--sv-accent-fill); outline: none; }
   .times, .unit { color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
-  .separator { width: calc(100% + var(--sv-space-24) + var(--sv-space-24)); height: 1px; margin: var(--sv-space-24) 0 var(--sv-space-16); background: var(--sv-rule-default); }
   @media (max-width: 520px) { .new-document-controls { flex-wrap: wrap; } }
   .error {
     margin: 0;
