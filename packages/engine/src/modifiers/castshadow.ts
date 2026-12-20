@@ -1,4 +1,5 @@
-import type { Geometry, Shape, SubPath, Vec2 } from '../geometry';
+import { placedCopy, type Geometry, type Shape, type SubPath, type Vec2 } from '../geometry';
+import type { Mat } from '../matrix';
 import { defineModifier } from '../modifier';
 import { falloff } from './feather';
 
@@ -41,7 +42,8 @@ export const castshadow = defineModifier({
       const own = Number(shape.style['fill-opacity'] ?? 1) * Number(shape.style.opacity ?? 1);
       const shadow: Shape = {
         ...shape,
-        subpaths: shape.subpaths.filter((sp) => sp.closed),
+        // (Its own outline when all of it is closed: a renderer that builds an outline once draws both from it.)
+        subpaths: shape.subpaths.every((sp) => sp.closed) ? shape.subpaths : shape.subpaths.filter((sp) => sp.closed),
         style: { ...shape.style, fill: p.color, stroke: 'none', 'fill-opacity': String(opacity * own), opacity: '1' },
         texture: undefined, relief: undefined, imageFill: undefined, image: undefined,
       };
@@ -148,16 +150,19 @@ function stretched(shadow: Shape, dx: number, dy: number, stretch: number): Shap
   for (const sp of shadow.subpaths) each(sp, (q) => { base = Math.min(base, q[0] * ux + q[1] * uy); });
   if (!Number.isFinite(base)) return [shadow];
   const n = STRETCH_BANDS;
+  const source = shadow.subpaths;
   const own = Number(shadow.style['fill-opacity'] ?? 1);
   const shown = Array.from({ length: n + 1 }, (_, j) => (j === n ? 0 : falloff((j + 0.5) / n)));
   const out: Shape[] = [];
   for (let k = n - 1; k >= 0; k--) {
     const alpha = 1 - (1 - shown[k]!) / (1 - shown[k + 1]!);
     if (alpha <= 0.001) continue;
-    const grow = (stretch * (k + 1)) / n;
-    const m = (q: Vec2): Vec2 => { const t = (q[0] * ux + q[1] * uy - base) * grow; return [q[0] + ux * t + dx, q[1] + uy * t + dy]; };
-    const subpaths = shadow.subpaths.map((sp) => ({ start: m(sp.start), closed: sp.closed, segs: sp.segs.map((g) => ({ c1: m(g.c1), c2: m(g.c2), p: m(g.p) })) }));
-    out.push({ ...shadow, subpaths, style: { ...shadow.style, 'fill-opacity': String(alpha * own) } });
+    const g = (stretch * (k + 1)) / n;
+    // (q + u · (q·u − base) · g + offset, as a matrix: each band is the shadow's own outline placed, so a renderer
+    // that draws instances builds that outline once for all its bands, and their points are made only if read.)
+    const matrix: Mat = [1 + g * ux * ux, g * ux * uy, g * ux * uy, 1 + g * uy * uy, dx - g * base * ux, dy - g * base * uy];
+    const { subpaths: _subpaths, ...rest } = shadow;
+    out.push(placedCopy({ ...rest, instance: { source, matrix }, style: { ...shadow.style, 'fill-opacity': String(alpha * own) } }, source, matrix, true));
   }
   return [...out, moved(shadow, dx, dy)];
 }

@@ -34,6 +34,8 @@ export function writeInstance(
   data: InstanceData, i: number, m: readonly number[], z: number, width: number,
   deform: { d: ShapeDeform; after: readonly number[]; tables: NoiseTables } | null,
   fill: Color | null, stroke: Color | null,
+  /** The copy's own share of its fill's opacity (see `instanceAlpha`): 1 but for copies of one fill drawn in order. */
+  alpha = 1,
 ) {
   const a = data.buffer.array as Float32Array, o = i * STRIDE;
   a[o] = m[0]!; a[o + 1] = m[1]!; a[o + 2] = m[2]!; a[o + 3] = m[3]!;
@@ -48,6 +50,7 @@ export function writeInstance(
   }
   if (fill) { a[o + 20] = fill.r; a[o + 21] = fill.g; a[o + 22] = fill.b; }
   if (stroke) { a[o + 24] = stroke.r; a[o + 25] = stroke.g; a[o + 26] = stroke.b; }
+  a[o + 27] = alpha;
 }
 
 export function markInstances(data: InstanceData) {
@@ -108,6 +111,11 @@ export function instancePosition(stroke: boolean, tables: NoiseTables | null): N
 export function instanceColor(which: 'fill' | 'stroke'): Node {
   if (!colorNodes.has(which)) colorNodes.set(which, slot(which === 'fill' ? 20 : 24).xyz as Node);
   return colorNodes.get(which)!;
+}
+
+/** A copy's own share of its fill's opacity (beside its stroke's colour): translucent copies of one fill, each its own (Cast Shadow's bands). */
+export function instanceAlpha(): Node {
+  return slot(24).w as Node;
 }
 
 /** Copy `i`'s depth (for tests). */

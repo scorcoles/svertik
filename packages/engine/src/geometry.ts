@@ -874,6 +874,16 @@ export function bounds(geo: Geometry): Bounds {
       // A placed copy whose points nobody asked for yet: its source's box as its matrix turns and scales it
       // (kept: the copies of a grid all share it), moved to where the copy is.
       const [a, b, c, d, e, f] = copy.matrix;
+      if (b === 0 && c === 0) {
+        // (Only scaled: its source's box, scaled, is its own exactly. Copies of one drawing each scaled its own
+        // way, as Cast Shadow's bands, aren't measured point by point each.)
+        const own = outlineBox(copy.from);
+        if (own[0] !== Infinity) {
+          const ax = a * own[0] + e, bx = a * own[2] + e, ay = d * own[1] + f, by = d * own[3] + f;
+          x0 = Math.min(x0, ax, bx); x1 = Math.max(x1, ax, bx); y0 = Math.min(y0, ay, by); y1 = Math.max(y1, ay, by);
+        }
+        continue;
+      }
       let box = turned.get(copy.from);
       if (!box || box.a !== a || box.b !== b || box.c !== c || box.d !== d) {
         box = { a, b, c, d, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };

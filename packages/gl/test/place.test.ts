@@ -102,12 +102,12 @@ describe('svertikGL instances', () => {
     painter.dispose();
   });
 
-  it('overlapping copies are drawn one by one, from one build each', () => {
+  it('overlapping copies of a fill with no stencil go in their order in one draw, from one build', () => {
     const painter = createPainter();
     const stats = painter.update(engine.evaluateDocument(grid(0.5)).geometry, 1);
-    // Only neighbours in painting order that don't touch go together (a row's end and the next row's start).
-    expect(stats.batches).toBeLessThan(10);
-    expect(painter.group.children.length).toBeGreaterThan(80);
+    // (Each covers the ones before it within the draw, as in SVG.)
+    expect(stats).toEqual({ kept: 0, built: 1, batches: 1 });
+    expect(painter.group.children.length).toBe(1);
     expect(painter.update(engine.evaluateDocument(grid(0.5)).geometry, 1).built).toBe(0);
     painter.dispose();
   });

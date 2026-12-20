@@ -681,7 +681,8 @@ export function createDocumentEvaluator(
         const f = filtersOf(of && of.kind !== 'group' ? [...stackOf(of), ...stackOf(node)] : stackOf(node));
         if (!f || !shapes.length) return shapes;
         fx.set(node.id, f);
-        return shapes.map((s) => ({ ...s, wrap: [node.id, ...(s.wrap ?? [])] }));
+        // (Placed copies stay so: their points aren't made just to say which filters wrap them.)
+        return shapes.map((s) => withTags(s, { wrap: [node.id, ...(s.wrap ?? [])] }));
       };
 
       // The document box, centred on (x, y); without a document, 1000 × 1000 at the origin (as percentages).
