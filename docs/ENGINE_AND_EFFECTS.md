@@ -1616,8 +1616,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#000000"`
    - `opacity`: number, default `0.5`, 0..1
    - `stretch`: number, default `0`, 0..5
-6. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own.
-   - `mode`: "solid" | "shift" | "gradient" | "random" | "palette" | "field", default `"shift"`, not animatable
+6. **`color`** (Color, menu Style): Assign or vary colour per element: `solid` assigns the selected colour to fill, stroke or both; `shift` rotates the hue and adjusts saturation and lightness; `gradient` spreads a gradient across the elements; `random` varies them at random; `palette` picks one exact colour from an editable list for each element, including each Clone copy. Copies emitted by one Mouse Instance input event share a palette choice. `field` colours each element by how near it is to other objects (`points`): each gives its own colour, full at its centre and none at `radius`; between several, an element takes their colours by nearness, and out of reach it keeps its own. `image` gives each element the colour another object (`source`: a picture, a drawing, a text, a gradient, hidden or moving) has under its centre, as drawn now; where it draws nothing, the element keeps its own.
+   - `mode`: "solid" | "shift" | "gradient" | "random" | "palette" | "field" | "image", default `"shift"`, not animatable
    - `palette` (**Colors**): palette, default `["#ff6b5e","#ffc857","#09fdd1","#4d8dff","#b894f6"]`, not animatable, only when `mode` is `palette`
    - `paletteMode` (**Choose**): "random" | "index", default `"random"`, not animatable, only when `mode` is `palette`
    - `index`: number, default `0`, only when `mode` is `palette` and `paletteMode` is `index`
@@ -1627,6 +1627,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `lightness`: number, default `0`, -1..1, only when `mode` is `shift`
    - `points`: nodes, default `[]`, not animatable, only when `mode` is `field`
    - `radius`: number, default `300`, 1..4000, px, only when `mode` is `field`
+   - `source` (**Object**): node, default `""`, only when `mode` is `image`
    - `from`: color, default `"#09fdd1"`
    - `to`: color, default `"#ff6b5e"`
    - `variation`: number, default `0.3`, 0..1
@@ -2242,6 +2243,14 @@ New editor documents start with a fixed 1400×900 frame centred at the origin. T
 ### Color: assigning a colour
 
 In **Color**, select `solid` to assign a colour with the colour picker; Target chooses `fill`, `stroke`, or `both`. Shapes with `fill: none` stay unfilled and missing strokes are not enabled. Newly added Color effects in the editor start in Solid mode. Existing scenes keep their stored mode; the headless schema default remains Shift for compatibility. Shift, Gradient and Random remain available for variations, including inside Step.
+
+### Color › Image: the colour of another object under each element
+
+`mode: "image"` with `source` (an object's id) gives each element (Clone copy, letter, piece) the colour that object paints under the element's centre, as it is drawn now: fills, strokes, gradients and pictures, one over the other; a translucent paint mixes in by its opacity, and where it draws nothing the element keeps its own colour. The source may be hidden, may move or be a photo, a text, a gradient, a Marble or a group: a hidden illustration under a grid of dots redraws it in dots, a moving one passes over them. In svertikGL a Clone followed by it stays one draw, its colours read again every frame.
+
+```json
+{ "id": "paint", "type": "color", "params": { "mode": "image", "source": "art" } }
+```
 
 ### Filling a shape with other objects
 

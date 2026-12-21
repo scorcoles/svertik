@@ -339,6 +339,23 @@ export function brightnessAt(geo: Geometry, q: Vec2): number {
   return clamp01((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255);
 }
 
+/**
+ * The colour `geo` paints at `q` (fills, strokes, gradients and pictures, one over the other in drawing order, over
+ * nothing), with how much of it covers the point (its alpha: 0 where nothing is drawn). Color › Image reads it.
+ */
+export function colourAt(geo: Geometry, q: Vec2): RGBA {
+  let r = 0, g = 0, b = 0, a = 0;
+  for (const shape of geo.shapes) {
+    const c = paintOf(shape, q);
+    if (!c) continue;
+    const t = clamp01(c[3]), out = t + a * (1 - t);
+    if (out <= 0) continue;
+    r = (c[0] * t + r * a * (1 - t)) / out; g = (c[1] * t + g * a * (1 - t)) / out; b = (c[2] * t + b * a * (1 - t)) / out;
+    a = out;
+  }
+  return [r, g, b, a];
+}
+
 /** A map's brightness worked out once on a grid, read between texels (for many elements: Field › Image). */
 const sampled = new WeakMap<Geometry, (q: Vec2) => number>();
 export function brightnessSampler(geo: Geometry, box: { x: number; y: number; width: number; height: number }): (q: Vec2) => number {

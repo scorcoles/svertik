@@ -1,3 +1,4 @@
+import { colourAt } from '../brightness';
 import { hslToRgb, mixColor, parseColor, rgbToHsl, toHex } from '../color';
 import { bounds, type Shape, type Style } from '../geometry';
 import { defineModifier } from '../modifier';
@@ -7,14 +8,15 @@ import { rng } from '../random';
  * Colour variation per element (Clone copies; without Clone, each shape):
  * shift rotates the hue and adjusts saturation and lightness; gradient spreads a gradient; random varies at random;
  * field colours each element by how near it is to other objects (Points): each point gives its own colour, full at
- * its centre and none at Radius, and an element between several takes their colours by nearness.
+ * its centre and none at Radius, and an element between several takes their colours by nearness; image gives each
+ * element the colour another object (Object: a picture, a drawing, a gradient, hidden or moving) has under its centre.
  */
 export const color = defineModifier({
   type: 'color',
   label: 'Color',
   kind: 'style',
   params: {
-    mode: { type: 'enum', default: 'shift', options: ['solid', 'shift', 'gradient', 'random', 'palette', 'field'] as const, animatable: false },
+    mode: { type: 'enum', default: 'shift', options: ['solid', 'shift', 'gradient', 'random', 'palette', 'field', 'image'] as const, animatable: false },
     palette: { type: 'palette', default: ['#ff6b5e', '#ffc857', '#09fdd1', '#4d8dff', '#b894f6'], label: 'Colors', group: 'Palette', animatable: false, showIf: { mode: ['palette'] } },
     paletteMode: { type: 'enum', default: 'random', options: ['random', 'index'] as const, label: 'Choose', group: 'Palette', animatable: false, showIf: { mode: ['palette'] } },
     index: { type: 'number', default: 0, step: 1, label: 'Index', group: 'Palette', showIf: { mode: ['palette'], paletteMode: ['index'] } },
@@ -24,6 +26,7 @@ export const color = defineModifier({
     lightness: { type: 'number', display: 'percent', default: 0, min: -1, max: 1, step: 0.01, random: [-0.3, 0.3], showIf: { mode: ['shift'] } },
     points: { type: 'nodes', default: [], label: 'Points', group: 'Field', animatable: false, random: false, showIf: { mode: ['field'] } },
     radius: { type: 'number', default: 300, min: 1, max: 4000, step: 1, unit: 'px', label: 'Radius', group: 'Field', ramp: false, showIf: { mode: ['field'] } },
+    source: { type: 'node', default: '', label: 'Object', group: 'Image', showIf: { mode: ['image'] } },
     from: { type: 'color', solid: true, default: '#09fdd1', group: 'Gradient' },
     to: { type: 'color', solid: true, default: '#ff6b5e', group: 'Gradient' },
     variation: { type: 'number', display: 'percent', default: 0.3, min: 0, max: 1, step: 0.01, group: 'Random' },
@@ -56,6 +59,9 @@ export const color = defineModifier({
     // Field: where each point is and what colour it gives (its fill, or its stroke without one).
     const points: { x: number; y: number; rgb: [number, number, number] }[] = [];
     const centres = new Map<number, [number, number]>();
+    // Image: the other object as it is drawn now, its paint included.
+    const map = p.mode === 'image' && p.source ? ctx.target?.(p.source, true) ?? null : null;
+    if (p.mode === 'image' && !map) return geo;
     if (p.mode === 'field') {
       for (const id of new Set(Array.isArray(p.points) ? p.points : [])) {
         const other = ctx.target?.(id);
@@ -64,6 +70,8 @@ export const color = defineModifier({
         const b = bounds(other);
         points.push({ x: b.x + b.width / 2, y: b.y + b.height / 2, rgb: [painted[0], painted[1], painted[2]] });
       }
+    }
+    if (p.mode === 'field' || map) {
       // Each element's centre: of all its shapes together.
       const boxes = new Map<number, [number, number, number, number]>();
       geo.shapes.forEach((shape, si) => {
@@ -103,6 +111,11 @@ export const color = defineModifier({
       if (p.mode === 'field') {
         const at = fieldAt(key);
         return at ? toHex(mixColor(c, [at.rgb[0], at.rgb[1], at.rgb[2], c[3]], at.amount)) : value;
+      }
+      if (map) {
+        // Where the object covers the element's centre, its colour; where it draws nothing, the element's own.
+        const c0 = centres.get(key), under = c0 ? colourAt(map, c0) : null;
+        return under && under[3] > 0 ? toHex(mixColor(c, [under[0], under[1], under[2], c[3]], Math.min(1, under[3]))) : value;
       }
       if (p.mode === 'gradient') return toHex(mixColor(from, to, n > 1 ? i / (n - 1) : 0));
       const [h, s, l] = rgbToHsl(c);

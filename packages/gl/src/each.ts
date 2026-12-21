@@ -1541,8 +1541,8 @@ function deferredStyle(real: ModifierDef<any>): ModifierDef<any> {
       let byKey = restyled.get(binding.fills);
       if (!byKey) restyled.set(binding.fills, (byKey = new Map()));
       // (Mouse copies choose their colour by the input that made them: asked every time.)
-      // Color › Field reads where each copy is (and where its points are): asked every time, with the copies' places.
-      const positional = real.type === 'color' && p.mode === 'field';
+      // Color › Field and Image read where each copy is (and where their points or object are): asked every time, with the copies' places.
+      const positional = real.type === 'color' && (p.mode === 'field' || p.mode === 'image');
       // (Copies a simulation on the GPU moves are not known here.)
       if (positional && (!layout.placed || from.flock)) return whole();
       let found = emission === undefined && !positional ? byKey.get(key) : undefined;
