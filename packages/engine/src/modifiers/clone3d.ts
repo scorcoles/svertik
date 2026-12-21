@@ -73,18 +73,25 @@ export const clone3d = defineModifier({
   label: 'Clone 3D',
   kind: 'generator',
   params: {
-    mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'sphere', 'line'] as const, label: 'Mode', animatable: false },
+    mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'sphere', 'line', 'spiral'] as const, label: 'Mode', animatable: false },
     columns: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Columns', ramp: false, showIf: { mode: ['grid'] } },
     rows: { type: 'number', default: 1, min: 1, max: 40, step: 1, label: 'Rows', ramp: false, showIf: { mode: ['grid'] } },
     layers: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Layers', ramp: false, showIf: { mode: ['grid'] } },
     spacingX: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing X', showIf: { mode: ['grid'] } },
     spacingY: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing Y', showIf: { mode: ['grid'] } },
     spacingZ: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing Z', showIf: { mode: ['grid'] } },
-    count: { type: 'number', default: 8, min: 1, max: 400, step: 1, label: 'Count', ramp: false, showIf: { mode: ['radial', 'sphere', 'line'] } },
-    axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial'] } },
-    radius: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.05, unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere'] } },
-    phase: { type: 'angle', default: 0, rate: 90, label: 'Phase', showIf: { mode: ['radial', 'sphere'] } },
-    align: { type: 'enum', default: 'face', options: ['none', 'face', 'point'] as const, label: 'Align', animatable: false, showIf: { mode: ['radial', 'sphere'] } },
+    count: { type: 'number', default: 8, min: 1, max: 2000, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', showIf: { mode: ['radial', 'sphere', 'line', 'spiral'] } },
+    axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial', 'spiral'] } },
+    radius: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.05, unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
+    phase: { type: 'angle', default: 0, rate: 90, label: 'Phase', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
+    // Spiral: round the Axis, each copy Angle further round and Step further out than the one before (Even: by the
+    // square root of its number, a sunflower's disc; Linear: Step sizes a turn, arms), and Rise further along the
+    // axis (a helix with Step 0; a cone or a shell with both), from Radius out.
+    spiralAngle: { type: 'angle', default: 137.508, label: 'Angle', showIf: { mode: ['spiral'] } },
+    spiralStep: { type: 'number', default: 0.3, min: 0, max: 10, step: 0.01, unit: 'fraction', label: 'Step', showIf: { mode: ['spiral'] } },
+    spiralGrowth: { type: 'enum', default: 'even', options: ['even', 'linear'] as const, label: 'Growth', animatable: false, showIf: { mode: ['spiral'] } },
+    rise: { type: 'number', default: 0, min: -5, max: 5, step: 0.005, unit: 'fraction', label: 'Rise', showIf: { mode: ['spiral'] } },
+    align: { type: 'enum', default: 'face', options: ['none', 'face', 'point'] as const, label: 'Align', animatable: false, showIf: { mode: ['radial', 'sphere', 'spiral'] } },
     offsetX: { type: 'number', default: 1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset X', showIf: { mode: ['line'] } },
     offsetY: { type: 'number', default: 0, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Y', showIf: { mode: ['line'] } },
     offsetZ: { type: 'number', default: -1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Z', showIf: { mode: ['line'] } },
@@ -131,6 +138,18 @@ export const clone3d = defineModifier({
       for (let k = 0; k < n; k++) {
         const y = n === 1 ? 0 : 1 - (2 * k) / (n - 1), ring = Math.sqrt(Math.max(0, 1 - y * y)), a = golden * k;
         copies.push(out(apply(spin, [Math.sin(a) * ring, -y, Math.cos(a) * ring]), r));
+      }
+    } else if (p.mode === 'spiral') {
+      const axis = p.axis as 'x' | 'y' | 'z', step = Math.max(0, p.spiralStep) * size;
+      const start: Vec3 = axis === 'z' ? [0, -1, 0] : [0, 0, 1];
+      const along: Vec3 = axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, -1, 0] : [0, 0, 1];
+      for (let k = 0; k < n; k++) {
+        const turn = about(axis, deg(p.phase) + k * deg(p.spiralAngle));
+        const r = p.radius * size + (p.spiralGrowth === 'linear' ? step * k * Math.abs(p.spiralAngle) / 360 : step * Math.sqrt(k));
+        // Rise: along the axis (upwards for Y), the whole spiral centred on the drawing's place.
+        const h = p.rise * size * (k - (n - 1) / 2), d = apply(turn, start);
+        const c = p.align === 'face' ? { m: turn, t: d.map((x) => x * r) as Vec3 } : out(d, r);
+        copies.push({ ...c, t: [c.t[0] + along[0] * h, c.t[1] + along[1] * h, c.t[2] + along[2] * h] });
       }
     } else if (p.mode === 'line') {
       for (let k = 0; k < n; k++) copies.push({ m: I3, t: [p.offsetX * size * k, p.offsetY * size * k, p.offsetZ * size * k] });

@@ -1565,6 +1565,8 @@ export const ES: Record<string, string> = {
   'Solid': 'Sólido',
   'Linear': 'Lineal',
   'Radial': 'Radial',
+  'Growth': 'Crecimiento',
+  'Even': 'Uniforme',
   'Angle': 'Ángulo',
   'Center': 'Centro',
   'Radius': 'Radio',

@@ -16,8 +16,8 @@ export const clone = defineModifier({
   kind: 'generator',
   reframe: true,
   params: {
-    mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'linear', 'object'] as const, animatable: false },
-    count: { type: 'number', default: 6, min: 1, max: 256, step: 1, label: 'Count', ramp: false, random: [3, 16], showIf: { mode: ['radial', 'linear', 'object'] } },
+    mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'linear', 'object', 'spiral'] as const, animatable: false },
+    count: { type: 'number', default: 6, min: 1, max: 2048, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', random: [3, 16], showIf: { mode: ['radial', 'linear', 'object', 'spiral'] } },
     columns: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', pair: 'rows', random: [2, 8] },
     rows: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', random: [2, 8] },
     // Which way the grid grows from the drawing: around it, or towards a side or a corner, the drawing staying put.
@@ -48,6 +48,12 @@ export const clone = defineModifier({
     ringAdd: { type: 'number', default: 0, min: -64, max: 64, step: 1, group: 'Radial', label: 'Per ring', ramp: false },
     align: { type: 'boolean', default: true, label: 'Align' },
     startAngle: { type: 'angle', default: 0, group: 'Radial', label: 'Start' },
+    // Spiral: each copy Angle further round than the one before and further out. Even: out by the square root of
+    // its number, the copies about Step sizes apart all over a disc (Angle 137.5°, the golden angle: a sunflower's
+    // seeds); Linear: out by Step sizes a turn, arms that wind out (an Archimedean spiral).
+    spiralAngle: { type: 'angle', default: 137.508, group: 'Spiral', label: 'Angle' },
+    spiralStep: { type: 'number', default: 0.6, min: 0, max: 10, step: 0.01, unit: 'fraction', group: 'Spiral', label: 'Step' },
+    spiralGrowth: { type: 'enum', default: 'even', options: ['even', 'linear'] as const, group: 'Spiral', label: 'Growth', animatable: false },
     offset: { type: 'point', default: [1.1, 0], unit: 'fraction', group: 'Linear', label: 'Offset', handle: false },
     // Around the drawing, or on from it: it is the first one and stays put.
     lineDirection: { type: 'enum', default: 'both', options: ['both', 'forward'] as const, group: 'Linear', label: 'Direction', animatable: false },
@@ -169,6 +175,14 @@ export const clone = defineModifier({
           const a = deg(p.startAngle) + (i / n) * Math.PI * 2;
           copies.push({ dx: Math.cos(a) * R, dy: Math.sin(a) * R, rot: p.align ? a + Math.PI / 2 : 0, scale: 1, ring: ring + 1 });
         }
+      }
+    } else if (p.mode === 'spiral') {
+      const n = Math.max(1, Math.min(4096, Math.round(p.count)));
+      const turn = deg(p.spiralAngle), step = Math.max(0, p.spiralStep) * size;
+      for (let i = 0; i < n; i++) {
+        const a = i * turn;
+        const R = p.spiralGrowth === 'linear' ? step * i * Math.abs(p.spiralAngle) / 360 : step * Math.sqrt(i);
+        copies.push({ dx: Math.cos(a) * R, dy: Math.sin(a) * R, rot: p.align ? a + Math.PI / 2 : 0, scale: 1 });
       }
     } else if (p.mode === 'object') {
       const target = p.target ? ctx.target?.(p.target) : null;
