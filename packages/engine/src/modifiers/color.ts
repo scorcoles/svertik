@@ -11,6 +11,22 @@ import { rng } from '../random';
  * its centre and none at Radius, and an element between several takes their colours by nearness; image gives each
  * element the colour another object (Object: a picture, a drawing, a gradient, hidden or moving) has under its centre.
  */
+// Color › Image: the colours read from a source at each point, kept for as long as the source is the same drawing (the
+// engine hands the same one while nothing in it changes), so copies that stay put aren't read again every frame.
+const readings = new WeakMap<object, Map<string, ReturnType<typeof colourAt>>>();
+function sampled(map: Parameters<typeof colourAt>[0], q: [number, number]): ReturnType<typeof colourAt> {
+  let seen = readings.get(map);
+  if (!seen) readings.set(map, (seen = new Map()));
+  const key = `${q[0]},${q[1]}`;
+  let c = seen.get(key);
+  if (!c) {
+    // (Copies that move leave readings they won't ask for again: a bound keeps it from growing.)
+    if (seen.size > 200_000) seen.clear();
+    seen.set(key, (c = colourAt(map, q)));
+  }
+  return c;
+}
+
 export const color = defineModifier({
   type: 'color',
   label: 'Color',
@@ -114,7 +130,7 @@ export const color = defineModifier({
       }
       if (map) {
         // Where the object covers the element's centre, its colour; where it draws nothing, the element's own.
-        const c0 = centres.get(key), under = c0 ? colourAt(map, c0) : null;
+        const c0 = centres.get(key), under = c0 ? sampled(map, c0) : null;
         return under && under[3] > 0 ? toHex(mixColor(c, [under[0], under[1], under[2], c[3]], Math.min(1, under[3]))) : value;
       }
       if (p.mode === 'gradient') return toHex(mixColor(from, to, n > 1 ? i / (n - 1) : 0));
