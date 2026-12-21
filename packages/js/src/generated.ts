@@ -497,7 +497,7 @@ export interface SphereParams {
   fillColor?: string;
 }
 
-/** Sphere */
+/** A ball of Radius px, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade: how much the light changes it); Segments is how smooth it is. A solid: Texture, Image Fill, Marble and Material wrap its surface, Clone 3D copies it, and under a 3D camera it shares one space with the other solids. */
 export function sphere(params?: SphereParams): Shape;
 export function sphere(name: string, params?: SphereParams): Shape;
 export function sphere(a?: string | SphereParams, b?: SphereParams): Shape {
@@ -523,7 +523,7 @@ export interface CubeParams {
   fillColor?: string;
 }
 
-/** Cube */
+/** A cube of Size px a side, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade). A solid, as Sphere: an Image Fill shows whole on each side, Bevel takes its edges off. */
 export function cube(params?: CubeParams): Shape;
 export function cube(name: string, params?: CubeParams): Shape;
 export function cube(a?: string | CubeParams, b?: CubeParams): Shape {
@@ -553,7 +553,7 @@ export interface Cylinder3dParams {
   fillColor?: string;
 }
 
-/** Cylinder */
+/** A cylinder of Radius and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere. */
 export function cylinder3d(params?: Cylinder3dParams): Shape;
 export function cylinder3d(name: string, params?: Cylinder3dParams): Shape;
 export function cylinder3d(a?: string | Cylinder3dParams, b?: Cylinder3dParams): Shape {
@@ -583,7 +583,7 @@ export interface ConeParams {
   fillColor?: string;
 }
 
-/** Cone */
+/** A cone of Radius (its base) and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere. */
 export function cone(params?: ConeParams): Shape;
 export function cone(name: string, params?: ConeParams): Shape;
 export function cone(a?: string | ConeParams, b?: ConeParams): Shape {
@@ -613,7 +613,7 @@ export interface TorusParams {
   fillColor?: string;
 }
 
-/** Torus */
+/** A ring: a tube of Tube px round a circle of Radius px, seen turned in 3D and lit by the document's light; Segments is how smooth it is. A solid, as Sphere: a Marble or an Image Fill goes round it with no seam. */
 export function torus(params?: TorusParams): Shape;
 export function torus(name: string, params?: TorusParams): Shape;
 export function torus(a?: string | TorusParams, b?: TorusParams): Shape {
@@ -643,7 +643,7 @@ export interface PrismParams {
   fillColor?: string;
 }
 
-/** Prism */
+/** An upright prism of Sides faces round, Radius px across to its edges and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere. */
 export function prism(params?: PrismParams): Shape;
 export function prism(name: string, params?: PrismParams): Shape;
 export function prism(a?: string | PrismParams, b?: PrismParams): Shape {
@@ -673,7 +673,7 @@ export interface PyramidParams {
   fillColor?: string;
 }
 
-/** Pyramid */
+/** A pyramid on a base of Sides sides, Radius px to its corners and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere. */
 export function pyramid(params?: PyramidParams): Shape;
 export function pyramid(name: string, params?: PyramidParams): Shape;
 export function pyramid(a?: string | PyramidParams, b?: PyramidParams): Shape {
@@ -701,7 +701,7 @@ export interface PlatonicParams {
   fillColor?: string;
 }
 
-/** Platonic solid */
+/** A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. A solid, as Sphere. */
 export function platonic(params?: PlatonicParams): Shape;
 export function platonic(name: string, params?: PlatonicParams): Shape;
 export function platonic(a?: string | PlatonicParams, b?: PlatonicParams): Shape {
@@ -729,7 +729,7 @@ export interface ModelParams {
   fillColor?: string;
 }
 
-/** Model */
+/** A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. Seen turned in 3D and lit by the document's light; a solid, as Sphere. Up to 60,000 triangles. */
 export function model(params?: ModelParams): Shape;
 export function model(name: string, params?: ModelParams): Shape;
 export function model(a?: string | ModelParams, b?: ModelParams): Shape {
