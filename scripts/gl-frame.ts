@@ -138,13 +138,14 @@ let frame = createEngine(glModifiers(builtins), { locals: true }).evaluateDocume
 // Twice: what loads on the first (pictures, kept drawings) is in place for the second.
 // GL_PLAY=fps: played from 0 up to that time at that rate first, as Play does (simulations step on from frame to frame).
 const play = Number(Deno.env.get('GL_PLAY') ?? 0);
+// GL_CLIP=seconds: from that time on, that many seconds more as numbered frames (out_0000.png…) at GL_FPS (30).
 // GL_POINTER=x0,y0,x1,y1[,1]: while it plays, the pointer goes from one point to the other (document px; 1: pressed).
 const [px0, py0, px1, py1, pressed = 0] = (Deno.env.get('GL_POINTER') ?? '').split(',').filter(Boolean).map(Number);
 const pointer = (t: number) => py1 === undefined ? {} : { pointer: {
   posX: px0 + (px1 - px0) * t / time, posY: py0 + (py1 - py0) * t / time, velX: (px1 - px0) / time, velY: (py1 - py0) / time, inside: 1, down: pressed,
 } };
+let player = createEngine(glModifiers(builtins), { locals: true });
 if (play > 0) {
-  const player = createEngine(glModifiers(builtins), { locals: true });
   const spent = { engine: [] as number[], paint: [] as number[], gpu: [] as number[] }, timed = !!Deno.env.get('GL_TIMES');
   for (let t = 0; t < time; t += 1 / play) {
     const t0 = performance.now(), geo = player.evaluateDocument({ ...sampleScene(scene, t), at: t, ...pointer(t) }).geometry, t1 = performance.now();
@@ -167,6 +168,7 @@ view.render(frame);
 // GL_FRAMES=n: that many more frames of the same picture first (what grows from frame to frame, as a Reaction).
 for (let i = Number(Deno.env.get('GL_FRAMES') ?? 0); i > 0; i--) view.render(frame);
 
+async function write(out: string) {
 // Read back: rows padded to 256 bytes, as copies to a buffer need.
 const w = canvas.width, h = canvas.height, row = Math.ceil((w * 4) / 256) * 256;
 const buffer = device!.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -214,6 +216,22 @@ const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
 let offset = 0;
 for (const p of parts) { png.set(p, offset); offset += p.length; }
 Deno.writeFileSync(out, png);
-console.log(`${out}: ${w}×${h} at ${time}s`);
+}
+const clip = Number(Deno.env.get('GL_CLIP') ?? 0);
+if (clip > 0) {
+  // (Played on by the engine that played up to the start: simulations carry on from frame to frame.)
+  if (!(play > 0)) player = createEngine(glModifiers(builtins), { locals: true });
+  const fps = Number(Deno.env.get('GL_FPS') ?? 30), count = Math.round(clip * fps);
+  for (let k = 0; k < count; k++) {
+    const t = time + k / fps;
+    view.render(player.evaluateDocument({ ...sampleScene(scene, t), at: t, ...pointer(t) }).geometry);
+    await device!.queue.onSubmittedWorkDone();
+    await write(out.replace(/\.png$/, '') + `_${String(k).padStart(4, '0')}.png`);
+  }
+  console.log(`${out}: ${count} frames of ${canvas.width}×${canvas.height} from ${time}s`);
+} else {
+  await write(out);
+  console.log(`${out}: ${canvas.width}×${canvas.height} at ${time}s`);
+}
 view.dispose();
 Deno.exit(0);
