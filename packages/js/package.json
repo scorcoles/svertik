@@ -4,6 +4,12 @@
   "type": "module",
   "description": "svertikJS: write svertik scenes in JavaScript, chaining effects and tweens. Builds a SceneV1.",
   "license": "GPL-3.0-only",
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
   "exports": {
     ".": "./src/index.ts"
   },
