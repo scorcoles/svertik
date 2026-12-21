@@ -487,7 +487,7 @@ export interface SphereParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -513,7 +513,7 @@ export interface CubeParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -543,7 +543,7 @@ export interface Cylinder3dParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -573,7 +573,7 @@ export interface ConeParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -603,7 +603,7 @@ export interface TorusParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -633,7 +633,7 @@ export interface PrismParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -663,7 +663,7 @@ export interface PyramidParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -691,7 +691,7 @@ export interface PlatonicParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -719,7 +719,7 @@ export interface ModelParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. */
+  /** Focal length. Default 3. 0.3 to 20. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -837,7 +837,7 @@ export interface Rotate3dParams {
   rotateZ?: Num;
   /** Translate Z. Default 0. In px. */
   translateZ?: Num;
-  /** Default 2. 0.5 to 10. In fractions of the size. */
+  /** Focal length. Default 2. 0.3 to 10. In fractions of the size. */
   perspective?: Num;
   /** Default [0.5,0.5]. In fractions of the size. */
   pivot?: [Num, Num];
@@ -3130,7 +3130,7 @@ export function explosion(...args: unknown[]): Effect<ExplosionParams> { return 
 export interface GravityParams {
   /** Time (s). Default 1. 0 to 3600. */
   time?: Num;
-  /** Gravity. Default 1. 0 to 10. In fractions of the size. */
+  /** Gravity. Default 1. 0 to 100. In fractions of the size. */
   gravity?: Num;
   /** Floor. Default "document". */
   floorAt?: "document" | "object";
@@ -3150,7 +3150,7 @@ export interface GravityParams {
   settle?: Num;
 }
 
-/** Gravity (effector: nested effects go after the parameters). Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once it has been calm (hardly anything still moving, pieces thrown by a burst included) and unpushed for that long, then slows it to a stop over a second more. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on. */
+/** Gravity (effector: nested effects go after the parameters). Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once it has been calm (hardly anything still moving, pieces thrown by a burst included) and unpushed for that long, then slows it to a stop over a second more. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on. On a solid (a 3D shape, Extrude, Revolve, Polyhedron) or a Clone 3D's copies it falls in 3D: each copy is a rigid body (a box, a ball or its own convex hull) that tumbles in depth onto a floor seen at the document's bottom edge; with Document → Walls, in a room half as deep as it is wide whose floor stays within the document. */
 export function gravity(params?: GravityParams, ...rest: EffectRest<GravityParams>): Effect<GravityParams>;
 export function gravity(name: string, params?: GravityParams, ...rest: EffectRest<GravityParams>): Effect<GravityParams>;
 export function gravity(...args: unknown[]): Effect<GravityParams> { return effect<GravityParams>("gravity", ...(args as [])); }
@@ -3436,7 +3436,7 @@ export interface ExtrudeParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. */
   perspective?: Num;
   /** Pivot. Default [0.5,0.5]. In fractions of the size. */
   pivot?: [Num, Num];
@@ -3466,7 +3466,7 @@ export interface RevolveParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
@@ -3492,7 +3492,7 @@ export interface InflateParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. */
   perspective?: Num;
   /** Pivot. Default [0.5,0.5]. In fractions of the size. */
   pivot?: [Num, Num];
@@ -3514,7 +3514,7 @@ export interface PolyhedronParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. */
   perspective?: Num;
   /** Pivot. Default [0.5,0.5]. In fractions of the size. */
   pivot?: [Num, Num];
@@ -3538,7 +3538,7 @@ export interface MeshParams {
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. */
   perspective?: Num;
   /** Pivot. Default [0.5,0.5]. In fractions of the size. */
   pivot?: [Num, Num];
@@ -3560,12 +3560,8 @@ export interface Clone3dParams {
   rows?: Num;
   /** Layers. Default 3. 1 to 40. Only when mode is grid. */
   layers?: Num;
-  /** Spacing X. Default 1.4. 0 to 10. In fractions of the size. Only when mode is grid. */
-  spacingX?: Num;
-  /** Spacing Y. Default 1.4. 0 to 10. In fractions of the size. Only when mode is grid. */
-  spacingY?: Num;
-  /** Spacing Z. Default 1.4. 0 to 10. In fractions of the size. Only when mode is grid. */
-  spacingZ?: Num;
+  /** Spacing. Default [1.4,1.4,1.4]. 0 to …. In fractions of the size. Only when mode is grid. */
+  spacing?: [Num, Num];
   /** Count. Default 8. 1 to 2000. Only when mode is radial or sphere or line or spiral. */
   count?: Num;
   /** Axis. Default "y". Only when mode is radial or spiral. */
@@ -3590,19 +3586,23 @@ export interface Clone3dParams {
   offsetY?: Num;
   /** Offset Z. Default -1.2. -10 to 10. In fractions of the size. Only when mode is line. */
   offsetZ?: Num;
+  /** Rotation jitter. Default 0. */
+  rotateJitter?: Num;
+  /** Seed. Default 1. 0 to 9999. */
+  seed?: Num;
   /** Rotate X. Default -25. */
   rotateX?: Num;
   /** Rotate Y. Default -30. */
   rotateY?: Num;
   /** Rotate Z. Default 0. */
   rotateZ?: Num;
-  /** Perspective. Default 3. 0.5 to 20. In fractions of the size. */
+  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. */
   perspective?: Num;
   /** Shade. Default 1. 0 to 1. */
   shade?: Num;
 }
 
-/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
+/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. */
 export function clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(...args: unknown[]): Effect<Clone3dParams> { return effect<Clone3dParams>("clone3d", ...(args as [])); }
@@ -4956,7 +4956,7 @@ declare module './core' {
     /** Explosion (effector: nested effects go after the parameters). Each element (a piece of Damage or Crack, a Mosaic tile, a Clone copy, a letter…) flies away from a centre: it moves out, spins and shrinks a little, each in its own way. `amount` from 0 to 1 plays the explosion. Motion: impulse launches the pieces through a following Gravity or an enclosing Physics group, preserving velocity and spin; offset keeps the direct displacement mode. Motion: inertia throws them at Start (seconds) and they fly on by themselves instead of stopping: Force is how fast they leave, in sizes of the drawing a second, Drag brakes them (0: never) and Gravity pulls them down. Aim › Vector: every element flies the way of the vector from Center to Towards (two handles on the canvas, joined by an arrow) instead of away from the centre, and as far as the vector is long times Force; Chaos still opens them out. */
     explosion(params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): this;
     explosion(name: string, params?: ExplosionParams, ...rest: EffectRest<ExplosionParams>): this;
-    /** Gravity (effector: nested effects go after the parameters). Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once it has been calm (hardly anything still moving, pieces thrown by a burst included) and unpushed for that long, then slows it to a stop over a second more. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on. */
+    /** Gravity (effector: nested effects go after the parameters). Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once it has been calm (hardly anything still moving, pieces thrown by a burst included) and unpushed for that long, then slows it to a stop over a second more. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on. On a solid (a 3D shape, Extrude, Revolve, Polyhedron) or a Clone 3D's copies it falls in 3D: each copy is a rigid body (a box, a ball or its own convex hull) that tumbles in depth onto a floor seen at the document's bottom edge; with Document → Walls, in a room half as deep as it is wide whose floor stays within the document. */
     gravity(params?: GravityParams, ...rest: EffectRest<GravityParams>): this;
     gravity(name: string, params?: GravityParams, ...rest: EffectRest<GravityParams>): this;
     /** Soft Body. Elastic material for open fibres and closed bodies. Stiffness, Bending, Keep area, Damping and Recovery define deformation and recovery; Pin holds points of it. Body model defaults to Outline; Beam adds a flexible internal spine and cross-sections that carry a broad bend through a closed, elongated body, then recover toward its rigid rest shape as impacts settle. Recovery controls how strongly it returns once internal motion dies down; Bounce and floor contacts still come from Gravity or Physics. Changes no geometry by itself. Apply to chooses both, fibres only or closed bodies only. */
@@ -5001,7 +5001,7 @@ declare module './core' {
     /** Mesh. The 3D model that an object of shape Model carries (made from a GLB file: drop it on the editor, or svertik model on the command line), with its own colours and pictures, or all in one colour (Colors: one). The object puts this effect in by itself: there is nothing to add by hand. */
     mesh(params?: MeshParams, ...rest: EffectRest<MeshParams>): this;
     mesh(name: string, params?: MeshParams, ...rest: EffectRest<MeshParams>): this;
-    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. */
+    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. */
     clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     /** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */

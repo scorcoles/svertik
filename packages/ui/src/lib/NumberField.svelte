@@ -20,6 +20,8 @@
     trailingAction?: { label: string; title: string; active?: boolean; onclick: () => void };
     /** Shown and typed as a percentage of a 0–1 value: 0.5 reads 50 (with % as the unit), and typing 50 or 50% stores 0.5. */
     percent?: boolean;
+    /** Shown and typed this many times larger than it is stored (a lens in mm: 36), with `unit`; `value` stays stored. */
+    factor?: number;
     /** The unit is a button (px ↔ %): clicking it switches the field to the other unit. */
     unitAction?: { label: string; onclick: () => void };
     onchange?: (value: number) => void;
@@ -40,11 +42,12 @@
     trailingAction,
     unitAction,
     percent = false,
+    factor = 1,
     onchange,
   }: Props = $props();
 
   // Everything the field shows, types and drags is in its own scale (×100 for a percentage); `value` stays stored.
-  const k = $derived(percent ? 100 : 1);
+  const k = $derived(percent ? 100 : factor);
   const view = $derived(value * k);
   // Rounded, so 0.05 × 100 is 5 and not 5.000000000000001 (the step sets the decimals shown).
   const viewStep = $derived(Number((step * k).toPrecision(12)));

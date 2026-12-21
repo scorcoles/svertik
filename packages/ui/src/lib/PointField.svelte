@@ -1,18 +1,19 @@
 <script lang="ts">
   import { t } from './i18n';
   import IconButton from './IconButton.svelte';
-  import { proportional } from './link';
+  import { proportionalAll } from './link';
   import NumberField from './NumberField.svelte';
 
   interface Props {
-    value: [number, number];
+    /** Two values (X, Y) or three (X, Y, Z). */
+    value: [number, number] | [number, number, number];
     step?: number;
     /** Accessible name of the point ("Center"): the fields become "Center X" and "Center Y". */
     label?: string;
     id?: string;
     width?: string;
-    onchange?: (value: [number, number]) => void;
-    /** With a lock: X and Y are linked and change in proportion. */
+    onchange?: (value: any) => void;
+    /** With a lock: its values are linked and change in proportion. */
     linkable?: boolean;
     /** Con candado: empieza enlazado. */
     startLinked?: boolean;
@@ -24,19 +25,21 @@
   // svelte-ignore state_referenced_locally
   let linked = $state(linkable && startLinked);
 
-  const set = (i: 0 | 1, v: number) => {
-    let next: [number, number] = i === 0 ? [v, value[1]] : [value[0], v];
-    if (linked) next = proportional(value, i, v);
-    value = next;
+  const AXES = ['X', 'Y', 'Z'];
+  const set = (i: number, v: number) => {
+    const next = linked ? proportionalAll(value, i, v) : value.map((o, j) => (j === i ? v : o));
+    value = next as typeof value;
     onchange?.(next);
   };
+
 </script>
 
 <div class="sv-point">
-  <NumberField {id} prefix="X" label={`${label} X`} value={value[0]} {step} {min} {width} {percent} onchange={(v) => set(0, v)} />
-  <NumberField prefix="Y" label={`${label} Y`} value={value[1]} {step} {min} {width} {percent} onchange={(v) => set(1, v)} />
+  {#each value as v, i (i)}
+    <NumberField id={i === 0 ? id : undefined} prefix={AXES[i]} label={`${label} ${AXES[i]}`} value={v} {step} {min} {width} {percent} onchange={(next) => set(i, next)} />
+  {/each}
   {#if linkable}
-    <IconButton icon={linked ? 'link' : 'unlink'} label={linked ? t('Unlink {name} X and Y', { name: label }) : t('Link {name} X and Y (keep proportion)', { name: label })} active={linked} onclick={() => (linked = !linked)} />
+    <IconButton icon={linked ? 'link' : 'unlink'} label={value.length === 3 ? (linked ? t('Unlink {name} X, Y and Z', { name: label }) : t('Link {name} X, Y and Z (keep proportion)', { name: label })) : linked ? t('Unlink {name} X and Y', { name: label }) : t('Link {name} X and Y (keep proportion)', { name: label })} active={linked} onclick={() => (linked = !linked)} />
   {/if}
 </div>
 

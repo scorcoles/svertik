@@ -202,3 +202,18 @@ export function builtFaces(type: string, geo: Geometry, params: object, at: obje
   builtOf.set(geo, { key, faces });
   return faces;
 }
+
+/** The effects that repaint or finish a solid and leave it one (see `solids3d`): applied to each of several apart. */
+const ON_EACH_SOLID = new Set(['texture', 'imagefill', 'marble', 'material', 'opacity', 'bevel']);
+
+/**
+ * `apply` on a drawing, or, when it is several solids in one space (a Random Instance's under a Clone 3D) and the
+ * effect works on a solid, on each of them, put back together as several solids.
+ */
+export function perSolid(geo: Geometry, type: string, apply: (geo: Geometry) => Geometry): Geometry {
+  const all = geo.solids3d;
+  if (!all || !ON_EACH_SOLID.has(type) || all.reduce((n, one) => n + one.shapes.length, 0) !== geo.shapes.length || !all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(geo);
+  const made = all.map((solid) => apply({ ...geo, shapes: solid.shapes, solid3d: solid, solids3d: undefined }));
+  if (!made.every((one) => one.solid3d && one.solid3d.shapes === one.shapes)) return apply(geo);
+  return { ...geo, shapes: made.flatMap((one) => one.shapes), solid3d: undefined, solids3d: made.map((one) => one.solid3d!) };
+}

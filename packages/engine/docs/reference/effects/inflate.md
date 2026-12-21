@@ -15,7 +15,7 @@ Blows the filled drawing up into a solid: two sheets sewn together along its out
 | `rotateX` | angle | `-25` | degrees | group: View; label: Rotate X |
 | `rotateY` | angle | `-30` | degrees | group: View; label: Rotate Y |
 | `rotateZ` | angle | `0` | degrees | group: View; label: Rotate Z |
-| `perspective` | number | `3` | min 0.5, max 20, step 0.1 | fraction of the drawing size; group: View |
+| `perspective` | number | `3` | min 0.3, max 20, step 0.027777777777777776 | fraction of the drawing size; group: View; label: Focal length |
 | `pivot` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: View |
 | `shade` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Light |
 

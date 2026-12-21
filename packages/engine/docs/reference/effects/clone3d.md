@@ -2,7 +2,7 @@
 
 `type: "clone3d"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **3D**.
 
-Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element.
+Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble.
 
 ## Parameters
 
@@ -12,9 +12,7 @@ Copies of the drawing placed in space and seen with one camera: Grid (Columns ×
 | `columns` | number | `3` | min 1, max 40, step 1 | only when `mode` is `grid` |
 | `rows` | number | `1` | min 1, max 40, step 1 | only when `mode` is `grid` |
 | `layers` | number | `3` | min 1, max 40, step 1 | only when `mode` is `grid` |
-| `spacingX` | number | `1.4` | min 0, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `grid`; label: Spacing X |
-| `spacingY` | number | `1.4` | min 0, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `grid`; label: Spacing Y |
-| `spacingZ` | number | `1.4` | min 0, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `grid`; label: Spacing Z |
+| `spacing` | point | `[1.4,1.4,1.4]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `mode` is `grid` |
 | `count` | number | `8` | min 1, max 2000, step 1 | only when `mode` is `radial` or `sphere` or `line` or `spiral` |
 | `axis` | enum | `"y"` | `x`, `y`, `z` | not animatable; only when `mode` is `radial` or `spiral` |
 | `radius` | number | `1.5` | min 0, max 20, step 0.05 | fraction of the drawing size; only when `mode` is `radial` or `sphere` or `spiral` |
@@ -27,10 +25,12 @@ Copies of the drawing placed in space and seen with one camera: Grid (Columns ×
 | `offsetX` | number | `1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset X |
 | `offsetY` | number | `0` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset Y |
 | `offsetZ` | number | `-1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset Z |
+| `rotateJitter` | angle | `0` | degrees | group: Variation; label: Rotation jitter |
+| `seed` | number | `1` | min 0, max 9999, step 1 | group: Variation |
 | `rotateX` | angle | `-25` | degrees | group: View; label: Rotate X |
 | `rotateY` | angle | `-30` | degrees | group: View; label: Rotate Y |
 | `rotateZ` | angle | `0` | degrees | group: View; label: Rotate Z |
-| `perspective` | number | `3` | min 0.5, max 20, step 0.1 | fraction of the drawing size; group: View |
+| `perspective` | number | `3` | min 0.3, max 20, step 0.027777777777777776 | fraction of the drawing size; group: View; label: Focal length |
 | `shade` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); group: Light |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.
@@ -48,9 +48,11 @@ Inside a node's `stack` (effects run top to bottom):
     "columns": 3,
     "rows": 1,
     "layers": 3,
-    "spacingX": 1.4,
-    "spacingY": 1.4,
-    "spacingZ": 1.4,
+    "spacing": [
+      1.4,
+      1.4,
+      1.4
+    ],
     "count": 8,
     "axis": "y",
     "radius": 1.5,
@@ -63,6 +65,8 @@ Inside a node's `stack` (effects run top to bottom):
     "offsetX": 1.2,
     "offsetY": 0,
     "offsetZ": -1.2,
+    "rotateJitter": 0,
+    "seed": 1,
     "rotateX": -25,
     "rotateY": -30,
     "rotateZ": 0,

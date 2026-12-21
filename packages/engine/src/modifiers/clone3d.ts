@@ -49,6 +49,12 @@ function pointing(d: Vec3): Mat3 {
   return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
 }
 
+/** A turn of `angle` radians about the unit axis `u` (Rodrigues). */
+function axisTurn([x, y, z]: Vec3, angle: number): Mat3 {
+  const c = Math.cos(angle), s = Math.sin(angle), t = 1 - c;
+  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+}
+
 /** A copy: its turn about the middle and where it goes from there. */
 interface Copy { m: Mat3; t: Vec3; row?: number; column?: number }
 
@@ -77,9 +83,7 @@ export const clone3d = defineModifier({
     columns: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Columns', ramp: false, showIf: { mode: ['grid'] } },
     rows: { type: 'number', default: 1, min: 1, max: 40, step: 1, label: 'Rows', ramp: false, showIf: { mode: ['grid'] } },
     layers: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Layers', ramp: false, showIf: { mode: ['grid'] } },
-    spacingX: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing X', showIf: { mode: ['grid'] } },
-    spacingY: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing Y', showIf: { mode: ['grid'] } },
-    spacingZ: { type: 'number', default: 1.4, min: 0, max: 10, step: 0.05, unit: 'fraction', label: 'Spacing Z', showIf: { mode: ['grid'] } },
+    spacing: { type: 'point', default: [1.4, 1.4, 1.4], min: 0, step: 0.05, unit: 'fraction', handle: false, linkable: true, linked: true, label: 'Spacing', showIf: { mode: ['grid'] } },
     count: { type: 'number', default: 8, min: 1, max: 2000, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', showIf: { mode: ['radial', 'sphere', 'line', 'spiral'] } },
     axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial', 'spiral'] } },
     radius: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.05, unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
@@ -95,13 +99,18 @@ export const clone3d = defineModifier({
     offsetX: { type: 'number', default: 1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset X', showIf: { mode: ['line'] } },
     offsetY: { type: 'number', default: 0, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Y', showIf: { mode: ['line'] } },
     offsetZ: { type: 'number', default: -1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Z', showIf: { mode: ['line'] } },
+    // Each copy turned a random amount up to Rotation jitter about an axis of its own (Seed): a grid not quite in
+    // line, which a Gravity after it lets tumble as it falls.
+    rotateJitter: { type: 'angle', default: 0, group: 'Variation', label: 'Rotation jitter', ramp: false, random: false },
+    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, group: 'Variation', label: 'Seed', ramp: false },
     ...VIEW,
   },
   apply(geo, p, ctx): Geometry {
     if (!geo.shapes.length) return geo;
     const model: SolidModel | undefined = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : undefined;
     const cards: CardModel | undefined = !model && geo.cards3d && geo.cards3d.shapes === geo.shapes ? geo.cards3d : undefined;
-    const like = model ? JSON.stringify([p, ctx.light ?? null, ctx.bounds]) : '', had = model ? laid.get(geo) : undefined;
+    // (Copies of a Random Instance's targets, each its own: not kept, the choice is the instance's.)
+    const like = model ? JSON.stringify([p, ctx.light ?? null, ctx.bounds]) : '', had = model && !ctx.copySource ? laid.get(geo) : undefined;
     if (had?.like === like) return had.geo;
     // Its size: what it copies, as large as it is in space (a solid, cards already placed, or the drawing).
     const base = model?.size ?? cards?.size ?? Math.max(ctx.bounds.width, ctx.bounds.height);
@@ -156,15 +165,53 @@ export const clone3d = defineModifier({
     } else {
       const C = Math.max(1, Math.round(p.columns)), R = Math.max(1, Math.round(p.rows)), L = Math.max(1, Math.round(p.layers));
       for (let l = 0; l < L; l++) for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-        copies.push({ m: I3, t: [(c - (C - 1) / 2) * p.spacingX * size, (r - (R - 1) / 2) * p.spacingY * size, ((L - 1) / 2 - l) * p.spacingZ * size], row: r, column: c });
+        copies.push({ m: I3, t: [(c - (C - 1) / 2) * (p.spacing[0] ?? 1.4) * size, (r - (R - 1) / 2) * (p.spacing[1] ?? 1.4) * size, ((L - 1) / 2 - l) * (p.spacing[2] ?? 1.4) * size], row: r, column: c });
       }
     }
+    if (p.rotateJitter) copies.forEach((c, k) => {
+      const r = rng(Math.round(p.seed) * 7919 + k + 1);
+      // An axis evenly over the sphere, and an angle up to the jitter either way.
+      const z = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - z * z), angle = (r() * 2 - 1) * deg(p.rotateJitter);
+      c.m = mul(axisTurn([s * Math.cos(a), s * Math.sin(a), z], angle), c.m);
+    });
     // The camera stands back as far for the whole arrangement as it does for one copy.
     const reach = Math.max(0, ...copies.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     const across = (size + 2 * reach) / base;
+    // A Random Instance's: what each copy is (its own solid or drawing, as the stack before this one leaves it).
+    const sources = ctx.copySource ? copies.map((_, index) => ctx.copySource!(index)) : null;
+    if (sources) {
+      // Spaced by the smallest of them, so none overlaps another (every place grows with the size).
+      const sizeOf = (s: Geometry) => { const m3 = s.solid3d && s.solid3d.shapes === s.shapes ? s.solid3d : undefined; if (m3) return cornersOf(m3.faces, m3.body, m3.copies).size; const b = boundsOf(s); return Math.max(b.width, b.height); };
+      const smallest = Math.min(...[...new Set(sources)].map(sizeOf).filter((v) => v > 0));
+      const k = Number.isFinite(smallest) ? smallest / size : 1;
+      if (k !== 1) for (const c of copies) c.t = [c.t[0] * k, c.t[1] * k, c.t[2] * k];
+    }
     if (model) {
       // The solid's copies, in its own space about its middle, then all seen and drawn together.
       const v: SolidView = { ...model.view, distance: model.view.distance * across }, mid: Vec3 = [v.pivot[0], v.pivot[1], 0];
+      if (sources && sources.some((s) => s !== geo)) {
+        // Several targets: all seen by this Clone 3D's own turn (not the first one's), as one camera, so a Gravity
+        // after it pulls them all down the picture.
+        Object.assign(v, { rotateX: p.rotateX, rotateY: p.rotateY, rotateZ: p.rotateZ });
+        // One solid for each target chosen, its copies where theirs are: its middle on this one's.
+        const groups = new Map<Geometry, number[]>();
+        sources.forEach((s, k) => { const own = s.solid3d && s.solid3d.shapes === s.shapes ? s : geo; groups.set(own, [...(groups.get(own) ?? []), k]); });
+        const shapes: Shape[] = [], models: SolidModel[] = [];
+        let first: Geometry | null = null;
+        for (const [source, ks] of groups) {
+          const m3 = source.solid3d!, from = m3.view.pivot, at: number[] = [], places: SolidCopies['places'] = [];
+          for (const k of ks) {
+            const c = copies[k]!, back = apply(c.m, [from[0], from[1], 0]), m = c.m, t = [mid[0] + c.t[0] - back[0], mid[1] + c.t[1] - back[1], c.t[2] - back[2]];
+            for (const r of [0, 1, 2]) at.push(m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, t[r]!);
+            places.push(c.row !== undefined ? { row: c.row, column: c.column } : {});
+          }
+          const made = showSolid(geo.viewBox, { faces: m3.faces, body: m3.body, uvs: m3.uvs, copies: { at, places }, view: m3.view, shade: m3.shade, size: m3.size, seen: v }, ctx.light, isOneSolid(geo) || !!ctx.solids);
+          shapes.push(...made.shapes);
+          models.push(made.solid3d!);
+          first ??= made;
+        }
+        return groups.size === 1 ? first! : { ...geo, shapes, solid3d: undefined, solids3d: models };
+      }
       // Each copy's place, and within it those of a Clone 3D before it: the faces stay one copy's.
       const inner = model.copies, at: number[] = [], places: SolidCopies['places'] = [];
       for (const c of copies) {
@@ -187,7 +234,15 @@ export const clone3d = defineModifier({
     // The effects it holds change each copy of a drawing on its own, in the drawing's plane, before it is placed
     // (formulas of element.*: a Transform scale of 0.5 + element.random makes strands of all lengths).
     const nested = cards ? [] : ctx.children.filter((c) => c.enabled);
-    const parts: Shape[][] | null = nested.length ? copies.map((c, index) => {
+    // (A Random Instance's targets: each drawing with its middle on this one's.)
+    const drawingOf = (index: number): Shape[] => {
+      const s = sources?.[index];
+      if (!s || s === geo || !s.shapes.length) return geo.shapes;
+      const b = boundsOf(s), dx = mid[0] - (b.x + b.width / 2), dy = mid[1] - (b.y + b.height / 2);
+      const at = (q: Vec2): Vec2 => [q[0] + dx, q[1] + dy];
+      return s.shapes.map((shape) => ({ ...shape, subpaths: shape.subpaths.map((sp) => ({ ...sp, start: at(sp.start), segs: sp.segs.map((g) => ({ ...g, c1: at(g.c1), c2: at(g.c2), p: at(g.p) })) })) }));
+    };
+    const parts: Shape[][] | null = nested.length || (sources && !cards) ? copies.map((c, index) => {
       const t = c.t, far = Math.max(1e-9, reach);
       const element: ElementValues = {
         index, count: copies.length, row: c.row ?? 0, column: c.column ?? 0,
@@ -195,7 +250,7 @@ export const clone3d = defineModifier({
         distance: Math.hypot(t[0], t[1], t[2]) / far, random: rng(7919 + index + 1)(), span: 1, ring: 1,
         x: mid[0] + t[0], y: mid[1] + t[1], alive: 0, age: 0, species: 0, state: 0, speed: 0, pressure: 0, time: 0,
       };
-      let part: Geometry = { ...geo, shapes: geo.shapes };
+      let part: Geometry = { ...geo, shapes: drawingOf(index) };
       const local = { ...ctx, children: [], element: { index, count: copies.length } };
       for (const child of nested) part = applyFor(child, part, element, local, ctx.expressions);
       // Pointing out: its own foot (the bottom of the copy as changed) on the sphere.

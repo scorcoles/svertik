@@ -20,7 +20,7 @@ import {
   type MeshBasicMaterial,
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { Fn, attribute, instancedDynamicBufferAttribute, int, ivec2, materialOpacity, mix, positionGeometry, select, texture, uniform, varying, vec3 } from 'three/tsl';
+import { Fn, attribute, instancedDynamicBufferAttribute, int, ivec2, materialOpacity, mix, positionGeometry, select, texture, uniform, varying, vec2, vec3 } from 'three/tsl';
 import { createNoiseTables, noiseNode, type NoiseTables } from './deform';
 import { laidOut, liquidOf, marbleBatchOf, marbleSim, type GridSim, type Liquid, type MarbleBatch } from './marble';
 import { createSand, sandBatchOf, type SandBatch } from './sand';
@@ -39,7 +39,7 @@ import { gridTexture } from './grids';
 import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
-import { partColour, partGeometry, placeCopies, solidAlpha, solidLook, createFinish, type Finish, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
+import { partColour, partGeometry, placeCopies, middleOf, solidAlpha, solidLook, createFinish, type Finish, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -1021,7 +1021,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       };
       const ofLiquid = (liquid: Liquid) => {
         const { spec } = liquid, start = spec.fill.start;
-        const look = `${spec.cols}x${spec.rows}|${spec.wrap}|${start ? lookKey(start) : ''}`;
+        const look = `${spec.cols}x${spec.rows}|${spec.wrap}|${start ? lookKey(start) : ''}|${spec.tiles ? JSON.stringify(spec.tiles) : ''}`;
         let built = liquidPool.get(spec.key);
         if (built && built.look !== look) { dropLiquid(built); liquidPool.delete(spec.key); built = undefined; }
         if (!built) {
@@ -1037,10 +1037,13 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           const [x, y, w, h] = spec.box, sheet = spec.box.join();
           if (built.sheet !== sheet) {
             const cell = w / spec.cols, mx = spec.wrap?.[0] ? -cell : 2 * cell, my = spec.wrap?.[1] ? -cell : 2 * cell;
-            const [l, t, r, b] = [x + mx, y + my, x + w - mx, y + h - my];
+            // (One liquid per copy: each in its own tile, walled in.)
+            const rects: [number, number, number, number][] = spec.tiles
+              ? Array.from({ length: spec.tiles.count }, (_, k) => { const ox = (k % spec.tiles!.cols) * spec.tiles!.step[0], oy = Math.floor(k / spec.tiles!.cols) * spec.tiles!.step[1]; return [ox, oy, ox + spec.tiles!.size[0], oy + spec.tiles!.size[1]]; })
+              : [[x + mx, y + my, x + w - mx, y + h - my]];
             built.walls.dispose();
             built.walls = new Geometry3();
-            built.walls.setAttribute('position', new BufferAttribute(new Float32Array([l, t, 0, r, t, 0, r, b, 0, l, t, 0, r, b, 0, l, b, 0]), 3));
+            built.walls.setAttribute('position', new BufferAttribute(new Float32Array(rects.flatMap(([l, t, r, b]) => [l, t, 0, r, t, 0, r, b, 0, l, t, 0, r, b, 0, l, b, 0])), 3));
             built.sheet = sheet;
           }
           built.sim.outline?.(built.walls);
@@ -1756,6 +1759,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         const mesh = solidMesh(batch), look = solidLook(shape, batch), toned = !!shape.tone;
         const values = solidValues();
         writeSolid(values, shape, batch, affine, stands);
+        const m = middleOf(mesh);
+        values.middle.set(m[0], m[1], m[2], m[3]);
         const paintOfPart = (i: number): Liquid | TextureFill | Shape | null => { const b = batch.faces[mesh.parts[i]!.first]!.base; return toned ? null : (b.liquid as Liquid | undefined) ?? b.texture ?? (b.imageFill ? b : null); };
         closeSheet();
         const finishOfPart = (i: number) => (toned ? undefined : batch.faces[mesh.parts[i]!.first]!.base.finish);
@@ -1775,7 +1780,14 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', own3 = finished ? `${look}|${way}|${built ? paintId(built) : ''}` : `${look}|${way}`, kept = finished?.looks ?? looks;
           let material = kept.get(own3);
           if (!material) {
-            const on = !built ? undefined : 'sim' in built ? (at: N) => built.sim.inks!.colour(at) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N) => patternColour(built.fill, built.u, at);
+            const tiles = built && 'sim' in built ? (paint as Liquid).spec.tiles : undefined;
+            // (One liquid per copy: copy k reads the tile of liquid k, again from the first after the last.)
+            const tiled = (at: N, copy: N): N => {
+              if (!tiles) return at;
+              const k: N = copy.mod(tiles.count), col: N = k.mod(tiles.cols), row: N = k.div(tiles.cols).floor();
+              return at.add(vec2(col.mul(tiles.step[0]), row.mul(tiles.step[1])));
+            };
+            const on = !built ? undefined : 'sim' in built ? (at: N, copy: N) => built.sim.inks!.colour(tiled(at, copy)) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N) => patternColour(built.fill, built.u, at);
             kept.set(own3, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way, !!built && 'picture' in built)));
             made++;
           }
@@ -1809,6 +1821,12 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           let own: SolidValues = values;
           if (shade !== undefined) { own = { ...values, look: values.look.clone().setZ(shade) }; }
           held.mesh.userData.solid = own;
+          // What filters that work copy by copy read (Neon): which copy is where.
+          if (many) {
+            let ids = solidLooks.get(`${look}|copies`);
+            if (!ids) { solidLooks.set(`${look}|copies`, (ids = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), undefined, undefined, 'copies'))); made++; }
+            held.mesh.userData.copyMap = ids;
+          } else held.mesh.userData.copyMap = undefined;
           held.mesh.userData.wrap = wrap;
           held.mesh.userData.glass = clear ? { finish: finished!.finish, of: shape } : undefined;
           if (way === 'through') {

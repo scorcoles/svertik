@@ -5,7 +5,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
-  import { objectsAt, shapes, freehandContour, walkNodes, interaction, type Places } from '@svertik/engine';
+  import { objectsAt, shapes, freehandContour, walkNodes, interaction, gravityRoom, type Places } from '@svertik/engine';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
@@ -1876,7 +1876,18 @@
     if (cornerTypes.has(m.type)) return drawingGizmo(m.type, liveParams(m), refBox(info));
     const doc = editor.scene?.document;
     const frame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : undefined;
-    return gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
+    const g = gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
+    // Gravity on solids: the room they fall in, in perspective, instead of the flat floor line; dragging its floor
+    // (or the handle) moves it up and down. (Its turn is a flat floor's: not there.)
+    const room = m.type === 'gravity' && editor.infos ? gravityRoom(m.id) : undefined;
+    if (g && room?.length) {
+      const floor = g.handles.find((h) => h.label === 'Floor position');
+      return {
+        lines: room.map((pts, i) => ({ pts, dashed: i > 0, ...(i === 0 && floor ? { drag: floor.drag, label: 'Move floor' } : {}) })),
+        handles: floor ? [floor] : [],
+      };
+    }
+    return g;
   });
   /** The actuator in the corner box (Rotate 3D), in its own pixels. */
   /** A 3D shape selected (or one of its effects with no rings of its own): its rings turn the shape itself. */

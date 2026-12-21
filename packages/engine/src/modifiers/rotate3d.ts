@@ -27,7 +27,7 @@ export const rotate3d = defineModifier({
     rotateY: { type: 'angle', default: 0, label: 'Rotate Y' },
     rotateZ: { type: 'angle', default: 0, label: 'Rotate Z' },
     translateZ: { type: 'number', default: 0, step: 1, unit: 'px', label: 'Translate Z', group: 'Position' },
-    perspective: { type: 'number', default: 2, min: 0.5, max: 10, step: 0.1, unit: 'fraction', group: 'Camera', ramp: false },
+    perspective: { type: 'number', display: 'lens', default: 2, min: 0.3, max: 10, step: 1 / 36, unit: 'fraction', label: 'Focal length', group: 'Camera', ramp: false },
     pivot: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Camera' },
   },
   apply(geo, p, ctx) {

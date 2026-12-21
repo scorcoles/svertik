@@ -3,7 +3,7 @@
 import { LIGHT_DEFAULTS, parseColor, type Face, type FinishFill, type Shape, type SolidBatch } from '@svertik/engine';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LessEqualDepth, NoBlending, ShapeUtils, Texture, Vector2, Vector4, type MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { Discard, Fn, Loop, abs, asin, attribute, clamp, cos, dot, float, fract, length, max, min, mix, normalize, positionGeometry, pow, screenCoordinate, screenUV, select, sin, sqrt, step, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, Loop, abs, instanceIndex, asin, attribute, clamp, cos, dot, float, fract, length, max, min, mix, normalize, positionGeometry, pow, screenCoordinate, screenUV, select, sin, sqrt, step, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { reliefUniforms, surface, type ReliefUniforms } from './texture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -230,8 +230,20 @@ export function placeCopies(geometry: BufferGeometry, { at, places }: NonNullabl
   (geometry as InstancedBufferGeometry).instanceCount = places.length;
 }
 
+const middles = new WeakMap<SolidMesh, [number, number, number, number]>();
+/** One copy's middle in its own space (the middle of its box) and half its largest side. */
+export function middleOf(mesh: SolidMesh): [number, number, number, number] {
+  let m = middles.get(mesh);
+  if (m) return m;
+  const a = mesh.position.array as ArrayLike<number>, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < a.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, a[i + k]!); hi[k] = Math.max(hi[k]!, a[i + k]!); }
+  m = lo[0]! <= hi[0]! ? [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2] : [0, 0, 0, 1];
+  middles.set(mesh, m);
+  return m;
+}
+
 /** What each solid's mesh tells the shader (`userData.solid`). */
-const FIELDS = ['row0', 'row1', 'row2', 'turn0', 'turn1', 'turn2', 'height', 'camera', 'place', 'shift', 'slice', 'sun', 'tint', 'look'] as const;
+const FIELDS = ['row0', 'row1', 'row2', 'turn0', 'turn1', 'turn2', 'height', 'camera', 'place', 'shift', 'slice', 'sun', 'tint', 'look', 'middle'] as const;
 export type SolidValues = Record<(typeof FIELDS)[number], Vector4>;
 export const solidValues = (): SolidValues => Object.fromEntries(FIELDS.map((name) => [name, new Vector4()])) as SolidValues;
 
@@ -289,10 +301,11 @@ const GLASS_LOOKS = 12;
  * How a solid is drawn: opaque; as glass, over a picture of what is behind it; or translucent as a whole, first only where
  * its nearest side stands (`ahead`) and then that side alone (`through`), so nothing of its own is seen through it.
  */
-export type SolidWay = 'solid' | 'glass' | 'ahead' | 'through';
+/** `copies`: no colour but, at each pixel, which copy is there: its middle on the page (document units), its radius there and its number + 1 (for filters that work copy by copy: Neon). */
+export type SolidWay = 'solid' | 'glass' | 'ahead' | 'through' | 'copies';
 
 /** The shader (`covers`: `colour` also says, in `w`, how much of the solid it covers): `colour` gives what is laid on its surface at a place of it (a liquid, a Texture); its own plain colour without it. */
-export function solidMaterial(look: string, params: object, colour?: (at: N) => N, finish?: Finish, way: SolidWay = 'solid', covers = false): MeshBasicMaterial {
+export function solidMaterial(look: string, params: object, colour?: (at: N, copy: N) => N, finish?: Finish, way: SolidWay = 'solid', covers = false): MeshBasicMaterial {
   const clear = way === 'glass';
   const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
   const bulb = look.startsWith('bulb'), toned = look.startsWith('tone'), many = look.includes('many'), cut = look.endsWith('cut');
@@ -316,7 +329,25 @@ export function solidMaterial(look: string, params: object, colour?: (at: N) => 
   const nearness: N = varying(near);
   const seenNormal: N = varying(turned(own(attribute('normal', 'vec3'))).mul(mix(-1, 1, shows)).mul(near));
   const seenAt: N = bulb ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
+  // (Which copy this is, for a paint that differs from copy to copy: one liquid each.)
+  const copyIndex: N = many ? varying(float(instanceIndex)) : float(0);
   const seenPlace: N = colour ? varying((attribute('sheet', 'vec3') as N).mul(near)) : null, paint: N = colour || toned ? null : varying(attribute('paint', 'vec3') as N);
+  if (way === 'copies') {
+    // The copy's middle (`middle`: one copy's, in its own space, and half its size) where it is seen, and how large.
+    const mid: N = vec4(u.middle.xyz, 1);
+    const ownMid: N = many ? vec4(...(rows.map((row) => dot(row, mid)) as [N, N, N]), 1) : mid;
+    const c: N = vec3(dot(u.row0, ownMid), dot(u.row1, ownMid), dot(u.row2, ownMid));
+    const k: N = float(1).div(max(distance.sub(c.z), distance.mul(0.05)));
+    const page: N = c.xy.mul(k).mul(distance).add(u.camera.xy);
+    const placed: N = u.place.xy.mul(page.x).add(u.place.zw.mul(page.y)).add(u.shift.xy);
+    const stretch: N = sqrt(abs(u.place.x.mul(u.place.w).sub(u.place.y.mul(u.place.z)))).mul(length(u.row0.xyz));
+    const id: N = many ? float(instanceIndex).add(1) : float(1);
+    const out: N = varying(vec4(placed, u.middle.w.mul(stretch).mul(k).mul(distance), id));
+    material.fragmentNode = out;
+    material.blending = NoBlending;
+    material.transparent = false;
+    return material as unknown as MeshBasicMaterial;
+  }
   const shown = Fn(() => {
     if (cut) { const z: N = seenHeight.div(nearness); Discard(z.lessThan(u.slice.z).or(z.greaterThanEqual(u.slice.w))); }
     if (way === 'ahead') return vec3(0, 0, 0);
@@ -329,7 +360,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N) => 
       reach = select(u.sun.w.greaterThan(0), float(2).div(part.mul(part).add(1)), float(1));
     }
     if (finish) {
-      const laid: N = (colour ? colour(seenPlace.xy.div(seenPlace.z)) : paint).toVar(), own: N = covers ? laid.xyz : laid, lamp: N = u.tint.xyz.mul(reach);
+      const laid: N = (colour ? colour(seenPlace.xy.div(seenPlace.z), copyIndex) : paint).toVar(), own: N = covers ? laid.xyz : laid, lamp: N = u.tint.xyz.mul(reach);
       // (Right at its edge a slope is as good as guessed, and everything there is stretched without end.)
       n.assign(normalize(vec3(n.xy, max(n.z, 0.16))));
       const { base, film, highlight, mirror, fresnel } = surface(own, n, { ...finish.u, light: sun, tint: lamp, ambient });
@@ -367,7 +398,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N) => 
     const shine: N = max(0, pow(max(0, dot(n, half)), 32).sub(pow(max(0, half.z), 32))).mul(u.look.x).mul(u.look.z);
     const k: N = min(lit, 1.6).sub(1).mul(u.look.z).toVar();
     // (Less light darkens its colour; more takes it towards the light's.)
-    if (colour) return (covers ? colour(seenPlace.xy.div(seenPlace.z)).xyz : colour(seenPlace.xy.div(seenPlace.z))).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
+    if (colour) return (covers ? colour(seenPlace.xy.div(seenPlace.z), copyIndex).xyz : colour(seenPlace.xy.div(seenPlace.z), copyIndex)).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
     return mix(paint.mul(k.add(1)), mix(paint, u.tint.xyz, k.mul(0.6)), step(0, k)).add(u.tint.xyz.mul(shine)).clamp(0, 1);
   })();
   if (clear) {

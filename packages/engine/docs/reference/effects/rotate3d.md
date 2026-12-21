@@ -12,7 +12,7 @@ Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D wit
 | `rotateY` | angle | `0` | degrees | label: Rotate Y |
 | `rotateZ` | angle | `0` | degrees | label: Rotate Z |
 | `translateZ` | number | `0` | step 1 | unit: px; group: Position; label: Translate Z |
-| `perspective` | number | `2` | min 0.5, max 10, step 0.1 | fraction of the drawing size; group: Camera |
+| `perspective` | number | `2` | min 0.3, max 10, step 0.027777777777777776 | fraction of the drawing size; group: Camera; label: Focal length |
 | `pivot` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | group: Camera |
 
 Missing parameters take their default. Numbers and angles (and points and colours) can be animated with a track `{ on: "modifier", modifier: "<id>", param: "<name>" }` unless noted.

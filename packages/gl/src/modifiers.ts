@@ -5,6 +5,26 @@ import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorp
 import { deferredEvent } from './event';
 import { deferredParticles } from './particles';
 import { deferredMarble } from './marble';
+import { evaluateForElement, type ElementValues, type ModifierContext } from '@svertik/engine';
+
+const ONE: ElementValues = { index: 0, count: 1, row: 0, column: 0, u: 0.5, v: 0.5, distance: 0, random: 0.5, span: 1, ring: 1, x: 0, y: 0, alive: 0, age: 0, species: 0, state: 0, speed: 0, pressure: 0, time: 0 };
+/**
+ * Each after a Clone 3D of a solid, holding a Marble: a liquid of its own on each copy (up to MOST_LIQUIDS, then
+ * again from the first), all in one simulation, and the solid stays one draw.
+ */
+const eachOverCopies: ModifierDef<any> = {
+  ...deferredEach,
+  apply(geo, p, ctx) {
+    const model = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : null;
+    const inside = ctx.children.filter((c) => c.enabled);
+    if (model?.copies && inside.length === 1 && inside[0]!.def.type === 'marble') {
+      const marble = inside[0]!, params = evaluateForElement(marble.params, ONE, ctx.expressions);
+      return deferredMarble.apply(geo, params, { ...ctx, ...(marble.id ? { id: marble.id } : {}), children: [], copyLiquids: true } as ModifierContext);
+    }
+    // (Anything else works on the faces: a solid drawn whole is taken apart into them first.)
+    return deferredEach.apply(isOneSolid(geo) ? solidsApart(geo, transformGeo) : geo, p, ctx);
+  },
+};
 import { deferredExplosion, deferredSand } from './sand';
 
 /** Range, Field, Stagger and Life left to draw their result: the engine weighs the elements, the GPU applies the nested effects (each.ts). */
@@ -38,17 +58,19 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 } });
 
 /** The effects that make a solid, and those that take one the GPU draws whole (solids.ts) and leave it so. */
-const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d'];
+const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'each', 'gravity'];
 /** A solid goes to the GPU as one shape when nothing after it needs its faces. */
 const solids = (d: ModifierDef<any>, filters: ReadonlySet<string>): ModifierDef<any> => MAKERS.includes(d.type)
   ? { ...d, apply: (geo, p, ctx) => d.apply(geo, p, ctx.final && (ctx.following ?? ['?']).every((t) => KEEPERS.includes(t) || filters.has(t)) ? { ...ctx, solids: true } : ctx) }
   : KEEPERS.includes(d.type)
     // (One that has been moved since is a drawing of its faces.)
-    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS], apply: (geo, p, ctx) => d.apply(isOneSolid(geo) && geo.solid3d?.shapes !== geo.shapes ? solidsApart(geo, transformGeo) : geo, p, ctx) }
+    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d'])], apply: (geo, p, ctx) => d.apply(isOneSolid(geo) && geo.solid3d?.shapes !== geo.shapes ? solidsApart(geo, transformGeo) : geo, p,
+      // (A Clone 3D of a Random Instance's solids, which come as faces, makes them whole when nothing after it needs faces.)
+      d.type === 'clone3d' && ctx.copySource && ctx.final && (ctx.following ?? ['?']).every((t) => KEEPERS.includes(t) || filters.has(t)) ? { ...ctx, solids: true } : ctx) }
     : d;
 
 /** Noise marks shapes for the vertex shader (deform.ts); Each hands its copies over whole (each.ts), and Event works on them (event.ts). */
 export function glModifiers(defs: readonly ModifierDef<any>[]): ModifierDef<any>[] {
   const filters = new Set(defs.filter((d) => d.kind === 'filter').map((d) => d.type));
-  return defs.map((d) => { const gl = solids((d.type === 'noise' ? copiesNoise(deferredNoise) : d.type === 'each' ? deferredEach : d.type === 'clone' ? deferredClone : d.type === 'echo' ? deferredEcho : d.type === 'morph' ? deferredMorph : d.type === 'event' ? deferredEvent : d.type === 'swarm' ? deferredSwarm : d.type === 'hop' ? deferredHop : d.type === 'particles' ? deferredParticles : d.type === 'marble' ? deferredMarble : d.type === 'sand' ? deferredSand : d.type === 'explosion' ? deferredExplosion : d.type === 'rope' ? deferredRope : d.type === 'ends' ? deferredEnds : d.type === 'keepbounds' ? deferredKeepBounds : d.type === 'rigidpieces' ? deferredRigidPieces : d.type === 'texture' ? deferredTexture : d.type === 'relief' ? deferredRelief : d.type === 'imagefill' ? deferredImageFill : d.type === 'wind' ? deferredWind : d.type === 'flow' ? deferredFlow : d.type === 'arrange' ? deferredArrange : d.type === 'dust' ? deferredDust : SETTLING.has(d.type) ? deferredWeighted(d) : WEIGHTED.has(d.type) ? weighted(d) : deferredStyles[d.type] ?? deferredWarps[d.type] ?? d), filters); return gl === d ? d : keepingAir(gl); });
+  return defs.map((d) => { const gl = solids((d.type === 'noise' ? copiesNoise(deferredNoise) : d.type === 'each' ? eachOverCopies : d.type === 'clone' ? deferredClone : d.type === 'echo' ? deferredEcho : d.type === 'morph' ? deferredMorph : d.type === 'event' ? deferredEvent : d.type === 'swarm' ? deferredSwarm : d.type === 'hop' ? deferredHop : d.type === 'particles' ? deferredParticles : d.type === 'marble' ? deferredMarble : d.type === 'sand' ? deferredSand : d.type === 'explosion' ? deferredExplosion : d.type === 'rope' ? deferredRope : d.type === 'ends' ? deferredEnds : d.type === 'keepbounds' ? deferredKeepBounds : d.type === 'rigidpieces' ? deferredRigidPieces : d.type === 'texture' ? deferredTexture : d.type === 'relief' ? deferredRelief : d.type === 'imagefill' ? deferredImageFill : d.type === 'wind' ? deferredWind : d.type === 'flow' ? deferredFlow : d.type === 'arrange' ? deferredArrange : d.type === 'dust' ? deferredDust : SETTLING.has(d.type) ? deferredWeighted(d) : WEIGHTED.has(d.type) ? weighted(d) : deferredStyles[d.type] ?? deferredWarps[d.type] ?? d), filters); return gl === d ? d : keepingAir(gl); });
 }

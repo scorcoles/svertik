@@ -162,8 +162,9 @@ export function canNest(parent: string, child: string): boolean {
   if (!containers.has(parent)) return false;
   // Halo holds the filters that apply to the halo alone (not another Halo), and the deformers that warp its picture.
   if (parent === 'halo') return (registry.get(child)?.kind === 'filter' && child !== 'halo') || pictureWarps.has(child);
-  // Clone 3D holds what changes each copy of a drawing before it is placed: no effectors, no other Clone 3D.
-  if (parent === 'clone3d') return !effectors.has(child) && child !== 'clone3d' && registry.get(child)?.kind !== 'filter';
+  // Clone 3D holds what changes each copy of a drawing before it is placed: deformers that move its points, and its
+  // colours; not simulations (Gravity, Physics…), which go after it in the stack.
+  if (parent === 'clone3d') return pointDeformers.has(child) || rigidPieceStyles.has(child);
   if (parent === 'rigidpieces') return registry.get(child)?.kind === 'deformer' || rigidPieceStyles.has(child);
   // Keep Bounds holds the deformers it keeps inside the box, Intersection and Overlap those that act on their points or area (not one another).
   if (parent === 'intersection' || parent === 'overlap') return pointDeformers.has(child);

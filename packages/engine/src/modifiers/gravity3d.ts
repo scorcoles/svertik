@@ -1,0 +1,356 @@
+import * as CANNON from 'cannon-es';
+import { apply } from '../matrix';
+import { bounds, type Geometry, type Vec2 } from '../geometry';
+import type { ModifierContext } from '../modifier';
+import { fromFraction } from '../modifier';
+import { cornersOf, isOneSolid, showSolid, solidBatchOf } from '../solidshape';
+import { projected, turned, type Face, type SolidModel, type SolidView } from './extrude';
+
+type Vec3 = [number, number, number];
+
+/** What Gravity asks of a solid's fall: its own parameters, as they are now. */
+export interface Fall3D { time: number; gravity: number; floorAt: string; floor: [number, number]; collisions: boolean; friction: number; bounce: number; settle: number }
+
+const STEP = 1 / 60;
+/** A state kept every this many seconds, to go back to when the scene is sought backwards. */
+const KEEP = 0.5;
+/** The room's depth, in times its width. */
+const DEPTH = 0.5;
+
+/** One body's state: place, turn (x, y, z, w), speed and spin. */
+type Pose = number[];
+interface Run {
+  like: string;
+  world: CANNON.World;
+  bodies: CANNON.Body[];
+  /** The scale of the world (px per unit). */
+  unit: number;
+  time: number;
+  /** How long the world has been calm (Rest after), and since when it is slowing to a stop (−1: not yet). */
+  calm: number; stopping: number;
+  kept: { time: number; poses: Pose[]; calm: number; stopping: number }[];
+}
+const runs = new Map<string, Run>();
+
+/** The room each Gravity on solids last fell in, as seen (lines in the drawing's coordinates), by effect id: for the editor. */
+const rooms = new Map<string, Vec2[][]>();
+/** The floor (and, with Document → Walls, the walls and ceiling) a Gravity on solids last fell in, as seen. */
+export function gravityRoom(effect: string): Vec2[][] | undefined { return rooms.get(effect); }
+/** The room alone, before anything falls (time 0): for the editor to show where they will land. */
+export function noteRoom3d(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): void {
+  if (!ctx.id) return;
+  const first = Array.isArray(models) ? (models as readonly SolidModel[])[0]! : (models as SolidModel), v = first.seen ?? first.view;
+  const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
+  rooms.set(ctx.id, roomLines(v, roomOf(v, p, ctx), size));
+}
+
+/** Where a solid lies on its corners: the box of one copy, and the corners themselves (each place once). */
+function cornersOfCopy(faces: readonly Face[]): Vec3[] {
+  const seen = new Map<string, Vec3>();
+  for (const f of faces) for (const q of f.points) seen.set(q.map((v) => v.toFixed(3)).join(','), q as Vec3);
+  return [...seen.values()];
+}
+
+/** The collider of one copy, in units of the world (`unit` px), about its centre: a box, a ball, or its own hull when it is convex. */
+function shapeOf(faces: readonly Face[], centre: Vec3, unit: number, half: Vec3): CANNON.Shape {
+  const corners = cornersOfCopy(faces).map((q): Vec3 => [(q[0] - centre[0]) / unit, (q[1] - centre[1]) / unit, (q[2] - centre[2]) / unit]);
+  const h: Vec3 = [half[0] / unit, half[1] / unit, half[2] / unit];
+  // A ball: every corner as far from the centre.
+  const far = corners.map((q) => Math.hypot(q[0], q[1], q[2])), r = Math.max(...far);
+  if (corners.length > 12 && Math.min(...far) > r * 0.97) return new CANNON.Sphere(r);
+  // A box: every corner on a corner of its box.
+  const onBox = corners.every((q) => q.every((v, k) => Math.abs(Math.abs(v) - h[k]!) < h[k]! * 0.02 + 1e-6));
+  if (onBox) return new CANNON.Box(new CANNON.Vec3(...h));
+  // Its own faces, when every corner lies behind each of them (convex) and there are not too many.
+  if (corners.length <= 64 && faces.length <= 64) {
+    const key = (q: Vec3) => q.map((v) => v.toFixed(3)).join(',');
+    const index = new Map(cornersOfCopy(faces).map((q, i) => [key(q), i]));
+    const polys: number[][] = [];
+    let convex = true;
+    for (const f of faces) {
+      if (f.holes?.length || f.points.length < 3) { convex = false; break; }
+      let ids = f.points.map((q) => index.get(key(q as Vec3))!);
+      ids = ids.filter((id, i) => id !== ids[(i + 1) % ids.length]);
+      if (ids.length < 3) continue;
+      const [a, b, c] = [corners[ids[0]!]!, corners[ids[1]!]!, corners[ids[2]!]!];
+      const n = cross(sub(b, a), sub(c, a));
+      // Outward: away from the centre (0, 0, 0).
+      if (dot(n, a) < 0) ids.reverse();
+      const out = dot(n, a) < 0 ? [-n[0], -n[1], -n[2]] as Vec3 : n;
+      if (corners.some((q) => dot(out, sub(q, a)) > 1e-3 * Math.hypot(...out))) { convex = false; break; }
+      polys.push(ids);
+    }
+    if (convex && polys.length >= 4) return new CANNON.ConvexPolyhedron({ vertices: corners.map((q) => new CANNON.Vec3(...q)), faces: polys });
+  }
+  return new CANNON.Box(new CANNON.Vec3(...h));
+}
+
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * Where the room is, in the solid's own space: the floor (a level at which y), and with Document → Walls the
+ * walls, a room about the middle, half as deep as it is wide, whose floor, seen by the solid's camera, stays within the document's
+ * sides, its front edge on the document's bottom (or Floor position), and a ceiling at its top.
+ */
+function roomOf(v: SolidView, p: Fall3D, ctx: ModifierContext): { floor: number; ceiling?: number; side?: number } | null {
+  const scene = ctx.scene, frame = scene?.documentFrame ?? scene?.frame;
+  const doc = (q: Vec2): Vec2 => (scene?.document ? apply(scene.document, q) as Vec2 : q);
+  const bottom: Vec2 | null = p.floorAt === 'document' && scene?.document && frame ? doc([frame.x + frame.width / 2, frame.y + frame.height]) : null;
+  const floorY = (bottom ?? fromFraction(ctx.bounds, p.floor))[1];
+  const seen = (q: Vec3) => projected(v, turned(v, q));
+  const [cx, cy] = v.pivot;
+  // The level whose point at depth z is seen at height `y` on the page (lower on the page: lower in space).
+  const levelAt = (y: number, z: number) => solve((Y) => seen([cx, Y, z])[1] - y, cy, Math.max(ctx.bounds.width, ctx.bounds.height, 1));
+  const walls = !!scene?.edges && !!frame;
+  if (!walls) { const floor = levelAt(floorY, 0); return floor === null ? null : { floor }; }
+  const left = doc([frame!.x, frame!.y + frame!.height / 2])[0], right = doc([frame!.x + frame!.width, frame!.y + frame!.height / 2])[0];
+  const top = doc([frame!.x + frame!.width / 2, frame!.y])[1];
+  // The room's half side and floor depend on each other: a few rounds settle them.
+  let side = (right - left) / 2, floor = levelAt(floorY, 0) ?? cy;
+  for (let round = 0; round < 6; round++) {
+    const inside = (s: number) => [-1, 1].every((a) => [-1, 1].every((b) => { const x = seen([cx + a * s, floor, b * s * DEPTH])[0]; return x >= left && x <= right; }));
+    let lo = 0, hi = (right - left) * 4;
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (inside(mid)) lo = mid; else hi = mid; }
+    side = lo;
+    floor = levelAt(floorY, side * DEPTH) ?? floor;
+  }
+  const ceiling = levelAt(top, -side * DEPTH) ?? undefined;
+  return { floor, side, ...(ceiling !== undefined ? { ceiling } : {}) };
+}
+
+/** The room as seen: the floor's outline and across it, and with walls their upright edges up to the ceiling. */
+function roomLines(v: SolidView, room: ReturnType<typeof roomOf>, size: number): Vec2[][] {
+  if (!room) return [];
+  const seen = (q: Vec3): Vec2 => projected(v, turned(v, q)) as Vec2;
+  const [cx] = v.pivot, s = room.side ?? size, d = room.side !== undefined ? s * DEPTH : s * DEPTH;
+  const at = (x: number, y: number, z: number) => seen([cx + x, y, z]);
+  const corners = [[-s, -d], [s, -d], [s, d], [-s, d]] as const;
+  const floor = corners.map(([x, z]) => at(x, room.floor, z));
+  const lines: Vec2[][] = [[...floor, floor[0]!], [at(-s, room.floor, 0), at(s, room.floor, 0)], [at(0, room.floor, -d), at(0, room.floor, d)]];
+  if (room.side !== undefined && room.ceiling !== undefined) {
+    const top = corners.map(([x, z]) => at(x, room.ceiling!, z));
+    lines.push([...top, top[0]!], ...corners.map((_, i) => [floor[i]!, top[i]!]));
+  }
+  return lines;
+}
+
+/** Where f crosses 0, searched outwards from `from` in steps of `reach` (f growing with its argument). */
+function solve(f: (x: number) => number, from: number, reach: number): number | null {
+  let lo = from, hi = from;
+  const at = f(from);
+  if (at === 0) return from;
+  for (let k = 0; k < 40; k++) { if (at < 0) hi += reach * 2 ** k; else lo -= reach * 2 ** k; if (Math.sign(f(at < 0 ? hi : lo)) !== Math.sign(at)) break; }
+  if (Math.sign(f(lo)) === Math.sign(f(hi))) return null;
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (f(mid) < 0) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Gravity on a solid or a Clone 3D's copies: each copy a rigid body in the solid's own space, falling along its
+ * down (+y) onto a floor and, with Document → Walls, held in a room whose floor stays inside the document; they
+ * tumble in depth and hit one another (Body collisions). It steps on from the frame before, as Physics' live world.
+ */
+export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
+  // Several solids (a Random Instance's under a Clone 3D) fall in one world, each copy a body of its own solid.
+  const all = Array.isArray(models) ? (models as readonly SolidModel[]) : [models as SolidModel];
+  const v = all[0]!.seen ?? all[0]!.view;
+  const kinds = all.map((model) => {
+    const { lo, hi } = cornersOf(model.faces, model.body ?? model.faces);
+    const centre: Vec3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+    const half: Vec3 = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2];
+    const copies = model.copies ?? { at: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], places: [{}] };
+    return { model, centre, half, copies };
+  });
+  // The world's unit: the largest of them.
+  const unit = Math.max(...kinds.map(({ half }) => Math.max(half[0], half[1], half[2]) * 2)) || 1;
+  // Each body: which solid, which of its copies, and where it starts (its turn, and its centre placed).
+  const starts = kinds.flatMap(({ centre, copies }, kind) => copies.places.map((_, k) => {
+    const o = k * 12, m = copies.at;
+    const R = [m[o]!, m[o + 1]!, m[o + 2]!, m[o + 4]!, m[o + 5]!, m[o + 6]!, m[o + 8]!, m[o + 9]!, m[o + 10]!];
+    const at: Vec3 = [m[o]! * centre[0] + m[o + 1]! * centre[1] + m[o + 2]! * centre[2] + m[o + 3]!, m[o + 4]! * centre[0] + m[o + 5]! * centre[1] + m[o + 6]! * centre[2] + m[o + 7]!, m[o + 8]! * centre[0] + m[o + 9]! * centre[1] + m[o + 10]! * centre[2] + m[o + 11]!];
+    return { kind, R, at };
+  }));
+  // Gravity × the drawing's larger side per s², as on a flat drawing: the whole arrangement as seen.
+  const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
+  const room = roomOf(v, p, ctx);
+  if (ctx.id) rooms.set(ctx.id, roomLines(v, room, size));
+  const like = JSON.stringify([kinds.map(({ copies, centre, half }) => [copies.at, centre, half]), room, p.collisions, p.friction, p.bounce, p.settle, v]);
+  const key = ctx.history?.scope ?? `gravity3d|${ctx.id ?? ''}`;
+  const now = Math.max(0, p.time);
+
+  let run = runs.get(key);
+  if (!run || run.like !== like) {
+    const world = new CANNON.World();
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    world.defaultContactMaterial.friction = p.friction;
+    world.defaultContactMaterial.restitution = p.bounce;
+    (world.solver as CANNON.GSSolver).iterations = 10;
+    const shapes = kinds.map(({ model, centre, half }) => shapeOf(model.faces, centre, unit, half));
+    const bodies: CANNON.Body[] = [];
+    for (const { kind, R, at } of starts) {
+      const body = new CANNON.Body({ mass: 1, position: new CANNON.Vec3(at[0] / unit, at[1] / unit, at[2] / unit) });
+      body.addShape(shapes[kind]!);
+      setTurn(body.quaternion, R);
+      // Bodies of one Gravity don't hit each other without Body collisions: each its own group.
+      if (!p.collisions) { body.collisionFilterGroup = 2; body.collisionFilterMask = 1; }
+      world.addBody(body);
+      bodies.push(body);
+    }
+    // The floor, and the room's walls and ceiling (planes face +z by default: turned to face in).
+    const plane = (normal: Vec3, point: Vec3) => {
+      const body = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
+      body.quaternion.setFromVectors(new CANNON.Vec3(0, 0, 1), new CANNON.Vec3(...normal));
+      body.position.set(point[0] / unit, point[1] / unit, point[2] / unit);
+      world.addBody(body);
+    };
+    if (room) {
+      plane([0, -1, 0], [0, room.floor, 0]);
+      if (room.side !== undefined) {
+        const cx = v.pivot[0], s = room.side;
+        plane([1, 0, 0], [cx - s, 0, 0]);
+        plane([-1, 0, 0], [cx + s, 0, 0]);
+        plane([0, 0, 1], [0, 0, -s * DEPTH]);
+        plane([0, 0, -1], [0, 0, s * DEPTH]);
+        if (room.ceiling !== undefined) plane([0, 1, 0], [0, room.ceiling, 0]);
+      }
+    }
+    apartFromStart(world, bodies);
+    run = { like, world, bodies, unit, time: 0, calm: 0, stopping: -1, kept: [] };
+    runs.set(key, run);
+    if (runs.size > 32) runs.delete(runs.keys().next().value!);
+  }
+
+  // Sought backwards: from the last state kept before then (or the start).
+  if (now < run.time - 1e-9) {
+    while (run.kept.length && run.kept[run.kept.length - 1]!.time > now) run.kept.pop();
+    const back = run.kept[run.kept.length - 1];
+    restore(run, back?.poses ?? null, starts, unit);
+    run.time = back?.time ?? 0;
+    run.calm = back?.calm ?? 0;
+    run.stopping = back?.stopping ?? -1;
+  }
+  // On to now: its pull as it is then (read from the history when it jumps far: a fall that starts later).
+  const far = now - run.time > 0.25 && ctx.history, fromTime = run.time;
+  // (Each look at the past evaluates the scene then, which costs most under a 3D camera: once every quarter of a second.)
+  let g = p.gravity, read = -Infinity, steady = false;
+  while (run.time + STEP <= now + 1e-9) {
+    if (far && !steady && run.time - read >= 0.25 - 1e-9) { read = run.time; const then = ctx.history!.at(run.time); const value = Number(then?.params.gravity); g = Number.isFinite(value) ? value : p.gravity; if (read === run.time && g === p.gravity && run.time === fromTime) steady = true; }
+    run.world.gravity.set(0, Math.max(0, g) * size / unit, 0);
+    if (run.stopping < 0 || run.time - run.stopping < 1) run.world.step(STEP);
+    run.time += STEP;
+    if (p.settle > 0) settle(run, p.settle, size / unit);
+    const last = run.kept[run.kept.length - 1];
+    if (run.time - (last?.time ?? 0) >= KEEP - 1e-9) run.kept.push({ time: run.time, poses: run.bodies.map(poseOf), calm: run.calm, stopping: run.stopping });
+  }
+
+  // Each copy where its body is: its turn, and its place less its centre turned.
+  const ats: number[][] = kinds.map(() => []);
+  run.bodies.forEach((body, i) => {
+    const { kind } = starts[i]!, centre = kinds[kind]!.centre, at = ats[kind]!;
+    const q = body.quaternion, P = body.position;
+    const R = quatRows(q.x, q.y, q.z, q.w);
+    const rc = [R[0]! * centre[0] + R[1]! * centre[1] + R[2]! * centre[2], R[3]! * centre[0] + R[4]! * centre[1] + R[5]! * centre[2], R[6]! * centre[0] + R[7]! * centre[1] + R[8]! * centre[2]];
+    for (let r = 0; r < 3; r++) at.push(R[r * 3]!, R[r * 3 + 1]!, R[r * 3 + 2]!, [P.x, P.y, P.z][r]! * unit - rc[r]!);
+  });
+  const made = kinds.map(({ model, copies }, kind) => showSolid(geo.viewBox, { ...model, copies: { at: ats[kind]!, places: copies.places } }, ctx.light, kinds.length > 1 ? geo.shapes.every((shape) => !!solidBatchOf(shape)) : isOneSolid(geo)));
+  if (made.length === 1) return made[0]!;
+  const shapes = made.flatMap((one) => one.shapes);
+  return { ...geo, shapes, solid3d: undefined, solids3d: made.map((one) => one.solid3d!) };
+}
+
+/**
+ * Rest after: once hardly anything has moved (each body slower than 2 % of the drawing's size a second, and turning
+ * slower than a tenth of a turn a second) for that long, the world slows to a stop over a second and stays.
+ */
+function settle(run: Run, after: number, size: number) {
+  if (run.stopping >= 0) {
+    const left = Math.max(0, 1 - (run.time - run.stopping));
+    for (const b of run.bodies) {
+      if (left <= 0) { b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.sleep(); continue; }
+      b.velocity.scale(0.9, b.velocity); b.angularVelocity.scale(0.9, b.angularVelocity);
+    }
+    return;
+  }
+  const quiet = run.bodies.every((b) => b.velocity.length() < size * 0.02 && b.angularVelocity.length() < 0.6);
+  run.calm = quiet ? run.calm + STEP : 0;
+  if (run.calm >= after) run.stopping = run.time;
+}
+
+/**
+ * Bodies drawn overlapping (copies closer than their size, or turned into each other): they share that space without
+ * pushing each other out, which would throw them apart, until they no longer overlap; then they hit as any others.
+ */
+function apartFromStart(world: CANNON.World, bodies: CANNON.Body[]) {
+  // A step with nothing pulling, to find the pairs that are already into each other; then everything as it was.
+  const kept = bodies.map((b) => [b.position.clone(), b.quaternion.clone()] as const);
+  const g = world.gravity.clone();
+  world.gravity.set(0, 0, 0);
+  world.step(STEP);
+  const shared = new Set<string>();
+  const pair = (a: CANNON.Body, b: CANNON.Body) => (a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`);
+  for (const c of world.contacts) {
+    if (c.bi.mass === 0 || c.bj.mass === 0) continue;
+    const ai = c.bi.position.vadd(c.ri), aj = c.bj.position.vadd(c.rj), depth = aj.vsub(ai).dot(c.ni);
+    // (Further in than a hundredth of their size: drawn overlapping, not just touching.)
+    if (depth < -0.01) shared.add(pair(c.bi, c.bj));
+  }
+  bodies.forEach((b, k) => {
+    b.position.copy(kept[k]![0]); b.quaternion.copy(kept[k]![1]); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+    b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+  });
+  world.gravity.copy(g);
+  world.time = 0;
+  if (!shared.size) return;
+  const broad = world.broadphase, find = broad.collisionPairs.bind(broad);
+  broad.collisionPairs = (w: CANNON.World, p1: CANNON.Body[], p2: CANNON.Body[]) => {
+    find(w, p1, p2);
+    for (let i = p1.length - 1; i >= 0; i--) {
+      const key = pair(p1[i]!, p2[i]!);
+      if (!shared.has(key)) continue;
+      // (Still overlapping: no contact. Their boxes apart: from now on they hit.)
+      if (p1[i]!.aabb.overlaps(p2[i]!.aabb)) { p1.splice(i, 1); p2.splice(i, 1); } else shared.delete(key);
+    }
+  };
+}
+
+const poseOf = (b: CANNON.Body): Pose => [b.position.x, b.position.y, b.position.z, b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w, b.velocity.x, b.velocity.y, b.velocity.z, b.angularVelocity.x, b.angularVelocity.y, b.angularVelocity.z, b.sleepState];
+
+function restore(run: Run, poses: Pose[] | null, starts: readonly { R: number[]; at: Vec3 }[], unit: number) {
+  run.bodies.forEach((b, k) => {
+    if (poses) {
+      const s = poses[k]!;
+      b.position.set(s[0]!, s[1]!, s[2]!); b.quaternion.set(s[3]!, s[4]!, s[5]!, s[6]!);
+      b.velocity.set(s[7]!, s[8]!, s[9]!); b.angularVelocity.set(s[10]!, s[11]!, s[12]!);
+      if (s[13] === CANNON.Body.SLEEPING) b.sleep(); else b.wakeUp();
+    } else {
+      const { R, at } = starts[k]!;
+      setTurn(b.quaternion, R);
+      b.position.set(at[0] / unit, at[1] / unit, at[2] / unit);
+      b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.wakeUp();
+    }
+    b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position);
+    b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+  });
+}
+
+/** A turn (quaternion) as the rows of its matrix. */
+function quatRows(x: number, y: number, z: number, w: number): number[] {
+  return [
+    1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
+  ];
+}
+
+/** Sets a quaternion to the turn of a rotation matrix (rows). */
+function setTurn(q: CANNON.Quaternion, m: number[]) {
+  const [a, b, c, d, e, f, g, h, i] = m as [number, number, number, number, number, number, number, number, number];
+  const t = a + e + i;
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; q.set((h - f) / s, (c - g) / s, (d - b) / s, s / 4); }
+  else if (a > e && a > i) { const s = Math.sqrt(1 + a - e - i) * 2; q.set(s / 4, (b + d) / s, (c + g) / s, (h - f) / s); }
+  else if (e > i) { const s = Math.sqrt(1 + e - a - i) * 2; q.set((b + d) / s, s / 4, (f + h) / s, (c - g) / s); }
+  else { const s = Math.sqrt(1 + i - a - e) * 2; q.set((c + g) / s, (f + h) / s, s / 4, (d - b) / s); }
+  q.normalize();
+}

@@ -101,6 +101,8 @@ export const SMOOTHED = { samples: 4, storeMultisampledColorBuffer: false, store
 
 /** Depth of field: the side of the tiles it works out first how far to look in, in pixels. */
 const LENS_TILE = 16;
+/** Neon's rim copy by copy: how many looks around each pixel. */
+const RIM_LOOKS = 16;
 
 export interface Filters {
   /**
@@ -138,19 +140,22 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
    * for passes that keep numbers and not colours (distances in pixels), read as they are, at half the size; `fine`:
    * the same at full size. `shrink`: that many times smaller (what a wide blur works on).
    */
-  const take = (kind: 'painted' | 'sheet' | 'flat' | 'plain' | 'field' | 'fine', shrink = 1): RenderTarget => {
+  const take = (kind: 'painted' | 'sheet' | 'flat' | 'plain' | 'field' | 'fine' | 'ids', shrink = 1): RenderTarget => {
     const samples = kind === 'painted' || kind === 'sheet' ? 4 : 0;
     // (A field is kept at half the size: a quarter of the work, and what reads it puts the detail back.)
     const half = kind === 'field' ? 2 : shrink, numbers = kind === 'field' || kind === 'fine';
     const key = `${kind}:${space[2]}x${space[3]}:${samples}:${half}`;
     let target = free.get(key)?.pop();
     if (!target) {
-      target = numbers
+      target = kind === 'ids'
+        // (Not smoothed: a copy's number is never mixed with its neighbour's.)
+        ? new RenderTarget(space[2], space[3], { depthBuffer: true, stencilBuffer: true, type: HalfFloatType })
+        : numbers
         ? new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false, type: HalfFloatType })
         : kind !== 'plain'
           ? new RenderTarget(space[2], space[3], { ...(kind === 'painted' ? SMOOTHED : { samples }), depthBuffer: true, stencilBuffer: true })
           : new RenderTarget(Math.ceil(space[2] / half), Math.ceil(space[3] / half), { depthBuffer: false });
-      target.texture.minFilter = target.texture.magFilter = numbers ? NearestFilter : LinearFilter;
+      target.texture.minFilter = target.texture.magFilter = numbers || kind === 'ids' ? NearestFilter : LinearFilter;
       target.texture.generateMipmaps = false;
       all.set(target, { key, used: tick });
     }
@@ -166,6 +171,10 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
 
   // One pass: a full-picture quad with a material that reads other pictures.
   const quad = new QuadMesh(new NodeMaterial());
+  /** For what has no copy map of its own: drawn, it leaves nothing. */
+  const nothing = new NodeMaterial();
+  nothing.colorWrite = false;
+  nothing.depthWrite = false;
   // three paints a "quad mesh" on the canvas past its smoothing buffer (no samples), and what is painted next
   // through that buffer covers it: this quad is painted as any other mesh.
   (quad as { isQuadMesh: boolean }).isQuadMesh = false;
@@ -954,31 +963,50 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   // along them and back, `repeat`: how many times they are gone through) or left in its own (`own`). The outline stays the drawing's.
   const neonTone = (() => {
     const src = map(), middle = uniform(new Vector2()) as N, across = uniform(new Vector2(1, 0)) as N, down = uniform(new Vector2(0, 1)) as N;
-    const lens = uniform(0) as N, shift = uniform(0) as N, repeat = uniform(1) as N, own = uniform(0) as N, count = uniform(2) as N;
+    const lens = uniform(0) as N, shift = uniform(0) as N, repeat = uniform(1) as N, ownColour = uniform(0) as N, count = uniform(2) as N;
     const stops = Array.from({ length: NEON_COLORS }, () => uniform(new Vector3()) as N);
     const here = read(src, at).toVar();
-    const d: N = point.sub(middle);
-    const r: N = clamp(length(vec2(dot(d, across).div(dot(across, across)), dot(d, down).div(dot(down, down)))), 1e-4, 1).toVar();
+    // Copy by copy (`copies`: which copy of a Clone 3D is at each pixel, its middle and radius): a lens for each.
+    const copies = map(), perCopy = uniform(0) as N, copy = read(copies, at).toVar();
+    const own: N = perCopy.mul(edge(0.5, copy.w)).toVar();
+    const centre: N = mix(middle, copy.xy, own).toVar();
+    const d: N = point.sub(centre);
+    const whole: N = length(vec2(dot(d, across).div(dot(across, across)), dot(d, down).div(dot(down, down))));
+    const r: N = clamp(mix(whole, length(d).div(max(copy.z, 1e-3)), own), 1e-4, 1).toVar();
     // A ball: the middle larger, what is near the rim pressed together (arcsine, from the radius to the angle).
     const pull: N = mix(float(1), asin(r).div(r).mul(2 / Math.PI), lens);
-    const seen = read(src, middle.add(d.mul(pull)).sub(frame.xy).div(frame.zw)).toVar();
-    // (Where the lens would look at a hole of the drawing, what is there without it.)
-    const c: N = mix(here.xyz.div(max(here.a, float(1e-4))), seen.xyz.div(max(seen.a, float(1e-4))), seen.a).toVar();
+    const look: N = centre.add(d.mul(pull)).sub(frame.xy).div(frame.zw).toVar();
+    const seen = read(src, look).toVar();
+    // (Where the lens would look at a hole of the drawing, or at another copy, what is there without it.)
+    const same: N = mix(float(1), edge(abs(read(copies, look).w.sub(copy.w)), float(0.5)), own);
+    const c: N = mix(here.xyz.div(max(here.a, float(1e-4))), seen.xyz.div(max(seen.a, float(1e-4))), seen.a.mul(same)).toVar();
     // (The picture's 256 levels, told apart by the lines as steps: a grain of one level softens them.)
     const grain: N = hash(floor(at.div(pixel)), float(5.1)).sub(0.5).div(255);
     const t: N = dot(c, vec3(0.2126, 0.7152, 0.0722)).add(grain).mul(repeat).add(shift);
     const along: N = float(1).sub(abs(float(1).sub(fract(t.div(2)).mul(2)))).mul(count.sub(1)).toVar();
     let ramp: N = stops[0]!;
     for (let k = 1; k < NEON_COLORS; k++) ramp = mix(ramp, stops[k]!, smoothstep(float(0), float(1), along.sub(k - 1)));
-    return { src, middle, across, down, lens, shift, repeat, own, count, stops, material: material(vec4(clamp(mix(ramp, c, own), 0, 1).mul(here.a), here.a)) };
+    return { src, copies, perCopy, middle, across, down, lens, shift, repeat, own: ownColour, count, stops, material: material(vec4(clamp(mix(ramp, c, ownColour), 0, 1).mul(here.a), here.a)) };
   })();
   // …then its lines with, over them, light along the outline, inside it (`soft`: the drawing, blurred).
   const neonRim = (() => {
     const shape = map(), soft = map(), color = uniform(new Vector3()) as N, amount = uniform(1) as N;
+    // Copy by copy: how much around (`reach`, in the picture) is another copy or nothing, instead of the blurred outline.
+    const copies = map(), perCopy = uniform(0) as N, reach = uniform(new Vector2()) as N;
     const a: N = read(shape, at).a;
-    const k: N = a.mul(smoothstep(float(0.03), float(0.5), float(1).sub(read(soft, at).a))).mul(amount);
+    const mine: N = read(copies, at).w.toVar();
+    const apart = Fn(() => {
+      const other = float(0).toVar();
+      for (let i = 0; i < RIM_LOOKS; i++) {
+        const turn = (i / RIM_LOOKS) * Math.PI * 2, far = i % 2 ? 1 : 0.5;
+        other.addAssign(edge(0.5, abs(read(copies, at.add(reach.mul(vec2(Math.cos(turn) * far, Math.sin(turn) * far)))).w.sub(mine))));
+      }
+      return other.div(RIM_LOOKS * 0.5).clamp(0, 1);
+    })();
+    const out: N = mix(float(1).sub(read(soft, at).a), apart, perCopy.mul(edge(0.5, mine)));
+    const k: N = a.mul(smoothstep(float(0.03), float(0.5), out)).mul(amount);
     const light: N = vec4(color.mul(k), k);
-    return { shape, soft, color, amount, material: material(float(1).sub(float(1).sub(edging.result).mul(float(1).sub(light)))) };
+    return { shape, soft, color, amount, copies, perCopy, reach, material: material(float(1).sub(float(1).sub(edging.result).mul(float(1).sub(light)))) };
   })();
   // Glow › From light, first: what is brighter than the threshold (by its brightest channel), in its own colour; its
   // opacity is how much light there is.
@@ -1308,6 +1336,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
   };
   /** The picture of the map the step being worked out reads (Displace › Map › Object), while it is. */
   let mapPicture: RenderTarget | null = null;
+  /** Which copy of a Clone 3D is at each pixel of the group being filtered (see solids.ts, `copies`): null when none. */
+  let copyMap: RenderTarget | null = null;
   const step = (s: FilterStep, input: RenderTarget, source: RenderTarget, scale: number, view: [number, number, number, number]): RenderTarget => {
     const p = s.params;
     const moved = (value: unknown) => { const [dx, dy] = pair(value); return [(dx * scale) / size.x, (dy * scale) / size.y] as const; };
@@ -1357,6 +1387,8 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       neonTone.own.value = p.coloring === 'drawing' ? 1 : 0;
       const colors = (Array.isArray(p.colors) && p.colors.length ? p.colors : ['#000000', '#ffffff']).slice(0, NEON_COLORS);
       neonTone.count.value = colors.length;
+      neonTone.perCopy.value = neonRim.perCopy.value = copyMap ? 1 : 0;
+      neonTone.copies.value = neonRim.copies.value = copyMap?.texture ?? blank;
       neonTone.stops.forEach((u: N, i: number) => u.value.set(...rgbOf(colors[Math.min(i, colors.length - 1)]).rgb));
       run(neonTone.material, toned);
       const rim = Math.max(0, num(p.rim, 14)) * scale;
@@ -1365,6 +1397,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         neonRim.shape.value = input.texture;
         neonRim.soft.value = soft.texture;
         neonRim.color.value.set(...rgbOf(p.rimColor ?? '#a9c4ff').rgb);
+        neonRim.reach.value.set(rim / size.x, rim / size.y);
       }
       // (A level of the picture is a larger step of colour the more times the palette is gone through: not a line.)
       out = linesOf(toned, { width: num(p.width, 5) * scale, strength: num(p.lines, 3), threshold: p.coloring === 'drawing' ? 0.02 : Math.min(0.2, 0.03 + 0.012 * neonTone.repeat.value), keep: num(p.body, 0.5), outline: false }, soft ? neonRim.material : edging.material);
@@ -2080,6 +2113,22 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
           return out;
         }
         space = rect;
+        // Neon over a Clone 3D: which copy is where, painted with the copies' own material.
+        if ((filters[piece.filter]?.steps ?? []).some((s) => s.type === 'neon')) {
+          const meshes: Object3D[] = [];
+          const gather = (list: Piece<Object3D>[]) => { for (const q of list) if ('items' in q) meshes.push(...q.items); else gather(q.pieces); };
+          gather(piece.pieces);
+          if (meshes.some((m) => (m as Mesh).userData.copyMap)) {
+            const was = meshes.map((m) => (m as Mesh).material);
+            for (const m of meshes) (m as Mesh).material = (m as Mesh).userData.copyMap ?? nothing;
+            copyMap = take('ids');
+            unclear.set(copyMap, null);
+            compose(piece.pieces, { target: copyMap, rect });
+            settled(copyMap);
+            meshes.forEach((m, i) => { (m as Mesh).material = was[i] as Mesh['material']; });
+            space = rect;
+          }
+        }
         let current: RenderTarget = painted;
         shapeAt = null;
         shapeHidden = false;
@@ -2111,6 +2160,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
         }
         if (shapeAt && shapeAt !== painted && shapeAt !== current) give(shapeAt);
         shapeAt = null;
+        if (copyMap) { give(copyMap); copyMap = null; }
         for (const i of [0, 1]) { give(fields[i]!); fields[i] = null; }
         if (current !== painted) give(painted);
         return current;

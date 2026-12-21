@@ -73,15 +73,16 @@ export type ParamSpec =
       idleWhen?: Record<string, number>;
       /**
        * How editors show it: `percent` shows and types a 0–1 (or −1–1) value as a percentage (0.5 reads 50 %). Only
-       * the display: scenes, formulas and code keep the number (a formula may write 50% for 0.5).
+       * the display: scenes, formulas and code keep the number (a formula may write 50% for 0.5). `lens`: a camera's
+       * distance in times the size of what it frames, shown as a lens in mm on a 36 mm wide frame (× 36: 1 reads 36 mm).
        */
-      display?: 'percent';
+      display?: 'percent' | 'lens';
       /** Also accepts a percentage, stored as text ("50%"); `percentOf` says what 100% is (see units.ts). */
       percentOf?: import('./units').PercentOf;
     })
   | (ParamBase & { type: 'angle'; default: number })
   /** `reset`: editors offer a button that puts it back to its default (places in the drawing always have one). */
-  | (ParamBase & { type: 'point'; default: [number, number]; unit?: 'fraction' | 'px'; step?: number; min?: number; reset?: boolean })
+  | (ParamBase & { type: 'point'; default: [number, number] | [number, number, number]; unit?: 'fraction' | 'px'; step?: number; min?: number; reset?: boolean })
   /** A list of places (fractions of the box by default), each with its own handle; added and removed in the inspector. */
   /**
    * `weight`: each place also carries a value (its third number, with this label), as Area › Points' amount of each
@@ -434,7 +435,7 @@ export function zeroParams(schema: ParamSchema, current: Record<string, unknown>
     // A place in the drawing (centre, pivot, corner…) doesn't go to 0,0 (the corner): it goes back to its default.
     else if (spec.type === 'point' && spec.unit === 'fraction' && spec.handle !== false) out[name] = [...spec.default];
     // The other points are distances (gap, offset): to zero, or to their minimum.
-    else if (spec.type === 'point') out[name] = [Math.max(spec.min ?? -Infinity, 0), Math.max(spec.min ?? -Infinity, 0)];
+    else if (spec.type === 'point') out[name] = spec.default.map(() => Math.max(spec.min ?? -Infinity, 0));
   }
   return out;
 }
@@ -469,10 +470,10 @@ export function randomizeParams(schema: ParamSchema, current: Record<string, unk
       case 'point': {
         if (spec.handle === false && !spec.random) break;
         const [a, b] = spec.random ?? [0.2, 0.8];
-        const base: [number, number] = spec.randomRelative ? spec.default : [0, 0];
-        const x = round(base[0] + between(a, b));
-        // Linked: the same change in both.
-        out[name] = spec.linked ? [x, round(base[1] + (x - base[0]))] : [x, round(base[1] + between(a, b))];
+        const base: readonly number[] = spec.randomRelative ? spec.default : spec.default.map(() => 0);
+        const x = round(base[0]! + between(a, b));
+        // Linked: the same change in all.
+        out[name] = base.map((c, i) => (i === 0 ? x : spec.linked ? round(c + (x - base[0]!)) : round(c + between(a, b))));
         break;
       }
       case 'seed':

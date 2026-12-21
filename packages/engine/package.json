@@ -34,6 +34,7 @@
     "postpack": "node ../../scripts/pack-notices.mjs clean"
   },
   "dependencies": {
+    "cannon-es": "0.20.0",
     "earcut": "3.0.2",
     "opentype.js": "2.0.0",
     "polygon-clipping": "0.15.7",

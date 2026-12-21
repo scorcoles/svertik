@@ -205,8 +205,9 @@
         min={spec.type === 'seed' ? 0 : spec.type === 'angle' ? undefined : spec.min}
         max={spec.type === 'seed' || spec.type === 'angle' ? undefined : spec.max}
         width={advanced ? numericFieldWidth : '72px'}
-        unit={percent !== null ? '%' : spec.type === 'number' ? (spec.unit === 'fraction' ? '' : spec.unit) : spec.type === 'angle' ? '°' : ''}
+        unit={percent !== null ? '%' : spec.type === 'number' && spec.display === 'lens' ? 'mm' : spec.type === 'number' ? (spec.unit === 'fraction' ? '' : spec.unit) : spec.type === 'angle' ? '°' : ''}
         percent={spec.type === 'number' && spec.display === 'percent' && percent === null}
+        factor={spec.type === 'number' && spec.display === 'lens' ? 36 : 1}
         {unitAction}
         trailingAction={advanced && percent === null ? {
           label: t('Use an expression for {name}', { name: label }),
@@ -228,8 +229,8 @@
       {/if}
     {/if}
   {:else if spec.type === 'point'}
-    <PointField {id} {label} value={value as [number, number]} step={spec.step ?? 0.01} min={spec.min} percent={spec.unit === 'fraction'} linkable={spec.linkable} startLinked={spec.linked} {onchange} />
-    {#if (spec.unit === 'fraction' && spec.handle !== false) || spec.reset}
+    <PointField {id} {label} value={value as [number, number] | [number, number, number]} step={spec.step ?? 0.01} min={spec.min} percent={spec.unit === 'fraction'} linkable={spec.linkable} startLinked={spec.linked} {onchange} />
+    {#if spec.default.length === 2 && ((spec.unit === 'fraction' && spec.handle !== false) || spec.reset)}
       <!-- A place in the drawing (centre, pivot…), or a point that asks for it: a click puts it back where it was at
         the start; held and dragged, it moves X and Y at once. -->
       <span class="reset">

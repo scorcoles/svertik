@@ -255,7 +255,7 @@ Ribs (`ribs`, Cut) cuts the drawing like a body by parallel planes, `spacing` px
 | `shape` | `shape: string`, `params: Record<string, unknown>` | Parametric vector primitive (`rectangle`, `ellipse`, `polygon`, `star`, `line`, `spiral`, `text`, `cross`, `pawn`). |
 | `object` | `source: string`, `href?: string` | Raw SVG string imported directly (`<svg viewBox="...">...</svg>`). With `href` and an empty `source`, the SVG lives outside the project (see below). |
 | `group` | `children: SceneNode[]`, `layer?: boolean` | Container for child nodes. The group's `stack` acts upon all children as individual elements. With `layer: true` it is a layer (see Layers). |
-| `instance` | `of: string` | Dynamic live copy of another node (`of` specifies the target node `id`). Inherits source effects while adding its own independent transform and stacked modifiers. With `random: { targets, seed? }` (and `of: ""`) it is a **Random Instance**: each Clone copy draws one of the targets at random (see Random Instance). |
+| `instance` | `of: string` | Dynamic live copy of another node (`of` specifies the target node `id`). Inherits source effects while adding its own independent transform and stacked modifiers. With `random: { targets, seed? }` (and `of: ""`) it is a **Random Instance**: each Clone or Clone 3D copy draws one of the targets at random (see Random Instance). |
 | `effector` | `targets: string[]`, `delay?: number` | Invisible utility node. Injects its own `stack` into each target node separately. `delay` (seconds) staggers the animation timing per target. A `field` in its stack measures in the scene instead: `center`, `width`, `height` and `distance` are fractions of the document (1000 × 1000 at the origin without one), shared by all targets, so objects outside the field are left alone. Targets inside transformed groups are measured in their group's coordinates. |
 
 ### Project files and external SVGs
@@ -436,14 +436,14 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `-20`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 16. **`cube`** (Cube): A cube of Size px a side, seen turned in 3D (Rotate X, Y, Z, Perspective) and lit by the document's light (Shade). A solid, as Sphere: an Image Fill shows whole on each side, Bevel takes its edges off.
    - `size`: number, default `160`, 1..∞, px
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 17. **`cylinder3d`** (Cylinder): A cylinder of Radius and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere.
    - `radius`: number, default `80`, 1..∞, px
@@ -452,7 +452,7 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `-20`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 18. **`cone`** (Cone): A cone of Radius (its base) and Height px, seen turned in 3D and lit by the document's light; Segments is how smooth its round side is. A solid, as Sphere.
    - `radius`: number, default `90`, 1..∞, px
@@ -461,7 +461,7 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `-20`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 19. **`torus`** (Torus): A ring: a tube of Tube px round a circle of Radius px, seen turned in 3D and lit by the document's light; Segments is how smooth it is. A solid, as Sphere: a Marble or an Image Fill goes round it with no seam.
    - `radius`: number, default `100`, 1..∞, px
@@ -470,7 +470,7 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `55`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 20. **`prism`** (Prism): An upright prism of Sides faces round, Radius px across to its edges and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.
    - `radius`: number, default `90`, 1..∞, px
@@ -479,7 +479,7 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `-20`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 21. **`pyramid`** (Pyramid): A pyramid on a base of Sides sides, Radius px to its corners and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.
    - `radius`: number, default `100`, 1..∞, px
@@ -488,7 +488,7 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `-20`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 22. **`platonic`** (Platonic solid): A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. A solid, as Sphere.
    - `solid`: "tetrahedron" | "cube" | "octahedron" | "dodecahedron" | "icosahedron", default `"icosahedron"`, not animatable
@@ -496,7 +496,7 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 23. **`model`** (Model): A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. Seen turned in 3D and lit by the document's light; a solid, as Sphere. Up to 60,000 triangles.
    - `size`: number, default `300`, 1..∞, px
@@ -504,7 +504,7 @@ All shapes share these style parameters:
    - `rotateX` (**Rotate X**): angle, default `-15`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
 
 ## 7. Complete Modifier Catalog
@@ -526,7 +526,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
    - `translateZ` (**Translate Z**): number, default `0`, px
-   - `perspective`: number, default `2`, 0.5..10, fraction
+   - `perspective` (**Focal length**): number, default `2`, 0.3..10, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
 3. **`spherize`** (Spherize, menu Deform): Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending.
    - `center`: point, default `[0.5,0.5]`, fraction
@@ -1312,7 +1312,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
 40. **`revolve`** (Revolve, menu 3D): Turns the drawing about an axis into a solid, as on a lathe: a half circle beside the axis makes a ball, a circle away from it a ring, a slanted line a cone. Axis: vertical or horizontal; At: where it stands across the drawing's box (0: its left or top edge; beyond it, away from the drawing). Sweep: how far round (less than 360°: an open solid, its ends closed with the profile when it is filled); Close gaps closes an open profile through the axis (its ends drawn in to it): no holes where its ends turn, and the cuts of an open sweep closed too; Segments: how many steps round. Seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective), its faces are drawn from the furthest to the nearest, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
@@ -1324,7 +1324,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
    - `shade`: number, default `1`, 0..1
 41. **`inflate`** (Inflate, menu 3D): Blows the filled drawing up into a solid: two sheets sewn together along its outline (holes too) with air between them, higher where the drawing is wide, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Amount is how much air (100 %: a circle becomes a ball; 0: flat), Back how much of it the sheet behind swells (0 %: flat, a relief), Roundness how it leaves the outline: straight up as a balloon, or sloping as a cushion. Detail is how fine its triangles are, smaller by themselves where the drawing is narrow. Each shape of the drawing (a letter, a piece of a logo) swells on its own, in its paint; lines with no fill are left out. Lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes it.
    - `amount`: number, default `0.6`, 0..3
@@ -1334,7 +1334,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
 42. **`polyhedron`** (Polyhedron, menu 3D): Puts a regular solid in place of the drawing: Solid tetrahedron, cube, octahedron, dodecahedron or icosahedron, as large as fits the drawing's box and in its paint, seen turned in 3D (Rotate X, Rotate Y, Rotate Z, Perspective). Its faces are drawn from the furthest to the nearest, the ones turned away left out, each one an element, lit by the document's light (Document › Lighting; a default one when it is off): Shade is how much the light changes them.
@@ -1342,7 +1342,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
 43. **`mesh`** (Mesh, menu 3D): The 3D model that an object of shape Model carries (made from a GLB file: drop it on the editor, or svertik model on the command line), with its own colours and pictures, or all in one colour (Colors: one). The object puts this effect in by itself: there is nothing to add by hand.
@@ -1351,17 +1351,15 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
-44. **`clone3d`** (Clone 3D, menu 3D): Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element.
+44. **`clone3d`** (Clone 3D, menu 3D): Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble.
    - `mode`: "grid" | "radial" | "sphere" | "line" | "spiral", default `"grid"`, not animatable
    - `columns`: number, default `3`, 1..40, only when `mode` is `grid`
    - `rows`: number, default `1`, 1..40, only when `mode` is `grid`
    - `layers`: number, default `3`, 1..40, only when `mode` is `grid`
-   - `spacingX` (**Spacing X**): number, default `1.4`, 0..10, fraction, only when `mode` is `grid`
-   - `spacingY` (**Spacing Y**): number, default `1.4`, 0..10, fraction, only when `mode` is `grid`
-   - `spacingZ` (**Spacing Z**): number, default `1.4`, 0..10, fraction, only when `mode` is `grid`
+   - `spacing`: point, default `[1.4,1.4,1.4]`, fraction, only when `mode` is `grid`
    - `count`: number, default `8`, 1..2000, only when `mode` is `radial` or `sphere` or `line` or `spiral`
    - `axis`: "x" | "y" | "z", default `"y"`, not animatable, only when `mode` is `radial` or `spiral`
    - `radius`: number, default `1.5`, 0..20, fraction, only when `mode` is `radial` or `sphere` or `spiral`
@@ -1374,10 +1372,12 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `offsetX` (**Offset X**): number, default `1.2`, -10..10, fraction, only when `mode` is `line`
    - `offsetY` (**Offset Y**): number, default `0`, -10..10, fraction, only when `mode` is `line`
    - `offsetZ` (**Offset Z**): number, default `-1.2`, -10..10, fraction, only when `mode` is `line`
+   - `rotateJitter` (**Rotation jitter**): angle, default `0`
+   - `seed`: number, default `1`, 0..9999
    - `rotateX` (**Rotate X**): angle, default `-25`
    - `rotateY` (**Rotate Y**): angle, default `-30`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective`: number, default `3`, 0.5..20, fraction
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
    - `shade`: number, default `1`, 0..1
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
@@ -1503,9 +1503,9 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `gravity`: number, default `0`, -5..5, fraction, only when `motion` is `inertia`
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `0` as fallback), 0..∞, only when `motion` is `inertia`
    - `seed`: seed, default `1`
-13. **`gravity`** (Gravity, menu Motion): Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once it has been calm (hardly anything still moving, pieces thrown by a burst included) and unpushed for that long, then slows it to a stop over a second more. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on.
+13. **`gravity`** (Gravity, menu Motion): Drops each element of the drawing onto a floor: the document's bottom edge by default (inside a composition, that composition's document), or Floor Object, at Floor position in fractions of the object's box; Floor rotation is measured from the scene horizon. It runs in Physics' live world, stepping forward from the previous frame, so what it drops may change while it falls (Noise, Partition Drift, an animated shape): the bodies follow instead of the fall being replayed. Elements are rigid bodies, or elastic with Soft Body; they inherit velocity and spin from Explosion, Particles or Rigid Body, and Pin, Wind and Network links work as in Physics. Body collisions makes them push each other; Solids are fixed obstacles from other objects; Friction and Bounce apply to every contact. With Document → Walls the document's edges hold them too. Rest after holds the world still once it has been calm (hardly anything still moving, pieces thrown by a burst included) and unpushed for that long, then slows it to a stop over a second more. Inside a group with Physics it does not simulate on its own: it adds its pull and floor to that Physics, for the bodies it is on. On a solid (a 3D shape, Extrude, Revolve, Polyhedron) or a Clone 3D's copies it falls in 3D: each copy is a rigid body (a box, a ball or its own convex hull) that tumbles in depth onto a floor seen at the document's bottom edge; with Document → Walls, in a room half as deep as it is wide whose floor stays within the document.
    - `time` (**Time (s)**): number, default `scene.time` (ƒx; `1` as fallback), 0..3600
-   - `gravity`: number, default `1`, 0..10, fraction
+   - `gravity`: number, default `1`, 0..100, fraction
    - `floorAt` (**Floor**): "document" | "object", default `"document"`, not animatable
    - `floor` (**Floor position**): point, default `[0.5,1.5]`, fraction, only when `floorAt` is `object`
    - `rotation` (**Floor rotation**): angle, default `0`
@@ -2271,6 +2271,16 @@ Grid can optionally pack large 2×2 copies. Set **Pack large copies** to `2x2`, 
 
 In **Clone → Radial**, **Rings** chooses 1–64 concentric circles; **Count** is the number of copies on each ring. **Radius** sets the innermost radius and **Ring spacing** adds the distance between successive radii, in source-size fractions. Both ring controls support animation; fractional ring counts are rounded. Copies keep unique element tags, ordered from the innermost ring outwards, so Step and Color work across the whole result. Selecting Clone shows all rings on the canvas, with a handle for spacing. One ring preserves the previous radial result.
 
+### Gravity on solids (3D)
+
+Gravity after a solid (a 3D shape, Extrude, Revolve, Polyhedron) or a Clone 3D of one falls in 3D: each copy is a rigid body in the solid's own space (a box when its corners fill their box, a ball when they all lie as far from its centre, its own convex hull when it is convex, a box otherwise) that falls along its down (+y), tumbles in depth and, with Body collisions, hits the others. The floor is the level seen at the document's bottom edge (or Floor position); with Document → Walls the bodies are held in a room half as deep as it is wide, whose floor, seen by the solid's camera, stays within the document's sides, its front edge on the bottom, with a ceiling at the top. Gravity, Friction, Bounce and Rest after work as on a flat drawing (Rest after: once hardly anything has moved for that long, the world slows to a stop over a second and stays). It steps on from the frame before; sought backwards, it goes back to a state kept every half second. The copies stay one draw on the GPU, also with an Each › Marble before it (a liquid of its own in each copy, 24 at most, then again from the first) and a Neon after it (in svertikGL each copy gets its own lens, rim and lines). A grid in perfect line falls into columns: Clone 3D's Rotation jitter (with Seed) turns each copy a little about an axis of its own so they tumble.
+
+```json
+{ "kind": "shape", "id": "cube", "name": "Cube", "shape": "cube", "params": { "size": 70 }, "stack": [
+  { "id": "grid", "type": "clone3d", "params": { "mode": "grid", "columns": 5, "rows": 3, "layers": 3, "rotateJitter": 12 } },
+  { "id": "fall", "type": "gravity", "params": { "gravity": { "$expr": "1.2 * step(0.6, scene.time)", "fallback": 1.2 }, "collisions": true, "bounce": 0.55, "friction": 0.4, "settle": 2 } } ] }
+```
+
 ### Clone: spirals (polar layout)
 
 **Clone → Spiral** places **Count** copies (up to 2048) each **Angle** further round than the one before and further out. **Growth** `even` (default) moves copy *i* out by `Step × √i` sizes of the drawing, so the copies lie about Step apart all over a disc: with Angle 137.508° (the golden angle, the default) they form a sunflower's seed head, whose arms appear by themselves; other angles give other families of arms. `linear` moves them out by Step sizes per turn: arms that wind outwards (an Archimedean spiral; Angle 8–15° draws continuous arms, angles near a divisor of 360° give spokes). **Align** turns each copy with the spiral. `element.index` grows outwards and `element.distance` is 0 in the middle, 1 at the rim: an Each with `scale: 0.25 + element.distance` grows the seeds outwards.
@@ -2491,7 +2501,7 @@ Three generators (the 3D menu; the editor shows it only with svertik → View �
 - **Extrude** (`extrude`): pushed back `depth` px. Its fill is the front face (and the back one, seen from behind), each stretch of its outline a side (straight runs one side each), an open line a wall seen from both sides. Holes keep their sides facing into them.
 - **Revolve** (`revolve`): the drawing as a profile turned about an axis, as on a lathe. `axis` `vertical` or `horizontal`, `at` where it stands across the drawing's box (0: its left or top edge; negative or above 1: away from the drawing), `sweep` degrees (less than 360: an open solid, its ends closed with the profile when filled), `segments` steps round. A half circle beside the axis makes a ball, a circle away from it a ring, a rectangle touching it a cylinder.
 
-- **Clone 3D** (`clone3d`): copies placed in space and seen with one camera. `mode: "grid"` (`columns`, `rows`, `layers`; `spacingX`, `spacingY`, `spacingZ` in sizes of the drawing), `"radial"` (`count` round `axis` `x`, `y` or `z`, `radius` in sizes, `phase` turns the ring (animate it: a carousel)), `"sphere"` (`count` spread evenly over a sphere of `radius`, `phase` turns it about the upright axis); in both `align` is `"none"`, `"face"` (each turned with the ring, or facing out of the sphere) or `"point"` (each points out from the centre with its top, its foot at `radius`: a dandelion of strands with a thin rectangle and `radius: 0`, a spiky ball with cones). Effects nested in its `children` change each copy of a flat drawing on its own before it is placed, with formulas of `element.*` (`index`, `count`, `random`, `distance`, `row`, `column`): a Transform with `scaleY: 0.3 + element.random` and `rotation: random(-12, 12, element.index)` gives strands of all lengths and slightly off their line, each still starting at the centre (with Align Point the foot of each copy, as changed, goes on the sphere). Not on solids yet or `"line"` (`count`, each `offsetX`/`offsetY`/`offsetZ` further). After a solid (a 3D shape, Extrude, Revolve, Polyhedron: put it after them in the stack) it copies the solid as it is seen and lit, and the faces of all the copies are sorted together, so they hide one another; the camera stands back for the whole arrangement. On a flat drawing each copy is a card in space seen by Clone 3D's own `rotateX`, `rotateY`, `rotateZ` and `perspective` (lit by the document's light as each card faces, `shade`; plain colours only, gradients and pictures stay; strokes thinner further away). A second Clone 3D after it copies the whole arrangement, solids or cards: a ring round `y` then a ring round `z` is a ring of rings. Each copy is an element (`element.index`; `row` and `column` in a grid). Clone keeps copying the picture as it is drawn.
+- **Clone 3D** (`clone3d`): copies placed in space and seen with one camera. `mode: "grid"` (`columns`, `rows`, `layers`; `spacing` `[x, y, z]` in sizes of the drawing, linked by default), `"radial"` (`count` round `axis` `x`, `y` or `z`, `radius` in sizes, `phase` turns the ring (animate it: a carousel)), `"sphere"` (`count` spread evenly over a sphere of `radius`, `phase` turns it about the upright axis); in both `align` is `"none"`, `"face"` (each turned with the ring, or facing out of the sphere) or `"point"` (each points out from the centre with its top, its foot at `radius`: a dandelion of strands with a thin rectangle and `radius: 0`, a spiky ball with cones). Effects nested in its `children` change each copy of a flat drawing on its own before it is placed, with formulas of `element.*` (`index`, `count`, `random`, `distance`, `row`, `column`): a Transform with `scaleY: 0.3 + element.random` and `rotation: random(-12, 12, element.index)` gives strands of all lengths and slightly off their line, each still starting at the centre (with Align Point the foot of each copy, as changed, goes on the sphere). Not on solids yet or `"line"` (`count`, each `offsetX`/`offsetY`/`offsetZ` further). After a solid (a 3D shape, Extrude, Revolve, Polyhedron: put it after them in the stack) it copies the solid as it is seen and lit, and the faces of all the copies are sorted together, so they hide one another; the camera stands back for the whole arrangement. On a flat drawing each copy is a card in space seen by Clone 3D's own `rotateX`, `rotateY`, `rotateZ` and `perspective` (lit by the document's light as each card faces, `shade`; plain colours only, gradients and pictures stay; strokes thinner further away). A second Clone 3D after it copies the whole arrangement, solids or cards: a ring round `y` then a ring round `z` is a ring of rings. Each copy is an element (`element.index`; `row` and `column` in a grid). Clone keeps copying the picture as it is drawn.
 - **Polyhedron** (`polyhedron`): a regular solid in place of the drawing, `solid` `tetrahedron`, `cube`, `octahedron`, `dodecahedron` or `icosahedron`, as large as fits the drawing's box (its circumscribed sphere) and in its paint.
 
 The 3D shapes are primitives of their own, made solid by one of these inside them (not in their stack, which stays free): `sphere` (`radius`, `segments`), `cube` (`size`), `cylinder3d` (`radius`, `height`, `segments`), `cone` (`radius`, `height`, `segments`), `torus` (`radius`, `tube`, `segments`), `prism` (`radius`, `sides`, `height`, standing as the cylinder), `pyramid` (`radius`, `sides`, `height`) and `platonic` (`solid`, `radius`), each with `rotateX`, `rotateY`, `rotateZ`, `perspective`, `shade`, `fill` and `fillColor`. Extrude turns its solid about the middle of its depth.
@@ -2822,6 +2832,10 @@ becomes its initial Targets; use the inspector target picker to add or remove so
 masters. Each source keeps its geometry, paint and effect stack. Its placement is omitted, as for Instance.
 
 Add **Clone → Grid** (or Radial, Linear or Object) to distribute independently selected sources.
+A **Clone 3D** does the same in space: each copy one of the targets, centred on its place and spaced by the
+smallest of them, so none overlaps another; solid targets (3D shapes, Extrude…) stay solids, one draw each on the GPU.
+With several targets they are all seen by the Clone 3D's own Rotate X, Y and Z (one camera for all), and a Gravity
+after it drops them together in 3D, each copy a body of its own solid.
 Selection has equal probability, allows repetitions, and stays stable across animation frames. **Seed**
 reshuffles it and accepts numeric expressions. Without Clone, the utility draws one selected source.
 The first enabled Clone selects sources; later Clone effects duplicate that resulting collection.

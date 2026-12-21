@@ -390,7 +390,7 @@ const VIEW = {
   rotateX: { type: 'angle' as const, default: -25, label: 'Rotate X', group: 'View' },
   rotateY: { type: 'angle' as const, default: -30, label: 'Rotate Y', group: 'View' },
   rotateZ: { type: 'angle' as const, default: 0, label: 'Rotate Z', group: 'View' },
-  perspective: { type: 'number' as const, default: 3, min: 0.5, max: 20, step: 0.1, unit: 'fraction', label: 'Perspective', group: 'View', ramp: false },
+  perspective: { type: 'number' as const, display: 'lens' as const, default: 3, min: 0.3, max: 20, step: 1 / 36, unit: 'fraction', label: 'Focal length', group: 'View', ramp: false },
   pivot: { type: 'point' as const, default: [0.5, 0.5] as [number, number], unit: 'fraction' as const, label: 'Pivot', group: 'View' },
   shade: { type: 'number' as const, display: 'percent' as const, default: 1, min: 0, max: 1, step: 0.01, label: 'Shade', group: 'Light' },
 };

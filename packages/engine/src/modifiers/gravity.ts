@@ -3,6 +3,7 @@ import { defineModifier, deg, fromFraction, resolveParams, type ModifierContext 
 import { apply, IDENTITY, invert, uprightBounds } from '../matrix';
 import { physics, playBaked } from './physics';
 import { bakedMotion } from '../bake';
+import { fall3d, noteRoom3d } from './gravity3d';
 
 const MAX_TIME = 3600;
 
@@ -20,7 +21,7 @@ export const gravity = defineModifier({
   history: true,
   params: {
     time: { type: 'number', default: 1, defaultExpr: 'scene.time', min: 0, max: MAX_TIME, step: 0.01, label: 'Time (s)', sliderCurve: 'quadratic' },
-    gravity: { type: 'number', default: 1, min: 0, max: 10, step: 0.01, label: 'Gravity', unit: 'fraction' },
+    gravity: { type: 'number', default: 1, min: 0, max: 100, step: 0.01, label: 'Gravity', unit: 'fraction', sliderCurve: 'quadratic' },
     // Document: on the document's bottom edge (its centre), wherever the object is; Object: Floor position, in fractions of the object's box.
     floorAt: { type: 'enum', default: 'document', options: ['document', 'object'] as const, label: 'Floor', animatable: false },
     floor: { type: 'point', default: [0.5, 1.5], unit: 'fraction', label: 'Floor position', handle: false, showIf: { floorAt: ['object'] } },
@@ -32,10 +33,17 @@ export const gravity = defineModifier({
     settle: { type: 'number', default: 0, min: 0, max: 120, step: 0.5, unit: 's', label: 'Rest after', group: 'Contacts', animatable: false },
   },
   apply(geo, p, ctx): Geometry {
-    // Nothing to drop, or no time yet: the input as it is.
-    if (!geo.shapes.length || (!ctx.inWorld && !(p.time > 0))) return geo;
+    // Nothing to drop, or no time yet: the input as it is (a solid's room noted for the editor).
+    if (!geo.shapes.length || (!ctx.inWorld && !(p.time > 0))) {
+      const one = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : geo.solids3d;
+      if (!ctx.inWorld && one && geo.shapes.length) noteRoom3d(geo, one, p, ctx);
+      return geo;
+    }
     const baked = ctx.inWorld ? null : bakedMotion(ctx.baked);
     if (baked) return playBaked(geo, baked, Math.min(MAX_TIME, p.time), ctx.history?.now);
+    // A solid or a Clone 3D's copies: rigid bodies that fall and tumble in depth.
+    if (!ctx.inWorld && geo.solid3d && geo.solid3d.shapes === geo.shapes) return fall3d(geo, geo.solid3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
+    if (!ctx.inWorld && geo.solids3d && geo.solids3d.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i]) && geo.solids3d.reduce((n, one) => n + one.shapes.length, 0) === geo.shapes.length) return fall3d(geo, geo.solids3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
     const force = forceOf(p, ctx);
     const mark = (g: Geometry): Geometry => ({ ...g, shapes: g.shapes.map((shape) => withTags(shape, { force })) });
     const marked = mark(geo);

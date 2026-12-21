@@ -1,3 +1,4 @@
+import { solidBatchOf } from './solidshape';
 // Scene: several objects and groups, each with its own effect stack and placement.
 
 import { targetSpace, type TargetSpace } from './spacewalls';
@@ -796,7 +797,12 @@ export function createDocumentEvaluator(
                   seenDeps.push({ owner: node.id, id, h: depOf(node.id, id) });
                 }
               }
-              if (geo) sources.push({ ...geo, shapes: geo.shapes.map(({ node: _n, wrap: _w, ...shape }) => shape) }), marks.push(hashGeo(geo), paintMark(geo));
+              if (geo) {
+                const shapes = geo.shapes.map(({ node: _n, wrap: _w, ...shape }) => shape);
+                // (A solid or Clone 3D's cards stay so: what a Clone 3D after it copies whole.)
+                sources.push({ ...geo, shapes, ...(geo.solid3d?.shapes === geo.shapes ? { solid3d: { ...geo.solid3d, shapes } } : {}), ...(geo.cards3d?.shapes === geo.shapes ? { cards3d: { ...geo.cards3d, shapes } } : {}) });
+                marks.push(hashGeo(geo), paintMark(geo));
+              }
             }
             const seed = typeof node.random?.seed === 'number' ? node.random.seed : 1;
             const selected = sources[Math.floor(rng(seed)() * sources.length)];
@@ -925,7 +931,8 @@ export function createDocumentEvaluator(
           results.set(node.id, output);
           if (spaces.size) {
             const solid = output.solid3d?.shapes === output.shapes ? output.solid3d : undefined, cards = output.cards3d?.shapes === output.shapes ? output.cards3d : undefined;
-            if ((solid || cards) && output.shapes.length) standing.set(node.id, { solid, cards, opacity: Number(output.shapes[0]!.style.opacity ?? 1) });
+            const all = output.solids3d, solids = all && all.flatMap((one) => one.shapes).every((shape, i) => shape === output.shapes[i]) && all.reduce((n, one) => n + one.shapes.length, 0) === output.shapes.length ? all : undefined;
+            if ((solid || cards || solids) && output.shapes.length) standing.set(node.id, { solid, cards, ...(solids ? { solids } : {}), opacity: Number(output.shapes[0]!.style.opacity ?? 1) });
             else standing.delete(node.id);
           }
           const usedPivot = pivotPoint(ref, originPivot ?? p.pivot);
@@ -1658,7 +1665,12 @@ function hashGeo(geo: Geometry): number {
 const paints = new WeakMap<Geometry, number>();
 function paintMark(geo: Geometry): number {
   let h = paints.get(geo);
-  if (h === undefined) paints.set(geo, (h = stringHash(JSON.stringify(geo.shapes.map((shape) => [shape.style, shape.gradients ?? 0])))));
+  if (h === undefined) {
+    // (Besides colours: what the GPU paints over them, Texture and Image Fill, on a shape or on a solid's faces.)
+    const bases = (faces: readonly { base: { style: unknown; texture?: unknown; imageFill?: unknown; liquid?: unknown } }[]) => [...new Set(faces.map((f) => f.base))].map((b) => [b.style, b.texture ?? 0, b.imageFill ?? 0, b.liquid ? 1 : 0]);
+    const solid = geo.solid3d?.shapes === geo.shapes ? bases(geo.solid3d.faces) : 0;
+    paints.set(geo, (h = stringHash(JSON.stringify([geo.shapes.map((shape) => { const batch = solidBatchOf(shape); return [shape.style, shape.gradients ?? 0, shape.texture ?? 0, shape.imageFill ?? 0, batch ? bases(batch.faces) : 0]; }), solid]))));
+  }
   return h;
 }
 function hashOf(geo: Geometry): number {

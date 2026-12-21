@@ -22,6 +22,8 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   setFormulaWhere(() => [node.name]);
   const p = $derived(placementOf(node));
   // Placement values may hold formulas: those show as formulas, not as numbers.
+  // The camera stands Perspective × the document's longer side away: as a lens in mm on a 36 mm wide frame filling the document's width.
+  const lensFactor = $derived.by(() => { const d = editor.scene?.document; return d?.width && d?.height ? (36 * Math.max(d.width, d.height)) / d.width : 36; });
   const raw = $derived({ x: node.transform?.x, y: node.transform?.y, scale: node.transform?.scale, rotation: node.transform?.rotation, z: node.transform?.z, rotateX: node.transform?.rotateX, rotateY: node.transform?.rotateY, perspective: node.transform?.perspective, focus: node.transform?.focus, aperture: node.transform?.aperture, opacity: node.opacity } as Record<string, unknown>);
   const formulaOf = (key: string) => (isNumericExpression(raw[key]) ? (raw[key] as { $expr: string; fallback: number }) : null);
   const setFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'focus' | 'aperture' | 'x' | 'y' | 'scale' | 'rotation' | 'opacity') => (next: unknown) => editor.setNodeFormula(node.id, key, next);
@@ -308,10 +310,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
         <NumberField id="cam-ry" value={p.rotateY ?? 0} step={1} unit="°" trailingAction={toFormula('rotateY', t('Rotate Y'), p.rotateY ?? 0)} onchange={(v) => editor.setNode(node.id, 'rotateY', v)} />
         <AngleDial value={p.rotateY ?? 0} label={t('Rotate Y')} onchange={(v) => editor.setNode(node.id, 'rotateY', v)} />{/if}
       </ParamRow>
-      <ParamRow label={t('Perspective')} for="cam-persp" keyState={nodeKey('perspective')} onkey={(step) => toggleNode(step, 'perspective')} scrub={formulaOf('perspective') ? undefined : { value: p.perspective ?? 3, step: 0.05, min: 0.1, onchange: (v) => editor.setNode(node.id, 'perspective', v) }}>
-        {#if formulaOf('perspective')}<NodeFormula label={t('Perspective')} value={formulaOf('perspective')!} onchange={setFormula('perspective')} />{:else}
-        <NumberField id="cam-persp" value={p.perspective ?? 3} step={0.1} min={0.1} max={20} trailingAction={toFormula('perspective', t('Perspective'), p.perspective ?? 3)} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />
-        <Slider value={p.perspective ?? 3} min={0.1} max={20} step={0.1} curve="quadratic" label={t('Perspective')} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />{/if}
+      <ParamRow label={t('Focal length')} for="cam-persp" keyState={nodeKey('perspective')} onkey={(step) => toggleNode(step, 'perspective')} scrub={formulaOf('perspective') ? undefined : { value: p.perspective ?? 3, step: 1 / lensFactor, min: 0.1, onchange: (v) => editor.setNode(node.id, 'perspective', v) }}>
+        {#if formulaOf('perspective')}<NodeFormula label={t('Focal length')} value={formulaOf('perspective')!} onchange={setFormula('perspective')} />{:else}
+        <NumberField id="cam-persp" value={p.perspective ?? 3} step={1 / lensFactor} min={0.1} max={20} factor={lensFactor} unit="mm" trailingAction={toFormula('perspective', t('Focal length'), p.perspective ?? 3)} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />
+        <Slider value={p.perspective ?? 3} min={0.1} max={20} step={0.01} curve="quadratic" label={t('Focal length')} onchange={(v) => editor.setNode(node.id, 'perspective', v)} />{/if}
+        {#if editor.showInfo}<InfoTip text={t('As a lens on a camera whose frame is 36 mm wide: 14 mm is wide and bends the space, 85 mm and more flattens it.')} />{/if}
       </ParamRow>
       <ParamRow label={t('Aperture')} for="cam-aperture" keyState={nodeKey('aperture')} onkey={(step) => toggleNode(step, 'aperture')} scrub={formulaOf('aperture') ? undefined : { value: p.aperture ?? 0, step: 0.1, min: 0, onchange: (v) => editor.setNode(node.id, 'aperture', v) }}>
         {#if formulaOf('aperture')}<NodeFormula label={t('Aperture')} value={formulaOf('aperture')!} onchange={setFormula('aperture')} />{:else}

@@ -674,7 +674,7 @@ const view3d = {
   rotateX: { type: 'angle', default: -25, label: 'Rotate X', group: 'View' },
   rotateY: { type: 'angle', default: -30, label: 'Rotate Y', group: 'View' },
   rotateZ: { type: 'angle', default: 0, label: 'Rotate Z', group: 'View' },
-  perspective: { type: 'number', default: 3, min: 0.5, max: 20, step: 0.1, label: 'Perspective', group: 'View', ramp: false },
+  perspective: { type: 'number', display: 'lens', default: 3, min: 0.3, max: 20, step: 1 / 36, label: 'Focal length', group: 'View', ramp: false },
   shade: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Shade', group: 'Light' },
 } as const;
 /** Round solids stand upright, seen a little from above (Rotate Y after X would lean their axis). */

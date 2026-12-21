@@ -52,6 +52,11 @@ export interface MarbleSpec {
   spots: () => Float32Array | null;
   /** On a solid: the sides of its sheet that meet (the liquid runs out of one and in by the other). */
   wrap?: [boolean, boolean];
+  /**
+   * On a Clone 3D's copies (Each › Marble): `count` liquids side by side, `cols` to a row, each `step` (x, y) further
+   * on and `size` (the sheet's width and height) across; copy k shows liquid k mod count.
+   */
+  tiles?: { count: number; cols: number; step: [number, number]; size: [number, number] };
 }
 
 /** On a solid, what its faces show (Shape.liquid): one liquid for all of them, read at `surface.at`. */
@@ -108,7 +113,10 @@ const STRETCH = 1.2;
 function onSolid(geo: Geometry, p: Record<string, any>, ctx: ModifierContext): Geometry | null {
   const model = geo.solid3d!, fill = marbleFill(p, (at) => at);
   if (!fill) return geo;
-  const key = `${ctx.id ?? 'marble'}#solid`;
+  // Each › Marble on a Clone 3D: one liquid each, laid side by side in one simulation.
+  const many = (ctx as { copyLiquids?: boolean }).copyLiquids && model.copies ? Math.min(MOST_LIQUIDS, model.copies.places.length) : 0;
+  const across = many ? Math.ceil(Math.sqrt(many)) : 1, tall = many ? Math.ceil(many / across) : 1;
+  const key = `${ctx.id ?? 'marble'}#solid${many ? `#${many}` : ''}`;
   let total = 0, count = 0;
   for (const f of model.faces) for (const [u, v] of f.uv ?? []) { count++; total = (total * 31 + u * 7 + v) % 1e9; }
   // (A pattern to start from has no reason to meet itself at the seam: it doesn't go round.)
@@ -117,9 +125,9 @@ function onSolid(geo: Geometry, p: Record<string, any>, ctx: ModifierContext): G
   if (sheet?.sum !== sum) {
     const laid = solidSheet(model.faces);
     if (!laid) return null;
-    const wrap: [boolean, boolean] = fill.start ? [false, false] : laid.wrap;
+    const wrap: [boolean, boolean] = fill.start || many ? [false, false] : laid.wrap;
     // As many cells as a square drawing would have. (Two spare ones for the wall at each side that doesn't meet another.)
-    const cell = Math.max(Math.sqrt(laid.width * laid.height) / fill.resolution, Math.max(laid.width, laid.height) / (MOST_CELLS - 4));
+    const cell = Math.max(Math.sqrt(laid.width * laid.height * across * tall) / fill.resolution, Math.max(laid.width * across, laid.height * tall) / (MOST_CELLS - 4 * Math.max(across, tall)));
     const spare = wrap.map((w) => (w ? 0 : 4)) as [number, number];
     let cols = Math.max(8, Math.round(laid.width / cell)) + spare[0], rows = Math.max(8, Math.round(laid.height / cell)) + spare[1];
     // The grid it has, if the sheet still fits it nearly as it is: a solid that changes size keeps its liquid.
@@ -134,13 +142,14 @@ function onSolid(geo: Geometry, p: Record<string, any>, ctx: ModifierContext): G
     const scaled = laid.uv.map((uv) => { let s = done.get(uv); if (!s) done.set(uv, (s = uv.map(([u, v]) => [u, v * down]))); return s; });
     sheets.set(key, (sheet = { sum, scaled, cols, rows, width: laid.width, height: laid.height * down, wrap }));
   }
-  const { cols, rows, width, height, wrap } = sheet, cell = width / (cols - (wrap[0] ? 0 : 4));
+  const { cols: tileCols, rows: tileRows, width, height, wrap } = sheet, cell = width / (tileCols - (wrap[0] ? 0 : 4));
+  const cols = tileCols * across, rows = tileRows * tall, step: [number, number] = [tileCols * cell, tileRows * cell];
   const box: [number, number, number, number] = [wrap[0] ? 0 : -2 * cell, wrap[1] ? 0 : -2 * cell, cols * cell, rows * cell];
-  const drawing = rectangle(0, 0, width, height);
+  const drawing = many ? Array.from({ length: many }, (_, k) => rectangle((k % across) * step[0], Math.floor(k / across) * step[1], width, height)).flat() : rectangle(0, 0, width, height);
   let spots: Float32Array | null | undefined;
   const spec: MarbleSpec = {
     key, fill: fill.stir ? { ...fill, stir: { ...fill.stir, at: [fill.stir.at[0] * width, fill.stir.at[1] * height] } } : fill,
-    box, cols, rows, drawing, wrap,
+    box, cols, rows, drawing, wrap, ...(many ? { tiles: { count: many, cols: across, step, size: [width, height] as [number, number] } } : {}),
     spots: () => (spots === undefined ? (spots = areaSamples({ viewBox: geo.viewBox, shapes: [{ subpaths: drawing, style: { fill: '#000000' } }] } as Geometry)) : spots),
   };
   const like = `${key}|${sum}|${cols}x${rows}|${fill.colors[0]}|${JSON.stringify(ctx.light ?? null)}`, had = poured.get(geo);

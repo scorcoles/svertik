@@ -65,7 +65,7 @@ export function flatAt(s: Space, at: Vec2, z: number): Mat {
 }
 
 /** A solid or the cards of a Clone 3D of an object, as its stack left it. */
-export interface Standing { solid?: SolidModel; cards?: CardModel; /** The opacity of its first shape, before its object's. */ opacity: number }
+export interface Standing { solid?: SolidModel; cards?: CardModel; /** Several solids, its shapes one after another (`Geometry.solids3d`). */ solids?: SolidModel[]; /** The opacity of its first shape, before its object's. */ opacity: number }
 
 export interface SpaceContext {
   /** An object's place in the document, and its Z (with those of the groups it is in). */
@@ -163,6 +163,14 @@ export function throughSpace(given: Shape[], s: Space, ctx: SpaceContext, nearne
     if (flies > 0) { flocks.push({ z, shape: flockShape(shape, s, z, flies) }); continue; }
     const plane = planes.get(z);
     if (plane) plane.push(shape); else planes.set(z, [shape]);
+  }
+  // (Several solids in one object: each on its own, its shapes those that come one after another.)
+  for (let r = solids.length - 1; r >= 0; r--) {
+    const { node, was, standing } = solids[r]!;
+    if (!standing.solids) continue;
+    let k = 0;
+    const apart = standing.solids.map((solid) => { const run = { node, was: was.slice(k, k + solid.shapes.length), standing: { solid, opacity: standing.opacity } }; k += solid.shapes.length; return run; }).filter((run) => run.was.length);
+    solids.splice(r, 1, ...apart);
   }
   const heights = [...planes.keys()].sort((a, b) => a - b);
   // Between planes: the faces that stand there, sorted among themselves.
