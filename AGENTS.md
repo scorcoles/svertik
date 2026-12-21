@@ -49,6 +49,8 @@ pnpm svertik effects --json
 
 ### 2. Programmatic TypeScript / Node.js
 
+Outside the repository: `npm install @svertik/engine` (and `@svertik/js` for svertikJS). The player for web pages is the `svertik` package (`https://cdn.jsdelivr.net/npm/svertik/dist/svertik.js`). The CLI runs from the repository only.
+
 ```ts
 import { builtins, createEngine, validateScene, type SceneV1 } from '@svertik/engine';
 

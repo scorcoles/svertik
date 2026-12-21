@@ -3,6 +3,10 @@
 Write svertik scenes in JavaScript. Objects chain their effects and tweens; `scene(…)` builds a plain
 `SceneV1`. The code runs once and leaves JSON: nothing of it runs per frame.
 
+```sh
+npm install @svertik/js @svertik/engine
+```
+
 ```ts
 import { scene, ellipse, expose, fx } from '@svertik/js';
 
@@ -23,7 +27,16 @@ export default scene({ width: 800, height: 800, background: '#111111' }, dots, o
 ```
 
 Render it with the CLI: `pnpm svertik render scene.ts -o out.png` (also `.js` and `.mjs`; `info` works too).
-In code, `scene(…).build()` gives `{ scene, warnings }`, and `JSON.stringify(scene(…))` the SceneV1.
+In code, `scene(…).build()` gives `{ scene, warnings }`, and `JSON.stringify(scene(…))` the SceneV1, which
+[`@svertik/engine`](https://www.npmjs.com/package/@svertik/engine) renders and the
+[`svertik`](https://www.npmjs.com/package/svertik) player plays on a page:
+
+```ts
+import { builtins, createEngine } from '@svertik/engine';
+
+const { scene: json } = scene({ width: 800, height: 800 }, dots).build();
+const svg = createEngine(builtins).toSVG(json);
+```
 
 ## In the editor
 
