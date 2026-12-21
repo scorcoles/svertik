@@ -19,5 +19,5 @@ describe('boot', () => {
     for (const stage of BOOT_STAGES) {
       await stage.run();
     }
-  }, 20_000);
+  }, 60_000); // it imports every chunk: slow when every package's tests run at once
 });
