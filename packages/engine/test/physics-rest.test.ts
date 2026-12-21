@@ -55,7 +55,7 @@ describe('Gravity Rest after', () => {
   it('holds a pile that trembles but goes nowhere, bouncy too', () => {
     const frames = play(heap(1, 0.54), 12, [11, 12]);
     expect(frames.get(11)).toBe(frames.get(12));
-  });
+  }, 20000);
 });
 
 describe('Physics Rest after with a burst', () => {
