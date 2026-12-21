@@ -2,6 +2,19 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.79
+
+### Added
+- svertik on npm: `svertik`, the player (also from jsDelivr: a scene on any page with one script), `@svertik/engine`, to render and validate scenes in Node.js or the browser, and `@svertik/js`, svertikJS. They ship as JavaScript with their types, the engine with its kernels.
+- The reference has pages for the 3D primitives and the generators.
+
+### Changed
+- Cast Shadow is painted by the GPU: its shadows are placed copies of one outline, in one draw.
+- The editor's favicon is `s_`.
+
+### Removed
+- The demos, from the editor and the repository.
+
 ## 0.0.78
 
 ### Added
