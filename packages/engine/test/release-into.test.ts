@@ -42,7 +42,7 @@ describe('Release › Into', () => {
       expect(Math.hypot(x, y)).toBeLessThan(200 - 12);
       expect(Math.hypot(x, y)).toBeGreaterThan(110 + 12);
     }
-  });
+  }, 20000); // six seconds of falling bodies: slow when every package's tests run at once
   it('lets them out in their places while there is nothing to pour into', () => {
     expect(play(scene([], {}, false), 1)).toHaveLength(40);
     expect(play(scene(['gone'], {}, false), 1)).toHaveLength(40);
