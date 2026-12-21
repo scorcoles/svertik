@@ -2,6 +2,15 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.80
+
+### Added
+- Color › Image: each element (a Clone copy, a letter, a piece) takes the colour another object paints under its centre: a picture, a drawing, a text or a gradient, hidden or moving. A grid of dots over a hidden illustration redraws it in its copies, in one draw on the GPU; copies that stay put over a picture that stays the same aren't read again.
+- Spiral, in Clone and Clone 3D: copies each an Angle further round and further out. Even growth spreads them over a disc (the golden angle, by default: a sunflower's seeds); Linear winds them into arms. In Clone 3D the spiral goes round an axis and Rise lifts it along it: helices, cones, shells.
+
+### Changed
+- Clone's Count goes up to 2048 copies.
+
 ## 0.0.79
 
 ### Added
