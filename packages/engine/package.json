@@ -30,7 +30,7 @@
     "typecheck": "tsc --noEmit",
     "corpus:bench": "tsx test/corpus/bench.ts",
     "corpus:update": "tsx test/corpus/update.ts",
-    "prepack": "node ../../scripts/pack-notices.mjs copy",
+    "prepack": "node ../../scripts/build-package.mjs && node ../../scripts/pack-notices.mjs copy",
     "postpack": "node ../../scripts/pack-notices.mjs clean"
   },
   "dependencies": {
@@ -44,16 +44,46 @@
     "@types/node": "^26.6.6",
     "@types/opentype.js": "^1.3.10",
     "happy-dom": "^21.0.4",
+    "rolldown": "1.2.18",
     "tsx": "4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
   },
   "files": [
-    "src",
+    "dist",
     "docs",
     "AGENTS.md",
     "README.md",
     "LICENSE",
     "NOTICE"
-  ]
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./engine": {
+        "types": "./dist/engine.d.ts",
+        "import": "./dist/engine.js"
+      },
+      "./effects": {
+        "types": "./dist/modifiers/index.d.ts",
+        "import": "./dist/modifiers/index.js"
+      },
+      "./player": {
+        "types": "./dist/player.d.ts",
+        "import": "./dist/player.js"
+      },
+      "./scene": {
+        "types": "./dist/scene.d.ts",
+        "import": "./dist/scene.js"
+      },
+      "./import": {
+        "types": "./dist/import.d.ts",
+        "import": "./dist/import.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  }
 }

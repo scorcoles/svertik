@@ -4,7 +4,7 @@
 import type { Bounds, Geometry, Shape } from './geometry';
 import type { Mat } from './matrix';
 
-interface ParamBase {
+export interface ParamBase {
   label?: string;
   /** Pair that can be linked in the panel (width ↔ height): with the lock on, they change in proportion. */
   pair?: string;
