@@ -105,7 +105,7 @@ export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierIns
 }
 
 /** The effects that make a solid, and those after which it is still one. */
-const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh']), SOLID_KEEPERS = new Set(['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d']);
+const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh']), SOLID_KEEPERS = new Set(['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'gravity']);
 
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 
@@ -696,10 +696,11 @@ export function createDocumentEvaluator(
       // What a 3D camera sees aslant is worked out here, point by point; only a Swarm or Particles with Depth may still be left
       // to the renderer, which places them in that space itself (see space3d.ts).
       let aslant = false;
-      const flies = (stack: readonly ModifierInstance[]) => {
+      const flies = (stack: readonly ModifierInstance[], solid = false) => {
         const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m));
-        // (And a solid, which goes whole.)
-        if (on[0] && SOLID_MAKERS.has(on[0].type) && on.slice(1).every((m) => SOLID_KEEPERS.has(m.type))) return true;
+        // (And a solid, which goes whole: made by its stack, or one already, a 3D shape or a Random Instance of solids.)
+        const made = !!on[0] && SOLID_MAKERS.has(on[0].type);
+        if ((made || (solid && on.length > 0)) && on.slice(made ? 1 : 0).every((m) => SOLID_KEEPERS.has(m.type))) return true;
         const i = on.findIndex((m) => (m.type === 'swarm' || m.type === 'particles') && Number(m.params?.depth) > 0);
         return i >= 0 && on.slice(i + 1).every((m) => (on[i]!.type === 'swarm' ? ['color', 'arrange', 'stagger', 'range'] : ['wind', 'flow']).includes(m.type));
       };
@@ -869,7 +870,7 @@ export function createDocumentEvaluator(
           let head = split.head;
           // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
           // them is the last to make shapes, runStack knows).
-          if (options.locals && direct && (!aslant || flies(head)) && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
+          if (options.locals && direct && (!aslant || flies(head, (alternatives?.sources ?? [src.geo]).every((one) => !!one.solid3d && one.solid3d.shapes === one.shapes))) && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
           const tail = split.tail;
           // Reuse the source key, including text font revisions and percentage dimensions.
           // Serializing the parameters again here would walk every point in a Path twice per frame.

@@ -45,4 +45,17 @@ describe('Random Instance of solids on the GPU', () => {
     expect(world.kinds.map((kind) => kind.spheres.length / 4).sort((a, b) => a - b)).toEqual([1, 27]);
     expect(falls[0]!.gravity).toBeGreaterThan(0);
   });
+
+  it('leaves their fall to the GPU under a turned 3D camera or one with an Aperture too, a filter after it or not', () => {
+    const engine = createEngine(glModifiers(builtins), { locals: true });
+    for (const seen of [{ rotateX: -8, rotateY: 20 }, { perspective: 1.4, aperture: 2 }]) for (const after of [[], [{ id: 'halo', type: 'glow', params: {} }]]) {
+      const scene = textured(false), drop = { id: 'drop', type: 'gravity', params: { time: 1, collisions: true } };
+      (scene.objects[0] as { stack: unknown[] }).stack.push(drop, ...after);
+      scene.objects.unshift({ kind: 'camera', id: 'cam', name: 'Camera', stack: [], transform: { x: 0, y: 0, scale: 1, rotation: 0, ...seen } } as never,
+        { kind: 'shape', id: 'loose', name: 'Loose', shape: 'cube', params: { size: 40 }, stack: [{ ...drop, id: 'drop-2' }, ...after.map((one) => ({ ...one, id: 'halo-2' }))] } as never);
+      const shapes = engine.evaluateDocument(scene).geometry.shapes;
+      expect(shapes.length).toBe(3);
+      for (const shape of shapes) expect(solidBatchOf(shape)?.copies?.fall).toBeDefined();
+    }
+  });
 });
