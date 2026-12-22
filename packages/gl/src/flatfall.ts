@@ -1,8 +1,9 @@
 // Gravity on a Clone's copies of a flat drawing, on the GPU: the fall of solids (fall.ts) held in the plane. Each copy
 // is a cluster of discs along its outline; where they are goes into the buffer a Swarm's copies are drawn from
-// (flock.ts), so the Clone stays one draw. What only the engine's Physics does (Bake, wind, impacts for Event,
+// (flock.ts), so the Clone stays one draw; copies of several
+// drawings (a group's, a Random Instance's) fall in one world, a draw each. What only the engine's Physics does (Bake, wind, impacts for Event,
 // copies that change while they fall) is left to it.
-import { flatten, gravityPull, solidOutlines, builtins, type FallWorld, type Geometry, type ModifierContext, type ModifierDef, type SubPath } from '@svertik/engine';
+import { bounds, flatten, gravityPull, invert, multiply, solidOutlines, builtins, type FallWorld, type Geometry, type Mat, type ModifierContext, type ModifierDef, type SubPath } from '@svertik/engine';
 import { asSeen, eachBatchOf } from './each';
 import { MOST_WALLS } from './fall';
 import type { FlockSpec } from './flock';
@@ -112,9 +113,46 @@ function sidesOf(ring: readonly P[]): P[][] {
 }
 
 type Settings = { gravity: number; floorAt: string; floor: [number, number]; rotation: number; collisions: boolean; friction: number; bounce: number; settle: number };
-interface Kept { source: SubPath[]; placed: Float64Array; like: string; world: FallWorld; home: Float32Array; time: number; /** Its Solids' outlines as first seen, by object. */ solids: Map<string, Outline>; changes: number; animated: boolean }
+/** A drawing and where its copies are, six numbers each. */
+interface Drawn { source: SubPath[]; placed: Float64Array }
+/** Copies that fall as one kind of body. */
+interface Kind { body: Discs; placed: Float64Array; count: number }
+interface Kept { drawn: Drawn[]; like: string; world: FallWorld; /** Each kind's centres. */ homes: Float32Array[]; time: number; /** Its Solids' outlines as first seen, by object. */ solids: Map<string, Outline>; changes: number; animated: boolean }
 const kept = new Map<string, Kept>();
 const bodies = new WeakMap<SubPath[], Map<number, Discs | null>>();
+/** Bodies of several drawings together, by the first of them: the others, and how they lie to it. */
+const joined = new WeakMap<SubPath[], { others: SubPath[][]; key: string; body: Discs | null }>();
+
+/** A drawing as a body, worked out once. */
+function bodyOf(source: SubPath[], most: number): Discs | null {
+  let made = bodies.get(source);
+  if (!made) bodies.set(source, (made = new Map()));
+  if (!made.has(most)) made.set(most, discsOf(source, most));
+  return made.get(most)!;
+}
+/** The drawings of a Clone's copy as one body, in the first one's coordinates: what they cover together. */
+function togetherOf(drawn: readonly Drawn[], most: number): Discs | null {
+  const first = drawn[0]!, back = invert(matrixAt(first.placed, 0));
+  if (!back) return null;
+  const lie = drawn.map(({ placed }) => multiply(back, matrixAt(placed, 0)));
+  const key = JSON.stringify([most, lie.map((m) => m.map((v) => Math.round(v * 1e4) / 1e4))]), had = joined.get(first.source);
+  if (had && had.key === key && had.others.length === drawn.length && had.others.every((other, i) => other === drawn[i]!.source)) return had.body;
+  const shapes = drawn.map(({ source }, i) => ({ subpaths: source.map((path) => movedPath(path, lie[i]!)), style: { fill: '#000' } }));
+  let body: Discs | null = null;
+  // (As the engine's bodies: a line that encloses nothing isn't part of one.)
+  if (shapes.every((shape) => shape.subpaths.every((path) => path.closed))) {
+    const b = bounds({ viewBox: [0, 0, 0, 0], shapes }), size = Math.max(b.width, b.height) || 1;
+    const rings = solidOutlines({ viewBox: [0, 0, 0, 0], shapes }, size * 2e-3).flat();
+    body = discsOf(rings.map((ring): SubPath => ({ start: [ring[0]![0], ring[0]![1]], closed: true, segs: [...ring.slice(1), ring[0]!].map(([x, y]) => ({ c1: [x, y], c2: [x, y], p: [x, y] })) }) as SubPath), most);
+  }
+  joined.set(first.source, { others: drawn.map((one) => one.source), key, body });
+  return body;
+}
+const matrixAt = (placed: Float64Array, i: number) => Array.from(placed.subarray(i * 6, i * 6 + 6)) as unknown as Mat;
+const movedPath = (path: SubPath, m: Mat): SubPath => {
+  const at = ([x, y]: P): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  return { ...path, start: at(path.start), segs: path.segs.map((s) => ({ ...s, c1: at(s.c1), c2: at(s.c2), p: at(s.p) })) };
+};
 
 /** Any copies left to the GPU before it, as the engine's shapes. */
 const unbatched = (geo: Geometry): Geometry => { const first = geo.shapes.map(eachBatchOf).find(Boolean); return first ? first.expand() : geo; };
@@ -126,40 +164,55 @@ export const deferredGravity: ModifierDef<any> = {
     if (!geo.shapes.some((shape) => eachBatchOf(shape))) return real.apply(geo, p, ctx);
     const history = ctx.history && { ...ctx.history, at: (t: number) => { const then = ctx.history!.at(t); return then ? { ...then, geo: unbatched(then.geo) } : null; } };
     const whole = () => real.apply(unbatched(geo), p, { ...ctx, ...(history ? { history } : {}) });
-    const shape = geo.shapes[0]!, from = geo.shapes.length === 1 ? eachBatchOf(shape) : null, was = from?.binding.layout.placed;
-    if (!from || !was || !tuning.compute || !from.plain || from.weave || from.warps?.length || from.pre?.length || from.tints?.length || from.flock || from.ropes || from.rigid) return whole();
-    if (ctx.inWorld || ctx.baked || shape.wind?.length || shape.flow || shape.walls || ctx.following?.includes('event')) return whole();
-    const { layout } = from.binding, source = layout.drawing.subpaths, { count } = layout, most = Math.max(LEAST, Math.min(MOST, Math.floor(ALL / count)));
+    const froms = geo.shapes.map((shape) => eachBatchOf(shape));
+    if (!tuning.compute || ctx.inWorld || ctx.baked || ctx.following?.includes('event')) return whole();
+    const drawn: Drawn[] = [];
+    for (const [i, from] of froms.entries()) {
+      const shape = geo.shapes[i]!, placed = from?.binding.layout.placed;
+      if (!from || !placed || !from.plain || from.warps?.length || from.pre?.length || from.tints?.length || from.flock || from.ropes || from.rigid) return whole();
+      if (shape.wind?.length || shape.flow || shape.walls) return whole();
+      drawn.push({ source: from.binding.layout.drawing.subpaths, placed });
+    }
+    // Several drawings: a Random Instance's, each with copies of its own, or the parts of every copy of a Clone.
+    const apart = froms.length > 1 && froms.every((from) => from!.binding.layout.apart), counts = froms.map((from) => from!.binding.layout.count);
+    if (!apart && counts.some((n) => n !== counts[0])) return whole();
+    const count = apart ? counts.reduce((n, c) => n + c, 0) : counts[0]!, most = Math.max(LEAST, Math.min(MOST, Math.floor(ALL / count)));
     if (!(p.time > 0)) return geo;
-    let made = bodies.get(source);
-    if (!made) bodies.set(source, (made = new Map()));
-    if (!made.has(most)) made.set(most, discsOf(source, most));
-    const body = made.get(most);
-    if (!body) return whole();
+    const kinds: Kind[] = [];
+    for (const [i, one] of (apart ? drawn : drawn.slice(0, 1)).entries()) {
+      const body = apart || drawn.length === 1 ? bodyOf(one.source, most) : togetherOf(drawn, most);
+      if (!body) return whole();
+      kinds.push({ body, placed: one.placed, count: counts[i]! });
+    }
 
     const key = ctx.id ?? 'gravity', { acceleration, plane } = gravityPull(p as unknown as Settings, ctx), planes = planesOf(plane!, ctx);
-    const like = JSON.stringify([planes, p.collisions, p.friction, p.bounce, p.settle, count]);
+    const like = JSON.stringify([planes, p.collisions, p.friction, p.bounce, p.settle, counts, apart]);
     let held = kept.get(key);
     if (held && p.time < held.time - 1e-9) { held.changes = 0; held.animated = false; }
-    const same = !!held && held.source === source && held.placed.length === was.length && (held.placed === was || held.placed.every((v, i) => v === was[i]));
+    const same = !!held && held.drawn.length === drawn.length && held.drawn.every((was, i) => { const now = drawn[i]!; return was.source === now.source && was.placed.length === now.placed.length && was.placed.every((v, k) => v === now.placed[k]); });
     if (held && !same && p.time > held.time) { held.changes++; if (held.changes >= CHANGING) held.animated = true; }
     else if (held && same && p.time > held.time) held.changes = 0;
     if (held) held.time = p.time;
     if (held?.animated) return whole();
     if (!held || !same || held.like !== like) {
-      held = { source, placed: was.slice(), like, ...worldOf(body, was, count, planes, p as unknown as Settings, ctx), time: p.time, solids: held?.solids ?? new Map(), changes: held?.changes ?? 0, animated: false };
+      held = { drawn: drawn.map(({ source, placed }) => ({ source, placed: placed.slice() })), like, ...worldOf(kinds, planes, p as unknown as Settings, ctx), time: p.time, solids: held?.solids ?? new Map(), changes: held?.changes ?? 0, animated: false };
       kept.delete(key);
       kept.set(key, held);
       if (kept.size > 32) kept.delete(kept.keys().next().value!);
     }
-    const { world, home } = held;
-    const flock: FlockSpec = {
-      key, count, home, goals: [], time: p.time, seed: 0, speed: 0, turn: 0, twitch: 0, separation: 0, alignment: 0, cohesion: 0, range: 0, arrive: 0, clumps: 0, orient: true,
-      fall: { key, kind: 0, world, time: p.time, gravity: 0, pull: [acceleration[0] / world.unit, acceleration[1] / world.unit], ...(p.solids?.length ? { walls: wallsOf(p.solids as string[], ctx, world.unit, held.solids) } : {}) },
-    };
-    const [a, b, c] = [shape.subpaths[0]?.start, shape.subpaths[0]?.segs[0]?.p, shape.subpaths[0]?.segs[1]?.p];
-    if (a && b && c) flock.anchors = [a[0], a[1], b[0], b[1], c[0], c[1]];
-    return { viewBox: geo.viewBox, shapes: [{ ...shape, batch: { ...from, flock, expand: whole } }] };
+    const { world, homes } = held, walls = p.solids?.length ? wallsOf(p.solids as string[], ctx, world.unit, held.solids) : null;
+    let first = 0;
+    const shapes = geo.shapes.map((shape, i) => {
+      const from = froms[i]!, flock: FlockSpec = {
+        key: froms.length > 1 ? `${key}|${i}` : key, count: counts[i]!, home: homes[apart ? i : 0]!, goals: [], time: p.time, seed: 0, speed: 0, turn: 0, twitch: 0, separation: 0, alignment: 0, cohesion: 0, range: 0, arrive: 0, clumps: 0, orient: true,
+        fall: { key, kind: 0, world, time: p.time, gravity: 0, pull: [acceleration[0] / world.unit, acceleration[1] / world.unit], ...(walls ? { walls } : {}), ...(froms.length > 1 ? { from: apart ? first : 0 } : {}) },
+      };
+      first += counts[i]!;
+      const [a, b, c] = [shape.subpaths[0]?.start, shape.subpaths[0]?.segs[0]?.p, shape.subpaths[0]?.segs[1]?.p];
+      if (a && b && c) flock.anchors = [a[0], a[1], b[0], b[1], c[0], c[1]];
+      return { ...shape, batch: { ...from, flock, expand: whole } };
+    });
+    return { viewBox: geo.viewBox, shapes };
   },
 };
 
@@ -240,27 +293,30 @@ export function moveOf(from: readonly number[], to: readonly number[]): [number,
   return [a, b, c, d, e, f];
 }
 
-function worldOf(body: Discs, placed: Float64Array, count: number, planes: [number, number, number][], p: Settings, ctx: ModifierContext): { world: FallWorld; home: Float32Array } {
+function worldOf(kinds: readonly Kind[], planes: [number, number, number][], p: Settings, ctx: ModifierContext): { world: FallWorld; homes: Float32Array[] } {
+  const count = kinds.reduce((n, kind) => n + kind.count, 0);
+  const reaches = kinds.map(({ body }) => { let reach = 0; for (let i = 0; i < body.discs.length; i += 4) reach = Math.max(reach, Math.hypot(body.discs[i]!, body.discs[i + 1]!) + body.discs[i + 3]!); return reach; });
   // The world's unit: a copy's usual size.
-  let reach = 0;
-  for (let i = 0; i < body.discs.length; i += 4) reach = Math.max(reach, Math.hypot(body.discs[i]!, body.discs[i + 1]!) + body.discs[i + 3]!);
-  let grown = 0;
-  for (let i = 0; i < count; i++) grown += Math.sqrt(Math.abs(placed[i * 6]! * placed[i * 6 + 3]! - placed[i * 6 + 1]! * placed[i * 6 + 2]!)) / count;
-  const unit = reach * 2 * grown || 1, size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
-  const starts = new Float32Array(count * 12), linear = new Float32Array(count * 4), home = new Float32Array(count * 2);
-  for (let i = 0; i < count; i++) {
-    const [a, b, c, d, e, f] = placed.subarray(i * 6, i * 6 + 6) as unknown as [number, number, number, number, number, number];
-    const x = a * body.centre[0] + c * body.centre[1] + e, y = b * body.centre[0] + d * body.centre[1] + f;
-    home.set([x, y], i * 2);
-    linear.set([a, b, c, d], i * 4);
-    starts.set([1, 0, 0, 0, 1, 0, 0, 0, 1, x / unit, y / unit, 0], i * 12);
-  }
+  let usual = 0;
+  kinds.forEach(({ placed, count: n }, k) => { for (let i = 0; i < n; i++) usual += (reaches[k]! * 2 * Math.sqrt(Math.abs(placed[i * 6]! * placed[i * 6 + 3]! - placed[i * 6 + 1]! * placed[i * 6 + 2]!))) / count; });
+  const unit = usual || 1, size = Math.max(ctx.bounds.width, ctx.bounds.height) || 1;
+  const starts = new Float32Array(count * 12), linear = new Float32Array(count * 4), kindOf = new Uint32Array(count), homes: Float32Array[] = [];
+  let at = 0;
+  const made = kinds.map(({ body, placed, count: n }, k) => {
+    const home = new Float32Array(n * 2), offset = at;
+    for (let i = 0; i < n; i++, at++) {
+      const [a, b, c, d, e, f] = placed.subarray(i * 6, i * 6 + 6) as unknown as [number, number, number, number, number, number];
+      const x = a * body.centre[0] + c * body.centre[1] + e, y = b * body.centre[0] + d * body.centre[1] + f;
+      home.set([x, y], i * 2);
+      kindOf[at] = k;
+      linear.set([a, b, c, d], at * 4);
+      starts.set([1, 0, 0, 0, 1, 0, 0, 0, 1, x / unit, y / unit, 0], at * 12);
+    }
+    homes.push(home);
+    return { centre: [0, 0, 0] as [number, number, number], half: [reaches[k]!, reaches[k]!, 0] as [number, number, number], count: n, offset, spheres: body.discs.map((v) => v / unit), turning: body.turning / (unit * unit) };
+  });
   return {
-    home,
-    world: {
-      like: '', unit, size, kindOf: new Uint32Array(count), starts, linear, room: null, planes: planes.map(([x, y, w]) => [x, y, 0, w / unit]),
-      kinds: [{ centre: [0, 0, 0], half: [reach, reach, 0], count, offset: 0, spheres: body.discs.map((v) => v / unit), turning: body.turning / (unit * unit) }],
-      collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle,
-    },
+    homes,
+    world: { like: '', unit, size, kindOf, starts, linear, room: null, planes: planes.map(([x, y, w]) => [x, y, 0, w / unit]), kinds: made, collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle },
   };
 }

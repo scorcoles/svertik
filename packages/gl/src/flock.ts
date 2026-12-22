@@ -76,6 +76,8 @@ export interface FlockSpec {
 export interface Flock {
   /** What moves them instead of its own steps, when they fall. */
   falling?: Fall;
+  /** The homes it was given, when what moves it is a fall it shares with other drawings. */
+  cast?: Float32Array;
   key: string;
   count: number;
   /**
@@ -361,6 +363,12 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
   const u = flock.uniforms, time = Math.max(0, spec.time), started = `${spec.count}|${spec.seed}`;
   flock.orient.value = spec.orient ? 1 : 0;
   if (spec.fall) {
+    // (One of several drawings in one world: the painter runs that world and has it write these places, `castOf`.)
+    if (spec.fall.from !== undefined) {
+      if (flock.cast !== spec.home) { flock.cast = spec.home; (flock.home.value.array as Float32Array).set(spec.home); flock.home.value.needsUpdate = true; }
+      flock.steps = 0;
+      return;
+    }
     if (!flock.falling || flock.falling.world !== spec.fall.world) {
       flock.falling = createFall(spec.fall.key, spec.fall.world, flock.state);
       (flock.home.value.array as Float32Array).set(spec.home);

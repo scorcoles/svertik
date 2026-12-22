@@ -307,6 +307,8 @@ export interface EachLayout {
   placed?: Float64Array;
   /** Each copy's grid row and column (−1 off a grid), in pairs: a Clone's own batch, on a grid. */
   cells?: Int32Array;
+  /** One of a Random Instance's drawings: its copies are others than those of the batches beside it (Shape.packed). */
+  apart?: boolean;
   boxes: Bounds[];
   /** A box around them all: the outline of the shape that stands for them. */
   outline: SubPath[];
@@ -1135,7 +1137,7 @@ function plainBatch(first: Shape | undefined, id: string, expand: () => Geometry
   const corner = (x: number, y: number) => ({ c1: [x, y] as [number, number], c2: [x, y] as [number, number], p: [x, y] as [number, number] });
   const outline: SubPath[] = [{ start: [x0, y0], closed: true, segs: [corner(x1, y0), corner(x1, y1), corner(x0, y1), corner(x0, y0)] } as SubPath];
   const { packed: _packed, ...rest } = first;
-  const layout: EachLayout = { count, drawing: { ...rest, subpaths: source }, fill, stroke, shapes: [], keys: [], elements: [], matrices: [], placed, ...(packed.cells ? { cells: packed.cells } : {}), boxes: [], outline };
+  const layout: EachLayout = { count, drawing: { ...rest, subpaths: source }, fill, stroke, shapes: [], keys: [], elements: [], matrices: [], placed, ...(packed.cells ? { cells: packed.cells } : {}), ...(packed.apart ? { apart: true } : {}), boxes: [], outline };
   const binding: EachBinding = { layout, program, data, fills: held.fills, strokes: held.strokes, stretch: [], version: 1, columns: { values: new Float32Array(0), ok: [] }, columnsKey: '', seeds: null, seedsKey: '', seedsVersion: 0 };
   return { batch: { kind: 'each', binding, frame: new Float32Array(program.formulas.slots), expand, plain: true }, outline };
 }

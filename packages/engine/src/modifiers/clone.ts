@@ -331,6 +331,8 @@ export const clone = defineModifier({
     // that drew it, when each drawing is of one paint and all of the same, so their order between drawings shows nothing.
     if (ctx.packed && ctx.copySource && geo.shapes.length && copies.length) {
       const groups = new Map<Geometry, { merged: Shape; x: number; y: number; box: Box; matrices: number[] }>();
+      // (Copies that Gravity drops are not to lie on one another: of any paints.)
+      const falls = ctx.following?.[0] === 'gravity';
       let style: string | undefined, plain = true;
       for (const [index, k] of copies.entries()) {
         const source = ctx.copySource(index);
@@ -338,7 +340,7 @@ export const clone = defineModifier({
         if (!group) {
           const merged = mergedOf(source);
           const paint = merged && JSON.stringify(merged.style);
-          if (!merged || (style !== undefined && paint !== style)) { plain = false; break; }
+          if (!merged || (style !== undefined && paint !== style && !falls)) { plain = false; break; }
           style = paint!;
           const box = bounds(source);
           groups.set(source, (group = { merged, x: box.x + box.width / 2, y: box.y + box.height / 2, box, matrices: [] }));
@@ -362,7 +364,7 @@ export const clone = defineModifier({
           }
           x0 = Math.min(x0, gx0); y0 = Math.min(y0, gy0); x1 = Math.max(x1, gx1); y1 = Math.max(y1, gy1);
           const { subpaths: from, ...rest } = merged;
-          return { ...rest, subpaths: [], packed: { source: from, matrices, box: [gx0, gy0, gx1, gy1] as [number, number, number, number] } };
+          return { ...rest, subpaths: [], packed: { source: from, matrices, box: [gx0, gy0, gx1, gy1] as [number, number, number, number], apart: true } };
         });
         return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
       }

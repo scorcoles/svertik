@@ -33,7 +33,7 @@ import { faceValues, lookKey, patternColour, textureUniforms, reliefKind, relief
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
-import { fallOf, type Fall } from './fall';
+import { castOf, fallOf, type Fall } from './fall';
 import { fluidFits } from './fluid';
 import { heightMapOf } from './height';
 import { gridTexture } from './grids';
@@ -1548,7 +1548,13 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           built.version = binding.version;
           built.seedsVersion = binding.seedsVersion;
         }
-        if (built.flock && swarm && !lent) { updateFlock(built.flock, swarm, tables); flocks.push(built.flock); crew.flocks.set(swarm.key, built.flock); }
+        if (built.flock && swarm && !lent) { updateFlock(built.flock, swarm, tables);
+          if (swarm.fall?.from !== undefined) {
+            const { fall, fresh } = fallOf(swarm.fall, frame);
+            if (fresh) falls.push(fall);
+            castOf(fall, built.flock.state, swarm.fall.from, swarm.count);
+          } else flocks.push(built.flock);
+          crew.flocks.set(swarm.key, built.flock); }
         if (built.settle && settle && built.settleVersion !== settle.version) { (built.settle.array as Float32Array).set(settle.to); built.settle.needsUpdate = true; built.settleVersion = settle.version; }
         const { uniforms, mesh } = built;
         uniforms.frame.forEach((u, i) => { u.value = batch.frame[i]; });

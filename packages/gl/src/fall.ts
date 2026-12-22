@@ -26,6 +26,8 @@ const NEAR = 40;
 export const MOST_WALLS = 1024;
 /** How fast a Solid pushes out what it has deep inside it (units a second): it isn't thrown. */
 const EASE_OUT = 3;
+/** Bodies drawn into each other: how much speed a push between them gives at most in a step (units a second), and how deep (of a ball) they still are so. */
+const NUDGE = 0.5, INTO = 0.1;
 /** Planes of the room: the floor, four walls and the ceiling. */
 const PLANES = 6;
 /** Bodies spinning down by this much a second, as air would slow them. */
@@ -42,6 +44,8 @@ export interface Fall {
   uniforms: Record<string, N>;
   /** One step's passes: where each ball is, what pushes it, and how its body moves; then the rows of each solid. */
   near: N; places: N; forces: N; hits: N | null; moves: N; placings: N[];
+  /** Flat copies of several drawings: what writes each drawing's places. */
+  casts: WeakMap<object, N>;
   /** The Solids' outlines (flat drawings): each stretch where it will be at the frame's end, and its ends' speeds. */
   outlines: N | null;
   /** Where they were at the last frame's end. */
@@ -63,18 +67,25 @@ const falls = new Map<string, Fall>();
 const rotate = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 const unrotate = (q: N, v: N): N => rotate(vec4(q.xyz.negate(), q.w), v);
 
-/** `state`: flat copies' places (x, y, and their turn's cosine and sine), as a Swarm's (flock.ts), instead of rows. */
+/** Where flat bodies are (x, y, and their turn's cosine and sine), written for `count` copies as a Swarm's (flock.ts), from body `from` on. */
+const placing = (state: N, { pos, rot }: Pick<Fall['buffers'], 'pos' | 'rot'>, unit: N, from: number, count: number): N => Fn(() => {
+  // (Held in the plane: its turn is about the axis that looks at the viewer.)
+  const b: N = int(instanceIndex).add(from), q: N = rot.element(b).toVar();
+  state.element(instanceIndex).assign(vec4(pos.element(b).xy.mul(unit), float(1).sub(q.z.mul(q.z).mul(2)), q.z.mul(q.w).mul(2)));
+})().compute(Math.max(1, count));
+
+/** `state`: flat copies' places, as a Swarm's (flock.ts), instead of rows. Flat copies of several drawings: none, each drawing's are written by `castOf`. */
 export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const bodies = world.kindOf.length, parts = world.kinds.reduce((n, kind) => n + kind.count * (kind.spheres.length / 4), 0);
   const vec4s = (n: number): N => instancedArray(new Float32Array(Math.max(1, n) * 4), 'vec4');
   const buffers = {
-    // (A shader reads eight buffers at most. pos.w: drawn overlapping others, it doesn't hit them until it is clear of
+    // (A shader reads eight buffers at most. pos.w: drawn overlapping others, they only ease out of each other until it is clear of
     // them; vel.w: how long it has been calm; spin.w: at rest. info: its first ball, how many, how far they reach from
     // its centre and each one's mass; inv: its turning's ease about each of its axes. A ball's speed's w: its body.)
     pos: vec4s(bodies), rot: vec4s(bodies), vel: vec4s(bodies), spin: vec4s(bodies), info: vec4s(bodies), inv: vec4s(bodies),
     local: vec4s(parts), pvel: vec4s(parts),
   };
-  // (A ball's push; its w: 1 if it touched another body's, 2 more if one that came at it woke its body.)
+  // (A ball's push; its w: 1 if it is well into another body's, 2 more if one that came at it woke its body.)
   const ppos = vec4s(parts), force = vec4s(parts);
   // (Each body's neighbours, −1 after the last: found once a step, so a ball only looks at those.)
   const nearby: N = instancedArray(new Int32Array(Math.max(1, bodies) * NEAR), 'int');
@@ -116,9 +127,11 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     const F: N = vec3(0, 0, 0).toVar(), touched: N = float(0).toVar(), woken: N = float(0).toVar();
     // A spring between two balls (or a ball and a wall) as heavy as both together, damped by how hard they meet
     // (the bounce) and rubbing along each other (the friction).
-    const push = (n: N, overlap: N, rel: N, mass: N) => {
+    // (`eased`: bodies drawn into each other, not thrown apart.)
+    const push = (n: N, overlap: N, rel: N, mass: N, eased?: N) => {
       const k: N = mass.mul(W0 * W0), along: N = dot(rel, n).toVar();
       const fn: N = max(float(0), k.mul(overlap).sub(u.damping.mul(mass).mul(W0).mul(along))).toVar();
+      if (eased) If(eased, () => { fn.assign(along.greaterThan(EASE_OUT).select(float(0), min(fn, mass.mul(NUDGE / DT)))); });
       F.addAssign(n.mul(fn));
       const slide: N = rel.sub(n.mul(along)).toVar(), s: N = length(slide).toVar();
       If(s.greaterThan(1e-6), () => { F.subAssign(slide.div(s).mul(min(u.friction.mul(fn), mass.mul(W0 * 0.5).mul(s)))); });
@@ -141,10 +154,10 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
             Loop({ start: first, end: first.add(int(at.y)), type: 'int', condition: '<' }, ({ i: k }: { i: N }) => {
               const o: N = ppos.element(k).toVar(), e: N = o.xyz.sub(me.xyz).toVar(), d2: N = dot(e, e).toVar(), rr: N = o.w.add(me.w).toVar();
               If(d2.lessThan(rr.mul(rr)).and(d2.greaterThan(1e-12)), () => {
-                touched.assign(1);
+                const d: N = sqrt(d2).toVar(), n: N = e.div(d).toVar();
+                If(rr.sub(d).greaterThan(min(o.w, me.w).mul(INTO)), () => { touched.assign(1); });
+                push(n.negate(), rr.sub(d), v.sub(pvel.element(k).xyz), mass, apart.greaterThan(0.5));
                 If(apart.lessThan(0.5), () => {
-                  const d: N = sqrt(d2).toVar(), n: N = e.div(d).toVar();
-                  push(n.negate(), rr.sub(d), v.sub(pvel.element(k).xyz), mass);
                   // (A body at rest is woken by one that comes at it.)
                   If(spin.element(j).w.lessThan(0.5).and(length(vel.element(j).xyz).greaterThan(u.calm)), () => { woken.assign(1); });
                 });
@@ -202,7 +215,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
       touched.assign(max(touched, f.w.mod(2)));
       woken.assign(max(woken, f.w.greaterThanEqual(2).select(float(1), float(0))));
     });
-    // (Drawn overlapping: it stays apart from the others while it still touches one.)
+    // (Drawn overlapping: it eases out of the others while it is still well into one.)
     const ghost: N = p.w.mul(touched);
     If(w.w.greaterThan(0.5).and(woken.lessThan(0.5)).and(u.wake.lessThan(0.5)), () => {
       pos.element(b).assign(vec4(p.xyz, ghost));
@@ -230,12 +243,8 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   })().compute(Math.max(1, bodies));
 
   // Each solid's copies where their bodies are: the turn, and the centre placed less the solid's own centre turned.
-  const rows = state ? [] : world.kinds.map((kind) => [0, 1, 2].map(() => vec4s(kind.count)));
-  const placings = state ? [Fn(() => {
-    // (Held in the plane: its turn is about the axis that looks at the viewer.)
-    const q: N = rot.element(instanceIndex).toVar();
-    state.element(instanceIndex).assign(vec4(pos.element(instanceIndex).xy.mul(u.unit), float(1).sub(q.z.mul(q.z).mul(2)), q.z.mul(q.w).mul(2)));
-  })().compute(Math.max(1, bodies))] : world.kinds.map((kind, k) => Fn(() => {
+  const rows = world.linear ? [] : world.kinds.map((kind) => [0, 1, 2].map(() => vec4s(kind.count)));
+  const placings = state ? [placing(state, buffers, u.unit, 0, bodies)] : world.linear ? [] : world.kinds.map((kind, k) => Fn(() => {
     const b: N = int(instanceIndex).add(kind.offset), q: N = rot.element(b).toVar(), P: N = pos.element(b).xyz.mul(u.unit).toVar();
     const x: N = rotate(q, vec3(1, 0, 0)).toVar(), y: N = rotate(q, vec3(0, 1, 0)).toVar(), z: N = rotate(q, vec3(0, 0, 1)).toVar();
     const c: N = rotate(q, vec3(...kind.centre)).toVar(), o: N = P.sub(c).toVar();
@@ -244,7 +253,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
   })().compute(Math.max(1, kind.count)));
 
-  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, hits, outlines, walls: null, moves, placings, time: 0, pull: null, jumped: false, steps: 0, frame: -1 };
+  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, hits, outlines, walls: null, moves, placings, casts: new WeakMap(), time: 0, pull: null, jumped: false, steps: 0, frame: -1 };
   start(fall);
   return fall;
 }
@@ -327,8 +336,16 @@ export function fallOf(spec: FallSpec, frame: number): { fall: Fall; fresh: bool
   }
   if (fall.frame === frame) return { fall, fresh: false };
   fall.frame = frame;
+  if (fall.world.linear) fall.placings = [];
   updateFall(fall, spec);
   return { fall, fresh: true };
+}
+
+/** One of several flat drawings that fall together, drawn this frame: `state` gets its `count` copies' places (see fallOf). */
+export function castOf(fall: Fall, state: N, from: number, count: number): void {
+  let node = fall.casts.get(state);
+  if (!node) fall.casts.set(state, (node = placing(state, fall.buffers, fall.uniforms.unit, from, count)));
+  if (!fall.placings.includes(node)) fall.placings.push(node);
 }
 
 /** This frame's values, and how many steps it owes. */
