@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { builtins, createEngine, sampleScene, type SceneV1 } from '@svertik/engine';
 import { eachBatchOf } from '../src/each';
+import { stepFall } from '../src/fall';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
 import { tuning } from '../src/tuning';
@@ -55,6 +56,20 @@ describe('Gravity on copies of several drawings on the GPU', () => {
       for (const i of [0, one.count - 1]) expect(world.starts[(one.fall!.from! + i) * 12 + 9]! * world.unit).toBeCloseTo(one.home[i * 2]!, 2);
     });
     expect(new Set(shapes.map((one) => eachBatchOf(one)!.binding.fills[0])).size).toBe(2);
+  });
+
+  it('draws what falls between its last two steps, so it moves as evenly as the frames come', () => {
+    const engine = createEngine(glModifiers(builtins), { locals: true }), painter = createPainter(), seen: [number, number][] = [];
+    // (As a 120 Hz screen: a step every other frame, half a step gone in the one between.)
+    for (let k = 1; k <= 6; k++) {
+      painter.update({ viewBox: [0, 0, 800, 600], shapes: at(engine, random(), k / 120).shapes }, 1);
+      const fall = painter.falls[0]!;
+      seen.push([fall.steps, fall.uniforms.along.value]);
+      stepFall(fall, () => {});
+    }
+    expect(seen.map(([steps]) => steps)).toEqual([1, 0, 1, 0, 1, 0]);
+    seen.forEach(([, along], k) => expect(along).toBeCloseTo(k % 2 ? 1 : 0.5, 6));
+    painter.dispose();
   });
 
   it('leaves the order of a Random Instance of several colours alone when nothing drops it', () => {

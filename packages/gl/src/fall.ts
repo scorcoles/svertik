@@ -40,10 +40,12 @@ export interface Fall {
   parts: number;
   /** Per solid: its copies' rows, the buffers its mesh reads as `copy0`…`copy2`. */
   rows: N[][];
-  buffers: Record<'pos' | 'rot' | 'vel' | 'spin' | 'info' | 'inv' | 'local' | 'pvel', N>;
+  buffers: Record<'pos' | 'rot' | 'vel' | 'spin' | 'info' | 'inv' | 'local' | 'pvel' | 'wasPos' | 'wasRot', N>;
   uniforms: Record<string, N>;
   /** One step's passes: where each ball is, what pushes it, and how its body moves; then the rows of each solid. */
   near: N; places: N; forces: N; hits: N | null; moves: N; placings: N[];
+  /** Before a frame's last step: where each body is kept, to be drawn between that and where it ends. */
+  keeps: N;
   /** Flat copies of several drawings: what writes each drawing's places. */
   casts: WeakMap<object, N>;
   /** The Solids' outlines (flat drawings): each stretch where it will be at the frame's end, and its ends' speeds. */
@@ -52,7 +54,9 @@ export interface Fall {
   walls: Float32Array | null;
   /** They moved in the last frame: their speeds are to be taken off if they stop. */
   moving?: boolean;
+  /** The time its last step reaches (up to a step past the frame's), and that of the last frame it was asked for. */
   time: number;
+  asked: number;
   /** The pull of its last steps: when it changes, whatever was at rest wakes. */
   pull: string | null;
   jumped: boolean;
@@ -67,11 +71,19 @@ const falls = new Map<string, Fall>();
 const rotate = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 const unrotate = (q: N, v: N): N => rotate(vec4(q.xyz.negate(), q.w), v);
 
+/** Where a body is at the frame's own time, between its last two steps (`along`: 0 the one before, 1 the last). */
+const between = ({ pos, rot, wasPos, wasRot }: Fall['buffers'], along: N, b: N): { at: N; turn: N } => {
+  const now: N = rot.element(b).toVar(), was: N = wasRot.element(b).toVar();
+  // (A turn and its opposite are the same one: the near way round.)
+  const near: N = was.mul(dot(was, now).lessThan(0).select(float(-1), float(1)));
+  return { at: mix(wasPos.element(b).xyz, pos.element(b).xyz, along).toVar(), turn: normalize(near.add(now.sub(near).mul(along))).toVar() };
+};
+
 /** Where flat bodies are (x, y, and their turn's cosine and sine), written for `count` copies as a Swarm's (flock.ts), from body `from` on. */
-const placing = (state: N, { pos, rot }: Pick<Fall['buffers'], 'pos' | 'rot'>, unit: N, from: number, count: number): N => Fn(() => {
+const placing = (state: N, buffers: Fall['buffers'], { unit, along }: Record<string, N>, from: number, count: number): N => Fn(() => {
   // (Held in the plane: its turn is about the axis that looks at the viewer.)
-  const b: N = int(instanceIndex).add(from), q: N = rot.element(b).toVar();
-  state.element(instanceIndex).assign(vec4(pos.element(b).xy.mul(unit), float(1).sub(q.z.mul(q.z).mul(2)), q.z.mul(q.w).mul(2)));
+  const { at, turn: q } = between(buffers, along, int(instanceIndex).add(from));
+  state.element(instanceIndex).assign(vec4(at.xy.mul(unit), float(1).sub(q.z.mul(q.z).mul(2)), q.z.mul(q.w).mul(2)));
 })().compute(Math.max(1, count));
 
 /** `state`: flat copies' places, as a Swarm's (flock.ts), instead of rows. Flat copies of several drawings: none, each drawing's are written by `castOf`. */
@@ -84,6 +96,8 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     // its centre and each one's mass; inv: its turning's ease about each of its axes. A ball's speed's w: its body.)
     pos: vec4s(bodies), rot: vec4s(bodies), vel: vec4s(bodies), spin: vec4s(bodies), info: vec4s(bodies), inv: vec4s(bodies),
     local: vec4s(parts), pvel: vec4s(parts),
+    // (Where it was and how it was turned a step before: it is drawn between both.)
+    wasPos: vec4s(bodies), wasRot: vec4s(bodies),
   };
   // (A ball's push; its w: 1 if it is well into another body's, 2 more if one that came at it woke its body.)
   const ppos = vec4s(parts), force = vec4s(parts);
@@ -91,11 +105,16 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const nearby: N = instancedArray(new Int32Array(Math.max(1, bodies) * NEAR), 'int');
   const u: Record<string, N> = {
     pull: uniform(new Vector3()), friction: uniform(0), damping: uniform(0), collisions: uniform(0), settle: uniform(0), calm: uniform(0), wake: uniform(0), fastest: uniform(1e9),
-    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0),
+    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0), along: uniform(1),
     bodies: uniform(0, 'int'), planeCount: uniform(0, 'int'), unit: uniform(1),
     planes: uniformArray(Array.from({ length: PLANES }, () => new Vector4()), 'vec4'),
   };
-  const { pos, rot, vel, spin, info, inv, local, pvel } = buffers;
+  const { pos, rot, vel, spin, info, inv, local, pvel, wasPos, wasRot } = buffers;
+
+  const keeps = Fn(() => {
+    wasPos.element(instanceIndex).assign(pos.element(instanceIndex));
+    wasRot.element(instanceIndex).assign(rot.element(instanceIndex));
+  })().compute(Math.max(1, bodies));
 
   const near = Fn(() => {
     const b: N = int(instanceIndex).toVar(), p: N = pos.element(b).xyz.toVar(), reach: N = info.element(b).z.toVar(), fast: N = length(vel.element(b).xyz).toVar();
@@ -244,8 +263,8 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
 
   // Each solid's copies where their bodies are: the turn, and the centre placed less the solid's own centre turned.
   const rows = world.linear ? [] : world.kinds.map((kind) => [0, 1, 2].map(() => vec4s(kind.count)));
-  const placings = state ? [placing(state, buffers, u.unit, 0, bodies)] : world.linear ? [] : world.kinds.map((kind, k) => Fn(() => {
-    const b: N = int(instanceIndex).add(kind.offset), q: N = rot.element(b).toVar(), P: N = pos.element(b).xyz.mul(u.unit).toVar();
+  const placings = state ? [placing(state, buffers, u, 0, bodies)] : world.linear ? [] : world.kinds.map((kind, k) => Fn(() => {
+    const { at, turn: q } = between(buffers, u.along!, int(instanceIndex).add(kind.offset)), P: N = at.mul(u.unit).toVar();
     const x: N = rotate(q, vec3(1, 0, 0)).toVar(), y: N = rotate(q, vec3(0, 1, 0)).toVar(), z: N = rotate(q, vec3(0, 0, 1)).toVar();
     const c: N = rotate(q, vec3(...kind.centre)).toVar(), o: N = P.sub(c).toVar();
     rows[k]![0]!.element(instanceIndex).assign(vec4(x.x, y.x, z.x, o.x));
@@ -253,7 +272,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
   })().compute(Math.max(1, kind.count)));
 
-  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, hits, outlines, walls: null, moves, placings, casts: new WeakMap(), time: 0, pull: null, jumped: false, steps: 0, frame: -1 };
+  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, keeps, hits, outlines, walls: null, moves, placings, casts: new WeakMap(), time: 0, asked: 0, pull: null, jumped: false, steps: 0, frame: -1 };
   start(fall);
   return fall;
 }
@@ -303,8 +322,10 @@ function start(fall: Fall): void {
       if (into) { pos[a * 4 + 3] = 1; pos[b * 4 + 3] = 1; }
     }
   }
+  arr(B.wasPos).set(pos); arr(B.wasRot).set(rot);
   for (const n of Object.values(B)) n.value.needsUpdate = true;
   fall.time = 0;
+  fall.asked = 0;
   fall.pull = null;
   fall.walls = null;
   fall.jumped = false;
@@ -344,14 +365,15 @@ export function fallOf(spec: FallSpec, frame: number): { fall: Fall; fresh: bool
 /** One of several flat drawings that fall together, drawn this frame: `state` gets its `count` copies' places (see fallOf). */
 export function castOf(fall: Fall, state: N, from: number, count: number): void {
   let node = fall.casts.get(state);
-  if (!node) fall.casts.set(state, (node = placing(state, fall.buffers, fall.uniforms.unit, from, count)));
+  if (!node) fall.casts.set(state, (node = placing(state, fall.buffers, fall.uniforms, from, count)));
   if (!fall.placings.includes(node)) fall.placings.push(node);
 }
 
 /** This frame's values, and how many steps it owes. */
 export function updateFall(fall: Fall, spec: FallSpec): void {
   const { world } = fall, u = fall.uniforms, time = Math.max(0, spec.time);
-  if (time < fall.time - 1e-9) start(fall);
+  if (time < fall.asked - 1e-9) start(fall);
+  fall.asked = time;
   const pull = spec.pull ?? [0, spec.gravity];
   (u.pull.value as Vector3).set(pull[0]!, pull[1]!, 0);
   u.unit.value = world.unit;
@@ -379,21 +401,27 @@ export function updateFall(fall: Fall, spec: FallSpec): void {
   }
   planes.forEach((p, i) => (u.planes.array[i] as Vector4).set(...p));
   u.planeCount.value = planes.length;
-  let steps = Math.floor((time - fall.time) / STEP + 1e-6);
+  // (Up to the step that reaches this frame's time: it is drawn between that one and the one before, so what falls
+  // moves as evenly as the frames come, whatever the screen's rate.)
+  let steps = Math.ceil((time - fall.time) / STEP - 1e-6);
   fall.steps = 0;
-  if (steps <= 0) return;
+  if (steps <= 0) { u.along.value = alongAt(fall.time - time); return; }
   // (As the engine's: a late frame is not made up for, and the frame after a jump is late for that alone.)
   const jump = steps > JUMP && !fall.jumped;
   const most = jump ? MAX_STEPS : LAG;
   fall.jumped = jump;
   if (steps > most) { fall.time = time - most * STEP; steps = most; }
   fall.steps = steps;
+  u.along.value = alongAt(fall.time + steps * STEP - time);
   // (Rest after counts from the last change of the pull: what floats still until it starts to fall must fall.)
   const now = pull.map((v) => v.toFixed(6)).join();
   const other = raiseWalls(fall, spec.walls ?? NONE, steps);
   u.wake.value = other || (fall.pull !== null && now !== fall.pull) ? 1 : 0;
   fall.pull = now;
 }
+
+/** How far between its last two steps a frame is that comes `ahead` seconds before the last. */
+const alongAt = (ahead: number) => Math.min(1, Math.max(0, 1 - ahead / STEP));
 
 const NONE = new Float32Array(0);
 /**
@@ -422,6 +450,7 @@ function raiseWalls(fall: Fall, walls: Float32Array, steps: number): boolean {
 /** Runs the steps a fall owes (`compute`: the renderer's), then places its copies. */
 export function stepFall(fall: Fall, compute: (node: unknown) => void): void {
   for (let k = 0; k < fall.steps; k++) {
+    if (k === fall.steps - 1) compute(fall.keeps);
     compute(fall.near);
     for (let s = 0; s < SUB; s++) {
       compute(fall.places); compute(fall.forces);
