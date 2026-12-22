@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Fixed
+- Each's Where on the GPU: the elements it leaves out stay as they are (every copy took the nested effects when the Each was the last effect).
+
 ## 0.0.83
 
 ### Changed

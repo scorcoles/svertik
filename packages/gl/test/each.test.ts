@@ -59,6 +59,32 @@ describe('svertikGL Each', () => {
     }
   });
 
+  it('leaves alone the copies its Where leaves out', () => {
+    const where = { $expr: '1 - mod(element.index + floor(scene.time), 2)', fallback: 1 };
+    const only = (children: unknown[], params: unknown = { where }) => ({ ...each(children), params });
+    const fade = { id: 'o', type: 'opacity', params: { opacity: 0.3 } };
+    for (const children of [[turn, noise, nudge, fade], [{ id: 'h', type: 'transform', params: { scale: 0.2 } }]]) {
+      const s = scene([clone, only(children)]), a = gpu(), b = cpu();
+      for (const t of [0, 1.2]) {
+        const g = at(a, s, t), c = at(b, s, t);
+        expect(g.shapes).toHaveLength(1);
+        const batch = eachBatchOf(g.shapes[0])!;
+        c.shapes.forEach((shape, i) => {
+          const copy = copyOf(batch, i), on = (i + Math.floor(t)) % 2 === 0;
+          close(multiply(copy.after, copy.before), shape.local!.shape.instance!.matrix);
+          expect(copy.opacity).toBeCloseTo(on && (children as unknown[]).includes(fade) ? 0.3 : 1, 6);
+          if (copy.noise && !on) expect(copy.noise.amount).toBeCloseTo(0, 6);
+        });
+      }
+    }
+    // A colour of a palette has nothing to go back to: the engine's.
+    const s = scene([clone, only([palette])]);
+    expect(at(gpu(), s, 0).shapes.map((x) => x.style.stroke)).toEqual(at(cpu(), s, 0).shapes.map((x) => x.style.stroke));
+    // The same for all: none.
+    const none = scene([clone, only([nudge], { where: 0 })]), matrices = (g: Geometry) => g.shapes.map((x) => x.local!.shape.instance!.matrix);
+    expect(matrices(at(gpu(), none, 0))).toEqual(matrices(at(cpu(), none, 0)));
+  });
+
   it('keeps what does not change: the copies\' floats are written once', () => {
     const s = scene([clone, each([turn, palette, noise])]);
     const engine = gpu();

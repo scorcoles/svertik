@@ -175,8 +175,14 @@ function patchWeight(formulas: Formulas, looks: readonly PatchLook[], seeds: Eac
   return { op: 'once', a: before! };
 }
 
-function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): EachProgram | null {
+function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null, where?: unknown): EachProgram | null {
   const formulas = createFormulas();
+  // Each's Where: a copy it leaves out takes every nested value at its neutral, so nothing happens to it. What has
+  // no neutral (a colour of a palette, another shape, a way to a counterpart) stays the engine's.
+  const only = where === undefined ? null : isNumericExpression(where) ? formulas.add(where) : null;
+  if (where !== undefined && !only) return null;
+  const gate: Op | null = only && { op: 'once', a: { op: 'call', name: 'step', args: [{ op: 'const', value: 1e-6 }, only.root] } };
+  const gated = (formula: Formula, neutral: number) => (gate ? weightedBy(formula, neutral, gate) : formula);
   const steps: EachStep[] = [];
   const fixedColors: ResolvedModifier[] = [];
   let noise: EachProgram['noise'] = null;
@@ -198,6 +204,7 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
     if (!child.enabled) continue;
     if (child.children.length) return null;
     const p = child.params;
+    if (gate && !(['transform', 'rotate3d', 'noise', 'opacity'].includes(child.def.type) || (child.def.type === 'color' && p.mode === 'shift' && Object.values(p).some(hasFormula)))) return null;
     if (child.def.type === 'transform') {
       if (!Array.isArray(p.pivot)) return null;
       const even = number(p.scaleX, 1) && number(p.scaleY, 1);
@@ -205,12 +212,12 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       if (!even && noise) return null;
       const [x, y, rotation, scale, scaleX, scaleY, fx, fy] = [p.x, p.y, p.rotation, p.scale, p.scaleX, p.scaleY, p.pivot[0], p.pivot[1]].map(add);
       if (!x || !y || !rotation || !scale || !scaleX || !scaleY || !fx || !fy) return null;
-      steps.push({ type: 'transform', x, y, rotation, scale, scaleX, scaleY, even, pivot: [fx, fy] });
+      steps.push({ type: 'transform', x: gated(x, 0), y: gated(y, 0), rotation: gated(rotation, 0), scale: gated(scale, 1), scaleX: gated(scaleX, 1), scaleY: gated(scaleY, 1), even, pivot: [fx, fy] });
     } else if (child.def.type === 'noise') {
       if (noise || steps.some((s) => s.type === 'project')) return null;
       const [amount, scale, evolution, seed] = [p.amount, p.scale, p.evolution, p.seed].map(add);
       if (!amount || !scale || !evolution || !seed) return null;
-      steps.push((noise = { type: 'noise', amount, scale, evolution, seed }));
+      steps.push((noise = { type: 'noise', amount: gated(amount, 0), scale, evolution, seed }));
     } else if (child.def.type === 'shapevalues') {
       // First of all: the drawing itself, before anything moves it.
       if (steps.length || !shape) return null;
@@ -229,7 +236,7 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       if (noise || steps.some((s) => s.type === 'project') || !Array.isArray(p.pivot)) return null;
       const [rotateX, rotateY, rotateZ, translateZ, perspective, fx, fy] = [p.rotateX, p.rotateY, p.rotateZ, p.translateZ, p.perspective, p.pivot[0], p.pivot[1]].map(add);
       if (!rotateX || !rotateY || !rotateZ || !translateZ || !perspective || !fx || !fy) return null;
-      steps.push({ type: 'project', rotateX, rotateY, rotateZ, translateZ, perspective, pivot: [fx, fy] });
+      steps.push({ type: 'project', rotateX: gated(rotateX, 0), rotateY: gated(rotateY, 0), rotateZ: gated(rotateZ, 0), translateZ: gated(translateZ, 0), perspective, pivot: [fx, fy] });
     } else if (child.def.type === 'arrange') {
       // Each copy's way to its counterpart, kept per copy (see arranged); Amount takes it that far along.
       const amount = add(p.amount);
@@ -247,7 +254,7 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
     } else if (child.def.type === 'opacity') {
       const opacity = add(p.opacity);
       if (!opacity) return null;
-      steps.push({ type: 'opacity', opacity });
+      steps.push({ type: 'opacity', opacity: gated(opacity, 1) });
     } else if (child.def.type === 'keep') {
       // Only under a weight (see weightedChildren): a copy its Where leaves out is hidden when its draw falls under
       // its weight, as the engine's Keep does.
@@ -274,7 +281,7 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null): 
       if (p.mode === 'shift' && Object.entries(p).every(([key, value]) => key === 'hue' || key === 'saturation' || key === 'lightness' || !hasFormula(value))) {
         const [hue, saturation, lightness] = [p.hue, p.saturation, p.lightness].map(add);
         if (!hue || !saturation || !lightness) return null;
-        steps.push({ type: 'shift', hue, saturation, lightness, target });
+        steps.push({ type: 'shift', hue: gated(hue, 0), saturation: gated(saturation, 0), lightness: gated(lightness, 0), target });
         continue;
       }
       // …or a palette chosen by its index.
@@ -521,13 +528,13 @@ const programs = new Map<string, EachProgram | null>();
 const layouts = new WeakMap<Geometry, Map<number, EachLayout[] | null>>();
 const bindings = new WeakMap<EachLayout, Map<EachProgram, EachBinding | null>>();
 
-function programOf(children: readonly ResolvedModifier[], shape: Rebuilt | null): EachProgram | null {
+function programOf(children: readonly ResolvedModifier[], shape: Rebuilt | null, where?: unknown): EachProgram | null {
   // A Shape's program also depends on what its values do to the drawing.
   const shaped = children.flatMap((c) => (c.enabled && c.def.type === 'shapevalues' ? Object.keys(c.params).map((key) => (shape ? stretchOf(shape, key)?.axis ?? null : null)) : []));
-  const key = JSON.stringify([children.map((c) => [c.def.type, c.enabled, c.params, c.children.length]), shaped]);
+  const key = JSON.stringify([children.map((c) => [c.def.type, c.enabled, c.params, c.children.length]), shaped, where ?? null]);
   if (!programs.has(key)) {
     if (programs.size > 256) programs.clear();
-    programs.set(key, compile(children, shape));
+    programs.set(key, compile(children, shape, where));
   }
   return programs.get(key)!;
 }
@@ -549,7 +556,7 @@ function batchesOf(geo: Geometry, seed: number, ctx: ModifierContext, expand: ()
 }
 
 function batchOf(layout: EachLayout, ctx: ModifierContext, expand: () => Geometry): EachBatch | null {
-  const program = programOf(ctx.children, ctx.rebuild ? { source: layout.drawing.subpaths, rebuild: ctx.rebuild } : null);
+  const program = programOf(ctx.children, ctx.rebuild ? { source: layout.drawing.subpaths, rebuild: ctx.rebuild } : null, ctx.perElement?.where);
   if (!program) return null;
   let byProgram = bindings.get(layout);
   if (!byProgram) bindings.set(layout, (byProgram = new Map()));
@@ -732,6 +739,8 @@ export const deferredEach: ModifierDef<any> = {
   ...realEach,
   batchesOf: ['dust'],
   apply(geo, p, ctx) {
+    // Where the same for every element (no element.* in it): all of them or none.
+    if (ctx.perElement?.where === undefined && p.where <= 0) return geo;
     // After Dust: its nested effects added to the grains' chain.
     if (geo.shapes.some((shape) => eachBatchOf(shape)?.chain)) {
       const packs = !ctx.perElement?.where ? chainOf(geo) : null;
