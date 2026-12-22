@@ -127,7 +127,9 @@ const json = JSON.parse(Deno.readTextFileSync(file));
 const scene = json.scene ?? json;
 const time = Number(at), scale = Number(scaleArg);
 const engine = createEngine(glModifiers(builtins), { locals: true });
-const geo = engine.evaluateDocument({ ...sampleScene(scene, time), at: time }).geometry;
+// (Only for its size: with a fixed document any time will do, and time 0 has no simulation to catch up with on the CPU.)
+const sizedAt = scene.document ? 0 : time;
+const geo = engine.evaluateDocument({ ...sampleScene(scene, sizedAt), at: sizedAt }).geometry;
 const [, , vw, vh] = geo.viewBox as number[];
 canvas.width = Math.max(1, Math.round(vw * scale));
 canvas.height = Math.max(1, Math.round(vh * scale));

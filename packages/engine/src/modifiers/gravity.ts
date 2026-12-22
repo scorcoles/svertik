@@ -47,7 +47,7 @@ export const gravity = defineModifier({
     const fall = ctx.solids && geo.shapes.every((shape) => !!solidBatchOf(shape)) ? fallOnGPU : fall3d;
     if (!ctx.inWorld && geo.solid3d && geo.solid3d.shapes === geo.shapes) return fall(geo, geo.solid3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
     if (!ctx.inWorld && geo.solids3d && geo.solids3d.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i]) && geo.solids3d.reduce((n, one) => n + one.shapes.length, 0) === geo.shapes.length) return fall(geo, geo.solids3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
-    const force = forceOf(p, ctx);
+    const force = gravityPull(p, ctx);
     const mark = (g: Geometry): Geometry => ({ ...g, shapes: g.shapes.map((shape) => withTags(shape, { force })) });
     const marked = mark(geo);
     // Inside a group with Physics, that Physics owns the clock, the contacts and the bodies.
@@ -69,14 +69,14 @@ export interface Fall { pull?: string; marked?: Geometry }
 export function fallTogether(parts: { geo: Geometry; weight: number }[], params: Record<string, unknown>, ctx: ModifierContext, kept: Fall = {}): Geometry[] {
   const p = resolveParams(gravity.params, params), whole: ModifierContext = { ...ctx, bounds: ctx.whole ?? ctx.bounds, children: [], weight: undefined, element: undefined };
   if (!ctx.inWorld && !(p.time > 0)) return parts.map((part) => part.geo);
-  const forces = new Map<number, ReturnType<typeof forceOf>>();
+  const forces = new Map<number, ReturnType<typeof gravityPull>>();
   // Each element's number, if the drawing has them (a Clone's copies, letters): nothing to write and put back then.
   const partOf = new Map<number, number>();
   const numbered = parts.every(({ geo }, i) => geo.shapes.every(({ clone }) => clone !== undefined && clone >= 0 && (partOf.get(clone) ?? i) === i && !!partOf.set(clone, i)));
-  const pull = JSON.stringify([forceOf(p, whole), numbered]);
+  const pull = JSON.stringify([gravityPull(p, whole), numbered]);
   const shapes = kept.pull === pull ? [] : parts.flatMap(({ geo, weight }, i) => {
     let force = forces.get(weight);
-    if (!force) forces.set(weight, (force = forceOf({ ...p, gravity: p.gravity * weight }, whole)));
+    if (!force) forces.set(weight, (force = gravityPull({ ...p, gravity: p.gravity * weight }, whole)));
     return geo.shapes.map((shape) => withTags(shape, numbered ? { force } : { force, clone: i }));
   });
   // (The same elements under the same pull: the very same drawing, so Physics knows it without reading it again.)
@@ -103,7 +103,7 @@ const worldOf = (p: { time: number; collisions: boolean; solids: string[]; frict
  * bottom edge, or at Floor position in the drawing's box; Floor rotation from the scene's horizon), in this stack's
  * coordinates: worked out in the scene (where "down" and the horizon are) and brought back.
  */
-function forceOf(p: { gravity: number; floorAt: string; floor: [number, number]; rotation: number }, ctx: ModifierContext) {
+export function gravityPull(p: { gravity: number; floorAt: string; floor: [number, number]; rotation: number }, ctx: ModifierContext) {
   const frame = ctx.scene?.documentFrame ?? ctx.scene?.frame;
   const onDocument: Vec2 | null = p.floorAt === 'document' && ctx.scene?.document && frame
     ? apply(ctx.scene.document, [frame.x + frame.width / 2, frame.y + frame.height]) as Vec2 : null;

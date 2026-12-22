@@ -2,10 +2,11 @@
 // once. Each copy's place and heading live in a storage buffer that the batch's vertex shader reads (batch.ts), so
 // nothing comes back to the CPU. Same forces and the same values as the engine's, not the same numbers: each one
 // looks at every other (or an even sample of them in a very large flock) instead of a grid's cells.
-import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_OBSTACLES, SWARM_SOLIDS, SWARM_WALLS, FIELD_CELLS, flownOver, WALL_GAP, WALL_ROOM, type FlowSpec, type SolidField, type SwarmObstacles, type WindSpec } from '@svertik/engine';
+import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_OBSTACLES, SWARM_SOLIDS, SWARM_WALLS, FIELD_CELLS, flownOver, type FallSpec, WALL_GAP, WALL_ROOM, type FlowSpec, type SolidField, type SwarmObstacles, type WindSpec } from '@svertik/engine';
 import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sign, sin, sqrt, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { Vector2, Vector3, type BufferAttribute } from 'three';
 import { airNode, airUniforms, setAir } from './air';
+import { createFall, stepFall, updateFall, type Fall } from './fall';
 import { noiseNode, type NoiseTables } from './deform';
 import { createFluid3 } from './fluid3';
 import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
@@ -68,9 +69,13 @@ export interface FlockSpec {
   /** What carries them besides where they fly: the air of a Wind, or the fluid of a Flow (in its place). */
   wind?: WindSpec | null;
   flow?: FlowSpec | null;
+  /** Not a flock but bodies that fall (Gravity on flat copies, flatfall.ts): `home` is each one's centre. */
+  fall?: FallSpec;
 }
 
 export interface Flock {
+  /** What moves them instead of its own steps, when they fall. */
+  falling?: Fall;
   key: string;
   count: number;
   /**
@@ -355,6 +360,16 @@ const repack = (from: ArrayLike<number>, to: Float32Array, each: number, count: 
 export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables): void {
   const u = flock.uniforms, time = Math.max(0, spec.time), started = `${spec.count}|${spec.seed}`;
   flock.orient.value = spec.orient ? 1 : 0;
+  if (spec.fall) {
+    if (!flock.falling || flock.falling.world !== spec.fall.world) {
+      flock.falling = createFall(spec.fall.key, spec.fall.world, flock.state);
+      (flock.home.value.array as Float32Array).set(spec.home);
+      flock.home.value.needsUpdate = true;
+    }
+    updateFall(flock.falling, spec.fall);
+    flock.steps = flock.falling.steps;
+    return;
+  }
   flock.steps = 0;
   flock.flow = flock.fluid ? spec.flow ?? null : null;
   if (flock.fluid && flock.flow) { updateFluid(flock.fluid, flock.flow, tables); u.catch.value = Math.max(0, flock.flow.catch); }
@@ -446,6 +461,7 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
 
 /** Runs the steps a flock owes (`compute`: the renderer's), its clock moving on with each. */
 export function stepFlock(flock: Flock, compute: (node: unknown) => void): void {
+  if (flock.falling) { stepFall(flock.falling, compute); flock.steps = 0; return; }
   // The fluid that carries it takes a step every few of its own, as long as all of them (as for Particles): once a
   // frame while playing.
   const { fluid, flow, steps } = flock;

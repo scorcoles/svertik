@@ -4,8 +4,8 @@
 // and turn it. Each copy's three rows live in buffers that the solid's vertex shader reads as its copy rows
 // (solids.ts), so nothing comes back to the CPU: the engine only says where they started.
 import type { FallSpec, FallWorld } from '@svertik/engine';
-import { Fn, If, Loop, cross, dot, float, instanceIndex, instancedArray, int, length, max, min, normalize, sqrt, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
-import { Vector4 } from 'three';
+import { Break, Fn, If, Loop, cross, dot, float, instanceIndex, instancedArray, int, length, max, min, normalize, sqrt, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Vector3, Vector4 } from 'three';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -20,6 +20,8 @@ const W0 = 0.35 / DT;
 const LAG = 8;
 const JUMP = 30;
 const MAX_STEPS = 600;
+/** Others a body looks at in a step, at most: those its reach may come to in that time. */
+const NEAR = 40;
 /** Planes of the room: the floor, four walls and the ceiling. */
 const PLANES = 6;
 /** Bodies spinning down by this much a second, as air would slow them. */
@@ -35,10 +37,10 @@ export interface Fall {
   buffers: Record<'pos' | 'rot' | 'vel' | 'spin' | 'info' | 'inv' | 'local' | 'pvel', N>;
   uniforms: Record<string, N>;
   /** One step's passes: where each ball is, what pushes it, and how its body moves; then the rows of each solid. */
-  places: N; forces: N; moves: N; placings: N[];
+  near: N; places: N; forces: N; moves: N; placings: N[];
   time: number;
   /** The pull of its last steps: when it changes, whatever was at rest wakes. */
-  pull: number | null;
+  pull: string | null;
   jumped: boolean;
   /** Steps to run before this frame is drawn (the view runs them). */
   steps: number;
@@ -51,7 +53,8 @@ const falls = new Map<string, Fall>();
 const rotate = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 const unrotate = (q: N, v: N): N => rotate(vec4(q.xyz.negate(), q.w), v);
 
-function createFall(key: string, world: FallWorld): Fall {
+/** `state`: flat copies' places (x, y, and their turn's cosine and sine), as a Swarm's (flock.ts), instead of rows. */
+export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const bodies = world.kindOf.length, parts = world.kinds.reduce((n, kind) => n + kind.count * (kind.spheres.length / 4), 0);
   const vec4s = (n: number): N => instancedArray(new Float32Array(Math.max(1, n) * 4), 'vec4');
   const buffers = {
@@ -63,12 +66,31 @@ function createFall(key: string, world: FallWorld): Fall {
   };
   // (A ball's push; its w: 1 if it touched another body's, 2 more if one that came at it woke its body.)
   const ppos = vec4s(parts), force = vec4s(parts);
+  // (Each body's neighbours, −1 after the last: found once a step, so a ball only looks at those.)
+  const nearby: N = instancedArray(new Int32Array(Math.max(1, bodies) * NEAR), 'int');
   const u: Record<string, N> = {
-    gravity: uniform(0), friction: uniform(0), damping: uniform(0), collisions: uniform(0), settle: uniform(0), calm: uniform(0), wake: uniform(0), fastest: uniform(1e9),
+    pull: uniform(new Vector3()), friction: uniform(0), damping: uniform(0), collisions: uniform(0), settle: uniform(0), calm: uniform(0), wake: uniform(0), fastest: uniform(1e9),
     bodies: uniform(0, 'int'), planeCount: uniform(0, 'int'), unit: uniform(1),
     planes: uniformArray(Array.from({ length: PLANES }, () => new Vector4()), 'vec4'),
   };
   const { pos, rot, vel, spin, info, inv, local, pvel } = buffers;
+
+  const near = Fn(() => {
+    const b: N = int(instanceIndex).toVar(), p: N = pos.element(b).xyz.toVar(), reach: N = info.element(b).z.toVar(), fast: N = length(vel.element(b).xyz).toVar();
+    const found: N = int(0).toVar(), first: N = b.mul(NEAR).toVar();
+    If(u.collisions.greaterThan(0.5), () => {
+      Loop({ start: int(0), end: u.bodies, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+        const j: N = i.toVar();
+        If(j.notEqual(b).and(found.lessThan(NEAR)), () => {
+          const to: N = pos.element(j).xyz.sub(p).toVar();
+          // (As far as both may go in the step, and what gravity and a push may add.)
+          const far: N = reach.add(info.element(j).z).mul(1.05).add(fast.add(length(vel.element(j).xyz)).mul(STEP * 1.5)).toVar();
+          If(dot(to, to).lessThan(far.mul(far)), () => { nearby.element(first.add(found)).assign(j); found.addAssign(1); });
+        });
+      });
+    });
+    If(found.lessThan(NEAR), () => { nearby.element(first.add(found)).assign(int(-1)); });
+  })().compute(Math.max(1, bodies));
 
   const places = Fn(() => {
     const owner: N = pvel.element(instanceIndex).w.toVar(), b: N = int(owner).toVar(), q: N = rot.element(b).toVar(), l: N = local.element(instanceIndex).toVar();
@@ -97,9 +119,10 @@ function createFall(key: string, world: FallWorld): Fall {
     });
     // The other bodies' balls, of those whose reach it is within.
     If(u.collisions.greaterThan(0.5), () => {
-      Loop({ start: int(0), end: u.bodies, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
-        const j: N = i.toVar();
-        If(j.notEqual(b), () => {
+      Loop({ start: int(0), end: int(NEAR), type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+        const j: N = nearby.element(b.mul(NEAR).add(i)).toVar();
+        If(j.lessThan(0), () => { Break(); });
+        If(j.greaterThanEqual(0), () => {
           const at: N = info.element(j).toVar(), to: N = pos.element(j).xyz.sub(me.xyz).toVar(), reach: N = at.z.add(me.w);
           If(dot(to, to).lessThan(reach.mul(reach)), () => {
             const theirs: N = at.w, mass: N = mine.mul(theirs).div(mine.add(theirs)).toVar(), apart: N = max(ghost, pos.element(j).w).toVar();
@@ -141,7 +164,7 @@ function createFall(key: string, world: FallWorld): Fall {
       pos.element(b).assign(vec4(p.xyz, ghost));
     }).Else(() => {
       // Its weight is 1: the pushes are its speeding up, and gravity.
-      const speed: N = v.xyz.add(F.add(vec3(0, u.gravity, 0)).mul(DT)).toVar();
+      const speed: N = v.xyz.add(F.add(u.pull).mul(DT)).toVar();
       const fast: N = length(speed).toVar();
       If(fast.greaterThan(u.fastest), () => { speed.mulAssign(u.fastest.div(fast)); });
       // Turned about its own axes, as easily as its shape lets it about each.
@@ -163,8 +186,12 @@ function createFall(key: string, world: FallWorld): Fall {
   })().compute(Math.max(1, bodies));
 
   // Each solid's copies where their bodies are: the turn, and the centre placed less the solid's own centre turned.
-  const rows = world.kinds.map((kind) => [0, 1, 2].map(() => vec4s(kind.count)));
-  const placings = world.kinds.map((kind, k) => Fn(() => {
+  const rows = state ? [] : world.kinds.map((kind) => [0, 1, 2].map(() => vec4s(kind.count)));
+  const placings = state ? [Fn(() => {
+    // (Held in the plane: its turn is about the axis that looks at the viewer.)
+    const q: N = rot.element(instanceIndex).toVar();
+    state.element(instanceIndex).assign(vec4(pos.element(instanceIndex).xy.mul(u.unit), float(1).sub(q.z.mul(q.z).mul(2)), q.z.mul(q.w).mul(2)));
+  })().compute(Math.max(1, bodies))] : world.kinds.map((kind, k) => Fn(() => {
     const b: N = int(instanceIndex).add(kind.offset), q: N = rot.element(b).toVar(), P: N = pos.element(b).xyz.mul(u.unit).toVar();
     const x: N = rotate(q, vec3(1, 0, 0)).toVar(), y: N = rotate(q, vec3(0, 1, 0)).toVar(), z: N = rotate(q, vec3(0, 0, 1)).toVar();
     const c: N = rotate(q, vec3(...kind.centre)).toVar(), o: N = P.sub(c).toVar();
@@ -173,7 +200,7 @@ function createFall(key: string, world: FallWorld): Fall {
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
   })().compute(Math.max(1, kind.count)));
 
-  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, places, forces, moves, placings, time: 0, pull: null, jumped: false, steps: 0, frame: -1 };
+  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, moves, placings, time: 0, pull: null, jumped: false, steps: 0, frame: -1 };
   start(fall);
   return fall;
 }
@@ -199,15 +226,23 @@ function start(fall: Fall): void {
     rot.set(quatOf(s), b * 4);
     vel.fill(0, b * 4, b * 4 + 4); spin.fill(0, b * 4, b * 4 + 4);
     const n = spheres.length / 4;
-    info.set([part, n, reach[kind]!, 1 / n], b * 4);
-    inv.set([...ease[kind]!, 0], b * 4);
-    for (let i = 0; i < n; i++, part++) { local.set(spheres.subarray(i * 4, i * 4 + 4), part * 4); pvel.set([0, 0, 0, b], part * 4); }
+    // (A flat copy: its discs as its own matrix has them, and turned only in the plane.)
+    const l = world.linear?.subarray(b * 4, b * 4 + 4), grown = l ? Math.sqrt(Math.abs(l[0]! * l[3]! - l[1]! * l[2]!)) : 1, first = part;
+    let far = l ? 0 : reach[kind]!;
+    for (let i = 0; i < n; i++, part++) {
+      const [x, y, z, r] = spheres.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number];
+      local.set(l ? [l[0]! * x + l[2]! * y, l[1]! * x + l[3]! * y, 0, r * grown] : [x, y, z, r], part * 4);
+      if (l) far = Math.max(far, Math.hypot(local[part * 4]!, local[part * 4 + 1]!) + r * grown);
+      pvel.set([0, 0, 0, b], part * 4);
+    }
+    info.set([first, n, far, 1 / n], b * 4);
+    inv.set(l ? [0, 0, 1 / Math.max((world.kinds[kind]!.turning ?? 1) * grown * grown, 1e-6), 0] : [...ease[kind]!, 0], b * 4);
   }
   // Drawn overlapping (closer than their reach, and some balls into each other): apart until clear.
   if (fall.bodies <= 3000 && world.collisions) {
-    const ball = (b: number, i: number) => { const s = world.starts.subarray(b * 12, b * 12 + 12), l = world.kinds[world.kindOf[b]!]!.spheres; const x = l[i * 4]!, y = l[i * 4 + 1]!, z = l[i * 4 + 2]!; return [s[0]! * x + s[1]! * y + s[2]! * z + s[9]!, s[3]! * x + s[4]! * y + s[5]! * z + s[10]!, s[6]! * x + s[7]! * y + s[8]! * z + s[11]!, l[i * 4 + 3]!] as const; };
+    const ball = (b: number, i: number) => { const s = world.starts.subarray(b * 12, b * 12 + 12), at = (info[b * 4]! + i) * 4, x = local[at]!, y = local[at + 1]!, z = local[at + 2]!; return [s[0]! * x + s[1]! * y + s[2]! * z + s[9]!, s[3]! * x + s[4]! * y + s[5]! * z + s[10]!, s[6]! * x + s[7]! * y + s[8]! * z + s[11]!, local[at + 3]!] as const; };
     for (let a = 0; a < fall.bodies; a++) for (let b = a + 1; b < fall.bodies; b++) {
-      const ra = reach[world.kindOf[a]!]!, rb = reach[world.kindOf[b]!]!, d = Math.hypot(pos[a * 4]! - pos[b * 4]!, pos[a * 4 + 1]! - pos[b * 4 + 1]!, pos[a * 4 + 2]! - pos[b * 4 + 2]!);
+      const ra = info[a * 4 + 2]!, rb = info[b * 4 + 2]!, d = Math.hypot(pos[a * 4]! - pos[b * 4]!, pos[a * 4 + 1]! - pos[b * 4 + 1]!, pos[a * 4 + 2]! - pos[b * 4 + 2]!);
       if (d >= ra + rb) continue;
       const na = info[a * 4 + 1]!, nb = info[b * 4 + 1]!;
       let into = false;
@@ -247,9 +282,16 @@ export function fallOf(spec: FallSpec, frame: number): { fall: Fall; fresh: bool
   }
   if (fall.frame === frame) return { fall, fresh: false };
   fall.frame = frame;
+  updateFall(fall, spec);
+  return { fall, fresh: true };
+}
+
+/** This frame's values, and how many steps it owes. */
+export function updateFall(fall: Fall, spec: FallSpec): void {
   const { world } = fall, u = fall.uniforms, time = Math.max(0, spec.time);
   if (time < fall.time - 1e-9) start(fall);
-  u.gravity.value = spec.gravity;
+  const pull = spec.pull ?? [0, spec.gravity];
+  (u.pull.value as Vector3).set(pull[0]!, pull[1]!, 0);
   u.unit.value = world.unit;
   u.collisions.value = world.collisions ? 1 : 0;
   u.friction.value = Math.max(0, world.friction);
@@ -259,11 +301,12 @@ export function fallOf(spec: FallSpec, frame: number): { fall: Fall; fresh: bool
   u.settle.value = Math.max(0, world.settle);
   u.calm.value = (world.size * 0.02) / world.unit;
   u.bodies.value = fall.bodies;
-  // (No ball goes further in a step than half the smallest one: none goes through another or the floor.)
+  // (No body goes further in a step than half its largest ball: none goes through another or the floor.)
   let least = Infinity;
-  for (const kind of world.kinds) for (let i = 3; i < kind.spheres.length; i += 4) least = Math.min(least, kind.spheres[i]!);
+  for (const kind of world.kinds) { let most = 0; for (let i = 3; i < kind.spheres.length; i += 4) most = Math.max(most, kind.spheres[i]!); least = Math.min(least, most); }
+  if (world.linear) { let small = Infinity; for (let i = 0; i < world.linear.length; i += 4) small = Math.min(small, Math.sqrt(Math.abs(world.linear[i]! * world.linear[i + 3]! - world.linear[i + 1]! * world.linear[i + 2]!))); least *= Math.max(small, 0.05); }
   u.fastest.value = Number.isFinite(least) ? (least * 0.5) / DT : 1e9;
-  const planes: [number, number, number, number][] = [];
+  const planes: [number, number, number, number][] = [...(world.planes ?? [])];
   const room = world.room;
   if (room) {
     planes.push([0, -1, 0, -room.floor]);
@@ -276,7 +319,7 @@ export function fallOf(spec: FallSpec, frame: number): { fall: Fall; fresh: bool
   u.planeCount.value = planes.length;
   let steps = Math.floor((time - fall.time) / STEP + 1e-6);
   fall.steps = 0;
-  if (steps <= 0) return { fall, fresh: true };
+  if (steps <= 0) return;
   // (As the engine's: a late frame is not made up for, and the frame after a jump is late for that alone.)
   const jump = steps > JUMP && !fall.jumped;
   const most = jump ? MAX_STEPS : LAG;
@@ -284,14 +327,15 @@ export function fallOf(spec: FallSpec, frame: number): { fall: Fall; fresh: bool
   if (steps > most) { fall.time = time - most * STEP; steps = most; }
   fall.steps = steps;
   // (Rest after counts from the last change of the pull: what floats still until it starts to fall must fall.)
-  u.wake.value = fall.pull !== null && Math.abs(spec.gravity - fall.pull) > 1e-9 ? 1 : 0;
-  fall.pull = spec.gravity;
-  return { fall, fresh: true };
+  const now = pull.map((v) => v.toFixed(6)).join();
+  u.wake.value = fall.pull !== null && now !== fall.pull ? 1 : 0;
+  fall.pull = now;
 }
 
 /** Runs the steps a fall owes (`compute`: the renderer's), then places its copies. */
 export function stepFall(fall: Fall, compute: (node: unknown) => void): void {
   for (let k = 0; k < fall.steps; k++) {
+    compute(fall.near);
     for (let s = 0; s < SUB; s++) { compute(fall.places); compute(fall.forces); compute(fall.moves); }
     fall.time += STEP;
   }

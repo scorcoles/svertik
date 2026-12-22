@@ -235,14 +235,16 @@ export interface FallWorld {
   /** px per unit of the world; the drawing's larger side (px). */
   unit: number; size: number;
   /** Each solid: its centre and half its box (px, its own space), how many copies and the first of its bodies. */
-  kinds: { centre: Vec3; half: Vec3; count: number; offset: number; /** Its collider: balls (x, y, z about its centre and radius, in units). */ spheres: Float32Array }[];
+  kinds: { centre: Vec3; half: Vec3; count: number; offset: number; /** Its collider: balls (x, y, z about its centre and radius, in units). */ spheres: Float32Array; /** A flat drawing's inertia about its centre, for a mass of 1. */ turning?: number }[];
   /** Per body: its solid, then its turn (9 numbers, rows) and its centre placed (3, in units). */
   kindOf: Uint32Array; starts: Float32Array;
   /** In units: the floor's level and, with walls, the room's half side about `middle`, its half depth and its ceiling. */
   room: { floor: number; side?: number; depth?: number; ceiling?: number; middle: number } | null;
   collisions: boolean; friction: number; bounce: number; settle: number;
+  /** Flat drawings, held in the plane: each copy's own size and turn (a, b, c, d of its matrix, on its discs), and what they fall onto and between (facing in, then how far along that), instead of `room`. */
+  linear?: Float32Array; planes?: [number, number, number, number][];
 }
-export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number }
+export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number] }
 const worlds = new Map<string, FallWorld>();
 
 export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
