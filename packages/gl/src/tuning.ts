@@ -22,4 +22,11 @@ export const tuning = {
    * frame. Simulations that can be taken back (Marble) then keep their states (see rewind.ts).
    */
   scrubbing: false,
+  /**
+   * Set by the view for each frame: whoever paints it asks for more while a simulation is `behind` (see
+   * GLViewOptions.patient), so a fall started again far into the scene catches up over several frames.
+   */
+  patient: false,
+  /** A simulation of the frame being painted has steps left to reach its time. */
+  behind: false,
 };

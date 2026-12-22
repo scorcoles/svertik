@@ -1,7 +1,7 @@
 <script lang="ts">
   // Gravity, Physics: works the fall out once and keeps it, to read it from then on instead of simulating.
   import { Button, Checkbox, NumberField, ParamRow, Section, Select, t } from '@svertik/ui';
-  import { bakeCheck, BakeError, bakeSimulation, builtins, createEngine, sceneDuration, type SceneV1 } from '@svertik/engine';
+  import { bakeCheck, BakeError, bakeSimulation, builtins, createEngine, sceneDuration, solidBatchOf, type SceneV1, type Shape } from '@svertik/engine';
   import type { Editor } from './editor.svelte';
 
   let { editor, id }: { editor: Editor; id: string } = $props();
@@ -18,6 +18,8 @@
   let stale = $state(false);
   let running: AbortController | null = null;
 
+  /** Solids fall in 3D, which isn't baked. */
+  const solid = $derived(!bake && !!editor.activeNode && !!editor.drawn?.resultOf(editor.activeNode.id)?.shapes.some((shape) => solidBatchOf(shape)));
   const snapshot = () => $state.snapshot(editor.scene) as SceneV1;
   const size = (chars: number) => (chars < 1e6 ? `${Math.max(1, Math.round(chars / 1024))} KB` : `${(chars / 1048576).toFixed(1)} MB`);
   const weight = $derived(bake?.data ? size(bake.data.length + (bake.hits?.length ?? 0)) : '');
@@ -28,7 +30,9 @@
     void editor.revision;
     const owner = editor.activeNode?.id;
     if (bake || !owner) return;
-    const timer = setTimeout(() => { shapes = createEngine(builtins).evaluateDocument(snapshot()).resultOf(owner)?.shapes.length ?? 0; }, 500);
+    // (A Clone the GPU draws is one shape that knows how many copies it has.)
+    const count = (shape: Shape) => (shape.batch as { binding?: { layout?: { count?: number } } } | undefined)?.binding?.layout?.count ?? 1;
+    const timer = setTimeout(() => { shapes = editor.drawn?.resultOf(owner)?.shapes.reduce((n, shape) => n + count(shape), 0) ?? 0; }, 500);
     return () => clearTimeout(timer);
   });
 
@@ -64,6 +68,7 @@
   });
 </script>
 
+{#if !solid}
 <Section title={t('Bake')} open>
   <ParamRow label={t('Seconds')} for="bake-seconds" info={t('How much of the simulation is worked out. After it, everything stays where it is.')} showInfo={editor.showInfo}>
     <NumberField id="bake-seconds" value={seconds} min={0.1} max={MOST} step={0.1} unit="s" onchange={(v) => (asked = v)} />
@@ -93,6 +98,7 @@
     {/if}
   </div>
 </Section>
+{/if}
 
 <style>
   .note { margin: var(--sv-space-6) var(--sv-space-12); color: var(--sv-text-muted); font-size: var(--sv-font-size-10); line-height: 1.5; }

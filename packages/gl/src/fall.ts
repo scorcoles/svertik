@@ -3,6 +3,7 @@
 // room's walls and the other bodies' balls with springs (a discrete element method), and the sums of those pushes move
 // and turn it. Each copy's three rows live in buffers that the solid's vertex shader reads as its copy rows
 // (solids.ts), so nothing comes back to the CPU: the engine only says where they started.
+import { tuning } from './tuning';
 import type { FallSpec, FallWorld } from '@svertik/engine';
 import { Break, Fn, mix, vec2, If, Loop, cross, dot, float, instanceIndex, instancedArray, int, length, max, min, normalize, sqrt, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { Vector3, Vector4 } from 'three';
@@ -20,6 +21,8 @@ const W0 = 0.35 / DT;
 const LAG = 8;
 const JUMP = 30;
 const MAX_STEPS = 600;
+/** Bodies' steps a frame takes when it may leave the rest for the next ones (`tuning.patient`): the GPU is never held for long. */
+const PATIENT = 16_000;
 /** Others a body looks at in a step, at most: those its reach may come to in that time. */
 const NEAR = 40;
 /** Stretches of the Solids' outlines a flat fall takes. */
@@ -48,6 +51,8 @@ export interface Fall {
   near: N; places: N; forces: N; hits: N | null; moves: N; placings: N[];
   /** Before a frame's last step: where each body is kept, to be drawn between that and where it ends. */
   keeps: N;
+  /** Before a frame's first step and after each part of one: how long is left of the frame. */
+  sets: N; ticks: N;
   /** Flat copies of several drawings: what writes each drawing's places. */
   casts: WeakMap<object, N>;
   /** The Solids' outlines (flat drawings): each stretch where it will be at the frame's end, and its ends' speeds. */
@@ -64,6 +69,8 @@ export interface Fall {
   /** The pull of its last steps: when it changes, whatever was at rest wakes. */
   pull: string | null;
   jumped: boolean;
+  /** Reaching its time over several frames (`tuning.patient`). */
+  catching: boolean;
   /** Steps to run before this frame is drawn (the view runs them). */
   steps: number;
   frame: number;
@@ -97,8 +104,8 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const buffers = {
     // (A shader reads eight buffers at most. pos.w: drawn overlapping others, they only ease out of each other until it is clear of
     // them; vel.w: how long it has been calm; spin.w: at rest. info: its first ball, how many, how far they reach from
-    // its centre and each one's mass; inv: its turning's ease about each of its axes. A ball's speed's w: its body.)
-    pos: vec4s(bodies), rot: vec4s(bodies), vel: vec4s(bodies), spin: vec4s(bodies), info: vec4s(bodies), inv: vec4s(bodies),
+    // its centre and each one's mass, and after the last body's how long is left of the frame (`back`); inv: its turning's ease about each of its axes. A ball's speed's w: its body.)
+    pos: vec4s(bodies), rot: vec4s(bodies), vel: vec4s(bodies), spin: vec4s(bodies), info: vec4s(bodies + 1), inv: vec4s(bodies),
     local: vec4s(parts), pvel: vec4s(parts),
     // (Where it was and how it was turned a step before: it is drawn between both.)
     wasPos: vec4s(bodies), wasRot: vec4s(bodies),
@@ -114,6 +121,12 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     planes: uniformArray(Array.from({ length: PLANES }, () => new Vector4()), 'vec4'),
   };
   const { pos, rot, vel, spin, info, inv, local, pvel, wasPos, wasRot } = buffers;
+
+  // How long before the frame's end this part of a step is: counted down by the GPU itself, so that all a frame's
+  // passes go to it at once (a value set between them would need each sent on its own, which is slow on a phone).
+  const back: N = info.element(int(bodies)).x;
+  const sets = Fn(() => { info.element(int(bodies)).assign(vec4(u.back, 0, 0, 0)); })().compute(1);
+  const ticks = Fn(() => { info.element(int(bodies)).assign(vec4(back.sub(DT), 0, 0, 0)); })().compute(1);
 
   const keeps = Fn(() => {
     wasPos.element(instanceIndex).assign(pos.element(instanceIndex));
@@ -166,7 +179,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     });
     // What pulls them, as a ball: they pile up on it, and it carries them as it moves (out of its middle, not thrown).
     If(u.core.w.greaterThan(0), () => {
-      const e: N = me.xyz.sub(u.core.xyz.sub(u.coreGoing.mul(u.back))).toVar(), d: N = max(length(e), float(1e-6)).toVar(), overlap: N = u.core.w.add(me.w).sub(d).toVar();
+      const e: N = me.xyz.sub(u.core.xyz.sub(u.coreGoing.mul(back))).toVar(), d: N = max(length(e), float(1e-6)).toVar(), overlap: N = u.core.w.add(me.w).sub(d).toVar();
       If(overlap.greaterThan(0), () => {
         push(e.div(d), min(overlap, me.w), v.sub(u.coreGoing), mine, overlap.greaterThan(me.w));
         If(length(u.coreGoing).greaterThan(u.calm), () => { woken.assign(1); });
@@ -209,7 +222,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
       const best: N = float(1e30).toVar(), off: N = vec2(0, 0).toVar(), going: N = vec2(0, 0).toVar(), side: N = vec2(0, 0).toVar(), winding: N = int(0).toVar();
       Loop({ start: int(0), end: u.wallCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
         const w: N = outlines.element(i.mul(2)).toVar(), s: N = outlines.element(i.mul(2).add(1)).toVar();
-        const a: N = w.xy.sub(s.xy.mul(u.back)).toVar(), e: N = w.zw.sub(s.zw.mul(u.back)).sub(a).toVar(), p: N = me.xy.sub(a).toVar();
+        const a: N = w.xy.sub(s.xy.mul(back)).toVar(), e: N = w.zw.sub(s.zw.mul(back)).sub(a).toVar(), p: N = me.xy.sub(a).toVar();
         const t: N = dot(p, e).div(max(dot(e, e), float(1e-12))).clamp(0, 1).toVar(), o: N = p.sub(e.mul(t)).toVar(), d2: N = dot(o, o).toVar();
         If(d2.lessThan(best), () => { best.assign(d2); off.assign(o); going.assign(mix(s.xy, s.zw, t)); side.assign(e); });
         const turn: N = e.x.mul(p.y).sub(e.y.mul(p.x)).toVar();
@@ -253,7 +266,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     }).Else(() => {
       // Its weight is 1: the pushes are its speeding up, and gravity.
       // (Towards an object: that much from every side, less within a body's size of its middle.)
-      const to: N = u.core.xyz.sub(u.coreGoing.mul(u.back)).sub(p.xyz).toVar();
+      const to: N = u.core.xyz.sub(u.coreGoing.mul(back)).sub(p.xyz).toVar();
       const pull: N = u.towards.greaterThan(0).select(to.div(max(length(to), float(1))).mul(u.towards), u.pull);
       const speed: N = v.xyz.add(F.add(pull).mul(DT)).mul(u.towards.greaterThan(0).select(float(1 - AIR * DT), float(1))).toVar();
       const fast: N = length(speed).toVar();
@@ -287,7 +300,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
   })().compute(Math.max(1, kind.count)));
 
-  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, keeps, hits, outlines, walls: null, core: null, moves, placings, casts: new WeakMap(), time: 0, asked: 0, pull: null, jumped: false, steps: 0, frame: -1 };
+  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, keeps, sets, ticks, hits, outlines, walls: null, core: null, moves, placings, casts: new WeakMap(), time: 0, asked: 0, pull: null, jumped: false, catching: false, steps: 0, frame: -1 };
   start(fall);
   return fall;
 }
@@ -345,6 +358,7 @@ function start(fall: Fall): void {
   fall.walls = null;
   fall.core = null;
   fall.jumped = false;
+  fall.catching = false;
 }
 
 /** A turn (quaternion x, y, z, w) from the rows of a rotation matrix. */
@@ -361,12 +375,31 @@ function quatOf(m: ArrayLike<number>): [number, number, number, number] {
 }
 
 /**
+ * Another world of as many bodies (a Clone's spacing being dragged): the same passes and buffers from its start, as
+ * making new ones takes far longer. False if it needs its own.
+ */
+export function restart(fall: Fall, world: FallWorld): boolean {
+  const was = fall.world;
+  if (world.kindOf.length !== was.kindOf.length || !world.linear !== !was.linear || world.kinds.length !== was.kinds.length) return false;
+  if (!world.kinds.every((kind, k) => { const old = was.kinds[k]!; return kind.count === old.count && kind.offset === old.offset && kind.spheres.length === old.spheres.length && (!!world.linear || kind.centre.every((v, i) => v === old.centre[i])); })) return false;
+  fall.world = world;
+  start(fall);
+  return true;
+}
+
+/**
  * The fall a solid's copies take part in (`frame`: this painting's, so its values are set once a frame however many
  * solids share it), and how many steps it owes; started again when its world is new or time went back.
  */
 export function fallOf(spec: FallSpec, frame: number): { fall: Fall; fresh: boolean } {
   let fall = falls.get(spec.key);
-  if (!fall || fall.world !== spec.world) {
+  if (!fall) {
+    // (A key begins with what the scene is: once edited it is another one, and the same effect's fall goes on with it.)
+    const own = (key: string) => key.slice(key.indexOf('|') + 1), last = [...falls.values()].find((one) => one.frame !== frame && own(one.key) === own(spec.key));
+    if (last) { falls.delete(last.key); last.key = spec.key; falls.set(spec.key, last); fall = last; if (last.world === spec.world) start(last); }
+  }
+  if (fall && fall.world !== spec.world) restart(fall, spec.world) || (fall = undefined);
+  if (!fall) {
     fall = createFall(spec.key, spec.world);
     falls.set(spec.key, fall);
     if (falls.size > 16) falls.delete(falls.keys().next().value!);
@@ -424,13 +457,18 @@ export function updateFall(fall: Fall, spec: FallSpec): void {
   if (steps <= 0) { u.along.value = alongAt(fall.time - time); return; }
   // (As the engine's: a late frame is not made up for, and the frame after a jump is late for that alone.)
   const jump = steps > JUMP && !fall.jumped;
-  const most = jump ? MAX_STEPS : LAG;
+  const most = jump || fall.catching ? MAX_STEPS : LAG;
   fall.jumped = jump;
   if (steps > most) { fall.time = time - most * STEP; steps = most; }
+  // (Where more frames will be asked for, a long way is gone over several of them.)
+  const some = tuning.patient ? Math.max(LAG, Math.floor(PATIENT / Math.max(1, fall.bodies))) : Infinity;
+  const jumping = jump || fall.catching;
+  fall.catching = steps > some;
+  if (fall.catching) { steps = some; tuning.behind = true; }
   fall.steps = steps;
-  u.along.value = alongAt(fall.time + steps * STEP - time);
+  u.along.value = fall.catching ? 1 : alongAt(fall.time + steps * STEP - time);
   // (Rest after counts from the last change of the pull: what floats still until it starts to fall must fall.)
-  const core = spec.core, was = fall.core, still = !core || !was || steps > LAG;
+  const core = spec.core, was = fall.core, still = !core || !was || jumping || steps > LAG;
   if (core) {
     (u.core.value as Vector4).set(...core.at, core.radius);
     (u.coreGoing.value as Vector3).set(...(still ? [0, 0, 0] : core.at.map((v, i) => (v - was[i]!) / (steps * STEP))) as [number, number, number]);
@@ -471,18 +509,23 @@ function raiseWalls(fall: Fall, walls: Float32Array, steps: number): boolean {
 }
 
 /** Runs the steps a fall owes (`compute`: the renderer's), then places its copies. */
-export function stepFall(fall: Fall, compute: (node: unknown) => void): void {
+export function stepFall(fall: Fall, compute: (nodes: unknown[]) => void): void {
+  let nodes: unknown[] = [];
+  if (fall.steps > 0) { fall.uniforms.back.value = (fall.steps * SUB - 1) * DT; nodes.push(fall.sets); }
+  const hits = fall.hits && fall.uniforms.wallCount.value > 0;
   for (let k = 0; k < fall.steps; k++) {
-    if (k === fall.steps - 1) compute(fall.keeps);
-    compute(fall.near);
+    if (k === fall.steps - 1) nodes.push(fall.keeps);
+    nodes.push(fall.near);
     for (let s = 0; s < SUB; s++) {
-      fall.uniforms.back.value = ((fall.steps - k) * SUB - s - 1) * DT;
-      compute(fall.places); compute(fall.forces);
-      if (fall.hits && fall.uniforms.wallCount.value > 0) compute(fall.hits);
-      compute(fall.moves);
+      nodes.push(fall.places, fall.forces);
+      if (hits) nodes.push(fall.hits);
+      nodes.push(fall.moves, fall.ticks);
     }
     fall.time += STEP;
+    // (A long way is sent in stretches.)
+    if (k % LAG === LAG - 1) { compute(nodes); nodes = []; }
   }
   fall.steps = 0;
-  for (const node of fall.placings) compute(node);
+  nodes.push(...fall.placings);
+  if (nodes.length) compute(nodes);
 }

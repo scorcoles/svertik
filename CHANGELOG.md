@@ -2,6 +2,18 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.83
+
+### Changed
+- Gravity on the GPU sends each frame's work at once: lighter for the page and for phones.
+- Editing a scene whose Gravity runs on the GPU, far from its start: the fall catches up over several frames instead of holding the page, and keeps its shaders while the number of copies stays the same.
+- Clone 3D's Radius goes up to 60.
+- Bake is not offered for solids that fall in 3D: it had nothing to keep.
+
+### Fixed
+- Selecting a Gravity on thousands of solids no longer hangs the editor.
+- Selecting an effect with a value beyond its slider's range no longer changes that value.
+
 ## 0.0.82
 
 ### Added

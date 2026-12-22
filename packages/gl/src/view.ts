@@ -24,7 +24,7 @@ export interface GLView {
    * Paints a frame. Shapes with a `local` (an engine made with `{ locals: true }`) are kept between frames while
    * they only move. Returns how long building and submitting it took (ms), and how many shapes were kept or built.
    */
-  render(geo: Geometry): { ms: number } & PainterStats;
+  render(geo: Geometry): { ms: number; /** See GLViewOptions.patient. */ behind: boolean } & PainterStats;
   /**
    * The canvas's size in CSS px (it follows its element by default; call after a layout change). With `pixels`,
    * exactly that many, whatever the element or the screen: for frames that are read back (video).
@@ -48,6 +48,11 @@ export interface GLViewOptions {
   clear?: string;
   /** To look for a fault in the filters: `off` paints without them, `raw` paints their groups apart but runs none. */
   filters?: 'off' | 'raw' | 'direct' | 'tint';
+  /**
+   * A simulation started again far from its start (an effect before it changed, a jump in time) catches up over
+   * several frames instead of holding the first one: paint again while `render` says it is `behind`.
+   */
+  patient?: boolean;
   /** Choices under trial (see tuning.ts). */
   fastNoise?: boolean;
   wavePieces?: number;
@@ -210,6 +215,8 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       try {
       last = geo;
       tuning.scrubbing = scrubbing;
+      tuning.patient = !!options.patient;
+      tuning.behind = false;
       fields.begin();
       solveFieldsWith(fields);
       const t0 = performance.now();
@@ -240,7 +247,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       for (const sim of painter.marbles) sim.run((node) => { void renderer.compute(node as never); }, renderer, copies);
       for (const ropes of painter.ropes) stepRopes(ropes, (node) => { void renderer.compute(node as never); });
       paint(geo, { scene, camera, painter, maskPainters }, scale, [camera.left, camera.top, camera.right - camera.left, camera.bottom - camera.top], null, stats);
-      return { ms: performance.now() - t0, ...stats };
+      return { ms: performance.now() - t0, behind: tuning.behind, ...stats };
       } finally { frame.end(); }
     },
     resize: (pixels) => resize(pixels),

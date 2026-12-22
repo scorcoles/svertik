@@ -21,7 +21,7 @@ export function keepRenderer(choice: RendererChoice) {
   try { localStorage.setItem(KEY, choice); } catch { /* private mode: only this time */ }
 }
 
-export interface GLFrame { ms: number; batches: number; built: number }
+export interface GLFrame { ms: number; batches: number; built: number; /** A simulation is still reaching its time (see createGLPainter's `patient`). */ behind?: boolean }
 
 export interface GLPainter {
   /** For createPlayer's `painter`. */
@@ -36,7 +36,7 @@ export interface GLPainter {
 }
 
 /** Starts svertikGL, or null when it can't (no GPU interface): the player then paints as usual. */
-export async function createGLPainter(effects: readonly ModifierDef<any>[], options: { onFrame?: (info: GLFrame) => void } = {}): Promise<GLPainter | null> {
+export async function createGLPainter(effects: readonly ModifierDef<any>[], options: { onFrame?: (info: GLFrame) => void; /** The caller paints again while a frame comes `behind`. */ patient?: boolean } = {}): Promise<GLPainter | null> {
   try {
     const gl = await import('@svertik/gl');
     const canvas = document.createElement('canvas');
@@ -45,7 +45,7 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
     const filters = asked.get('glfilters');
     // ?glnoise=fast and ?glpieces=8: choices under trial, to compare on a device (see svertikGL's tuning.ts).
     const trial = { fastNoise: asked.get('glnoise') === 'fast', wavePieces: Number(asked.get('glpieces')) || undefined };
-    const view = await gl.createGLView(canvas, { ...trial, ...(filters === 'off' || filters === 'raw' || filters === 'direct' || filters === 'tint' ? { filters } : {}) });
+    const view = await gl.createGLView(canvas, { ...trial, patient: options.patient, ...(filters === 'off' || filters === 'raw' || filters === 'direct' || filters === 'tint' ? { filters } : {}) });
     let size = '';
     console.info('svertik: painting with svertikGL');
     return {

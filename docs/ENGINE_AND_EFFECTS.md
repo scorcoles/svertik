@@ -1362,7 +1362,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `spacing`: point, default `[1.4,1.4,1.4]`, fraction, only when `mode` is `grid`
    - `count`: number, default `8`, 1..2000, only when `mode` is `radial` or `sphere` or `line` or `spiral`
    - `axis`: "x" | "y" | "z", default `"y"`, not animatable, only when `mode` is `radial` or `spiral`
-   - `radius`: number, default `1.5`, 0..20, fraction, only when `mode` is `radial` or `sphere` or `spiral`
+   - `radius`: number, default `1.5`, 0..60, fraction, only when `mode` is `radial` or `sphere` or `spiral`
    - `phase`: angle, default `0`, only when `mode` is `radial` or `sphere` or `spiral`
    - `spiralAngle` (**Angle**): angle, default `137.508`, only when `mode` is `spiral`
    - `spiralStep` (**Step**): number, default `0.3`, 0..10, fraction, only when `mode` is `spiral`

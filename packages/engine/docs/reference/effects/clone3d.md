@@ -15,7 +15,7 @@ Copies of the drawing placed in space and seen with one camera: Grid (Columns ×
 | `spacing` | point | `[1.4,1.4,1.4]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `mode` is `grid` |
 | `count` | number | `8` | min 1, max 2000, step 1 | only when `mode` is `radial` or `sphere` or `line` or `spiral` |
 | `axis` | enum | `"y"` | `x`, `y`, `z` | not animatable; only when `mode` is `radial` or `spiral` |
-| `radius` | number | `1.5` | min 0, max 20, step 0.05 | fraction of the drawing size; only when `mode` is `radial` or `sphere` or `spiral` |
+| `radius` | number | `1.5` | min 0, max 60, step 0.05 | fraction of the drawing size; only when `mode` is `radial` or `sphere` or `spiral` |
 | `phase` | angle | `0` | degrees | only when `mode` is `radial` or `sphere` or `spiral` |
 | `spiralAngle` | angle | `137.508` | degrees | only when `mode` is `spiral`; label: Angle |
 | `spiralStep` | number | `0.3` | min 0, max 10, step 0.01 | fraction of the drawing size; only when `mode` is `spiral`; label: Step |

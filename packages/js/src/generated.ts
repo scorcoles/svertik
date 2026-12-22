@@ -3568,7 +3568,7 @@ export interface Clone3dParams {
   count?: Num;
   /** Axis. Default "y". Only when mode is radial or spiral. */
   axis?: "x" | "y" | "z";
-  /** Radius. Default 1.5. 0 to 20. In fractions of the size. Only when mode is radial or sphere or spiral. */
+  /** Radius. Default 1.5. 0 to 60. In fractions of the size. Only when mode is radial or sphere or spiral. */
   radius?: Num;
   /** Phase. Default 0. Only when mode is radial or sphere or spiral. */
   phase?: Num;

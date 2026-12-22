@@ -61,7 +61,7 @@ import {
   type Geometry,
   type GroupNode,
   type Interaction,
-  type NodeInfo,
+  type DocumentResult, type NodeInfo,
   type ModifierDef,
   type ModifierInstance,
   type CameraNode, type EffectorNode,
@@ -1447,6 +1447,8 @@ export class Editor {
   }
   /** Info on each node after evaluation (reference box, matrix…): the canvas leaves it here. */
   infos = $state.raw<Map<string, NodeInfo>>(new Map());
+  /** What the canvas last worked out: ask it before evaluating the scene again (as SVG, thousands of solids are millions of faces). */
+  drawn = $state.raw<DocumentResult | null>(null);
   /** Armed primitive tool (drawn by dragging on the canvas). */
   tool = $state<string | null>(null);
   /**

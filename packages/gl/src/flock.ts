@@ -6,7 +6,7 @@ import { DEPTH_EDGE, DEPTH_START, rng, swarmDepths, swarmView, SWARM_OBSTACLES, 
 import { Break, Fn, If, Loop, abs, atan, cos, dot, exp, float, floor, fract, instanceIndex, instancedArray, int, length, max, min, mix, select, sign, sin, sqrt, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { Vector2, Vector3, type BufferAttribute } from 'three';
 import { airNode, airUniforms, setAir } from './air';
-import { createFall, stepFall, updateFall, type Fall } from './fall';
+import { createFall, restart, stepFall, updateFall, type Fall } from './fall';
 import { noiseNode, type NoiseTables } from './deform';
 import { createFluid3 } from './fluid3';
 import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
@@ -370,7 +370,7 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
       return;
     }
     if (!flock.falling || flock.falling.world !== spec.fall.world) {
-      flock.falling = createFall(spec.fall.key, spec.fall.world, flock.state);
+      if (!flock.falling || !restart(flock.falling, spec.fall.world)) flock.falling = createFall(spec.fall.key, spec.fall.world, flock.state);
       (flock.home.value.array as Float32Array).set(spec.home);
       flock.home.value.needsUpdate = true;
     }
@@ -468,7 +468,7 @@ export function updateFlock(flock: Flock, spec: FlockSpec, tables: NoiseTables):
 }
 
 /** Runs the steps a flock owes (`compute`: the renderer's), its clock moving on with each. */
-export function stepFlock(flock: Flock, compute: (node: unknown) => void): void {
+export function stepFlock(flock: Flock, compute: (nodes: unknown) => void): void {
   if (flock.falling) { stepFall(flock.falling, compute); flock.steps = 0; return; }
   // The fluid that carries it takes a step every few of its own, as long as all of them (as for Particles): once a
   // frame while playing.

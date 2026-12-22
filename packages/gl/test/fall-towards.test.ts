@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { builtins, createEngine, sampleScene, type SceneV1 } from '@svertik/engine';
 import { solidBatchOf } from '../../engine/src/solidshape';
 import { eachBatchOf } from '../src/each';
+import { stepFall } from '../src/fall';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';
 import { tuning } from '../src/tuning';
@@ -58,5 +59,35 @@ describe('Gravity towards an object', () => {
     expect(u.towards!.value).toBeGreaterThan(0);
     // (Over the whole steps the frame takes: 6 of a sixtieth for a tenth of a second.)
     expect(u.coreGoing!.value.x).toBeGreaterThan(0);
+  });
+});
+
+describe('a fall started again far from its start', () => {
+  const s = balls([pull({ towards: '' })]);
+  const wider = JSON.parse(JSON.stringify(s)) as typeof s;
+  ((wider.objects[1] as any).stack[0].params).spacing = [2, 2, 2];
+  let was: boolean;
+  beforeEach(() => { was = tuning.compute; tuning.compute = true; });
+  afterEach(() => { tuning.compute = was; tuning.patient = false; });
+  const run = (painter: ReturnType<typeof createPainter>, geo: ReturnType<typeof at>) => { tuning.behind = false; painter.update(geo, 1); const steps = painter.falls[0]!.steps; stepFall(painter.falls[0]!, () => {}); return steps; };
+
+  it('keeps its passes when only the places change', () => {
+    const engine = engineOf(), painter = createPainter();
+    run(painter, at(engine, s, 1));
+    const fall = painter.falls[0]!;
+    expect(run(painter, at(engine, wider, 1))).toBe(60);
+    expect(painter.falls[0]).toBe(fall);
+  });
+
+  it('catches up over several frames where more are asked for, and no slower than it plays', () => {
+    const engine = engineOf(), painter = createPainter(), other = { ...s, notes: 'another' } as SceneV1, geo = at(engine, other, 9);
+    tuning.patient = true;
+    const taken: number[] = [];
+    do taken.push(run(painter, geo)); while (tuning.behind && taken.length < 50);
+    expect(taken.reduce((a, b) => a + b, 0)).toBe(540);
+    expect(taken).toEqual([250, 250, 40]);
+    expect(run(painter, at(engine, other, 9 + 1 / 60))).toBe(1);
+    tuning.patient = false;
+    expect(run(painter, at(engine, other, 1))).toBe(60);
   });
 });

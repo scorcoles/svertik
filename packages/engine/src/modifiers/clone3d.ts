@@ -86,7 +86,7 @@ export const clone3d = defineModifier({
     spacing: { type: 'point', default: [1.4, 1.4, 1.4], min: 0, step: 0.05, unit: 'fraction', handle: false, linkable: true, linked: true, label: 'Spacing', showIf: { mode: ['grid'] } },
     count: { type: 'number', default: 8, min: 1, max: 2000, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', showIf: { mode: ['radial', 'sphere', 'line', 'spiral'] } },
     axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial', 'spiral'] } },
-    radius: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.05, unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
+    radius: { type: 'number', default: 1.5, min: 0, max: 60, step: 0.05, sliderCurve: 'quadratic', unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
     phase: { type: 'angle', default: 0, rate: 90, label: 'Phase', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
     // Spiral: round the Axis, each copy Angle further round and Step further out than the one before (Even: by the
     // square root of its number, a sunflower's disc; Linear: Step sizes a turn, arms), and Rise further along the

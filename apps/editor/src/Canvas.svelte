@@ -51,7 +51,7 @@
   let glStarting = $state(false);
   if (typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl') {
     glStarting = true;
-    void createGLPainter(builtins).then((painter) => {
+    void createGLPainter(builtins, { patient: true, onFrame: (info) => { cancelAnimationFrame(catchUp); if (info.behind && !editor.playing) catchUp = requestAnimationFrame(presentGL); } }).then((painter) => {
       glStarting = false;
       if (!painter) return;
       painter.painter.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
@@ -82,6 +82,9 @@
   let wireLook = new Map<string, string>();
   /** The time of the last frame painted while still: another one means the playhead is being moved. */
   let stillAt: number | null = null;
+  /** The next picture of a simulation that is still reaching the playhead (it started again: a value before it changed). */
+  let catchUp = 0;
+  onDestroy(() => cancelAnimationFrame(catchUp));
   function presentGL() {
     const on = glOn && glHost ? gl : null;
     if (!on || !glHost || !glFrame || !result) return;
@@ -198,6 +201,7 @@
       const onGl = glOn && glHost ? gl : null;
       const doc = (onGl?.engine ?? engine).evaluateDocument(scene);
       evaluatedDocument = doc;
+      editor.drawn = doc;
       // Event › Sound: while playing, the notes whose time came (muted or paused, none).
       if (editor.hasSound) {
         impactAudio ??= createImpactAudio();
