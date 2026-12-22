@@ -46,6 +46,7 @@
   .toggle:hover { color: var(--sv-text-primary); }
   .toggle:focus-visible { outline-offset: -2px; }
   .chevron { width: 8px; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
-  .detail { color: var(--sv-text-muted); font-weight: normal; font-size: var(--sv-font-size-10); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .detail { flex: none; max-width: 60%; color: var(--sv-text-muted); font-weight: normal; font-size: var(--sv-font-size-10); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .actions { display: flex; align-items: center; gap: var(--sv-space-4); }
 </style>

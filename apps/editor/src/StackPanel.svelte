@@ -515,7 +515,7 @@
 {/snippet}
 
 <section class="stack" aria-label={t('Stack')} class:folded={!editor.stackOpen}>
-  <PanelHeader title={t('Stack')} open={editor.stackOpen} ontoggle={(v) => (editor.stackOpen = v)} controls="stack-rows" detail={editor.scene ? `${editor.objectCount} ${editor.objectCount === 1 ? 'object' : 'objects'}` : undefined}>
+  <PanelHeader title={editor.activeLayer?.name || t('Stack')} open={editor.stackOpen} ontoggle={(v) => (editor.stackOpen = v)} controls="stack-rows" detail={editor.scene ? editor.objectCount === 1 ? t('1 object') : t('{count} objects', { count: editor.objectCount }) : undefined}>
     <IconButton icon="expand-all" label={t('Expand all')} disabled={!editor.scene} onclick={() => editor.setAllCollapsed(false)} />
     <IconButton icon="collapse-all" label={t('Collapse all')} disabled={!editor.scene} onclick={() => editor.setAllCollapsed(true)} />
     <IconButton icon="group" label={t('Group (⌘G)')} disabled={!editor.activeNode} onclick={() => editor.group()} />

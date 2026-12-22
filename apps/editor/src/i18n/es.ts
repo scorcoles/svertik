@@ -138,6 +138,8 @@ export const ES: Record<string, string> = {
   'List the system names of the objects and effects': 'Listar los nombres de sistema de objetos y efectos',
   'Open a scene first.': 'Abre una escena primero.',
   'No objects': 'Sin objetos',
+  '1 object': '1 objeto',
+  '{count} objects': '{count} objetos',
   'Keep an expression on top, live': 'Dejar una expresión arriba, viva',
   'Use pin(expression), e.g. pin(scene.time).': 'Usa pin(expresión), p. ej. pin(scene.time).',
   'Pinned {expression}': 'Fijada {expression}',

@@ -1569,7 +1569,8 @@ export class Editor {
     return [...out];
   });
 
-  objectCount = $derived(this.scene ? [...walkNodes(this.scene.objects)].filter((x) => x.node.kind !== 'group').length : 0);
+  /** Objects in what the stack shows: the active layer, or the whole scene without layers. */
+  objectCount = $derived(this.scene ? [...walkNodes(this.root)].filter((x) => x.node.kind !== 'group').length : 0);
 
   // ── Origen
 
@@ -4296,7 +4297,10 @@ export class Editor {
       ...(kept ? ['Strings like "svertik:kept:1" stand for long embedded data (imported SVG markup, images): keep them exactly as they are.'] : []),
       'Answer with the complete updated scene as a single JSON code block, so it can be pasted back into the editor.',
       // Without notes, the agent doesn't know what the scene is for: it asks first and keeps the answer as notes.
-      ...(this.scene.notes?.trim() ? [] : [
+      ...(this.scene.notes?.trim() ? [
+        // The request is written by hand after pasting: left empty, the notes say what to do.
+        'My request goes at the end. If it is empty, do what the scene\'s "notes" ask for.',
+      ] : [
         'This scene has no notes yet. Before changing anything, ask me what it is for and what I want to do with it; once I answer, keep a short summary of that in the scene\'s "notes" field.',
       ]),
       selected,

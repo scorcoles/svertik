@@ -1576,6 +1576,7 @@ describe('AI agent round trip', () => {
     expect(prompt).toContain('has no notes yet');
     e.scene!.notes = 'A poster for a jazz night.';
     expect(e.agentPrompt()).not.toContain('has no notes yet');
+    expect(e.agentPrompt()).toContain('If it is empty, do what the scene\'s "notes" ask for.');
     const scene = JSON.parse(prompt.match(/```json\n([\s\S]*?)```/)![1]!);
     scene.objects[0].params.fillColor = '#ff0000';
     // An answer with words around a fenced block.
