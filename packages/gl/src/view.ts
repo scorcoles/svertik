@@ -10,6 +10,7 @@ import { createFilters, mapKey, type Blend, type MaskMeshes, SMOOTHED } from './
 import { useHeights, type HeightMap } from './height';
 import { onImage } from './image';
 import { readFlockPlaces, stepFlock } from './flock';
+import { stepFall } from './fall';
 import { stepParticles } from './particles';
 import { stepRopes } from './ropes';
 import { createSolver } from './fields';
@@ -234,6 +235,7 @@ export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOpt
       for (const flock of painter.flocks) stepFlock(flock, (node) => { void renderer.compute(node as never); });
       // (Where the copies are now, for the Swarms that others avoid: read back without waiting.)
       readFlockPlaces(painter.flocks, (buffer) => renderer.getArrayBufferAsync(buffer as never));
+      for (const fall of painter.falls) stepFall(fall, (node) => { void renderer.compute(node as never); });
       for (const particles of painter.particles) stepParticles(particles, (node) => { void renderer.compute(node as never); });
       for (const sim of painter.marbles) sim.run((node) => { void renderer.compute(node as never); }, renderer, copies);
       for (const ropes of painter.ropes) stepRopes(ropes, (node) => { void renderer.compute(node as never); });

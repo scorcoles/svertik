@@ -3,7 +3,8 @@ import { defineModifier, deg, fromFraction, resolveParams, type ModifierContext 
 import { apply, IDENTITY, invert, uprightBounds } from '../matrix';
 import { physics, playBaked } from './physics';
 import { bakedMotion } from '../bake';
-import { fall3d, noteRoom3d } from './gravity3d';
+import { fall3d, fallOnGPU, noteRoom3d } from './gravity3d';
+import { solidBatchOf } from '../solidshape';
 
 const MAX_TIME = 3600;
 
@@ -42,8 +43,10 @@ export const gravity = defineModifier({
     const baked = ctx.inWorld ? null : bakedMotion(ctx.baked);
     if (baked) return playBaked(geo, baked, Math.min(MAX_TIME, p.time), ctx.history?.now);
     // A solid or a Clone 3D's copies: rigid bodies that fall and tumble in depth.
-    if (!ctx.inWorld && geo.solid3d && geo.solid3d.shapes === geo.shapes) return fall3d(geo, geo.solid3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
-    if (!ctx.inWorld && geo.solids3d && geo.solids3d.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i]) && geo.solids3d.reduce((n, one) => n + one.shapes.length, 0) === geo.shapes.length) return fall3d(geo, geo.solids3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
+    // (Where the renderer keeps solids whole, svertikGL, it simulates their fall too.)
+    const fall = ctx.solids && geo.shapes.every((shape) => !!solidBatchOf(shape)) ? fallOnGPU : fall3d;
+    if (!ctx.inWorld && geo.solid3d && geo.solid3d.shapes === geo.shapes) return fall(geo, geo.solid3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
+    if (!ctx.inWorld && geo.solids3d && geo.solids3d.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i]) && geo.solids3d.reduce((n, one) => n + one.shapes.length, 0) === geo.shapes.length) return fall(geo, geo.solids3d, { ...p, time: Math.min(MAX_TIME, p.time) }, ctx);
     const force = forceOf(p, ctx);
     const mark = (g: Geometry): Geometry => ({ ...g, shapes: g.shapes.map((shape) => withTags(shape, { force })) });
     const marked = mark(geo);

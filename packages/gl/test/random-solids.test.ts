@@ -29,4 +29,20 @@ describe('Random Instance of solids on the GPU', () => {
     expect(shapes.length).toBe(2);
     for (const shape of shapes) expect(solidBatchOf(shape)?.faces.every((f) => f.base.texture)).toBe(true);
   });
+
+  it('leaves their fall to the GPU: still whole, one world for both, each with balls to collide with', () => {
+    const engine = createEngine(glModifiers(builtins), { locals: true });
+    const scene = textured(true);
+    (scene.objects[0] as { stack: unknown[] }).stack.push({ id: 'drop', type: 'gravity', params: { time: 1, collisions: true } }, { id: 'dots', type: 'texture', params: { pattern: 'dots' } });
+    const shapes = engine.evaluateDocument(scene).geometry.shapes;
+    expect(shapes.length).toBe(2);
+    const falls = shapes.map((shape) => solidBatchOf(shape)?.copies?.fall);
+    expect(falls.every(Boolean)).toBe(true);
+    expect(falls[0]!.world).toBe(falls[1]!.world);
+    const world = falls[0]!.world;
+    expect(world.kindOf.length).toBe(6);
+    // (The ball one ball; the cube a grid of them.)
+    expect(world.kinds.map((kind) => kind.spheres.length / 4).sort((a, b) => a - b)).toEqual([1, 27]);
+    expect(falls[0]!.gravity).toBeGreaterThan(0);
+  });
 });

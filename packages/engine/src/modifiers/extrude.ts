@@ -1,4 +1,5 @@
 import type { Geometry, Gradient, Shape, SubPath, Vec2 } from '../geometry';
+import type { FallSpec } from './gravity3d';
 import { flatten, insidePolygons } from '../geometry';
 import { IDENTITY, multiply, type Mat } from '../matrix';
 import { parseColor, toHex } from '../color';
@@ -59,7 +60,7 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; r
 export interface Face { /** How much the light changes it, if not the solid's (faces of several solids drawn together). */ shade?: number; points: Vec3[]; holes?: Vec3[][]; base: Shape; paint: 'fill' | 'stroke'; twoSided?: boolean; cap?: boolean; uv?: Vec2[]; smooth?: boolean; /** What way it faces at each of its corners, when it is known (Bevel), for a renderer that lights it at each pixel. */ normals?: Vec3[]; /** Where its corners were (its outline, its holes) before they were drawn in: what it is cut into triangles by when that made its sides cross. */ before?: Vec3[][]; /** Of a mesh (Inflate): which of its corners each one is, lit as one with all the faces that share it, each as much as its `angles` there. */ corners?: number[]; angles?: number[]; copy?: number; row?: number; column?: number }
 
 /** The copies of a solid: for each one, the rows (3 × 4) that take the solid's own space to where it is, and its place in the grid. */
-export interface SolidCopies { at: number[]; places: { row?: number; column?: number }[] }
+export interface SolidCopies { at: number[]; places: { row?: number; column?: number }[]; /** They fall as bodies the renderer simulates (Gravity on the GPU), starting where `at` puts them. */ fall?: FallSpec }
 
 /** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
 export interface SolidModel { shapes: Shape[]; faces: Face[]; /** The same object while the faces' places are the same, whatever paints them, and the same while they lie the same way on their surface (the faces themselves when absent): what is worked out from them is kept by these. */ body?: object; uvs?: object; /** Clone 3D: where each copy of those faces is (`faces` are one copy's; see allFaces). */ copies?: SolidCopies; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }

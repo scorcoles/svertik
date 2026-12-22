@@ -1,10 +1,10 @@
 import * as CANNON from 'cannon-es';
 import { apply } from '../matrix';
-import { bounds, type Geometry, type Vec2 } from '../geometry';
+import { bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
 import type { ModifierContext } from '../modifier';
 import { fromFraction } from '../modifier';
 import { cornersOf, isOneSolid, showSolid, solidBatchOf } from '../solidshape';
-import { projected, turned, type Face, type SolidModel, type SolidView } from './extrude';
+import { projected, turned, type Face, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 
 type Vec3 = [number, number, number];
 
@@ -28,6 +28,8 @@ interface Run {
   time: number;
   /** How long the world has been calm (Rest after), and since when it is slowing to a stop (−1: not yet). */
   calm: number; stopping: number;
+  /** The pull of its last step: when it changes, whatever was at rest wakes. */
+  pull?: number;
   kept: { time: number; poses: Pose[]; calm: number; stopping: number }[];
 }
 const runs = new Map<string, Run>();
@@ -83,6 +85,49 @@ function shapeOf(faces: readonly Face[], centre: Vec3, unit: number, half: Vec3)
     if (convex && polys.length >= 4) return new CANNON.ConvexPolyhedron({ vertices: corners.map((q) => new CANNON.Vec3(...q)), faces: polys });
   }
   return new CANNON.Box(new CANNON.Vec3(...h));
+}
+
+/** Balls the GPU's fall gives a solid: most this many. */
+export const MOST_SPHERES = 32;
+/**
+ * A solid as balls (x, y, z about its centre and radius, in units): one for a ball, otherwise those of a grid of
+ * about three across its largest side whose middle lies inside it, each as large as its cell (a box: its exact faces).
+ */
+function spheresOf(faces: readonly Face[], centre: Vec3, half: Vec3, unit: number): Float32Array {
+  const corners = cornersOfCopy(faces).map((q) => sub(q as Vec3, centre)), far = corners.map((q) => Math.hypot(...q)), r = Math.max(...far);
+  if (corners.length > 12 && Math.min(...far) > r * 0.97) return new Float32Array([0, 0, 0, r / unit]);
+  const most = Math.max(...half) * 2, cell = most / 3 || 1;
+  const n = half.map((h) => Math.max(1, Math.min(4, Math.round((h * 2) / cell)))) as Vec3;
+  while (n[0] * n[1] * n[2] > MOST_SPHERES) { const k = n.indexOf(Math.max(...n)); n[k] = n[k]! - 1; }
+  const size = half.map((h, k) => (h * 2) / n[k]!) as Vec3, radius = Math.max(Math.min(...size), most * 0.02) / 2;
+  const all: number[] = [], kept: number[] = [];
+  for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
+    const q: Vec3 = [-half[0] + size[0] * (i + 0.5), -half[1] + size[1] * (j + 0.5), -half[2] + size[2] * (k + 0.5)];
+    const ball = [q[0] / unit, q[1] / unit, q[2] / unit, radius / unit];
+    all.push(...ball);
+    if (inside(faces, [q[0] + centre[0], q[1] + centre[1], q[2] + centre[2]])) kept.push(...ball);
+  }
+  return new Float32Array(kept.length ? kept : all);
+}
+/** Whether a point is inside a closed solid: how many of its faces a ray along +x crosses. */
+function inside(faces: readonly Face[], p: Vec3): boolean {
+  let crossings = 0;
+  for (const f of faces) {
+    const rings = [f.points, ...(f.holes ?? [])] as Vec3[][], ring = rings[0]!;
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < ring.length; i++) { const a = ring[i]!, b = ring[(i + 1) % ring.length]!; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+    if (Math.abs(nx) < 1e-9) continue;
+    const t = (nx * (ring[0]![0] - p[0]) + ny * (ring[0]![1] - p[1]) + nz * (ring[0]![2] - p[2])) / nx;
+    if (t <= 0) continue;
+    // (On the face's plane, seen along x: the point within its outline and outside its holes.)
+    let within = false;
+    for (const ring2 of rings) for (let i = 0, j = ring2.length - 1; i < ring2.length; j = i++) {
+      const a = ring2[i]!, b = ring2[j]!;
+      if (a[1] > p[1] !== b[1] > p[1] && p[2] < ((b[2] - a[2]) * (p[1] - a[1])) / (b[1] - a[1]) + a[2]) within = !within;
+    }
+    if (within) crossings++;
+  }
+  return crossings % 2 === 1;
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -152,7 +197,8 @@ function solve(f: (x: number) => number, from: number, reach: number): number | 
  * down (+y) onto a floor and, with Document → Walls, held in a room whose floor stays inside the document; they
  * tumble in depth and hit one another (Body collisions). It steps on from the frame before, as Physics' live world.
  */
-export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
+/** What a fall starts from: its solids (`kinds`), its bodies, the world's unit and size, the room, and a key of all that. */
+function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext) {
   // Several solids (a Random Instance's under a Clone 3D) fall in one world, each copy a body of its own solid.
   const all = Array.isArray(models) ? (models as readonly SolidModel[]) : [models as SolidModel];
   const v = all[0]!.seen ?? all[0]!.view;
@@ -177,6 +223,57 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
   const room = roomOf(v, p, ctx);
   if (ctx.id) rooms.set(ctx.id, roomLines(v, room, size));
   const like = JSON.stringify([kinds.map(({ copies, centre, half }) => [copies.at, centre, half]), room, p.collisions, p.friction, p.bounce, p.settle, v]);
+  return { all, v, kinds, unit, starts, size, room, like };
+}
+
+/**
+ * The same fall left to the GPU (svertikGL): nothing is simulated here; each solid carries the world it falls in
+ * (`SolidBatch.fall`), built once, and the renderer steps it and places the copies where their bodies are.
+ */
+export interface FallWorld {
+  like: string;
+  /** px per unit of the world; the drawing's larger side (px). */
+  unit: number; size: number;
+  /** Each solid: its centre and half its box (px, its own space), how many copies and the first of its bodies. */
+  kinds: { centre: Vec3; half: Vec3; count: number; offset: number; /** Its collider: balls (x, y, z about its centre and radius, in units). */ spheres: Float32Array }[];
+  /** Per body: its solid, then its turn (9 numbers, rows) and its centre placed (3, in units). */
+  kindOf: Uint32Array; starts: Float32Array;
+  /** In units: the floor's level and, with walls, the room's half side about `middle`, its half depth and its ceiling. */
+  room: { floor: number; side?: number; depth?: number; ceiling?: number; middle: number } | null;
+  collisions: boolean; friction: number; bounce: number; settle: number;
+}
+export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number }
+const worlds = new Map<string, FallWorld>();
+
+export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
+  const { all, v, kinds, unit, starts, size, room, like } = setupOf(geo, models, p, ctx);
+  const key = ctx.history?.scope ?? `gravity3d|${ctx.id ?? ''}`;
+  let world = worlds.get(key);
+  if (!world || world.like !== like) {
+    const kindOf = new Uint32Array(starts.length), at = new Float32Array(starts.length * 12);
+    starts.forEach(({ kind, R, at: c }, i) => { kindOf[i] = kind; at.set(R, i * 12); at.set([c[0] / unit, c[1] / unit, c[2] / unit], i * 12 + 9); });
+    let offset = 0;
+    world = {
+      like, unit, size, kindOf, starts: at,
+      kinds: kinds.map(({ model, centre, half, copies }) => { const one = { centre, half, count: copies.places.length, offset, spheres: spheresOf(model.faces, centre, half, unit) }; offset += one.count; return one; }),
+      room: room ? { floor: room.floor / unit, middle: v.pivot[0] / unit, ...(room.side !== undefined ? { side: room.side / unit, depth: (room.side * DEPTH) / unit } : {}), ...(room.ceiling !== undefined ? { ceiling: room.ceiling / unit } : {}) } : null,
+      collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle,
+    };
+    worlds.set(key, world);
+    if (worlds.size > 32) worlds.delete(worlds.keys().next().value!);
+  }
+  const gravity = (Math.max(0, p.gravity) * size) / unit, time = Math.max(0, p.time);
+  // (On its copies, which whatever rebuilds the solid after it keeps.)
+  const one = { at: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], places: [{}] };
+  const carried = all.map((model, kind) => { const copies = { ...(model.copies ?? one), fall: { key, kind, world: world!, time, gravity } }; return { model: { ...model, copies }, copies }; });
+  const shapesOf = (shapes: readonly Shape[], copies: SolidCopies) => shapes.map((shape) => { const b = solidBatchOf(shape); return b ? { ...shape, batch: { ...b, copies } } : shape; });
+  if (all.length === 1) { const shapes = shapesOf(geo.shapes, carried[0]!.copies); return { ...geo, shapes, solid3d: { ...carried[0]!.model, shapes } }; }
+  const each = carried.map(({ model, copies }) => shapesOf(model.shapes, copies));
+  return { ...geo, shapes: each.flat(), solid3d: undefined, solids3d: carried.map(({ model }, kind) => ({ ...model, shapes: each[kind]! })) };
+}
+
+export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
+  const { kinds, unit, starts, size, room, like, v } = setupOf(geo, models, p, ctx);
   const key = ctx.history?.scope ?? `gravity3d|${ctx.id ?? ''}`;
   const now = Math.max(0, p.time);
 
@@ -230,6 +327,7 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
     run.time = back?.time ?? 0;
     run.calm = back?.calm ?? 0;
     run.stopping = back?.stopping ?? -1;
+    run.pull = undefined;
   }
   // On to now: its pull as it is then (read from the history when it jumps far: a fall that starts later).
   const far = now - run.time > 0.25 && ctx.history, fromTime = run.time;
@@ -238,6 +336,9 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
   while (run.time + STEP <= now + 1e-9) {
     if (far && !steady && run.time - read >= 0.25 - 1e-9) { read = run.time; const then = ctx.history!.at(run.time); const value = Number(then?.params.gravity); g = Number.isFinite(value) ? value : p.gravity; if (read === run.time && g === p.gravity && run.time === fromTime) steady = true; }
     run.world.gravity.set(0, Math.max(0, g) * size / unit, 0);
+    // (Rest after counts from the last change of the pull: what floats still until it starts to fall must fall.)
+    if (run.pull !== undefined && Math.abs(g - run.pull) > 1e-9) { run.calm = 0; run.stopping = -1; for (const b of run.bodies) b.wakeUp(); }
+    run.pull = g;
     if (run.stopping < 0 || run.time - run.stopping < 1) run.world.step(STEP);
     run.time += STEP;
     if (p.settle > 0) settle(run, p.settle, size / unit);

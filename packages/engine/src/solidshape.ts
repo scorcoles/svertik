@@ -217,3 +217,11 @@ export function perSolid(geo: Geometry, type: string, apply: (geo: Geometry) => 
   if (!made.every((one) => one.solid3d && one.solid3d.shapes === one.shapes)) return apply(geo);
   return { ...geo, shapes: made.flatMap((one) => one.shapes), solid3d: undefined, solids3d: made.map((one) => one.solid3d!) };
 }
+
+/**
+ * Solids taken apart into their faces for an effect that needs them, by effect type: how many faces, since it was
+ * last read. On the GPU a solid is drawn whole; this is what costs (the debug panel shows it).
+ */
+const facesFor = new Map<string, number>();
+export function noteSolidFaces(type: string, faces: number): void { facesFor.set(type, (facesFor.get(type) ?? 0) + faces); }
+export function takeSolidFaces(): Map<string, number> { const out = new Map(facesFor); facesFor.clear(); return out; }

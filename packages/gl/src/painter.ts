@@ -33,6 +33,7 @@ import { faceValues, lookKey, patternColour, textureUniforms, reliefKind, relief
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
+import { fallOf, type Fall } from './fall';
 import { fluidFits } from './fluid';
 import { heightMapOf } from './height';
 import { gridTexture } from './grids';
@@ -563,6 +564,8 @@ export interface Painter {
   readonly blends: ReadonlyMap<string, Blend>;
   /** The simulations this frame's batches read (flock.ts): the view runs their steps before drawing. */
   readonly flocks: readonly Flock[];
+  /** The falls of solids this frame draws (Gravity on the GPU, fall.ts): the view runs their steps before drawing. */
+  readonly falls: readonly Fall[];
   /** The ropes this frame draws, with the steps each owes (the view runs them before painting). */
   readonly ropes: readonly Ropes[];
   /** The particles this frame draws, with the steps each owes (particles.ts). */
@@ -611,6 +614,7 @@ export const createCrew = (): Crew => ({ flocks: new Map(), clouds: new Map() })
 export function createPainter(tag = '', crew = createCrew()): Painter {
   const blends = new Map<string, Blend>();
   const flocks: Flock[] = [];
+  const falls: Fall[] = [];
   const ropes: Ropes[] = [];
   const particles: Particles[] = [];
   const particlePool = new Map<string, { particles: Particles; mesh: PassMesh; uniforms: ParticleUniforms; look: string; signature: string; frame: number }>();
@@ -631,7 +635,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
   const picturePool: { picture: PicturePaint; base: Shape; solids: Map<string, MeshBasicMaterial>; frame: number }[] = [];
   const patternPool = new Map<string, { u: ReturnType<typeof textureUniforms>; fill: TextureFill; material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[]; used: number; frame: number }[]>();
   /** The solids drawn whole (solids.ts): a mesh for each stretch of one paint, and the shaders of those in plain colours. */
-  const solidPool = new Map<string, { mesh: PassMesh; /** Translucent: where its nearest side stands, painted before it. */ ahead?: PassMesh; colours: string; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null }>(), solidLooks = new Map<string, MeshBasicMaterial>();
+  const solidPool = new Map<string, { mesh: PassMesh; /** Translucent: where its nearest side stands, painted before it. */ ahead?: PassMesh; colours: string; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null; /** Its copy rows are a fall's (fall.ts): not its own to free. */ falling?: boolean }>(), solidLooks = new Map<string, MeshBasicMaterial>();
   const dropPattern = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropLiquid = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; walls: BufferGeometry; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); b.walls.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
@@ -651,6 +655,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
   const spare = new Map<string, PassMesh[]>();
   const sharedTextures = new Map<string, TexturePass>();
   let frame = 0;
+  // (A mesh whose copy rows are a fall's leaves them to it.)
+  const freeSolid = (b: { mesh: PassMesh; falling?: boolean }) => { if (b.falling) for (const name of ['copy0', 'copy1', 'copy2']) b.mesh.geometry.deleteAttribute(name); b.mesh.geometry.dispose(); };
   /**
    * A build that is over: its geometry goes, and its meshes stay as spare ones for the next shapes of their kind
    * (see BuildOptions.spare). Copies keep nothing: their materials read their own data.
@@ -875,6 +881,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
     group,
     blends,
     flocks,
+    falls,
     ropes,
     particles,
     marbles,
@@ -892,6 +899,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       }
       blends.clear();
       flocks.length = 0;
+      falls.length = 0;
       ropes.length = 0;
       particles.length = 0;
       marbles.length = 0;
@@ -1791,11 +1799,11 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
             kept.set(own3, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way, !!built && 'picture' in built)));
             made++;
           }
-          const key = `${sourceId(mesh)}|${start}|${count}`, n = solidsSeen.get(key) ?? 0;
+          const key = `${sourceId(mesh)}|${start}|${count}${batch.copies?.fall ? `|fall:${batch.copies.fall.key}:${batch.copies.fall.kind}` : ''}`, n = solidsSeen.get(key) ?? 0;
           solidsSeen.set(key, n + 1);
           const { copies } = batch, many = copies?.places.length ?? 0;
           let held = solidPool.get(`${key}|${n}`);
-          if (held && (!!held.room !== !!many || held.room < many)) { held.mesh.geometry.dispose(); held = undefined; }
+          if (held && (!!held.room !== !!many || held.room < many)) { freeSolid(held); held = undefined; }
           if (!held) {
             const room = many ? Math.ceil(many * 1.25) : 0, drawn: PassMesh = new Mesh(partGeometry(mesh, from, count, room || undefined), material);
             drawn.frustumCulled = false;
@@ -1806,7 +1814,16 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           }
           held.frame = frame;
           held.mesh.material = material;
-          if (copies && held.copies !== copies) { placeCopies(held.mesh.geometry, copies); held.copies = copies; }
+          const falling = copies?.fall;
+          if (falling) {
+            // Its copies where the bodies of its fall are: rows the GPU writes (fall.ts).
+            const { fall, fresh } = fallOf(falling, frame);
+            if (fresh) falls.push(fall);
+            const rows = fall.rows[falling.kind]!, geometry = held.mesh.geometry as InstancedBufferGeometry;
+            if (geometry.getAttribute('copy0') !== rows[0].value) { ['copy0', 'copy1', 'copy2'].forEach((name, r) => geometry.setAttribute(name, rows[r]!.value)); held.falling = true; }
+            geometry.instanceCount = fall.world.kinds[falling.kind]!.count;
+            held.copies = copies ?? null;
+          } else if (copies && held.copies !== copies) { placeCopies(held.mesh.geometry, copies); held.copies = copies; }
           if (!paint && !toned) {
             // Its own colours, a drawing after another.
             const parts = mesh.parts.slice(start, i), own = parts.map((part) => partColour(batch.faces[part.first]!)), colours = own.join();
@@ -2188,7 +2205,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       for (const [key, b] of ropePool) if (frame - b.frame > 120) { dropRopes(b); ropePool.delete(key); }
       for (const [key, b] of particlePool) if (frame - b.frame > 120) { dropParticles(b); particlePool.delete(key); }
       for (const [key, c] of crew.clouds) if (c.by === tag && c.frame >= 0 && frame - c.frame > 120) crew.clouds.delete(key);
-      for (const [key, b] of solidPool) if (frame - b.frame > 120) { b.mesh.geometry.dispose(); solidPool.delete(key); }
+      for (const [key, b] of solidPool) if (frame - b.frame > 120) { freeSolid(b); solidPool.delete(key); }
       for (const [key, b] of marblePool) if (frame - b.frame > 120) { dropMarble(b); marblePool.delete(key); }
       for (const [key, b] of liquidPool) if (frame - b.frame > 120) { dropLiquid(b); liquidPool.delete(key); }
       for (const [key, held] of patternPool) { const live = held.filter((b) => frame - b.frame <= 120 || (dropPattern(b), false)); if (live.length) patternPool.set(key, live); else patternPool.delete(key); }
@@ -2211,7 +2228,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       ropePool.clear();
       for (const b of particlePool.values()) dropParticles(b);
       particlePool.clear();
-      for (const b of solidPool.values()) b.mesh.geometry.dispose();
+      for (const b of solidPool.values()) freeSolid(b);
       solidPool.clear();
       for (const m of solidLooks.values()) m.dispose();
       solidLooks.clear();

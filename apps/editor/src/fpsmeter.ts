@@ -2,6 +2,8 @@
 // It is shown with D or ?debug in the URL. ?debug=line shows one line instead (what paints, fps, ms per frame,
 // objects): enough on a phone, where the panel covers the scene; a tap on it opens the panel.
 
+import { takeSolidFaces } from '@svertik/engine';
+
 export interface FpsMeter {
   /** A frame computed by the player, with how long it took. */
   frame(ms: number): void;
@@ -175,6 +177,12 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
   let glSum = 0, glFrames = 0, glBatches = 0, glBuilt = 0;
   // Where the engine's time went in the last second: each effect's part of a frame, the most expensive first
   // (what the GPU does is not in it: only what is computed here).
+  // Solids taken apart into faces for an effect (on the GPU they are drawn whole): what makes a scene slow.
+  const facesLines = (): string[] => {
+    const faces = takeSolidFaces();
+    if (!faces.size) return [];
+    return ['', 'solids taken apart (faces per second)', ...[...faces].sort((a, b) => b[1] - a[1]).map(([type, n]) => `  ${String(n).padStart(7)}  ${type}`)];
+  };
   const effectLines = (): string[] => {
     if (!options.costs || panel.style.display === 'none') return [];
     const rows = options.costs().filter((c) => c.ms / Math.max(1, computed) >= 0.05).slice(0, 6);
@@ -197,6 +205,7 @@ export function createFpsMeter(parent: HTMLElement, on = false, options: FpsMete
         ...(objects !== null ? [`objects  ${objects} · ${shapes} shapes drawn`] : []),
         ...(glFrames ? [`gl       ${(glSum / glFrames).toFixed(1)} ms paint · ${glBatches} batches · ${glBuilt} built`] : []),
         ...effectLines(),
+        ...facesLines(),
       ].join('\n');
       render();
       if (options.line) {
