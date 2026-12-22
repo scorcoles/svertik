@@ -84,6 +84,16 @@ function mergeTriangles(triangles: number[], points: Vec2[]): Vec2[][] {
   return [...parts.values()].map((part) => part.map((i) => points[i]!));
 }
 
+/** What a drawing fills as a solid to fall onto: its regions, each its outline and then its holes, simplified to `detail` px. */
+export function solidOutlines(geo: Geometry, detail: number): Vec2[][][] {
+  const b = bounds(geo), size = Math.max(b.width, b.height) || 1;
+  const filled = geo.shapes.filter((shape) => shape.style.fill !== 'none' && shape.subpaths.some((p) => p.closed));
+  return simplify(regionOf(filled, Math.max(size / 100, detail * 2)), detail).map((polygon) => polygon.map((ring) => {
+    const end = ring[ring.length - 1]!, first = ring[0]!;
+    return (end[0] === first[0] && end[1] === first[1] ? ring.slice(0, -1) : ring).map(([x, y]): Vec2 => [x, y]);
+  }));
+}
+
 /**
  * The collider of a drawing: its filled regions as convex parts. With `holes` (Physics), interior contours stay
  * open, so a hollow shape (a ring, an O) can contain bodies. Without it (Gravity), only each region's exterior

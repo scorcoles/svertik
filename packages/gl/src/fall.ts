@@ -4,7 +4,7 @@
 // and turn it. Each copy's three rows live in buffers that the solid's vertex shader reads as its copy rows
 // (solids.ts), so nothing comes back to the CPU: the engine only says where they started.
 import type { FallSpec, FallWorld } from '@svertik/engine';
-import { Break, Fn, If, Loop, cross, dot, float, instanceIndex, instancedArray, int, length, max, min, normalize, sqrt, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, mix, vec2, If, Loop, cross, dot, float, instanceIndex, instancedArray, int, length, max, min, normalize, sqrt, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { Vector3, Vector4 } from 'three';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,6 +22,10 @@ const JUMP = 30;
 const MAX_STEPS = 600;
 /** Others a body looks at in a step, at most: those its reach may come to in that time. */
 const NEAR = 40;
+/** Stretches of the Solids' outlines a flat fall takes. */
+export const MOST_WALLS = 1024;
+/** How fast a Solid pushes out what it has deep inside it (units a second): it isn't thrown. */
+const EASE_OUT = 3;
 /** Planes of the room: the floor, four walls and the ceiling. */
 const PLANES = 6;
 /** Bodies spinning down by this much a second, as air would slow them. */
@@ -37,7 +41,13 @@ export interface Fall {
   buffers: Record<'pos' | 'rot' | 'vel' | 'spin' | 'info' | 'inv' | 'local' | 'pvel', N>;
   uniforms: Record<string, N>;
   /** One step's passes: where each ball is, what pushes it, and how its body moves; then the rows of each solid. */
-  near: N; places: N; forces: N; moves: N; placings: N[];
+  near: N; places: N; forces: N; hits: N | null; moves: N; placings: N[];
+  /** The Solids' outlines (flat drawings): each stretch where it will be at the frame's end, and its ends' speeds. */
+  outlines: N | null;
+  /** Where they were at the last frame's end. */
+  walls: Float32Array | null;
+  /** They moved in the last frame: their speeds are to be taken off if they stop. */
+  moving?: boolean;
   time: number;
   /** The pull of its last steps: when it changes, whatever was at rest wakes. */
   pull: string | null;
@@ -70,6 +80,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const nearby: N = instancedArray(new Int32Array(Math.max(1, bodies) * NEAR), 'int');
   const u: Record<string, N> = {
     pull: uniform(new Vector3()), friction: uniform(0), damping: uniform(0), collisions: uniform(0), settle: uniform(0), calm: uniform(0), wake: uniform(0), fastest: uniform(1e9),
+    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0),
     bodies: uniform(0, 'int'), planeCount: uniform(0, 'int'), unit: uniform(1),
     planes: uniformArray(Array.from({ length: PLANES }, () => new Vector4()), 'vec4'),
   };
@@ -146,6 +157,39 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     force.element(instanceIndex).assign(vec4(F, touched.add(woken.mul(2))));
   })().compute(Math.max(1, parts));
 
+  // The Solids: out of the nearest stretch of their outlines, as they stand (and move) at this moment of the frame.
+  const outlines: N = world.linear ? vec4s(MOST_WALLS * 2) : null;
+  const hits = outlines && Fn(() => {
+    const me: N = ppos.element(instanceIndex).toVar(), r: N = me.w;
+    If(me.x.greaterThan(u.wallBox.x.sub(r)).and(me.y.greaterThan(u.wallBox.y.sub(r))).and(me.x.lessThan(u.wallBox.z.add(r))).and(me.y.lessThan(u.wallBox.w.add(r))), () => {
+      const best: N = float(1e30).toVar(), off: N = vec2(0, 0).toVar(), going: N = vec2(0, 0).toVar(), side: N = vec2(0, 0).toVar(), winding: N = int(0).toVar();
+      Loop({ start: int(0), end: u.wallCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+        const w: N = outlines.element(i.mul(2)).toVar(), s: N = outlines.element(i.mul(2).add(1)).toVar();
+        const a: N = w.xy.sub(s.xy.mul(u.back)).toVar(), e: N = w.zw.sub(s.zw.mul(u.back)).sub(a).toVar(), p: N = me.xy.sub(a).toVar();
+        const t: N = dot(p, e).div(max(dot(e, e), float(1e-12))).clamp(0, 1).toVar(), o: N = p.sub(e.mul(t)).toVar(), d2: N = dot(o, o).toVar();
+        If(d2.lessThan(best), () => { best.assign(d2); off.assign(o); going.assign(mix(s.xy, s.zw, t)); side.assign(e); });
+        const turn: N = e.x.mul(p.y).sub(e.y.mul(p.x)).toVar();
+        If(p.y.greaterThanEqual(0).and(p.y.lessThan(e.y)).and(turn.greaterThan(0)), () => { winding.addAssign(1); });
+        If(p.y.lessThan(0).and(p.y.greaterThanEqual(e.y)).and(turn.lessThan(0)), () => { winding.subAssign(1); });
+      });
+      const d: N = sqrt(best).toVar(), within: N = winding.notEqual(int(0)).toVar();
+      const overlap: N = within.select(r.add(d), r.sub(d)).toVar();
+      If(overlap.greaterThan(0), () => {
+        // (Right on the outline, away from it is across it: the solid lies to the side its outline turns about.)
+        const l: N = max(length(side), float(1e-9)), across: N = vec2(side.y, side.x.negate()).div(l);
+        const n: N = d.greaterThan(1e-5).select(off.div(max(d, float(1e-9))).mul(within.select(float(-1), float(1))), across).toVar();
+        const v: N = pvel.element(instanceIndex).toVar(), body: N = info.element(int(v.w)).toVar(), mass: N = body.w;
+        const rel: N = v.xy.sub(going).toVar(), along: N = dot(rel, n).toVar();
+        const fn: N = max(float(0), mass.mul(W0 * W0).mul(min(overlap, r)).sub(u.damping.mul(mass).mul(W0).mul(along))).toVar();
+        If(within.and(overlap.greaterThan(r.mul(1.5))).and(along.greaterThan(EASE_OUT)), () => { fn.assign(0); });
+        const F: N = n.mul(fn).toVar(), slide: N = rel.sub(n.mul(along)).toVar(), s: N = length(slide).toVar();
+        If(s.greaterThan(1e-6), () => { F.subAssign(slide.div(s).mul(min(u.friction.mul(fn), mass.mul(W0 * 0.5).mul(s)))); });
+        const was: N = force.element(instanceIndex).toVar(), woken: N = max(was.w.greaterThanEqual(2).select(float(2), float(0)), length(going).greaterThan(u.calm).select(float(2), float(0)));
+        force.element(instanceIndex).assign(vec4(was.xy.add(F), was.z, was.w.mod(2).add(woken)));
+      });
+    });
+  })().compute(Math.max(1, parts));
+
   const moves = Fn(() => {
     const b: N = instanceIndex;
     const at: N = info.element(b).toVar(), p: N = pos.element(b).toVar(), q: N = rot.element(b).toVar(), w: N = spin.element(b).toVar(), v: N = vel.element(b).toVar();
@@ -200,7 +244,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
   })().compute(Math.max(1, kind.count)));
 
-  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, moves, placings, time: 0, pull: null, jumped: false, steps: 0, frame: -1 };
+  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, hits, outlines, walls: null, moves, placings, time: 0, pull: null, jumped: false, steps: 0, frame: -1 };
   start(fall);
   return fall;
 }
@@ -253,6 +297,7 @@ function start(fall: Fall): void {
   for (const n of Object.values(B)) n.value.needsUpdate = true;
   fall.time = 0;
   fall.pull = null;
+  fall.walls = null;
   fall.jumped = false;
 }
 
@@ -328,15 +373,44 @@ export function updateFall(fall: Fall, spec: FallSpec): void {
   fall.steps = steps;
   // (Rest after counts from the last change of the pull: what floats still until it starts to fall must fall.)
   const now = pull.map((v) => v.toFixed(6)).join();
-  u.wake.value = fall.pull !== null && now !== fall.pull ? 1 : 0;
+  const other = raiseWalls(fall, spec.walls ?? NONE, steps);
+  u.wake.value = other || (fall.pull !== null && now !== fall.pull) ? 1 : 0;
   fall.pull = now;
+}
+
+const NONE = new Float32Array(0);
+/**
+ * The Solids where they are now: each stretch goes there from where it was over the frame's `steps` (after a jump, at
+ * once), so what they meet is pushed along. Says whether they are others than before.
+ */
+function raiseWalls(fall: Fall, walls: Float32Array, steps: number): boolean {
+  if (!fall.outlines) return false;
+  const u = fall.uniforms, was = fall.walls, same = !!was && was.length === walls.length, count = Math.min(MOST_WALLS, walls.length / 4);
+  const moved = !same || walls.some((v, i) => v !== was![i]), into = fall.outlines.value.array as Float32Array;
+  const over = same && steps <= LAG ? 1 / (steps * STEP) : 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) {
+    const v = walls[i * 4 + c]!, from = over ? was![i * 4 + c]! : v;
+    into[i * 8 + c] = v; into[i * 8 + 4 + c] = (v - from) * over;
+    if (c % 2) { y0 = Math.min(y0, v, from); y1 = Math.max(y1, v, from); } else { x0 = Math.min(x0, v, from); x1 = Math.max(x1, v, from); }
+  }
+  u.wallCount.value = count;
+  (u.wallBox.value as Vector4).set(x0, y0, x1, y1);
+  if (moved || fall.moving) fall.outlines.value.needsUpdate = true;
+  fall.moving = moved;
+  fall.walls = walls.slice();
+  return !!was && !same;
 }
 
 /** Runs the steps a fall owes (`compute`: the renderer's), then places its copies. */
 export function stepFall(fall: Fall, compute: (node: unknown) => void): void {
   for (let k = 0; k < fall.steps; k++) {
     compute(fall.near);
-    for (let s = 0; s < SUB; s++) { compute(fall.places); compute(fall.forces); compute(fall.moves); }
+    for (let s = 0; s < SUB; s++) {
+      compute(fall.places); compute(fall.forces);
+      if (fall.hits && fall.uniforms.wallCount.value > 0) { fall.uniforms.back.value = ((fall.steps - k) * SUB - s - 1) * DT; compute(fall.hits); }
+      compute(fall.moves);
+    }
     fall.time += STEP;
   }
   fall.steps = 0;

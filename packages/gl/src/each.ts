@@ -2126,6 +2126,25 @@ function obstaclesOf(ids: unknown, target: ModifierContext['target'], depth: num
   });
 }
 
+/** Another object as it is seen now, its copies left to the GPU as shapes: placed as the box that stands for them is. */
+export function asSeen(other: Geometry): Geometry {
+  if (!other.shapes.some((shape) => eachBatchOf(shape))) return other;
+  const done = new Set<unknown>();
+  return { ...other, shapes: other.shapes.flatMap((shape) => {
+    const batch = eachBatchOf(shape), own = anchorsOf(batch?.binding.layout.outline?.[0]), seen = anchorsOf(shape.subpaths[0]);
+    if (!batch) return [shape];
+    // (Several drawings of one Clone: each stands for all of them.)
+    if (done.has(batch.expand)) return [];
+    done.add(batch.expand);
+    if (!own || !seen) return batch.expand().shapes;
+    const [ax, ay, bx, by, cx, cy] = own, [px, py, qx, qy, rx, ry] = seen, det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(det) < 1e-9) return batch.expand().shapes;
+    const m0 = ((qx - px) * (cy - ay) - (rx - px) * (by - ay)) / det, m2 = ((rx - px) * (bx - ax) - (qx - px) * (cx - ax)) / det;
+    const m1 = ((qy - py) * (cy - ay) - (ry - py) * (by - ay)) / det, m3 = ((ry - py) * (bx - ax) - (qy - py) * (cx - ax)) / det;
+    return mapPoints(batch.expand(), ([x, y]) => [m0 * (x - ax) + m2 * (y - ay) + px, m1 * (x - ax) + m3 * (y - ay) + py]).shapes;
+  }) };
+}
+
 /** Three corners of a batch's box (its outline: top left, top right, bottom right), x and y each. */
 function anchorsOf(box: SubPath | undefined): [number, number, number, number, number, number] | undefined {
   if (!box || box.segs.length < 2) return undefined;

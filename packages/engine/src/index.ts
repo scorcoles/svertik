@@ -64,6 +64,7 @@ export { transformGeo } from './document';
 export { LIGHT_DEFAULTS } from './scene';
 export { FIELD_CELLS, type SolidField, type SolidWall } from './solidfield';
 export { asFaces, isOneSolid, noteSolidFaces, solidBatchOf, solidsApart, takeSolidFaces, type SolidBatch } from './solidshape';
+export { solidOutlines } from './modifiers/gravity-collisions';
 export { gravityPull } from './modifiers/gravity';
 export { gravityRoom, type FallSpec, type FallWorld } from './modifiers/gravity3d';
 

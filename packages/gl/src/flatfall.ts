@@ -1,9 +1,10 @@
 // Gravity on a Clone's copies of a flat drawing, on the GPU: the fall of solids (fall.ts) held in the plane. Each copy
 // is a cluster of discs along its outline; where they are goes into the buffer a Swarm's copies are drawn from
-// (flock.ts), so the Clone stays one draw. What only the engine's Physics does (Solids, Bake, wind, impacts for Event,
+// (flock.ts), so the Clone stays one draw. What only the engine's Physics does (Bake, wind, impacts for Event,
 // copies that change while they fall) is left to it.
-import { flatten, gravityPull, builtins, type FallWorld, type Geometry, type ModifierContext, type ModifierDef, type SubPath } from '@svertik/engine';
-import { eachBatchOf } from './each';
+import { flatten, gravityPull, solidOutlines, builtins, type FallWorld, type Geometry, type ModifierContext, type ModifierDef, type SubPath } from '@svertik/engine';
+import { asSeen, eachBatchOf } from './each';
+import { MOST_WALLS } from './fall';
 import type { FlockSpec } from './flock';
 import { tuning } from './tuning';
 
@@ -111,7 +112,7 @@ function sidesOf(ring: readonly P[]): P[][] {
 }
 
 type Settings = { gravity: number; floorAt: string; floor: [number, number]; rotation: number; collisions: boolean; friction: number; bounce: number; settle: number };
-interface Kept { source: SubPath[]; placed: Float64Array; like: string; world: FallWorld; home: Float32Array; time: number; changes: number; animated: boolean }
+interface Kept { source: SubPath[]; placed: Float64Array; like: string; world: FallWorld; home: Float32Array; time: number; /** Its Solids' outlines as first seen, by object. */ solids: Map<string, Outline>; changes: number; animated: boolean }
 const kept = new Map<string, Kept>();
 const bodies = new WeakMap<SubPath[], Map<number, Discs | null>>();
 
@@ -127,7 +128,7 @@ export const deferredGravity: ModifierDef<any> = {
     const whole = () => real.apply(unbatched(geo), p, { ...ctx, ...(history ? { history } : {}) });
     const shape = geo.shapes[0]!, from = geo.shapes.length === 1 ? eachBatchOf(shape) : null, was = from?.binding.layout.placed;
     if (!from || !was || !tuning.compute || !from.plain || from.weave || from.warps?.length || from.pre?.length || from.tints?.length || from.flock || from.ropes || from.rigid) return whole();
-    if (ctx.inWorld || ctx.baked || p.solids?.length || shape.wind?.length || shape.flow || shape.walls || ctx.following?.includes('event')) return whole();
+    if (ctx.inWorld || ctx.baked || shape.wind?.length || shape.flow || shape.walls || ctx.following?.includes('event')) return whole();
     const { layout } = from.binding, source = layout.drawing.subpaths, { count } = layout, most = Math.max(LEAST, Math.min(MOST, Math.floor(ALL / count)));
     if (!(p.time > 0)) return geo;
     let made = bodies.get(source);
@@ -146,7 +147,7 @@ export const deferredGravity: ModifierDef<any> = {
     if (held) held.time = p.time;
     if (held?.animated) return whole();
     if (!held || !same || held.like !== like) {
-      held = { source, placed: was.slice(), like, ...worldOf(body, was, count, planes, p as unknown as Settings, ctx), time: p.time, changes: held?.changes ?? 0, animated: false };
+      held = { source, placed: was.slice(), like, ...worldOf(body, was, count, planes, p as unknown as Settings, ctx), time: p.time, solids: held?.solids ?? new Map(), changes: held?.changes ?? 0, animated: false };
       kept.delete(key);
       kept.set(key, held);
       if (kept.size > 32) kept.delete(kept.keys().next().value!);
@@ -154,7 +155,7 @@ export const deferredGravity: ModifierDef<any> = {
     const { world, home } = held;
     const flock: FlockSpec = {
       key, count, home, goals: [], time: p.time, seed: 0, speed: 0, turn: 0, twitch: 0, separation: 0, alignment: 0, cohesion: 0, range: 0, arrive: 0, clumps: 0, orient: true,
-      fall: { key, kind: 0, world, time: p.time, gravity: 0, pull: [acceleration[0] / world.unit, acceleration[1] / world.unit] },
+      fall: { key, kind: 0, world, time: p.time, gravity: 0, pull: [acceleration[0] / world.unit, acceleration[1] / world.unit], ...(p.solids?.length ? { walls: wallsOf(p.solids as string[], ctx, world.unit, held.solids) } : {}) },
     };
     const [a, b, c] = [shape.subpaths[0]?.start, shape.subpaths[0]?.segs[0]?.p, shape.subpaths[0]?.segs[1]?.p];
     if (a && b && c) flock.anchors = [a[0], a[1], b[0], b[1], c[0], c[1]];
@@ -176,6 +177,67 @@ function planesOf(floor: { point: P; normal: P }, ctx: ModifierContext): [number
     out.push([n[0], n[1], n[0] * a[0] + n[1] * a[1]]);
   });
   return out;
+}
+
+/** A Solid as it was when its outline was worked out: that object, its points then, and the outline's stretches (px). */
+interface Outline { geo: Geometry; points: number[]; walls: number[] }
+const pointsOf = (geo: Geometry): number[] => { const out: number[] = []; for (const shape of geo.shapes) for (const path of shape.subpaths) { out.push(path.start[0], path.start[1]); for (const s of path.segs) out.push(s.c1[0], s.c1[1], s.c2[0], s.c2[1], s.p[0], s.p[1]); } return out; };
+
+/**
+ * The outlines of the Solids now (units). One that has only moved, turned or grown keeps its stretches, one by one, so
+ * that how fast each goes is known; one that has changed its shape has its outline worked out again.
+ */
+function wallsOf(ids: readonly string[], ctx: ModifierContext, unit: number, known: Map<string, Outline>): Float32Array {
+  const out: number[] = [];
+  for (const id of new Set(ids)) {
+    const target = ctx.target?.(id);
+    if (!target?.shapes.length) continue;
+    let one = known.get(id), m: readonly number[] | null = one?.geo === target ? [1, 0, 0, 1, 0, 0] : null;
+    if (!m) {
+      const seen = asSeen(target), points = pointsOf(seen);
+      m = one ? moveOf(one.points, points) : null;
+      if (!m) {
+        // (As finely as what falls asks for, and in as many stretches as there is room for.)
+        let walls: number[] = [];
+        for (let detail = Math.max(0.25, unit * 0.02), k = 0; k < 6; k++, detail *= 2) { walls = stretchesOf(solidOutlines(seen, detail)); if (walls.length / 4 <= MOST_WALLS / ids.length) break; }
+        known.set(id, (one = { geo: target, points, walls }));
+        m = [1, 0, 0, 1, 0, 0];
+      }
+    }
+    const w = one!.walls;
+    for (let i = 0; i < w.length; i += 2) out.push((m[0]! * w[i]! + m[2]! * w[i + 1]! + m[4]!) / unit, (m[1]! * w[i]! + m[3]! * w[i + 1]! + m[5]!) / unit);
+  }
+  return Float32Array.from(out.length > MOST_WALLS * 4 ? out.slice(0, MOST_WALLS * 4) : out);
+}
+/** Regions as stretches (from, to), outlines one way round and holes the other. */
+function stretchesOf(regions: readonly (readonly (readonly P[])[])[]): number[] {
+  const out: number[] = [];
+  for (const region of regions) region.forEach((ring, k) => {
+    const area = ring.reduce((a, q, i) => { const n = ring[(i + 1) % ring.length]!; return a + q[0] * n[1] - n[0] * q[1]; }, 0);
+    const way = area > 0 === (k === 0) ? ring : [...ring].reverse();
+    way.forEach((q, i) => { const n = way[(i + 1) % way.length]!; out.push(q[0], q[1], n[0], n[1]); });
+  });
+  return out;
+}
+/** The move (a, b, c, d, e, f) that takes some points to others, or null when they are not the same ones moved. */
+export function moveOf(from: readonly number[], to: readonly number[]): [number, number, number, number, number, number] | null {
+  const n = from.length / 2;
+  if (!n || to.length !== from.length) return null;
+  let fx = 0, fy = 0, tx = 0, ty = 0;
+  for (let i = 0; i < n; i++) { fx += from[i * 2]! / n; fy += from[i * 2 + 1]! / n; tx += to[i * 2]! / n; ty += to[i * 2 + 1]! / n; }
+  let xx = 0, xy = 0, yy = 0, ax = 0, ay = 0, bx = 0, by = 0;
+  for (let i = 0; i < n; i++) {
+    const x = from[i * 2]! - fx, y = from[i * 2 + 1]! - fy, u = to[i * 2]! - tx, v = to[i * 2 + 1]! - ty;
+    xx += x * x; xy += x * y; yy += y * y; ax += u * x; ay += u * y; bx += v * x; by += v * y;
+  }
+  const det = xx * yy - xy * xy;
+  if (!(det > 1e-9 * (xx + yy) ** 2)) return null;
+  const a = (ax * yy - ay * xy) / det, c = (ay * xx - ax * xy) / det, b = (bx * yy - by * xy) / det, d = (by * xx - bx * xy) / det;
+  const e = tx - a * fx - c * fy, f = ty - b * fx - d * fy, near = Math.max(0.05, Math.sqrt((xx + yy) / n) * 2e-3);
+  // (Mirrored or gone flat, its outline would run the other way round.)
+  if (a * d - b * c < 1e-6) return null;
+  for (let i = 0; i < n; i++) { const x = from[i * 2]!, y = from[i * 2 + 1]!; if (Math.hypot(a * x + c * y + e - to[i * 2]!, b * x + d * y + f - to[i * 2 + 1]!) > near) return null; }
+  return [a, b, c, d, e, f];
 }
 
 function worldOf(body: Discs, placed: Float64Array, count: number, planes: [number, number, number][], p: Settings, ctx: ModifierContext): { world: FallWorld; home: Float32Array } {
