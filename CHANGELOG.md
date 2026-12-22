@@ -2,6 +2,24 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.81
+
+### Added
+- Gravity in 3D: solids (3D shapes, Extrude, Revolve, Polyhedron) and the copies of a Clone 3D fall, tumble in depth and pile up in a room, which the editor draws.
+- Random Instance with Clone 3D: each copy one of its targets, solids staying solids.
+- Marble inside an Each after a Clone 3D: a liquid of its own on each copy.
+
+### Changed
+- Gravity is simulated by the GPU for solids and for the copies of a Clone of flat shapes, of a group or of a Random Instance, its Solids included, moving or not. Bake, Wind, Event, open lines, loose objects and letters stay with the engine.
+- A 3D camera's Perspective is shown as a lens, in mm; Clone 3D's spacing is one linked X/Y/Z value.
+- With layers, the stack's header shows the active layer's name.
+- Copy for AI agent: with an empty request, the agent is told to do what the scene's notes ask for.
+
+### Fixed
+- Copies drawn into one another ease apart as they fall on the GPU, instead of never colliding.
+- Rest after: bodies at rest wake when the pull changes.
+- A Noise before a Texture or a Relief moves the shape.
+
 ## 0.0.80
 
 ### Added
