@@ -206,7 +206,7 @@ export const clone3d = defineModifier({
             places.push(c.row !== undefined ? { row: c.row, column: c.column } : {});
           }
           const made = showSolid(geo.viewBox, { faces: m3.faces, body: m3.body, uvs: m3.uvs, copies: { at, places }, view: m3.view, shade: m3.shade, size: m3.size, seen: v }, ctx.light, isOneSolid(geo) || !!ctx.solids);
-          shapes.push(...made.shapes);
+          for (const shape of made.shapes) shapes.push(shape);
           models.push(made.solid3d!);
           first ??= made;
         }

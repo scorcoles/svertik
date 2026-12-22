@@ -23,6 +23,8 @@ export const gravity = defineModifier({
   params: {
     time: { type: 'number', default: 1, defaultExpr: 'scene.time', min: 0, max: MAX_TIME, step: 0.01, label: 'Time (s)', sliderCurve: 'quadratic' },
     gravity: { type: 'number', default: 1, min: 0, max: 100, step: 0.01, label: 'Gravity', unit: 'fraction', sliderCurve: 'quadratic' },
+    // An object that pulls them from every side, instead of down (svertikGL: solids and a Clone's flat copies).
+    towards: { type: 'node', default: '', label: 'Towards' },
     // Document: on the document's bottom edge (its centre), wherever the object is; Object: Floor position, in fractions of the object's box.
     floorAt: { type: 'enum', default: 'document', options: ['document', 'object'] as const, label: 'Floor', animatable: false },
     floor: { type: 'point', default: [0.5, 1.5], unit: 'fraction', label: 'Floor position', handle: false, showIf: { floorAt: ['object'] } },

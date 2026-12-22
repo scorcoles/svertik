@@ -3,7 +3,7 @@
 // (flock.ts), so the Clone stays one draw; copies of several
 // drawings (a group's, a Random Instance's) fall in one world, a draw each. What only the engine's Physics does (Bake, wind, impacts for Event,
 // copies that change while they fall) is left to it.
-import { bounds, flatten, gravityPull, invert, multiply, solidOutlines, builtins, type FallWorld, type Geometry, type Mat, type ModifierContext, type ModifierDef, type SubPath } from '@svertik/engine';
+import { bounds, coreOf, flatten, gravityPull, invert, multiply, solidOutlines, builtins, type FallWorld, type Geometry, type Mat, type ModifierContext, type ModifierDef, type SubPath } from '@svertik/engine';
 import { asSeen, eachBatchOf } from './each';
 import { MOST_WALLS } from './fall';
 import type { FlockSpec } from './flock';
@@ -185,7 +185,9 @@ export const deferredGravity: ModifierDef<any> = {
       kinds.push({ body, placed: one.placed, count: counts[i]! });
     }
 
-    const key = ctx.id ?? 'gravity', { acceleration, plane } = gravityPull(p as unknown as Settings, ctx), planes = planesOf(plane!, ctx);
+    const key = ctx.id ?? 'gravity', { acceleration, plane } = gravityPull(p as unknown as Settings, ctx), core = coreOf(p.towards, ctx);
+    // (Pulled to an object: no floor, only the document's edges if they are walls.)
+    const planes = p.towards ? planesOf(plane!, ctx).slice(1) : planesOf(plane!, ctx);
     const like = JSON.stringify([planes, p.collisions, p.friction, p.bounce, p.settle, counts, apart]);
     let held = kept.get(key);
     if (held && p.time < held.time - 1e-9) { held.changes = 0; held.animated = false; }
@@ -200,12 +202,13 @@ export const deferredGravity: ModifierDef<any> = {
       kept.set(key, held);
       if (kept.size > 32) kept.delete(kept.keys().next().value!);
     }
-    const { world, homes } = held, walls = p.solids?.length ? wallsOf(p.solids as string[], ctx, world.unit, held.solids) : null;
+    const { world, homes } = held, solid = [...new Set([...((p.solids as string[] | undefined) ?? []), ...(core ? [p.towards as string] : [])])], walls = solid.length ? wallsOf(solid, ctx, world.unit, held.solids) : null;
+    const falling = p.towards && !core ? 0 : 1;
     let first = 0;
     const shapes = geo.shapes.map((shape, i) => {
       const from = froms[i]!, flock: FlockSpec = {
         key: froms.length > 1 ? `${key}|${i}` : key, count: counts[i]!, home: homes[apart ? i : 0]!, goals: [], time: p.time, seed: 0, speed: 0, turn: 0, twitch: 0, separation: 0, alignment: 0, cohesion: 0, range: 0, arrive: 0, clumps: 0, orient: true,
-        fall: { key, kind: 0, world, time: p.time, gravity: 0, pull: [acceleration[0] / world.unit, acceleration[1] / world.unit], ...(walls ? { walls } : {}), ...(froms.length > 1 ? { from: apart ? first : 0 } : {}) },
+        fall: { key, kind: 0, world, time: p.time, gravity: 0, pull: [(falling * acceleration[0]) / world.unit, (falling * acceleration[1]) / world.unit], ...(core ? { core: { at: [core.at[0] / world.unit, core.at[1] / world.unit, 0], radius: 0 } } : {}), ...(walls ? { walls } : {}), ...(froms.length > 1 ? { from: apart ? first : 0 } : {}) },
       };
       first += counts[i]!;
       const [a, b, c] = [shape.subpaths[0]?.start, shape.subpaths[0]?.segs[0]?.p, shape.subpaths[0]?.segs[1]?.p];

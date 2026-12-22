@@ -28,6 +28,8 @@ export const MOST_WALLS = 1024;
 const EASE_OUT = 3;
 /** Bodies drawn into each other: how much speed a push between them gives at most in a step (units a second), and how deep (of a ball) they still are so. */
 const NUDGE = 0.5, INTO = 0.1;
+/** Pulled to an object, bodies lose this much of their speed a second: they gather round it instead of swinging past for ever. */
+const AIR = 0.4;
 /** Planes of the room: the floor, four walls and the ceiling. */
 const PLANES = 6;
 /** Bodies spinning down by this much a second, as air would slow them. */
@@ -54,6 +56,8 @@ export interface Fall {
   walls: Float32Array | null;
   /** They moved in the last frame: their speeds are to be taken off if they stop. */
   moving?: boolean;
+  /** Where what pulls them was at the last frame's end. */
+  core: readonly number[] | null;
   /** The time its last step reaches (up to a step past the frame's), and that of the last frame it was asked for. */
   time: number;
   asked: number;
@@ -105,7 +109,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const nearby: N = instancedArray(new Int32Array(Math.max(1, bodies) * NEAR), 'int');
   const u: Record<string, N> = {
     pull: uniform(new Vector3()), friction: uniform(0), damping: uniform(0), collisions: uniform(0), settle: uniform(0), calm: uniform(0), wake: uniform(0), fastest: uniform(1e9),
-    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0), along: uniform(1),
+    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0), core: uniform(new Vector4()), coreGoing: uniform(new Vector3()), towards: uniform(0), along: uniform(1),
     bodies: uniform(0, 'int'), planeCount: uniform(0, 'int'), unit: uniform(1),
     planes: uniformArray(Array.from({ length: PLANES }, () => new Vector4()), 'vec4'),
   };
@@ -159,6 +163,14 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     Loop({ start: int(0), end: u.planeCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
       const plane: N = u.planes.element(i).toVar(), overlap: N = me.w.sub(dot(me.xyz, plane.xyz).sub(plane.w)).toVar();
       If(overlap.greaterThan(0), () => { push(plane.xyz, min(overlap, me.w.mul(2)), v, mine); });
+    });
+    // What pulls them, as a ball: they pile up on it, and it carries them as it moves (out of its middle, not thrown).
+    If(u.core.w.greaterThan(0), () => {
+      const e: N = me.xyz.sub(u.core.xyz.sub(u.coreGoing.mul(u.back))).toVar(), d: N = max(length(e), float(1e-6)).toVar(), overlap: N = u.core.w.add(me.w).sub(d).toVar();
+      If(overlap.greaterThan(0), () => {
+        push(e.div(d), min(overlap, me.w), v.sub(u.coreGoing), mine, overlap.greaterThan(me.w));
+        If(length(u.coreGoing).greaterThan(u.calm), () => { woken.assign(1); });
+      });
     });
     // The other bodies' balls, of those whose reach it is within.
     If(u.collisions.greaterThan(0.5), () => {
@@ -240,7 +252,10 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
       pos.element(b).assign(vec4(p.xyz, ghost));
     }).Else(() => {
       // Its weight is 1: the pushes are its speeding up, and gravity.
-      const speed: N = v.xyz.add(F.add(u.pull).mul(DT)).toVar();
+      // (Towards an object: that much from every side, less within a body's size of its middle.)
+      const to: N = u.core.xyz.sub(u.coreGoing.mul(u.back)).sub(p.xyz).toVar();
+      const pull: N = u.towards.greaterThan(0).select(to.div(max(length(to), float(1))).mul(u.towards), u.pull);
+      const speed: N = v.xyz.add(F.add(pull).mul(DT)).mul(u.towards.greaterThan(0).select(float(1 - AIR * DT), float(1))).toVar();
       const fast: N = length(speed).toVar();
       If(fast.greaterThan(u.fastest), () => { speed.mulAssign(u.fastest.div(fast)); });
       // Turned about its own axes, as easily as its shape lets it about each.
@@ -272,7 +287,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
   })().compute(Math.max(1, kind.count)));
 
-  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, keeps, hits, outlines, walls: null, moves, placings, casts: new WeakMap(), time: 0, asked: 0, pull: null, jumped: false, steps: 0, frame: -1 };
+  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, keeps, hits, outlines, walls: null, core: null, moves, placings, casts: new WeakMap(), time: 0, asked: 0, pull: null, jumped: false, steps: 0, frame: -1 };
   start(fall);
   return fall;
 }
@@ -328,6 +343,7 @@ function start(fall: Fall): void {
   fall.asked = 0;
   fall.pull = null;
   fall.walls = null;
+  fall.core = null;
   fall.jumped = false;
 }
 
@@ -414,7 +430,14 @@ export function updateFall(fall: Fall, spec: FallSpec): void {
   fall.steps = steps;
   u.along.value = alongAt(fall.time + steps * STEP - time);
   // (Rest after counts from the last change of the pull: what floats still until it starts to fall must fall.)
-  const now = pull.map((v) => v.toFixed(6)).join();
+  const core = spec.core, was = fall.core, still = !core || !was || steps > LAG;
+  if (core) {
+    (u.core.value as Vector4).set(...core.at, core.radius);
+    (u.coreGoing.value as Vector3).set(...(still ? [0, 0, 0] : core.at.map((v, i) => (v - was[i]!) / (steps * STEP))) as [number, number, number]);
+  } else (u.core.value as Vector4).set(0, 0, 0, 0);
+  u.towards.value = core ? Math.hypot(pull[0]!, pull[1]!) : 0;
+  fall.core = core?.at ?? null;
+  const now = [...pull.map((v) => v.toFixed(6)), ...(core?.at.map((v) => v.toFixed(3)) ?? [])].join();
   const other = raiseWalls(fall, spec.walls ?? NONE, steps);
   u.wake.value = other || (fall.pull !== null && now !== fall.pull) ? 1 : 0;
   fall.pull = now;
@@ -453,8 +476,9 @@ export function stepFall(fall: Fall, compute: (node: unknown) => void): void {
     if (k === fall.steps - 1) compute(fall.keeps);
     compute(fall.near);
     for (let s = 0; s < SUB; s++) {
+      fall.uniforms.back.value = ((fall.steps - k) * SUB - s - 1) * DT;
       compute(fall.places); compute(fall.forces);
-      if (fall.hits && fall.uniforms.wallCount.value > 0) { fall.uniforms.back.value = ((fall.steps - k) * SUB - s - 1) * DT; compute(fall.hits); }
+      if (fall.hits && fall.uniforms.wallCount.value > 0) compute(fall.hits);
       compute(fall.moves);
     }
     fall.time += STEP;

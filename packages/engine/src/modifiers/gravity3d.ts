@@ -9,7 +9,7 @@ import { projected, turned, type Face, type SolidCopies, type SolidModel, type S
 type Vec3 = [number, number, number];
 
 /** What Gravity asks of a solid's fall: its own parameters, as they are now. */
-export interface Fall3D { time: number; gravity: number; floorAt: string; floor: [number, number]; collisions: boolean; friction: number; bounce: number; settle: number }
+export interface Fall3D { time: number; gravity: number; floorAt: string; floor: [number, number]; towards?: string; collisions: boolean; friction: number; bounce: number; settle: number }
 
 const STEP = 1 / 60;
 /** A state kept every this many seconds, to go back to when the scene is sought backwards. */
@@ -198,7 +198,7 @@ function solve(f: (x: number) => number, from: number, reach: number): number | 
  * tumble in depth and hit one another (Body collisions). It steps on from the frame before, as Physics' live world.
  */
 /** What a fall starts from: its solids (`kinds`), its bodies, the world's unit and size, the room, and a key of all that. */
-function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext) {
+function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext, afloat = false) {
   // Several solids (a Random Instance's under a Clone 3D) fall in one world, each copy a body of its own solid.
   const all = Array.isArray(models) ? (models as readonly SolidModel[]) : [models as SolidModel];
   const v = all[0]!.seen ?? all[0]!.view;
@@ -220,7 +220,7 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
   }));
   // Gravity × the drawing's larger side per s², as on a flat drawing: the whole arrangement as seen.
   const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
-  const room = roomOf(v, p, ctx);
+  const room = afloat ? null : roomOf(v, p, ctx);
   if (ctx.id) rooms.set(ctx.id, roomLines(v, room, size));
   const like = JSON.stringify([kinds.map(({ copies, centre, half }) => [copies.at, centre, half]), room, p.collisions, p.friction, p.bounce, p.settle, v]);
   return { all, v, kinds, unit, starts, size, room, like };
@@ -244,11 +244,28 @@ export interface FallWorld {
   /** Flat drawings, held in the plane: each copy's own size and turn (a, b, c, d of its matrix, on its discs), and what they fall onto and between (facing in, then how far along that), instead of `room`. */
   linear?: Float32Array; planes?: [number, number, number, number][];
 }
-export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number]; /** Flat drawings: the outlines of the Solids now, four numbers a stretch (from, to; units), solid on the same side all along. */ walls?: Float32Array; /** Flat drawings, several in one world: this one's copies are its bodies from this one on. */ from?: number }
+export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number]; /** Flat drawings: the outlines of the Solids now, four numbers a stretch (from, to; units), solid on the same side all along. */ walls?: Float32Array; /** What pulls them from every side instead (units): its centre, and how wide a ball it is to them (0: only its pull). */ core?: { at: Vec3; radius: number }; /** Flat drawings, several in one world: this one's copies are its bodies from this one on. */ from?: number }
 const worlds = new Map<string, FallWorld>();
 
+/** The object they are pulled towards: its centre (`z` px towards the viewer) and half its shorter side, in px; null without one. */
+export function coreOf(id: string | undefined, ctx: ModifierContext): { at: Vec3; radius: number } | null {
+  const target = id ? ctx.target?.(id) : null;
+  if (!target?.shapes.length) return null;
+  const b = bounds(target);
+  return { at: [b.x + b.width / 2, b.y + b.height / 2, ctx.target?.space?.(id!)?.z ?? 0], radius: Math.min(b.width, b.height) / 2 };
+}
+/** A point of the page (and how near it is) in the solid's own space, before its view turns it. */
+function unturned(v: SolidView, [x, y, z]: Vec3): Vec3 {
+  const [px, py] = v.pivot, o = turned(v, [px, py, 0]);
+  const axes = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vec3[]).map((a) => sub(turned(v, [px + a[0], py + a[1], a[2]]), o));
+  const d = sub([x, y, z], o);
+  return [px + dot(axes[0]!, d), py + dot(axes[1]!, d), dot(axes[2]!, d)];
+}
+
 export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
-  const { all, v, kinds, unit, starts, size, room, like } = setupOf(geo, models, p, ctx);
+  const { all, v, kinds, unit, starts, size, room, like } = setupOf(geo, models, p, ctx, !!p.towards), pulling = coreOf(p.towards, ctx);
+  const inUnits = (q: Vec3): Vec3 => [q[0] / unit, q[1] / unit, q[2] / unit];
+  const core = pulling ? { at: inUnits(unturned(v, pulling.at)), radius: pulling.radius / unit } : undefined;
   const key = ctx.history?.scope ?? `gravity3d|${ctx.id ?? ''}`;
   let world = worlds.get(key);
   if (!world || world.like !== like) {
@@ -267,7 +284,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
   const gravity = (Math.max(0, p.gravity) * size) / unit, time = Math.max(0, p.time);
   // (On its copies, which whatever rebuilds the solid after it keeps.)
   const one = { at: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], places: [{}] };
-  const carried = all.map((model, kind) => { const copies = { ...(model.copies ?? one), fall: { key, kind, world: world!, time, gravity } }; return { model: { ...model, copies }, copies }; });
+  const carried = all.map((model, kind) => { const copies = { ...(model.copies ?? one), fall: { key, kind, world: world!, time, gravity: p.towards && !core ? 0 : gravity, ...(core ? { core } : {}) } }; return { model: { ...model, copies }, copies }; });
   const shapesOf = (shapes: readonly Shape[], copies: SolidCopies) => shapes.map((shape) => { const b = solidBatchOf(shape); return b ? { ...shape, batch: { ...b, copies } } : shape; });
   if (all.length === 1) { const shapes = shapesOf(geo.shapes, carried[0]!.copies); return { ...geo, shapes, solid3d: { ...carried[0]!.model, shapes } }; }
   const each = carried.map(({ model, copies }) => shapesOf(model.shapes, copies));

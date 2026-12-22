@@ -59,6 +59,8 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 } });
 
 /** The effects that make a solid, and those that take one the GPU draws whole (solids.ts) and leave it so. */
+/** The keepers that only repaint or finish a solid: after a Gravity they do it to what falls. */
+const REPAINTS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity'];
 const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'each', 'gravity'];
 /**
  * On the GPU a solid is always drawn whole: its makers always make it so, those that keep it take it as it is, and
@@ -75,7 +77,7 @@ const solids = (d: ModifierDef<any>, filters: ReadonlySet<string>): ModifierDef<
   ? { ...d, apply: (geo, p, ctx) => d.apply(geo, p, { ...ctx, solids: true }) }
   : KEEPERS.includes(d.type)
     // (One that has been moved since is a drawing of its faces.)
-    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d'])], apply: (geo, p, ctx) => d.apply(isOneSolid(geo) && geo.solid3d?.shapes !== geo.shapes ? solidsApart(geo, transformGeo) : geo, p,
+    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d']), ...(REPAINTS.includes(d.type) ? ['gravity'] : [])], apply: (geo, p, ctx) => d.apply(isOneSolid(geo) && geo.solid3d?.shapes !== geo.shapes ? solidsApart(geo, transformGeo) : geo, p,
       // (A Clone 3D of a Random Instance's solids, which come as faces, makes them whole when nothing after it needs faces.)
       d.type === 'clone3d' || (d.type === 'gravity' && ctx.final && (ctx.following ?? ['?']).every((t) => KEEPERS.includes(t) || filters.has(t))) ? { ...ctx, solids: true } : ctx) }
     : filters.has(d.type) ? d : { ...d, apply: (geo, p, ctx) => d.apply(apart(d.type, geo), p, ctx) };

@@ -48,7 +48,7 @@ export function allFaces({ faces, copies }: Pick<SolidModel, 'faces' | 'copies'>
 /** The corners of a solid (with its copies), each place once, and the box around them. */
 export interface Corners { at: Float64Array; lo: Vec3; hi: Vec3; size: number }
 /** More corners than this, and each copy counts as its box. */
-const MOST_CORNERS = 60_000;
+const MOST_CORNERS = 12_000;
 const cornersHeld = new WeakMap<object, Corners>();
 function boxed(at: Float64Array): Corners {
   const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -56,7 +56,8 @@ function boxed(at: Float64Array): Corners {
   return { at, lo, hi, size: at.length ? Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0 };
 }
 export function cornersOf(faces: readonly Face[], body: object = faces, copies?: SolidCopies): Corners {
-  const had = cornersHeld.get(copies ?? body);
+  // (By the copies' places: a fall left to the renderer says when it is on another object every frame, about the same ones.)
+  const had = cornersHeld.get(copies?.at ?? body);
   if (had) return had;
   let made: Corners;
   if (copies) {
@@ -73,7 +74,7 @@ export function cornersOf(faces: readonly Face[], body: object = faces, copies?:
     }
     made = boxed(Float64Array.from(out));
   }
-  cornersHeld.set(copies ?? body, made);
+  cornersHeld.set(copies?.at ?? body, made);
   return made;
 }
 /** A solid cut out of another one takes up no more room than it: `body` is measured by the corners of that one, far fewer. */

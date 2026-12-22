@@ -568,6 +568,7 @@ export const ES: Record<string, string> = {
   'Change': 'Cambiar',
   'What changes': 'Qué cambia',
   'To': 'A',
+  'Towards': 'Hacia',
   'Ease': 'Curva',
   'Effect': 'Efecto',
   '+ Add interaction': '+ Añadir interacción',
