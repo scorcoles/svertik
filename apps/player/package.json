@@ -1,6 +1,6 @@
 {
   "name": "svertik",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "svertik for the web: drop a scene JSON into any page and it plays. Only the engine, and only the effects the scene uses.",
   "license": "GPL-3.0-only",
   "type": "module",

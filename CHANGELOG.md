@@ -2,6 +2,18 @@
 
 svertik is alpha software. Save project files regularly.
 
+## 0.0.82
+
+### Added
+- Gravity › Towards: a solid's copies, or a Clone's flat ones, fall to an object from every side instead of down, pile up round it and follow it as it moves (svertikGL).
+
+### Changed
+- What falls on the GPU is drawn between the simulation's steps: it moves evenly at any screen's rate.
+- Large Clone 3D under a 3D camera take the engine far less time per frame.
+
+### Fixed
+- A Material, Texture, Opacity or Bevel after a Gravity on solids keeps the fall on the GPU.
+
 ## 0.0.81
 
 ### Added
