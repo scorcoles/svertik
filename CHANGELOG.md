@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.88
 
 ### Improved
 - Morph nested in a Stagger, Field, Range or Each takes each element to its own counterpart instead of the whole target: a word turns into another letter by letter.
