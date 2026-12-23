@@ -9,6 +9,7 @@ svertik is alpha software. Save project files regularly.
 - Clone 3D's Grid takes Direction and Lattice (brick, hexagon, triangle), as Clone's, and Flat grids a fixed Cell in px. Up to 256 columns and rows, and Count up to 4096.
 - Clone 3D's copies may each have a size of their own: Scale min and max, Position jitter and Pivot, and in a Line Scale step, Rotate step and Even gaps. They fall as large as they are with Gravity, still one draw.
 - Clone 3D's Radial takes Rings, Ring spacing and Per ring, and its Grid Fill and (Flat) Pack large copies, as Clone's. element.ring reads each copy's ring.
+- An object's Position, Stretch and Pivot have ƒx for X and for Y. Moving an object on the canvas leaves the axis a formula holds as it is.
 - With a 3D camera selected, the canvas shows a floor in its perspective, behind the drawing and where Gravity's solids land, and its horizon, or an arrow at the edge towards it when it is out of sight.
 - With a 3D camera in the scene, the canvas can look from the front, from above or from either side, to place objects in depth: dragging, the arrow keys, align and distribute move them along the axes seen. The scene keeps its camera.
 - Play has a button that restarts the scene: from zero, without the copies, clicks and pushes made in it.
@@ -22,6 +23,7 @@ svertik is alpha software. Save project files regularly.
 - Gravity after a Clone 3D of a flat drawing lets its copies fall and tumble in 3D, as sheets of card.
 
 ### Fixed
+- The X field of a pair shows its whole border while it is being edited.
 - svertikGL: effects after a 3D solid no longer take it apart into faces: they move, copy and colour it whole, and the editor doesn't freeze (an empty Stagger or Step after a chiselled Clone 3D took seconds a frame).
 - svertikGL: the pieces of a Crack fall on the GPU in a layer with a 3D camera too.
 - Gravity in a layer with a 3D camera drops solids straight down onto a level floor, however they are turned.

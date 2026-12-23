@@ -3,7 +3,8 @@
   import { boxSelection } from './box-selection';
   import { t } from '@svertik/ui';
   import { onDestroy, untrack } from 'svelte';
-  import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
+  import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
+  import { placementOf, unlessFormula } from './placement';
   import { builtins } from './effects';
   import { objectsAt, shapes, freehandContour, walkNodes, interaction, gravityRoom, gravityRoomInSpace, cameraGuides, throughCamera, type Places } from '@svertik/engine';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
@@ -601,8 +602,7 @@
     e.preventDefault();
     if (aside) { for (const n of nodes) if (n.kind !== 'camera') moveBy(n.id, placeOf(n), moveFrom(look, dx * step, dy * step)); return; }
     for (const n of nodes) {
-      if (dx) editor.setNode(n.id, 'x', (n.transform?.x ?? 0) + dx * step);
-      if (dy) editor.setNode(n.id, 'y', (n.transform?.y ?? 0) + dy * step);
+      moveBy(n.id, placeOf(n), [dx * step, dy * step, 0]);
     }
   }
   const placeOf = (n: SceneNode) => ({ x: n.transform?.x, y: n.transform?.y, z: n.transform?.z });
@@ -1263,8 +1263,8 @@
             const parentInv = parentMatrix ? invert(parentMatrix) : [1, 0, 0, 1, 0, 0] as const;
             const px = parentInv[0] * dx + parentInv[2] * dy;
             const py = parentInv[1] * dx + parentInv[3] * dy;
-            editor.setNode(node.id, 'x', p0.x + px);
-            editor.setNode(node.id, 'y', p0.y + py);
+            if (!isNumericExpression(node.transform?.x)) editor.setNode(node.id, 'x', p0.x + px);
+            if (!isNumericExpression(node.transform?.y)) editor.setNode(node.id, 'y', p0.y + py);
           }
           gesture = { text: `${next[0].toFixed(2)} × ${next[1].toFixed(2)}`, ...label };
           return;
@@ -1814,7 +1814,7 @@
         let dy = my;
         if (p.toParent) [dx, dy] = [p.toParent[0] * dx + p.toParent[2] * dy, p.toParent[1] * dx + p.toParent[3] * dy];
         const n = locateNode(editor.scene.objects, p.id)?.node;
-        if (n) n.transform = { ...n.transform, x: r(p.t0.x + dx), y: r(p.t0.y + dy) };
+        if (n) n.transform = { ...n.transform, x: unlessFormula(n.transform?.x, r(p.t0.x + dx)), y: unlessFormula(n.transform?.y, r(p.t0.y + dy)) };
       }
       appliedDelta = { dx: mx, dy: my };
       if (!cloned) editor.record();

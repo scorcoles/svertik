@@ -20,8 +20,10 @@
     min?: number;
     /** Fractions of the box shown as percentages (0.5 reads 50 %); the value stays a fraction. */
     percent?: boolean;
+    /** ƒx in each field: turns that axis into a formula. */
+    onformula?: (axis: number) => void;
   }
-  let { value = $bindable(), step = 0.01, label = 'Point', id, width = '64px', onchange, linkable = false, startLinked = false, min, percent = false }: Props = $props();
+  let { value = $bindable(), step = 0.01, label = 'Point', id, width = '64px', onchange, linkable = false, startLinked = false, min, percent = false, onformula }: Props = $props();
   // svelte-ignore state_referenced_locally
   let linked = $state(linkable && startLinked);
 
@@ -36,7 +38,7 @@
 
 <div class="sv-point">
   {#each value as v, i (i)}
-    <NumberField id={i === 0 ? id : undefined} prefix={AXES[i]} label={`${label} ${AXES[i]}`} value={v} {step} {min} {width} {percent} onchange={(next) => set(i, next)} />
+    <NumberField id={i === 0 ? id : undefined} prefix={AXES[i]} label={`${label} ${AXES[i]}`} value={v} {step} {min} {width} {percent} trailingAction={onformula && { label: t('Use an expression for {name}', { name: `${label} ${AXES[i]}` }), title: t('Use an expression with scene variables'), onclick: () => onformula(i) }} onchange={(next) => set(i, next)} />
   {/each}
   {#if linkable}
     <IconButton icon={linked ? 'link' : 'unlink'} label={value.length === 3 ? (linked ? t('Unlink {name} X, Y and Z', { name: label }) : t('Link {name} X, Y and Z (keep proportion)', { name: label })) : linked ? t('Unlink {name} X and Y', { name: label }) : t('Link {name} X and Y (keep proportion)', { name: label })} active={linked} onclick={() => (linked = !linked)} />
@@ -47,6 +49,9 @@
   /* X and Y one field: they share the border between them, which is the line that parts them. */
   .sv-point { display: flex; align-items: center; }
   .sv-point :global(.sv-field + .sv-field) { margin-left: -1px; }
-  .sv-point :global(.sv-field:hover), .sv-point :global(.sv-field[data-state]) { position: relative; z-index: 1; }
+  /* The one in use over its neighbour, or that one would cover its right edge. */
+  .sv-point :global(.sv-field) { position: relative; }
+  .sv-point :global(.sv-field:hover) { z-index: 1; }
+  .sv-point :global(.sv-field:focus-within), .sv-point :global(.sv-field:not([data-state='idle'])) { z-index: 2; }
   .sv-point :global(.sv-icon-button) { width: 20px; height: 20px; margin-left: var(--sv-space-4); }
 </style>

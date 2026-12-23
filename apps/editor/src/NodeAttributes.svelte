@@ -1,7 +1,8 @@
 <script lang="ts">
   import PresetStrip from './PresetStrip.svelte';
   import { setFormulaWhere, t } from '@svertik/ui';
-import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, isRangedVariable, placementOf, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode, DEFAULT_DURATION } from '@svertik/engine';
+import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams, hasTextExpressions, isNumericExpression, isRangedVariable, shapeRegistry, walkNodes, type Ease, type ParamSpec, type SceneNode, DEFAULT_DURATION } from '@svertik/engine';
+  import { placementOf } from './placement';
   import FontField from './FontField.svelte';
   import VariableList from './VariableList.svelte';
   import { showUse } from './variable-uses';
@@ -27,6 +28,8 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   const raw = $derived({ x: node.transform?.x, y: node.transform?.y, scale: node.transform?.scale, rotation: node.transform?.rotation, z: node.transform?.z, rotateX: node.transform?.rotateX, rotateY: node.transform?.rotateY, perspective: node.transform?.perspective, focus: node.transform?.focus, aperture: node.transform?.aperture, opacity: node.opacity } as Record<string, unknown>);
   const formulaOf = (key: string) => (isNumericExpression(raw[key]) ? (raw[key] as { $expr: string; fallback: number }) : null);
   const setFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'focus' | 'aperture' | 'x' | 'y' | 'scale' | 'rotation' | 'opacity') => (next: unknown) => editor.setNodeFormula(node.id, key, next);
+  const hasFormula = (pair: unknown) => Array.isArray(pair) && pair.some(isNumericExpression);
+  const asFormula = (value: number) => ({ $expr: String(value), fallback: value });
   // ƒx on a plain number: turns it into a formula that starts as that number (scene.time * 90 makes it spin).
   const toFormula = (key: 'z' | 'rotateX' | 'rotateY' | 'perspective' | 'focus' | 'aperture' | 'scale' | 'rotation' | 'opacity', label: string, value: number) => ({
     label: t('Use an expression for {name}', { name: label }),
@@ -387,6 +390,22 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
       </Section>
     {/if}
   {/if}
+  <!-- X and Y when one of them holds a formula: each as it is, a formula or a number (its ƒx makes it one too). -->
+  {#snippet axes(label: string, id: string, pair: readonly unknown[], step: number, write: (axis: 0 | 1, next: unknown) => void, change: (axis: 0 | 1, next: number) => void)}
+    <div class="axes">
+      {#each [0, 1] as const as i (i)}
+        {@const value = pair[i]}
+        <div class="axis-row">
+          <span class="axis">{i ? 'Y' : 'X'}</span>
+          {#if isNumericExpression(value)}
+            <NodeFormula label={`${label} ${i ? 'Y' : 'X'}`} {value} onchange={(next) => write(i, next)} />
+          {:else}
+            <NumberField id={i ? undefined : id} label={`${label} ${i ? 'Y' : 'X'}`} value={Number(value)} {step} trailingAction={{ label: t('Use an expression for {name}', { name: `${label} ${i ? 'Y' : 'X'}` }), title: t('Use an expression with scene variables'), onclick: () => write(i, asFormula(Number(value))) }} onchange={(v) => change(i, v)} />
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/snippet}
   {#if node.kind !== 'effector' && !(node.kind === 'instance' && node.mouse)}
   {#if !(node.kind === 'instance' && node.mouse)}
   <Section title={t('Transform')}>
@@ -397,13 +416,9 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     {/if}
     <ParamRow label={t('Position')} for="node-x" keyState={positionKey()} onkey={togglePosition}>
       {#if formulaOf('x') || formulaOf('y')}
-        <!-- One axis or both hold a formula: each shows its own (a plain one stays a number). -->
-        <span class="axis">X</span>
-        {#if formulaOf('x')}<NodeFormula label={`${t('Position')} X`} value={formulaOf('x')!} onchange={setFormula('x')} />{:else}<NumberField id="node-x" value={p.x} step={1} onchange={(v) => editor.setNode(node.id, 'x', v)} />{/if}
-        <span class="axis">Y</span>
-        {#if formulaOf('y')}<NodeFormula label={`${t('Position')} Y`} value={formulaOf('y')!} onchange={setFormula('y')} />{:else}<NumberField value={p.y} step={1} onchange={(v) => editor.setNode(node.id, 'y', v)} />{/if}
+        {@render axes(t('Position'), 'node-x', [node.transform?.x ?? 0, node.transform?.y ?? 0], 1, (i, next) => setFormula(i ? 'y' : 'x')(next), (i, v) => editor.setNode(node.id, i ? 'y' : 'x', v))}
       {:else}
-        <PointField id="node-x" label={t('Position')} step={1} value={shownPosition} onchange={setPosition} />
+        <PointField id="node-x" label={t('Position')} step={1} width="72px" value={shownPosition} onchange={setPosition} onformula={(i) => setFormula(i ? 'y' : 'x')(asFormula(i ? p.y : p.x))} />
       {/if}
       <span class="mini">
         {#if formulaOf('x') || formulaOf('y')}
@@ -444,7 +459,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
     </ParamRow>
     {/if}
     <ParamRow label={t('Stretch')} for="node-stretch">
-      <PointField id="node-stretch" label={t('Stretch')} step={0.01} value={p.stretch ?? [1, 1]} onchange={(v) => editor.setNode(node.id, 'stretch', v)} />
+      {#if hasFormula(node.transform?.stretch)}
+        {@render axes(t('Stretch'), 'node-stretch', node.transform!.stretch!, 0.01, (i, next) => editor.setNodeAxis(node.id, 'stretch', i, next), (i, v) => editor.setNodeAxis(node.id, 'stretch', i, Math.max(0.01, v)))}
+      {:else}
+        <PointField id="node-stretch" label={t('Stretch')} step={0.01} width="72px" value={p.stretch ?? [1, 1]} onchange={(v) => editor.setNode(node.id, 'stretch', v)} onformula={(i) => editor.setNodeAxis(node.id, 'stretch', i as 0 | 1, asFormula((p.stretch ?? [1, 1])[i]!))} />
+      {/if}
     </ParamRow>
     <ParamRow label={t('Rotation')} for="node-rot" keyState={nodeKey('rotation')} onkey={(step) => toggleNode(step, 'rotation')} scrub={formulaOf('rotation') ? undefined : { value: p.rotation, step: 1, onchange: (v) => editor.setNode(node.id, 'rotation', v) }}>
       {#if formulaOf('rotation')}<NodeFormula label={t('Rotation')} value={formulaOf('rotation')!} onchange={setFormula('rotation')} />{:else}
@@ -452,7 +471,11 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
       <AngleDial value={p.rotation} label={t('Rotation')} onchange={(v) => editor.setNode(node.id, 'rotation', v)} />{/if}
     </ParamRow>
     <ParamRow label={t('Pivot')} for="node-pivot">
-      <PointField id="node-pivot" label={t('Pivot')} step={0.01} value={p.pivot ?? [0.5, 0.5]} onchange={(v) => editor.setPivot(node.id, v)} />
+      {#if hasFormula(node.transform?.pivot)}
+        {@render axes(t('Pivot'), 'node-pivot', node.transform!.pivot!, 0.01, (i, next) => editor.setNodeAxis(node.id, 'pivot', i, next), (i, v) => editor.setPivot(node.id, i ? [p.pivot![0], v] : [v, p.pivot![1]]))}
+      {:else}
+        <PointField id="node-pivot" label={t('Pivot')} step={0.01} width="72px" value={p.pivot ?? [0.5, 0.5]} onchange={(v) => editor.setPivot(node.id, v)} onformula={(i) => editor.setNodeAxis(node.id, 'pivot', i as 0 | 1, asFormula((p.pivot ?? [0.5, 0.5])[i]!))} />
+      {/if}
       <span class="mini">
         <PointPad value={(p.pivot ?? [0.5, 0.5]) as [number, number]} label={t('Center the pivot')} onclick={() => editor.setPivot(node.id, [0.5, 0.5], true)} onchange={(v) => editor.setPivot(node.id, v)} />
       </span>
@@ -713,6 +736,8 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   .mini :global(.sv-icon-button) { width: 18px; height: 18px; }
   .params { padding: 0 0 var(--sv-space-6); }
   /* Clear of the action buttons above it. */
+  .axes { flex: 1; display: flex; flex-direction: column; gap: var(--sv-space-4); min-width: 0; padding: var(--sv-space-4) 0; }
+  .axis-row { display: flex; align-items: center; gap: var(--sv-space-6); min-width: 0; }
   .axis { flex: none; color: var(--sv-text-muted); font-size: var(--sv-font-size-10); }
   .formula-values { margin-top: var(--sv-space-12); }
   .this-list { padding: 0 var(--sv-space-12) var(--sv-space-8); }

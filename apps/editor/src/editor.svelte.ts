@@ -42,7 +42,6 @@ import {
   isPathContours,
   sampleScene,
   setKey,
-  placementOf,
   shapeRegistry,
   spaceBefore,
   unfitIn3d,
@@ -87,6 +86,7 @@ import {
   LIGHT_DEFAULTS,
   type SceneLight,
 } from '@svertik/engine';
+import { placementOf, unlessFormula, withAxis } from './placement';
 import { builtins } from './effects';
 import { BASIC_BRUSHES, BASIC_SAMPLE, DEFAULT_BRUSH, basicBrush } from './basic-brushes';
 import { DEFAULT_SCRIPT } from './code';
@@ -2145,7 +2145,7 @@ export class Editor {
       at.node.params[name] = next;
       if (typeof next === 'number') this.#parameterChanged({ node: id, on: 'shape', param: name }, next);
     }
-    at.node.transform = { ...at.node.transform, x: r(x), y: r(y) };
+    at.node.transform = { ...at.node.transform, x: unlessFormula(at.node.transform?.x, r(x)), y: unlessFormula(at.node.transform?.y, r(y)) };
     this.#autoKey({ node: id, on: 'node', param: 'x' }, r(x));
     this.#autoKey({ node: id, on: 'node', param: 'y' }, r(y));
     this.record();
@@ -2802,10 +2802,9 @@ export class Editor {
       else n.blend = value as BlendMode;
     }
     else if (key === 'stretch') {
-      const [sx, sy] = value as [number, number];
-      const t = { ...n.transform };
+      const t = { ...n.transform }, [sx, sy] = (value as [number, number]).map((v, i) => unlessFormula(t.stretch?.[i], v)) as [number, number];
       if (sx === 1 && sy === 1) delete t.stretch;
-      else t.stretch = [Math.max(0.01, sx), Math.max(0.01, sy)];
+      else t.stretch = [isNumericExpression(sx) ? sx : Math.max(0.01, sx), isNumericExpression(sy) ? sy : Math.max(0.01, sy)];
       n.transform = t;
     }
     else n.transform = { ...n.transform, [key]: value as number };
@@ -2994,7 +2993,7 @@ export class Editor {
     for (const { id, dx, dy } of moves) {
       const n = locateNode(this.scene.objects, id)?.node;
       if (!n || (dx === 0 && dy === 0)) continue;
-      n.transform = { ...n.transform, x: r((n.transform?.x ?? 0) + dx), y: r((n.transform?.y ?? 0) + dy) };
+      n.transform = { ...n.transform, x: unlessFormula(n.transform?.x, r((n.transform?.x ?? 0) + dx)), y: unlessFormula(n.transform?.y, r((n.transform?.y ?? 0) + dy)) };
     }
     this.record(now);
   }
@@ -3017,9 +3016,9 @@ export class Editor {
     const k = (v: number) => Math.round(v * 1000) / 1000;
     n.transform = {
       ...n.transform,
-      x: r(p.x + (L[0] - 1) * d[0] + L[2] * d[1]),
-      y: r(p.y + L[1] * d[0] + (L[3] - 1) * d[1]),
-      pivot: [k(pivot[0]), k(pivot[1])],
+      x: unlessFormula(n.transform?.x, r(p.x + (L[0] - 1) * d[0] + L[2] * d[1])),
+      y: unlessFormula(n.transform?.y, r(p.y + L[1] * d[0] + (L[3] - 1) * d[1])),
+      pivot: [unlessFormula(n.transform?.pivot?.[0], k(pivot[0])), unlessFormula(n.transform?.pivot?.[1], k(pivot[1]))],
     };
     this.record(now);
   }
@@ -3800,7 +3799,7 @@ export class Editor {
     // If the name exists: "Name copy", "Name copy 2", "Name copy 3"… ("Name copy" gives "Name copy 2").
     const taken = new Set(this.scene ? [...walkNodes(this.scene.objects)].map((x) => x.node.name) : []);
     const items = (data.items as SceneNode[]).map(freshNode).map((n) => {
-      n.transform = { ...n.transform, x: (n.transform?.x ?? 0) + offset, y: (n.transform?.y ?? 0) + offset };
+      n.transform = { ...n.transform, x: unlessFormula(n.transform?.x, (n.transform?.x ?? 0) + offset), y: unlessFormula(n.transform?.y, (n.transform?.y ?? 0) + offset) };
       if (taken.has(n.name)) {
         const base = n.name.replace(/ copy( \d+)?$/, '');
         let name = `${base} copy`;
@@ -4215,6 +4214,14 @@ export class Editor {
     if (key === 'opacity') at.node.opacity = value as number;
     else at.node.transform = { ...at.node.transform, [key]: value as number };
     this.#parameterChanged({ node: id, on: 'node', param: key }, value);
+    this.record();
+  }
+
+  /** One axis of Stretch or Pivot as a formula, or back as a number (nothing moves to make up for it). */
+  setNodeAxis(id: string, key: 'stretch' | 'pivot', axis: 0 | 1, value: unknown) {
+    const at = this.scene ? locateNode(this.scene.objects, id) : null;
+    if (!at || this.isLocked(id)) return;
+    at.node.transform = { ...at.node.transform, [key]: withAxis(at.node.transform?.[key], key === 'stretch' ? [1, 1] : [0.5, 0.5], axis, value) };
     this.record();
   }
 

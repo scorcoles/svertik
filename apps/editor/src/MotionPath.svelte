@@ -5,7 +5,8 @@
   // The line itself takes no clicks: it runs through the object, which must stay draggable. On a position track each key has Bézier handles that
   // bend the path: dragged, they stay opposite (smooth); with Alt, each one goes its own way. Alt-click on a
   // key turns it into a corner, or back to automatic.
-  import { apply, invert, pivotPoint, placementOf, type Mat, type NodeInfo, type SceneNode, type Vec2 } from '@svertik/engine';
+  import { apply, invert, pivotPoint, type Mat, type NodeInfo, type SceneNode, type Vec2 } from '@svertik/engine';
+  import { placementOf } from './placement';
   import type { Editor } from './editor.svelte';
   import { dragTangent, motionPath, positionAt } from './motion-path';
 
@@ -15,7 +16,7 @@
     void editor.time;
     const p = placementOf(node);
     const origin = apply(info.matrix, pivotPoint(info.bounds, p.pivot));
-    return motionPath(editor.animation, node.id, origin, parent, editor.time, { x: node.transform?.x ?? 0, y: node.transform?.y ?? 0 });
+    return motionPath(editor.animation, node.id, origin, parent, editor.time, { x: p.x, y: p.y });
   });
   const screen = (q: Vec2) => apply(stageMatrix, q);
   const line = $derived(path ? path.frames.map((q) => screen(q).map((v) => v.toFixed(1)).join(',')).join(' ') : '');
