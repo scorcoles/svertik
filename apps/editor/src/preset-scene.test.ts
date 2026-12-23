@@ -47,3 +47,16 @@ it('draws a thumbnail of tens of thousands of copies with a few hundred', () => 
   // (Few copies: as they are.)
   expect(drawn({ mode: 'grid', columns: 8, rows: 3 })).toBe(24);
 });
+
+it('keeps the copies of solids, and of drawings reworked outline by outline, to a few', () => {
+  const made = (shape: string, stack: object[]) => {
+    const node = { kind: 'shape' as const, id: 'one', name: 'One', shape, params: { fill: true }, stack } as unknown as SceneNode;
+    return presetScene({ version: 1, objects: [node] }, structuredClone(node)).objects[0]!.stack.map((m) => m.params as Record<string, unknown>);
+  };
+  const grid3 = (n: number) => ({ id: 'c', type: 'clone3d', params: { mode: 'grid', columns: n, rows: n, layers: n } });
+  expect(made('platonic', [grid3(20)])[0]).toMatchObject({ columns: 3, rows: 3, layers: 3 });
+  expect(made('platonic', [{ id: 'c', type: 'clone3d', params: { mode: 'spiral', count: 270 } }])[0]).toMatchObject({ count: 27 });
+  expect(made('ellipse', [{ id: 'e', type: 'extrude', params: {} }, { id: 'c', type: 'clone', params: { columns: 20, rows: 20 } }])[1]).toMatchObject({ columns: 5, rows: 5 });
+  expect(made('ellipse', [{ id: 'c', type: 'clone', params: { columns: 60, rows: 60 } }, { id: 'k', type: 'crack', params: {} }])[0]).toMatchObject({ columns: 4, rows: 4 });
+  expect(made('ellipse', [{ id: 'c', type: 'clone', params: { columns: 60, rows: 60 } }, { id: 'k', type: 'twist', params: {} }])[0]).toMatchObject({ columns: 20, rows: 20 });
+});

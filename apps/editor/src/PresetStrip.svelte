@@ -2,7 +2,7 @@
   // Presets of the selected effect (or, with `shape`, of the selected generator primitive) as live thumbnails:
   // the selected object with each preset applied. Hover one to see it move; click to apply it. The one the
   // effect or primitive matches now is marked.
-  import { presetScene } from './preset-scene';
+  import { hasSolid, presetScene } from './preset-scene';
   import { backdropFor as backdropOf } from './thumb-backdrop';
   import { t } from '@svertik/ui';
   import { bounds, createEngine, menuOf, renderInto, sampleScene, shapeRegistry, onlyFor, walkNodes, type Geometry, type ModifierInstance, type ParamSpec, type SceneNode, type SceneV1 } from '@svertik/engine';
@@ -53,7 +53,9 @@
     const swap = (list: ModifierInstance[] | undefined): ModifierInstance[] | undefined => list?.map((inst) =>
       inst.id === effect?.id ? { ...inst, ...(simulated ? { id: `${inst.id}~${presets.indexOf(preset)}` } : {}), enabled: true, params: { ...presetValues(schema, (inst.params ?? {}) as Record<string, unknown>, preset), ...(simulated ? { resolution: 128 } : {}) }, ...(preset.children ? { children: preset.children.map((c, k) => ({ id: `preset-${k}`, type: c.type, params: structuredClone(c.params) })) } : {}) } : { ...inst, ...(inst.children ? { children: swap(inst.children) } : {}) });
     node.stack = trimmed(swap(node.stack) ?? [], effect?.id);
-    node.transform = { ...node.transform, x: 0, y: 0 };
+    // (As itself, wherever its own fade or growth is at that moment.)
+    node.transform = { ...node.transform, x: 0, y: 0, z: 0, scale: 1 };
+    node.opacity = 1;
     node.visible = true;
     const made = presetScene(sampled, node);
     return simulated ? { ...made, headStart: 8 } : made;
@@ -79,22 +81,30 @@
 
   // Effects only the GPU paints (a Texture): their thumbnails drawn by a svertikGL of their own, when the canvas uses it.
   let gl: GLFrames | null = null, glShare: ReturnType<typeof shareGLFrames> | null = null;
-  const onGpu = $derived(!!m && GPU_PRESETS.has(m.type) && editor.canvasRenderer === 'gl');
+  // So are the solids: whole, as on the canvas, instead of hundreds of faces a copy in SVG.
+  const solid = $derived.by(() => {
+    const owner = primitive ?? editor.activeNode;
+    return !!owner && !!editor.scene && hasSolid(onlyFor($state.snapshot(editor.scene) as SceneV1, owner.id).objects);
+  });
+  const onGpu = $derived(!!m && (solid || GPU_PRESETS.has(m.type)) && editor.canvasRenderer === 'gl');
+  /** The GPU's painter is on its way (or can't start: SVG then). Until it is known nothing is drawn. */
+  let glReady = $state(false);
   $effect(() => {
     if (!onGpu || glShare) return;
     const share = (glShare = shareGLFrames(builtins));
-    void share.frames.then((made) => { if (glShare !== share) return; gl = made; glEngine = made ? createEngine(made.effects) : null; presets.forEach((_, i) => draw(i, STILL)); });
+    void share.frames.then((made) => { if (glShare !== share) return; gl = made; glEngine = made ? createEngine(made.effects, { locals: true }) : null; glReady = true; });
   });
-  $effect(() => () => { glShare?.release(); glShare = null; gl = null; glEngine = null; });
+  $effect(() => () => { glShare?.release(); glShare = null; gl = null; glEngine = null; glReady = false; });
   const THUMB = 160;
 
   function draw(i: number, at: number) {
     const el = tiles[i], preset = presets[i];
-    if (!el || !preset) return;
+    if (!el || !preset || (onGpu && !glReady)) return;
+    const began = performance.now();
     try {
       const scene = sceneFor(preset, at);
       if (!scene) return;
-      const geometry = (onGpu && glEngine && m && SIMULATED.has(m.type) ? glEngine : engine).evaluateDocument(scene).geometry;
+      const geometry = (onGpu && glEngine && m && (solid || SIMULATED.has(m.type)) ? glEngine : engine).evaluateDocument(scene).geometry;
       backdrops[i] = backdropFor(geometry);
       // Fine detail: a close-up of the middle of the drawing (a square, so it fills the tile).
       const zoom = m ? PRESET_ZOOM[m.type] : undefined;
@@ -130,7 +140,12 @@
     } catch {
       failed[i] = true;
     }
+    cost[i] = performance.now() - began;
   }
+  /** How long each thumbnail last took to draw, in ms. */
+  const cost: number[] = [];
+  /** A thumbnail slower than this stays still when hovered. */
+  const PLAYABLE = 50;
 
   // Still thumbnails: redrawn when the object changes (this effect's own values aside, which the presets
   // replace), a moment after the last change so dragging a value elsewhere doesn't redraw them each step.
@@ -144,10 +159,19 @@
     return JSON.stringify([effect?.type ?? primitive?.shape, { ...copy, transform: undefined, stack: blank(copy.stack), ...(params ? { params } : {}) }, editor.scene ? onlyFor($state.snapshot(editor.scene) as SceneV1, owner.id).objects : [], editor.fontsTick]);
   });
   $effect(() => {
-    void objectKey; void presets;
+    void objectKey; void presets; void onGpu; void glReady;
     // (Not while a value is being dragged: once it is let go.)
     if (editor.adjusting) return;
-    const timer = setTimeout(() => presets.forEach((_, i) => { if (i !== hovered) draw(i, STILL); }), 200);
+    // One at a time, resting as long as each took: the page answers in between, and choosing something else leaves the rest.
+    let i = 0;
+    const next = () => {
+      if (i === hovered) i++;
+      if (i >= presets.length) return;
+      cost[i] = 0;
+      draw(i, STILL);
+      timer = setTimeout(next, Math.min(400, cost[i++]!));
+    };
+    let timer = setTimeout(next, 200);
     return () => clearTimeout(timer);
   });
 
@@ -159,7 +183,7 @@
     cancelAnimationFrame(frame);
     const start = performance.now();
     const tick = () => {
-      if (hovered !== i) return;
+      if (hovered !== i || (cost[i] ?? 0) > PLAYABLE) return;
       draw(i, ((performance.now() - start) / 1000) % LOOP);
       frame = requestAnimationFrame(tick);
     };
