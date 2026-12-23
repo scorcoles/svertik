@@ -1172,6 +1172,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           sheet.table.value = tableOf(sheet.rows, sheet.data);
         }
         const data = sheet.data;
+        sheet.mesh.userData.depth = depth;
         waiting.forEach(({ built, matrix }, row) => {
           const o = row * 16, e = matrix?.elements;
           data[o] = e ? e[0]! : 1; data[o + 1] = e ? e[1]! : 0; data[o + 2] = e ? e[4]! : 0; data[o + 3] = e ? e[5]! : 1;
@@ -1229,6 +1230,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         const paints = shared ? items.map((item) => item.paints) : [first.paints];
         if (shared) {
           if (items.length > 1) batches++;
+          // (What waits on a sheet goes before these: it takes its depths first.)
+          if (depthStroke) closeSheet();
           const data = built.data!;
           items.forEach((item, i) => writeInstance(data, i, item.inst, item.z !== undefined ? -900 + item.z * DEPTH_STEP : depthStroke ? -900 + (depth++) * DEPTH_STEP : 0, item.width, item.deform ? { d: item.deform, after: item.after, tables } : null, paints[i]!.fill?.color ?? null, paints[i]!.stroke?.color ?? null, item.alpha ?? 1));
           markInstances(data);
@@ -1373,6 +1376,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           built.frame = frame;
           updateRopes(built.ropes, spec, tables);
           ropes.push(built.ropes);
+          // (What waits on a sheet goes before these: it takes its depths first.)
+          closeSheet();
           built.uniforms.depth.value = flat ? -900 + depth * DEPTH_STEP : 0;
           depth += spec.count + 1;
           built.uniforms.width.value = number(shape.style['stroke-width'], 1);
@@ -1385,7 +1390,6 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           built.uniforms.round.value = shape.style['stroke-linecap'] === 'round' ? 1 : 0;
           built.uniforms.opacity.value = paints.stroke.opacity;
           (built.mesh.geometry as InstancedBufferGeometry).instanceCount = spec.count;
-          closeSheet();
           built.mesh.renderOrder = order++;
           built.mesh.matrix.copy(base);
           built.mesh.matrixWorldNeedsUpdate = true;
@@ -1621,6 +1625,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         // A copy with fill and stroke takes two steps of depth: its stroke over its fill.
         const layers = filled && stroked ? 2 : 1;
         const weave = batch.weave;
+        // (What waits on a sheet goes before these: it takes its depths first.)
+        closeSheet();
         // (Woven batches share their steps of depth: taken by the first of them that is drawn.)
         let from = depth;
         // A Lift's copies each take many steps, to sort their own sheet's points by how near they come (batch.ts).
@@ -1629,6 +1635,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         else if (woven.has(weave.group)) from = woven.get(weave.group)!;
         else { woven.set(weave.group, from); depth += layout.count * weave.stride + 1; }
         uniforms.depth.value = flat ? -900 + (from + (weave?.offset ?? 0)) * DEPTH_STEP : 0;
+        mesh.userData.depth = from;
         uniforms.layers.value = layers;
         if (stands && built.flock) {
           const { rows, centre, distance, slice: at, tone, between } = uniforms.space, own = built.flock.uniforms, sp = shape.space;
@@ -1655,7 +1662,6 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         uniforms.fillOpacity.value = grad ? number(style.opacity, 1) * number(style['fill-opacity'], 1) : paints.fill?.opacity ?? 0;
         uniforms.strokeOpacity.value = paints.stroke?.opacity ?? 0;
         (mesh.geometry as InstancedBufferGeometry).instanceCount = layout.count;
-        closeSheet();
         mesh.renderOrder = order++;
         // (In a 3D space the shader takes them all the way to the page.)
         if (shape.space) mesh.matrix.identity(); else mesh.matrix.copy(base);
@@ -2024,6 +2030,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         // Opaque picture copies of several drawings that overlap: drawn a drawing at a time, each copy at the depth
         // of its place in the run, so the nearer ones cover the others as in SVG whatever the order of the draws.
         if (runInOrder && runGroup === '') {
+          closeSheet();
           for (const item of run) item.z = depth++;
           depth++;
         }
