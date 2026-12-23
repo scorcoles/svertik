@@ -97,7 +97,7 @@ export function repaintedSolid(geo: Geometry, model: SolidModel, light: Resolved
 /** A solid with its faces in `fill` and, on the GPU, showing `liquid` where `uv` says; still a solid for what follows. */
 export function pouredSolid(geo: Geometry, model: SolidModel, fill: string, light: ResolvedLight | undefined, liquid?: { uv: Vec2[][]; of: unknown }): Geometry {
   return repaintedSolid(geo, model, light, (base) => ({
-    ...base, texture: undefined, liquid: liquid?.of,
+    ...base, texture: undefined, perCopy: undefined, liquid: liquid?.of,
     style: { ...base.style, fill, ...((base.style.stroke ?? 'none') !== 'none' ? { stroke: fill } : {}) },
   }), liquid?.uv);
 }

@@ -171,6 +171,6 @@ export function crackedSolid(model: SolidModel, count: number, seed: number, gap
     const axis = unit([rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1]), angle = variation * thrown * (rand() * 2 - 1) * 1.5, c = Math.cos(angle), s = Math.sin(angle), [x, y, z] = axis, e = 1 - c;
     const m = [c + x * x * e, x * y * e - z * s, x * z * e + y * s, y * x * e + z * s, c + y * y * e, y * z * e - x * s, z * x * e - y * s, z * y * e + x * s, c + z * z * e];
     const place = [0, 1, 2].flatMap((r) => [m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, site[r]! + d[r]! - (m[r * 3]! * site[0] + m[r * 3 + 1]! * site[1] + m[r * 3 + 2]! * site[2])]);
-    return { ...rest, faces: paint!.out, body: mesh, uvs: mesh, ...(bends?.length ? { bends } : {}), middle: had!.made.middle, copies: { at: place, places: [{}], loose: pieces.length } };
+    return { ...rest, faces: paint!.out, body: mesh, uvs: mesh, ...(bends?.length ? { bends } : {}), middle: had!.made.middle, copies: { at: place, places: [{ id: i }], loose: pieces.length } };
   });
 }

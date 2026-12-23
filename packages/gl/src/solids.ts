@@ -211,7 +211,21 @@ function placesOf(f: Face, pts: V3[]): V3[] {
 }
 
 /** A part's own colour (0–1), as the engine's light takes it. */
-export const partColour = (face: Face): V3 => { const c = parseColor(face.base.style[face.paint]) ?? [128, 128, 128, 1]; return [c[0] / 255, c[1] / 255, c[2] / 255]; };
+const rgbOf = (colour: string | undefined): V3 => { const c = parseColor(colour) ?? [128, 128, 128, 1]; return [c[0] / 255, c[1] / 255, c[2] / 255]; };
+export const partColour = (face: Face): V3 => rgbOf(face.base.style[face.paint]);
+/** A colour for each copy there is `room` for (`list` again from its first after its last), for the shader of a `dye:` look. */
+export function dyeCopies(geometry: BufferGeometry, list: readonly string[], room: number): void {
+  let dye = geometry.getAttribute('dye') as InstancedBufferAttribute | undefined;
+  if (!dye) geometry.setAttribute('dye', (dye = new InstancedBufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage)));
+  const known = new Map<string, V3>(), out = dye.array as Float32Array;
+  for (let i = 0; i < room; i++) {
+    const colour = list[i % list.length]!;
+    let rgb = known.get(colour);
+    if (!rgb) known.set(colour, (rgb = rgbOf(colour)));
+    out.set(rgb, i * 3);
+  }
+  dye.needsUpdate = true;
+}
 
 /** A mesh over a stretch of a solid's triangles, the buffers the solid's own; drawn `copies` times, each where `placeCopies` says. */
 export function partGeometry(mesh: SolidMesh, from: number, count: number, copies?: number): BufferGeometry {
@@ -343,7 +357,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
   const copyIndex: N = many ? varying(float(instanceIndex)) : float(0);
   // (Through: what is laid on it is read in space, where the point is after the bends that come before.)
   const deep = /deep(\d+):/.exec(look), inside: N = deep && colour ? varying(bentUpTo(look, values, positionGeometry as N, Number(deep[1])).sub(u.middle.xyz).mul(near)) : null;
-  const seenPlace: N = colour && !inside ? varying((attribute('sheet', 'vec3') as N).mul(near)) : null, laidAt = (): N => (inside ? inside.div(nearness) : seenPlace.xy.div(seenPlace.z)), paint: N = colour || toned ? null : varying(attribute('paint', 'vec3') as N);
+  const seenPlace: N = colour && !inside ? varying((attribute('sheet', 'vec3') as N).mul(near)) : null, laidAt = (): N => (inside ? inside.div(nearness) : seenPlace.xy.div(seenPlace.z)), paint: N = colour || toned ? null : varying(attribute(look.includes('dye:') ? 'dye' : 'paint', 'vec3') as N);
   if (way === 'copies') {
     // The copy's middle (`middle`: one copy's, in its own space, and half its size) where it is seen, and how large.
     const mid: N = vec4(u.middle.xyz, 1);

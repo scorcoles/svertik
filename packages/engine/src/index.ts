@@ -71,5 +71,6 @@ export { gravityPull } from './modifiers/gravity';
 export { coreOf, gravityRoom, type FallSpec, type FallWorld } from './modifiers/gravity3d';
 
 // Marble on a solid: its surface laid out flat, its faces showing what runs on it (svertikGL's marble.ts).
+export { colouredSolids, solidsOf } from './solidpaint';
 export { solidSheet, pouredSolid, type Sheet } from './liquid3d';
 export { marbleFill } from './modifiers/marble';

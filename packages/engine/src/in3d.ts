@@ -18,7 +18,7 @@ export function spaceBefore(stack: readonly { type: string; enabled?: boolean }[
   for (const { type, enabled } of stack.slice(0, index)) {
     if (enabled === false || passive(type)) continue;
     if (MAKES.has(type)) now = type === 'clone3d' && now !== 'solid' ? 'cards' : 'solid';
-    else if (!KEEPS.has(type) && !((type === 'bevel' || type === 'marble' || type === 'texture' || type === 'relief' || type === 'imagefill' || type === 'material' || type === 'opacity' || type === 'crack' || SOLID_BENDERS.has(type)) && now === 'solid')) now = null;
+    else if (!KEEPS.has(type) && !((type === 'bevel' || type === 'marble' || type === 'texture' || type === 'relief' || type === 'imagefill' || type === 'material' || type === 'opacity' || type === 'color' || type === 'crack' || SOLID_BENDERS.has(type)) && now === 'solid')) now = null;
   }
   return now;
 }

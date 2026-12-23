@@ -41,7 +41,7 @@ import { gridTexture } from './grids';
 import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
-import { partColour, partGeometry, placeCopies, middleOf, solidAlpha, solidLook, createFinish, type Finish, type Laid, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
+import { dyeCopies, partColour, partGeometry, placeCopies, middleOf, solidAlpha, solidLook, createFinish, type Finish, type Laid, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -636,7 +636,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
   const picturePool: { picture: PicturePaint; base: Shape; solids: Map<string, MeshBasicMaterial>; frame: number }[] = [];
   const patternPool = new Map<string, { u: ReturnType<typeof textureUniforms>; fill: TextureFill; material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[]; used: number; frame: number }[]>();
   /** The solids drawn whole (solids.ts): a mesh for each stretch of one paint, and the shaders of those in plain colours. */
-  const solidPool = new Map<string, { mesh: PassMesh; /** Translucent: where its nearest side stands, painted before it. */ ahead?: PassMesh; colours: string; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null; /** Its copy rows are a fall's (fall.ts): not its own to free. */ falling?: boolean }>(), solidLooks = new Map<string, MeshBasicMaterial>();
+  const solidPool = new Map<string, { mesh: PassMesh; /** Translucent: where its nearest side stands, painted before it. */ ahead?: PassMesh; colours: string; /** Each copy's own, where they differ. */ dye?: readonly string[]; frame: number; /** Copies it has room for, and those it holds. */ room: number; copies: object | null; /** Its copy rows are a fall's (fall.ts): not its own to free. */ falling?: boolean }>(), solidLooks = new Map<string, MeshBasicMaterial>();
   const dropPattern = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropLiquid = (b: { material: MeshBasicMaterial; solids: Map<string, MeshBasicMaterial>; walls: BufferGeometry; meshes: Mesh[] }) => { b.material.dispose(); for (const m of b.solids.values()) m.dispose(); b.walls.dispose(); for (const mesh of b.meshes) mesh.geometry.dispose(); };
   const dropRopes = (b: { mesh: PassMesh; tips?: { mesh: PassMesh } }) => { b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.tips?.mesh.geometry.dispose(); b.tips?.mesh.material.dispose(); };
@@ -1797,20 +1797,22 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         const paintOfPart = (i: number): Liquid | TextureFill | Shape | null => { const b = batch.faces[mesh.parts[i]!.first]!.base; return toned ? null : (b.liquid as Liquid | undefined) ?? b.texture ?? (b.imageFill ? b : null); };
         closeSheet();
         const finishOfPart = (i: number) => (toned ? undefined : batch.faces[mesh.parts[i]!.first]!.base.finish);
+        // Copies each in a colour of their own (Color after a Clone 3D).
+        const dyeOfPart = (i: number) => { const f = batch.faces[mesh.parts[i]!.first]!; return toned || !batch.copies || paintOfPart(i) ? undefined : f.base.perCopy?.[f.paint]; };
         const finishes = new Map<FinishFill, ReturnType<typeof finishOf>>();
         for (let i = 0; i < mesh.parts.length;) {
-          const fill = finishOfPart(i), paint = paintOfPart(i), bump = bumpOfPart(i), { from, shade } = mesh.parts[i]!, start = i;
+          const fill = finishOfPart(i), paint = paintOfPart(i), bump = bumpOfPart(i), dye = dyeOfPart(i), { from, shade } = mesh.parts[i]!, start = i;
           let count = 0;
           for (; i < mesh.parts.length && mesh.parts[i]!.shade === shade; i++) {
             const other = paintOfPart(i);
-            if (finishOfPart(i) !== fill || bumpOfPart(i) !== bump) break;
+            if (finishOfPart(i) !== fill || bumpOfPart(i) !== bump || dyeOfPart(i) !== dye) break;
             if (other !== paint && !(other && paint && samePaint(other, paint))) break;
             count += mesh.parts[i]!.count;
           }
           const built = paint ? ('spec' in paint ? ofLiquid(paint) : 'subpaths' in paint ? ofPicture(paint) : ofPattern(paint)) : null, looks = built?.solids ?? solidLooks;
           let finished = fill && finishes.get(fill);
           if (fill && !finished) finishes.set(fill, (finished = finishOf(fill)));
-          const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', bumpy = !!built && bump > 0, fillOf = built && 'fill' in built ? built.fill : null, through = fillOf?.through === undefined ? undefined : Math.min(batch.bends?.length ?? 0, Math.max(0, fillOf.through - bakedOf(batch.body))), dressed = bumpy || through !== undefined ? solidLook(shape, batch, bumpy, through) : look, own3 = finished ? `${dressed}|${way}|${built ? paintId(built) : ''}` : `${dressed}|${way}`, kept = finished?.looks ?? looks;
+          const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', bumpy = !!built && bump > 0, fillOf = built && 'fill' in built ? built.fill : null, through = fillOf?.through === undefined ? undefined : Math.min(batch.bends?.length ?? 0, Math.max(0, fillOf.through - bakedOf(batch.body))), dressed = bumpy || through !== undefined ? solidLook(shape, batch, bumpy, through) : dye ? `dye:${look}` : look, own3 = finished ? `${dressed}|${way}|${built ? paintId(built) : ''}` : `${dressed}|${way}`, kept = finished?.looks ?? looks;
           let material = kept.get(own3);
           if (!material) {
             const tiles = built && 'sim' in built ? (paint as Liquid).spec.tiles : undefined;
@@ -1852,7 +1854,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
             geometry.instanceCount = fall.world.kinds[falling.kind]!.count;
             held.copies = copies ?? null;
           } else if (copies && held.copies !== copies) { placeCopies(held.mesh.geometry, copies); held.copies = copies; }
-          if (!paint && !toned) {
+          if (dye) { if (held.dye !== dye) { dyeCopies(held.mesh.geometry, dye, held.room); held.dye = dye; } }
+          else if (!paint && !toned) {
             // Its own colours, a drawing after another.
             const parts = mesh.parts.slice(start, i), own = parts.map((part) => partColour(batch.faces[part.first]!)), colours = own.join();
             if (held.colours !== colours) {

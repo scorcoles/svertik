@@ -39,13 +39,25 @@ export function inverseRows(m: readonly number[]): number[] | null {
   return r.flatMap(([p, q, s]) => [p!, q!, s!, -(p! * x + q! * y + s! * z)]);
 }
 export const placedAt = (m: readonly number[], o: number, [x, y, z]: Vec3): Vec3 => [m[o]! * x + m[o + 1]! * y + m[o + 2]! * z + m[o + 3]!, m[o + 4]! * x + m[o + 5]! * y + m[o + 6]! * z + m[o + 7]!, m[o + 8]! * x + m[o + 9]! * y + m[o + 10]! * z + m[o + 11]!];
+const copied = new WeakMap<Shape, Map<number, Shape>>();
+/** What a face is painted with in copy `copy` of its solid. */
+export function inCopy(base: Shape, copy: number): Shape {
+  const { perCopy, ...rest } = base, most = perCopy?.fill?.length ?? perCopy?.stroke?.length;
+  if (!perCopy || !most) return base;
+  const k = copy % most;
+  let own = copied.get(base);
+  if (!own) copied.set(base, (own = new Map()));
+  let made = own.get(k);
+  if (!made) own.set(k, (made = { ...rest, style: { ...base.style, ...(perCopy.fill ? { fill: perCopy.fill[k]! } : {}), ...(perCopy.stroke ? { stroke: perCopy.stroke[k]! } : {}) } }));
+  return made;
+}
 /** All the faces of a solid, those of each copy of it one after another. */
 export function allFaces(solid: Pick<SolidModel, 'faces' | 'body' | 'bends' | 'copies'>): Face[] {
   const { copies } = solid, { faces } = settled(solid);
   if (!copies) return faces;
-  return copies.places.flatMap((place, copy) => {
+  return copies.places.flatMap(({ id, ...place }, copy) => {
     const at = (q: Vec3) => placedAt(copies.at, copy * 12, q);
-    return faces.map((f): Face => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}), copy, ...place }));
+    return faces.map((f): Face => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}), base: inCopy(f.base, copy), copy: id ?? copy, ...place }));
   });
 }
 

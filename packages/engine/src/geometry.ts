@@ -444,6 +444,8 @@ export interface Shape {
    * picture's brightness as a surface lit by svertikGL. SVG and other exports leave it out.
    */
   relief?: ReliefFill;
+  /** What paints each copy of a solid's faces when they differ (Color after a Clone 3D), in the order of its copies, again from the first after the last. */
+  perCopy?: { fill?: readonly string[]; stroke?: readonly string[] };
   /** What a solid's faces are made of (Material), for svertikGL. */
   finish?: FinishFill;
   /** How deep (px) what is laid on a solid's surface looks (Relief): its height leans the light at each pixel, in svertikGL. */

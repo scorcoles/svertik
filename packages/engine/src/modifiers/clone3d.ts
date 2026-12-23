@@ -204,7 +204,7 @@ export const clone3d = defineModifier({
           for (const k of ks) {
             const c = copies[k]!, back = apply(c.m, [from[0], from[1], 0]), m = c.m, t = [mid[0] + c.t[0] - back[0], mid[1] + c.t[1] - back[1], c.t[2] - back[2]];
             for (const r of [0, 1, 2]) at.push(m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, t[r]!);
-            places.push(c.row !== undefined ? { row: c.row, column: c.column } : {});
+            places.push({ id: k, ...(c.row !== undefined ? { row: c.row, column: c.column } : {}) });
           }
           const made = showSolid(geo.viewBox, { faces: m3.faces, body: m3.body, uvs: m3.uvs, bends: m3.bends, copies: { at, places }, view: m3.view, shade: m3.shade, size: m3.size, seen: v }, ctx.light, isOneSolid(geo) || !!ctx.solids);
           for (const shape of made.shapes) shapes.push(shape);
@@ -222,7 +222,7 @@ export const clone3d = defineModifier({
         for (let k = 0; k < inner.places.length; k++) {
           const n = inner.at, o = k * 12;
           for (let r = 0; r < 12; r += 4) for (let j = 0; j < 4; j++) at.push(rows[r]! * n[o + j]! + rows[r + 1]! * n[o + 4 + j]! + rows[r + 2]! * n[o + 8 + j]! + (j === 3 ? rows[r + 3]! : 0));
-          places.push(own ?? inner.places[k]!);
+          places.push(own ?? { row: inner.places[k]!.row, column: inner.places[k]!.column });
         }
       }
       const made = showSolid(geo.viewBox, { faces: model.faces, body: model.body, uvs: model.uvs, bends: model.bends, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));

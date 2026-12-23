@@ -307,6 +307,8 @@ export function bentSolid(model: SolidModel, edge: (box: SolidBox) => number, be
   return { ...from, faces, body: mesh, uvs: mesh, bends: [...(from.bends ?? []), more] };
 }
 
+/** The faces a solid was cut from to be bent, and which of them each of its triangles comes from (absent: it wasn't). */
+export const cutFrom = (body: object): { faces: readonly Face[]; from: ArrayLike<number> & Iterable<number> } | undefined => { const cut = cutOf.get(body); return cut && { faces: cut.faces, from: (body as FineMesh).from }; };
 /** How finely a solid still to be bent by the renderer was cut (absent: it isn't). */
 export const cutStep = (model: Pick<SolidModel, 'body' | 'bends'>): number | undefined => (model.bends?.length && model.body ? cutOf.get(model.body)?.step : undefined);
 /** A piece of such a solid, its insides cut as finely, to be bent as it is: `faces` where they are before that, `of` the solid's own `body`. */

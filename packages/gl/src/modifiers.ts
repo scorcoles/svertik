@@ -1,5 +1,5 @@
 // The engine's effects as svertikGL evaluates them: the ones with a GPU version leave their work to the painter.
-import { isOneSolid, noteSolidFaces, SOLID_BENDERS, solidBatchOf, solidsApart, transformGeo, type Geometry, type ModifierDef, type Shape } from '@svertik/engine';
+import { colouredSolids, isOneSolid, noteSolidFaces, SOLID_BENDERS, solidBatchOf, solidsApart, solidsOf, transformGeo, type Geometry, type ModifierDef, type Shape } from '@svertik/engine';
 import { deferredNoise } from './deform';
 import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorph, deferredEach, deferredStyles, deferredRope, deferredEnds, deferredKeepBounds, deferredRigidPieces, deferredTexture, deferredImageFill, deferredRelief, deferredSwarm, deferredHop, deferredWarps, deferredWeighted, deferredFlow, deferredWind, deferredDust, weighGL, fieldChained, fieldPoints, unchained } from './each';
 import { deferredEvent } from './event';
@@ -60,8 +60,8 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 
 /** The effects that make a solid, and those that take one the GPU draws whole (solids.ts) and leave it so. */
 /** The keepers that only repaint or finish a solid: after a Gravity they do it to what falls. */
-const REPAINTS = ['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', ...SOLID_BENDERS];
-const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['crack', 'bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
+const REPAINTS = ['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', ...SOLID_BENDERS];
+const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['crack', 'bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', 'clone3d', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
 /**
  * On the GPU a solid is always drawn whole: its makers always make it so, those that keep it take it as it is, and
  * any other effect that needs its faces takes it apart itself, which is counted (the debug panel shows it: that is
@@ -82,8 +82,15 @@ const solids = (d: ModifierDef<any>, filters: ReadonlySet<string>): ModifierDef<
       d.type === 'clone3d' || (d.type === 'gravity' && ctx.final && (ctx.following ?? ['?']).every((t) => KEEPERS.includes(t) || filters.has(t))) ? { ...ctx, solids: true } : ctx) }
     : filters.has(d.type) ? d : { ...d, apply: (geo, p, ctx) => d.apply(apart(d.type, geo), p, ctx) };
 
+/** Containers that weigh or number elements: holding nothing but Colors, they colour a solid's copies, pieces or faces and leave it whole. */
+const CONTAINERS = new Set(['each', 'step', 'range', 'field', 'stagger']);
+const colouring = (raw: ModifierDef<any>, d: ModifierDef<any>): ModifierDef<any> => (!CONTAINERS.has(d.type) ? d : { ...d, apply(geo, p, ctx) {
+  const inside = ctx.children.filter((c) => c.enabled), solid = inside.length && inside.every((c) => c.def.type === 'color') && geo.shapes.length && geo.shapes.every((shape) => solidBatchOf(shape)) ? solidsOf(geo) : null;
+  return solid ? colouredSolids(geo, solid, ctx.light, (flat) => raw.apply(flat, p, { ...ctx, final: false, last: false })) : d.apply(geo, p, ctx);
+} });
+
 /** Noise marks shapes for the vertex shader (deform.ts); Each hands its copies over whole (each.ts), and Event works on them (event.ts). */
 export function glModifiers(defs: readonly ModifierDef<any>[]): ModifierDef<any>[] {
   const filters = new Set(defs.filter((d) => d.kind === 'filter').map((d) => d.type));
-  return defs.map((d) => { const gl = solids((d.type === 'noise' ? copiesNoise(deferredNoise) : d.type === 'each' ? eachOverCopies : d.type === 'clone' ? deferredClone : d.type === 'echo' ? deferredEcho : d.type === 'morph' ? deferredMorph : d.type === 'event' ? deferredEvent : d.type === 'swarm' ? deferredSwarm : d.type === 'gravity' ? deferredGravity : d.type === 'hop' ? deferredHop : d.type === 'particles' ? deferredParticles : d.type === 'marble' ? deferredMarble : d.type === 'sand' ? deferredSand : d.type === 'explosion' ? deferredExplosion : d.type === 'rope' ? deferredRope : d.type === 'ends' ? deferredEnds : d.type === 'keepbounds' ? deferredKeepBounds : d.type === 'rigidpieces' ? deferredRigidPieces : d.type === 'texture' ? deferredTexture : d.type === 'relief' ? deferredRelief : d.type === 'imagefill' ? deferredImageFill : d.type === 'wind' ? deferredWind : d.type === 'flow' ? deferredFlow : d.type === 'arrange' ? deferredArrange : d.type === 'dust' ? deferredDust : SETTLING.has(d.type) ? deferredWeighted(d) : WEIGHTED.has(d.type) ? weighted(d) : deferredStyles[d.type] ?? deferredWarps[d.type] ?? d), filters); return gl === d ? d : keepingAir(gl); });
+  return defs.map((d) => { const gl = colouring(d, solids((d.type === 'noise' ? copiesNoise(deferredNoise) : d.type === 'each' ? eachOverCopies : d.type === 'clone' ? deferredClone : d.type === 'echo' ? deferredEcho : d.type === 'morph' ? deferredMorph : d.type === 'event' ? deferredEvent : d.type === 'swarm' ? deferredSwarm : d.type === 'gravity' ? deferredGravity : d.type === 'hop' ? deferredHop : d.type === 'particles' ? deferredParticles : d.type === 'marble' ? deferredMarble : d.type === 'sand' ? deferredSand : d.type === 'explosion' ? deferredExplosion : d.type === 'rope' ? deferredRope : d.type === 'ends' ? deferredEnds : d.type === 'keepbounds' ? deferredKeepBounds : d.type === 'rigidpieces' ? deferredRigidPieces : d.type === 'texture' ? deferredTexture : d.type === 'relief' ? deferredRelief : d.type === 'imagefill' ? deferredImageFill : d.type === 'wind' ? deferredWind : d.type === 'flow' ? deferredFlow : d.type === 'arrange' ? deferredArrange : d.type === 'dust' ? deferredDust : SETTLING.has(d.type) ? deferredWeighted(d) : WEIGHTED.has(d.type) ? weighted(d) : deferredStyles[d.type] ?? deferredWarps[d.type] ?? d), filters)); return gl === d ? d : keepingAir(gl); });
 }
