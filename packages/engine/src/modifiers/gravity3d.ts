@@ -255,9 +255,11 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
   // Each body: which solid, which of its copies, and where it starts (its turn, and its centre placed).
   const starts = kinds.flatMap(({ centre, copies }, kind) => copies.places.map((_, k) => {
     const o = k * 12, m = copies.at;
-    const R = [m[o]!, m[o + 1]!, m[o + 2]!, m[o + 4]!, m[o + 5]!, m[o + 6]!, m[o + 8]!, m[o + 9]!, m[o + 10]!];
+    // (How large this copy is, and its turn without that.)
+    const by = Math.hypot(m[o]!, m[o + 1]!, m[o + 2]!) || 1;
+    const R = [m[o]!, m[o + 1]!, m[o + 2]!, m[o + 4]!, m[o + 5]!, m[o + 6]!, m[o + 8]!, m[o + 9]!, m[o + 10]!].map((v) => v / by);
     const at: Vec3 = [m[o]! * centre[0] + m[o + 1]! * centre[1] + m[o + 2]! * centre[2] + m[o + 3]!, m[o + 4]! * centre[0] + m[o + 5]! * centre[1] + m[o + 6]! * centre[2] + m[o + 7]!, m[o + 8]! * centre[0] + m[o + 9]! * centre[1] + m[o + 10]! * centre[2] + m[o + 11]!];
-    return { kind, R, at };
+    return { kind, R, at, by: Math.abs(by - 1) < 1e-6 ? 1 : by };
   }));
   // Gravity × the drawing's larger side per s², as on a flat drawing: the whole arrangement as seen.
   const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
@@ -286,7 +288,7 @@ export interface FallWorld {
   /** They all stay in one plane (a flat Clone 3D). */
   held?: boolean;
   /** Flat drawings, held in the plane: each copy's own size and turn (a, b, c, d of its matrix, on its discs), and what they fall onto and between (facing in, then how far along that), instead of `room`. */
-  linear?: Float32Array; planes?: [number, number, number, number][];
+  linear?: Float32Array; /** Solids: how large each copy is (absent: all as drawn). */ scales?: Float32Array; planes?: [number, number, number, number][];
 }
 export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number]; /** Flat drawings: the outlines of the Solids now, four numbers a stretch (from, to; units), solid on the same side all along. */ walls?: Float32Array; /** What pulls them from every side instead (units): its centre, and how wide a ball it is to them (0: only its pull). */ core?: { at: Vec3; radius: number }; /** Flat drawings, several in one world: this one's copies are its bodies from this one on. */ from?: number }
 const worlds = new Map<string, FallWorld>();
@@ -322,6 +324,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
       kinds: kinds.map(({ model, body, centre, half, copies, discs }) => { const one = { centre, half, count: copies.places.length, offset, spheres: discs ? discs.discs.map((n) => n / unit) : (model.flat ? flatSpheres : spheresOf)(body.faces, centre, half, unit), ...(discs ? { turning: discs.turning / (unit * unit) } : {}) }; offset += one.count; return one; }),
       room: room ? { floor: room.floor / unit, middle: v.pivot[0] / unit, ...(room.side !== undefined ? { side: room.side / unit, depth: (room.side * (held ? 1 : DEPTH)) / unit } : {}), ...(room.ceiling !== undefined ? { ceiling: room.ceiling / unit } : {}) } : null,
       collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle, ...(held ? { held } : {}),
+      ...(starts.some(({ by }) => by !== 1) ? { scales: Float32Array.from(starts, ({ by }) => by) } : {}),
     };
     worlds.set(key, world);
     if (worlds.size > 32) worlds.delete(worlds.keys().next().value!);
@@ -348,13 +351,17 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
     world.defaultContactMaterial.friction = p.friction;
     world.defaultContactMaterial.restitution = p.bounce;
     (world.solver as CANNON.GSSolver).iterations = 10;
-    const shapes = kinds.map(({ body, centre, half }) => shapeOf(body.faces, centre, unit, half));
+    const shapes = new Map<string, CANNON.Shape>();
+    const shapeFor = (kind: number, by: number) => {
+      const key = `${kind}|${by}`, { body, centre, half } = kinds[kind]!;
+      return shapes.get(key) ?? shapes.set(key, shapeOf(body.faces, centre, unit / by, half)).get(key)!;
+    };
     const bodies: CANNON.Body[] = [];
-    for (const { kind, R, at } of starts) {
+    for (const { kind, R, at, by } of starts) {
       const body = new CANNON.Body({ mass: 1, position: new CANNON.Vec3(at[0] / unit, at[1] / unit, at[2] / unit) });
       const discs = held ? kinds[kind]!.discs?.discs : undefined;
-      if (discs) for (let i = 0; i < discs.length; i += 4) body.addShape(new CANNON.Sphere(discs[i + 3]! / unit), new CANNON.Vec3(discs[i]! / unit, discs[i + 1]! / unit, 0));
-      else body.addShape(shapes[kind]!);
+      if (discs) for (let i = 0; i < discs.length; i += 4) body.addShape(new CANNON.Sphere((discs[i + 3]! * by) / unit), new CANNON.Vec3((discs[i]! * by) / unit, (discs[i + 1]! * by) / unit, 0));
+      else body.addShape(shapeFor(kind, by));
       if (held) { body.linearFactor.set(1, 1, 0); body.angularFactor.set(0, 0, 1); }
       setTurn(body.quaternion, R);
       // Bodies of one Gravity don't hit each other without Body collisions: each its own group.
@@ -415,9 +422,9 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
   // Each copy where its body is: its turn, and its place less its centre turned.
   const ats: number[][] = kinds.map(() => []);
   run.bodies.forEach((body, i) => {
-    const { kind } = starts[i]!, centre = kinds[kind]!.centre, at = ats[kind]!;
+    const { kind, by } = starts[i]!, centre = kinds[kind]!.centre, at = ats[kind]!;
     const q = body.quaternion, P = body.position;
-    const R = quatRows(q.x, q.y, q.z, q.w);
+    const R = quatRows(q.x, q.y, q.z, q.w).map((v) => v * by);
     const rc = [R[0]! * centre[0] + R[1]! * centre[1] + R[2]! * centre[2], R[3]! * centre[0] + R[4]! * centre[1] + R[5]! * centre[2], R[6]! * centre[0] + R[7]! * centre[1] + R[8]! * centre[2]];
     for (let r = 0; r < 3; r++) at.push(R[r * 3]!, R[r * 3 + 1]!, R[r * 3 + 2]!, [P.x, P.y, P.z][r]! * unit - rc[r]!);
   });

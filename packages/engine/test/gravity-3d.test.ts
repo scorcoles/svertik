@@ -78,4 +78,23 @@ describe('Gravity on solids (3D)', () => {
     expect(at).toHaveLength(16);
     at.forEach((a, i) => { expect(a[1]!).toBeLessThan(300); at.slice(i + 1).forEach((b) => expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeGreaterThan(54)); });
   });
+
+  it('drops copies of different sizes, each onto the floor as large as it is', () => {
+    const scene = cubes(0, 2.5) as unknown as { objects: { params: object; stack: { params: object }[] }[] };
+    Object.assign(scene.objects[0]!.stack[0]!.params, { rows: 1, columns: 5, scaleMin: 0.4, scaleMax: 1.6, seed: 5 });
+    // (Seen straight on and from very far: as tall on the page as they are.)
+    Object.assign(scene.objects[0]!.params, { rotateX: 0, rotateY: 0, perspective: 1000 });
+    const engine = createEngine(builtins);
+    const at = (t: number) => {
+      const by = new Map<number, number[]>();
+      for (const s of engine.evaluateDocument({ ...sampleScene(scene as unknown as SceneV1, t), at: t } as SceneV1).geometry.shapes) for (const sp of s.subpaths) by.set(s.clone!, [...(by.get(s.clone!) ?? []), sp.start[1], ...sp.segs.map((g) => g.p[1])]);
+      return [...by].sort((a, b) => a[0] - b[0]).map(([, ys]) => ({ low: Math.max(...ys), tall: Math.max(...ys) - Math.min(...ys) }));
+    };
+    const start = at(0); let end = start;
+    for (let f = 1; f <= 90; f++) end = at(f / 30);
+    expect(new Set(start.map(({ tall }) => tall.toFixed(1))).size).toBe(5);
+    end.forEach(({ low, tall }, i) => { expect(Math.abs(tall - start[i]!.tall)).toBeLessThan(1); expect(low).toBeGreaterThan(start[i]!.low + 20); });
+    // (All standing on one floor.)
+    expect(Math.max(...end.map((c) => c.low)) - Math.min(...end.map((c) => c.low))).toBeLessThan(1.5);
+  });
 });

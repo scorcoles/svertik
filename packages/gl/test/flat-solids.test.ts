@@ -106,4 +106,12 @@ describe('copies of a flat drawing on the GPU', () => {
     expect(world(flat).held).toBe(true);
     expect(world(grid).held).toBeUndefined();
   });
+
+  it('of different sizes: the fall is told how large each one is, and its turn without that', () => {
+    const fall: Effect = { id: 'g', type: 'gravity', params: { time: 1, collisions: true } }, world = (more: object) => batchOf({ ...grid, params: { ...grid.params, ...more } }, fall).copies!.fall!.world;
+    expect(world({}).scales).toBeUndefined();
+    const { scales, starts } = world({ scaleMin: 0.5, scaleMax: 1.5, rotateJitter: 20 });
+    expect(new Set(scales).size).toBe(24);
+    for (let b = 0; b < 24; b++) expect(Math.hypot(starts[b * 12]!, starts[b * 12 + 1]!, starts[b * 12 + 2]!)).toBeCloseTo(1, 5);
+  });
 });

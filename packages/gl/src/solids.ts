@@ -359,7 +359,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
   const clear = way === 'glass';
   const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
   const bulb = look.includes('bulb'), toned = look.includes('tone'), many = look.includes('many'), cut = look.includes('cut'), bends = look.includes('~');
-  // (A copy's place first: turned and moved, never stretched.)
+  // (A copy's place first: turned, moved and as large as it is, never stretched.)
   const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], values = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => u[`bend${i}` as 'bend0']), fold = bends ? bent(look, values, positionGeometry as N, attribute('normal', 'vec3') as N, u.middle.w) : null;
   const source: N = vec4(fold ? fold.at : (positionGeometry as N), 1), leaning: N = fold ? fold.normal : (attribute('normal', 'vec3') as N);
   const own = (n: N): N => (many ? vec3(...(rows.map((row) => dot(row.xyz, n)) as [N, N, N])) : n);
@@ -397,7 +397,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
     const k: N = float(1).div(max(distance.sub(c.z), distance.mul(0.05)));
     const page: N = c.xy.mul(k).mul(distance).add(u.camera.xy);
     const placed: N = u.place.xy.mul(page.x).add(u.place.zw.mul(page.y)).add(u.shift.xy);
-    const stretch: N = sqrt(abs(u.place.x.mul(u.place.w).sub(u.place.y.mul(u.place.z)))).mul(length(u.row0.xyz));
+    const stretch: N = sqrt(abs(u.place.x.mul(u.place.w).sub(u.place.y.mul(u.place.z)))).mul(length(u.row0.xyz)).mul(many ? length(rows[0]!.xyz) : float(1));
     const id: N = many ? float(instanceIndex).add(1) : float(1);
     const out: N = varying(vec4(placed, u.middle.w.mul(stretch).mul(k).mul(distance), id));
     material.fragmentNode = out;

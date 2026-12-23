@@ -104,7 +104,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const buffers = {
     // (A shader reads eight buffers at most. pos.w: drawn overlapping others, they only ease out of each other until it is clear of
     // them; vel.w: how long it has been calm; spin.w: at rest. info: its first ball, how many, how far they reach from
-    // its centre and each one's mass, and after the last body's how long is left of the frame (`back`); inv: its turning's ease about each of its axes. A ball's speed's w: its body.)
+    // its centre and each one's mass, and after the last body's how long is left of the frame (`back`); inv: its turning's ease about each of its axes, and how large a solid's copy is. A ball's speed's w: its body.)
     pos: vec4s(bodies), rot: vec4s(bodies), vel: vec4s(bodies), spin: vec4s(bodies), info: vec4s(bodies + 1), inv: vec4s(bodies),
     local: vec4s(parts), pvel: vec4s(parts),
     // (Where it was and how it was turned a step before: it is drawn between both.)
@@ -296,7 +296,9 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const placings = state ? [placing(state, buffers, u, 0, bodies)] : world.linear ? [] : world.kinds.map((kind, k) => Fn(() => {
     const { at, turn: q } = between(buffers, u.along!, int(instanceIndex).add(kind.offset)), P: N = at.mul(u.unit).toVar();
     const x: N = rotate(q, vec3(1, 0, 0)).toVar(), y: N = rotate(q, vec3(0, 1, 0)).toVar(), z: N = rotate(q, vec3(0, 0, 1)).toVar();
-    const c: N = rotate(q, vec3(...kind.centre)).toVar(), o: N = P.sub(c).toVar();
+    const by: N = buffers.inv.element(int(instanceIndex).add(kind.offset)).w.toVar();
+    x.mulAssign(by); y.mulAssign(by); z.mulAssign(by);
+    const c: N = rotate(q, vec3(...kind.centre)).mul(by).toVar(), o: N = P.sub(c).toVar();
     rows[k]![0]!.element(instanceIndex).assign(vec4(x.x, y.x, z.x, o.x));
     rows[k]![1]!.element(instanceIndex).assign(vec4(x.y, y.y, z.y, o.y));
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
@@ -330,16 +332,16 @@ function start(fall: Fall): void {
     vel.fill(0, b * 4, b * 4 + 4); spin.fill(0, b * 4, b * 4 + 4);
     const n = spheres.length / 4;
     // (A flat copy: its discs as its own matrix has them, and turned only in the plane.)
-    const l = world.linear?.subarray(b * 4, b * 4 + 4), grown = l ? Math.sqrt(Math.abs(l[0]! * l[3]! - l[1]! * l[2]!)) : 1, first = part;
-    let far = l ? 0 : reach[kind]!;
+    const l = world.linear?.subarray(b * 4, b * 4 + 4), grown = l ? Math.sqrt(Math.abs(l[0]! * l[3]! - l[1]! * l[2]!)) : world.scales?.[b] ?? 1, first = part;
+    let far = l ? 0 : reach[kind]! * grown;
     for (let i = 0; i < n; i++, part++) {
       const [x, y, z, r] = spheres.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number];
-      local.set(l ? [l[0]! * x + l[2]! * y, l[1]! * x + l[3]! * y, 0, r * grown] : [x, y, z, r], part * 4);
+      local.set(l ? [l[0]! * x + l[2]! * y, l[1]! * x + l[3]! * y, 0, r * grown] : [x * grown, y * grown, z * grown, r * grown], part * 4);
       if (l) far = Math.max(far, Math.hypot(local[part * 4]!, local[part * 4 + 1]!) + r * grown);
       pvel.set([0, 0, 0, b], part * 4);
     }
     info.set([first, n, far, 1 / n], b * 4);
-    inv.set(l ? [0, 0, 1 / Math.max((world.kinds[kind]!.turning ?? 1) * grown * grown, 1e-6), 0] : [...ease[kind]!, 0], b * 4);
+    inv.set(l ? [0, 0, 1 / Math.max((world.kinds[kind]!.turning ?? 1) * grown * grown, 1e-6), 0] : [...ease[kind]!.map((v) => v / (grown * grown)), grown], b * 4);
   }
   // Drawn overlapping (closer than their reach, and some balls into each other): apart until clear.
   if (fall.bodies <= 3000 && world.collisions) {
@@ -442,6 +444,7 @@ export function updateFall(fall: Fall, spec: FallSpec): void {
   let least = Infinity;
   for (const kind of world.kinds) { let most = 0; for (let i = 3; i < kind.spheres.length; i += 4) most = Math.max(most, kind.spheres[i]!); least = Math.min(least, most); }
   if (world.linear) { let small = Infinity; for (let i = 0; i < world.linear.length; i += 4) small = Math.min(small, Math.sqrt(Math.abs(world.linear[i]! * world.linear[i + 3]! - world.linear[i + 1]! * world.linear[i + 2]!))); least *= Math.max(small, 0.05); }
+  if (world.scales) least *= Math.max(0.05, world.scales.reduce((a, b) => Math.min(a, b), Infinity));
   u.fastest.value = Number.isFinite(least) ? (least * 0.5) / DT : 1e9;
   const planes: [number, number, number, number][] = [...(world.planes ?? [])];
   const room = world.room;

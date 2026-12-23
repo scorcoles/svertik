@@ -39,3 +39,35 @@ describe('a Clone 3D\'s grid in space', () => {
     expect(Math.hypot(first[0]! + first[2]! / 2 - own[0]! - own[2]! / 2, first[1]! + first[3]! / 2 - own[1]! - own[3]! / 2)).toBeLessThan(5);
   });
 });
+
+describe('copies of different sizes', () => {
+  const line = { mode: 'line', count: 5, flat: true, offsetX: 1.2, lineDirection: 'both' }, clone = { mode: 'linear', count: 5, offset: [1.2, 0] };
+  it('a flat line with steps, or even gaps, is as a Clone\'s', () => {
+    for (const steps of [{ scaleStep: 0.8 }, { rotateStep: 25, scaleStep: 1.2 }, { scaleStep: 0.7, even: true }]) alike(draw('clone3d', { ...line, ...steps }), draw('clone', { ...clone, ...steps }));
+  });
+
+  it('Scale min and max size each at random, the same each time, and Pivot is the point that stays', () => {
+    const params = { mode: 'grid', columns: 5, rows: 4, flat: true, scaleMin: 0.5, scaleMax: 1.5, spacing: [2, 2, 2] }, all = boxes(draw('clone3d', params)), plain = boxes(draw('clone3d', { ...params, scaleMin: 1, scaleMax: 1 }));
+    const widths = all.map((b) => b[2]! / plain[0]![2]!);
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(0.5 - 1e-6);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(1.5 + 1e-6);
+    expect(new Set(widths.map((w) => w.toFixed(4))).size).toBe(20);
+    expect(boxes(draw('clone3d', params))).toEqual(all);
+    // (On their feet: every copy of a row as low as it was.)
+    const lows = (pivot: number[]) => new Set(draw('clone3d', { ...params, pivot }).map((s) => { const [b] = boxes([s]); return (b![1]! + b![3]!).toFixed(2); }));
+    expect(lows([0.5, 1]).size).toBe(4);
+    expect(lows([0.5, 0.5]).size).toBe(20);
+  });
+
+  it('Position jitter moves them, and copies that point out keep their foot where it was whatever their size', () => {
+    const grid = { mode: 'grid', columns: 3, rows: 3, flat: true, spacing: [2, 2, 2] };
+    const [a, b] = [draw('clone3d', grid), draw('clone3d', { ...grid, jitter: [0.2, 0.2, 0.2] })].map((all) => all.map((s) => boxes([s])[0]!));
+    const far = a!.map((box, i) => Math.hypot(box[0]! - b![i]![0]!, box[1]! - b![i]![1]!));
+    expect(Math.max(...far)).toBeGreaterThan(5);
+    expect(Math.max(...far)).toBeLessThan(0.2 * 100 * Math.SQRT2);
+    const rays = draw('clone3d', { mode: 'radial', count: 1, radius: 2, flat: true, align: 'point', scaleMin: 0.5, scaleMax: 0.5 }), whole = draw('clone3d', { mode: 'radial', count: 1, radius: 2, flat: true, align: 'point' });
+    const [r, w] = [boxes(rays)[0]!, boxes(whole)[0]!];
+    expect(r[1]! + r[3]!).toBeCloseTo(w[1]! + w[3]!, 3);
+    expect(r[3]!).toBeCloseTo(w[3]! / 2, 3);
+  });
+});
