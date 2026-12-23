@@ -531,8 +531,8 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `translateZ` (**Translate Z**): number, default `0`, px
    - `perspective` (**Focal length**): number, default `2`, 0.3..10, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
-3. **`spherize`** (Spherize, menu Deform): Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending.
-   - `center`: point, default `[0.5,0.5]`, fraction
+3. **`spherize`** (Spherize, menu Deform): Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. A 3D solid swells whole towards a ball of that Radius round its middle, which it is at 100 % (a cube that becomes a sphere), or is pinched away from it.
+   - `center`: point, default `[0.5,0.5]`, fraction, not on a 3D solid
    - `radius`: number, default `0.5`, 0..2, fraction
    - `strength`: number, default `0.5`, -4..4
 4. **`lift`** (Lift, menu Deform): Raises the drawing into a relief of smooth noise and shows it tilted, as a sheet held in front of the camera and leant back. Height (a fraction of the drawing's size), Frequency and Detail shape the relief, Evolution moves it and Seed changes it; Tilt leans it (0: seen from straight above, flat; towards 90: edge on), Turn sets the way it leans, Perspective makes what comes nearer larger, about Center. From Object takes the height from another object's brightness instead (white the highest: a hidden gradient, text or picture), Softness px soft at its edges: 0 sharp steps, more gentle slopes; Edge says where that slope lies: across the outline (Center), wholly Outside it (the object keeps its full height up to its outline) or Inside it (nothing rises past the outline; a Softness over half the object's thickness leaves it low). The noise's values are not used then. Points spread evenly over the sheet bunch up where it is seen edge on: after Dust, folds appear there by themselves, bright ridges of dust; lines become a landscape of wire. In svertikGL it bends the drawing on the GPU, after a Clone or Dust too. With a document light (Document › Lighting) it is shaded by its slopes, lit from that side.
@@ -586,10 +586,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `length4` (**Length 4**): number, default `1`, 0.1..10, only when `segments` is `4` or `5` or `6`
    - `length5` (**Length 5**): number, default `1`, 0.1..10, only when `segments` is `5` or `6`
    - `length6` (**Length 6**): number, default `1`, 0.1..10, only when `segments` is `6`
-9. **`taper`** (Taper, menu Deform): Narrows (or widens) one end: the width across the axis changes along it.
+9. **`taper`** (Taper, menu Deform): Narrows (or widens) one end: the width across the axis changes along it. A 3D solid narrows all round towards one end of its Axis, to a point at 100 %.
    - `amount`: number, default `0.5`, -1..1
    - `curve`: number, default `0`, -1..1
-   - `axis`: "vertical" | "horizontal", default `"vertical"`, not animatable
+   - `axis`: "vertical" | "horizontal", default `"vertical"`, not animatable, not on a 3D solid
+   - `along` (**Axis**): "x" | "y" | "z", default `"y"`, not animatable, only on a 3D solid
 10. **`simplify`** (Simplify, menu Deform): Redraws every path with fewer points: smooth curves that stay within Tolerance px of the drawing, with a corner wherever it turns more sharply than Corner angle. A drawn stroke keeps how it was drawn (element.speed, pressure, time). For hand-drawn strokes, imported SVGs or traced outlines with too many points. On a Path, Apply writes the result into the Path's own points and removes the effect (Undo restores it).
    - `tolerance`: number, default `2`, 0..100, px
    - `corner` (**Corner angle**): number, default `70`, 0..180, °
@@ -2547,6 +2548,10 @@ After a solid, `twist` wrings it along its own `axis` (`x`, `y` or `z`, solids o
 ### Bend on solids (arches, horseshoes, rings)
 
 After a solid, `bend` curves it whole along its own `along` axis (`x`, `y` or `z`; `y`, up and down, by default) into an arc of `angle` degrees: 180 is a horseshoe, 360 closes it into a ring. `direction` turns the way its ends go about that axis (0: to the right along `y`, down along `x` and `z`); animate it and the solid sways round. The middle stays where it was and the length along the middle is kept, so the outside stretches and the inside shrinks: a solid thicker than its arc's radius goes through itself. `axis` is the flat drawing's and doesn't count there. It works as Twist on solids does, chained with it, Noise and Chisel in any order: Twist and then Bend is a twisted handle. Animating Angle or Direction costs next to nothing.
+
+### Taper and Spherize on solids
+
+After a solid, `taper` narrows it all round towards one end of its own `along` axis (`x`, `y` or `z`; `y`, towards the bottom, by default): `amount` 1 ends in a point (a cylinder is a cone, a box a pyramid), a negative one widens that end, and `curve` bows the sides. `spherize` takes the whole solid towards a ball round its middle, `radius` of its largest side (0.5: as large as it): at `strength` 1 it is that ball (animate it: a cube that becomes a sphere), below 0 it is pinched away from it, its corners drawn out. `center` and `axis` are the flat drawing's and don't count there. Both work as Twist on solids does and chain with the others. A solid with a hole (a ring) spherized all the way has its two sides on the same ball: stop before 1. An extruded text swells into shells, for what is near the middle is pushed out the most: to bulge a word, put the Spherize before its Extrude.
 
 ### Bevel (round or flat edges)
 

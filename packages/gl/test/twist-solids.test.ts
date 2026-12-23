@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bendsMove, builtins, createEngine, solidBatchOf, type SceneV1 } from '@svertik/engine';
+import { bendsMove, builtins, createEngine, settled, solidBatchOf, type SceneV1 } from '@svertik/engine';
 import { glModifiers } from '../src/modifiers';
 
 const drawn = (shape: string, stack: object[], gl = true) => createEngine(gl ? glModifiers(builtins) : builtins, gl ? { locals: true } : undefined).evaluateDocument({
@@ -47,5 +47,23 @@ describe('Bend on a solid', () => {
     [x - 80, y + 90, z - 70].forEach((v) => expect(Math.abs(v)).toBeLessThan(0.01));
     expect(still.body).toBe(batch(bend({ angle: 300 })).body);
     expect(batch(twist(), bend()).bends!.map((b) => b.type)).toEqual(['twist', 'bend']);
+  });
+});
+
+describe('Taper and Spherize on a solid', () => {
+  const box = (b: ReturnType<typeof batch>) => { const all = settled(b).faces.flatMap((f) => f.points); return { all, mid: b.bends![0]!.values.slice(0, 3) }; };
+  it('tapers all round to a point at one end, and leaves the other as it was', () => {
+    for (const [k, along] of (['x', 'y', 'z'] as const).entries()) {
+      const { all, mid } = box(batch({ id: 'p', type: 'taper', params: { amount: 1, along } })), on = all.map((p) => p[k]!), lo = on.reduce((a, b) => Math.min(a, b)), hi = on.reduce((a, b) => Math.max(a, b));
+      const off = (at: number) => all.filter((p) => Math.abs(p[k]! - at) < 0.01).reduce((most, p) => Math.max(most, Math.abs(p[(k + 1) % 3]! - mid[(k + 1) % 3]!), Math.abs(p[(k + 2) % 3]! - mid[(k + 2) % 3]!)), 0);
+      expect(off(hi)).toBeLessThan(0.01);
+      expect(off(lo)).toBeCloseTo((hi - lo) / 2, 1);
+    }
+  });
+  it('makes a ball of a cube, and draws its corners out below 0', () => {
+    const far = (strength: number) => { const { all, mid } = box(batch({ id: 's', type: 'spherize', params: { strength, radius: 0.5 } })), d = all.map((p) => Math.hypot(...p.map((v, i) => v - mid[i]!))); return [d.reduce((a, b) => Math.min(a, b)), d.reduce((a, b) => Math.max(a, b))] as const; };
+    const [near, most] = far(1), radius = batch({ id: 's', type: 'spherize', params: {} }).bends![0]!.values[3]!;
+    expect(near).toBeCloseTo(radius, 2); expect(most).toBeCloseTo(radius, 2);
+    expect(far(-0.5)[1]).toBeGreaterThan(far(0)[1] * 1.1);
   });
 });

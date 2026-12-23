@@ -2,10 +2,12 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.85
 
 ### Added
 - Bend on 3D solids: curves them whole along an Axis, up to a horseshoe or a ring, their ends towards any Direction.
+- Taper on 3D solids: narrows them all round along an Axis, to a point at 100 %.
+- Spherize on 3D solids: swells them towards a ball, or pinches them away from it.
 
 ### Fixed
 - The edges of a Chisel stay clean when a Twist comes after it.

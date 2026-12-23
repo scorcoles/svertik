@@ -7,8 +7,10 @@ import { rng } from './random';
  * amount in px, evolution, seed (hashed to 24 bits), layers. Chisel: how many of its `planes` cut (the last one as deep as
  * what is left over a whole number) and how deep in px. Twist: the middle of its box (3), radians per px and the axis (3).
  * Bend: the middle of its box (3), radians per px (never 0), which way its ends go (3) and which axis is bent (0–2).
+ * Taper: the middle of its box (3), amount, where it starts along the axis, one over its length, how bowed it is (0: straight)
+ * and the axis (0–2). Spherize: the middle (3), the ball's radius in px and how much of the way to it.
  */
-export interface SolidBend { type: 'noise' | 'chisel' | 'twist' | 'bend'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
+export interface SolidBend { type: 'noise' | 'chisel' | 'twist' | 'bend' | 'taper' | 'spherize'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
 
 /** The most planes a Chisel cuts with. */
 export const MOST_CUTS = 64;
@@ -80,6 +82,21 @@ export function bendsMove(bends: readonly SolidBend[]): (x: number, y: number, z
         // (How much further along the axis it goes, and how much further to the side its ends go to.)
         const on = sin / rate - side * sin - along, out = 2 * half * half * (1 / rate - side);
         x += dx * out + (axis === 0 ? on : 0); y += dy * out + (axis === 1 ? on : 0); z += dz * out + (axis === 2 ? on : 0);
+        continue;
+      }
+      if (type === 'taper') {
+        const [mx, my, mz, amount, from, scale, curve, axis] = values as [number, number, number, number, number, number, number, number];
+        // (A little past its ends too, so that they are lit as the rest.)
+        const t = Math.max(-0.01, Math.min(1.01, ((axis === 0 ? x : axis === 1 ? y : z) - from) * scale)), f = Math.max(0, 1 - (amount * t) / (curve * (1 - t) + 1));
+        if (axis !== 0) x = mx + (x - mx) * f;
+        if (axis !== 1) y = my + (y - my) * f;
+        if (axis !== 2) z = mz + (z - mz) * f;
+        continue;
+      }
+      if (type === 'spherize') {
+        const [mx, my, mz, radius, strength] = values as [number, number, number, number, number];
+        const f = Math.max(0, 1 + strength * (radius / Math.max(1e-3, Math.hypot(x - mx, y - my, z - mz)) - 1));
+        x = mx + (x - mx) * f; y = my + (y - my) * f; z = mz + (z - mz) * f;
         continue;
       }
       const [x0, y0, z0, f, amount, evolution, seed, layers] = values;

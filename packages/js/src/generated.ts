@@ -857,7 +857,7 @@ export interface SpherizeParams {
   strength?: Num;
 }
 
-/** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */
+/** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. A 3D solid swells whole towards a ball of that Radius round its middle, which it is at 100 % (a cube that becomes a sphere), or is pinched away from it. */
 export function spherize(params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): Effect<SpherizeParams>;
 export function spherize(name: string, params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): Effect<SpherizeParams>;
 export function spherize(...args: unknown[]): Effect<SpherizeParams> { return effect<SpherizeParams>("spherize", ...(args as [])); }
@@ -1001,9 +1001,11 @@ export interface TaperParams {
   curve?: Num;
   /** Default "vertical". */
   axis?: "vertical" | "horizontal";
+  /** Axis. Default "y". */
+  along?: "x" | "y" | "z";
 }
 
-/** Taper. Narrows (or widens) one end: the width across the axis changes along it. */
+/** Taper. Narrows (or widens) one end: the width across the axis changes along it. A 3D solid narrows all round towards one end of its Axis, to a point at 100 %. */
 export function taper(params?: TaperParams, ...rest: EffectRest<TaperParams>): Effect<TaperParams>;
 export function taper(name: string, params?: TaperParams, ...rest: EffectRest<TaperParams>): Effect<TaperParams>;
 export function taper(...args: unknown[]): Effect<TaperParams> { return effect<TaperParams>("taper", ...(args as [])); }
@@ -4701,7 +4703,7 @@ declare module './core' {
     /** Transform 3D. Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. After a solid (a 3D shape, Extrude, Revolve, Polyhedron) or the copies of a Clone 3D, it turns them in space about their middle and draws them again, lit as they now face (put it right after them: effects in between that change the drawing leave only its flat picture to turn). */
     rotate3d(params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): this;
     rotate3d(name: string, params?: Rotate3dParams, ...rest: EffectRest<Rotate3dParams>): this;
-    /** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. */
+    /** Spherize. Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. A 3D solid swells whole towards a ball of that Radius round its middle, which it is at 100 % (a cube that becomes a sphere), or is pinched away from it. */
     spherize(params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): this;
     spherize(name: string, params?: SpherizeParams, ...rest: EffectRest<SpherizeParams>): this;
     /** Lift. Raises the drawing into a relief of smooth noise and shows it tilted, as a sheet held in front of the camera and leant back. Height (a fraction of the drawing's size), Frequency and Detail shape the relief, Evolution moves it and Seed changes it; Tilt leans it (0: seen from straight above, flat; towards 90: edge on), Turn sets the way it leans, Perspective makes what comes nearer larger, about Center. From Object takes the height from another object's brightness instead (white the highest: a hidden gradient, text or picture), Softness px soft at its edges: 0 sharp steps, more gentle slopes; Edge says where that slope lies: across the outline (Center), wholly Outside it (the object keeps its full height up to its outline) or Inside it (nothing rises past the outline; a Softness over half the object's thickness leaves it low). The noise's values are not used then. Points spread evenly over the sheet bunch up where it is seen edge on: after Dust, folds appear there by themselves, bright ridges of dust; lines become a landscape of wire. In svertikGL it bends the drawing on the GPU, after a Clone or Dust too. With a document light (Document › Lighting) it is shaded by its slopes, lit from that side. */
@@ -4719,7 +4721,7 @@ declare module './core' {
     /** Bones. A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). Each bone turns on its joint (relative to the previous one) and drags what is around it; at each joint the drawing bends round an arc, keeping its thickness, and Smooth sets how long that arc is. With a Target, the angles are solved (IK) so the tip reaches it. */
     bones(params?: BonesParams, ...rest: EffectRest<BonesParams>): this;
     bones(name: string, params?: BonesParams, ...rest: EffectRest<BonesParams>): this;
-    /** Taper. Narrows (or widens) one end: the width across the axis changes along it. */
+    /** Taper. Narrows (or widens) one end: the width across the axis changes along it. A 3D solid narrows all round towards one end of its Axis, to a point at 100 %. */
     taper(params?: TaperParams, ...rest: EffectRest<TaperParams>): this;
     taper(name: string, params?: TaperParams, ...rest: EffectRest<TaperParams>): this;
     /** Simplify. Redraws every path with fewer points: smooth curves that stay within Tolerance px of the drawing, with a corner wherever it turns more sharply than Corner angle. A drawn stroke keeps how it was drawn (element.speed, pressure, time). For hand-drawn strokes, imported SVGs or traced outlines with too many points. On a Path, Apply writes the result into the Path's own points and removes the effect (Undo restores it). */

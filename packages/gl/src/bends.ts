@@ -75,6 +75,17 @@ function arched(at: N, one: N, two: N): void {
   const turn: N = along.mul(one.w).toVar(), half: N = sin(turn.mul(0.5)).toVar(), from: N = one.w.reciprocal().sub(side).toVar();
   at.addAssign(axis.mul(from.mul(sin(turn)).sub(along)).add(two.xyz.mul(half.mul(half).mul(2).mul(from))));
 }
+/** Narrows a point towards the axis, more the further along it. */
+function tapered(at: N, one: N, two: N): void {
+  const axis: N = max(0, abs(vec3(two.w).sub(vec3(0, 1, 2))).oneMinus()).toVar(), v: N = at.sub(one.xyz).toVar();
+  const t: N = max(-0.01, min(1.01, (dot(at, axis) as N).sub(two.x).mul(two.y))).toVar(), f: N = max(0, one.w.mul(t).div(two.z.mul(t.oneMinus()).add(1)).oneMinus());
+  at.assign(one.xyz.add(mix(v.mul(f), v, axis)));
+}
+/** Takes a point towards a ball round the middle, or away from it. */
+function balled(at: N, one: N, two: N): void {
+  const v: N = at.sub(one.xyz).toVar();
+  at.assign(one.xyz.add(v.mul(max(0, one.w.div(max(length(v), 1e-3)).sub(1).mul(two.x).add(1)))));
+}
 function noised(at: N, one: N, two: N, layers: number): void {
   const seed: N = uint(two.z), q: N = at.sub(one.xyz).mul(one.w).add(vec3(two.y, 0, 0)).toVar(), amount: N = two.x;
   for (let i = 0; i < layers; i++) {
@@ -84,7 +95,7 @@ function noised(at: N, one: N, two: N, layers: number): void {
 }
 
 /** What a bend that turns the solid (no small matter for its cuts, as a noise is) does to a point; null for the others. */
-const turning = (type: SolidBend['type'], one: N, two: N): ((at: N) => void) | null => (type === 'twist' ? (at) => twisted(at, one, two) : type === 'bend' ? (at) => arched(at, one, two) : null);
+const turning = (type: SolidBend['type'], one: N, two: N): ((at: N) => void) | null => (type === 'twist' ? (at) => twisted(at, one, two) : type === 'bend' ? (at) => arched(at, one, two) : type === 'taper' ? (at) => tapered(at, one, two) : type === 'spherize' ? (at) => balled(at, one, two) : null);
 /** A point and two beside it, `e` away along a surface that faces `n`. */
 function beside(at: N, n: N, e: N): N[] {
   const side: N = mix(vec3(1, 0, 0), vec3(0, 1, 0), step(0.7, abs(n.x))), a: N = normalize(cross(n, side)).toVar(), b: N = cross(n, a);

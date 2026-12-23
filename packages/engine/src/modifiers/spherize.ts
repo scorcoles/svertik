@@ -1,10 +1,13 @@
 import { mapDeformer } from '../geometry';
 import { defineModifier, fromFraction } from '../modifier';
+import { bentSolid } from '../solidmesh';
+import { isOneSolid, showSolid } from '../solidshape';
 
 /**
  * Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle.
  * The circle's edge doesn't move, so there are no jumps with what is outside. At 100 % it is a sphere seen from the
  * front; beyond, a lens: the middle is magnified as many times more and the rest is squeezed against the edge.
+ * A solid goes towards a ball round its middle (strength > 0) or away from it.
  */
 /**
  * Where a point at `d` of the radius (0–1) goes, for a strength (signed). Up to 1 it is a mix of staying and the
@@ -21,11 +24,17 @@ export const spherize = defineModifier({
   label: 'Spherize',
   kind: 'deformer',
   params: {
-    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Falloff' },
+    center: { type: 'point', default: [0.5, 0.5], unit: 'fraction', group: 'Falloff', in3d: 'flat' },
     radius: { type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, unit: 'fraction', group: 'Falloff', ramp: false },
     strength: { type: 'number', display: 'percent', default: 0.5, min: -4, max: 4, step: 0.01 },
   },
   apply(geo, p, ctx) {
+    const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
+    if (solid) {
+      if (!p.strength && !isOneSolid(geo)) return geo;
+      const made = bentSolid(solid, ({ size }) => size / 90, ({ lo, hi, size }) => ({ type: 'spherize', values: [...lo.map((v, i) => (v + hi[i]!) / 2), p.radius * size, p.strength, 0, 0, 0] }));
+      return { ...geo, ...showSolid(geo.viewBox, made, ctx.light, isOneSolid(geo)) };
+    }
     const [cx, cy] = fromFraction(ctx.bounds, p.center);
     const R = p.radius * Math.max(ctx.bounds.width, ctx.bounds.height);
     if (R <= 0 || p.strength === 0) return geo;
