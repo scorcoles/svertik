@@ -6,8 +6,7 @@ import { elementsOf, perElement } from './each';
 import { airAt, catchOf } from './wind-field';
 import { drawCards, type CardModel } from './clone3d';
 import type { SolidView } from './extrude';
-import { FIELD_CELLS, fromSolid, solidField, type SolidWall } from '../solidfield';
-import { inverseRows } from '../solidshape';
+import { FIELD_CELLS, fromSolid, solidField, wallAt, type SolidWall } from '../solidfield';
 import type { TargetSpace } from '../spacewalls';
 
 /** The simulation's step, in seconds: the same whatever the frame rate. */
@@ -195,9 +194,9 @@ export function swarmObstacles(ids: unknown, target: Target, deep = false, other
   if (!found && named.length) return null;
   // (The room there is, shared out among the different ones.)
   const cells = Math.floor(FIELD_CELLS / Math.max(1, new Set(solids.map((s) => s.body)).size));
-  const stand = solids.flatMap(({ faces, body, places, scale }) => {
+  const stand = solids.flatMap(({ faces, body, places }) => {
     const field = solidField(faces, body, cells);
-    return places.flatMap((m): SolidWall[] => { const into = inverseRows(m); return into ? [{ field, into, scale }] : []; });
+    return places.flatMap((m) => wallAt(field, m));
   }).slice(0, SWARM_SOLIDS);
   return obstaclesIn(drawings, points, stand);
 }

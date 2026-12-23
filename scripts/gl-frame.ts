@@ -7,7 +7,8 @@
 //
 // The scene is a SceneV1 or a project ({ scene }); its time in seconds; the scale of its document (default 1).
 // GL_PLAY=30: plays the scene from 0 up to that time first, as Play does. GL_POINTER=x0,y0,x1,y1: with the pointer moving.
-// Fonts: Commit Mono (400, 700) is registered from the editor's packages; other families are not loaded.
+// Fonts: Commit Mono (400, 700) is registered from the editor's packages; GL_FONT="Poppins 800=file.woff" adds one more
+// (several, separated by commas).
 // Simulations that step frame by frame on the GPU (Swarm, Particles, Rope) catch up as they do when time jumps.
 const root = new URL('../', import.meta.url);
 const [file, at = '0', out = 'frame.png', scaleArg = '1'] = Deno.args;
@@ -121,6 +122,10 @@ for (const weight of [400, 700]) {
     const data = Deno.readFileSync(font);
     await registerFont(`Commit Mono ${weight}`, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
   } catch { /* no font: texts in it are left out */ }
+}
+for (const one of (Deno.env.get('GL_FONT') ?? '').split(',').filter(Boolean)) {
+  const [name, file] = one.split('='), data = Deno.readFileSync(file!);
+  await registerFont(name!, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
 }
 
 const json = JSON.parse(Deno.readTextFileSync(file));

@@ -33,6 +33,41 @@ describe('Gravity towards an object', () => {
     expect(Math.hypot(...then.core!.at) * then.world.unit).toBeCloseTo(Math.hypot(100, 50, 40), 0);
   });
 
+  it('is as far from each copy of the object as that one is large, seen larger too', () => {
+    const core = ball('core', 60, { stack: [{ id: 'line', type: 'clone3d', params: { mode: 'line', count: 3, offsetX: 5, offsetY: 0, offsetZ: 0 } }, { id: 'grow', type: 'step', params: {}, children: [{ id: 'by', type: 'transform', params: { scale: 2 } }] }] });
+    for (const scale of [1, 1.5]) {
+      const s = scene([core, ball('ball', 10, { stack: [{ id: 'grid', type: 'clone3d', params: { mode: 'grid', columns: 4, rows: 4, layers: 4 } }, { id: 'seen', type: 'rotate3d', params: { rotateX: 0, scale } }, pull()] })]);
+      const fall = fallOf(s, 0.5)!, walls = fall.solids!.walls, out = new Float64Array(3);
+      expect(walls).toHaveLength(3);
+      const sizes = walls.map((wall) => {
+        // From its middle, all the way out: its radius.
+        const { field, into } = wall, mid = [0, 1, 2].map((k) => field.origin[k]! + (field.cell * (field.size[k]! - 1)) / 2 - into[k * 4 + 3]!), size = wall.scale ** 2;
+        const at = [0, 1, 2].map((k) => size * (into[k]! * mid[0]! + into[4 + k]! * mid[1]! + into[8 + k]! * mid[2]!));
+        return -fromSolid(wall, at[0]!, at[1]!, at[2]!, out) * fall.world.unit * scale;
+      });
+      // (Step: two, three and four times as large.)
+      sizes.forEach((size, i) => expect(size / sizes[0]!).toBeCloseTo((i + 2) / 2, 1));
+      expect(sizes[0]!).toBeGreaterThan(105);
+      expect(sizes[0]!).toBeLessThan(125);
+    }
+  });
+
+  it('stays on the GPU after a Step and before a Transform 3D, in a layer with a 3D camera too', () => {
+    const grow = { id: 'grow', type: 'step', params: {}, children: [{ id: 'by', type: 'transform', params: { scale: 1.02 } }] }, turn = { id: 'turn', type: 'rotate3d', params: { rotateX: 0, rotateY: 40 } };
+    const camera = { kind: 'camera', id: 'cam', name: 'cam', stack: [], transform: { x: 0, y: 0, rotateX: -20, rotateY: 30, perspective: 3 } };
+    const s = balls([grow, pull(), turn]);
+    expect(fallOf(s, 0.5)?.solids?.walls).toHaveLength(1);
+    expect(fallOf({ ...s, objects: [camera, ...s.objects] } as unknown as SceneV1, 0.5)?.solids?.walls).toHaveLength(1);
+  });
+
+  it('several solids fall in one world and are turned together by a Transform 3D after it', () => {
+    const kinds = ['icosahedron', 'octahedron', 'cube'].map((solid, i) => ({ kind: 'shape', id: solid, name: solid, shape: 'platonic', visible: false, params: { solid, radius: 10 + i * 4, fill: true }, stack: [] }));
+    const mixed = { kind: 'instance', id: 'ball', name: 'ball', of: '', random: { targets: kinds.map((k) => k.id), seed: 2 }, stack: [{ id: 'grid', type: 'clone3d', params: { mode: 'grid', columns: 4, rows: 4, layers: 4 } }, pull(), { id: 'turn', type: 'rotate3d', params: { rotateX: 0, rotateY: 40 } }] };
+    const falls = at(engineOf(), scene([ball('core', 60), mixed, ...kinds]), 0.5).shapes.map((one) => solidBatchOf(one)?.copies?.fall).filter(Boolean);
+    expect(falls).toHaveLength(3);
+    expect(new Set(falls.map((fall) => fall!.world)).size).toBe(1);
+  });
+
   it('stays on the GPU with a finish after it as with it before', () => {
     const finish = { id: 'metal', type: 'material', params: { glass: 0, metalness: 1 } };
     expect(fallOf(balls([finish, pull()]), 0.5)?.core).toBeDefined();

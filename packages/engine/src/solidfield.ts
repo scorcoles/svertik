@@ -1,6 +1,7 @@
 // How far every place around a solid is from its surface (negative inside), worked out once in the solid's own
 // space: whoever goes round it (Swarm › Avoid) reads a place instead of looking at all its faces, and the solid may
 // turn and move, or have many copies, without working it out again.
+import { inverseRows } from './solidshape';
 import { solidTriangles } from './spacewalls';
 import type { Face, Vec3 } from './modifiers/extrude';
 
@@ -8,6 +9,11 @@ import type { Face, Vec3 } from './modifiers/extrude';
 export interface SolidField { origin: Vec3; cell: number; size: [number, number, number]; data: Float32Array }
 /** A field where its solid stands: `into` takes the asker's places to the solid's own (3 × 4 rows), `scale` is how much larger the asker sees it. */
 export interface SolidWall { field: SolidField; into: number[]; scale: number }
+/** A field standing at a place (3 × 4 rows: the solid's own space to the asker's), as large as that place makes it: each copy of a solid has its own size. */
+export function wallAt(field: SolidField, place: readonly number[]): SolidWall[] {
+  const into = inverseRows(place);
+  return into ? [{ field, into, scale: 1 / Math.max(1e-9, Math.hypot(into[0]!, into[4]!, into[8]!)) }] : [];
+}
 
 /** Corners of all the fields of a Swarm, at most, and triangles one is made from. */
 export const FIELD_CELLS = 2 ** 18;

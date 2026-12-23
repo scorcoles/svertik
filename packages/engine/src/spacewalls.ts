@@ -16,7 +16,7 @@ export interface TargetSpace {
   /** A solid's faces as triangles (nine numbers each), `most` at most: a finer one is made coarser. */
   triangles?(most: number): Float64Array;
   /** A solid's faces as built, the object that stays while their places do, and where each of its copies stands: 3 × 4 rows from its own space to the asker's. */
-  solid?: { faces: Face[]; body: object; places: number[][]; scale: number };
+  solid?: { faces: Face[]; body: object; places: number[][] };
   /** The centres of a Clone 3D's copies (x, y, z each). */
   points?(): number[];
 }
@@ -96,7 +96,7 @@ export function targetSpace(geo: Geometry | undefined, to: Mat, z: number): Targ
   if (solid) return { z, get solid() {
     const { faces, body, copies } = settled(solid);
     const places = copies ? copies.places.map((_, i) => rowsOf((q) => place(placedAt(copies.at, i * 12, q)))) : [rowsOf(place)];
-    return { faces, body: body ?? faces, places, scale };
+    return { faces, body: body ?? faces, places };
   }, triangles: (most) => {
     const own = solidTriangles(facesOf(solid), most), out = new Float64Array(own.length);
     for (let i = 0; i < own.length; i += 3) out.set(place([own[i]!, own[i + 1]!, own[i + 2]!]), i);

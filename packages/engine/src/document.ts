@@ -118,6 +118,8 @@ export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierIns
 
 /** The effects that make a solid, and those after which it is still one. */
 const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh']), SOLID_KEEPERS = new Set(['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', 'crack', 'clone3d', 'randomseed', 'rotate3d', 'gravity', ...SOLID_BENDERS]);
+/** …and those that move, size or colour each copy of it whole, and what holds them. */
+const SOLID_MOVERS = new Set(['transform', 'tint', 'arrange', 'each', 'step', 'range', 'field', 'stagger']);
 
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 
@@ -715,7 +717,7 @@ export function createDocumentEvaluator(
         const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m));
         // (And a solid, which goes whole: made by its stack, or one already, a 3D shape or a Random Instance of solids.)
         const made = !!on[0] && SOLID_MAKERS.has(on[0].type);
-        if ((made || (solid && on.length > 0)) && on.slice(made ? 1 : 0).every((m) => SOLID_KEEPERS.has(m.type))) return true;
+        if ((made || (solid && on.length > 0)) && on.slice(made ? 1 : 0).every((m) => SOLID_KEEPERS.has(m.type) || SOLID_MOVERS.has(m.type))) return true;
         const i = on.findIndex((m) => (m.type === 'swarm' || m.type === 'particles') && Number(m.params?.depth) > 0);
         return i >= 0 && on.slice(i + 1).every((m) => (on[i]!.type === 'swarm' ? ['color', 'arrange', 'stagger', 'range'] : ['wind', 'flow']).includes(m.type));
       };

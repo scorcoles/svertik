@@ -91,7 +91,7 @@ const whole = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo, p, 
 const solids = (d: ModifierDef<any>, filters: ReadonlySet<string>, raw: ModifierDef<any>): ModifierDef<any> => MAKERS.includes(d.type)
   ? { ...d, apply: (geo, p, ctx) => d.apply(geo, p, { ...ctx, solids: true }) }
   : KEEPERS.includes(d.type)
-    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d']), ...(REPAINTS.includes(d.type) ? ['gravity', 'crack'] : ['gravity', 'clone3d', 'rotate3d'].includes(d.type) ? ['crack'] : [])], apply: (geo, p, ctx) => d.apply(geo, p,
+    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d']), ...(REPAINTS.includes(d.type) || d.type === 'rotate3d' ? ['gravity', 'crack'] : ['gravity', 'clone3d'].includes(d.type) ? ['crack'] : [])], apply: (geo, p, ctx) => d.apply(geo, p,
       // (A Clone 3D of a Random Instance's solids, which come as faces, makes them whole when nothing after it needs faces.)
       d.type === 'clone3d' || (d.type === 'gravity' && ctx.final && (ctx.following ?? ['?']).every((t) => (flatModels(geo) ? FLAT_KEEPERS : KEEPERS).includes(t) || filters.has(t))) ? { ...ctx, solids: true } : ctx) }
     : filters.has(d.type) ? d : { ...d, apply: (geo, p, ctx) => (geo.shapes.some((shape) => solidBatchOf(shape)) ? onWhole(raw, geo, p, ctx) : d.apply(geo, p, ctx)) };

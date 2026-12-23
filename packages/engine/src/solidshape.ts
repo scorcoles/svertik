@@ -281,7 +281,7 @@ export function perSolid(given: Geometry, inst: Asking, following: readonly stri
   if (apart) return apart;
   const all = geo.solids3d;
   // (Seen by the same camera, each is turned as they all are: still themselves, their copies and what falls included.)
-  const together = !!all && type === 'rotate3d' && all.every((one) => JSON.stringify([one.view, one.seen]) === JSON.stringify([all[0]!.view, all[0]!.seen]));
+  const together = !!all && type === 'rotate3d' && all.every((one) => JSON.stringify(one.seen ?? one.view) === JSON.stringify(all[0]!.seen ?? all[0]!.view));
   if (all && !together && AS_ONE.has(type) && geo.shapes.length && geo.shapes.every(solidBatchOf) && all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(joined(geo, all));
   if (!all || !(together || ON_EACH_SOLID.has(type)) || all.reduce((n, one) => n + one.shapes.length, 0) !== geo.shapes.length || !all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(geo);
   const made = all.map((solid) => apply({ ...geo, shapes: solid.shapes, solid3d: solid, solids3d: undefined }));

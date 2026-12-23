@@ -3,11 +3,11 @@ import * as CANNON from 'cannon-es';
 import { apply, invert } from '../matrix';
 import { bounds, insidePolygons, type Geometry, type Shape, type Vec2 } from '../geometry';
 import type { ModifierContext } from '../modifier';
-import { FIELD_CELLS, solidField, type SolidWall } from '../solidfield';
+import { FIELD_CELLS, solidField, wallAt, type SolidWall } from '../solidfield';
 import { fromFraction } from '../modifier';
 import { discsOf, type Discs } from '../discs';
 import { solidOutlines } from './gravity-collisions';
-import { cornersOf, inverseRows, isOneSolid, placedAt, rowsOf, showSolid, solidBatchOf } from '../solidshape';
+import { cornersOf, isOneSolid, placedAt, rowsOf, showSolid, solidBatchOf } from '../solidshape';
 import { grownBy, projected, turned, type Face, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 
 type Vec3 = [number, number, number];
@@ -369,12 +369,9 @@ function solidsOf(p: Fall3D, v: SolidView, unit: number, ctx: ModifierContext): 
   // (The room there is, shared out among the different ones.)
   const cells = Math.floor(FIELD_CELLS / new Set(seen.map(({ solid }) => solid.body)).size);
   let pull = 0;
-  const walls = seen.flatMap(({ id, solid: { faces, body, places, scale } }) => {
+  const walls = seen.flatMap(({ id, solid: { faces, body, places } }) => {
     const field = solidField(faces, body, cells);
-    const stand = places.flatMap((m): SolidWall[] => {
-      const into = inverseRows(rowsOf((q) => { const [x, y, z] = unturned(v, placedAt(m, 0, q)); return [x / unit, y / unit, z / unit]; }));
-      return into ? [{ field, into, scale: scale / unit }] : [];
-    });
+    const stand = places.flatMap((m) => wallAt(field, rowsOf((q) => { const [x, y, z] = unturned(v, placedAt(m, 0, q)); return [x / unit, y / unit, z / unit]; })));
     if (id === p.towards) pull = Math.min(FALL_SOLIDS, stand.length);
     return stand;
   }).slice(0, FALL_SOLIDS);
