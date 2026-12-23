@@ -1,7 +1,7 @@
 // Solids coloured element by element and left whole: each copy of a Clone 3D, each piece of a Crack, each face of a lone
 // solid in a colour of its own, worked out by the very effects that colour flat drawings.
 import type { Geometry, Shape, SubPath, Vec2 } from './geometry';
-import { projected, turned, type Face, type SolidModel, type Vec3 } from './modifiers/extrude';
+import { cellTags, projected, turned, type CopyCell, type Face, type SolidModel, type Vec3 } from './modifiers/extrude';
 import type { ResolvedLight } from './scene';
 import { cornersOf, inCopy, placedAt, showSolid, solidBatchOf } from './solidshape';
 import { cutFrom } from './solidmesh';
@@ -82,12 +82,12 @@ export function colouredSolids(geo: Geometry, solids: readonly SolidModel[], lig
   let from = 0;
   const stands = solids.map((model) => {
     const split = splitOf(model, alike, from), outlines = placed ? outlinesOf(model, split) : null, of = new Map<number, Map<Shape, number>>();
-    const stand = (id: number, base: Shape, style: Shape['style'], cell: { row?: number; column?: number }) => {
+    const stand = (id: number, base: Shape, style: Shape['style'], cell: CopyCell) => {
       let mine = of.get(id);
       if (!mine) of.set(id, (mine = new Map()));
       if (mine.has(base)) return;
       mine.set(base, flat.length);
-      flat.push({ subpaths: outlines?.get(id) ?? [], style, clone: id, at: flat.length, ...(emission !== undefined ? { emission } : {}), ...(cell.row !== undefined ? { gridRow: cell.row } : {}), ...(cell.column !== undefined ? { gridColumn: cell.column } : {}) });
+      flat.push({ subpaths: outlines?.get(id) ?? [], style, clone: id, at: flat.length, ...(emission !== undefined ? { emission } : {}), ...cellTags(cell) });
     };
     if (split.by === 'copy') split.ids.forEach((id, i) => { for (const base of split.bases) stand(id, base, inCopy(base, i).style, model.copies!.places[i]!); });
     else model.faces.forEach((f, i) => stand(split.element[i]!, f.base, f.base.style, f));

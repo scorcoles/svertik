@@ -1,4 +1,4 @@
-import { fitInCell, GRID_DIRECTIONS, latticeCells, LATTICES, ownCell } from './lattice';
+import { fillGrid, fitInCell, GRID_DIRECTIONS, latticeCells, LATTICES, ownCell, packedCells } from './lattice';
 import { bounds, flatten, insidePolygons, isPendingCopy, placedCopy, type Geometry, type GestureSample, type Shape, type Vec2 } from '../geometry';
 import { pointAt, polylines } from '../paths';
 import { rng } from '../random';
@@ -98,45 +98,17 @@ export const clone = defineModifier({
       // The cell the drawing is in, across and down: the middle one, or the one at the side the grid grows from.
       const { across: across0, down: down0 } = ownCell(cols, rows, p.direction);
       if (p.packLarge === '2x2') {
-        // Shuffle candidate cells so large tiles are spread through the grid, then reserve
-        // their 2×2 footprint before placing another copy. Unreserved cells become normal tiles.
-        const rand = rng(p.gridSeed);
-        const cells = Array.from({ length: cols * rows }, (_, i) => [i % cols, Math.floor(i / cols)] as const);
-        for (let i = cells.length - 1; i > 0; i--) {
-          const j = Math.floor(rand() * (i + 1));
-          [cells[i], cells[j]] = [cells[j]!, cells[i]!];
-        }
-        const occupied = new Set<string>();
-        const has = (c: number, r: number) => occupied.has(`${c},${r}`);
-        const add = (c: number, r: number, scale: number, cellWidth = 1, cellHeight = 1) => {
-          const gx = c + (cellWidth - 1) / 2;
-          const gy = r + (cellHeight - 1) / 2;
+        for (const { column, row, span } of packedCells(cols, rows, p.largeRatio, p.gridSeed)) {
           // A copy spanning several cells also covers the gaps between them, so every gap stays the same width:
           // 2 cells across are 2·W + gap wide (not 2·W).
-          const sx = (cellWidth * W + (cellWidth - 1) * p.gap) / (W || 1);
-          const sy = (cellHeight * H + (cellHeight - 1) * p.gap) / (H || 1);
-          copies.push({ dx: (gx - across0) * (W + p.gap), dy: (gy - down0) * (H + p.gap), rot: 0, scale: sx, sy, cells: cellWidth * cellHeight, span: cellWidth, row: r, column: c });
-        };
-        const targetLarge = Math.round((cols * rows * p.largeRatio) / (1 + 3 * p.largeRatio));
-        let largeCount = 0;
-        for (const [c, r] of cells) {
-          if (has(c, r)) continue;
-          const canFitLarge = c + 1 < cols && r + 1 < rows && !has(c + 1, r) && !has(c, r + 1) && !has(c + 1, r + 1);
-          if (canFitLarge && largeCount < targetLarge) {
-            occupied.add(`${c},${r}`); occupied.add(`${c + 1},${r}`);
-            occupied.add(`${c},${r + 1}`); occupied.add(`${c + 1},${r + 1}`);
-            add(c, r, 2, 2, 2);
-            largeCount++;
-          } else {
-            occupied.add(`${c},${r}`);
-            add(c, r, 1);
-          }
+          const middle = (span - 1) / 2, more = (span - 1) * p.gap;
+          copies.push({ dx: (column + middle - across0) * (W + p.gap), dy: (row + middle - down0) * (H + p.gap), rot: 0, scale: (span * W + more) / (W || 1), sy: (span * H + more) / (H || 1), cells: span * span, span, row, column });
         }
       } else {
         for (const { x, y, turned, row, column } of latticeCells(cols, rows, p.direction, p.lattice))
           copies.push({ dx: x * p.spacing[0] * W, dy: y * p.spacing[1] * H, rot: turned ? Math.PI : 0, scale: 1, row, column });
       }
-      if (p.fill < 1) fillGrid(copies, p.fill, p.fillDirection, p.fillAngle, p.fillSeed);
+      if (p.fill < 1) copies.splice(0, copies.length, ...fillGrid(copies, (k) => ({ x: k.dx, y: k.dy, area: k.cells ?? k.scale * k.scale }), p.fill, p.fillDirection, p.fillAngle, p.fillSeed));
       if (fixed && p.cellFit !== 'none') {
         // Each copy into its cell (or the cells it spans): by its own drawing's box, the one it will be a copy of.
         const boxes = new Map<Geometry, { width: number; height: number }>();
@@ -447,35 +419,6 @@ export function fitViewBox([x, y, w, h]: [number, number, number, number], b: { 
   if (x0 === x && y0 === y && x1 === x + w && y1 === y + h) return [x, y, w, h];
   const r = (n: number) => Math.round(n * 100) / 100;
   return [r(x0), r(y0), r(x1 - x0), r(y1 - y0)];
-}
-
-/**
- * Keeps a share (`fill`, by area: a 2×2 copy counts as four cells) of a grid's copies. Each copy gets a key: how
- * far it lies towards `angle` (screen degrees, clockwise; 90 is down, so the grid fills from the bottom),
- * weighted by `direction`, plus a seeded random part. At direction 0 the holes are random; towards 1 the grid
- * grows from that side with a ragged edge (some randomness always stays, so the edge is never a straight cut).
- * Copies keep their order, so per-element effects still number them consistently.
- */
-function fillGrid(copies: Copy[], fill: number, direction: number, angle: number, seed: number) {
-  if (!copies.length) return;
-  const rand = rng(seed);
-  const a = (angle * Math.PI) / 180;
-  const proj = copies.map((c) => c.dx * Math.cos(a) + c.dy * Math.sin(a));
-  const lo = Math.min(...proj), span = Math.max(...proj) - lo || 1;
-  const d = Math.max(0, Math.min(1, direction));
-  const keyed = copies.map((c, i) => ({ i, key: d * ((proj[i]! - lo) / span) + (1 - d * 0.75) * rand(), area: c.cells ?? c.scale * c.scale }));
-  const total = keyed.reduce((sum, k) => sum + k.area, 0);
-  const want = Math.max(0, Math.min(1, fill)) * total;
-  const keep = new Set<number>();
-  let area = 0;
-  for (const k of [...keyed].sort((x, y) => y.key - x.key)) {
-    if (area >= want - 1e-9) break;
-    keep.add(k.i);
-    area += k.area;
-  }
-  const kept = copies.filter((_, i) => keep.has(i));
-  copies.length = 0;
-  copies.push(...kept);
 }
 
 /** A drawing's outline as points around its box's centre, and the box's size (to fit and to rest copies). */

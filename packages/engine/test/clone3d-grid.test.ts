@@ -71,3 +71,36 @@ describe('copies of different sizes', () => {
     expect(r[3]!).toBeCloseTo(w[3]! / 2, 3);
   });
 });
+
+describe('rings, and grids with holes or large copies', () => {
+  const ring = { mode: 'radial', flat: true, count: 6, rings: 3, radius: 1.5, ringSpacing: 1.1, ringAdd: 4 };
+  const colours = (type: string, params: object) => createEngine(builtins).evaluateDocument({
+    version: 1, document: { width: 800, height: 600 },
+    objects: [{ kind: 'shape', id: 'dot', name: 'Dot', shape: 'ellipse', params: { width: 50, height: 50, fill: true, fillColor: '#ffffff' }, stack: [
+      { id: 'c', type, params }, { id: 'e', type: 'each', params: {}, children: [{ id: 'k', type: 'color', params: { mode: 'palette', palette: ['#111111', '#222222', '#333333'], paletteMode: 'index', index: { $expr: 'element.ring - 1', fallback: 0 } } }] },
+    ] }],
+  } as unknown as SceneV1).geometry.shapes.map((s) => s.style.fill);
+
+  it('rings one round another, Per ring more in each, as a Clone\'s that starts at the top', () => {
+    const all = draw('clone3d', ring);
+    expect(all).toHaveLength(6 + 10 + 14);
+    alike(all, draw('clone', { mode: 'radial', count: 6, rings: 3, radius: 1.5, ringSpacing: 1.1, ringAdd: 4, startAngle: -90 }));
+  });
+
+  it('each copy knows its ring, and Count may read this.ring', () => {
+    const count = (fills: (string | undefined)[]) => ['#111111', '#222222', '#333333'].map((c) => fills.filter((f) => f === c).length);
+    expect(count(colours('clone3d', ring))).toEqual([6, 10, 14]);
+    expect(count(colours('clone3d', { ...ring, ringAdd: 0, count: { $expr: '3 + 2 * this.ring', fallback: 5 } }))).toEqual([5, 7, 9]);
+  });
+
+  it('keeps the same share of cells as a Clone does, and none at 0', () => {
+    for (const fill of [{ fill: 0.5 }, { fill: 0.6, fillDirection: 1, fillAngle: 90, fillSeed: 4 }]) same({ columns: 6, rows: 5, ...fill } as object);
+    expect(draw('clone3d', { columns: 3, fill: 0 })).toHaveLength(0);
+    expect(draw('clone3d', { columns: 4, rows: 4, layers: 4, fill: 0.5 })).toHaveLength(32);
+  });
+
+  it('packs large copies in the cells a Clone does', () => {
+    const square = (type: string, params: object) => draw('', {}, [{ kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', params: { width: 60, height: 60, fill: true, fillColor: '#fff' }, stack: [{ id: 'g', type, params: { mode: 'grid', columns: 6, rows: 5, packLarge: '2x2', largeRatio: 0.3, gap: 8, gridSeed: 3, ...params } }] }]);
+    alike(square('clone3d', { flat: true }), square('clone', {}));
+  });
+});

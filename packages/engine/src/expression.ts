@@ -1053,7 +1053,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
       const where = item.type === 'each' ? item.params?.where : undefined;
       const own = isNumericExpression(where) && readsElement(where.$expr) ? { where } : undefined;
       // A radial Clone's Count that reads this.ring: kept to be worked out per ring (3 + this.ring: 4, 5, 6…).
-      const count = item.type === 'clone' ? item.params?.count : undefined;
+      const count = item.type === 'clone' || item.type === 'clone3d' ? item.params?.count : undefined;
       // Keep's Where and Sort's By: formulas of the element, worked out per element.
       const byElement = item.type === 'keep' ? item.params?.where : item.type === 'sort' ? item.params?.by : undefined;
       const perRing = isNumericExpression(count) && /\bthis\.ring\b/.test(count.$expr) ? { count }
@@ -1077,7 +1077,7 @@ function evaluateOnce(scene: SceneV1, options: FormulaOptions & { objects?: Reco
         if (own) item.eachOwn = own;
         // What its formulas read of the frame, for the engine to tell whether its result still stands (an Each
         // whose formulas only read element.* is not worked out again as time goes by).
-        if (item.type === 'each' || item.type === 'clone3d') item.eachKey = readsOf([...(item.children ?? []), ...(own ? [{ params: own }] : [])], ctx) ?? plain;
+        if (item.type === 'each' || item.type === 'clone3d') item.eachKey = readsOf([...(item.children ?? []), ...(own ? [{ params: own }] : []), ...(perRing ? [{ params: perRing }] : [])], ctx) ?? plain;
         continue;
       }
       const custom = numericValues(item.props, ctx);
