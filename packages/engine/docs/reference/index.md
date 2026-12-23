@@ -108,7 +108,7 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Range](effects/range.md) | `range` | Selects elements, text words/lines or Clone grid rows/columns for nested effects. |
 | [Field](effects/field.md) | `field` | Field selector: the nested effects act more or less on each element depending on where it is relative to a shape (ellipse, plane, box, another object or a noise). |
 | [Life](effects/life.md) | `life` | Life: a cellular automaton on the elements of a grid (Clone copies, Mosaic tiles…). |
-| [Random Seed](effects/randomseed.md) | `randomseed` | Gives each copy of a 3D solid a seed of its own for the effects after it: put it after a Clone 3D and before a Chisel, Noise or Crack, and every copy is cut, roughened or broken in its own way. |
+| [Random Seed](effects/randomseed.md) | `randomseed` | Gives each copy a seed of its own for the effects after it: put it after a Clone (or a Clone 3D) and before a Noise, Roughen, Crack or Chisel, and every copy is bent, roughened, broken or cut in its own way. |
 | [Rigid Pieces](effects/rigidpieces.md) | `rigidpieces` | Marks each current element as a rigid piece. |
 
 ### Motion

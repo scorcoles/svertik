@@ -459,6 +459,8 @@ export interface Shape {
    * an Each, each copy's parts are elements again, so Boolean, Step… work within the copy.
    */
   part?: number;
+  /** After a Random Seed: which element it is part of and what is added to the seeds of the effects done to it (copyseed.ts). */
+  reseed?: { copy: number; seed: number };
   /** Left by Life: whether its cell is alive (0/1), for how many generations, and its species (1, 2…; 0 dead). */
   life?: { alive: number; age: number; species: number; state: number };
   /** Original zero-based cell of a Clone grid (a packed tile uses its top-left cell). */

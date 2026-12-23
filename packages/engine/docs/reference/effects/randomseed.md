@@ -2,7 +2,7 @@
 
 `type: "randomseed"` · Effector: acts per element (letters, copies, pieces…), usually through nested effects. · Editor menu: **Effect**.
 
-Gives each copy of a 3D solid a seed of its own for the effects after it: put it after a Clone 3D and before a Chisel, Noise or Crack, and every copy is cut, roughened or broken in its own way. Variants is how many different ones there are, dealt evenly among the copies: up to that many copies, no two are alike; each variant is one draw. After it, effects that bend a solid work on each copy by itself, not on the whole arrangement. Seed changes them all. Flat drawings are left as they are.
+Gives each copy a seed of its own for the effects after it: put it after a Clone (or a Clone 3D) and before a Noise, Roughen, Crack or Chisel, and every copy is bent, roughened, broken or cut in its own way. Letters, tiles and pieces too. Variants is how many different ones there are, dealt evenly among the copies: up to that many copies, no two are alike; each variant is worked out once, so thousands of copies are cheap. After it, the effects with a seed that rework a drawing (and, on 3D solids, all those that bend them) work on each copy by itself, not on the whole arrangement. Seed changes them all.
 
 ## Parameters
 

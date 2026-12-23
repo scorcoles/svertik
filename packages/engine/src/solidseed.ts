@@ -5,6 +5,7 @@ import type { Face, SolidModel } from './modifiers/extrude';
 import { rng } from './random';
 import type { ResolvedLight } from './scene';
 import { solidsOf } from './solidpaint';
+import { seededCopies, variantSeeds } from './copyseed';
 import { showSolid, solidBatchOf } from './solidshape';
 
 /** The variant each of `n` elements is: every run of as many as there are variants holds them all, shuffled, and more elements don't change the ones before. */
@@ -41,11 +42,12 @@ function facesOf(faces: Face[], mine: readonly number[]): Face[] {
 
 export function reseeded(geo: Geometry, variants: number, seed: number, light: ResolvedLight | undefined): Geometry {
   const solids = solidsOf(geo);
+  if (!solids) return seededCopies(geo, variants, seed);
   // (Copies the renderer lets fall are where it takes them: they can't be told apart any more.)
-  if (!solids || solids.some((one) => one.flat || one.copies?.fall)) return geo;
+  if (solids.some((one) => one.flat || one.copies?.fall)) return geo;
   const many = Math.max(1, Math.min(64, Math.round(variants))), whole = geo.shapes.every((shape) => !!solidBatchOf(shape));
   const count = solids.reduce((n, { copies }) => n + (copies?.places.length ?? 1), 0), deal = dealt(count, many, seed);
-  const seeds = Array.from({ length: many }, (_, k) => 1 + Math.floor(rng(Math.floor(seed) * 104729 + k * 7919 + 3)() * 1e6));
+  const seeds = variantSeeds(many, seed);
   const made: Geometry[] = [];
   let from = 0;
   for (const model of solids) {
