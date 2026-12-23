@@ -6,6 +6,11 @@ svertik is alpha software. Save project files regularly.
 
 ### Improved
 - Color on 3D solids leaves them whole on the GPU: each copy of a Clone 3D, each piece of a Crack or each face of a solid in its own colour, thousands at once, alone or inside Each, Step, Range, Field or Stagger. A Material, Gravity, Twist or another Clone 3D after it keeps the colours, and the colours of a solid's faces no longer change as it turns.
+- Clone 3D of a flat drawing is one draw on the GPU, strokes included: thousands of copies that turn, each in its own colour. Before, each copy was worked out on its own.
+- Gravity after a Clone 3D of a flat drawing lets its copies fall and tumble in 3D, as sheets of card.
+
+### Fixed
+- Gravity in 3D keeps its floor in the picture when the view has turned more than halfway round.
 
 ## 0.0.88
 

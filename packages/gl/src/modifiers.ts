@@ -1,5 +1,5 @@
 // The engine's effects as svertikGL evaluates them: the ones with a GPU version leave their work to the painter.
-import { colouredSolids, isOneSolid, noteSolidFaces, SOLID_BENDERS, solidBatchOf, solidsApart, solidsOf, transformGeo, type Geometry, type ModifierDef, type Shape } from '@svertik/engine';
+import { colouredSolids, flatModels, isOneSolid, noteSolidFaces, SOLID_BENDERS, solidBatchOf, solidsApart, solidsOf, transformGeo, type Geometry, type ModifierDef, type Shape } from '@svertik/engine';
 import { deferredNoise } from './deform';
 import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorph, deferredEach, deferredStyles, deferredRope, deferredEnds, deferredKeepBounds, deferredRigidPieces, deferredTexture, deferredImageFill, deferredRelief, deferredSwarm, deferredHop, deferredWarps, deferredWeighted, deferredFlow, deferredWind, deferredDust, weighGL, fieldChained, fieldPoints, unchained } from './each';
 import { deferredEvent } from './event';
@@ -61,6 +61,8 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 /** The effects that make a solid, and those that take one the GPU draws whole (solids.ts) and leave it so. */
 /** The keepers that only repaint or finish a solid: after a Gravity they do it to what falls. */
 const REPAINTS = ['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', ...SOLID_BENDERS];
+/** …and those that leave copies of a flat drawing where they fall, whole. */
+const FLAT_KEEPERS = ['color', 'opacity'];
 const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['crack', 'bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', 'clone3d', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
 /**
  * On the GPU a solid is always drawn whole: its makers always make it so, those that keep it take it as it is, and
@@ -79,7 +81,7 @@ const solids = (d: ModifierDef<any>, filters: ReadonlySet<string>): ModifierDef<
     // (One that has been moved since is a drawing of its faces.)
     ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d']), ...(REPAINTS.includes(d.type) ? ['gravity', 'crack'] : ['gravity', 'clone3d', 'rotate3d'].includes(d.type) ? ['crack'] : [])], apply: (geo, p, ctx) => d.apply(isOneSolid(geo) && geo.solid3d?.shapes !== geo.shapes ? solidsApart(geo, transformGeo) : geo, p,
       // (A Clone 3D of a Random Instance's solids, which come as faces, makes them whole when nothing after it needs faces.)
-      d.type === 'clone3d' || (d.type === 'gravity' && ctx.final && (ctx.following ?? ['?']).every((t) => KEEPERS.includes(t) || filters.has(t))) ? { ...ctx, solids: true } : ctx) }
+      d.type === 'clone3d' || (d.type === 'gravity' && ctx.final && (ctx.following ?? ['?']).every((t) => (flatModels(geo) ? FLAT_KEEPERS : KEEPERS).includes(t) || filters.has(t))) ? { ...ctx, solids: true } : ctx) }
     : filters.has(d.type) ? d : { ...d, apply: (geo, p, ctx) => d.apply(apart(d.type, geo), p, ctx) };
 
 /** Containers that weigh or number elements: holding nothing but Colors, they colour a solid's copies, pieces or faces and leave it whole. */

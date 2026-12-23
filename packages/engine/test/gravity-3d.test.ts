@@ -61,4 +61,12 @@ describe('Gravity on solids (3D)', () => {
     }
     expect(most).toBeLessThan(2);
   });
+
+  it('keeps the floor in the picture however far round the view has turned', () => {
+    for (const rotateY of [0, 80, 160, 260]) {
+      const scene = cubes(10) as unknown as { objects: { params: object }[] };
+      Object.assign(scene.objects[0]!.params, { rotateX: -16, rotateY });
+      for (const [, y] of play(scene as unknown as SceneV1, 2).at) expect(y).toBeLessThan(300);
+    }
+  });
 });

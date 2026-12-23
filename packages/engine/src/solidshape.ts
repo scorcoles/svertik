@@ -7,6 +7,8 @@ import { drawFaces, turned, type Face, type SolidCopies, type SolidModel, type S
 import type { ResolvedLight } from './scene';
 import { SOLID_BENDERS } from './in3d';
 import type { SolidBend } from './solidbend';
+import { asCards, cardsOf, flatModels, keepsFlat, type Asking } from './solidflat';
+import { drawCards } from './modifiers/clone3d';
 import { markBaked, modelCorners, settled } from './solidmesh';
 
 /**
@@ -16,7 +18,7 @@ import { markBaked, modelCorners, settled } from './solidmesh';
  * the page before its object is placed. `reach`: how near it gets (1 / distance), least and most.
  */
 export interface SolidBatch {
-  kind: 'solid'; faces: Face[]; body: object; uvs: object; /** What the renderer still has to do to its points (absent: nothing). */ bends?: SolidBend[]; /** Copies of those faces (Clone 3D), each where its rows say. */ copies?: SolidCopies; middle?: Vec3; view: number[]; centre: Vec2; distance: number; seen: SolidView;
+  kind: 'solid'; /** Of a flat drawing (solidflat.ts). */ flat?: boolean; faces: Face[]; body: object; uvs: object; /** What the renderer still has to do to its points (absent: nothing). */ bends?: SolidBend[]; /** Copies of those faces (Clone 3D), each where its rows say. */ copies?: SolidCopies; middle?: Vec3; view: number[]; centre: Vec2; distance: number; seen: SolidView;
   light: ResolvedLight | undefined; shade: number; /** How opaque its paint is (absent: all of it). */ alpha?: number; outline: SubPath[]; reach: [number, number];
 }
 
@@ -121,7 +123,7 @@ function alphaOf({ base: { style: s }, paint }: Face): number {
 }
 
 /** Whether the renderer can draw faces of this paint itself: in plain colour, a liquid or a Texture laid on it. */
-function plain(base: Shape, laid: boolean): boolean {
+export function plainPaint(base: Shape, laid: boolean): boolean {
   if ((base.style['mix-blend-mode'] ?? 'normal') !== 'normal') return false;
   if (base.image || base.imageFill?.mapping === 'world' || base.relief || base.deform?.length || base.batch || base.packed || base.marble || base.sand || base.wrap?.length) return false;
   const t = base.texture;
@@ -139,7 +141,7 @@ function drawable(faces: readonly Face[]): number | null {
       let id = ids.get(f.base);
       if (id === undefined) ids.set(f.base, (id = ids.size));
       const laid = f.uv?.length === f.points.length, key = `${id}${f.paint}${laid}`;
-      return known.has(key) || (plain(f.base, laid) && Math.abs(alphaOf(f) - alpha) < 1e-6 && !!known.add(key));
+      return known.has(key) || (plainPaint(f.base, laid) && Math.abs(alphaOf(f) - alpha) < 1e-6 && !!known.add(key));
     }) ? alpha : null;
     fits.set(faces, ok);
   }
@@ -152,8 +154,12 @@ export function showSolid(viewBox: Geometry['viewBox'], model: Omit<SolidModel, 
   const alpha = one ? drawable(faces) : null;
   if (alpha !== null) {
     const body = model.body ?? faces, view = rowsOf((q) => turned(v, q)), { outline, reach } = seenBox(modelCorners(model), view, v.pivot, v.distance);
-    const batch: SolidBatch = { kind: 'solid', faces, body, uvs: model.uvs ?? body, ...(model.bends?.length ? { bends: model.bends } : {}), ...(copies ? { copies } : {}), ...(model.middle ? { middle: model.middle } : {}), view, centre: v.pivot, distance: v.distance, seen: v, light, shade: model.shade, ...(alpha < 1 ? { alpha } : {}), outline, reach };
+    const batch: SolidBatch = { kind: 'solid', ...(model.flat ? { flat: true } : {}), faces, body, uvs: model.uvs ?? body, ...(model.bends?.length ? { bends: model.bends } : {}), ...(copies ? { copies } : {}), ...(model.middle ? { middle: model.middle } : {}), view, centre: v.pivot, distance: v.distance, seen: v, light, shade: model.shade, ...(alpha < 1 ? { alpha } : {}), outline, reach };
     const first = faces[0]!, shapes: Shape[] = [{ subpaths: outline, style: { fill: first.base.style[first.paint] ?? '#808080', stroke: 'none' }, clone: 0, batch }];
+    return { viewBox, shapes, solid3d: { ...model, shapes } };
+  }
+  if (model.flat) {
+    const { cards, mid, seen, shade } = cardsOf([{ ...model, shapes: [] }]), shapes = drawCards(cards, mid, seen, light, shade, viewBox);
     return { viewBox, shapes, solid3d: { ...model, shapes } };
   }
   const turn = (q: Vec3[]) => q.map((x) => turned(v, x));
@@ -175,7 +181,7 @@ export function solidsApart(geo: Geometry, move: (geo: Geometry, m: Mat) => Geom
   const shapes = geo.shapes.flatMap((shape): Shape[] => {
     const b = solidBatchOf(shape);
     if (!b) return [shape];
-    const made = showSolid(geo.viewBox, { faces: b.faces, body: b.body, uvs: b.uvs, bends: b.bends, copies: b.copies, middle: b.middle, view: b.seen, shade: b.shade, size: 0 }, b.light, false);
+    const made = showSolid(geo.viewBox, { ...(b.flat ? { flat: true } : {}), faces: b.faces, body: b.body, uvs: b.uvs, bends: b.bends, copies: b.copies, middle: b.middle, view: b.seen, shade: b.shade, size: 0 }, b.light, false);
     const { subpaths: _s, style, batch: _b, local: _l, clone: _c, ...rest } = shape;
     return move(made, movedBox(b.outline, shape.subpaths)).shapes.map((face) => ({ ...face, ...rest, style: { ...face.style, ...(style.opacity !== undefined ? { opacity: style.opacity } : {}), ...(style['mix-blend-mode'] ? { 'mix-blend-mode': style['mix-blend-mode'] } : {}) } }));
   });
@@ -233,9 +239,11 @@ const AS_ONE = new Set(['clone3d', 'rotate3d']);
 
 /**
  * `apply` on a drawing, or, when it is several solids in one space (a Random Instance's under a Clone 3D) and the
- * effect works on a solid, on each of them, put back together as several solids.
+ * effect works on a solid, on each of them, put back together as several solids. Copies of a flat drawing are cards for
+ * what doesn't work on solids.
  */
-export function perSolid(geo: Geometry, type: string, apply: (geo: Geometry) => Geometry): Geometry {
+export function perSolid(given: Geometry, inst: Asking, following: readonly string[], light: ResolvedLight | undefined, apply: (geo: Geometry) => Geometry): Geometry {
+  const { type } = inst, flat = flatModels(given), geo = flat && !keepsFlat(inst, following, flat.length > 1) ? asCards(given, light) : given;
   const all = geo.solids3d;
   if (all && AS_ONE.has(type) && geo.shapes.length && geo.shapes.every(solidBatchOf) && all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(joined(geo, all));
   if (!all || !ON_EACH_SOLID.has(type) || all.reduce((n, one) => n + one.shapes.length, 0) !== geo.shapes.length || !all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(geo);

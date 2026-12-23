@@ -9,6 +9,7 @@ import { rng } from '../random';
 import { applyFor } from './each';
 import { lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 import { isOneSolid, showSolid } from '../solidshape';
+import { asCards, flatFaces, flatModels } from '../solidflat';
 
 type Vec3 = [number, number, number];
 /** A 3×3 turn, by rows. */
@@ -65,6 +66,18 @@ export interface CardModel { shapes: Shape[]; cards: { shape: Shape; m: Mat3; t:
 /** The copies of a solid, while it and everything about them is the same (a Marble on it runs on by itself). */
 const laid = new WeakMap<Geometry, { like: string; geo: Geometry }>();
 
+/** Where the copies of a flat drawing are, by its faces: the same while only the view turns. */
+const placedFlat = new WeakMap<object, { where: string; copies: SolidCopies }>();
+/** How far the copies of a flat drawing stand from the middle of them all, as `cards` have it. */
+function reachOf({ copies, view: { pivot: [x, y] } }: SolidModel): number {
+  let most = 0;
+  if (copies) for (let o = 0; o < copies.at.length; o += 12) {
+    const a = copies.at, t = [0, 4, 8].map((r) => a[o + r]! * x + a[o + r + 1]! * y + a[o + r + 2 + 1]!);
+    most = Math.max(most, Math.hypot(t[0]! - x, t[1]! - y, t[2]!));
+  }
+  return most;
+}
+
 /**
  * Clone 3D: copies of the drawing placed in space, seen with one camera: a grid of Columns × Rows × Layers (Spacing
  * along each axis, in sizes of the drawing), a ring of Count round an Axis (Radius in sizes, Phase turns the ring), a sphere of Count spread
@@ -106,8 +119,10 @@ export const clone3d = defineModifier({
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, group: 'Variation', label: 'Seed', ramp: false },
     ...VIEW,
   },
-  apply(geo, p, ctx): Geometry {
-    if (!geo.shapes.length) return geo;
+  apply(given, p, ctx): Geometry {
+    if (!given.shapes.length) return given;
+    // (A Random Instance's: each target its own drawing.)
+    const geo = ctx.copySource && flatModels(given) ? asCards(given, ctx.light) : given;
     const model: SolidModel | undefined = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : undefined;
     const cards: CardModel | undefined = !model && geo.cards3d && geo.cards3d.shapes === geo.shapes ? geo.cards3d : undefined;
     // (Copies of a Random Instance's targets, each its own: not kept, the choice is the instance's.)
@@ -116,12 +131,13 @@ export const clone3d = defineModifier({
     // Its size: what it copies, as large as it is in space (a solid, cards already placed, or the drawing).
     const base = model?.size ?? cards?.size ?? Math.max(ctx.bounds.width, ctx.bounds.height);
     let size = base;
-    if (model) size = stillCorners(model).size;
+    if (model?.flat) size = base + 2 * reachOf(model);
+    else if (model) size = stillCorners(model).size;
     else if (cards) size = base + 2 * Math.max(0, ...cards.cards.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     if (!(size > 0)) return geo;
     // Pointing out, each copy stands on its foot (the bottom of the drawing) at Radius from the middle.
     let half = ctx.bounds.height / 2;
-    if (model) { const { lo: [, lo], hi: [, hi] } = stillCorners(model); half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
+    if (model && !model.flat) { const { lo: [, lo], hi: [, hi] } = stillCorners(model); half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
     // (A line lying flat has no top: it points out along itself, standing on its left end.)
     const lying = !model && !cards && ctx.bounds.height < ctx.bounds.width * 0.02;
     let out = (d: Vec3, r: number): Copy => {
@@ -225,7 +241,7 @@ export const clone3d = defineModifier({
           places.push(own ?? { row: inner.places[k]!.row, column: inner.places[k]!.column });
         }
       }
-      const made = showSolid(geo.viewBox, { faces: model.faces, body: model.body, uvs: model.uvs, bends: model.bends, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));
+      const made = showSolid(geo.viewBox, { ...(model.flat ? { flat: true } : {}), faces: model.faces, body: model.body, uvs: model.uvs, bends: model.bends, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));
       laid.set(geo, { like, geo: made });
       return made;
     }
@@ -263,6 +279,32 @@ export const clone3d = defineModifier({
       return part.shapes;
     }) : null;
     const v: SolidView = { ...own, pivot: mid, distance: own.distance * across };
+    // One drawing alike in every copy, or a Random Instance's for the renderer: a solid with no thickness, whole.
+    if (!cards && !nested.length) {
+      const drawings = new Map<Geometry, number[]>();
+      copies.forEach((_, k) => { const s = sources?.[k] ?? geo, own = s.shapes.length ? s : geo; drawings.set(own, [...(drawings.get(own) ?? []), k]); });
+      const flat = drawings.size === 1 || ctx.solids ? [...drawings].map(([drawing, ks]) => ({ drawing, ks, faces: drawing.solid3d || drawing.cards3d ? null : flatFaces(drawing) })) : [];
+      if (flat.length && flat.every((one) => one.faces)) {
+        const where = JSON.stringify([p.mode, p.columns, p.rows, p.layers, p.spacing, p.count, p.axis, p.radius, p.phase, p.spiralAngle, p.spiralStep, p.spiralGrowth, p.rise, p.align, p.offsetX, p.offsetY, p.offsetZ, p.rotateJitter, p.seed, ctx.bounds]);
+        const models = flat.map(({ drawing, ks, faces }) => {
+          const kept = sources ? undefined : placedFlat.get(faces!);
+          let placed = kept?.where === where ? kept.copies : undefined;
+          if (!placed) {
+            const b = drawing === geo ? null : boundsOf(drawing), from: Vec2 = b ? [b.x + b.width / 2, b.y + b.height / 2] : mid, at: number[] = [];
+            const places = ks.map((k) => {
+              const { m, t, row, column } = copies[k]!, back = apply(m, [from[0], from[1], 0]);
+              for (const r of [0, 1, 2]) at.push(m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, t[r]! + (r < 2 ? mid[r as 0 | 1] : 0) - back[r]!);
+              return { ...(flat.length > 1 ? { id: k } : {}), ...(row !== undefined ? { row, column } : {}) };
+            });
+            placed = { at, places };
+            if (!sources) placedFlat.set(faces!, { where, copies: placed });
+          }
+          return showSolid(geo.viewBox, { flat: true, faces: faces!, copies: placed, view: own, seen: v, shade: p.shade, size: base }, ctx.light, !!ctx.solids);
+        });
+        if (models.length === 1) return { ...geo, ...models[0]! };
+        if (models.every((one) => isOneSolid(one))) return { ...geo, shapes: models.flatMap((one) => one.shapes), solid3d: undefined, solids3d: models.map((one) => one.solid3d!) };
+      }
+    }
     const before = cards ? Math.max(0, ...cards.cards.map((c) => c.copy)) + 1 : 1;
     const placedCards: CardModel['cards'] = copies.flatMap((c, index) =>
       (cards?.cards ?? (parts?.[index] ?? geo.shapes).map((shape) => ({ shape, m: I3, t: [0, 0, 0] as Vec3, copy: 0 }))).map((k) => {

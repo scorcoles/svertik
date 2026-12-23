@@ -1,4 +1,5 @@
-import { solidBatchOf } from './solidshape';
+import { isOneSolid, solidBatchOf } from './solidshape';
+import { cardsOf } from './solidflat';
 import { SOLID_BENDERS } from './in3d';
 // Scene: several objects and groups, each with its own effect stack and placement.
 
@@ -932,7 +933,9 @@ export function createDocumentEvaluator(
           }
           results.set(node.id, output);
           if (spaces.size) {
-            const solid = output.solid3d?.shapes === output.shapes ? output.solid3d : undefined, cards = output.cards3d?.shapes === output.shapes ? output.cards3d : undefined;
+            // (A flat drawing's copies the renderer isn't left with: cards.)
+            const own = output.solid3d?.shapes === output.shapes ? output.solid3d : undefined, laid = own?.flat && !isOneSolid(output) ? { ...cardsOf([own]), shapes: output.shapes } : undefined;
+            const solid = laid ? undefined : own, cards = laid ?? (output.cards3d?.shapes === output.shapes ? output.cards3d : undefined);
             const all = output.solids3d, solids = all && all.flatMap((one) => one.shapes).every((shape, i) => shape === output.shapes[i]) && all.reduce((n, one) => n + one.shapes.length, 0) === output.shapes.length ? all : undefined;
             if ((solid || cards || solids) && output.shapes.length) standing.set(node.id, { solid, cards, ...(solids ? { solids } : {}), opacity: Number(output.shapes[0]!.style.opacity ?? 1) });
             else standing.delete(node.id);

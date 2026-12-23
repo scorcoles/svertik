@@ -80,6 +80,34 @@ export function solidMesh({ faces, body, uvs }: Pick<SolidBatch, 'faces' | 'body
 }
 
 const CREASE = Math.cos(deg(40));
+/** How much nearer each drawing of those in one plane is than the one under it, in the frame's depths; and all of them together, of their slice. */
+const LAYER = 1e-3;
+export const OVER = 0.05;
+const planesKept = new WeakMap<readonly number[], number>();
+/** How far apart the planes of parallel copies are (Infinity: all in one; 0: they are not parallel). */
+export function planeGap({ at, places }: NonNullable<SolidBatch['copies']>): number {
+  let gap = planesKept.get(at);
+  if (gap !== undefined) return gap;
+  // (What way the first one's front looks, and how far along that each is.)
+  const n = unit([at[2]!, at[6]!, at[10]!]) ?? [0, 0, 1], heights: number[] = [];
+  gap = Infinity;
+  for (let o = 0; o < places.length * 12 && gap; o += 12) {
+    const own = unit([at[o + 2]!, at[o + 6]!, at[o + 10]!]);
+    if (!own || dotOf(own, n) < 1 - 1e-9) gap = 0;
+    heights.push(at[o + 3]! * n[0] + at[o + 7]! * n[1] + at[o + 11]! * n[2]);
+  }
+  if (gap) { heights.sort((a, b) => a - b); for (let i = 1; i < heights.length; i++) { const d = heights[i]! - heights[i - 1]!; if (d > 1e-3 && d < gap) gap = d; } }
+  planesKept.set(at, gap);
+  return gap;
+}
+/** How much nearer each drawing of a flat one is than the one under it, and each copy than the one before: only where they are parallel, and never past the next plane. */
+function overlay(batch: SolidBatch, reach: readonly [number, number], slice: { by: number; span: number }): [number, number] {
+  if (!batch.flat) return [0, 0];
+  const { copies } = batch, layers = (batch.faces[batch.faces.length - 1]!.layer ?? 0) + 1, gap = copies && !copies.fall ? planeGap(copies) : 0;
+  if (!gap) return [Math.min(LAYER / 3, (slice.span * OVER) / layers), 0];
+  const steps = layers * copies!.places.length, step = Math.min(LAYER, (slice.span * OVER) / steps, (0.4 * gap * reach[0] ** 2 * slice.by) / steps);
+  return [step, step * layers];
+}
 function meshOf(faces: readonly Face[]): SolidMesh {
   const facing = faces.map((f) => (f.points.length >= 3 ? faceOf(f.points) : null));
   // What way each corner faces: of a mesh, with all the faces that share it; of any other smooth one, with those that turn little from it.
@@ -165,7 +193,7 @@ function meshOf(faces: readonly Face[]): SolidMesh {
         const way = dotOf(own, n) < 0 ? -1 : 1;
         for (const k of t) {
           position.push(...pts[k]!); normal.push(...normals[k]!); sheet.push(...places[k]!);
-          side.push(own[0] * way, own[1] * way, own[2] * way, f.twoSided ? 1 : 0);
+          side.push(own[0] * way, own[1] * way, own[2] * way, f.twoSided ? 1 + (f.layer ?? 0) : 0);
         }
       }
     }
@@ -263,13 +291,14 @@ export type SolidValues = Record<(typeof FIELDS)[number], Vector4>;
 export const solidValues = (): SolidValues => Object.fromEntries(FIELDS.map((name) => [name, new Vector4()])) as SolidValues;
 
 /** `affine`: how its object is placed on the page. `slice`: where it stands among the frame's depths. */
-export function writeSolid(v: SolidValues, shape: Shape, batch: SolidBatch, affine: readonly number[], slice: { lo: number; by: number }): void {
+export function writeSolid(v: SolidValues, shape: Shape, batch: SolidBatch, affine: readonly number[], slice: { lo: number; by: number; span: number }): void {
   const s = shape.space, m = s?.view ?? batch.view, centre = s?.centre ?? batch.centre, distance = s?.distance ?? batch.distance;
   [v.row0, v.row1, v.row2].forEach((row, r) => row.set(m[r * 4]!, m[r * 4 + 1]!, m[r * 4 + 2]!, m[r * 4 + 3]!));
   // (What way its faces look, whatever it is stretched: across the two other rows, and the right way round in a mirror.)
   const rows = [0, 1, 2].map((r) => [m[r * 4]!, m[r * 4 + 1]!, m[r * 4 + 2]!] as V3) as [V3, V3, V3];
   const turns = [cross(rows[1], rows[2]), cross(rows[2], rows[0]), cross(rows[0], rows[1])], way = dotOf(rows[0], turns[0]!) < 0 ? -1 : 1, by = way / (Math.cbrt(Math.abs(dotOf(rows[0], turns[0]!))) ** 2 || 1);
   [v.turn0, v.turn1, v.turn2].forEach((row, r) => row.set(turns[r]![0] * by, turns[r]![1] * by, turns[r]![2] * by, 0));
+  [v.turn1.w, v.turn2.w] = overlay(batch, s?.reach ?? batch.reach, slice);
   if (s?.height) v.height.set(s.height[0]!, s.height[1]!, s.height[2]!, s.height[3]!);
   v.camera.set(centre[0], centre[1], distance, 0);
   const [a, b, c, d, x, y] = s ? [1, 0, 0, 1, 0, 0] : affine;
@@ -344,9 +373,11 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
   const material = new MeshBasicNodeMaterial(params as never) as N;
   material.positionNode = Fn(() => {
     const page: N = at.xy.mul(near).mul(distance).add(u.camera.xy).toVar();
-    const placed: N = vec3(u.place.xy.mul(page.x).add(u.place.zw.mul(page.y)).add(u.shift.xy), u.slice.x.add(near.mul(u.slice.y)));
+    // (Drawings in one plane: each a hair nearer than the one it lies on, whichever side is seen.)
+    const over: N = max(side.w.sub(1), 0).mul(u.turn1.w).add(many ? float(instanceIndex).mul(u.turn2.w) : float(0));
+    const placed: N = vec3(u.place.xy.mul(page.x).add(u.place.zw.mul(page.y)).add(u.shift.xy), u.slice.x.add(near.mul(u.slice.y)).add(over));
     // (The ones behind the solid are nowhere: all their corners in one place.)
-    return fold ? placed : mix(vec3(0, 0, 0), placed, max(shows, side.w));
+    return fold ? placed : mix(vec3(0, 0, 0), placed, max(shows, min(side.w, 1)));
   })();
   // (Across a face seen in perspective, what runs straight on the page is each value times how near it is.)
   const nearness: N = varying(near);

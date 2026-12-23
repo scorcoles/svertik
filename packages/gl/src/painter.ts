@@ -41,7 +41,7 @@ import { gridTexture } from './grids';
 import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
-import { dyeCopies, partColour, partGeometry, placeCopies, middleOf, solidAlpha, solidLook, createFinish, type Finish, type Laid, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
+import { OVER, dyeCopies, partColour, partGeometry, placeCopies, middleOf, solidAlpha, solidLook, createFinish, type Finish, type Laid, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -228,7 +228,7 @@ function cornersOfCount(drawing: Shape, n: number): (x: number, y: number) => nu
 /** How much of the frame's depths (−900…1000) a space's faces take, at most. */
 const FACE_SPAN = 10;
 /** Where things of one space stand among the frame's depths: `lo` + `by` × how near each is (1 / its distance). */
-interface Slice { space: object; lo: number; by: number }
+interface Slice { space: object; lo: number; by: number; span: number }
 
 /**
  * A solid's face (Extrude, Revolve, a 3D shape…) as it came: plain colours at its corners and nothing else on it,
@@ -952,9 +952,11 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           if (stands?.[0] !== space) break;
           for (const w of stands[1]) { if (w < lo) lo = w; if (w > hi) hi = w; }
         }
-        const span = Math.min(FACE_SPAN, (FACE_SPAN * 40) / Math.max(1, spaces)), by = span / Math.max(1e-12, hi - lo);
-        slice = { space, lo: -900 + depth * DEPTH_STEP - lo * by, by };
-        depth += Math.ceil(span / DEPTH_STEP) + 2;
+        const span = Math.min(FACE_SPAN, (FACE_SPAN * 40) / Math.max(1, spaces)), by = span / Math.max(1e-12, hi * 0.02, hi - lo);
+        // (Seen straight on, all as far: what little there is between them isn't stretched without end.)
+        slice = { space, lo: -900 + depth * DEPTH_STEP - lo * by, by, span };
+        // (And a little more, for the drawings that lie over others in one plane.)
+        depth += Math.ceil((span * (1 + OVER)) / DEPTH_STEP) + 2;
         return slice;
       };
       const flushFaces = () => {

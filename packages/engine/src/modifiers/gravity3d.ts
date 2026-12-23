@@ -1,7 +1,7 @@
 import { roughSolid } from '../solidmesh';
 import * as CANNON from 'cannon-es';
 import { apply } from '../matrix';
-import { bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
+import { bounds, insidePolygons, type Geometry, type Shape, type Vec2 } from '../geometry';
 import type { ModifierContext } from '../modifier';
 import { fromFraction } from '../modifier';
 import { cornersOf, isOneSolid, showSolid, solidBatchOf } from '../solidshape';
@@ -110,6 +110,27 @@ function spheresOf(faces: readonly Face[], centre: Vec3, half: Vec3, unit: numbe
   }
   return new Float32Array(kept.length ? kept : all);
 }
+/**
+ * A flat drawing as balls: those of the finest grid that puts no more than MOST_SPHERES inside it, near enough one
+ * another for none to go between them.
+ */
+function flatSpheres(faces: readonly Face[], centre: Vec3, half: Vec3, unit: number): Float32Array {
+  const most = Math.max(half[0], half[1]) * 2 || 1, polygons = faces.map((f) => [f.points, ...(f.holes ?? [])].map((ring) => ring.map(([x, y]): Vec2 => [x, y])));
+  let best: number[] = [];
+  for (let cell = most; cell > most / 24; cell *= 0.93) {
+    const n = [0, 1].map((k) => Math.max(1, Math.round((half[k]! * 2) / cell))) as [number, number], size = [0, 1].map((k) => (half[k]! * 2) / n[k]!) as [number, number], balls: number[] = [];
+    for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) {
+      const x = size[0] * (i + 0.5) - half[0], y = size[1] * (j + 0.5) - half[1];
+      if (polygons.some((rings) => insidePolygons(rings, [x + centre[0], y + centre[1]]))) balls.push(x / unit, y / unit, 0, Math.max(Math.min(cell, Math.max(...size)) * 0.4, most * 0.02) / unit);
+    }
+    if (balls.length / 4 > MOST_SPHERES) break;
+    if (balls.length >= best.length) best = balls;
+  }
+  if (best.length) return new Float32Array(best);
+  // (Lines too thin for any grid: along them.)
+  const by = Math.max(1, Math.ceil(faces.length / MOST_SPHERES));
+  return new Float32Array(faces.filter((_, i) => i % by === 0).flatMap(({ points }) => { const mid = [0, 1].map((k) => points.reduce((sum, q) => sum + q[k]!, 0) / points.length - centre[k]!); return [mid[0]! / unit, mid[1]! / unit, 0, (most * 0.03) / unit]; }));
+}
 /** Whether a point is inside a closed solid: how many of its faces a ray along +x crosses. */
 function inside(faces: readonly Face[], p: Vec3): boolean {
   let crossings = 0;
@@ -148,11 +169,13 @@ function roomOf(v: SolidView, p: Fall3D, ctx: ModifierContext): { floor: number;
   const seen = (q: Vec3) => projected(v, turned(v, q));
   const [cx, cy] = v.pivot;
   // The level whose point at depth z is seen at height `y` on the page (lower on the page: lower in space).
-  const levelAt = (y: number, z: number) => solve((Y) => seen([cx, Y, z])[1] - y, cy, Math.max(ctx.bounds.width, ctx.bounds.height, 1));
+  const levelAt = (y: number, z: number, x = 0) => solve((Y) => seen([cx + x, Y, z])[1] - y, cy, Math.max(ctx.bounds.width, ctx.bounds.height, 1));
   const walls = !!scene?.edges && !!frame;
   if (!walls) { const floor = levelAt(floorY, 0); return floor === null ? null : { floor }; }
   const left = doc([frame!.x, frame!.y + frame!.height / 2])[0], right = doc([frame!.x + frame!.width, frame!.y + frame!.height / 2])[0];
   const top = doc([frame!.x + frame!.width / 2, frame!.y])[1];
+  // Its front is the side that looks at the viewer most, however far round the view has turned.
+  const o = turned(v, [cx, cy, 0])[2], [fx, fz] = ([[0, 1], [1, 0], [-1, 0], [0, -1]] as const).reduce((best, side) => { const nearness = ([x, z]: readonly [number, number]) => turned(v, [cx + x, cy, z])[2] - o; return nearness(side) > nearness(best) + 1e-9 ? side : best; });
   // The room's half side and floor depend on each other: a few rounds settle them.
   let side = (right - left) / 2, floor = levelAt(floorY, 0) ?? cy;
   for (let round = 0; round < 6; round++) {
@@ -160,9 +183,9 @@ function roomOf(v: SolidView, p: Fall3D, ctx: ModifierContext): { floor: number;
     let lo = 0, hi = (right - left) * 4;
     for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (inside(mid)) lo = mid; else hi = mid; }
     side = lo;
-    floor = levelAt(floorY, side * DEPTH) ?? floor;
+    floor = levelAt(floorY, fz * side * DEPTH, fx * side) ?? floor;
   }
-  const ceiling = levelAt(top, -side * DEPTH) ?? undefined;
+  const ceiling = levelAt(top, -fz * side * DEPTH, -fx * side) ?? undefined;
   return { floor, side, ...(ceiling !== undefined ? { ceiling } : {}) };
 }
 
@@ -207,6 +230,8 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
     const body = roughSolid(model), { lo, hi } = cornersOf(body.faces, body.body ?? body.faces);
     const centre: Vec3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
     const half: Vec3 = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2];
+    // (A flat drawing lies on others as a sheet of card, not through them.)
+    if (model.flat) half[2] = Math.max(half[0], half[1]) * 0.05;
     const copies = model.copies ?? { at: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], places: [{}] };
     return { model, body, centre, half, copies };
   });
@@ -276,7 +301,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
     let offset = 0;
     world = {
       like, unit, size, kindOf, starts: at,
-      kinds: kinds.map(({ body, centre, half, copies }) => { const one = { centre, half, count: copies.places.length, offset, spheres: spheresOf(body.faces, centre, half, unit) }; offset += one.count; return one; }),
+      kinds: kinds.map(({ model, body, centre, half, copies }) => { const one = { centre, half, count: copies.places.length, offset, spheres: (model.flat ? flatSpheres : spheresOf)(body.faces, centre, half, unit) }; offset += one.count; return one; }),
       room: room ? { floor: room.floor / unit, middle: v.pivot[0] / unit, ...(room.side !== undefined ? { side: room.side / unit, depth: (room.side * DEPTH) / unit } : {}), ...(room.ceiling !== undefined ? { ceiling: room.ceiling / unit } : {}) } : null,
       collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle,
     };

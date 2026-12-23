@@ -3,6 +3,7 @@
 // stands (its Z), and, when it is a solid or the copies of a Clone 3D, its faces as triangles or its copies' centres.
 import { settled } from './solidmesh';
 import { allFaces, placedAt, rowsOf } from './solidshape';
+import { cardsOf } from './solidflat';
 import earcut from 'earcut';
 import { bounds, type Geometry } from './geometry';
 import { apply, type Mat } from './matrix';
@@ -83,7 +84,8 @@ const facesOf = (solid: SolidModel): Face[] => { let faces = facesHeld.get(solid
 
 /** `geo`, as its stack left it, in the depth of an asker: `to` takes its coordinates to the asker's, `z` is how much nearer it stands. */
 export function targetSpace(geo: Geometry | undefined, to: Mat, z: number): TargetSpace {
-  const solid: SolidModel | undefined = geo?.solid3d?.shapes === geo?.shapes ? geo?.solid3d : undefined, cards: CardModel | undefined = geo?.cards3d?.shapes === geo?.shapes ? geo?.cards3d : undefined;
+  const own: SolidModel | undefined = geo?.solid3d?.shapes === geo?.shapes ? geo?.solid3d : undefined, solid = own?.flat ? undefined : own;
+  const cards: Omit<CardModel, 'shapes'> | undefined = own?.flat ? cardsOf([own]) : geo?.cards3d?.shapes === geo?.shapes ? geo?.cards3d : undefined;
   const model = solid ?? cards;
   if (!model) return { z };
   const view = model.seen ?? model.view, scale = Math.sqrt(Math.abs(to[0] * to[3] - to[1] * to[2])) || 1;
