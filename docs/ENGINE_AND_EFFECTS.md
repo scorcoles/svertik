@@ -747,7 +747,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `orient`: boolean, default `true`, not animatable
    - `time`: number, default `scene.time` (ƒx; `0` as fallback), 0..∞, s
    - `seed` (**Random seed**): seed, default `1`
-34. **`morph`** (Morph, menu Deform): Morphs this drawing into another object's shape. Elements (Clone copies, letters) are paired in their order, the first with the first, and their paths the largest with the largest, resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements.
+34. **`morph`** (Morph, menu Deform): Morphs this drawing into another object's shape. Elements (Clone copies, letters) are paired in their order, the first with the first, and their paths the largest with the largest, resampled to the same number of points and interpolated; extra paths grow from (or shrink to) a point. Fill and stroke blend too. With `steps`, the in-between shapes as separate elements. Nested in a Stagger, Field, Range or Each, each element goes to its own counterpart by the effector's turn or weight: the letters of a word turn into those of another one after another (Stagger, Direction Out).
    - `target` (**To**): node, default `""`
    - `amount`: number, default `0.5`, 0..1
    - `points`: number, default `200`, 16..1000

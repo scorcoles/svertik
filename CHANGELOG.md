@@ -4,6 +4,9 @@ svertik is alpha software. Save project files regularly.
 
 ## Unreleased
 
+### Improved
+- Morph nested in a Stagger, Field, Range or Each takes each element to its own counterpart instead of the whole target: a word turns into another letter by letter.
+
 ### Fixed
 - The command line downloads the fonts a scene's texts use from Fontsource, as the editor does, and warns when it can't: they were drawn in Commit Mono without a word.
 - svertikGL: an object whose Clone is one draw is no longer hidden by an object behind it whose shapes are drawn one by one (a Clone with Round Corners, say).

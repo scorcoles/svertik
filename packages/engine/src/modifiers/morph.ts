@@ -8,6 +8,8 @@ import { defineModifier } from '../modifier';
  * order, the first with the first, and their paths the largest with the largest; paths are resampled to the same number of points along their length and interpolated.
  * If one has more paths than the other, the extra ones grow from (or shrink to) a point. The fill
  * also goes from one colour to the other. `amount` from 0 to 1: to animate it.
+ * Nested in a Stagger, Field, Range or Each it gets one element at a time, and that one goes to its counterpart: the
+ * letters of a word change one after another. (A target that is one drawing: every element becomes it, whole.)
  * With `steps`: the original, `steps` in-between shapes and the target, each one
  * an element (Step, Color, Explosion…). Amount then says how far the sequence goes.
  */
@@ -27,7 +29,7 @@ export const morph = defineModifier({
     if (!target) return geo;
     const T = Math.max(0, Math.min(1, p.amount));
     const n = Math.max(16, Math.round(p.points));
-    const pairs = pairsOf(geo, target, n);
+    const pairs = ctx.element ? pairsOfOne(geo, target, n, ctx.element.index) : pairsOf(geo, target, n);
     if (!pairs) return geo;
     const fillOf = (s: Shape) => parseColor(s.style.fill ?? '#000000');
     const at = (t: number, clone?: number): Shape[] => pairs.map(({ shape, to, paths, whole }) => {
@@ -115,15 +117,48 @@ function pairsOf(geo: Geometry, target: Geometry, n: number): Pair[] | null {
   return pairs;
 }
 
+// The pairs of one element of a drawing (nested in an effector), kept by its first shape: the element comes in a new
+// geometry every frame, with the same shapes while nothing before it changes.
+const knownOne = new WeakMap<Shape, { shapes: readonly Shape[]; target: Geometry; n: number; index: number; pairs: Pair[] | null }>();
+const targets = new WeakMap<Geometry, { n: number; items: Item[][] }>();
+
+function pairsOfOne(geo: Geometry, target: Geometry, n: number, index: number): Pair[] | null {
+  const first = geo.shapes[0];
+  if (!first) return null;
+  const held = knownOne.get(first);
+  if (held && held.target === target && held.n === n && held.index === index && held.shapes.length === geo.shapes.length && held.shapes.every((s, i) => s === geo.shapes[i])) return held.pairs;
+  let theirs = targets.get(target);
+  if (theirs?.n !== n) targets.set(target, (theirs = { n, items: elements(target, n) }));
+  const to = theirs!.items, last = to.at(-1);
+  let pairs: Pair[] | null = null;
+  if (last?.length) {
+    // A word or a line at a time: its letters, each to its own by the number it has in the text.
+    const keys = [...new Set(geo.shapes.map((s) => s.clone ?? -1))].sort((a, b) => a - b), mine = elements(geo, n);
+    const several = to.length > 1 && keys.length > 1 && mine.length === keys.length;
+    const from = several ? mine : [bySize(mine.flat())];
+    if (from.every((items) => items.length)) {
+      const theirOwn = from.map((_, i) => (to.length < 2 ? to[0] : to[several ? keys[i]! : index]));
+      pairs = pairUp(from, theirOwn, last);
+    }
+  }
+  knownOne.set(first, { shapes: geo.shapes, target, n, index, pairs });
+  return pairs;
+}
+
 function makePairs(geo: Geometry, target: Geometry, n: number): Pair[] | null {
   let from = elements(geo, n), to = elements(target, n);
   // Elements go one with another in order; a drawing that is not made of them pairs all its paths.
   if (from.length < 2 || to.length < 2) { from = [bySize(from.flat())]; to = [bySize(to.flat())]; }
   if (!from[0]?.length || !to[0]?.length) return null;
+  return pairUp(from, to, to.at(-1)!);
+}
+
+/** The paths of each element with those of its counterpart (none: it shrinks away at the centre of `last`'s smallest). */
+function pairUp(from: readonly Item[][], to: readonly (Item[] | undefined)[], last: Item[]): Pair[] {
   const made = new Map<Shape, Pair>();
   for (let e = 0; e < Math.max(from.length, to.length); e++) {
     const A = from[e], B = to[e];
-    const lastA = (A ?? from[from.length - 1]!).at(-1)!, lastB = (B ?? to[to.length - 1]!).at(-1)!;
+    const lastA = (A ?? from[from.length - 1]!).at(-1)!, lastB = (B ?? last).at(-1)!;
     for (let i = 0; i < Math.max(A?.length ?? 0, B?.length ?? 0); i++) {
       const a = A?.[i], b = B?.[i];
       // What has no pair grows or shrinks at the centre of its smallest counterpart.
