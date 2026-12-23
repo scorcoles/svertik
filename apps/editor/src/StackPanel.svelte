@@ -3,7 +3,7 @@
   import type { ModifierInstance, SceneNode } from '@svertik/engine';
   import { IconButton, StackItem, type IconName } from '@svertik/ui';
   import { onDestroy, tick } from 'svelte';
-  import { canNest, locateModifier, locateNode, registry, selectors, signalEffectors, type Editor } from './editor.svelte';
+  import { locateModifier, locateNode, registry, selectors, signalEffectors, type Editor } from './editor.svelte';
   import PanelHeader from './PanelHeader.svelte';
   import { categoryOf, familyColor } from './command';
   /** A group made for an effect that works on a group's objects (Physics): drawn with that effect's icon. */
@@ -194,7 +194,7 @@
     // Its own row, or the top half of the row below the container.
     if (m.id !== drag.id && zone(e, false) !== 'before') return null;
     const box = to.list[to.index - 1];
-    if (!box || box.id === drag.id || !canNest(box.type, from.inst.type)) return null;
+    if (!box || box.id === drag.id || !editor.holds(box, from.inst.type)) return null;
     const last = box.children?.at(-1);
     // An open container with children: the line goes under its last one; otherwise the container row lights up.
     return last && !editor.isCollapsed(box.id) ? { id: last.id, where: 'after', depth: depth + 1 } : { id: box.id, where: 'inside', depth };
@@ -217,7 +217,7 @@
     const from = locateModifier(editor.scene, drag.id);
     const to = locateModifier(editor.scene, m.id);
     if (!from || !to) return;
-    const nestable = canNest(m.type, from.inst.type);
+    const nestable = editor.holds(m, from.inst.type);
     // Selector → time-signal nesting is the useful drop action across the whole row;
     // reserving a tiny central strip made the valid destination hard to discover.
     let where: Where = nestable && selectors.has(m.type) && signalEffectors.has(from.inst.type) ? 'inside' : zone(e, nestable);
@@ -225,7 +225,7 @@
     // there it means first inside, right where the line is drawn.
     if (where === 'after' && nestable && (m.children?.length ?? 0) > 0 && !editor.isCollapsed(m.id)) where = 'first';
     // Beside a row inside a container that doesn't take it (an effector inside an effector…): refused.
-    if ((where === 'before' || where === 'after') && to.parent && !canNest(to.parent.type, from.inst.type)) return refuse(e, m.id);
+    if ((where === 'before' || where === 'after') && to.parent && !editor.holds(to.parent, from.inst.type)) return refuse(e, m.id);
     e.preventDefault();
     e.stopPropagation();
     if (e.dataTransfer) e.dataTransfer.dropEffect = e.shiftKey ? 'copy' : 'move';
@@ -237,7 +237,7 @@
       const out = outdent(e, to, depth);
       if (out) {
         const outTo = out.out.kind === 'after' ? locateModifier(editor.scene, out.out.id) : null;
-        if (out.out.kind === 'after' && outTo?.parent && !canNest(outTo.parent.type, from.inst.type)) return refuse(e, m.id);
+        if (out.out.kind === 'after' && outTo?.parent && !editor.holds(outTo.parent, from.inst.type)) return refuse(e, m.id);
         drop = { id: m.id, where, ...out };
         return;
       }

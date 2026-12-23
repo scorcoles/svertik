@@ -135,6 +135,11 @@ function coloured(geo: Geometry, p: ParamValues<typeof params>, ctx: ModifierCon
     const [h, s, l] = rgbToHsl(c);
     if (p.mode === 'random') {
       const r = rng(p.seed * 7919 + key);
+      // A grey (black, white) has no hue to vary: it takes any, the more vivid and the nearer to a middle lightness the more Variation.
+      if (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) < 10) {
+        const vivid = Math.min(1, p.variation * 2);
+        return toHex(hslToRgb(r() * 360, Math.max(s * (1 - vivid), vivid), l + (0.5 - l) * vivid + (r() - 0.5) * p.variation * 0.6, c[3]));
+      }
       return toHex(hslToRgb(h + (r() - 0.5) * 2 * p.variation * 180, s, l + (r() - 0.5) * p.variation * 0.6, c[3]));
     }
     return toHex(hslToRgb(h + p.hue, s + p.saturation, l + p.lightness, c[3]));

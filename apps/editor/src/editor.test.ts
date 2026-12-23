@@ -1346,6 +1346,18 @@ it('adding Color shows a direct colour picker by default', () => {
   expect(e.current!.params!.color).toBe('#D2502F');
 });
 
+it('Color added with a Clone 3D selected goes after it on a solid, inside it on a flat drawing', () => {
+  for (const [shape, inside] of [['prism', false], ['rectangle', true]] as const) {
+    const e = new Editor();
+    e.scene = { version: 1, objects: [{ kind: 'shape', id: 'o', name: 'o', shape, params: {}, stack: [{ id: 'c', type: 'clone3d', params: {}, children: [] }] }] } as unknown as SceneV1;
+    e.selected = 'c';
+    e.add('color');
+    const own = stack(e);
+    expect(own.map((m) => m.type)).toEqual(inside ? ['clone3d'] : ['clone3d', 'color']);
+    expect(own[0]!.children).toHaveLength(inside ? 1 : 0);
+  }
+});
+
 
 describe('Composition editing', () => {
   it('creates an empty composition, edits it, saves the entire project and navigates back', () => {

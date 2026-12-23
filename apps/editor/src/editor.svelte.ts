@@ -3969,6 +3969,11 @@ export class Editor {
     return !node || at < 0 ? null : spaceBefore(node.stack, at, node.kind === 'shape' && !!shapeRegistry.get(node.shape)?.solid, (type) => registry.get(type)?.kind === 'filter' || !!registry.get(type)?.mask);
   }
 
+  /** Whether an effect of the active object can hold one of `type`. (A Clone 3D's change each copy of a flat drawing: on a solid they do nothing there, and go after it.) */
+  holds(parent: ModifierInstance, type: string): boolean {
+    return canNest(parent.type, type) && !(parent.type === 'clone3d' && this.in3d(parent.id) === 'solid');
+  }
+
   #fitsPicture(type: string, node: SceneNode | null): boolean {
     // An effect that works on a group's objects (Physics): on anything else, `add` groups it first.
     if (registry.get(type)?.group) return true;
@@ -3989,9 +3994,9 @@ export class Editor {
     if (!owner) return null;
     const at = locate(owner.stack, this.selected);
     if (!at) return { owner, where: 'end', at: null };
-    if (canNest(at.inst.type, type)) return { owner, where: 'inside', at };
+    if (this.holds(at.inst, type)) return { owner, where: 'inside', at };
     let cur = at;
-    while (cur.parent && !canNest(cur.parent.type, type)) cur = locate(owner.stack, cur.parent.id)!;
+    while (cur.parent && !this.holds(cur.parent, type)) cur = locate(owner.stack, cur.parent.id)!;
     return { owner, where: 'after', at: cur };
   }
 
@@ -4154,7 +4159,7 @@ export class Editor {
     if (!owner) return;
     const stack = owner.stack;
     const target = parentId ? locate(stack, parentId)?.inst : null;
-    if (parentId && (!target || !canNest(target.type, at.inst.type))) return;
+    if (parentId && (!target || !this.holds(target, at.inst.type))) return;
     if (target) target.children ??= [];
     const list = target ? target.children! : stack;
     // In a pack, only among the effects it shows (after the hidden ones), never inside one it hides.

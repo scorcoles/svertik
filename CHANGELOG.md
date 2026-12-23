@@ -23,6 +23,8 @@ svertik is alpha software. Save project files regularly.
 - Gravity after a Clone 3D of a flat drawing lets its copies fall and tumble in 3D, as sheets of card.
 
 ### Fixed
+- Color and other effects added with a Clone 3D selected on a 3D solid go after it, where they work, instead of inside it, where they did nothing.
+- Color › Random colours grey, black and white drawings too, each element in a hue of its own; before, they stayed grey.
 - The X field of a pair shows its whole border while it is being edited.
 - svertikGL: effects after a 3D solid no longer take it apart into faces: they move, copy and colour it whole, and the editor doesn't freeze (an empty Stagger or Step after a chiselled Clone 3D took seconds a frame).
 - svertikGL: the pieces of a Crack fall on the GPU in a layer with a 3D camera too.
