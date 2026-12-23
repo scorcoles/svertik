@@ -2,7 +2,7 @@
 // from a seed, as a small table the shader reads. Same algorithm as the browsers follow; a browser's own
 // arithmetic may differ in the last bits, so a grain has the same character and size, not the same pixels.
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
-import { float, floor, int, ivec2, mix, vec2, vec4 } from 'three/tsl';
+import { cos, float, floor, int, ivec2, mix, sin, vec2, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -96,9 +96,11 @@ export function createTurbulenceTables() {
 
 /**
  * The four channels' fractal noise (0–1) at `point` (document units), read from `table` (a texture node whose
- * value is a table of createTurbulenceTables): `frequency` per unit, `octaves` a fixed number.
+ * value is a table of createTurbulenceTables): `frequency` per unit, `octaves` a fixed number. `turn` (radians): the
+ * noise changes in its place, each gradient turning on itself, half of them one way and half the other, and the finer
+ * octaves faster by whole turns: at 2π it is the noise at 0 again.
  */
-export function turbulenceNode(table: N, point: N, frequency: N, octaves: number): N {
+export function turbulenceNode(table: N, point: N, frequency: N, octaves: number, turn?: N): N {
   const at = (i: N, row: number): N => table.load(ivec2(int(i).bitAnd(255), row));
   const lattice = (i: N): N => at(i, 0).x;
   let sum: N = vec4(0, 0, 0, 0);
@@ -108,9 +110,17 @@ export function turbulenceNode(table: N, point: N, frequency: N, octaves: number
     const i = lattice(b0.x).toVar(), j = lattice(b0.x.add(1)).toVar();
     const b00 = lattice(i.add(b0.y)).toVar(), b10 = lattice(j.add(b0.y)).toVar(), b01 = lattice(i.add(b0.y).add(1)).toVar(), b11 = lattice(j.add(b0.y).add(1)).toVar();
     const s = r0.mul(r0).mul(float(3).sub(r0.mul(2))).toVar();
+    const c: N = turn && cos(turn.mul(octave + 1)).toVar(), w: N = turn && sin(turn.mul(octave + 1)).toVar();
     // Two channels per row: their gradients' dot products with the offset, both at once.
     const pair = (row: number): N => {
-      const dots = (b: N, p: N): N => { const g = at(b, row).toVar(); return vec2(g.x.mul(p.x).add(g.y.mul(p.y)), g.z.mul(p.x).add(g.w.mul(p.y))); };
+      const dots = (b: N, p: N): N => {
+        let g = at(b, row).toVar();
+        if (turn) {
+          const s: N = w.mul(float(1).sub(float(int(b).bitAnd(1)).mul(2))).toVar();
+          g = vec4(g.x.mul(c).sub(g.y.mul(s)), g.x.mul(s).add(g.y.mul(c)), g.z.mul(c).sub(g.w.mul(s)), g.z.mul(s).add(g.w.mul(c))).toVar();
+        }
+        return vec2(g.x.mul(p.x).add(g.y.mul(p.y)), g.z.mul(p.x).add(g.w.mul(p.y)));
+      };
       const a = mix(dots(b00, vec2(r0.x, r0.y)), dots(b10, vec2(r1.x, r0.y)), s.x);
       const b = mix(dots(b01, vec2(r0.x, r1.y)), dots(b11, vec2(r1.x, r1.y)), s.x);
       return mix(a, b, s.y);

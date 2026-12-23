@@ -54,6 +54,7 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Jitter'), params: { amount: 0.05, scale: 12, evolution: fx('floor(scene.time * 8)') } },
     { name: t('Liquid'), params: { amount: 0.08, scale: 1.5, evolution: fx('scene.time * 0.5') } },
     { name: t('Scribble'), params: { amount: 0.03, scale: 25 } },
+    { name: t('Torn'), params: { amount: 0.03, scale: 4, layers: 6 } },
   ],
   wave: [
     { name: t('Flag'), params: { amplitude: 0.06, wavelength: 0.6, phase: fx('scene.time * 180') } },
@@ -500,8 +501,8 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Spin'), tip: t('Rings, each turning what is behind it'), params: { layout: 'rings', profile: 'wedge', width: 36, refraction: -1, shift: 60, dispersion: 0.1, frost: 0 } },
   ],
   displace: [
-    { name: t('Heat'), params: { amount: 6, scale: 20 } },
-    { name: t('Water'), params: { amount: 20, scale: 80 } },
+    { name: t('Heat'), params: { amount: 12, scale: 20, evolution: fx('scene.time * 0.5') } },
+    { name: t('Water'), params: { amount: 40, scale: 80, evolution: fx('scene.time * 0.25') } },
     { name: t('Rough'), params: { amount: 40, scale: 10, detail: 4 } },
     { name: t('Shimmer'), params: { amount: 8, scale: 30, seed: fx('floor(scene.time * 12)', 1) } },
     { name: t('Melt'), params: { scale: 30, area: 'points', points: [[0.5, 0, 0], [0.5, 1, 30]] } },

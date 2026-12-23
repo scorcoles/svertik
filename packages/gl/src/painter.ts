@@ -167,7 +167,7 @@ interface BuildOptions {
   /** It goes on a sheet, where a stroke never paints a pixel twice (see the sheets in createPainter). */
   sheet: boolean;
   /** Copies with Noise: the tables, how long pieces may be, and the cover's margin. */
-  deform: { tables: NoiseTables; maxLength: number; pad: number } | null;
+  deform: { tables: NoiseTables; maxLength: number; pad: number; layers: number } | null;
   /**
    * Meshes of builds that are over, by kind of pass (see `kindOf`): a shape redone every frame takes one with
    * its material and gives it its new geometry. A new mesh and material each frame would have three prepare
@@ -309,7 +309,7 @@ function build(drawing: Shape, detail: number, signature: string, { capacity, op
         // (A fill's copies may each have their own share of its opacity: see Item `alpha`.)
         if (pass.color && colourOf === 'fill') node.opacityNode = materialOpacity.mul(instanceAlpha() as never) as never;
       }
-      node.positionNode = instancePosition(stroke, deform?.tables ?? null);
+      node.positionNode = instancePosition(stroke, deform?.tables ?? null, deform?.layers);
       const copies = new InstancedBufferGeometry();
       copies.index = geometry.index;
       for (const [name, a] of Object.entries(geometry.attributes)) copies.setAttribute(name, a);
@@ -845,8 +845,9 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
     const beforeScale = scale2D(before) || 1;
     const size = deform ? Math.max(deform.bounds.width, deform.bounds.height) : 0;
     const amount = deform ? (deform.params.amount ?? 0) * size : 0;
-    const maxLength = deform ? bucket(Math.max(size / 1024, size / (Math.max(0.1, deform.params.scale ?? 4) * tuning.wavePieces)) / beforeScale) : Infinity;
-    const pad = deform && amount > 0 ? 2 ** (Math.ceil(Math.log2((amount * 1.5) / beforeScale) * 2) / 2) : 0;
+    const layers = deform?.params.layers ?? 1;
+    const maxLength = deform ? bucket(Math.max(size / 1024, size / (Math.max(0.1, deform.params.scale ?? 4) * 2 ** (layers - 1) * tuning.wavePieces)) / beforeScale) : Infinity;
+    const pad = deform && amount > 0 ? 2 ** (Math.ceil(Math.log2((amount * 1.5 * (2 - 2 ** (1 - layers))) / beforeScale) * 2) / 2) : 0;
     const subpaths = ref ? ref.source : own.subpaths;
     const drawing = withOutline(own, subpaths);
     // (Pictured copies: by their drawing with its picture placement, one object per such pair.)
@@ -859,13 +860,13 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
     // A plain fill's copies with no stroke, whose triangles need no stencil: drawn in order in one draw, each with
     // its own opacity (so not grouped by it), as SVG paints them one over another: Cast Shadow's bands.
     const plainInOrder = !pictureRef && !pictured && !graded && !deform && hasFill && !hasStroke && flat && !style['mix-blend-mode'] && flatOf(drawing, detail);
-    const group = `${sourceId(key)}|${look}|${plainInOrder ? 'α' : paints.fill?.opacity ?? ''}|${paints.stroke?.opacity ?? ''}|${deform ? 'noise' : ''}|${mesh ? mesh.elements.join(',') : ''}`;
+    const group = `${sourceId(key)}|${look}|${plainInOrder ? 'α' : paints.fill?.opacity ?? ''}|${paints.stroke?.opacity ?? ''}|${deform ? `noise${layers}` : ''}|${mesh ? mesh.elements.join(',') : ''}`;
     let box: Item['box'] = null;
     if (!perspective) {
       const [x0, y0, x1, y1] = sourceBox(subpaths);
       const corners = [project(whole, x0, y0), project(whole, x1, y0), project(whole, x1, y1), project(whole, x0, y1)];
       // Room for the stroke (and its corners), the noise and the edge's smoothing.
-      const reach = (hasStroke ? width * Math.max(1, number(style['stroke-miterlimit'], 4)) : 0) + amount * 1.5 * (s / beforeScale) + 1 / Math.max(1e-6, scale);
+      const reach = (hasStroke ? width * Math.max(1, number(style['stroke-miterlimit'], 4)) : 0) + amount * 1.5 * (2 - 2 ** (1 - layers)) * (s / beforeScale) + 1 / Math.max(1e-6, scale);
       box = [Math.min(...corners.map((p) => p[0])) - reach, Math.min(...corners.map((p) => p[1])) - reach, Math.max(...corners.map((p) => p[0])) + reach, Math.max(...corners.map((p) => p[1])) + reach];
     }
     return {
@@ -1206,8 +1207,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         const detail = shared ? Math.max(...items.map((i) => i.detail)) : first.detail;
         const maxLength = shared ? Math.min(...items.map((i) => i.maxLength)) : first.maxLength;
         const pad = shared ? Math.max(...items.map((i) => i.pad)) : first.pad;
-        const signature = shared ? `${first.look}|${detail}|${first.deform ? `${maxLength}|${pad}` : ''}` : first.look;
-        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, kept: !!first.key, sheet: first.sheet, deform: first.deform ? { tables, maxLength, pad } : null, spare, sharedTextures, width: !shared && first.width > 0 ? first.width : undefined };
+        const signature = shared ? `${first.look}|${detail}|${first.deform ? `${maxLength}|${pad}|${first.deform.params.layers ?? 1}` : ''}` : first.look;
+        const options: BuildOptions = { capacity, opaqueStroke: first.opaqueStroke, depthStroke, kept: !!first.key, sheet: first.sheet, deform: first.deform ? { tables, maxLength, pad, layers: first.deform.params.layers ?? 1 } : null, spare, sharedTextures, width: !shared && first.width > 0 ? first.width : undefined };
         let built: Built | undefined;
         if (first.key) {
           const pool = pools.get(first.key) ?? [];
@@ -1443,7 +1444,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           largest = Math.max(largest, sizeOf(copy));
           if (copy.noise) {
             const size = Math.max(copy.noise.bounds.width, copy.noise.bounds.height);
-            if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * tuning.wavePieces)) / ((scale2D(copy.before) || 1) * stretched)));
+            if (size > 0) maxLength = Math.min(maxLength, bucket(Math.max(size / 1024, size / (Math.max(0.1, copy.noise.scale) * 2 ** (copy.noise.layers - 1) * tuning.wavePieces)) / ((scale2D(copy.before) || 1) * stretched)));
           }
         }
         // The largest copy, a stretch of copies more each frame (see SWEEP).

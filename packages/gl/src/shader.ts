@@ -6,9 +6,9 @@
 // The mesh's own matrix places the object.
 import type { ShapeDeform } from '@svertik/engine';
 import { DynamicDrawUsage, InstancedInterleavedBuffer, InterleavedBufferAttribute, type BufferGeometry, type Color } from 'three';
-import { Fn, attribute, vec3 } from 'three/tsl';
+import { Fn, attribute, float, length, max, select, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { noiseNode, type NoiseTables } from './deform';
+import { layeredNoiseNode, type NoiseTables } from './deform';
 import { tuning } from './tuning';
 
 /**
@@ -78,26 +78,43 @@ const colorNodes = new Map<string, Node>();
  * The vertex position of an instanced pass. `stroke`: the geometry is a stroke frame (meshes.ts strokeFrame), widened
  * here. `tables`: the copies carry Noise.
  */
-export function instancePosition(stroke: boolean, tables: NoiseTables | null): Node {
+export function instancePosition(stroke: boolean, tables: NoiseTables | null, layers = 1): Node {
   const own = positionNodes.get(tables ?? PLAIN) ?? new Map<string, Node>();
   positionNodes.set(tables ?? PLAIN, own);
-  const key = `${stroke}|${tuning.fastNoise}`;
+  const key = `${stroke}|${tuning.fastNoise}|${layers}`;
   const had = own.get(key);
   if (had) return had;
   const m0 = slot(0), m1 = slot(4);
   const after0 = tables ? slot(8) : null, after1 = tables ? slot(12) : null;
   const noise0 = tables ? slot(16) : null, fill = tables ? slot(20) : null;
-  const noise = tables ? noiseNode(tables) : null;
+  const noise = tables ? layeredNoiseNode(tables, layers) : null;
   const node = Fn(() => {
-    const src: N = stroke ? (attribute('center', 'vec3') as N).add((attribute('push', 'vec3') as N).mul(m1.w)) : attribute('position', 'vec3');
+    const push: N = stroke ? (attribute('push', 'vec3') as N).mul(m1.w) : null;
+    // (With Noise, the outline's own point: the stroke is pushed from where the noise takes it.)
+    const src: N = !stroke ? attribute('position', 'vec3') : noise ? attribute('center', 'vec3') : (attribute('center', 'vec3') as N).add(push);
     let x: N = m0.x.mul(src.x).add(m0.z.mul(src.y)).add(m1.x);
     let y: N = m0.y.mul(src.x).add(m0.w.mul(src.y)).add(m1.y);
     if (noise) {
       const evolution = after1.z, amount = after1.w;
-      const u = x.sub(noise0.x).mul(noise0.z).add(evolution);
-      const v = y.sub(noise0.y).mul(noise0.z);
-      const dx = x.add(noise(u, v, noise0.w).mul(amount));
-      const dy = y.add(noise(u, v.add(evolution), fill.w).mul(amount));
+      const moved = (px: N, py: N): [N, N] => {
+        const u = px.sub(noise0.x).mul(noise0.z).add(evolution).toVar();
+        const v = py.sub(noise0.y).mul(noise0.z).toVar();
+        return [px.add(noise(u, v, noise0.w).mul(amount)).toVar(), py.add(noise(u, v.add(evolution), fill.w).mul(amount)).toVar()];
+      };
+      x = x.toVar(); y = y.toVar();
+      let [dx, dy] = moved(x, y);
+      if (push) {
+        // As wide all along as the engine strokes the moved outline: the push, which is across it, turns as what is
+        // across it does, measured a short part of the finest wave away.
+        const ox: N = m0.x.mul(push.x).add(m0.z.mul(push.y)).toVar(), oy: N = m0.y.mul(push.x).add(m0.w.mul(push.y)).toVar();
+        const step: N = float(0.02 / 2 ** (layers - 1)).div(max(noise0.z, float(1e-9))).toVar();
+        const right = moved(x.add(step), y), down = moved(x, y.add(step));
+        const jxx = right[0].sub(dx).toVar(), jxy = right[1].sub(dy).toVar(), jyx = down[0].sub(dx).toVar(), jyy = down[1].sub(dy).toVar();
+        const side = select(jxx.mul(jyy).sub(jyx.mul(jxy)).lessThan(0), float(-1), float(1));
+        const across: N = vec2(jyy.mul(ox).sub(jxy.mul(oy)), jxx.mul(oy).sub(jyx.mul(ox))).toVar();
+        const far = length(vec2(ox, oy)).mul(side).div(max(length(across), float(1e-12)));
+        dx = dx.add(across.x.mul(far)).toVar(); dy = dy.add(across.y.mul(far)).toVar();
+      }
       x = after0.x.mul(dx).add(after0.z.mul(dy)).add(after1.x);
       y = after0.y.mul(dx).add(after0.w.mul(dy)).add(after1.y);
     }

@@ -27,6 +27,15 @@ describe('svertikGL Noise on copies', () => {
       expect(x).toBeCloseTo(to[0], 3); expect(y).toBeCloseTo(to[1], 3);
     });
   });
+  it('takes its Layers along, and is as the engine then too', () => {
+    const layered = { ...noise, params: { ...noise.params, layers: 4 } };
+    const warps = eachBatchOf(evaluate(glModifiers(builtins) as typeof builtins, [grid, layered]).shapes[0])!.warps!;
+    const still = createEngine(builtins).evaluateDocument(scene([grid])).geometry.shapes, moved = createEngine(builtins).evaluateDocument(scene([grid, layered])).geometry.shapes;
+    still.forEach((shape, i) => {
+      const from = shape.subpaths[0]!.start, to = moved[i]!.subpaths[0]!.start, [x, y] = warpAll(warps, from[0], from[1]);
+      expect(x).toBeCloseTo(to[0], 3); expect(y).toBeCloseTo(to[1], 3);
+    });
+  });
   it('moves whole copies after Rigid Pieces, a Swarm between them', () => {
     const batch = eachBatchOf(evaluate(glModifiers(builtins) as typeof builtins, [grid, { id: 'rigid', type: 'rigidpieces', params: {} }, { id: 'flock', type: 'swarm', params: { time: 0 } }, noise]).shapes[0])!;
     expect(batch.rigid).toBe(true); expect(batch.flock).toBeDefined(); expect(batch.warps!.map((w) => w.type)).toEqual(['noise']);

@@ -1205,7 +1205,7 @@ export interface NoiseParams {
   seed?: Num;
 }
 
-/** Noise. Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal. */
+/** Noise. Moves each point with smooth noise: an organic, hand-drawn look. Layers adds finer noise over it, each layer twice as fine and half as strong: torn paper, coastlines, ink. On a 3D solid it moves the whole surface in space, lit as it is then: stones, clay, dented metal. */
 export function noise(params?: NoiseParams, ...rest: EffectRest<NoiseParams>): Effect<NoiseParams>;
 export function noise(name: string, params?: NoiseParams, ...rest: EffectRest<NoiseParams>): Effect<NoiseParams>;
 export function noise(...args: unknown[]): Effect<NoiseParams> { return effect<NoiseParams>("noise", ...(args as [])); }
@@ -4272,6 +4272,8 @@ export interface DisplaceParams {
   detail?: Num;
   /** Default 1. Only when from is noise. */
   seed?: Num;
+  /** Evolution. Default 0. Only when from is noise. */
+  evolution?: Num;
   /** Area. Default "all". */
   area?: "all" | "radial" | "band" | "points";
   /** Center. Default [0.5,0.5]. In fractions of the size. Only when area is radial or band. */
@@ -4288,7 +4290,7 @@ export interface DisplaceParams {
   invert?: boolean;
 }
 
-/** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves. */
+/** Displace. The edges tremble or ripple with organic noise. Evolution makes the noise change smoothly in its place (heat, water, smoke) and is back at its start at every whole number: animate it from 0 to 1 for a loop. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves. */
 export function displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): Effect<DisplaceParams>;
 export function displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): Effect<DisplaceParams>;
 export function displace(...args: unknown[]): Effect<DisplaceParams> { return effect<DisplaceParams>("displace", ...(args as [])); }
@@ -4847,7 +4849,7 @@ declare module './core' {
     /** Ripple. Concentric waves from a point, like a drop in water; they fade with the distance. A 3D solid rises and falls along its Axis, in rings round it: a slab like the water a drop falls in (an Extrude: Axis z). */
     ripple(params?: RippleParams, ...rest: EffectRest<RippleParams>): this;
     ripple(name: string, params?: RippleParams, ...rest: EffectRest<RippleParams>): this;
-    /** Noise. Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal. */
+    /** Noise. Moves each point with smooth noise: an organic, hand-drawn look. Layers adds finer noise over it, each layer twice as fine and half as strong: torn paper, coastlines, ink. On a 3D solid it moves the whole surface in space, lit as it is then: stones, clay, dented metal. */
     noise(params?: NoiseParams, ...rest: EffectRest<NoiseParams>): this;
     noise(name: string, params?: NoiseParams, ...rest: EffectRest<NoiseParams>): this;
     /** Roughen. Fractal edges on any drawing: `organic` tears the outline (midpoint displacement, like a coastline or torn paper); `koch` turns each segment into a Koch peak, `iterations` times. Curves become straight segments. */
@@ -5192,7 +5194,7 @@ declare module './core' {
     /** Ink. Ink: the drawing as printed or painted by hand, uneven. Mottle: large patches with more and less ink, Scale across. Dry: fine gaps where the ink did not reach, more where there is less ink (Grain: their size). Edge: the ink gathers along the outline, the inside lighter, as a wash of watercolour dries; with Mottle it gathers more in some stretches than in others. Streaks: bands with less ink and thin scratches along Angle, as a roller or a brush leaves them. Marks: Lift takes the ink away there; Stain lays more of it instead, in Color, mixed with the drawing as Blend says, Amount of it (dark patches, a darker rim, streaks of ink). */
     ink(params?: InkParams, ...rest: EffectRest<InkParams>): this;
     ink(name: string, params?: InkParams, ...rest: EffectRest<InkParams>): this;
-    /** Displace. The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves. */
+    /** Displace. The edges tremble or ripple with organic noise. Evolution makes the noise change smoothly in its place (heat, water, smoke) and is back at its start at every whole number: animate it from 0 to 1 for a loop. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves. */
     displace(params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     displace(name: string, params?: DisplaceParams, ...rest: EffectRest<DisplaceParams>): this;
     /** Glass. Fluted (reeded) glass in front of the drawing: ribs Rib width px wide, tilted by Angle, each one a lens. Profile Lens bends little in the middle of a rib and more towards its edges (thin seams, S-shaped edges); Wedge bends the same all across. Refraction is how much (0 clear glass, negative the other way), Shift pushes what is behind along the rib from one edge to the other, Frost blurs along the ribs. It bends what is inside the drawing and keeps its outline; a drawing of lines alone has the lines themselves bent. Animate Offset to slide the glass over a drawing that stays put. On the GPU, Dispersion splits red and blue at each rib; Taper makes the ribs widest at Center and each one that much narrower outwards (Offset then makes them flow out of it); Bulge magnifies what is behind each rib along its length about Center, most in its middle, so each rib's part of the drawing has rounded ends. Layout Rings makes the ribs concentric rings around Center, with a round lens in the middle: Offset makes them flow out of it like ripples and Shift turns what is behind each ring along it. Layout Spokes makes Spokes ribs out of Center, wider outwards, turned by Angle (animate it to spin them); Shift and Bulge act along each spoke. Layout Blocks makes a grid of square lenses Rib width px across, as glass blocks, turned by Angle; Bulge magnifies each about its own middle. SVG leaves those out (Rings, Spokes and Blocks draw straight ribs there). */

@@ -26,6 +26,23 @@ export function noise2D(seed: number): (x: number, y: number) => number {
   return fn;
 }
 
+/** noise2D with finer noise over it: `layers` of them, each twice as fine and half as strong (1: noise2D itself). */
+export function layeredNoise2D(seed: number, layers = 1): (x: number, y: number) => number {
+  const n = noise2D(seed);
+  if (!(layers > 1)) return n;
+  return (x, y) => {
+    let sum = 0;
+    for (let k = 0, f = 1; k < layers; k++, f *= 2) sum += n(x * f + k * NOISE_LAYER_SHIFT[0], y * f + k * NOISE_LAYER_SHIFT[1]) / f;
+    return sum;
+  };
+}
+
+/** How many layers of noise a Layers value asks for (1–6). */
+export const noiseLayers = (value: unknown): number => Math.max(1, Math.min(6, Math.round(Number(value) || 1)));
+
+/** How far each layer of 2D noise lies from the one before, so that they don't line up. */
+export const NOISE_LAYER_SHIFT = [17.3, 31.7] as const;
+
 function buildNoise2D(seed: number): (x: number, y: number) => number {
   const rand = rng(seed);
   const perm = new Uint8Array(512);

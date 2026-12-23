@@ -2,6 +2,12 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+- Noise › Layers works on flat drawings too: finer noise over the first, for torn paper, coastlines or ink. Still one draw on copies.
+- Displace › Evolution makes its noise change smoothly in its place: heat, water, smoke. It loops at every whole number.
+
 ## 0.0.90
 
 ### Fixed

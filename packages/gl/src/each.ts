@@ -16,7 +16,7 @@ import {
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
-import { SOLID_BENDERS, attractPoint, attractionsOf, type DistanceGrid, edgeOf, liftPoint, liftView, spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
+import { SOLID_BENDERS, layeredNoise2D, noiseLayers, attractPoint, attractionsOf, type DistanceGrid, edgeOf, liftPoint, liftView, spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
 import { flockDepths, flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
@@ -35,7 +35,8 @@ type Rebuilt = { source: SubPath[]; rebuild: (params: Record<string, number>) =>
 export type EachStep =
   /** `even`: Scale X and Scale Y are both 1 (the copy keeps its shape). */
   | { type: 'transform'; x: Formula; y: Formula; rotation: Formula; scale: Formula; scaleX: Formula; scaleY: Formula; even: boolean; pivot: [Formula, Formula] }
-  | { type: 'noise'; amount: Formula; scale: Formula; evolution: Formula; seed: Formula }
+  /** `layers`: null for one. */
+  | { type: 'noise'; amount: Formula; scale: Formula; evolution: Formula; seed: Formula; layers: Formula | null }
   | { type: 'opacity'; opacity: Formula }
   /** Transform 3D: the copy turned in space about a pivot of its box and seen in perspective (fills only). */
   | { type: 'project'; rotateX: Formula; rotateY: Formula; rotateZ: Formula; x: Formula; y: Formula; translateZ: Formula; scale: Formula; perspective: Formula; pivot: [Formula, Formula] }
@@ -217,7 +218,9 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null, w
       if (noise || steps.some((s) => s.type === 'project')) return null;
       const [amount, scale, evolution, seed] = [p.amount, p.scale, p.evolution, p.seed].map(add);
       if (!amount || !scale || !evolution || !seed) return null;
-      steps.push((noise = { type: 'noise', amount: gated(amount, 0), scale, evolution, seed }));
+      const layers = p.layers === undefined || p.layers === 1 ? null : add(p.layers);
+      if (!layers && p.layers !== undefined && p.layers !== 1) return null;
+      steps.push((noise = { type: 'noise', amount: gated(amount, 0), scale, evolution, seed, layers }));
     } else if (child.def.type === 'shapevalues') {
       // First of all: the drawing itself, before anything moves it.
       if (steps.length || !shape) return null;
@@ -604,7 +607,7 @@ export interface EachCopy {
   /** Its matrix when Noise runs (its whole matrix without Noise), and what comes after Noise. */
   before: Mat;
   after: Mat;
-  noise: { amount: number; scale: number; evolution: number; seed: number; bounds: Bounds } | null;
+  noise: { amount: number; scale: number; evolution: number; seed: number; layers: number; bounds: Bounds } | null;
   /** Its colours (what it doesn't paint: as its floats say), and as the engine would write them in its style. */
   fill: RGB;
   stroke: RGB;
@@ -670,7 +673,7 @@ export function copyOf(batch: EachBatch, i: number, placeOnly = false): EachCopy
       const t: Mat = [a, b, c, d, px - a * px - c * py + value(step.x), py - b * px - d * py + value(step.y)];
       if (noise || project) after = multiply(t, after); else before = multiply(t, before);
     } else if (step.type === 'noise') {
-      noise = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution), seed: binding.seeds![i]!, bounds: box };
+      noise = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution), seed: binding.seeds![i]!, layers: step.layers ? noiseLayers(value(step.layers)) : 1, bounds: box };
     } else if (step.type === 'opacity') {
       opacity *= Math.max(0, Math.min(1, value(step.opacity)));
     } else if (step.type === 'stretch') {
@@ -1854,7 +1857,9 @@ export function warpPoint({ type, values: u, grid }: Warp, x: number, y: number)
   }
   if (type === 'noise') {
     const a = (x - n(3)) * n(1) + n(2), b = (y - n(4)) * n(1);
-    return [x + noise2D(n(5))(a, b) * n(0), y + noise2D(n(5) + 7919)(a, b + n(2)) * n(0)];
+    // (The seed's second row takes the place of values[6] in the shader; the layers follow it.)
+    const layers = noiseLayers(u[7]);
+    return [x + layeredNoise2D(n(5), layers)(a, b) * n(0), y + layeredNoise2D(n(5) + 7919, layers)(a, b + n(2)) * n(0)];
   }
   if (type === 'shear') return [x + n(0) * (y - n(3)), y + n(1) * (x - n(2))];
   if (type === 'compress') {
@@ -2521,7 +2526,10 @@ export const deferredEnds: ModifierDef<any> = {
 /** A Noise's warp (one field over the drawing, batch.ts `noise`): also what a Field › Points or a Keep Bounds holding one hands the shader. */
 const noiseWarp = (p: any, b: Bounds): Warp | null => {
   const size = Math.max(b.width, b.height), amount = p.amount * size;
-  return amount && size > 0 ? { type: 'noise', values: [amount, p.scale / size, p.evolution, b.x, b.y, p.seed], size: size / Math.max(0.1, p.scale) } : null;
+  if (!amount || !(size > 0)) return null;
+  // (Pieces as short as the finest layer needs, but never under a thousandth of the drawing.)
+  const layers = noiseLayers(p.layers), wave = size / Math.max(0.1, p.scale);
+  return { type: 'noise', values: [amount, p.scale / size, p.evolution, b.x, b.y, p.seed, 0, layers], size: Math.min(wave, Math.max(wave / 2 ** (layers - 1), size / 40)) };
 };
 warpMakers.set('noise', noiseWarp);
 

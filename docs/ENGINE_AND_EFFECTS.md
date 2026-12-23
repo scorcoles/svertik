@@ -637,10 +637,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `decay`: number, default `1`, 0..5
    - `center`: point, default `[0.5,0.5]`, fraction, not on a 3D solid
    - `along` (**Axis**): "x" | "y" | "z", default `"y"`, not animatable, only on a 3D solid
-17. **`noise`** (Noise, menu Deform): Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal.
+17. **`noise`** (Noise, menu Deform): Moves each point with smooth noise: an organic, hand-drawn look. Layers adds finer noise over it, each layer twice as fine and half as strong: torn paper, coastlines, ink. On a 3D solid it moves the whole surface in space, lit as it is then: stones, clay, dented metal.
    - `amount`: number, default `0.03`, 0..∞, fraction
    - `scale` (**Frequency**): number, default `4`, 0.1..∞
-   - `layers`: number, default `1`, 1..6, only on a 3D solid
+   - `layers`: number, default `1`, 1..6
    - `evolution`: number, default `0`
    - `seed`: seed, default `1`
 18. **`roughen`** (Roughen, menu Deform): Fractal edges on any drawing: `organic` tears the outline (midpoint displacement, like a coastline or torn paper); `koch` turns each segment into a Koch peak, `iterations` times. Curves become straight segments.
@@ -1887,7 +1887,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `color`: color, default `"#1b1f3a"`, only when `marks` is `stain`
    - `tint` (**Amount**): number, default `1`, 0..1, only when `marks` is `stain`
    - `blend`: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity", default `"normal"`, not animatable, only when `marks` is `stain`
-9. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
+9. **`displace`** (Displace, menu Filters): The edges tremble or ripple with organic noise. Evolution makes the noise change smoothly in its place (heat, water, smoke) and is back at its start at every whole number: animate it from 0 to 1 for a loop. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
    - `from` (**Map**): "noise" | "object" | "stripes" | "waves" | "grid", default `"noise"`, not animatable
    - `source` (**Object**): node, default `""`, not animatable, only when `from` is `object`
    - `read`: "brightness" | "red-green", default `"brightness"`, not animatable, only when `from` is `object`
@@ -1898,6 +1898,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `scale`: number, default `40`, 2..500, px, only when `from` is `noise` or `stripes` or `waves` or `grid`
    - `detail`: number, default `2`, 1..6, only when `from` is `noise`
    - `seed`: seed, default `1`, only when `from` is `noise`
+   - `evolution`: number, default `0`, only when `from` is `noise`
    - `area`: "all" | "radial" | "band" | "points", default `"all"`, not animatable
    - `center`: point, default `[0.5,0.5]`, fraction, only when `area` is `radial` or `band`
    - `radius`: number, default `0.3`, 0..2, fraction, only when `area` is `radial` or `band`

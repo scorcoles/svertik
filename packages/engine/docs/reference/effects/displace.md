@@ -2,7 +2,7 @@
 
 `type: "displace"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **Filters**.
 
-The edges tremble or ripple with organic noise. Animate Amount or the seed. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
+The edges tremble or ripple with organic noise. Evolution makes the noise change smoothly in its place (heat, water, smoke) and is back at its start at every whole number: animate it from 0 to 1 for a loop. Stripes, Waves and Grid repeat every Scale px across Pattern angle (0° gives vertical stripes). Phase slides the pattern one repeat per 360°. Direction moves the drawing independently by up to half Amount either way. Map › Object: another object is the map instead (it may be hidden, move, be a photo or carry filters of its own, Ink too): the drawing moves Amount × (value − ½) where the map is, the value its brightness there towards Direction (white pushes it that way, black the other, mid grey leaves it), or with Read › Red-green its red for x and its green for y. Where the map draws nothing, nothing moves.
 
 ## Parameters
 
@@ -18,6 +18,7 @@ The edges tremble or ripple with organic noise. Animate Amount or the seed. Stri
 | `scale` | number | `40` | min 2, max 500, step 1 | unit: px; only when `from` is `noise` or `stripes` or `waves` or `grid` |
 | `detail` | number | `2` | min 1, max 6, step 1 | only when `from` is `noise` |
 | `seed` | seed | `1` | integer | only when `from` is `noise` |
+| `evolution` | number | `0` | step 0.01 | only when `from` is `noise` |
 | `area` | enum | `"all"` | `all`, `radial`, `band`, `points` | not animatable; group: Area |
 | `center` | point | `[0.5,0.5]` | [x, y], fractions of the box (0–1), shown as percentages in the editor | only when `area` is `radial` or `band`; group: Area |
 | `radius` | number | `0.3` | min 0, max 2, step 0.01 | fraction of the drawing size; only when `area` is `radial` or `band`; group: Area |
@@ -47,6 +48,7 @@ Inside a node's `stack` (effects run top to bottom):
     "scale": 40,
     "detail": 2,
     "seed": 1,
+    "evolution": 0,
     "area": "all",
     "center": [
       0.5,

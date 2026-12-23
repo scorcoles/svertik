@@ -35,7 +35,7 @@ export * from './light';
 export * from './interactions';
 export { validateScene, type SceneReport } from './validate';
 export * from './modifiers';
-export { rng, noise2D } from './random';
+export { rng, noise2D, layeredNoise2D, noiseLayers, NOISE_LAYER_SHIFT } from './random';
 export { startStackProfile, stopStackProfile, type StackCost } from './stack-profile';
 export { wireColors, wireBodyKinds, updateWirePatterns, highlightWireRange, wireSelectionPalette, wirePalette, wireCSS, installWire, type WireOptions } from './wire';
 export { effectGuides, drawGuides, type EffectGuide } from './guides';

@@ -2,9 +2,9 @@
 // permutation per seed; here the same noise runs in the vertex shader, with the same permutation tables (a texture,
 // one row per seed), so a shape looks as it would on the CPU while its points are never moved on the CPU: the
 // engine is given a Noise that only marks shapes (`deferredNoise`, Shape.deform), and Clone copies stay instances.
-import { builtins, rng, type ModifierDef, type Shape } from '@svertik/engine';
+import { builtins, NOISE_LAYER_SHIFT, noiseLayers, rng, type ModifierDef, type Shape } from '@svertik/engine';
 import { DataTexture, FloatType, NearestFilter, RedFormat } from 'three';
-import { float, floor, int, ivec2, select, texture, uint } from 'three/tsl';
+import { clamp, exp2, float, floor, int, ivec2, Loop, select, texture, uint } from 'three/tsl';
 import { tuning } from './tuning';
 
 const realNoise = builtins.find((d) => d.type === 'noise')!;
@@ -31,7 +31,7 @@ export const deferredNoise: ModifierDef<any> = {
     const b = ctx.bounds;
     const size = Math.max(b.width, b.height);
     if (p.amount * size === 0 || size === 0) return geo;
-    const params = { amount: p.amount, scale: p.scale, evolution: p.evolution, seed: p.seed } as Record<string, number>;
+    const params = { amount: p.amount, scale: p.scale, evolution: p.evolution, seed: p.seed, layers: noiseLayers(p.layers) } as Record<string, number>;
     return { ...geo, shapes: geo.shapes.map((s: Shape) => (s.deform?.length ? s : { ...s, deform: [{ type: 'noise', params, bounds: { ...b }, before: s.instance?.matrix ?? null }] })) };
   },
 };
@@ -144,5 +144,27 @@ export function noiseNode(tables: NoiseTables): (x: N, y: N, row: N) => N {
     const x1 = g1.add(u.mul(g2.sub(g1)));
     const x2 = g3.add(u.mul(g4.sub(g3)));
     return x1.add(v.mul(x2.sub(x1)));
+  };
+}
+
+/**
+ * The engine's layeredNoise2D: `layers` noises, each twice as fine and half as strong. A plain number is written out;
+ * a node is a loop that runs as many as it says (at least one). Call it inside a shader function.
+ */
+export function layeredNoiseNode(tables: NoiseTables, layers: N | number): (x: N, y: N, row: N) => N {
+  const noise = noiseNode(tables);
+  if (layers === 1) return noise;
+  const [sx, sy] = NOISE_LAYER_SHIFT;
+  return (x, y, row) => {
+    const sum: N = float(0).toVar();
+    if (typeof layers === 'number') {
+      for (let k = 0, f = 1; k < layers; k++, f *= 2) sum.addAssign(noise(x.mul(f).add(k * sx), y.mul(f).add(k * sy), row).div(f));
+      return sum;
+    }
+    Loop({ start: int(0), end: int(clamp(layers.add(0.5), 1, 6)), type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+      const k: N = float(i).toVar(), f: N = exp2(k).toVar();
+      sum.addAssign(noise(x.mul(f).add(k.mul(sx)).toVar(), y.mul(f).add(k.mul(sy)).toVar(), row).div(f));
+    });
+    return sum;
   };
 }

@@ -659,7 +659,9 @@ function periodicImage(kind: string, period: number, degrees: number, phase: num
 }
 
 /**
- * Displacement: the edges tremble or ripple with organic noise. Animate Amount or the seed.
+ * Displacement: the edges tremble or ripple with organic noise. Evolution makes that noise change smoothly in its place
+ * (animate it: heat, water, smoke), and is back where it began at every whole number: 0 → 1 loops with no jump. On the
+ * GPU each gradient of the noise turns on itself; SVG goes round between two noises (same look, not the same pixels).
  * Map › Object: another object (it may be hidden, move, be a photo or carry filters of its own) is the map instead:
  * the drawing moves Amount × (value − ½) where the map is, the value its brightness there, towards Direction
  * (Read › Brightness: white pushes it that way, black the other, mid grey leaves it), or its red and green apart for
@@ -681,12 +683,23 @@ export const displace = defineModifier({
     scale: { type: 'number', default: 40, min: 2, max: 500, step: 1, unit: 'px', label: 'Scale', showIf: { from: ['noise', ...periodicMaps] } },
     detail: { type: 'number', default: 2, min: 1, max: 6, step: 1, label: 'Detail', ramp: false, showIf: { from: ['noise'] } },
     seed: { type: 'seed', default: 1, showIf: { from: ['noise'] } },
+    evolution: { type: 'number', default: 0, step: 0.01, label: 'Evolution', rate: 0.25, showIf: { from: ['noise'] } },
     ...areaOf({ param: 'amount', unit: 'px', max: 200, step: 0.5, defaults: [0, 24] }),
   },
   apply: same,
   filter: (p, io, place) =>
     withArea(p, place, io, (out) => {
       if (p.from !== 'object' && !periodicMaps.some((kind) => kind === p.from)) {
+        const turn = (p.evolution - Math.floor(p.evolution)) * Math.PI * 2;
+        if (turn) {
+          // cos × one noise + sin × another, each about ½ and opaque (their sum is always as strong as one alone).
+          const half = (seed: number, by: number, name: string) =>
+            `<feTurbulence type="fractalNoise" baseFrequency="${n(1 / Math.max(2, p.scale))}" numOctaves="${Math.round(p.detail)}" seed="${Math.round(seed)}" result="${io.id}-${name}"/>` +
+            `<feColorMatrix in="${io.id}-${name}" type="matrix" values="${n(by)} 0 0 0 ${n(0.5 - by / 2)} 0 ${n(by)} 0 0 ${n(0.5 - by / 2)} 0 0 0 0 0.5 0 0 0 0 1" result="${io.id}-${name}"/>`;
+          return half(p.seed, Math.cos(turn), 'n') + half(p.seed + 7919, Math.sin(turn), 'e') +
+            `<feComposite in="${io.id}-n" in2="${io.id}-e" operator="arithmetic" k1="0" k2="1" k3="1" k4="-0.5" result="${io.id}-m"/>` +
+            `<feDisplacementMap in="${io.input}" in2="${io.id}-m" scale="${n(p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
+        }
         return `<feTurbulence type="fractalNoise" baseFrequency="${n(1 / Math.max(2, p.scale))}" numOctaves="${Math.round(p.detail)}" seed="${Math.round(p.seed)}" result="${io.id}-n"/>` +
           `<feDisplacementMap in="${io.input}" in2="${io.id}-n" scale="${n(p.amount)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
       }

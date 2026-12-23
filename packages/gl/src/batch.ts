@@ -6,7 +6,7 @@ import type { InstancedInterleavedBuffer } from 'three';
 import { Texture as Picture, Vector2, Vector3, Vector4 } from 'three';
 import { Fn, abs, atan, attribute, cbrt, clamp, cos, cross, dot, exp, float, floor, instancedBufferAttribute, instanceIndex, int, length, log2, max, min, mix, modelWorldMatrix, normalize, pow, select, sign, sin, smoothstep, sqrt, step, texture, textureSize, uniform, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { noiseNode, type NoiseTables } from './deform';
+import { layeredNoiseNode, noiseNode, type NoiseTables } from './deform';
 import { brightness, reliefStep } from './height';
 import { patternSample, relieved, reliefUniforms, textureUniforms, type ReliefKind, type ReliefUniforms, type TextureLook, type TextureUniforms, type Unbent } from './texture';
 import { adjusted, adjustUniforms, sampled, type AdjustUniforms } from './image';
@@ -299,7 +299,7 @@ export function liftNear(kinds: readonly string[], us: N[][], x: N, y: N, tables
 
 export function warped(kind: string, u: N[], x: N, y: N, tables?: NoiseTables): [N, N] {
   if (kind === 'noise' && tables) {
-    const noise = noiseNode(tables);
+    const noise = layeredNoiseNode(tables, u[7]!);
     const a = x.sub(u[3]!).mul(u[1]!).add(u[2]!).toVar(), b = y.sub(u[4]!).mul(u[1]!).toVar();
     return [x.add(noise(a, b, u[5]!).mul(u[0]!)).toVar(), y.add(noise(a, b.add(u[2]!), u[6]!).mul(u[0]!)).toVar()];
   }
@@ -515,7 +515,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     let stretch: [N, N] | null = null;
     let before: M6 = [m0.x, m0.y, m0.z, m0.w, m1.x, m1.y];
     let after: M6 | null = null;
-    let bend: { amount: N; scale: N; evolution: N } | null = null;
+    let bend: { amount: N; scale: N; evolution: N; layers: N | 1 } | null = null;
     for (const step of program.steps) {
       if (step.type === 'transform') {
         const px = box.x.add(value(step.pivot[0]).mul(box.z)).toVar(), py = box.y.add(value(step.pivot[1]).mul(box.w)).toVar();
@@ -537,7 +537,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         }
         stretch = [sx.toVar(), sy.toVar()];
       } else if (step.type === 'noise') {
-        bend = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution).toVar() };
+        bend = { amount: value(step.amount), scale: value(step.scale), evolution: value(step.evolution).toVar(), layers: step.layers ? value(step.layers) : 1 };
         after = [float(1), float(0), float(0), float(1), float(0), float(0)];
       }
     }
@@ -614,7 +614,7 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     let x: N = x0, y: N = y0;
     if (bend && after) {
       // Noise, as the engine's (modifiers/noise.ts): on the copy's box, by its size.
-      const noise = noiseNode(tables);
+      const noise = layeredNoiseNode(tables, bend.layers);
       const size = max(box.z, box.w).toVar();
       const frequency = bend.scale.div(max(size, float(1e-6))), amount = bend.amount.mul(size);
       const u = x.sub(box.x).mul(frequency).add(bend.evolution).toVar(), v = y.sub(box.y).mul(frequency).toVar();
@@ -644,8 +644,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
     // Where the outline's own point goes, when it is already known (what a warp moves).
     let centred: [N, N] | null = null;
     const uneven = program.steps.some((step) => step.type === 'transform' && !step.even);
-    if (tilt || uneven) {
-      // A copy tilted or stretched more one way than the other: its stroke stays as wide all along it (the engine
+    if (tilt || uneven || bend) {
+      // A copy tilted, bent by Noise or stretched more one way than the other: its stroke stays as wide all along it (the engine
       // strokes the outline as it ends up). The outline's point is placed, and the stroke's pushed from it as far
       // as it is wide, across the outline as placed: the push, which is across it, turns as what is across does.
       const edge = (wx: N, wy: N, det: N, wide: N): [N, N] => {
@@ -655,8 +655,8 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
         return [wx.mul(far), wy.mul(far)];
       };
       const sx: N = stretch ? stretch[0] : float(1), sy: N = stretch ? stretch[1] : float(1);
-      if (tilt) {
-        // How the tilt turns things there, measured a short step away along each axis of the drawing.
+      if (tilt || bend) {
+        // How that turns things there, measured a short step away along each axis of the drawing.
         const step = max(box.z, box.w).mul(2e-3).div(max(scaleOf(before).mul(max(sx, sy)), float(1e-6))).toVar();
         const at = place(mid), alongX = place(vec2(mid.x.add(step), mid.y)), alongY = place(vec2(mid.x, mid.y.add(step)));
         const cx: N = at[0].toVar(), cy: N = at[1].toVar();

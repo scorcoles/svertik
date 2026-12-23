@@ -723,9 +723,9 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
     return { src, axis, limits, weights, material: material(sortPixel(src, at.sub(srcAt.xy).div(srcAt.zw), axis, limits, weights)) };
   })();
   const displace = [1, 2, 3, 4, 5, 6].map((octaves) => {
-    const src = map(), table = map(), reach = uniform(new Vector2()) as N, frequency = uniform(0.025) as N;
-    const n = turbulenceNode(table, point, frequency, octaves);
-    return { src, table, reach, frequency, material: material(read(src, at.add(n.xy.sub(0.5).mul(reach)))) };
+    const src = map(), table = map(), reach = uniform(new Vector2()) as N, frequency = uniform(0.025) as N, turn = uniform(0) as N;
+    const n = turbulenceNode(table, point, frequency, octaves, turn);
+    return { src, table, reach, frequency, turn, material: material(read(src, at.add(n.xy.sub(0.5).mul(reach)))) };
   });
   // The same square, sine and checker signals as periodicImage, sampled in document px.
   const periodic = (() => {
@@ -1690,6 +1690,7 @@ export function createFilters(renderer: WebGPURenderer, debug: 'raw' | 'direct' 
       pass.table.value = tables.of(num(p.seed, 1));
       pass.reach.value.set(amount / size.x, amount / size.y);
       pass.frequency.value = 1 / Math.max(2, num(p.scale, 40));
+      pass.turn.value = (num(p.evolution) - Math.floor(num(p.evolution))) * Math.PI * 2;
       run(pass.material, out);
     } else if (s.type === 'reaction') {
       const spacing = Math.max(4, num(p.spacing, 18)), dense = Math.max(0.2, Math.min(1, num(p.dense, 0.45)));
