@@ -1538,7 +1538,36 @@ export class Editor {
     this.tool = null;
   }
 
-  /** ⇧ + click: adds or removes a node from the selection; the last one added becomes the main one. */
+  /** Where ⇧ + click in the stack counts from: the last one picked alone or with ⌘, while it stays selected. */
+  #anchor: string | null = null;
+
+  /**
+   * ⇧ + click in the stack: every object shown between the one picked before and this one, in place of the selection.
+   * Locked ones are left out, and so is what hangs from a selected group, which goes with it.
+   */
+  selectRange(id: string) {
+    if (!this.scene || this.isLocked(id)) return;
+    const from = this.#anchor && this.isSelected(this.#anchor) ? this.#anchor : this.activeNode?.id;
+    const shown: { id: string; above: string[] }[] = [];
+    const walk = (list: SceneNode[], above: string[]) => {
+      for (const n of list) {
+        if (n.locked) continue;
+        shown.push({ id: n.id, above });
+        if (n.children?.length && !this.isCollapsed(n.id) && !(n.kind === 'group' && (n.composition || n.pack))) walk(n.children, [...above, n.id]);
+      }
+    };
+    walk(this.root, []);
+    const a = shown.findIndex((n) => n.id === from), b = shown.findIndex((n) => n.id === id);
+    if (a < 0 || b < 0) { this.selected = id; return; }
+    const range = shown.slice(Math.min(a, b), Math.max(a, b) + 1), inside = new Set(range.map((n) => n.id));
+    const ids = range.filter((n) => !n.above.some((up) => inside.has(up))).map((n) => n.id);
+    const main = ids.includes(id) ? id : ids[0]!;
+    this.selected = main;
+    this.also = ids.filter((x) => x !== main);
+    this.#anchor = from!;
+  }
+
+  /** ⌘ + click in the stack, ⇧ + click on the canvas: adds or removes a node from the selection; the last one added becomes the main one. */
   toggleSelect(id: string) {
     id = this.packOf(id)?.id ?? id;
     if (this.isLocked(id)) return;
@@ -1550,6 +1579,7 @@ export class Editor {
     } else {
       this.#selected = id;
       this.also = nodes;
+      this.#anchor = id;
     }
   }
 

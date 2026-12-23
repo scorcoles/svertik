@@ -24,6 +24,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 - Color and other effects added with a Clone 3D selected on a 3D solid go after it, where they work, instead of inside it, where they did nothing.
+- In the stack, ⇧ + click selects every object from the one picked before to this one; ⌘ + click adds or removes one.
 - Preset thumbnails no longer freeze the editor: solids are painted whole by the GPU, copies (Clone 3D's too) are kept to a few, they are drawn one at a time, and slow ones stay still when hovered.
 - Transform 3D has X and Y beside its Z (now together under Position) and a Scale, on flat drawings, solids and a Clone 3D's copies, in formulas and inside an Each, Range or Field too.
 - Gravity (Towards and Solids) and Swarm (Avoid) keep to the surface of a solid's copies of different sizes; before, they stopped short of the larger ones.

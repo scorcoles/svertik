@@ -491,7 +491,7 @@
         {depth}
         expanded={!n.locked && (n.kind === 'group' && n.pack ? n.stack.length > n.pack.hidden.length : n.stack.length || n.kind === 'group' || n.children?.length) ? open : undefined}
         selected={editor.isSelected(n.id)}
-        onselect={(e) => { if (!editor.isLocked(n.id)) e.shiftKey || e.metaKey || e.ctrlKey ? editor.toggleSelect(n.id) : (editor.selected = n.id); }}
+        onselect={(e) => { if (!editor.isLocked(n.id)) e.metaKey || e.ctrlKey ? editor.toggleSelect(n.id) : e.shiftKey ? editor.selectRange(n.id) : (editor.selected = n.id); }}
         onexpand={(v) => editor.toggleCollapsed(n.id, v)}
         onremove={n.locked ? undefined : () => editor.remove(n.id)}
         visible={n.visible !== false}

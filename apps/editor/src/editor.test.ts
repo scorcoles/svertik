@@ -105,6 +105,25 @@ describe('Editor', () => {
     e.selected = 'a';
     expect(e.selected).toBe('a');
   });
+  it('selects every object between two in the stack', () => {
+    const e = new Editor(), shape = (id: string, more: object = {}) => ({ kind: 'shape' as const, id, name: id, stack: [], shape: 'ellipse', params: {}, ...more });
+    e.scene = { version: 1, objects: [shape('a'), shape('b'), shape('lock', { locked: true }), { kind: 'group', id: 'g', name: 'g', stack: [], children: [shape('g1'), shape('g2')] }, shape('c'), shape('d')] } as NonNullable<Editor['scene']>;
+    const picked = () => e.selectedNodes.map((n) => n.id).sort();
+    e.selected = 'a';
+    e.selectRange('c');
+    expect(picked()).toEqual(['a', 'b', 'c', 'g']);
+    expect(e.selected).toBe('c');
+    // From the same one each time, up or down.
+    e.selectRange('b');
+    expect(picked()).toEqual(['a', 'b']);
+    e.selected = 'd';
+    e.selectRange('g2');
+    expect(picked()).toEqual(['c', 'd', 'g2']);
+    // From the last one added with ⌘.
+    e.toggleSelect('a');
+    e.selectRange('b');
+    expect(picked()).toEqual(['a', 'b']);
+  });
   it('packs several objects as a group of them', () => {
     const e = new Editor();
     e.scene = { version: 1, objects: ['a', 'b'].map((id) => ({ kind: 'shape' as const, id, name: id, stack: [], shape: 'ellipse', params: {} })) };
