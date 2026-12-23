@@ -6,7 +6,7 @@ const KEEPS = new Set(['clone3d', 'rotate3d', 'ends']);
  * Effects that bend a solid: they move every point of its surface in space, and it stays one solid, lit as it is
  * after. Each only says where a point goes (see bentSolid in solidmesh.ts).
  */
-export const SOLID_BENDERS: ReadonlySet<string> = new Set(['noise', 'chisel', 'twist']);
+export const SOLID_BENDERS: ReadonlySet<string> = new Set(['noise', 'chisel', 'twist', 'bend']);
 
 /**
  * What an effect at `index` of a stack gets in space: `solid` (faces of a 3D shape, Extrude, Revolve, Inflate or Polyhedron),

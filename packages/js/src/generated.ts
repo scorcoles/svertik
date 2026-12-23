@@ -939,9 +939,13 @@ export interface BendParams {
   angle?: Num;
   /** Default "horizontal". */
   axis?: "horizontal" | "vertical";
+  /** Axis. Default "y". */
+  along?: "x" | "y" | "z";
+  /** Direction. Default 0. */
+  direction?: Num;
 }
 
-/** Bend. Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪). */
+/** Bend. Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪). A 3D solid is bent whole along its Axis, into a horseshoe or a ring, its ends going towards Direction. */
 export function bend(params?: BendParams, ...rest: EffectRest<BendParams>): Effect<BendParams>;
 export function bend(name: string, params?: BendParams, ...rest: EffectRest<BendParams>): Effect<BendParams>;
 export function bend(...args: unknown[]): Effect<BendParams> { return effect<BendParams>("bend", ...(args as [])); }
@@ -4709,7 +4713,7 @@ declare module './core' {
     /** Twist. A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. A 3D solid is wrung along its Axis instead, as a rag or a barley-sugar column: Angle is the turn from one end to the other, its middle staying still. */
     twist(params?: TwistParams, ...rest: EffectRest<TwistParams>): this;
     twist(name: string, params?: TwistParams, ...rest: EffectRest<TwistParams>): this;
-    /** Bend. Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪). */
+    /** Bend. Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪). A 3D solid is bent whole along its Axis, into a horseshoe or a ring, its ends going towards Direction. */
     bend(params?: BendParams, ...rest: EffectRest<BendParams>): this;
     bend(name: string, params?: BendParams, ...rest: EffectRest<BendParams>): this;
     /** Bones. A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). Each bone turns on its joint (relative to the previous one) and drags what is around it; at each joint the drawing bends round an arc, keeping its thickness, and Smooth sets how long that arc is. With a Target, the angles are solved (IK) so the tip reaches it. */

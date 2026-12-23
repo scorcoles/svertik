@@ -6,8 +6,9 @@ import { rng } from './random';
  * works out on the GPU (svertikGL, bends.ts) as `bendsMove` does here. Noise: least corner of its box (3), waves per px,
  * amount in px, evolution, seed (hashed to 24 bits), layers. Chisel: how many of its `planes` cut (the last one as deep as
  * what is left over a whole number) and how deep in px. Twist: the middle of its box (3), radians per px and the axis (3).
+ * Bend: the middle of its box (3), radians per px (never 0), which way its ends go (3) and which axis is bent (0–2).
  */
-export interface SolidBend { type: 'noise' | 'chisel' | 'twist'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
+export interface SolidBend { type: 'noise' | 'chisel' | 'twist' | 'bend'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
 
 /** The most planes a Chisel cuts with. */
 export const MOST_CUTS = 64;
@@ -71,6 +72,14 @@ export function bendsMove(bends: readonly SolidBend[]): (x: number, y: number, z
         const [mx, my, mz, rate, kx, ky, kz] = values as [number, number, number, number, number, number, number];
         const a = x - mx, b = y - my, c = z - mz, along = a * kx + b * ky + c * kz, cos = Math.cos(along * rate), sin = Math.sin(along * rate), still = along * (1 - cos);
         x = mx + a * cos + (ky * c - kz * b) * sin + kx * still; y = my + b * cos + (kz * a - kx * c) * sin + ky * still; z = mz + c * cos + (kx * b - ky * a) * sin + kz * still;
+        continue;
+      }
+      if (type === 'bend') {
+        const [mx, my, mz, rate, dx, dy, dz, axis] = values as [number, number, number, number, number, number, number, number];
+        const a = x - mx, b = y - my, c = z - mz, along = axis === 0 ? a : axis === 1 ? b : c, side = a * dx + b * dy + c * dz, turn = along * rate, sin = Math.sin(turn), half = Math.sin(turn / 2);
+        // (How much further along the axis it goes, and how much further to the side its ends go to.)
+        const on = sin / rate - side * sin - along, out = 2 * half * half * (1 / rate - side);
+        x += dx * out + (axis === 0 ? on : 0); y += dy * out + (axis === 1 ? on : 0); z += dz * out + (axis === 2 ? on : 0);
         continue;
       }
       const [x0, y0, z0, f, amount, evolution, seed, layers] = values;

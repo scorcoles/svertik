@@ -562,9 +562,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `radius`: number, default `0.6`, 0..2, fraction, not on a 3D solid
    - `angle`: angle, default `90`
    - `axis`: "x" | "y" | "z", default `"y"`, not animatable, only on a 3D solid
-7. **`bend`** (Bend, menu Deform): Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪).
+7. **`bend`** (Bend, menu Deform): Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪). A 3D solid is bent whole along its Axis, into a horseshoe or a ring, its ends going towards Direction.
    - `angle`: angle, default `90`
-   - `axis`: "horizontal" | "vertical", default `"horizontal"`, not animatable
+   - `axis`: "horizontal" | "vertical", default `"horizontal"`, not animatable, not on a 3D solid
+   - `along` (**Axis**): "x" | "y" | "z", default `"y"`, not animatable, only on a 3D solid
+   - `direction`: angle, default `0`, only on a 3D solid
 8. **`bones`** (Bones, menu Experimental): A chain of 2 to 6 bones from Start to End, each with its own length (relative to the others). Each bone turns on its joint (relative to the previous one) and drags what is around it; at each joint the drawing bends round an arc, keeping its thickness, and Smooth sets how long that arc is. With a Target, the angles are solved (IK) so the tip reaches it.
    - `segments`: number, default `3`, 2..6
    - `angle1` (**Bone 1**): angle, default `12`, only when `ik` is `false`
@@ -2541,6 +2543,10 @@ After a solid, `chisel` (3D menu) strikes it flat here and there, as a stone is 
 ### Twist on solids (columns, drills)
 
 After a solid, `twist` wrings it along its own `axis` (`x`, `y` or `z`, solids only; `y`, up and down, by default) instead of whirling the picture: `angle` is the whole turn from one end to the other, half each way, so the middle stays still. Center and Radius don't count there. It works as Noise on solids does, and chains with it and with Chisel: animating Angle costs next to nothing and never cuts the solid again. A barley-sugar column: a tall `prism` of 4 sides or an extruded star along `z`, Twist `{ "angle": 360 }`. A ball or a cylinder twisted about its own axis looks the same but for what is painted on it.
+
+### Bend on solids (arches, horseshoes, rings)
+
+After a solid, `bend` curves it whole along its own `along` axis (`x`, `y` or `z`; `y`, up and down, by default) into an arc of `angle` degrees: 180 is a horseshoe, 360 closes it into a ring. `direction` turns the way its ends go about that axis (0: to the right along `y`, down along `x` and `z`); animate it and the solid sways round. The middle stays where it was and the length along the middle is kept, so the outside stretches and the inside shrinks: a solid thicker than its arc's radius goes through itself. `axis` is the flat drawing's and doesn't count there. It works as Twist on solids does, chained with it, Noise and Chisel in any order: Twist and then Bend is a twisted handle. Animating Angle or Direction costs next to nothing.
 
 ### Bevel (round or flat edges)
 

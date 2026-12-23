@@ -2,6 +2,14 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Added
+- Bend on 3D solids: curves them whole along an Axis, up to a horseshoe or a ring, their ends towards any Direction.
+
+### Fixed
+- The edges of a Chisel stay clean when a Twist comes after it.
+
 ## 0.0.84
 
 ### Added

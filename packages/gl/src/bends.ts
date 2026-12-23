@@ -69,6 +69,12 @@ function twisted(at: N, one: N, two: N): void {
   const v: N = at.sub(one.xyz).toVar(), along: N = dot(v, two.xyz).toVar(), turn: N = along.mul(one.w).toVar(), c: N = cos(turn).toVar();
   at.assign(one.xyz.add(v.mul(c)).add((cross(two.xyz, v) as N).mul(sin(turn))).add(two.xyz.mul(along.mul(c.oneMinus()))));
 }
+/** Bends a point along one axis into an arc, its ends going one way. */
+function arched(at: N, one: N, two: N): void {
+  const axis: N = max(0, abs(vec3(two.w).sub(vec3(0, 1, 2))).oneMinus()).toVar(), v: N = at.sub(one.xyz).toVar(), along: N = dot(v, axis).toVar(), side: N = dot(v, two.xyz).toVar();
+  const turn: N = along.mul(one.w).toVar(), half: N = sin(turn.mul(0.5)).toVar(), from: N = one.w.reciprocal().sub(side).toVar();
+  at.addAssign(axis.mul(from.mul(sin(turn)).sub(along)).add(two.xyz.mul(half.mul(half).mul(2).mul(from))));
+}
 function noised(at: N, one: N, two: N, layers: number): void {
   const seed: N = uint(two.z), q: N = at.sub(one.xyz).mul(one.w).add(vec3(two.y, 0, 0)).toVar(), amount: N = two.x;
   for (let i = 0; i < layers; i++) {
@@ -77,34 +83,51 @@ function noised(at: N, one: N, two: N, layers: number): void {
   }
 }
 
-/** The last chisel of a solid, whose edges are found at each pixel: where the point is and leans before it, and how much what comes after it leans it. */
-export interface Cut { at: N; normal: N; after: N; value: N }
+/** What a bend that turns the solid (no small matter for its cuts, as a noise is) does to a point; null for the others. */
+const turning = (type: SolidBend['type'], one: N, two: N): ((at: N) => void) | null => (type === 'twist' ? (at) => twisted(at, one, two) : type === 'bend' ? (at) => arched(at, one, two) : null);
+/** A point and two beside it, `e` away along a surface that faces `n`. */
+function beside(at: N, n: N, e: N): N[] {
+  const side: N = mix(vec3(1, 0, 0), vec3(0, 1, 0), step(0.7, abs(n.x))), a: N = normalize(cross(n, side)).toVar(), b: N = cross(n, a);
+  return [at, at.add(a.mul(e)), at.add(b.mul(e))].map((q: N) => q.toVar());
+}
+/** What way the surface through three such points faces; where a cut leaves a side no width, as it did. */
+const facing = ([p, q, r]: N[], n: N, e: N): N => normalize((cross(q.sub(p), r.sub(p)) as N).div(e.mul(e)).add(n.mul(0.03)));
+
+/**
+ * The last chisel of a solid, whose edges are found at each pixel: where the point is and leans before it, the bends that
+ * turn it after (worked out at the pixel too), and how much the noises after it lean it.
+ */
+export interface Cut { at: N; normal: N; after: N; value: N; size: N; turns: ((at: N) => void)[] }
 /** A point and what way its surface faces there, after the bends of `look`; `values`: two vec4 for each. */
 export function bent(look: string, values: readonly N[], point: N, normal: N, size: N): { at: N; normal: N; cut: Cut | null } {
   const bends = bendsOf(look), last = bends.reduce((found, { type }, b) => (type === 'chisel' ? b : found), -1);
-  // (Columns: where it goes and what way it leans; the same before the last chisel, and how it leans right after it.)
+  // (Columns: where it goes and what way it leans; the same before the last chisel, and how it would lean with no noise after it.)
   const [all, more] = [0, 1].map((which) => (Fn(() => {
     // (Where two points beside it along the surface go says how it leans now; where a cut leaves a side no width, it leans as it did.)
-    const n: N = normalize(normal).toVar(), side: N = mix(vec3(1, 0, 0), vec3(0, 1, 0), step(0.7, abs(n.x))), a: N = normalize(cross(n, side)).toVar(), b: N = cross(n, a).toVar();
-    const e: N = size.mul(0.004).toVar(), points: N[] = [point, point.add(a.mul(e)), point.add(b.mul(e))].map((q: N) => q.toVar());
-    const leaning = (): N => normalize((cross(points[1].sub(points[0]), points[2].sub(points[0])) as N).div(e.mul(e)).add(n.mul(0.03))).toVar();
+    const n: N = normalize(normal).toVar(), e: N = size.mul(0.004).toVar(), points = beside(point, n, e), leaning = (): N => facing(points, n, e).toVar();
     const kept: N[] = [];
     bends.forEach(({ type, layers }, k) => {
-      if (which && k > last) return;
+      // (After it, without the noises: what they add is the difference.)
+      if (which && k > last && type === 'noise') return;
       if (which && k === last) kept.push(points[0].toVar(), leaning());
-      for (const q of points) if (type === 'chisel') pressed(q, values[k * 2]!); else if (type === 'twist') twisted(q, values[k * 2]!, values[k * 2 + 1]!); else noised(q, values[k * 2]!, values[k * 2 + 1]!, layers);
+      for (const q of points) if (type === 'chisel') pressed(q, values[k * 2]!); else if (type !== 'noise') turning(type, values[k * 2]!, values[k * 2 + 1]!)!(q); else noised(q, values[k * 2]!, values[k * 2 + 1]!, layers);
     });
     return which ? mat3(kept[0], kept[1], leaning()) : mat3(points[0], leaning(), vec3(0, 0, 0));
   }) as N));
   const both: N = all!();
   if (last < 0) return { at: both.element(0), normal: both.element(1), cut: null };
   const before: N = more!();
-  return { at: both.element(0), normal: both.element(1), cut: { at: before.element(0), normal: before.element(1), after: last === bends.length - 1 ? null : both.element(1).sub(before.element(2)), value: values[last * 2]! } };
+  return { at: both.element(0), normal: both.element(1), cut: { at: before.element(0), normal: before.element(1), after: bends.slice(last + 1).some(({ type }) => type === 'noise') ? both.element(1).sub(before.element(2)) : null, value: values[last * 2]!, size, turns: bends.flatMap(({ type }, k) => (k > last ? turning(type, values[k * 2]!, values[k * 2 + 1]!) ?? [] : [])) } };
 }
 
 /** What way a chiselled solid leans at a pixel: as the last plane that cuts there, or as it did before (call it inside a Fn). */
-export function cutNormal({ value }: Cut, at: N, normal: N, after: N): N {
+export function cutNormal({ value, size, turns }: Cut, at: N, normal: N, after: N): N {
   const q: N = at.toVar(), n: N = normalize(normal).toVar();
   pressed(q, value, (way, over) => { n.assign(select(over.greaterThan(0), way, n)); });
+  if (turns.length) {
+    const e: N = size.mul(0.004).toVar(), points = beside(q, n, e);
+    for (const turn of turns) points.forEach(turn);
+    n.assign(facing(points, n, e));
+  }
   return after ? n.add(after) : n;
 }

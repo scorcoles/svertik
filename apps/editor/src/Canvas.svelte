@@ -1882,8 +1882,8 @@
     if (cornerTypes.has(m.type)) return drawingGizmo(m.type, liveParams(m), refBox(info));
     const doc = editor.scene?.document;
     const frame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : undefined;
-    // (Twist's circle and arc are the whirl's: a solid is wrung along an axis.)
-    const g = m.type === 'twist' && editor.in3d(m.id) === 'solid' ? null : gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
+    // (Twist's circle and Bend's arc are the flat drawing's: a solid is wrung or bent along an axis of its own.)
+    const g = (m.type === 'twist' || m.type === 'bend') && editor.in3d(m.id) === 'solid' ? null : gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
     // Gravity on solids: the room they fall in, in perspective, instead of the flat floor line; dragging its floor
     // (or the handle) moves it up and down. (Its turn is a flat floor's: not there.)
     const room = m.type === 'gravity' && editor.infos ? gravityRoom(m.id) : undefined;

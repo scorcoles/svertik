@@ -27,3 +27,25 @@ describe('Twist on a solid', () => {
     expect(drawn('cube', [twist()], false).shapes.length).toBeGreaterThan(100);
   }, 20000);
 });
+
+describe('Bend on a solid', () => {
+  const bend = (params: object = {}) => ({ id: 'b', type: 'bend', params });
+  it('makes an arc of its axis, as long as it was, its ends towards Direction', () => {
+    for (const [k, along] of (['x', 'y', 'z'] as const).entries()) for (const direction of [0, 90, 200]) {
+      const bends = batch(bend({ angle: 180, along, direction })).bends!, [mx, my, mz, rate, ...way] = bends[0]!.values as number[], mid = [mx!, my!, mz!], move = bendsMove(bends);
+      const from = (on: number) => { const p = [...mid]; p[k]! += on; return move(p[0]!, p[1]!, p[2]!).map((v, i) => v - mid[i]!); };
+      const radius = 1 / rate!, end = from((Math.PI / 2) * radius);
+      from(0).forEach((v) => expect(v).toBeCloseTo(0, 6));
+      // (Half a circle: each end a radius along and a radius to the side.)
+      end.forEach((v, i) => expect(v).toBeCloseTo((i === k ? radius : 0) + way[i]! * radius, 5));
+      expect(Math.hypot(...way.slice(0, 3))).toBeCloseTo(1, 6);
+      expect(way[k]).toBe(0);
+    }
+  });
+  it('is as it was at 0, on the same mesh as bent, and chains after a Twist', () => {
+    const still = batch(bend({ angle: 0 })), [x, y, z] = bendsMove(still.bends!)(80, -90, 70);
+    [x - 80, y + 90, z - 70].forEach((v) => expect(Math.abs(v)).toBeLessThan(0.01));
+    expect(still.body).toBe(batch(bend({ angle: 300 })).body);
+    expect(batch(twist(), bend()).bends!.map((b) => b.type)).toEqual(['twist', 'bend']);
+  });
+});
