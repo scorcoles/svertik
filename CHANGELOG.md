@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Fixed
+- Resizing several selected objects, centring one and placing one in the document no longer freeze the editor in scenes with simulations: only what they need is measured.
+
 ## 0.0.89
 
 ### Added

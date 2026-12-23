@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, placementOf, bounds, builtins, createEngine, validateScene, DEFAULT_DURATION, type SceneV1 } from '@svertik/engine';
+import { apply, placementOf, bounds, builtins, createEngine, validateScene, DEFAULT_DURATION, type SceneV1, walkNodes } from '@svertik/engine';
 import { Editor, locateNode } from './editor.svelte';
 import { samples } from './samples';
 
@@ -1498,6 +1498,27 @@ describe('Scale multiple objects', () => {
     expect(e.scene!.objects.find(n => n.id === a)!.transform).toMatchObject({ x: -150, scale: 3 });
     expect(e.scene!.objects.find(n => n.id === b)!.transform).toMatchObject({ x: 150, scale: 3 });
     e.undo(); expect(e.scene!.objects.find(n => n.id === a)!.transform?.scale ?? 1).toBe(1);
+  });
+  it('does not work the rest of the scene out again, nor take a layer for a group', () => {
+    const { e, a, b } = setup();
+    e.addShape('platonic', { radius: 10 }, { x: 0, y: 300 }); const pile = e.selected!;
+    e.scene!.objects.find(n => n.id === pile)!.stack.push({ id: 'many', type: 'clone3d', params: { columns: 6, rows: 6, layers: 6 } }, { id: 'fall', type: 'gravity', params: { collisions: true, time: 20 } });
+    e.addLayer();
+    e.selected = b; e.also = [a];
+    const start = performance.now();
+    e.scaleSelection(2);
+    e.centerNode(b);
+    e.setNodePosition(b, [30, 40], 'world');
+    expect(performance.now() - start).toBeLessThan(1000);
+    const node = (id: string) => [...walkNodes(e.scene!.objects)].find(({ node }) => node.id === id)!.node;
+    expect(node(a).transform).toMatchObject({ x: -100, scale: 2 });
+    expect(node(b).transform).toMatchObject({ x: 30, y: 40, scale: 2 });
+    // In an ordinary group with a pile beside it: only the group, and still.
+    e.selected = a; e.also = [pile]; e.group(); e.selected = a; e.also = [b];
+    const again = performance.now();
+    e.scaleSelection(1.5);
+    expect(performance.now() - again).toBeLessThan(1500);
+    expect(node(a).transform?.scale).toBe(3);
   });
   it('does not scale a child twice when its parent is also selected', () => {
     const { e, a } = setup(); e.selected = a; e.group(); const group = e.selected!;

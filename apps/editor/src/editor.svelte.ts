@@ -51,6 +51,7 @@ import {
   rng,
   toSVG,
   walkNodes,
+  onlyFor,
   type Animation,
   type ViewportFit,
   viewportFit,
@@ -467,6 +468,10 @@ export const IMAGE_EFFECTS = new Set([
   'followpath', 'lookat', 'arrange', 'hop', 'swarm', 'gravity', 'rigidbody',
   'spherize', 'twist', 'cylinder', 'wave', 'bend', 'ripple', 'taper', 'compress', 'perspective', 'fold', 'keepbounds',
 ]);
+
+const isLayer = (n: SceneNode): boolean => n.kind === 'group' && !!n.layer;
+/** Where a node is in its layer, before a 3D camera looks at it. */
+const inLayer = (info: NodeInfo | undefined): NodeInfo | undefined => (info?.placed ? { ...info, ...info.placed } : info);
 
 export class Editor {
   #rootScene = $state<SceneV1 | null>(null);
@@ -2851,20 +2856,35 @@ export class Editor {
     this.record();
   }
 
+  /**
+   * To try placements out: a copy of the scene as it is now where only what `ids` hang from is worked out, with no
+   * simulations (they would run again from zero: seconds, for a pile of solids), and where a node of it ends up.
+   */
+  #trial(ids: readonly string[]): { scene: SceneV1; info(id: string): NodeInfo | undefined } {
+    const scene = $state.snapshot(this.scene) as SceneV1;
+    scene.at = this.time;
+    const tops = scene.objects.flatMap((n) => (n.kind === 'group' && n.layer ? n.children : [n]));
+    const needed = new Set(ids.flatMap((id) => onlyFor({ ...scene, objects: tops }, id).objects.map((n) => n.id)));
+    // (Hidden, not taken away: formulas may read them.)
+    for (const n of tops) if (!needed.has(n.id) && n.kind !== 'camera') n.visible = false;
+    const still = (list: ModifierInstance[]): void => list.forEach((m) => { if (registry.get(m.type)?.history) m.enabled = false; still(m.children ?? []); });
+    for (const { node } of walkNodes(scene.objects)) still(node.stack ?? []);
+    const engine = createEngine(builtins);
+    return { scene, info: (id) => inLayer(engine.evaluateDocument(scene).nodes.get(id)) };
+  }
+
   /** Set the placement origin in local or canvas coordinates, including moving group pivots. */
   setNodePosition(id: string, target: [number, number], space: 'local' | 'world' = 'local') {
     if (!this.scene || this.isLocked(id) || !target.every(Number.isFinite)) return;
     const at = locateNode(this.scene.objects, id);
     if (!at || at.node.kind === 'effector') return;
     let [x, y] = target;
-    if (space === 'world' && at.parent) {
-      const scene = $state.snapshot(this.scene) as SceneV1;
-      scene.at = this.time;
-      const probe = locateNode(scene.objects, id)!.node;
-      const engine = createEngine(builtins);
+    if (space === 'world' && at.parent && !isLayer(at.parent)) {
+      const trial = this.#trial([id]);
+      const probe = locateNode(trial.scene.objects, id)!.node;
       const measure = (px: number, py: number) => {
         probe.transform = { ...probe.transform, x: px, y: py };
-        const parent = engine.evaluateDocument(scene).nodes.get(at.parent!.id);
+        const parent = trial.info(at.parent!.id);
         return parent ? apply(parent.matrix, [px, py]) : null;
       };
       const p = placementOf(at.node);
@@ -2908,16 +2928,14 @@ export class Editor {
     const p = placementOf(at.node);
     let x = p.x + targetX - (info.box.x + info.box.width / 2);
     let y = p.y + targetY - (info.box.y + info.box.height / 2);
-    if (at.parent) {
+    if (at.parent && !isLayer(at.parent)) {
       // Group pivots follow their children's bounds. Probe the actual result rather than
       // treating the parent's matrix as fixed while its child moves.
-      const scene = $state.snapshot(this.scene) as SceneV1;
-      scene.at = this.time;
-      const probe = locateNode(scene.objects, id)!.node;
-      const engine = createEngine(builtins);
+      const trial = this.#trial([id]);
+      const probe = locateNode(trial.scene.objects, id)!.node;
       const measure = (px: number, py: number) => {
         probe.transform = { ...probe.transform, x: px, y: py };
-        const box = engine.evaluateDocument(scene).nodes.get(id)!.box;
+        const box = trial.info(id)!.box;
         return [box.x + box.width / 2, box.y + box.height / 2];
       };
       x = p.x;
@@ -2953,20 +2971,23 @@ export class Editor {
       while (parent) { if (ids.has(parent.id)) return false; parent = locateNode(this.scene!.objects, parent.id)?.parent; }
       return true;
     });
-    const scene = $state.snapshot(this.scene) as SceneV1; scene.at = this.time;
-    const doc = createEngine(builtins).evaluateDocument(scene);
-    const boxes = roots.flatMap(n => { const info = doc.nodes.get(n.id); return info ? [info.box] : []; });
+    // Where each one is: as the canvas has it. In ordinary groups, as the trials below measure it.
+    const inGroup = (n: SceneNode) => { const parent = locateNode(this.scene!.objects, n.id)?.parent; return !!parent && !isLayer(parent) && !(parent.kind === 'group' && parent.composition); };
+    const seen = !roots.some(inGroup) && roots.every(n => this.infos.has(n.id));
+    const trial = seen ? null : this.#trial(roots.map(n => n.id));
+    const at = new Map(roots.flatMap(n => { const up = locateNode(this.scene!.objects, n.id)?.parent; return up ? [n.id, up.id] : [n.id]; }).map(id => [id, trial ? trial.info(id) : inLayer(this.infos.get(id))]));
+    const boxes = roots.flatMap(n => { const info = at.get(n.id); return info ? [info.box] : []; });
     if (!boxes.length) return null;
     const x0 = Math.min(...boxes.map(b => b.x)), y0 = Math.min(...boxes.map(b => b.y));
     const x1 = Math.max(...boxes.map(b => b.x + b.width)), y1 = Math.max(...boxes.map(b => b.y + b.height));
     const center: [number, number] = [(x0 + x1) / 2, (y0 + y1) / 2];
     const initial = roots.flatMap(n => {
-      const info = doc.nodes.get(n.id); if (!info) return [];
+      const info = at.get(n.id); if (!info) return [];
       const p = placementOf(n), q = apply(info.matrix, pivotPoint(info.bounds, p.pivot));
       const parent = locateNode(this.scene!.objects, n.id)?.parent;
-      const matrix = parent && doc.nodes.get(parent.id)?.matrix;
+      const matrix = parent && at.get(parent.id)?.matrix;
       const toParent = matrix ? invert(matrix) : [1, 0, 0, 1, 0, 0];
-      return [{ id: n.id, p, q, toParent, nested: !!parent && !(parent.kind === 'group' && parent.composition) }];
+      return [{ id: n.id, p, q, toParent, nested: inGroup(n) }];
     });
     return (factor: number) => {
       if (!this.scene || !Number.isFinite(factor)) return;
@@ -2980,10 +3001,9 @@ export class Editor {
       // Ordinary groups pivot around changing child bounds. Solve their placement response in
       // document space rather than assuming their parent matrix stays fixed during the resize.
       if (initial.some(item => item.nested)) {
-        const probe = $state.snapshot(this.scene) as SceneV1; probe.at = this.time;
-        const engine = createEngine(builtins);
+        const { scene: probe, info: infoOf } = this.#trial(initial.map(item => item.id));
         const measure = (id: string) => {
-          const info = engine.evaluateDocument(probe).nodes.get(id)!;
+          const info = infoOf(id)!;
           const n = locateNode(probe.objects, id)!.node;
           return apply(info.matrix, pivotPoint(info.bounds, placementOf(n).pivot));
         };
