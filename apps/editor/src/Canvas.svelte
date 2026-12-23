@@ -1883,7 +1883,7 @@
     const doc = editor.scene?.document;
     const frame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : undefined;
     // (Their handles are the flat drawing's: a solid is bent in its own space.)
-    const g = ['twist', 'bend', 'taper', 'spherize'].includes(m.type) && editor.in3d(m.id) === 'solid' ? null : gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
+    const g = ['twist', 'bend', 'taper', 'spherize', 'wave', 'ripple'].includes(m.type) && editor.in3d(m.id) === 'solid' ? null : gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
     // Gravity on solids: the room they fall in, in perspective, instead of the flat floor line; dragging its floor
     // (or the handle) moves it up and down. (Its turn is a flat floor's: not there.)
     const room = m.type === 'gravity' && editor.infos ? gravityRoom(m.id) : undefined;

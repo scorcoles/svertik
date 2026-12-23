@@ -61,7 +61,7 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 /** The effects that make a solid, and those that take one the GPU draws whole (solids.ts) and leave it so. */
 /** The keepers that only repaint or finish a solid: after a Gravity they do it to what falls. */
 const REPAINTS = ['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', ...SOLID_BENDERS];
-const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
+const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['crack', 'bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
 /**
  * On the GPU a solid is always drawn whole: its makers always make it so, those that keep it take it as it is, and
  * any other effect that needs its faces takes it apart itself, which is counted (the debug panel shows it: that is
@@ -77,7 +77,7 @@ const solids = (d: ModifierDef<any>, filters: ReadonlySet<string>): ModifierDef<
   ? { ...d, apply: (geo, p, ctx) => d.apply(geo, p, { ...ctx, solids: true }) }
   : KEEPERS.includes(d.type)
     // (One that has been moved since is a drawing of its faces.)
-    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d']), ...(REPAINTS.includes(d.type) ? ['gravity'] : [])], apply: (geo, p, ctx) => d.apply(isOneSolid(geo) && geo.solid3d?.shapes !== geo.shapes ? solidsApart(geo, transformGeo) : geo, p,
+    ? { ...d, batchesOf: [...(d.batchesOf ?? []), ...MAKERS, ...(d.type === 'clone3d' ? [] : ['clone3d']), ...(REPAINTS.includes(d.type) ? ['gravity', 'crack'] : ['gravity', 'clone3d', 'rotate3d'].includes(d.type) ? ['crack'] : [])], apply: (geo, p, ctx) => d.apply(isOneSolid(geo) && geo.solid3d?.shapes !== geo.shapes ? solidsApart(geo, transformGeo) : geo, p,
       // (A Clone 3D of a Random Instance's solids, which come as faces, makes them whole when nothing after it needs faces.)
       d.type === 'clone3d' || (d.type === 'gravity' && ctx.final && (ctx.following ?? ['?']).every((t) => KEEPERS.includes(t) || filters.has(t))) ? { ...ctx, solids: true } : ctx) }
     : filters.has(d.type) ? d : { ...d, apply: (geo, p, ctx) => d.apply(apart(d.type, geo), p, ctx) };

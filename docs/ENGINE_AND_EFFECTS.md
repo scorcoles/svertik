@@ -620,17 +620,20 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 14. **`shear`** (Shear, menu Deform): Slants the drawing: X shifts with the height and Y with the width, around the center.
    - `x` (**Shear X**): angle, default `20`
    - `y` (**Shear Y**): angle, default `0`
-15. **`wave`** (Wave, menu Deform): Makes the drawing wavy: moves each point across the direction of the wave.
+15. **`wave`** (Wave, menu Deform): Makes the drawing wavy: moves each point across the direction of the wave. A 3D solid sways whole, in space: the wave runs along its Axis and goes Towards any side round it (animate Phase: a tentacle, a flag of stone).
    - `amplitude`: number, default `0.05`, 0..0.5, fraction
    - `wavelength`: number, default `0.5`, 0.01..2, fraction
    - `phase`: angle, default `0`
-   - `direction`: angle, default `0`
-16. **`ripple`** (Ripple, menu Deform): Concentric waves from a point, like a drop in water; they fade with the distance.
+   - `direction`: angle, default `0`, not on a 3D solid
+   - `along` (**Axis**): "x" | "y" | "z", default `"y"`, not animatable, only on a 3D solid
+   - `towards`: angle, default `0`, only on a 3D solid
+16. **`ripple`** (Ripple, menu Deform): Concentric waves from a point, like a drop in water; they fade with the distance. A 3D solid rises and falls along its Axis, in rings round it: a slab like the water a drop falls in (an Extrude: Axis z).
    - `amplitude`: number, default `0.03`, 0..0.2, fraction
    - `wavelength`: number, default `0.15`, 0.02..1, fraction
    - `phase`: angle, default `0`
    - `decay`: number, default `1`, 0..5
-   - `center`: point, default `[0.5,0.5]`, fraction
+   - `center`: point, default `[0.5,0.5]`, fraction, not on a 3D solid
+   - `along` (**Axis**): "x" | "y" | "z", default `"y"`, not animatable, only on a 3D solid
 17. **`noise`** (Noise, menu Deform): Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal.
    - `amount`: number, default `0.03`, 0..∞, fraction
    - `scale` (**Frequency**): number, default `4`, 0.1..∞
@@ -997,28 +1000,29 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `order`: "back" | "front", default `"back"`, not animatable
    - `follow` (**Follow placement**): boolean, default `true`
    - `loop`: boolean, default `false`
-12. **`crack`** (Crack, menu Cut): Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. Polygons pattern: the shape breaks into pieces of Sides sides (3: triangles; 4: four-sided pieces; 5 to 8: cells of up to that many, since no more than six can fill a surface evenly), Size px across by the Point and Grading times larger far from it. Growth is how far the break has got; the pieces are elements in order from the Point. Break › Vector, for Impact and Polygons, draws a break vector from the Point to Towards (two handles on the canvas, joined by an arrow): the break goes that way and not all around, within Opening degrees around the vector, and no further than its end. Impact cracks fan out along it; in Polygons, what lies outside stays whole, in one piece. That whole piece is the last element, after the loose ones: a Range with a Ramp down falloff, or a Stagger, with an Explosion inside throws the pieces by the impact and leaves it where it is.
+12. **`crack`** (Crack, menu Cut): Fractures filled shapes with either branching cracks from an impact or edge-to-edge slices. In Impact pattern, Spread controls where side branches form: lower values strongly concentrate them near the impact without reducing their expected count; 1 distributes them evenly along the cracks. `cut` cuts lines as gaps of `width` px; `shatter` cuts them into elements and pushes the loose pieces apart. Separation sets the distance and Variation controls how much that distance differs between pieces, deterministically from the seed. Polygons pattern: the shape breaks into pieces of Sides sides (3: triangles; 4: four-sided pieces; 5 to 8: cells of up to that many, since no more than six can fill a surface evenly), Size px across by the Point and Grading times larger far from it. Growth is how far the break has got; the pieces are elements in order from the Point. Break › Vector, for Impact and Polygons, draws a break vector from the Point to Towards (two handles on the canvas, joined by an arrow): the break goes that way and not all around, within Opening degrees around the vector, and no further than its end. Impact cracks fan out along it; in Polygons, what lies outside stays whole, in one piece. That whole piece is the last element, after the loose ones: a Range with a Ramp down falloff, or a Stagger, with an Explosion inside throws the pieces by the impact and leaves it where it is. A 3D solid breaks whole, in space, into Pieces that are solids too, with insides of their own: Width opens the cracks, Shatter throws the pieces apart, a Gravity after it lets them fall, a Noise after it makes the break rough.
    - `mode`: "cut" | "shatter", default `"cut"`, not animatable
-   - `pattern`: "impact" | "slices" | "polygons", default `"impact"`, not animatable
+   - `pattern`: "impact" | "slices" | "polygons", default `"impact"`, not animatable, not on a 3D solid
+   - `pieces`: number, default `14`, 2..64, only on a 3D solid
    - `growth`: number, default `1`, 0..1
-   - `cracks`: number, default `5`, 1..16, only when `pattern` is `impact`
-   - `length`: number, default `0.6`, 0..2, fraction, only when `pattern` is `impact`
-   - `branching`: number, default `0.35`, 0..1, only when `pattern` is `impact`
-   - `spread`: number, default `1`, 0..1, only when `pattern` is `impact`
-   - `jagged`: number, default `0.4`, 0..1, only when `pattern` is `impact`
+   - `cracks`: number, default `5`, 1..16, not on a 3D solid, only when `pattern` is `impact`
+   - `length`: number, default `0.6`, 0..2, fraction, not on a 3D solid, only when `pattern` is `impact`
+   - `branching`: number, default `0.35`, 0..1, not on a 3D solid, only when `pattern` is `impact`
+   - `spread`: number, default `1`, 0..1, not on a 3D solid, only when `pattern` is `impact`
+   - `jagged`: number, default `0.4`, 0..1, not on a 3D solid, only when `pattern` is `impact`
    - `width`: number, default `1`, 0..10, px
    - `separation`: number, default `6`, 0..80, px, only when `mode` is `shatter`
    - `variation`: number, default `0.4`, 0..1, only when `mode` is `shatter`
-   - `slices` (**Count**): number, default `5`, 1..16, only when `pattern` is `slices`
-   - `angle`: angle, default `0`, only when `pattern` is `slices`
-   - `angleVariation` (**Variation**): angle, default `24`, only when `pattern` is `slices`
-   - `sides`: number, default `3`, 3..8, only when `pattern` is `polygons`
-   - `size`: number, default `28`, 4..400, px, only when `pattern` is `polygons`
-   - `grading`: number, default `4`, 1..12, only when `pattern` is `polygons`
-   - `impact` (**Point**): point, default `[0.4,0.35]`, fraction, only when `pattern` is `impact` or `polygons`
-   - `extent` (**Break**): "whole" | "vector", default `"whole"`, not animatable, only when `pattern` is `impact` or `polygons`
-   - `to` (**Towards**): point, default `[0.75,0.6]`, fraction, only when `pattern` is `impact` or `polygons` and `extent` is `vector`
-   - `fan` (**Opening**): number, default `90`, 0..360, °, only when `pattern` is `impact` or `polygons` and `extent` is `vector`
+   - `slices` (**Count**): number, default `5`, 1..16, not on a 3D solid, only when `pattern` is `slices`
+   - `angle`: angle, default `0`, not on a 3D solid, only when `pattern` is `slices`
+   - `angleVariation` (**Variation**): angle, default `24`, not on a 3D solid, only when `pattern` is `slices`
+   - `sides`: number, default `3`, 3..8, not on a 3D solid, only when `pattern` is `polygons`
+   - `size`: number, default `28`, 4..400, px, not on a 3D solid, only when `pattern` is `polygons`
+   - `grading`: number, default `4`, 1..12, not on a 3D solid, only when `pattern` is `polygons`
+   - `impact` (**Point**): point, default `[0.4,0.35]`, fraction, not on a 3D solid, only when `pattern` is `impact` or `polygons`
+   - `extent` (**Break**): "whole" | "vector", default `"whole"`, not animatable, not on a 3D solid, only when `pattern` is `impact` or `polygons`
+   - `to` (**Towards**): point, default `[0.75,0.6]`, fraction, not on a 3D solid, only when `pattern` is `impact` or `polygons` and `extent` is `vector`
+   - `fan` (**Opening**): number, default `90`, 0..360, °, not on a 3D solid, only when `pattern` is `impact` or `polygons` and `extent` is `vector`
    - `seed`: seed, default `1`
 13. **`radialcut`** (Radial Cut, menu Cut): Cuts filled shapes into radial sectors like slices of a cake. Count controls the number of pieces. Offset rotates the whole cut. Spin progressively rotates each sector around its own centre to create a pinwheel or spiral. Drag Center to move the pivot. Separation pulls each sector outward from that point.
    - `count`: number, default `8`, 2..72
@@ -1547,7 +1551,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 
 ### 7.4 Style (`kind: "style"`): colour and paint, not geometry
 
-1. **`texture`** (Texture, menu GL): A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; Offset moves the higher bands more, the outline still: seen from aside; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Strata (fine lines that follow the curves of a smooth relief, as in agate or layered rock: Lines is how many, Detail how much fine thread runs between them and Stretch how drawn out the curves are, along the pattern's Rotation; Size is how large each curve is), Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. Per copy, on the copies of a Clone or an Echo before it: each one that much further into the Evolution than the one before, so the pattern changes from copy to copy (copies that shrink one behind another: a tunnel whose colours run inwards). SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. Through, on a 3D solid, works the pattern out in space, as if the solid were made of it, and its surface shows a cut through it: no pinch at a ball's poles nor seams, each side of a cube goes on from the next (planks with their rings at the end, a block of marble). It takes the solid as it is at that place of the stack: after a Chisel the cuts bare the veins, before a Twist the veins are wrung with it (not for Contours).
+1. **`texture`** (Texture, menu GL): A procedural pattern inside the fill, worked out per pixel on the GPU (svertikGL), in the colours of its list: Checker, Noise, Voronoi, Stripes, Rings, Contours (bands that follow the outline inwards, Size px apart, from the distance to it or the Inflate membrane's hills, up to a flat top after Levels; Offset moves the higher bands more, the outline still: seen from aside; for real stacked layers, Layers), Dots, Smoke, Marble, Wood, Strata (fine lines that follow the curves of a smooth relief, as in agate or layered rock: Lines is how many, Detail how much fine thread runs between them and Stretch how drawn out the curves are, along the pattern's Rotation; Size is how large each curve is), Caustics, Glitter, Bubbles, or Custom, a formula of your own (pixel.x, pixel.y, pixel.r, pixel.a in cells, pixel.t the Evolution, pixel.d how far inside the outline: 0 on it, 1 at the deepest point; noise2(x, y, z?) is smooth noise over a plane) that gives each pixel a value through the colours: bands of pixel.d follow the drawing's shape, as contour lines, and under a Relief the value is the height. Warp bends any of them with noise. Local keeps it on each shape (each Clone copy its own); World makes it one pattern across the document that the shapes are windows on. Animate Evolution with scene.time to make it move. Per copy, on the copies of a Clone or an Echo before it: each one that much further into the Evolution than the one before, so the pattern changes from copy to copy (copies that shrink one behind another: a tunnel whose colours run inwards). SVG, Lottie and the command line draw the fill colour instead. Blend: normal puts it in place of what the fill had (a picture or a texture before it is gone); another mode lays it over that, blending with it (a gradient multiplied over a photo). Opacity, under it: how much of it is laid, what was there showing through. Through, on a 3D solid, works the pattern out in space, as if the solid were made of it, and its surface shows a cut through it: no pinch at a ball's poles nor seams, each side of a cube goes on from the next (planks with their rings at the end, a block of marble). It takes the solid as it is at that place of the stack: after a Chisel the cuts bare the veins, before a Twist the veins are wrung with it (not for Contours). Per copy gives each copy of a Clone 3D its own vein.
    - `pattern`: "checker" | "noise" | "voronoi" | "stripes" | "rings" | "contours" | "dots" | "smoke" | "marble" | "wood" | "strata" | "caustics" | "glitter" | "bubbles" | "custom", default `"voronoi"`, not animatable
    - `mapping`: "local" | "world", default `"local"`, not animatable
    - `through`: boolean, default `false`, not animatable, only on a 3D solid
@@ -2554,6 +2558,14 @@ After a solid, `bend` curves it whole along its own `along` axis (`x`, `y` or `z
 
 After a solid, `taper` narrows it all round towards one end of its own `along` axis (`x`, `y` or `z`; `y`, towards the bottom, by default): `amount` 1 ends in a point (a cylinder is a cone, a box a pyramid), a negative one widens that end, and `curve` bows the sides. `spherize` takes the whole solid towards a ball round its middle, `radius` of its largest side (0.5: as large as it): at `strength` 1 it is that ball (animate it: a cube that becomes a sphere), below 0 it is pinched away from it, its corners drawn out. `center` and `axis` are the flat drawing's and don't count there. Both work as Twist on solids does and chain with the others. A solid with a hole (a ring) spherized all the way has its two sides on the same ball: stop before 1. An extruded text swells into shells, for what is near the middle is pushed out the most: to bulge a word, put the Spherize before its Extrude.
 
+### Crack on solids (broken into solid pieces)
+
+After a solid, `crack` breaks it whole, in space, into `pieces` pieces (2–64), each a closed solid with flat insides of its own in the paint of the outside (a Texture with `through: true` before it runs on inside). In `mode: "cut"` they stay in place, `width` px apart; in `"shatter"` they also go out from the middle, `separation` px on average (`variation`: some more than others, each turning a little; at 0 they never touch). `growth` (0–1) opens it from whole. The pattern, the impact point and the break vector are the flat drawing's and don't count there. It is cut once: animating Width, Separation, Variation or Growth only moves the pieces, while changing Pieces, Seed or anything animated that bends the solid before it cuts it anew (tens to hundreds of milliseconds). After it, a Gravity lets each piece fall as a body (they start touching: with `collisions: true` they push one another apart a little), a Noise makes each piece rough on its own, paint goes on each, and a Clone 3D or Transform 3D takes them all as one solid (made again every frame while the pieces move: keep them still, or few). A surface that isn't closed gets no insides where it is open.
+
+### Wave and Ripple on solids
+
+After a solid, `wave` sways it whole: the wave runs along its own `along` axis (`x`, `y` or `z`; `y` by default) and goes `towards` a side round it (degrees, as Bend's `direction`: 0 is right along y, down along x and z), `amplitude` and `wavelength` in fractions of its largest side; animate `phase` for a tentacle that swims. `ripple` raises and lowers it along that axis in rings round it that fade by `decay`: a slab or a disc like the water a drop falls in (an Extrude faces z: `along: "z"`). `direction` and `center` are the flat drawing's and don't count there. Both work as Twist on solids does and chain with the others; a short wavelength cuts the solid into more triangles, and with few left (a text of many letters) its crests lose their roundness.
+
 ### Relief on solids (pores, cracks, grain)
 
 After a solid, `relief` reads the height of what a Texture, an Image Fill or a Marble before it lays on the surface (the pattern's height, the picture's brightness, the liquid's lightness) and leans the solid's own light by it at each pixel, `depth` px deep. Nothing moves: no more triangles, the outline and the shadow line stay smooth, and animating `depth` or the pattern is cheap. It is what a rock needs over its shape: Noise and Chisel give the volume, a Texture and a Relief the pores and cracks. Only `depth` counts there; the light is the document's, and the shine, glass or metal are a Material's, before or after it. It works on a Clone 3D too, whose copies share it. With nothing laid on the surface it does nothing. svertikGL only: SVG and the CLI draw the solid smooth.
@@ -2574,7 +2586,7 @@ After a solid, `relief` reads the height of what a Texture, an Image Fill or a M
 
 A Texture on a solid lies on its surface laid out flat, so it is pinched at a ball's poles and starts anew on each side of a cube. With `through: true` (Through) its pattern is worked out in space, `size` px a cell, from the solid's middle, and the surface shows a cut through it, as through a block of the real thing. Every pattern but Contours has it: Wood is a trunk along x (rings at the ends, long flames along the sides), Strata beds that pile up along x (`rotation: 90`: level ones), Stripes slabs, Rings shells round the middle, Dots balls and Checker cubes; a Custom formula reads `pixel.z` too, e.g. `fbm(pixel.x, pixel.y, pixel.z)`. `rotation` and `offset` turn and move it in the plane that faces the viewer before the solid is turned.
 
-It takes the solid as it is at the Texture's place in the stack: after a Noise and a Chisel, the cuts bare the veins; before a Twist or a Bend, the veins are wrung with it, and after them they run straight through the bent solid. A Relief after it follows the veins. The copies of a Clone 3D are all alike. svertikGL only, and it asks more of the GPU than the flat pattern (Voronoi and Caustics the most).
+It takes the solid as it is at the Texture's place in the stack: after a Noise and a Chisel, the cuts bare the veins; before a Twist or a Bend, the veins are wrung with it, and after them they run straight through the bent solid. A Relief after it follows the veins. The copies of a Clone 3D are all alike, unless `copyStep` (Per copy) puts each that much further into the pattern's evolution than the one before: at 1, a vein of its own for each, still one draw. svertikGL only, and it asks more of the GPU than the flat pattern (Voronoi and Caustics the most).
 
 ### Bevel (round or flat edges)
 

@@ -11,6 +11,11 @@ interface Bent { mesh: FineMesh; points: Vec3[]; normals: Vec3[] }
 
 /** The most triangles a solid is cut into. */
 const MOST = 60000;
+/**
+ * How many a solid of this surface (px²) may be cut into: a small one fewer, of about 4 px² each and never under 8000. Smaller
+ * than a few pixels they only make the GPU paint each pixel several times.
+ */
+const mostOf = (area: number): number => Math.min(MOST, Math.max(8000, area / 4));
 const finests = new WeakMap<readonly Face[], number>();
 /** How long the sides of a solid's triangles are when it is cut into as many as it may. */
 function finest(faces: readonly Face[]): number {
@@ -22,7 +27,8 @@ function finest(faces: readonly Face[]): number {
       ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!; x += a[1] * b[2] - a[2] * b[1]; y += a[2] * b[0] - a[0] * b[2]; z += a[0] * b[1] - a[1] * b[0]; });
       area += (Math.hypot(x, y, z) / 2) * (h ? -1 : 1);
     });
-    finests.set(faces, (least = Math.sqrt(Math.max(0, area) / 0.45 / MOST)));
+    area = Math.max(0, area);
+    finests.set(faces, (least = Math.sqrt(area / 0.45 / mostOf(area))));
   }
   return least;
 }
@@ -110,7 +116,7 @@ function fineMesh(faces: readonly Face[], edge: number): FineMesh {
   });
   // Every side longer than `edge` is halved, over and over: what two triangles share is halved for both, so they still meet.
   // (No shorter than leaves too many triangles: a round that would is done with longer sides.)
-  const most = Math.max(edge, Math.sqrt(area / 0.45 / MOST));
+  const limit = mostOf(area), most = Math.max(edge, Math.sqrt(area / 0.45 / limit));
   let far = most * most;
   const long = (a: number, b: number) => { const x = at[a * 3]! - at[b * 3]!, y = at[a * 3 + 1]! - at[b * 3 + 1]!, z = at[a * 3 + 2]! - at[b * 3 + 2]!; return x * x + y * y + z * z > far ? 1 : 0; };
   const ways6 = new Float64Array(18), uv6 = new Float64Array(12);
@@ -118,7 +124,7 @@ function fineMesh(faces: readonly Face[], edge: number): FineMesh {
     for (;;) {
       let count = from.length;
       for (let t = 0; t < tris.length; t += 3) count += long(tris[t]!, tris[t + 1]!) + long(tris[t + 1]!, tris[t + 2]!) + long(tris[t + 2]!, tris[t]!);
-      if (count <= MOST || count === from.length) break;
+      if (count <= limit || count === from.length) break;
       far *= 1.3;
     }
     const middles = new Map<number, number>();
@@ -276,10 +282,10 @@ export const MOST_BENDS = 4;
  * A solid with every point of its surface moved in its own space (so what is done to it turns with it). Its faces are
  * cut into triangles whose sides are `edge` at most, to follow the bend, and stay where they are: `bend` is added to what
  * the model says is still to be done to them, by the renderer on the GPU, or by `settled` for whoever needs the
- * faces themselves; it is given the solid's box and, if it asks, its corners as the bends before it leave them (`still`). The copies of a Clone 3D are bent as one drawing, but those that fall on the GPU, each alike.
+ * faces themselves; it is given the solid's box and, if it asks, its corners as the bends before it leave them (`still`). The copies of a Clone 3D are bent as one drawing, but those that fall on the GPU, each alike, and the pieces of a Crack, each on its own.
  */
 export function bentSolid(model: SolidModel, edge: (box: SolidBox) => number, bend: (box: SolidBox, still: () => Corners) => SolidBend): Omit<SolidModel, 'shapes'> {
-  const { shapes: _s, ...full } = model, whole = !!model.copies && !model.copies.fall;
+  const { shapes: _s, ...full } = model, whole = !!model.copies && !model.copies.fall && !model.copies.loose;
   let from: Omit<SolidModel, 'shapes'> = full;
   if (whole) { const { copies: _c, seen, body: _b, uvs: _u, bends: _d, ...rest } = full; from = { ...rest, faces: wholeOf(model), view: seen ?? model.view }; baked.set(from.faces, bakedOf(model.body ?? model.faces) + (model.bends?.length ?? 0)); }
   else if ((full.bends?.length ?? 0) >= MOST_BENDS) from = settled(full);
@@ -310,6 +316,8 @@ const wholeOf = (model: SolidModel): Face[] => {
 
 /** How many bends are in a solid's points already, done by the CPU: those that say when they come count from the first of all. */
 const baked = new WeakMap<object, number>();
+/** Says every bend there was before it is in the points of `body`. */
+export const markBaked = (body: object): void => { baked.set(body, 1e6); };
 export const bakedOf = (body: object): number => baked.get(body) ?? 0;
 
 /** A solid whose bends are done: its faces where they are seen. */

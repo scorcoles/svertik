@@ -65,6 +65,13 @@ export const texture = defineModifier({
       // A formula that doesn't read as one paints like Noise would at its middle (the shader gets none).
       ...(p.pattern === 'custom' && validFormula(p.formula) ? { formula: String(p.formula) } : {}),
     };
+    // On a solid it is on the solid itself, which stays one for what follows (a Clone 3D, a 3D camera).
+    const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
+    if (solid && fill.mapping === 'local' && (!p.blend || p.blend === 'normal') && p.opacity >= 1) {
+      // (Through: at the points it has here, whatever is done to it after; Contours follow an outline, there is none inside.)
+      const own = { ...fill, ...(p.copyStep ? { copyStep: p.copyStep } : {}), ...(p.through && fill.pattern !== 'contours' ? { through: bakedOf(solid.body ?? solid.faces) + (solid.bends?.length ?? 0) } : {}) };
+      return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: own }), undefined, `texture${JSON.stringify(own)}`);
+    }
     // Per copy: each copy (element) of a Clone or an Echo further into the pattern's evolution than the one before.
     const { copyStep } = p, places = new Map<number, number>();
     if (copyStep) [...new Set(asFaces(geo).shapes.flatMap((shape) => shape.clone ?? []))].sort((a, b) => a - b).forEach((key, i) => places.set(key, i));
@@ -78,13 +85,6 @@ export const texture = defineModifier({
       if (!own) fills.set(place, (own = { ...fill, evolution: fill.evolution + place * copyStep }));
       return own;
     };
-    // On a solid it is on the solid itself, which stays one for what follows (a Clone 3D, a 3D camera).
-    const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
-    if (solid && !copyStep && fill.mapping === 'local' && (!p.blend || p.blend === 'normal') && p.opacity >= 1) {
-      // (Through: at the points it has here, whatever is done to it after; Contours follow an outline, there is none inside.)
-      const own = p.through && fill.pattern !== 'contours' ? { ...fill, through: bakedOf(solid.body ?? solid.faces) + (solid.bends?.length ?? 0) } : fill;
-      return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: own }), undefined, `texture${JSON.stringify(own)}`);
-    }
     const shapes = asFaces(geo).shapes.flatMap((shape): Shape[] => {
       if ((shape.style.fill ?? 'black') === 'none') return [shape];
       // A Clone copy's placement becomes the pattern's frame (as Image Fill does): local follows each copy.

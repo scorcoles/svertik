@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { autonomousGenerators, builtins, effectDescriptions, shapeDescriptions } from '@svertik/engine';
+// @ts-expect-error (the editor has no Node types; its tests run in Node)
+import { readFileSync } from 'node:fs';
+import { EFFECT_MENUS } from '@svertik/engine';
 import { buildCatalog, compile, complete, familyColor, parse, pushRecent, RECENT_LIMIT, recentEntries, search } from './command';
 
 const catalog = buildCatalog(builtins as never, autonomousGenerators as never, { ...effectDescriptions, ...shapeDescriptions });
@@ -38,6 +41,11 @@ describe('command line', () => {
   it('gives each effect family a colour token, and none to commands', () => {
     expect(familyColor('Deform')).toBe('var(--sv-family-deform)');
     expect(familyColor('Commands')).toBeUndefined();
+  });
+
+  it('has a colour for every effect family, on dark and on light', () => {
+    const css: string = readFileSync('../../packages/ui/src/lib/tokens.css', 'utf8');
+    for (const menu of EFFECT_MENUS) expect(css.match(new RegExp(`--sv-family-${menu.toLowerCase()}:`, 'g')), menu).toHaveLength(2);
   });
 
   it('accepts the effect with or without "add"', () => {

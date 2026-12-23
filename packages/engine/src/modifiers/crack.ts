@@ -4,6 +4,8 @@ import { flatten, insidePolygons, line, type Geometry, type Shape, type SubPath,
 import { band } from './damage';
 import { defineModifier, fromFraction } from '../modifier';
 import { rng } from '../random';
+import { crackedSolid } from '../solidcrack';
+import { allFaces, isOneSolid, showSolid } from '../solidshape';
 import { IDENTITY, multiply, translate } from '../matrix';
 
 interface Branch {
@@ -22,6 +24,7 @@ interface Branch {
  * Break vector (`extent: "vector"`, from the impact point towards `to`), for Impact and Polygons: the break goes that
  * way and not all around, within `fan` degrees around the vector, and no further than its end. Impact cracks fan out
  * along it; in Polygons, what lies outside stays whole, one piece.
+ * A solid breaks into `pieces` solid pieces, with insides of their own (solidcrack.ts), whatever the pattern.
  */
 export const crack = defineModifier({
   type: 'crack',
@@ -29,29 +32,41 @@ export const crack = defineModifier({
   kind: 'generator',
   params: {
     mode: { type: 'enum', default: 'cut', options: ['cut', 'shatter'] as const, animatable: false },
-    pattern: { type: 'enum', default: 'impact', options: ['impact', 'slices', 'polygons'] as const, label: 'Pattern', animatable: false },
+    pattern: { type: 'enum', default: 'impact', options: ['impact', 'slices', 'polygons'] as const, label: 'Pattern', animatable: false, in3d: 'flat' },
+    pieces: { type: 'number', default: 14, min: 2, max: 64, step: 1, ramp: false, label: 'Pieces', in3d: 'solid' },
     growth: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01 },
-    cracks: { type: 'number', default: 5, min: 1, max: 16, step: 1, ramp: false, showIf: { pattern: ['impact'] } },
-    length: { type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, unit: 'fraction', showIf: { pattern: ['impact'] } },
-    branching: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, showIf: { pattern: ['impact'] } },
-    spread: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Spread', showIf: { pattern: ['impact'] } },
-    jagged: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, showIf: { pattern: ['impact'] } },
+    cracks: { type: 'number', default: 5, min: 1, max: 16, step: 1, ramp: false, showIf: { pattern: ['impact'] }, in3d: 'flat' },
+    length: { type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, unit: 'fraction', showIf: { pattern: ['impact'] }, in3d: 'flat' },
+    branching: { type: 'number', display: 'percent', default: 0.35, min: 0, max: 1, step: 0.01, showIf: { pattern: ['impact'] }, in3d: 'flat' },
+    spread: { type: 'number', display: 'percent', default: 1, min: 0, max: 1, step: 0.01, label: 'Spread', showIf: { pattern: ['impact'] }, in3d: 'flat' },
+    jagged: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, showIf: { pattern: ['impact'] }, in3d: 'flat' },
     width: { type: 'number', default: 1, min: 0, max: 10, step: 0.1, unit: 'px', ramp: false },
     separation: { type: 'number', default: 6, min: 0, max: 80, step: 0.5, unit: 'px', group: 'Shatter', label: 'Separation', showIf: { mode: ['shatter'] } },
     variation: { type: 'number', display: 'percent', default: 0.4, min: 0, max: 1, step: 0.01, group: 'Shatter', label: 'Variation', showIf: { mode: ['shatter'] } },
-    slices: { type: 'number', default: 5, min: 1, max: 16, step: 1, ramp: false, label: 'Count', group: 'Slices', showIf: { pattern: ['slices'] } },
-    angle: { type: 'angle', default: 0, label: 'Angle', group: 'Slices', showIf: { pattern: ['slices'] } },
-    angleVariation: { type: 'angle', default: 24, label: 'Variation', group: 'Slices', showIf: { pattern: ['slices'] } },
-    sides: { type: 'number', default: 3, min: 3, max: 8, step: 1, ramp: false, label: 'Sides', group: 'Polygons', showIf: { pattern: ['polygons'] } },
-    size: { type: 'number', default: 28, min: 4, max: 400, step: 1, unit: 'px', label: 'Size', group: 'Polygons', showIf: { pattern: ['polygons'] } },
-    grading: { type: 'number', default: 4, min: 1, max: 12, step: 0.1, label: 'Grading', group: 'Polygons', showIf: { pattern: ['polygons'] } },
-    impact: { type: 'point', default: [0.4, 0.35], unit: 'fraction', group: 'Impact', label: 'Point', showIf: { pattern: ['impact', 'polygons'] } },
-    extent: { type: 'enum', default: 'whole', options: ['whole', 'vector'] as const, group: 'Impact', label: 'Break', animatable: false, showIf: { pattern: ['impact', 'polygons'] } },
-    to: { type: 'point', default: [0.75, 0.6], unit: 'fraction', group: 'Impact', label: 'Towards', from: 'impact', showIf: { pattern: ['impact', 'polygons'], extent: ['vector'] } },
-    fan: { type: 'number', default: 90, min: 0, max: 360, step: 1, unit: '°', group: 'Impact', label: 'Opening', showIf: { pattern: ['impact', 'polygons'], extent: ['vector'] } },
+    slices: { type: 'number', default: 5, min: 1, max: 16, step: 1, ramp: false, label: 'Count', group: 'Slices', showIf: { pattern: ['slices'] }, in3d: 'flat' },
+    angle: { type: 'angle', default: 0, label: 'Angle', group: 'Slices', showIf: { pattern: ['slices'] }, in3d: 'flat' },
+    angleVariation: { type: 'angle', default: 24, label: 'Variation', group: 'Slices', showIf: { pattern: ['slices'] }, in3d: 'flat' },
+    sides: { type: 'number', default: 3, min: 3, max: 8, step: 1, ramp: false, label: 'Sides', group: 'Polygons', showIf: { pattern: ['polygons'] }, in3d: 'flat' },
+    size: { type: 'number', default: 28, min: 4, max: 400, step: 1, unit: 'px', label: 'Size', group: 'Polygons', showIf: { pattern: ['polygons'] }, in3d: 'flat' },
+    grading: { type: 'number', default: 4, min: 1, max: 12, step: 0.1, label: 'Grading', group: 'Polygons', showIf: { pattern: ['polygons'] }, in3d: 'flat' },
+    impact: { type: 'point', default: [0.4, 0.35], unit: 'fraction', group: 'Impact', label: 'Point', showIf: { pattern: ['impact', 'polygons'] }, in3d: 'flat' },
+    extent: { type: 'enum', default: 'whole', options: ['whole', 'vector'] as const, group: 'Impact', label: 'Break', animatable: false, showIf: { pattern: ['impact', 'polygons'] }, in3d: 'flat' },
+    to: { type: 'point', default: [0.75, 0.6], unit: 'fraction', group: 'Impact', label: 'Towards', from: 'impact', showIf: { pattern: ['impact', 'polygons'], extent: ['vector'] }, in3d: 'flat' },
+    fan: { type: 'number', default: 90, min: 0, max: 360, step: 1, unit: '°', group: 'Impact', label: 'Opening', showIf: { pattern: ['impact', 'polygons'], extent: ['vector'] }, in3d: 'flat' },
     seed: { type: 'seed', default: 1 },
   },
   apply(geo, p, ctx) {
+    const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
+    if (solid) {
+      const thrown = p.mode === 'shatter' ? Math.max(0, p.separation) : 0;
+      const pieces = p.growth > 0 && p.width + thrown > 0 ? crackedSolid(solid, Math.round(p.pieces), p.seed, Math.max(0, p.width) * p.growth, thrown * p.growth, p.variation) : null;
+      if (!pieces?.length) return geo;
+      // (Without a renderer that draws solids whole, the faces of them all together, sorted as one.)
+      if (!isOneSolid(geo)) { const { copies: _c, bends: _b, body: _d, uvs: _u, ...rest } = pieces[0]!; return showSolid(geo.viewBox, { ...rest, faces: pieces.flatMap((one, k) => allFaces(one).map((f) => ({ ...f, copy: k }))) }, ctx.light, false); }
+      const made = pieces.map((one) => showSolid(geo.viewBox, one, ctx.light, true));
+      made.forEach((one, k) => one.shapes.forEach((shape) => { shape.clone = k; }));
+      return { ...geo, shapes: made.flatMap((one) => one.shapes), solid3d: undefined, solids3d: made.map((one) => one.solid3d!) };
+    }
     const b = ctx.bounds;
     const size = Math.max(b.width, b.height);
     if (size === 0 || (p.pattern === 'impact' && (p.cracks < 1 || p.length <= 0)) || (p.pattern === 'slices' && p.slices < 1)) return geo;

@@ -7,7 +7,7 @@ import { drawFaces, turned, type Face, type SolidCopies, type SolidModel, type S
 import type { ResolvedLight } from './scene';
 import { SOLID_BENDERS } from './in3d';
 import type { SolidBend } from './solidbend';
-import { modelCorners, settled } from './solidmesh';
+import { markBaked, modelCorners, settled } from './solidmesh';
 
 /**
  * `Shape.batch` of a solid left to the renderer. `body`: the same object while its faces' places are the same (whatever
@@ -16,7 +16,7 @@ import { modelCorners, settled } from './solidmesh';
  * the page before its object is placed. `reach`: how near it gets (1 / distance), least and most.
  */
 export interface SolidBatch {
-  kind: 'solid'; faces: Face[]; body: object; uvs: object; /** What the renderer still has to do to its points (absent: nothing). */ bends?: SolidBend[]; /** Copies of those faces (Clone 3D), each where its rows say. */ copies?: SolidCopies; view: number[]; centre: Vec2; distance: number; seen: SolidView;
+  kind: 'solid'; faces: Face[]; body: object; uvs: object; /** What the renderer still has to do to its points (absent: nothing). */ bends?: SolidBend[]; /** Copies of those faces (Clone 3D), each where its rows say. */ copies?: SolidCopies; middle?: Vec3; view: number[]; centre: Vec2; distance: number; seen: SolidView;
   light: ResolvedLight | undefined; shade: number; /** How opaque its paint is (absent: all of it). */ alpha?: number; outline: SubPath[]; reach: [number, number];
 }
 
@@ -140,7 +140,7 @@ export function showSolid(viewBox: Geometry['viewBox'], model: Omit<SolidModel, 
   const alpha = one ? drawable(faces) : null;
   if (alpha !== null) {
     const body = model.body ?? faces, view = rowsOf((q) => turned(v, q)), { outline, reach } = seenBox(modelCorners(model), view, v.pivot, v.distance);
-    const batch: SolidBatch = { kind: 'solid', faces, body, uvs: model.uvs ?? body, ...(model.bends?.length ? { bends: model.bends } : {}), ...(copies ? { copies } : {}), view, centre: v.pivot, distance: v.distance, seen: v, light, shade: model.shade, ...(alpha < 1 ? { alpha } : {}), outline, reach };
+    const batch: SolidBatch = { kind: 'solid', faces, body, uvs: model.uvs ?? body, ...(model.bends?.length ? { bends: model.bends } : {}), ...(copies ? { copies } : {}), ...(model.middle ? { middle: model.middle } : {}), view, centre: v.pivot, distance: v.distance, seen: v, light, shade: model.shade, ...(alpha < 1 ? { alpha } : {}), outline, reach };
     const first = faces[0]!, shapes: Shape[] = [{ subpaths: outline, style: { fill: first.base.style[first.paint] ?? '#808080', stroke: 'none' }, clone: 0, batch }];
     return { viewBox, shapes, solid3d: { ...model, shapes } };
   }
@@ -163,7 +163,7 @@ export function solidsApart(geo: Geometry, move: (geo: Geometry, m: Mat) => Geom
   const shapes = geo.shapes.flatMap((shape): Shape[] => {
     const b = solidBatchOf(shape);
     if (!b) return [shape];
-    const made = showSolid(geo.viewBox, { faces: b.faces, body: b.body, uvs: b.uvs, bends: b.bends, copies: b.copies, view: b.seen, shade: b.shade, size: 0 }, b.light, false);
+    const made = showSolid(geo.viewBox, { faces: b.faces, body: b.body, uvs: b.uvs, bends: b.bends, copies: b.copies, middle: b.middle, view: b.seen, shade: b.shade, size: 0 }, b.light, false);
     const { subpaths: _s, style, batch: _b, local: _l, clone: _c, ...rest } = shape;
     return move(made, movedBox(b.outline, shape.subpaths)).shapes.map((face) => ({ ...face, ...rest, style: { ...face.style, ...(style.opacity !== undefined ? { opacity: style.opacity } : {}), ...(style['mix-blend-mode'] ? { 'mix-blend-mode': style['mix-blend-mode'] } : {}) } }));
   });
@@ -211,12 +211,21 @@ export function builtFaces(type: string, geo: Geometry, params: object, at: obje
 /** The effects that repaint or finish a solid and leave it one (see `solids3d`): applied to each of several apart. */
 const ON_EACH_SOLID = new Set(['texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'bevel', ...SOLID_BENDERS]);
 
+/** Several solids in one space as one: what a Clone 3D copies and a Transform 3D turns. */
+function joined(geo: Geometry, all: readonly SolidModel[]): Geometry {
+  const { copies: _c, bends: _b, shapes: _s, ...rest } = all[0]!, faces = all.flatMap(allFaces), body = {};
+  markBaked(body);
+  return { ...geo, solids3d: undefined, ...showSolid(geo.viewBox, { ...rest, faces, body, uvs: body, size: cornersOf(faces).size }, solidBatchOf(geo.shapes[0]!)?.light, true) };
+}
+const AS_ONE = new Set(['clone3d', 'rotate3d']);
+
 /**
  * `apply` on a drawing, or, when it is several solids in one space (a Random Instance's under a Clone 3D) and the
  * effect works on a solid, on each of them, put back together as several solids.
  */
 export function perSolid(geo: Geometry, type: string, apply: (geo: Geometry) => Geometry): Geometry {
   const all = geo.solids3d;
+  if (all && AS_ONE.has(type) && geo.shapes.length && geo.shapes.every(solidBatchOf) && all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(joined(geo, all));
   if (!all || !ON_EACH_SOLID.has(type) || all.reduce((n, one) => n + one.shapes.length, 0) !== geo.shapes.length || !all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(geo);
   const made = all.map((solid) => apply({ ...geo, shapes: solid.shapes, solid3d: solid, solids3d: undefined }));
   if (!made.every((one) => one.solid3d && one.solid3d.shapes === one.shapes)) return apply(geo);

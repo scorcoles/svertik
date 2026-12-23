@@ -9,8 +9,10 @@ import { rng } from './random';
  * Bend: the middle of its box (3), radians per px (never 0), which way its ends go (3) and which axis is bent (0–2).
  * Taper: the middle of its box (3), amount, where it starts along the axis, one over its length, how bowed it is (0: straight)
  * and the axis (0–2). Spherize: the middle (3), the ball's radius in px and how much of the way to it.
+ * Wave: how far it goes in px, radians per px, its phase, 0, which way it goes (3) and the axis it runs along (0–2). Ripple:
+ * the middle (3), how far it goes in px, radians per px, its phase, how fast it fades per px and the axis it goes round (0–2).
  */
-export interface SolidBend { type: 'noise' | 'chisel' | 'twist' | 'bend' | 'taper' | 'spherize'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
+export interface SolidBend { type: 'noise' | 'chisel' | 'twist' | 'bend' | 'taper' | 'spherize' | 'wave' | 'ripple'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
 
 /** The most planes a Chisel cuts with. */
 export const MOST_CUTS = 64;
@@ -97,6 +99,18 @@ export function bendsMove(bends: readonly SolidBend[]): (x: number, y: number, z
         const [mx, my, mz, radius, strength] = values as [number, number, number, number, number];
         const f = Math.max(0, 1 + strength * (radius / Math.max(1e-3, Math.hypot(x - mx, y - my, z - mz)) - 1));
         x = mx + (x - mx) * f; y = my + (y - my) * f; z = mz + (z - mz) * f;
+        continue;
+      }
+      if (type === 'wave') {
+        const [far, rate, phase, , dx, dy, dz, axis] = values as [number, number, number, number, number, number, number, number];
+        const by = far * Math.sin((axis === 0 ? x : axis === 1 ? y : z) * rate + phase);
+        x += dx * by; y += dy * by; z += dz * by;
+        continue;
+      }
+      if (type === 'ripple') {
+        const [mx, my, mz, far, rate, phase, fade, axis] = values as [number, number, number, number, number, number, number, number];
+        const r = Math.hypot(axis === 0 ? 0 : x - mx, axis === 1 ? 0 : y - my, axis === 2 ? 0 : z - mz), by = far * Math.sin(r * rate - phase) * Math.exp(-fade * r);
+        if (axis === 0) x += by; else if (axis === 1) y += by; else z += by;
         continue;
       }
       const [x0, y0, z0, f, amount, evolution, seed, layers] = values;

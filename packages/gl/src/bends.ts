@@ -1,7 +1,7 @@
 // What still has to be done to a solid's points (SolidBatch.bends), worked out in the vertex shader as the engine's bendsMove does.
 import { LAYER_SHIFT, MOST_CUTS, NOISE_GAIN, type SolidBend } from '@svertik/engine';
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
-import { abs, ceil, cos, cross, Fn, mat3, dot, float, floor, int, ivec2, length, Loop, max, min, mix, normalize, select, sin, step, texture, uint, vec3 } from 'three/tsl';
+import { abs, ceil, cos, cross, Fn, mat3, dot, exp, float, floor, int, ivec2, length, Loop, max, min, mix, normalize, select, sin, step, texture, uint, vec3 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -86,6 +86,17 @@ function balled(at: N, one: N, two: N): void {
   const v: N = at.sub(one.xyz).toVar();
   at.assign(one.xyz.add(v.mul(max(0, one.w.div(max(length(v), 1e-3)).sub(1).mul(two.x).add(1)))));
 }
+/** Which of its numbers counts along an axis (0–2), as a vector. */
+const axisOf = (k: N): N => max(0, abs(vec3(k).sub(vec3(0, 1, 2))).oneMinus());
+/** Sways a point to one side, as a wave that runs along an axis. */
+function waved(at: N, one: N, two: N): void {
+  at.addAssign(two.xyz.mul(one.x.mul(sin((dot(at, axisOf(two.w)) as N).mul(one.y).add(one.z)))));
+}
+/** Raises and lowers a point along an axis, in rings round it that fade. */
+function rippled(at: N, one: N, two: N): void {
+  const axis: N = axisOf(two.w).toVar(), r: N = length(at.sub(one.xyz).mul(axis.oneMinus())).toVar();
+  at.addAssign(axis.mul(one.w.mul(sin(r.mul(two.x).sub(two.y))).mul(exp(r.mul(two.z).negate()))));
+}
 function noised(at: N, one: N, two: N, layers: number): void {
   const seed: N = uint(two.z), q: N = at.sub(one.xyz).mul(one.w).add(vec3(two.y, 0, 0)).toVar(), amount: N = two.x;
   for (let i = 0; i < layers; i++) {
@@ -95,7 +106,7 @@ function noised(at: N, one: N, two: N, layers: number): void {
 }
 
 /** What a bend that turns the solid (no small matter for its cuts, as a noise is) does to a point; null for the others. */
-const turning = (type: SolidBend['type'], one: N, two: N): ((at: N) => void) | null => (type === 'twist' ? (at) => twisted(at, one, two) : type === 'bend' ? (at) => arched(at, one, two) : type === 'taper' ? (at) => tapered(at, one, two) : type === 'spherize' ? (at) => balled(at, one, two) : null);
+const turning = (type: SolidBend['type'], one: N, two: N): ((at: N) => void) | null => (type === 'twist' ? (at) => twisted(at, one, two) : type === 'bend' ? (at) => arched(at, one, two) : type === 'taper' ? (at) => tapered(at, one, two) : type === 'spherize' ? (at) => balled(at, one, two) : type === 'wave' ? (at) => waved(at, one, two) : type === 'ripple' ? (at) => rippled(at, one, two) : null);
 /** A point and two beside it, `e` away along a surface that faces `n`. */
 function beside(at: N, n: N, e: N): N[] {
   const side: N = mix(vec3(1, 0, 0), vec3(0, 1, 0), step(0.7, abs(n.x))), a: N = normalize(cross(n, side)).toVar(), b: N = cross(n, a);

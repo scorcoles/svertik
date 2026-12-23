@@ -7,6 +7,11 @@ svertik is alpha software. Save project files regularly.
 ### Added
 - Relief on 3D solids: the height of their Texture, Image Fill or Marble leans their light at each pixel, for pores, cracks and grain with no more triangles.
 - Texture › Through, on 3D solids: the pattern in space, the surface a cut through it, as marble or wood, with no pinch at a ball's poles nor seams. A Custom formula reads `pixel.z` too.
+- Crack on 3D solids: it breaks them into solid pieces with insides of their own, that open, fly apart or fall with a Gravity.
+- Effects of Cut, GL and 3D have their family's colour in the stack and the command line, as the others.
+- Wave and Ripple on 3D solids: they sway whole along an Axis, or rise and fall in rings round it.
+- Texture › Per copy on the copies of a Clone 3D of solids: each its own vein, still one draw.
+- Small solids with Noise, Chisel, Twist… are cut into fewer triangles, none much smaller than a few pixels: a grid of textured stones plays at 60 fps instead of 18.
 
 ## 0.0.85
 

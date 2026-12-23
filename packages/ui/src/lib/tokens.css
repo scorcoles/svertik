@@ -22,6 +22,9 @@
   --sv-pink-400: #F58DC2;
   --sv-orange-400: #FF9A52;
   --sv-ochre-400: #D8C26A;
+  --sv-lime-400: #B5DB56;
+  --sv-magenta-400: #E583F2;
+  --sv-sky-400: #5CCBEF;
   --sv-space-2: 2px;
   --sv-space-4: 4px;
   --sv-space-6: 6px;
@@ -73,10 +76,13 @@
   --sv-signal-warning: var(--sv-amber-400);
   --sv-family-deform: var(--sv-blue-400);
   --sv-family-repeat: var(--sv-violet-400);
+  --sv-family-cut: var(--sv-lime-400);
   --sv-family-draw: var(--sv-amber-400);
   --sv-family-motion: var(--sv-red-400);
   --sv-family-effect: var(--sv-green-400);
   --sv-family-style: var(--sv-pink-400);
+  --sv-family-gl: var(--sv-magenta-400);
+  --sv-family-3d: var(--sv-sky-400);
   --sv-family-glitch: var(--sv-orange-400);
   --sv-family-filters: var(--sv-ochre-400);
   --sv-family-utils: var(--sv-gray-300);
@@ -123,10 +129,13 @@
   --sv-signal-warning: #876000;
   --sv-family-deform: #315eb4;
   --sv-family-repeat: #7750a6;
+  --sv-family-cut: #546a0c;
   --sv-family-draw: #876000;
   --sv-family-motion: #b03a30;
   --sv-family-effect: #237741;
   --sv-family-style: #a33371;
+  --sv-family-gl: #92339f;
+  --sv-family-3d: #14677e;
   --sv-family-glitch: #a64c14;
   --sv-family-filters: #786414;
   --sv-family-utils: #505950;

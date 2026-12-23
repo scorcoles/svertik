@@ -919,9 +919,20 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
       // frame's depths, nearer than all before it, where each thing stands as far as it is. Once something else is
       // drawn, what comes after takes another slice, in front of it.
       let slice: Slice | null = null;
+      // (Solids of one object seen by one camera, as the pieces of a broken one, are one space too.)
+      const together = new Map<object, Map<string, object>>();
+      const spaceOf = (one: Shape, solid: SolidBatch): object => {
+        if (one.space) return one.space.key;
+        let own = together.get(solid.seen);
+        if (!own) together.set(solid.seen, (own = new Map()));
+        const node = one.node ?? '';
+        let key = own.get(node);
+        if (!key) own.set(node, (key = {}));
+        return key;
+      };
       const standsIn = (one: Shape): [object, readonly number[]] | null => {
         const solid = solidBatchOf(one);
-        if (solid) return one.space ? [one.space.key, one.space.reach] : [one, solid.reach];
+        if (solid) return [spaceOf(one, solid), one.space?.reach ?? solid.reach];
         if (one.space && particleBatchOf(one)) return [one.space.key, one.space.reach];
         const flock = eachBatchOf(one)?.flock;
         if (flock && (flock.depth ?? 0) > 0) {
@@ -932,7 +943,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         return one.depths && (solidFace(one) || onSurface(one)) ? [one.depths.space, one.depths.at] : null;
       };
       let spaces = 0;
-      { const all = new Set<object>(); for (const one of geo.shapes) { if (one.depths) all.add(one.depths.space); if (solidBatchOf(one)) all.add(one.space?.key ?? one); } spaces = all.size; }
+      { const all = new Set<object>(); for (const one of geo.shapes) { if (one.depths) all.add(one.depths.space); const solid = solidBatchOf(one); if (solid) all.add(spaceOf(one, solid)); } spaces = all.size; }
       const sliceAt = (at: number, space: object): Slice => {
         if (slice?.space === space) return slice;
         let lo = Infinity, hi = -Infinity;
@@ -1803,8 +1814,10 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
               const k: N = copy.mod(tiles.count), col: N = k.mod(tiles.cols), row: N = k.div(tiles.cols).floor();
               return at.add(vec2(col.mul(tiles.step[0]), row.mul(tiles.step[1])));
             };
-            const on = !built ? undefined : 'sim' in built ? (at: N, copy: N) => built.sim.inks!.colour(tiled(at, copy)) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N) => (through === undefined ? patternColour(built.fill, built.u, at) : throughSample(built.fill, built.u, at).colour);
-            const bumps: Laid | undefined = !built || !bumpy ? undefined : 'sim' in built ? { height: (at, copy) => built.sim.inks!.height(tiled(at, copy)), step: built.sim.inks!.step } : 'picture' in built ? { height: (at) => built.picture.height(at), step: built.picture.step } : { height: (at) => (through === undefined ? patternHeight(built.fill, built.u, at) : throughSample(built.fill, built.u, at).height) };
+            // (Per copy: each copy that much further into the pattern's evolution than the one before.)
+            const ofCopy = (u: ReturnType<typeof textureUniforms>, copy: N): typeof u => (batch.copies ? { ...u, evolution: u.evolution.add(copy.round().mul(u.copyStep)) } : u);
+            const on = !built ? undefined : 'sim' in built ? (at: N, copy: N) => built.sim.inks!.colour(tiled(at, copy)) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N, copy: N) => (through === undefined ? patternColour(built.fill, ofCopy(built.u, copy), at) : throughSample(built.fill, ofCopy(built.u, copy), at).colour);
+            const bumps: Laid | undefined = !built || !bumpy ? undefined : 'sim' in built ? { height: (at, copy) => built.sim.inks!.height(tiled(at, copy)), step: built.sim.inks!.step } : 'picture' in built ? { height: (at) => built.picture.height(at), step: built.picture.step } : { height: (at, copy) => (through === undefined ? patternHeight(built.fill, ofCopy(built.u, copy), at) : throughSample(built.fill, ofCopy(built.u, copy), at).height) };
             kept.set(own3, (material = solidMaterial(dressed, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way, !!built && 'picture' in built, bumps)));
             made++;
           }
@@ -1847,6 +1860,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           let own: SolidValues = values;
           if (shade !== undefined) { own = { ...values, look: values.look.clone().setZ(shade) }; }
           if (bumpy) { const { x, y, z } = own.row0, turn0 = own.turn0.clone(); turn0.w = bump * Math.hypot(x, y, z); own = { ...own, turn0 }; }
+          // (A pattern through the pieces of a broken solid: from the middle of what they were.)
+          if (through !== undefined && batch.middle) own = { ...own, middle: own.middle.clone().set(...batch.middle, m[3]) };
           held.mesh.userData.solid = own;
           // What filters that work copy by copy read (Neon): which copy is where.
           if (many) {
@@ -2145,8 +2160,9 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         const solid = solidBatchOf(shape);
         if (solid) {
           flush();
-          if ((slice as Slice | null)?.space !== (shape.space?.key ?? shape)) closeSheet();
-          drawSolid(shape, solid, sliceAt(at, shape.space?.key ?? shape));
+          const space = spaceOf(shape, solid);
+          if ((slice as Slice | null)?.space !== space) closeSheet();
+          drawSolid(shape, solid, sliceAt(at, space));
           continue;
         }
         const cloud = particleBatchOf(shape);

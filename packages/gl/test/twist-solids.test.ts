@@ -67,3 +67,23 @@ describe('Taper and Spherize on a solid', () => {
     expect(far(-0.5)[1]).toBeGreaterThan(far(0)[1] * 1.1);
   });
 });
+
+describe('Wave and Ripple on a solid', () => {
+  it('sways across its axis only, and is still at no amplitude', () => {
+    for (const [k, along] of (['x', 'y', 'z'] as const).entries()) for (const towards of [0, 90]) {
+      const { bends } = batch({ id: 'w', type: 'wave', params: { along, towards, phase: 90, amplitude: 0.1 } }), [far, rate, phase] = bends![0]!.values as number[], p = [3, 5, 7], got = bendsMove(bends!)(3, 5, 7);
+      expect(got[k]).toBeCloseTo(p[k]!, 9);
+      expect(Math.hypot(...got.map((v, i) => v - p[i]!))).toBeCloseTo(Math.abs(far! * Math.sin(p[k]! * rate! + phase!)), 6);
+    }
+    expect(bendsMove(batch({ id: 'w', type: 'wave', params: { amplitude: 0 } }).bends!)(3, 5, 7)).toEqual([3, 5, 7]);
+  });
+  it('rises alike all round its axis', () => {
+    const { bends } = batch({ id: 'r', type: 'ripple', params: { along: 'z', decay: 1 } }), [mx, my, mz] = bends![0]!.values as [number, number, number], move = bendsMove(bends!);
+    const [a, b] = [move(mx + 30, my, mz), move(mx, my - 30, mz)];
+    expect(a[2]).toBeCloseTo(b[2], 9); expect(Math.abs(a[2] - mz)).toBeGreaterThan(0.1); expect(a[0]).toBeCloseTo(mx + 30, 9);
+  });
+  it('leaves a Texture per copy on one solid of copies', () => {
+    const b = batch({ id: 't', type: 'texture', params: { through: true, copyStep: 1 } }, { id: 'c', type: 'clone3d', params: {} });
+    expect(b.copies).toBeTruthy(); expect(b.faces[0]!.base.texture!.copyStep).toBe(1);
+  });
+});
