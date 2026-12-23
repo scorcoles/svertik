@@ -104,3 +104,39 @@ describe('rings, and grids with holes or large copies', () => {
     alike(square('clone3d', { flat: true }), square('clone', {}));
   });
 });
+
+describe('on another object', () => {
+  const on = (type: string, params: object, targetStack: object[] = [], source = { width: 14, height: 30 }) => draw('', {}, [
+    { kind: 'shape', id: 'r', name: 'R', shape: 'rectangle', transform: { x: 40, y: -20 }, params: { ...source, fill: true, fillColor: '#ffffff' }, stack: [{ id: 'c', type, params: { mode: 'object', target: 'star', count: 24, ...params } }] },
+    { kind: 'shape', id: 'star', name: 'Star', shape: 'star', visible: false, transform: { x: -30, y: 10 }, params: { radius: 180, fill: true, fillColor: '#ffffff' }, stack: targetStack },
+  ]);
+  const both = (params: object, own: object = {}, clone: object = {}, stack: object[] = []) => { const all = on('clone3d', { flat: true, ...params, ...own }, stack); expect(all.length).toBeGreaterThan(3); alike(all, on('clone', { ...params, ...clone }, stack)); };
+
+  it('along its outline, turned with it or not, and on its vertices, as a Clone', () => {
+    both({ place: 'contour' }, { align: 'face' }, { align: true });
+    both({ place: 'contour', pivot: [0.5, 1] }, { align: 'none' }, { align: false });
+    both({ place: 'vertices' });
+  });
+
+  it('inside it, fitted, or one per piece, as a Clone', () => {
+    both({ place: 'inside' }, { placeSeed: 5 }, { seed: 5 });
+    both({ place: 'inside', fit: true, orient: 'random', margin: 4 });
+    const cut = [{ id: 'cut', type: 'partition', params: { pieces: 9 } }];
+    for (const anchor of ['center', 'edge']) both({ place: 'inside', perPiece: true, fit: true, anchor, margin: 3 }, {}, {}, cut);
+  });
+
+  it('Point stands each on its foot on the outline, a flat line along itself', () => {
+    const upright = on('clone3d', { flat: true, place: 'contour', align: 'point' }), clone = on('clone', { place: 'contour', align: true, pivot: [0.5, 1] });
+    alike(upright, clone);
+    expect(on('clone3d', { place: 'contour', align: 'point', target: '' })).toHaveLength(1);
+  });
+
+  it('follows the object as it moves', () => {
+    const engine = createEngine(builtins), at = (x: number) => engine.evaluateDocument({ version: 1, document: { width: 800, height: 600 }, objects: [
+      { kind: 'shape', id: 'b', name: 'B', shape: 'cube', params: { size: 20, fill: true, fillColor: '#ffffff' }, stack: [{ id: 'c', type: 'clone3d', params: { mode: 'object', target: 'ring', place: 'contour', count: 12 } }] },
+      { kind: 'shape', id: 'ring', name: 'Ring', shape: 'ellipse', visible: false, transform: { x, y: 0 }, params: { width: 200, height: 200, fill: true, fillColor: '#ffffff' }, stack: [] },
+    ] } as unknown as SceneV1).geometry;
+    const [a, b] = [bounds(at(0)), bounds(at(60))];
+    expect(b.x - a.x).toBeGreaterThan(40);
+  });
+});

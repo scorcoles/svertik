@@ -9,6 +9,7 @@ svertik is alpha software. Save project files regularly.
 - Clone 3D's Grid takes Direction and Lattice (brick, hexagon, triangle), as Clone's, and Flat grids a fixed Cell in px. Up to 256 columns and rows, and Count up to 4096.
 - Clone 3D's copies may each have a size of their own: Scale min and max, Position jitter and Pivot, and in a Line Scale step, Rotate step and Even gaps. They fall as large as they are with Gravity, still one draw.
 - Clone 3D's Radial takes Rings, Ring spacing and Per ring, and its Grid Fill and (Flat) Pack large copies, as Clone's. element.ring reads each copy's ring.
+- Clone 3D › Object places its copies on another object: along its outline, on its vertices, inside it or one per piece, as Clone's; solids too.
 
 ### Improved
 - Color on 3D solids leaves them whole on the GPU: each copy of a Clone 3D, each piece of a Crack or each face of a solid in its own colour, thousands at once, alone or inside Each, Step, Range, Field or Stagger. A Material, Gravity, Twist or another Clone 3D after it keeps the colours, and the colours of a solid's faces no longer change as it turns.

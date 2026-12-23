@@ -114,4 +114,12 @@ describe('copies of a flat drawing on the GPU', () => {
     expect(new Set(scales).size).toBe(24);
     for (let b = 0; b < 24; b++) expect(Math.hypot(starts[b * 12]!, starts[b * 12 + 1]!, starts[b * 12 + 2]!)).toBeCloseTo(1, 5);
   });
+
+  it('on another object are one draw, placed again only when it changes', () => {
+    const engine = gl(), at = (x: number) => solidBatchOf(drawn(scene(object([{ id: 'c', type: 'clone3d', params: { mode: 'object', target: 'ring', count: 50, flat: true } }]), { ...object([], 'ellipse', { width: 300, height: 300 }, { visible: false, transform: { x, y: 0 } }), id: 'ring', name: 'Ring' }), engine)[0]!)!.copies!;
+    const [a, again, moved] = [at(0), at(0), at(40)];
+    expect(a.places).toHaveLength(50);
+    expect(again.at).toBe(a.at);
+    expect(moved.at[3]! - a.at[3]!).toBeCloseTo(40, 3);
+  });
 });

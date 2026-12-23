@@ -2,14 +2,14 @@
 
 `type: "clone3d"` · Generator: makes new geometry (copies, pieces, cuts…). · Editor menu: **3D**.
 
-Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing; Direction, the side its columns and rows grow towards, the drawing staying put; Lattice, how they are laid: Square, Brick, Hexagon or Triangle, tiles with no gaps between them at Spacing 1; Fill keeps a share of the cells, at random or growing from the side Fill angle says), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Rings one round another, Ring spacing apart, each with Per ring copies more, or a Count that reads this.ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Flat (not in Sphere) keeps every copy in the drawing's own plane, seen straight on in its own colours and spaced by its width and its height, as Clone does, or in a Grid by a fixed Cell in px, into which each drawing is fitted by its own box (Contain, Cover, Stretch or None; solids keep their size), and with Pack large copies some two cells wide and tall, Gap px apart; a Gravity after it piles a flat drawing's copies up in that plane. Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. Position jitter moves each one (in sizes of the drawing), Scale min and max give each a size of its own, its strokes growing with it, and Pivot is the point of the drawing that stays put as it is sized and turned (its foot, for those that point out); in a Line, Scale step and Rotate step make each larger or smaller than the one before and turn it further round the Axis, and Even gaps keeps the same room between them.
+Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing; Direction, the side its columns and rows grow towards, the drawing staying put; Lattice, how they are laid: Square, Brick, Hexagon or Triangle, tiles with no gaps between them at Spacing 1; Fill keeps a share of the cells, at random or growing from the side Fill angle says), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring; Rings one round another, Ring spacing apart, each with Per ring copies more, or a Count that reads this.ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both), or on another Object, in the drawing's plane: along its outline (Contour), on its Vertices or Inside it, at random or one Per piece, fitted if asked; in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle); on an outline, Face turns each with it and Point stands each on it by its foot. The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Flat (not in Sphere) keeps every copy in the drawing's own plane, seen straight on in its own colours and spaced by its width and its height, as Clone does, or in a Grid by a fixed Cell in px, into which each drawing is fitted by its own box (Contain, Cover, Stretch or None; solids keep their size), and with Pack large copies some two cells wide and tall, Gap px apart; a Gravity after it piles a flat drawing's copies up in that plane. Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. Position jitter moves each one (in sizes of the drawing), Scale min and max give each a size of its own, its strokes growing with it, and Pivot is the point of the drawing that stays put as it is sized and turned (its foot, for those that point out); in a Line, Scale step and Rotate step make each larger or smaller than the one before and turn it further round the Axis, and Even gaps keeps the same room between them.
 
 ## Parameters
 
 | Param | Type | Default | Range | Notes |
 | --- | --- | --- | --- | --- |
-| `mode` | enum | `"grid"` | `grid`, `radial`, `sphere`, `line`, `spiral` | not animatable |
-| `flat` | boolean | `false` |  | not animatable; only when `mode` is `grid` or `radial` or `line` or `spiral` |
+| `mode` | enum | `"grid"` | `grid`, `radial`, `sphere`, `line`, `spiral`, `object` | not animatable |
+| `flat` | boolean | `false` |  | not animatable; only when `mode` is `grid` or `radial` or `line` or `spiral` or `object` |
 | `columns` | number | `3` | min 1, max 256, step 1 | only when `mode` is `grid` |
 | `rows` | number | `1` | min 1, max 256, step 1 | only when `mode` is `grid` |
 | `layers` | number | `3` | min 1, max 40, step 1 | only when `mode` is `grid` and `flat` is `false` |
@@ -27,7 +27,7 @@ Copies of the drawing placed in space and seen with one camera: Grid (Columns ×
 | `cell` | enum | `"drawing"` | `drawing`, `fixed` | not animatable; only when `mode` is `grid` and `flat` is `true` |
 | `cellSize` | point | `[100,100]` | [x, y], px | unit: px; only when `mode` is `grid` and `flat` is `true` and `cell` is `fixed`; label: Cell size |
 | `cellFit` | enum | `"contain"` | `contain`, `cover`, `stretch`, `none` | not animatable; only when `mode` is `grid` and `flat` is `true` and `cell` is `fixed`; label: Fit in cell |
-| `count` | number | `8` | min 1, max 4096, step 1 | only when `mode` is `radial` or `sphere` or `line` or `spiral` |
+| `count` | number | `8` | min 1, max 4096, step 1 | only when `mode` is `radial` or `sphere` or `line` or `spiral` or `object` |
 | `axis` | enum | `"y"` | `x`, `y`, `z` | not animatable; only when `mode` is `radial` or `spiral` or `line` and `flat` is `false` |
 | `radius` | number | `1.5` | min 0, max 60, step 0.05 | fraction of the drawing size; only when `mode` is `radial` or `sphere` or `spiral` |
 | `rings` | number | `1` | min 1, max 64, step 1 | only when `mode` is `radial` |
@@ -38,7 +38,16 @@ Copies of the drawing placed in space and seen with one camera: Grid (Columns ×
 | `spiralStep` | number | `0.3` | min 0, max 10, step 0.01 | fraction of the drawing size; only when `mode` is `spiral`; label: Step |
 | `spiralGrowth` | enum | `"even"` | `even`, `linear` | not animatable; only when `mode` is `spiral`; label: Growth |
 | `rise` | number | `0` | min -5, max 5, step 0.005 | fraction of the drawing size; only when `mode` is `spiral` and `flat` is `false` |
-| `align` | enum | `"face"` | `none`, `face`, `point` | not animatable; only when `mode` is `radial` or `sphere` or `spiral` |
+| `align` | enum | `"face"` | `none`, `face`, `point` | not animatable; only when `mode` is `radial` or `sphere` or `spiral` or `object` |
+| `target` | node | `""` | id of another node | only when `mode` is `object`; label: Object |
+| `place` | enum | `"contour"` | `contour`, `vertices`, `inside` | not animatable; only when `mode` is `object` |
+| `placeSeed` | seed | `1` | integer | only when `mode` is `object` and `place` is `inside`; label: Place seed |
+| `perPiece` | boolean | `false` |  | not animatable; only when `mode` is `object` and `place` is `inside`; label: Per piece |
+| `anchor` | enum | `"center"` | `center`, `edge` | not animatable; only when `mode` is `object` and `place` is `inside` and `perPiece` is `true` |
+| `orient` | enum | `"upright"` | `upright`, `random`, `side` | not animatable; only when `mode` is `object` and `place` is `inside` and `anchor` is `center` |
+| `fit` | boolean | `false` |  | not animatable; only when `mode` is `object` and `place` is `inside` |
+| `margin` | number | `12` | min 0, max 400, step 0.5 | unit: px; only when `mode` is `object` and `place` is `inside` |
+| `share` | number | `1` | min 0, max 1, step 0.01 | shown as a percentage in the editor (0.5 is 50 %); only when `mode` is `object` and `place` is `inside` and `perPiece` is `true` |
 | `offsetX` | number | `1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset X |
 | `offsetY` | number | `0` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line`; label: Offset Y |
 | `offsetZ` | number | `-1.2` | min -10, max 10, step 0.05 | fraction of the drawing size; only when `mode` is `line` and `flat` is `false`; label: Offset Z |
@@ -107,6 +116,15 @@ Inside a node's `stack` (effects run top to bottom):
     "spiralGrowth": "even",
     "rise": 0,
     "align": "face",
+    "target": "",
+    "place": "contour",
+    "placeSeed": 1,
+    "perPiece": false,
+    "anchor": "center",
+    "orient": "upright",
+    "fit": false,
+    "margin": 12,
+    "share": 1,
     "offsetX": 1.2,
     "offsetY": 0,
     "offsetZ": -1.2,
