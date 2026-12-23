@@ -71,6 +71,8 @@ export interface NodeInfo {
   matrix: Mat;
   /** Box of the node's result, already in the document (to select it). */
   box: Bounds;
+  /** In a layer with a 3D camera: both as they are in the layer, before the camera. */
+  placed?: { matrix: Mat; box: Bounds };
   /** Objects and shapes: the local point placed at (x, y) and the transform centre the engine used (local). */
   origin?: Vec2;
   pivot?: Vec2;
@@ -1135,6 +1137,7 @@ export function createDocumentEvaluator(
     // Where things are seen: each layer's objects through its camera (after the trails, which stay in the scene).
     const inSpaceAll = (node: SceneNode, space: Space) => {
       const info = nodes.get(node.id);
+      if (info) info.placed = { matrix: info.matrix, box: info.box };
       if (info && node.kind === 'camera') { info.matrix = multiply(space.flat, info.matrix); info.box = transformBox(info.box, space.flat); }
       else if (info) {
         // (Its frame: the flat one closest to how it is seen about its middle.)

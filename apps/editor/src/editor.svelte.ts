@@ -1,4 +1,5 @@
 // Editor state: the scene (objects and groups), the selection, the history and the URL.
+import { hasSpace, type LookFrom } from './look-from';
 import { t } from '@svertik/ui/i18n';
 import {
   hasSound,
@@ -1901,6 +1902,11 @@ export class Editor {
     if (this.scene) for (const { node } of walkNodes(this.scene.objects)) for (const m of node.stack) if (m.type === 'swarm' || m.type === 'particles') { const d: unknown = m.params?.depth; if (Number(d) > 0 || (typeof d === 'object' && d)) return true; }
     return false;
   });
+  /** From where the canvas shows what is in 3D (see look-from.ts): never saved, and as the camera when nothing is. */
+  #lookFrom = $state<LookFrom>('camera');
+  canLook = $derived(!!this.scene && hasSpace(this.scene.objects));
+  get lookFrom(): LookFrom { return this.canLook ? this.#lookFrom : 'camera'; }
+  set lookFrom(from: LookFrom) { this.#lookFrom = from; }
   is3d = (camera: SceneNode) => { const p = camera.transform; return p?.rotateX !== undefined || p?.rotateY !== undefined || p?.perspective !== undefined; };
   /** A camera's 3D on (its layer's solids share one space, its objects have a Z) or off, its values and their keys gone. */
   setCamera3d(id: string, on: boolean) {
@@ -4551,11 +4557,13 @@ export class Editor {
     this.playing = false;
     this.time = 0;
     this.compositionPath = [];
+    this.#lookFrom = 'camera';
     this.#compositionViews = [];
   }
   /** New file: empty canvas, no history. */
   newFile(width = DEFAULT_DOCUMENT.width, height = DEFAULT_DOCUMENT.height) {
     this.compositionPath = [];
+    this.#lookFrom = 'camera';
     this.#compositionViews = [];
     this.scene = { ...newScene(), document: { width: Math.max(1, Math.min(10000, Number(width) || DEFAULT_DOCUMENT.width)), height: Math.max(1, Math.min(10000, Number(height) || DEFAULT_DOCUMENT.height)) } };
     this.name = 'untitled';
@@ -4638,6 +4646,7 @@ export class Editor {
     }
     if (report.warnings.length) console.warn(`svertik: ${report.warnings.length} problem(s) in the project:\n${report.warnings.join('\n')}`);
     this.compositionPath = [];
+    this.#lookFrom = 'camera';
     this.#compositionViews = [];
     adoptCanvas(scene, data.canvas);
     this.scene = scene;
@@ -4815,6 +4824,7 @@ export class Editor {
   #applyState(state: NonNullable<Awaited<ReturnType<typeof decodeState>>>) {
     const scene = state.scene;
     this.compositionPath = [];
+    this.#lookFrom = 'camera';
     this.#compositionViews = [];
     adoptCanvas(scene, state.canvas);
     this.scene = scene;

@@ -10,6 +10,7 @@ svertik is alpha software. Save project files regularly.
 - Clone 3D's copies may each have a size of their own: Scale min and max, Position jitter and Pivot, and in a Line Scale step, Rotate step and Even gaps. They fall as large as they are with Gravity, still one draw.
 - Clone 3D's Radial takes Rings, Ring spacing and Per ring, and its Grid Fill and (Flat) Pack large copies, as Clone's. element.ring reads each copy's ring.
 - With a 3D camera selected, the canvas shows a floor in its perspective, behind the drawing and where Gravity's solids land, and its horizon, or an arrow at the edge towards it when it is out of sight.
+- With a 3D camera in the scene, the canvas can look from the front, from above or from either side, to place objects in depth: dragging or the arrow keys move them along the axes seen. The scene keeps its camera.
 - Play has a button that restarts the scene: from zero, without the copies, clicks and pushes made in it.
 - Random Seed: between a Clone 3D and a Chisel, Noise or Crack, each copy is cut, roughened or broken in its own way. Variants is how many different ones there are.
 - Clone 3D › Object places its copies on another object: along its outline, on its vertices, inside it or one per piece, as Clone's; solids too.

@@ -12,6 +12,7 @@
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
   import { horizonMark, linesPath } from './horizon';
+  import { lookingFrom, moveFrom, zoomOf, type LookFrom } from './look-from';
   import { hiddenIds } from './layer-of';
   import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, solidShapeGizmo, solidShapeGizmoDefaults, solidShapeTypes, solidSizeGizmo, gizmoReadout, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
@@ -126,6 +127,19 @@
   onDestroy(() => clearTimeout(flownTimer));
   $effect(() => { if (gl && glHost && gl.painter.painter.canvas.parentNode !== glHost) glHost.append(gl.painter.painter.canvas); });
   onDestroy(() => gl?.painter.dispose());
+  /** From where what is in 3D is seen (the camera, or a side to place things from). */
+  const look = $derived(editor.lookFrom);
+  /** Seen from a side: only looking, selecting and moving; what else is drawn over the objects is the camera's. */
+  const aside = $derived(look !== 'camera');
+  const looks: { from: LookFrom; icon: IconName; label: string }[] = [
+    { from: 'camera', icon: 'camera', label: t('Camera view') },
+    { from: 'front', icon: 'look-front', label: t('Front') },
+    { from: 'top', icon: 'look-top', label: t('Top') },
+    { from: 'left', icon: 'look-left', label: t('Left side') },
+    { from: 'right', icon: 'look-right', label: t('Right side') },
+  ];
+  // (Drawing, points and texts are worked on as the camera shows them.)
+  $effect(() => { if (editor.tool || editor.editingPath || editor.editingText) editor.lookFrom = 'camera'; });
   let result = $state<SVGSVGElement>();
   let wireHits = $state<SVGSVGElement>();
   let paintedGeometry = $state.raw<Geometry | null>(null);
@@ -202,7 +216,7 @@
     try {
       const t0 = performance.now();
       const onGl = glOn && glHost ? gl : null;
-      const doc = (onGl?.engine ?? engine).evaluateDocument(scene);
+      const doc = (onGl?.engine ?? engine).evaluateDocument(lookingFrom(scene, look));
       evaluatedDocument = doc;
       editor.drawn = doc;
       // Event › Sound: while playing, the notes whose time came (muted or paused, none).
@@ -226,7 +240,7 @@
       }
       lastSceneDiagnostic = diagnosticKey;
       docViewBox = doc.geometry.viewBox;
-      editor.contentBox = bounds(doc.geometry);
+      if (!aside) editor.contentBox = bounds(doc.geometry);
       if (!framed) {
         viewBox = docViewBox;
         framed = true;
@@ -280,7 +294,8 @@
         renderInto(ghost, doc.sources);
       }
       nodes = doc.nodes;
-      editor.infos = doc.nodes;
+      // (The editor measures in the layer, whichever side it is seen from.)
+      editor.infos = aside ? new Map([...doc.nodes].map(([id, info]) => [id, info.placed ? { ...info, ...info.placed } : info])) : doc.nodes;
       renderError = null;
       // Recompute time, smoothed (for the performance warning).
       const ms = performance.now() - t0;
@@ -368,7 +383,7 @@
       const t = time + offset * step;
       if (t < -1e-6 || t > duration + 1e-6) return void svg.replaceChildren();
       try {
-        renderInto(svg, engine.evaluateDocument(sampleScene(base, t)).geometry);
+        renderInto(svg, engine.evaluateDocument(lookingFrom(sampleScene(base, t), look)).geometry);
         svg.setAttribute('viewBox', vb);
       } catch {
         svg.replaceChildren();
@@ -392,7 +407,7 @@
   const box = $derived([stageSize[0] - INSET.left - INSET.right, stageSize[1] - INSET.top - INSET.bottom] as const);
   const fit = $derived(fitScale(box[0], box[1], viewBox[2], viewBox[3]));
   const documentClip = $derived.by(() => {
-    if (!editor.hideOutside) return undefined;
+    if (!editor.hideOutside || aside) return undefined;
     const [vx, vy, vw, vh] = viewBox;
     const [width, height] = box;
     if (vw <= 0 || vh <= 0 || width <= 0 || height <= 0) return undefined;
@@ -584,9 +599,18 @@
     const nodes = editor.selectedNodes.filter((n) => !editor.isLocked(n.id));
     if (!nodes.length) return;
     e.preventDefault();
+    if (aside) { for (const n of nodes) if (n.kind !== 'camera') moveBy(n.id, placeOf(n), moveFrom(look, dx * step, dy * step)); return; }
     for (const n of nodes) {
       if (dx) editor.setNode(n.id, 'x', (n.transform?.x ?? 0) + dx * step);
       if (dy) editor.setNode(n.id, 'y', (n.transform?.y ?? 0) + dy * step);
+    }
+  }
+  const placeOf = (n: SceneNode) => ({ x: n.transform?.x, y: n.transform?.y, z: n.transform?.z });
+  /** Puts an object that far from where it was, in the axes that change (what a formula holds stays). */
+  function moveBy(id: string, from: ReturnType<typeof placeOf>, by: readonly [number, number, number]) {
+    for (const [i, key] of (['x', 'y', 'z'] as const).entries()) {
+      const was = from[key] ?? 0;
+      if (Math.abs(by[i]!) > 1e-9 && typeof was === 'number') editor.setNode(id, key, Math.round((was + by[i]!) * 100) / 100);
     }
   }
   const isText = (n: SceneNode | null | undefined): n is SceneNode & { kind: 'shape' } => n?.kind === 'shape' && n.shape === 'text';
@@ -833,7 +857,7 @@
         const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));
         selection = { x, y, w: Math.max(...boxes.map(b => b.x + b.w)) - x, h: Math.max(...boxes.map(b => b.y + b.h)) - y };
       } else {
-        const turned = node && main && node.kind !== 'camera' ? turnedOf(node.id) : null;
+        const turned = node && main && node.kind !== 'camera' && !aside ? turnedOf(node.id) : null;
         if (turned && (Math.abs(turned.angle) > 0.01 || turned.flipped)) {
           selection = turned.rect;
           frameTurn = { angle: turned.angle, flipped: turned.flipped, cx: turned.rect.x + turned.rect.w / 2, cy: turned.rect.y + turned.rect.h / 2 };
@@ -1706,14 +1730,14 @@
     // Alt on a 3D shape turns it, as a trackball (down leans it towards the viewer, across spins it), instead of the
     // copy Alt makes of anything else; ⇧ snaps to 15°.
     const solid = editor.selectedNodes.length === 1 && editor.selectedNodes[0]!.kind === 'shape' && solidShapeTypes.has(editor.selectedNodes[0]!.shape) ? editor.selectedNodes[0]! : null;
-    if (e.altKey && solid?.kind === 'shape') return turnSolid(e, solid);
+    if (e.altKey && solid?.kind === 'shape' && !aside) return turnSolid(e, solid);
     let ids = editor.selectedNodes.map((n) => n.id);
     const originalTree = selectedTreeIds();
     const partsFor = (which: string[]) => which.flatMap((nid) => {
       const at = locateNode(editor.scene!.objects, nid);
       if (!at) return [];
       const parentInfo = at.parent ? nodes.get(at.parent.id) : undefined;
-      return [{ id: nid, toParent: parentInfo ? invert(parentInfo.matrix) : null, t0: { x: at.node.transform?.x ?? 0, y: at.node.transform?.y ?? 0 } }];
+      return [{ id: nid, toParent: parentInfo ? invert((aside && parentInfo.placed ? parentInfo.placed : parentInfo).matrix) : null, zoom: aside ? zoomOf(nodes.get(nid), look) : 1, from: placeOf(at.node), t0: { x: at.node.transform?.x ?? 0, y: at.node.transform?.y ?? 0 } }];
     });
     const boxFor = (which: string[]): Rect | null => {
       const bs = which.flatMap((nid) => { const b = nodes.get(nid)?.box; return b ? [b] : []; });
@@ -1770,6 +1794,11 @@
       }));
       else snapGuides = { x: [], y: [] };
       for (const p of parts) {
+        if (aside) {
+          const [x, y, z] = moveFrom(look, mx / p.zoom, my / p.zoom), m = p.toParent ?? [1, 0, 0, 1, 0, 0];
+          moveBy(p.id, p.from, [m[0]! * x + m[2]! * y, m[1]! * x + m[3]! * y, z]);
+          continue;
+        }
         let dx = mx;
         let dy = my;
         if (p.toParent) [dx, dy] = [p.toParent[0] * dx + p.toParent[2] * dy, p.toParent[1] * dx + p.toParent[3] * dy];
@@ -1875,8 +1904,9 @@
 
   /** A 3D camera selected: a floor in its perspective, and the horizon it sees, or which way it is when it is out of sight. */
   const cameraView = $derived.by(() => {
-    const node = editor.currentNode;
-    if (node?.kind !== 'camera' || !editor.is3d(node) || !editor.scene || editor.playing || editor.preview) return null;
+    // (From a side, always: the floor is what tells how high and how deep things are.)
+    const current = editor.currentNode, node = aside && editor.scene && current?.kind !== 'camera' ? (current && editor.camera3dOf(current.id)) ?? [...walkNodes(editor.scene.objects)].find(({ node }) => node.kind === 'camera' && editor.is3d(node))?.node : current;
+    if (node?.kind !== 'camera' || !editor.is3d(node) || !editor.scene || (editor.playing && !aside) || editor.preview) return null;
     // (The floor where what its layer drops lands, if something falls there; else the document's bottom edge.)
     void evaluatedDocument;
     const falls = (list: SceneNode[]): number | undefined => {
@@ -1889,8 +1919,8 @@
     return cameraGuides(sceneNow(), node.id, falls(parent?.kind === 'group' ? parent.children : editor.scene.objects));
   });
   /** The scene with its formulas worked out, at the playhead. */
-  const sceneNow = () => evaluateSceneExpressions(sampleScene($state.snapshot(editor.scene) as SceneV1, editor.time));
-  const horizon = $derived(cameraView?.horizon && pathStageMatrix ? horizonMark(cameraView.horizon, pathStageMatrix, stageSize) : null);
+  const sceneNow = () => evaluateSceneExpressions(lookingFrom(sampleScene($state.snapshot(editor.scene) as SceneV1, editor.time), look));
+  const horizon = $derived(cameraView?.horizon && pathStageMatrix && !aside ? horizonMark(cameraView.horizon, pathStageMatrix, stageSize) : null);
   const floor = $derived.by(() => {
     if (!cameraView || !pathStageMatrix) return null;
     const { rings, axes } = cameraView.floor;
@@ -1898,6 +1928,7 @@
   });
 
   const gizmo = $derived.by(() => {
+    if (aside) return null;
     const m = editor.current;
     const info = ownerInfo();
     // Inside Step each copy uses its own centre; the actuator is drawn over the whole object
@@ -1933,6 +1964,7 @@
     return !own && n?.kind === 'shape' && solidShapeTypes.has(n.shape) && editor.selectedNodes.length <= 1 ? n : null;
   });
   const cornerGizmo = $derived.by(() => {
+    if (aside) return null;
     const m = editor.current;
     const n = solidNode;
     if (!n && (!m || !cornerTypes.has(m.type))) return null;
@@ -2212,6 +2244,14 @@
   {#if editor.compositionPath.length > 0}
     <button class="composition-back" style:top="{editor.showRulers ? 28 : 12}px" type="button" onclick={() => editor.leaveComposition()} aria-label={t('Back to parent composition')} title={t('Back to parent composition')}>{t('← Back')}</button>
   {/if}
+  {#if editor.canLook && !editor.tool}
+    <div class="look" role="toolbar" aria-label={t('Look from')}>
+      {#each looks as l (l.from)}
+        <IconButton icon={l.icon} label={l.label} active={look === l.from} aria-pressed={look === l.from} onclick={() => (editor.lookFrom = l.from)} />
+        {#if l.from === 'camera'}<span class="rule" aria-hidden="true"></span>{/if}
+      {/each}
+    </div>
+  {/if}
   {#if editor.scene}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the canvas takes focus for its keyboard shortcuts. -->
@@ -2238,14 +2278,14 @@
       {/if}
       <!-- Under svertikGL's canvas, what goes under the result: the original and the onion skin, in a view of their own. -->
       {#if glOn}
-        <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">{@render under()}</div>
+        <div class="view" data-hide-outside={(editor.hideOutside && !aside) || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">{@render under()}</div>
       {/if}
       <div class="gl" bind:this={glHost} style:visibility={glOn ? 'visible' : 'hidden'} aria-hidden="true"></div>
-      <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
+      <div class="view" data-hide-outside={(editor.hideOutside && !aside) || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
         {#if !glOn}{@render under()}{/if}
         <svg class="result" class:wire={editor.showWire} bind:this={result} role="img" aria-label={t('Result')}></svg>
         {#if editor.showWire && !glOn}<svg class="wire-hits" bind:this={wireHits} aria-hidden="true"></svg>{/if}
-        {#if editor.showBounds}
+        {#if editor.showBounds && (!aside || look === 'front')}
           {@const [bx, by, bw, bh] = docViewBox}
           {@const fixed = !!editor.scene.document}
           <!-- The document border (what is exported). Fixed: the outside darkened; automatic: dashed. -->
@@ -2375,7 +2415,7 @@
           </g>
         </svg>
       {/if}
-      {#if editor.motionPath && editor.animation && editor.scene && pathStageMatrix && !editor.preview && !editor.editingPath && !editor.tool && editor.currentNode && editor.currentNode.kind !== 'effector' && editor.selectedNodes.length < 2}
+      {#if !aside && editor.motionPath && editor.animation && editor.scene && pathStageMatrix && !editor.preview && !editor.editingPath && !editor.tool && editor.currentNode && editor.currentNode.kind !== 'effector' && editor.selectedNodes.length < 2}
         {@const mn = editor.currentNode}
         {@const mi = nodes.get(mn.id)}
         {@const mp = locateNode(editor.scene.objects, mn.id)?.parent}
@@ -2384,7 +2424,7 @@
       {#if marquee}
         <span class="marquee" style:left="{marquee.x}px" style:top="{marquee.y}px" style:width="{marquee.w}px" style:height="{marquee.h}px" aria-hidden="true"></span>
       {/if}
-      {#if docFrame && editor.resizingDocument && !editor.tool && !editor.playing && !editor.editingPath}
+      {#if docFrame && !aside && editor.resizingDocument && !editor.tool && !editor.playing && !editor.editingPath}
         {#each edges as edge (edge)}
           {@const p = edgeAt(edge, docFrame)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2406,7 +2446,8 @@
         {/each}
       {/if}
       <!-- (A 3D shape has its own: its axis arrows and the rings in the corner.) -->
-      {#if selection && !editor.tool && !editor.playing && !editor.editingPath && editor.currentNode?.kind !== 'camera' && !(editor.currentNode?.kind === 'shape' && solidShapeTypes.has(editor.currentNode.shape))}
+      {#if aside && selection && !editor.playing && editor.currentNode?.kind !== 'camera'}<span class="selection" style:left="{selection.x}px" style:top="{selection.y}px" style:width="{selection.w}px" style:height="{selection.h}px" aria-hidden="true"></span>{/if}
+      {#if !aside && selection && !editor.tool && !editor.playing && !editor.editingPath && editor.currentNode?.kind !== 'camera' && !(editor.currentNode?.kind === 'shape' && solidShapeTypes.has(editor.currentNode.shape))}
         {#if editor.currentNode?.kind === 'shape' && editor.currentNode.shape === 'text' && hasTextExpressions(editor.currentNode.params.text)}
           <button class="text-fx-badge" type="button" style:left="{selection.x + selection.w + 10}px" style:top="{selection.y - 22}px" title={t('Edit text expressions')} onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (editor.currentNode) editor.openTextFx(editor.currentNode.id); }}>ƒx</button>
         {/if}
@@ -2440,7 +2481,7 @@
         {/if}
         </div>
       {/if}
-      {#if pivotAt && selection && !editor.editingPath && !editor.tool && !editor.playing && !editor.current && editor.selectedNodes.length < 2}
+      {#if !aside && pivotAt && selection && !editor.editingPath && !editor.tool && !editor.playing && !editor.current && editor.selectedNodes.length < 2}
         <button
           type="button"
           class="pivot"
@@ -2504,7 +2545,7 @@
           ></button>
         {/each}
       {/if}
-      {#if donutScreen && !editor.tool}
+      {#if donutScreen && !aside && !editor.tool}
         <button
           type="button"
           class="gizmo-handle"
@@ -2518,7 +2559,7 @@
           onpointerleave={() => (gizmoHover = false)}
         ></button>
       {/if}
-      {#if vectors.length}
+      {#if vectors.length && !aside}
         <!-- A point that is the tip of a vector (Crack's break vector): the line from its start, with an arrowhead. -->
         <svg class="vectors" aria-hidden="true">
           {#each vectors as v (v.name)}
@@ -2527,7 +2568,7 @@
           {/each}
         </svg>
       {/if}
-      {#each handles as h (h.name)}
+      {#each aside ? [] : handles as h (h.name)}
         {@const keyed = handleKey(h.name)}
         <button
           type="button"
@@ -2582,7 +2623,7 @@
         {/each}
       </div>
     {/if}
-    {#if editor.selectedNodes.length && !editor.tool}
+    {#if editor.selectedNodes.length && !editor.tool && !aside}
       {@const n = editor.selectedNodes.length}
       {@const canBool = n > 1 || editor.selectedNodes[0]?.kind === 'group'}
       <!-- Readout: says what the button under the pointer (or with focus) does, disabled ones included with
@@ -2590,6 +2631,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
         class="arrange"
+        data-over={editor.canLook || undefined}
         role="toolbar"
         aria-label={t('Arrange')}
         tabindex="-1"
@@ -2775,7 +2817,7 @@
   /* Arrange: at the top, centre of the canvas, while something is selected. */
   /* Docked to the canvas bottom: that band (56 px) always fits it, with or without rulers, so it never
      covers a fitted artboard. */
-  .arrange {
+  .arrange, .look {
     position: absolute;
     bottom: var(--sv-space-12);
     left: 50%;
@@ -2788,7 +2830,9 @@
     background: var(--sv-surface-panel);
     border: var(--sv-border-1) solid var(--sv-rule-default);
   }
-  .arrange .rule { width: 1px; height: 16px; margin: 0 var(--sv-space-4); background: var(--sv-rule-default); }
+  /* (Where the views' bar is, always in its place, the arrange one goes over it.) */
+  .arrange[data-over] { bottom: calc(var(--sv-space-12) + 24px + 2 * var(--sv-space-4) + 2 * var(--sv-border-1) + var(--sv-space-4)); }
+  :is(.arrange, .look) .rule { width: 1px; height: 16px; margin: 0 var(--sv-space-4); background: var(--sv-rule-default); }
   .arrange-note { padding: 0 var(--sv-space-6); color: var(--sv-text-muted); font-size: var(--sv-font-size-10); white-space: nowrap; }
   .arrange-hint {
     position: absolute;
