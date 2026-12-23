@@ -168,6 +168,9 @@
 <div class="presenter" role="dialog" aria-label={t('Play')} style:background={wireOn ? '#101216' : stageBackground(editor.background)}>
   <svg bind:this={svg} class="stage" class:full-viewport={!!editor.viewportFit} aria-label={t('svertik scene')}></svg>
   <div class="tools" data-active={controlsVisible || undefined}>
+    <button use:iconMask type="button" onclick={() => livePlayer?.restart()} aria-label={t('Restart the scene')} title={t('Restart the scene')}>
+      <Icon name="restart" />
+    </button>
     <button use:iconMask type="button" onclick={capture} disabled={capturing} aria-label={t('Download current frame as PNG')} title={t('Download current frame as PNG')}>
       <Icon name="image" />
     </button>

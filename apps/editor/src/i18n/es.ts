@@ -756,6 +756,7 @@ export const ES: Record<string, string> = {
   'Jump to marker': 'Saltar a un marcador',
   'Markers': 'Marcadores',
   'Go to start': 'Ir al inicio',
+  'Restart the scene': 'Reiniciar la escena',
   'Pause animation (Space)': 'Pausar la animación (Espacio)',
   'Play animation (Space)': 'Reproducir la animación (Espacio)',
   'Animation time': 'Tiempo de la animación',

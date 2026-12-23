@@ -53,7 +53,7 @@ export interface Playing {
   duration(): number;
   /** Goes to a time of the timeline (seconds); paused, it shows that frame and stays paused. */
   seek(seconds: number): void;
-  /** Starts the timeline again from zero. */
+  /** Starts the scene again as it opened: from zero, without what the visitor did. */
   restart(): void;
   /** Gives a document variable (what formulas read as `$name`) another value. False when the scene has none so named. */
   set(name: string, value: number): boolean;
@@ -118,7 +118,7 @@ export async function play(scene: SceneV1, target: string | Element, options: Pl
     time: () => player.time(),
     duration: () => player.duration(),
     seek: (seconds) => player.seek(seconds),
-    restart: () => { player.resume(); player.seek(0); },
+    restart: () => player.restart(),
     set: (name, value) => player.setVariable(name, value),
     variables: () => player.variables(),
     stop() { wire?.dispose(); player.stop(); gl?.dispose(); },

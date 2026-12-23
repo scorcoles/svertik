@@ -162,4 +162,28 @@ describe('scene.mouse.*', () => {
       player.stop();
     } finally { vi.unstubAllGlobals(); }
   });
+
+  it('restart: from zero again, the clicks forgotten and playing', () => {
+    const frames: { t: number; clicks: number | undefined }[] = [], svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    Object.assign(svg, { getScreenCTM: () => ({ inverse: () => ({}) }) });
+    vi.stubGlobal('DOMPoint', class { constructor(public x: number, public y: number) {} matrixTransform() { return { x: this.x, y: this.y }; } });
+    let scheduled: FrameRequestCallback | undefined;
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { scheduled = f; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', () => { scheduled = undefined; });
+    try {
+      const s = { ...rect({ $expr: 'scene.time + scene.mouse.clicks', fallback: 0 }), animation: { duration: 10, infinite: true, loop: false, fps: 30, tracks: [] } } as SceneV1;
+      const player = createPlayer(createEngine(builtins), svg, s, { onFrame: ({ t, pointer }) => frames.push({ t, clicks: pointer?.clicks }) });
+      svg.dispatchEvent(new MouseEvent('click', { clientX: 5, clientY: 5 }));
+      scheduled!(performance.now() + 3000);
+      expect(frames.at(-1)!.t).toBeGreaterThan(2.9);
+      expect(frames.at(-1)!.clicks).toBe(1);
+      player.hold();
+      player.restart();
+      expect(player.held()).toBe(false);
+      scheduled!(performance.now());
+      expect(frames.at(-1)!.t).toBeLessThan(0.1);
+      expect(frames.at(-1)!.clicks).toBe(0);
+      player.stop();
+    } finally { vi.unstubAllGlobals(); }
+  });
 });

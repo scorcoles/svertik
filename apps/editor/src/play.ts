@@ -27,6 +27,7 @@ const tools = document.getElementById('tools')!;
 const query = new URLSearchParams(location.search);
 tools.hidden = query.get('controls') === '0';
 for (const button of tools.querySelectorAll('button')) iconMask(button);
+const restart = document.getElementById('restart') as HTMLButtonElement;
 const capture = document.getElementById('capture') as HTMLButtonElement;
 const video = document.getElementById('video') as HTMLButtonElement;
 const fullscreen = document.getElementById('fullscreen') as HTMLButtonElement;
@@ -143,13 +144,15 @@ meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial)
   // Driven by the page that embeds Play in an <iframe>: it posts { svertik: 'play' | 'pause' | 'restart' | 'seek' |
   // 'set' | 'state', time?, name?, value? } and is answered with the state; the parent is told once when it is ready.
   const live = player;
+  restart.disabled = false;
+  restart.addEventListener('click', () => live.restart());
   const stateNow = (kind: 'ready' | 'state') => ({ svertik: kind, time: live.time(), duration: live.duration(), paused: live.held(), variables: live.variables() });
   addEventListener('message', (event) => {
     const data = event.data as { svertik?: unknown; time?: unknown; name?: unknown; value?: unknown } | null;
     if (!data || typeof data !== 'object' || typeof data.svertik !== 'string') return;
     if (data.svertik === 'play') live.resume();
     else if (data.svertik === 'pause') live.hold();
-    else if (data.svertik === 'restart') { live.resume(); live.seek(0); }
+    else if (data.svertik === 'restart') live.restart();
     else if (data.svertik === 'seek' && typeof data.time === 'number') live.seek(data.time);
     else if (data.svertik === 'set' && typeof data.name === 'string' && typeof data.value === 'number') live.setVariable(data.name, data.value);
     else if (data.svertik !== 'state') return;
@@ -224,7 +227,7 @@ void (async () => {
   // The language first: the loading screen and the buttons already speak it.
   await loadLocale();
   showFullscreen();
-  for (const button of [capture, video]) {
+  for (const button of [restart, capture, video]) {
     const label = t(button.getAttribute('aria-label') ?? '');
     button.setAttribute('aria-label', label);
     button.title = label;

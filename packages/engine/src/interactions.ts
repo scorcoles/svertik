@@ -959,6 +959,22 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       heldAt = at;
     },
     /**
+     * Starts the scene again as it was when it opened, playing: its time at zero, simulations from their start, and nothing
+     * left of what the visitor did (Mouse copies, clicks, pushes, interactions). The seed and the variables given stay.
+     */
+    restart() {
+      mouse.clear();
+      inter.reset();
+      pokes = []; bursts = []; drags = []; sweeps = [];
+      Object.assign(pointerNow, { clicks: 0, clickMs: 0, rightClicks: 0, wheel: 0, downMs: 0, rightDownMs: 0 });
+      mouseDirty = pointerDirty = true;
+      // (It is in view, as it was when it came into it.)
+      if (list.some((it) => it.trigger === 'enter')) inter.event('view', null);
+      this.resume();
+      this.seek(0);
+      wake();
+    },
+    /**
      * Gives a document variable (`custom`, read in formulas as `$name`) another value while it plays: a number.
      * Returns false when the scene has no such variable (none is created).
      */

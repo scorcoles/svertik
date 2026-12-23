@@ -304,6 +304,7 @@ export const icons = {
   'step-back': 'M4 2.5v11 M12 3.5L5 8l7 4.5z',
   'step-forward': 'M12 2.5v11 M4 3.5L11 8l-7 4.5z',
   'to-start': 'M3.5 2.5v11 M13.5 2.5v11l-8-5.5z',
+  restart: 'M13 8a5 5 0 1 1-1.45-3.55 M11.8 1.8v2.9h-2.9',
   stopwatch: 'M6 1.5h4 M8 1.5v3 M12 5.5l1.5-1.5 M8 4.5a5 5 0 1 0 0 10a5 5 0 1 0 0-10 M8 7v3l2 1',
   timeline: 'M1.5 4.5h13 M1.5 8h13 M1.5 11.5h13 M5.5 2.5v11 M10 6.5l1.5 1.5-1.5 1.5-1.5-1.5z',
   // Interfaz
