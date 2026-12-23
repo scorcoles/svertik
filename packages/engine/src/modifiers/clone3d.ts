@@ -3,10 +3,11 @@ import type { ResolvedLight } from '../scene';
 import type { Geometry, Shape, SubPath, Vec2 } from '../geometry';
 import { parseColor } from '../color';
 import { defineModifier, deg } from '../modifier';
-import { bounds as boundsOf } from '../geometry';
+import { bounds as boundsOf, mapPoints } from '../geometry';
 import type { ElementValues } from '../expression';
 import { rng } from '../random';
 import { applyFor } from './each';
+import { fitInCell, GRID_DIRECTIONS, latticeCells, LATTICES } from './lattice';
 import { lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 import { isOneSolid, showSolid } from '../solidshape';
 import { asCards, flatFaces, flatModels } from '../solidflat';
@@ -60,6 +61,22 @@ function axisTurn([x, y, z]: Vec3, angle: number): Mat3 {
   return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
 }
 
+/** Half a turn in the drawing's plane (every other copy of a triangle lattice). */
+const HALF_TURN: Mat3 = [-1, 0, 0, 0, -1, 0, 0, 0, 1];
+/** The copies of a grid, all its layers together, at most. */
+const MOST_COPIES = 65536;
+const fits = new WeakMap<Geometry, { like: string; geo: Geometry }>();
+/** A flat drawing scaled about its middle to go in a cell (its strokes as wide as they were, as Clone's); a solid, or copies already placed, as they are. */
+function fitted(geo: Geometry, [width, height]: Vec2, fit: string): Geometry {
+  if (fit === 'none' || !geo.shapes.length || geo.solid3d || geo.solids3d || geo.cards3d) return geo;
+  const like = `${width},${height},${fit}`, had = fits.get(geo);
+  if (had?.like === like) return had.geo;
+  const b = boundsOf(geo), x = b.x + b.width / 2, y = b.y + b.height / 2, [sx, sy] = fitInCell(b, width, height, fit);
+  const made = mapPoints(geo, (q) => [x + (q[0] - x) * sx, y + (q[1] - y) * sy]);
+  fits.set(geo, { like, geo: made });
+  return made;
+}
+
 /** A copy: its turn about the middle and where it goes from there. */
 interface Copy { m: Mat3; t: Vec3; row?: number; column?: number }
 
@@ -99,11 +116,18 @@ export const clone3d = defineModifier({
     mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'sphere', 'line', 'spiral'] as const, label: 'Mode', animatable: false },
     // Flat: all in the drawing's plane, seen straight on in its own colours, spaced by its width and its height.
     flat: { type: 'boolean', default: false, label: 'Flat', animatable: false, random: false, showIf: { mode: ['grid', 'radial', 'line', 'spiral'] } },
-    columns: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Columns', ramp: false, showIf: { mode: ['grid'] } },
-    rows: { type: 'number', default: 1, min: 1, max: 40, step: 1, label: 'Rows', ramp: false, showIf: { mode: ['grid'] } },
+    columns: { type: 'number', default: 3, min: 1, max: 256, step: 1, label: 'Columns', ramp: false, sliderCurve: 'quadratic', random: [2, 8], showIf: { mode: ['grid'] } },
+    rows: { type: 'number', default: 1, min: 1, max: 256, step: 1, label: 'Rows', ramp: false, sliderCurve: 'quadratic', random: [1, 8], showIf: { mode: ['grid'] } },
     layers: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Layers', ramp: false, showIf: { mode: ['grid'], flat: ['false'] } },
     spacing: { type: 'point', default: [1.4, 1.4, 1.4], min: 0, step: 0.05, unit: 'fraction', handle: false, linkable: true, linked: true, label: 'Spacing', showIf: { mode: ['grid'] } },
-    count: { type: 'number', default: 8, min: 1, max: 2000, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', showIf: { mode: ['radial', 'sphere', 'line', 'spiral'] } },
+    // Which way the columns and rows grow from the drawing, and how they are laid (as Clone's).
+    direction: { type: 'enum', default: 'center', options: GRID_DIRECTIONS, label: 'Direction', animatable: false, showIf: { mode: ['grid'] } },
+    lattice: { type: 'enum', default: 'square', options: LATTICES, label: 'Lattice', animatable: false, showIf: { mode: ['grid'] } },
+    // Flat: cells of a size of their own, each drawing fitted into its cell by its own box (as Clone's).
+    cell: { type: 'enum', default: 'drawing', options: ['drawing', 'fixed'] as const, label: 'Cell', animatable: false, showIf: { mode: ['grid'], flat: ['true'] } },
+    cellSize: { type: 'point', default: [100, 100], unit: 'px', step: 1, min: 1, label: 'Cell size', handle: false, linkable: true, showIf: { mode: ['grid'], flat: ['true'], cell: ['fixed'] } },
+    cellFit: { type: 'enum', default: 'contain', options: ['contain', 'cover', 'stretch', 'none'] as const, label: 'Fit in cell', animatable: false, showIf: { mode: ['grid'], flat: ['true'], cell: ['fixed'] } },
+    count: { type: 'number', default: 8, min: 1, max: 4096, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', random: [3, 60], showIf: { mode: ['radial', 'sphere', 'line', 'spiral'] } },
     axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial', 'spiral'], flat: ['false'] } },
     radius: { type: 'number', default: 1.5, min: 0, max: 60, step: 0.05, sliderCurve: 'quadratic', unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
     phase: { type: 'angle', default: 0, rate: 90, label: 'Phase', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
@@ -129,21 +153,23 @@ export const clone3d = defineModifier({
     const flatly = asked.flat && asked.mode !== 'sphere';
     const p = flatly ? { ...asked, layers: 1, axis: 'z' as const, rise: 0, offsetZ: 0, rotateX: 0, rotateY: 0, rotateZ: 0, shade: 0 } : asked;
     // (A Random Instance's: each target its own drawing.)
-    const geo = ctx.copySource && flatModels(given) ? asCards(given, ctx.light) : given;
+    const drawn = ctx.copySource && flatModels(given) ? asCards(given, ctx.light) : given;
+    const fixed: Vec2 | null = flatly && p.mode === 'grid' && p.cell === 'fixed' ? [Math.max(1, p.cellSize[0]), Math.max(1, p.cellSize[1])] : null;
+    const inCell = (one: Geometry): Geometry => (fixed ? fitted(one, fixed, p.cellFit) : one), geo = inCell(drawn), box = geo === drawn ? ctx.bounds : boundsOf(geo);
     const model: SolidModel | undefined = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : undefined;
     const cards: CardModel | undefined = !model && geo.cards3d && geo.cards3d.shapes === geo.shapes ? geo.cards3d : undefined;
     // (Copies of a Random Instance's targets, each its own: not kept, the choice is the instance's.)
     const like = model ? JSON.stringify([p, ctx.light ?? null, ctx.bounds]) : '', had = model && !ctx.copySource ? laid.get(geo) : undefined;
     if (had?.like === like) return had.geo;
     // Its size: what it copies, as large as it is in space (a solid, cards already placed, or the drawing).
-    const base = model?.size ?? cards?.size ?? Math.max(ctx.bounds.width, ctx.bounds.height);
+    const base = model?.size ?? cards?.size ?? Math.max(box.width, box.height);
     let size = base;
     if (model?.flat) size = base + 2 * reachOf(model);
     else if (model) size = stillCorners(model).size;
     else if (cards) size = base + 2 * Math.max(0, ...cards.cards.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     if (!(size > 0)) return geo;
     // Flat: a cell as wide and as tall as the drawing.
-    const cell: Vec2 = !flatly ? [size, size] : model && !model.flat ? (({ lo, hi }) => [hi[0] - lo[0], hi[1] - lo[1]] as Vec2)(stillCorners(model)) : [ctx.bounds.width, ctx.bounds.height];
+    const cell: Vec2 = fixed ?? (!flatly ? [size, size] : model && !model.flat ? (({ lo, hi }) => [hi[0] - lo[0], hi[1] - lo[1]] as Vec2)(stillCorners(model)) : [ctx.bounds.width, ctx.bounds.height]);
     // Pointing out, each copy stands on its foot (the bottom of the drawing) at Radius from the middle.
     let half = ctx.bounds.height / 2;
     if (model && !model.flat) { const { lo: [, lo], hi: [, hi] } = stillCorners(model); half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
@@ -189,9 +215,9 @@ export const clone3d = defineModifier({
     } else if (p.mode === 'line') {
       for (let k = 0; k < n; k++) copies.push({ m: I3, t: [p.offsetX * cell[0] * k, p.offsetY * cell[1] * k, p.offsetZ * size * k] });
     } else {
-      const C = Math.max(1, Math.round(p.columns)), R = Math.max(1, Math.round(p.rows)), L = Math.max(1, Math.round(p.layers));
-      for (let l = 0; l < L; l++) for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-        copies.push({ m: I3, t: [(c - (C - 1) / 2) * (p.spacing[0] ?? 1.4) * cell[0], (r - (R - 1) / 2) * (p.spacing[1] ?? 1.4) * cell[1], ((L - 1) / 2 - l) * (p.spacing[2] ?? 1.4) * size], row: r, column: c });
+      const C = Math.max(1, Math.round(p.columns)), R = Math.max(1, Math.round(p.rows)), L = Math.max(1, Math.min(Math.round(p.layers), Math.floor(MOST_COPIES / (C * R)))), cells = latticeCells(C, R, p.direction, p.lattice);
+      for (let l = 0; l < L; l++) for (const { x, y, turned: half, row, column } of cells) {
+        copies.push({ m: half ? HALF_TURN : I3, t: [x * (p.spacing[0] ?? 1.4) * cell[0], y * (p.spacing[1] ?? 1.4) * cell[1], ((L - 1) / 2 - l) * (p.spacing[2] ?? 1.4) * size], row, column });
       }
     }
     if (p.rotateJitter) copies.forEach((c, k) => {
@@ -204,8 +230,8 @@ export const clone3d = defineModifier({
     const reach = Math.max(0, ...copies.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     const across = (size + 2 * reach) / base;
     // A Random Instance's: what each copy is (its own solid or drawing, as the stack before this one leaves it).
-    const sources = ctx.copySource ? copies.map((_, index) => ctx.copySource!(index)) : null;
-    if (sources) {
+    const sources = ctx.copySource ? copies.map((_, index) => inCell(ctx.copySource!(index))) : null;
+    if (sources && !fixed) {
       // Spaced by the smallest of them, so none overlaps another (every place grows with the size).
       const sizeOf = (s: Geometry) => { const m3 = s.solid3d && s.solid3d.shapes === s.shapes ? s.solid3d : undefined; if (m3) return stillCorners(m3).size; const b = boundsOf(s); return Math.max(b.width, b.height); };
       const smallest = Math.min(...[...new Set(sources)].map(sizeOf).filter((v) => v > 0));
@@ -294,7 +320,7 @@ export const clone3d = defineModifier({
       copies.forEach((_, k) => { const s = sources?.[k] ?? geo, own = s.shapes.length ? s : geo; drawings.set(own, [...(drawings.get(own) ?? []), k]); });
       const flat = drawings.size === 1 || ctx.solids ? [...drawings].map(([drawing, ks]) => ({ drawing, ks, faces: drawing.solid3d || drawing.cards3d ? null : flatFaces(drawing) })) : [];
       if (flat.length && flat.every((one) => one.faces)) {
-        const where = JSON.stringify([flatly, p.mode, p.columns, p.rows, p.layers, p.spacing, p.count, p.axis, p.radius, p.phase, p.spiralAngle, p.spiralStep, p.spiralGrowth, p.rise, p.align, p.offsetX, p.offsetY, p.offsetZ, p.rotateJitter, p.seed, ctx.bounds]);
+        const where = JSON.stringify([flatly, fixed, p.direction, p.lattice, p.mode, p.columns, p.rows, p.layers, p.spacing, p.count, p.axis, p.radius, p.phase, p.spiralAngle, p.spiralStep, p.spiralGrowth, p.rise, p.align, p.offsetX, p.offsetY, p.offsetZ, p.rotateJitter, p.seed, ctx.bounds]);
         const models = flat.map(({ drawing, ks, faces }) => {
           const kept = sources ? undefined : placedFlat.get(faces!);
           let placed = kept?.where === where ? kept.copies : undefined;

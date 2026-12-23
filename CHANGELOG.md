@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 - Clone 3D › Flat keeps the copies in the drawing's own plane, seen straight on and spaced as Clone's are. Gravity after it piles them up in that plane, without going over one another.
+- Clone 3D's Grid takes Direction and Lattice (brick, hexagon, triangle), as Clone's, and Flat grids a fixed Cell in px. Up to 256 columns and rows, and Count up to 4096.
 
 ### Improved
 - Color on 3D solids leaves them whole on the GPU: each copy of a Clone 3D, each piece of a Crack or each face of a solid in its own colour, thousands at once, alone or inside Each, Step, Range, Field or Stagger. A Material, Gravity, Twist or another Clone 3D after it keeps the colours, and the colours of a solid's faces no longer change as it turns.

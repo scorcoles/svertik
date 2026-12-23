@@ -1,3 +1,4 @@
+import { fitInCell, GRID_DIRECTIONS, latticeCells, LATTICES, ownCell } from './lattice';
 import { bounds, flatten, insidePolygons, isPendingCopy, placedCopy, type Geometry, type GestureSample, type Shape, type Vec2 } from '../geometry';
 import { pointAt, polylines } from '../paths';
 import { rng } from '../random';
@@ -21,11 +22,11 @@ export const clone = defineModifier({
     columns: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', pair: 'rows', random: [2, 8] },
     rows: { type: 'number', default: 3, min: 1, max: 256, step: 1, group: 'Grid', ramp: false, sliderCurve: 'quadratic', random: [2, 8] },
     // Which way the grid grows from the drawing: around it, or towards a side or a corner, the drawing staying put.
-    direction: { type: 'enum', default: 'center', options: ['nw', 'n', 'ne', 'w', 'center', 'e', 'sw', 's', 'se'] as const, group: 'Grid', label: 'Direction', animatable: false },
+    direction: { type: 'enum', default: 'center', options: GRID_DIRECTIONS, group: 'Grid', label: 'Direction', animatable: false },
     // How the cells are laid: square; brick (every other row half a cell along); hexagonal (as brick, rows 3/4 of a
     // cell apart: hexagons with a vertex up fit); triangular (half a cell apart, every other copy turned half a
     // turn: triangles with a vertex up fit). With Spacing 1, fitting tiles leave no gaps.
-    lattice: { type: 'enum', default: 'square', options: ['square', 'brick', 'hexagon', 'triangle'] as const, group: 'Grid', label: 'Lattice', animatable: false, showIf: { packLarge: ['off'] } },
+    lattice: { type: 'enum', default: 'square', options: LATTICES, group: 'Grid', label: 'Lattice', animatable: false, showIf: { packLarge: ['off'] } },
     spacing: { type: 'point', default: [1.1, 1.1], unit: 'fraction', group: 'Grid', label: 'Spacing', handle: false, linkable: true, showIf: { packLarge: ['off'] } },
     packLarge: { type: 'enum', default: 'off', options: ['off', '2x2'] as const, group: 'Grid', label: 'Pack large copies', animatable: false },
     largeRatio: { type: 'number', default: 0.16, min: 0, max: 0.5, step: 0.01, group: 'Grid', label: 'Big / normal', ramp: false, showIf: { packLarge: ['2x2'] } },
@@ -95,9 +96,7 @@ export const clone = defineModifier({
       const cols = Math.max(1, Math.round(p.columns));
       const rows = Math.max(1, Math.round(p.rows));
       // The cell the drawing is in, across and down: the middle one, or the one at the side the grid grows from.
-      const towards = p.direction === 'center' ? '' : p.direction;
-      const own = { c: towards.includes('e') ? 0 : towards.includes('w') ? cols - 1 : null, r: towards.includes('s') ? 0 : towards.includes('n') ? rows - 1 : null };
-      const across0 = own.c ?? (cols - 1) / 2, down0 = own.r ?? (rows - 1) / 2;
+      const { across: across0, down: down0 } = ownCell(cols, rows, p.direction);
       if (p.packLarge === '2x2') {
         // Shuffle candidate cells so large tiles are spread through the grid, then reserve
         // their 2×2 footprint before placing another copy. Unreserved cells become normal tiles.
@@ -134,17 +133,8 @@ export const clone = defineModifier({
           }
         }
       } else {
-        // Pitches across and down, and every other row moved along (brick, hexagon); triangles every other turned.
-        const lattice = p.lattice;
-        const across = (lattice === 'triangle' ? 0.5 : 1) * p.spacing[0] * W;
-        const down = (lattice === 'hexagon' ? 0.75 : 1) * p.spacing[1] * H;
-        const shifted = lattice === 'brick' || lattice === 'hexagon';
-        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-          // (Its own cell is where the drawing is, and upright.)
-          const along = shifted ? ((r % 2) - (own.c === null ? 0.5 : (own.r ?? 0) % 2)) * 0.5 * across : 0;
-          const turned = lattice === 'triangle' && (r + c + (own.r ?? 0) + (own.c ?? 0)) % 2 === 1;
-          copies.push({ dx: (c - across0) * across + along, dy: (r - down0) * down, rot: turned ? Math.PI : 0, scale: 1, row: r, column: c });
-        }
+        for (const { x, y, turned, row, column } of latticeCells(cols, rows, p.direction, p.lattice))
+          copies.push({ dx: x * p.spacing[0] * W, dy: y * p.spacing[1] * H, rot: turned ? Math.PI : 0, scale: 1, row, column });
       }
       if (p.fill < 1) fillGrid(copies, p.fill, p.fillDirection, p.fillAngle, p.fillSeed);
       if (fixed && p.cellFit !== 'none') {
@@ -155,11 +145,8 @@ export const clone = defineModifier({
           let box = boxes.get(source);
           if (!box) boxes.set(source, (box = bounds(source)));
           // (A copy that spans several cells was given their size as its scale: the cells it covers, in drawings.)
-          const cw = W * k.scale, ch = H * (k.sy ?? k.scale);
-          const sx = box.width > 1e-9 ? cw / box.width : 1, sy = box.height > 1e-9 ? ch / box.height : 1;
-          if (p.cellFit === 'stretch') { k.scale = box.width > 1e-9 ? sx : sy; k.sy = box.height > 1e-9 ? sy : sx; return; }
-          k.scale = p.cellFit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy);
-          delete k.sy;
+          [k.scale, k.sy] = fitInCell(box, W * k.scale, H * (k.sy ?? k.scale), p.cellFit);
+          if (p.cellFit !== 'stretch') delete k.sy;
         });
       }
     } else if (p.mode === 'radial') {
