@@ -831,14 +831,16 @@ export function mapDeformer(geo: Geometry, fn: (p: Vec2) => Vec2, maxLength = 0,
           const [sx, cx] = [Math.sin(rx), Math.cos(rx)];
           const [sy, cy] = [Math.sin(ry), Math.cos(ry)];
           const [sz, cz] = [Math.sin(rz), Math.cos(rz)];
+          const scale = Number(params.scale ?? 1), tx = Number(params.x ?? 0), ty = Number(params.y ?? 0), tz = Number(params.translateZ ?? 0);
           const distance = Number(params.perspective ?? 2) * Math.max(box.width, box.height);
           rigidMap = (point) => {
             let [x, y] = previous(point);
-            x -= px; y -= py;
+            x = (x - px) * scale; y = (y - py) * scale;
             let z = 0;
             [x, y] = [x * cz - y * sz, x * sz + y * cz];
             [y, z] = [y * cx - z * sx, y * sx + z * cx];
             [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+            x += tx; y += ty; z += tz;
             const f = distance / Math.max(distance - z, distance * 0.05);
             return [px + x * f, py + y * f];
           };

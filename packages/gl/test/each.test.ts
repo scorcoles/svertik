@@ -151,8 +151,9 @@ describe('svertikGL Each', () => {
     const spin = { id: 't', type: 'transform', params: { rotation: { $expr: 'element.index * 9', fallback: 0 }, scale: 0.8, pivot: [0.2, 0.5] } };
     const move = { id: 'm', type: 'transform', params: { x: { $expr: 'element.u * 12', fallback: 0 }, rotation: 15 } };
     const points = (shape: Shape) => shape.subpaths.flatMap((sub) => [sub.start, ...sub.segs.map((g) => g.p)]).flat();
+    const grown = { ...flip, params: { ...flip.params, x: { $expr: 'element.u * 20', fallback: 0 }, y: -8, scale: { $expr: '0.5 + element.v', fallback: 1 } } };
     const a = gpu(), b = createEngine(builtins, { locals: true });
-    for (const s of [tilted({}, [flip]), tilted({}, [spin, flip, move])]) {
+    for (const s of [tilted({}, [grown]), tilted({}, [flip]), tilted({}, [spin, flip, move])]) {
       for (const t of [0, 1.3]) {
         const g = at(a, s, t), c = at(b, s, t);
         expect(g.shapes).toHaveLength(1);

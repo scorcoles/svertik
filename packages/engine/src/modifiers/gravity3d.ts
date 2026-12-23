@@ -8,7 +8,7 @@ import { fromFraction } from '../modifier';
 import { discsOf, type Discs } from '../discs';
 import { solidOutlines } from './gravity-collisions';
 import { cornersOf, inverseRows, isOneSolid, placedAt, rowsOf, showSolid, solidBatchOf } from '../solidshape';
-import { projected, turned, type Face, type SolidCopies, type SolidModel, type SolidView } from './extrude';
+import { grownBy, projected, turned, type Face, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 
 type Vec3 = [number, number, number];
 
@@ -354,9 +354,9 @@ export function coreOf(id: string | undefined, ctx: ModifierContext): { at: Vec3
 }
 /** A point of the page (and how near it is) in the solid's own space, before its view turns it. */
 function unturned(v: SolidView, [x, y, z]: Vec3): Vec3 {
-  const [px, py] = v.pivot, o = turned(v, [px, py, 0]);
+  const [px, py] = v.pivot, o = turned(v, [px, py, 0]), grown = grownBy(v) ** 2 || 1;
   const axes = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vec3[]).map((a) => sub(turned(v, [px + a[0], py + a[1], a[2]]), o));
-  const d = sub([x, y, z], o);
+  const d = sub([x, y, z], o).map((n) => n / grown) as Vec3;
   return [px + dot(axes[0]!, d), py + dot(axes[1]!, d), dot(axes[2]!, d)];
 }
 
@@ -385,7 +385,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
   const { all, v, held, kinds, unit, starts, masses, size, room, like } = setupOf(geo, models, p, ctx, !!p.towards), pulling = coreOf(p.towards, ctx);
   const inUnits = (q: Vec3): Vec3 => [q[0] / unit, q[1] / unit, q[2] / unit];
   if (held && pulling) pulling.at[2] = 0;
-  const core = pulling ? { at: inUnits(unturned(v, pulling.at)), radius: pulling.radius / unit } : undefined;
+  const core = pulling ? { at: inUnits(unturned(v, pulling.at)), radius: pulling.radius / unit / (grownBy(v) || 1) } : undefined;
   // (Held in the plane there is no going round a solid: a ball as wide as it, as ever.)
   const solids = held ? undefined : solidsOf(p, v, unit, ctx);
   const key = ctx.history?.scope ?? `gravity3d|${ctx.id ?? ''}`;

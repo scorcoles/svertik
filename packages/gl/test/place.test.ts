@@ -28,7 +28,7 @@ describe('svertikGL placement', () => {
     const engine = createEngine(builtins, { locals: true });
     const geo = engine.evaluateDocument(star([
       { id: 't', type: 'transform', params: { rotation: 20 } },
-      { id: 'r', type: 'rotate3d', params: { rotateX: 50, rotateY: -25, rotateZ: 10, translateZ: 40, perspective: 1.5 } },
+      { id: 'r', type: 'rotate3d', params: { rotateX: 50, rotateY: -25, rotateZ: 10, x: 25, y: -18, translateZ: 40, scale: 1.4, perspective: 1.5 } },
     ])).geometry;
     const shape = geo.shapes[0]!;
     const m = localMatrix(shape.local!)!;

@@ -10,7 +10,7 @@ import { applyFor } from './each';
 import { placesOn } from './onobject';
 import { evaluateOwn } from '../expression';
 import { fillGrid, fitInCell, GRID_DIRECTIONS, latticeCells, LATTICES, ownCell, packedCells } from './lattice';
-import { cellOf, cellTags, hasCell, type CopyCell, lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type SolidCopies, type SolidModel, type SolidView } from './extrude';
+import { cellOf, cellTags, grownBy, hasCell, type CopyCell, lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 import { isOneSolid, showSolid } from '../solidshape';
 import { asCards, flatFaces, flatModels, isCloneLike } from '../solidflat';
 import { handOver } from './clone';
@@ -456,9 +456,9 @@ export function drawCards(placedCards: CardModel['cards'], mid: Vec2, v: SolidVi
 
 /**
  * The cards drawn, each with its depth (nearer: larger), from the furthest to the nearest (see `faceItems`), and its
- * middle before it is seen, and `plane` three points of its plane as seen. `place`: where a point of theirs is in front of the camera, if `v` doesn't say it.
+ * middle before it is seen, and `plane` three points of its plane as seen. `grown`: how much larger its view shows it (its strokes too). `place`: where a point of theirs is in front of the camera, if `v` doesn't say it.
  */
-export function cardItems(placedCards: CardModel['cards'], mid: Vec2, v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox'], place: (q: Vec3) => Vec3 = (q) => turned(v, q)): { depth: number; shape: Shape; centre: Vec3; plane: Vec3[] }[] {
+export function cardItems(placedCards: CardModel['cards'], mid: Vec2, v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox'], place: (q: Vec3) => Vec3 = (q) => turned(v, q), grown = grownBy(v)): { depth: number; shape: Shape; centre: Vec3; plane: Vec3[] }[] {
   const lightOf = lighting(light, shade, v.pivot);
   const bulb = light?.type === 'bulb';
   const placed: { depth: number; shape: Shape; centre: Vec3; plane: Vec3[] }[] = placedCards.map((card) => {
@@ -473,7 +473,7 @@ export function cardItems(placedCards: CardModel['cards'], mid: Vec2, v: SolidVi
     const subpaths: SubPath[] = shape.subpaths.map((sp) => ({ ...sp, start: seen(sp.start), segs: sp.segs.map((s) => ({ ...s, c1: seen(s.c1), c2: seen(s.c2), p: seen(s.p) })) }));
     const style = { ...shape.style };
     const w = Number(style['stroke-width']);
-    if (style['stroke-width'] !== undefined && Number.isFinite(w)) style['stroke-width'] = String(w * scale * scaleOf(card.m));
+    if (style['stroke-width'] !== undefined && Number.isFinite(w)) style['stroke-width'] = String(w * scale * grown * scaleOf(card.m));
     // Lit as it faces (seen from behind, its back: the same drawing, lit from that side).
     const o = place([mid[0], mid[1], 0]), f = place(apply(card.m, [0, 0, 1]).map((x, i) => x + [mid[0], mid[1], 0][i]!) as Vec3);
     let normal = unit([f[0] - o[0], f[1] - o[1], f[2] - o[2]]);

@@ -1,7 +1,7 @@
 import { modelCorners } from './solidmesh';
 import { bounds, mapPoints, type Geometry, type Shape, type Vec2 } from './geometry';
 import { apply, IDENTITY, type Mat } from './matrix';
-import { faceItems, turned, type Face, type SolidModel, type SolidView, type Vec3 } from './modifiers/extrude';
+import { faceItems, grownBy, turned, type Face, type SolidModel, type SolidView, type Vec3 } from './modifiers/extrude';
 import { cardItems, type CardModel } from './modifiers/clone3d';
 import { allFaces, rowsOf, seenBox, solidBatchOf, solidsApart } from './solidshape';
 import type { Placement, ResolvedLight, SceneV1 } from './scene';
@@ -281,7 +281,7 @@ export function throughSpace(given: Shape[], s: Space, ctx: SpaceContext, nearne
       for (const item of faceItems(faces, view, ctx.light, standing.solid.shade)) items.push({ depth: item.depth, z: heightOf.get(item.face) ?? z0, shape: item.shape, ...(nearness ? { near: item.shape.depths ? [0, 0, 0] as Nearness : nearnessOf(s, item.face.points) } : {}) });
     } else {
       const cards = standing.cards!;
-      for (const item of cardItems(cards.cards, cards.mid, view, ctx.light, cards.shade, boxless, (q) => inSpace(s, world(q)))) items.push({ depth: item.depth, z: world(item.centre)[2], shape: item.shape, ...(nearness ? { near: nearnessOf(s, item.plane) } : {}) });
+      for (const item of cardItems(cards.cards, cards.mid, view, ctx.light, cards.shade, boxless, (q) => inSpace(s, world(q)), grownBy(own))) items.push({ depth: item.depth, z: world(item.centre)[2], shape: item.shape, ...(nearness ? { near: nearnessOf(s, item.plane) } : {}) });
     }
     if (!items.length) continue;
     const dressed = (i: (typeof items)[number]) => { const shape = dress(i.shape); if (i.near) nearness!.set(shape, i.near); return shape; };

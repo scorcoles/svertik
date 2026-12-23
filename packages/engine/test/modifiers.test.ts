@@ -175,6 +175,20 @@ describe('rotate3d', () => {
     expect(b.width).toBeCloseTo(60);
     expect(b.height).toBeCloseTo(60);
   });
+  it('X, Y and Scale move and grow it about its pivot; nearer, a move goes further', () => {
+    const b = bounds(run({ rotateX: 0, x: 10, y: -5, scale: 0.5 }));
+    expect([b.x, b.y, b.width, b.height].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([45, 30, 30, 30]);
+    const near = bounds(run({ rotateX: 0, x: 10, translateZ: 60 }));
+    expect(near.x + near.width / 2 - 50).toBeCloseTo(20);
+  });
+  it('moves and grows a solid in space', () => {
+    const solid = (params: Record<string, unknown>) => createEngine(builtins).evaluateDocument({ version: 1, document: { width: 900, height: 900 }, objects: [{ kind: 'shape', id: 'o', name: 'o', shape: 'cube', params: { size: 60, rotateX: 0, rotateY: 0, perspective: 10 }, stack: [{ id: 'r', type: 'rotate3d', params: { rotateX: 0, ...params } }] }] } as unknown as SceneV1).nodes.get('o')!.box;
+    const was = solid({ x: 0 }), now = solid({ x: 100, y: 40, scale: 2 });
+    expect(now.width / was.width).toBeGreaterThan(1.9);
+    expect(now.width / was.width).toBeLessThan(2.3);
+    expect(now.x + now.width / 2 - was.x - was.width / 2).toBeGreaterThan(95);
+    expect(now.y + now.height / 2 - was.y - was.height / 2).toBeGreaterThan(38);
+  });
   it('tilting on X with perspective: the edge coming closer grows and the one going away shrinks', () => {
     const pts = run({ rotateX: 40 }).shapes[0]!.subpaths[0]!.segs.map((s) => s.p);
     const top = pts.filter((p) => p[1] < 50);

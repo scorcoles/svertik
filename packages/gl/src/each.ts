@@ -38,7 +38,7 @@ export type EachStep =
   | { type: 'noise'; amount: Formula; scale: Formula; evolution: Formula; seed: Formula }
   | { type: 'opacity'; opacity: Formula }
   /** Transform 3D: the copy turned in space about a pivot of its box and seen in perspective (fills only). */
-  | { type: 'project'; rotateX: Formula; rotateY: Formula; rotateZ: Formula; translateZ: Formula; perspective: Formula; pivot: [Formula, Formula] }
+  | { type: 'project'; rotateX: Formula; rotateY: Formula; rotateZ: Formula; x: Formula; y: Formula; translateZ: Formula; scale: Formula; perspective: Formula; pivot: [Formula, Formula] }
   /**
    * Shape: the drawing stretched about its centre, by each value along its axis. How much per unit of the value
    * depends on the drawing as it is (it may change every frame): it is the binding's, not the program's.
@@ -234,9 +234,9 @@ function compile(children: readonly ResolvedModifier[], shape: Rebuilt | null, w
     } else if (child.def.type === 'rotate3d') {
       // One, and not with Noise (one bend between the copy's two matrices).
       if (noise || steps.some((s) => s.type === 'project') || !Array.isArray(p.pivot)) return null;
-      const [rotateX, rotateY, rotateZ, translateZ, perspective, fx, fy] = [p.rotateX, p.rotateY, p.rotateZ, p.translateZ, p.perspective, p.pivot[0], p.pivot[1]].map(add);
-      if (!rotateX || !rotateY || !rotateZ || !translateZ || !perspective || !fx || !fy) return null;
-      steps.push({ type: 'project', rotateX: gated(rotateX, 0), rotateY: gated(rotateY, 0), rotateZ: gated(rotateZ, 0), translateZ: gated(translateZ, 0), perspective, pivot: [fx, fy] });
+      const [rotateX, rotateY, rotateZ, x, y, translateZ, scale, perspective, fx, fy] = [p.rotateX, p.rotateY, p.rotateZ, p.x, p.y, p.translateZ, p.scale, p.perspective, p.pivot[0], p.pivot[1]].map(add);
+      if (!rotateX || !rotateY || !rotateZ || !x || !y || !translateZ || !scale || !perspective || !fx || !fy) return null;
+      steps.push({ type: 'project', rotateX: gated(rotateX, 0), rotateY: gated(rotateY, 0), rotateZ: gated(rotateZ, 0), x: gated(x, 0), y: gated(y, 0), translateZ: gated(translateZ, 0), scale: gated(scale, 1), perspective, pivot: [fx, fy] });
     } else if (child.def.type === 'arrange') {
       // Each copy's way to its counterpart, kept per copy (see arranged); Amount takes it that far along.
       const amount = add(p.amount);
@@ -617,18 +617,18 @@ export interface EachCopy {
   project: Projection | null;
 }
 
-export interface Projection { rotateX: number; rotateY: number; rotateZ: number; translateZ: number; perspective: number; pivot: [number, number]; bounds: Bounds }
+export interface Projection { rotateX: number; rotateY: number; rotateZ: number; x: number; y: number; translateZ: number; scale: number; perspective: number; pivot: [number, number]; bounds: Bounds }
 
 /** A point through Transform 3D, as the engine's (modifiers/rotate3d.ts). */
 export function projected(p: Projection, x0: number, y0: number): [number, number] {
   const px = p.bounds.x + p.pivot[0] * p.bounds.width, py = p.bounds.y + p.pivot[1] * p.bounds.height;
   const d = p.perspective * Math.max(p.bounds.width, p.bounds.height), rad = Math.PI / 180;
   const sx = Math.sin(p.rotateX * rad), cx = Math.cos(p.rotateX * rad), sy = Math.sin(p.rotateY * rad), cy = Math.cos(p.rotateY * rad), sz = Math.sin(p.rotateZ * rad), cz = Math.cos(p.rotateZ * rad);
-  let x = x0 - px, y = y0 - py, z = 0;
+  let x = (x0 - px) * p.scale, y = (y0 - py) * p.scale, z = 0;
   [x, y] = [x * cz - y * sz, x * sz + y * cz];
   [y, z] = [y * cx - z * sx, y * sx + z * cx];
   [x, z] = [x * cy + z * sy, -x * sy + z * cy];
-  z += p.translateZ;
+  x += p.x; y += p.y; z += p.translateZ;
   const f = d / Math.max(d - z, d * 0.05);
   return [px + x * f, py + y * f];
 }
@@ -680,7 +680,7 @@ export function copyOf(batch: EachBatch, i: number, placeOnly = false): EachCopy
         if (part.axis !== 'x') stretch[1] *= by;
       }
     } else if (step.type === 'project') {
-      project = { rotateX: value(step.rotateX), rotateY: value(step.rotateY), rotateZ: value(step.rotateZ), translateZ: value(step.translateZ), perspective: value(step.perspective), pivot: [value(step.pivot[0]), value(step.pivot[1])], bounds: box };
+      project = { rotateX: value(step.rotateX), rotateY: value(step.rotateY), rotateZ: value(step.rotateZ), x: value(step.x), y: value(step.y), translateZ: value(step.translateZ), scale: value(step.scale), perspective: value(step.perspective), pivot: [value(step.pivot[0]), value(step.pivot[1])], bounds: box };
     } else if (step.type === 'shift') {
       const by = [value(step.hue), value(step.saturation), value(step.lightness)] as const;
       if (step.target !== 'stroke' && layout.fill) { paints.fill = shifted(paints.fill, by); fill = unit(paints.fill); }

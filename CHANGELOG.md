@@ -24,6 +24,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Fixed
 - Color and other effects added with a Clone 3D selected on a 3D solid go after it, where they work, instead of inside it, where they did nothing.
+- Transform 3D has X and Y beside its Z (now together under Position) and a Scale, on flat drawings, solids and a Clone 3D's copies, in formulas and inside an Each, Range or Field too.
 - Color › Random colours grey, black and white drawings too, each element in a hue of its own; before, they stayed grey.
 - The X field of a pair shows its whole border while it is being edited.
 - svertikGL: effects after a 3D solid no longer take it apart into faces: they move, copy and colour it whole, and the editor doesn't freeze (an empty Stagger or Step after a chiselled Clone 3D took seconds a frame).

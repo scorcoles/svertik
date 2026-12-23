@@ -524,11 +524,14 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `scaleX` (**Scale X**): number, default `1`
    - `scaleY` (**Scale Y**): number, default `1`
    - `pivot`: point, default `[0.5,0.5]`, fraction
-2. **`rotate3d`** (Transform 3D, menu Deform): Moves and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Positive Translate Z moves it toward the viewer and makes it appear larger; negative values move it farther away. X/Y tilt and Z spins the drawing. After a solid (a 3D shape, Extrude, Revolve, Polyhedron) or the copies of a Clone 3D, it turns them in space about their middle and draws them again, lit as they now face (put it right after them: effects in between that change the drawing leave only its flat picture to turn).
+2. **`rotate3d`** (Transform 3D, menu Deform): Moves, scales and rotates the drawing in 3D around a pivot, then projects it onto 2D with perspective. Position moves it in space: X across, Y down and Z toward the viewer, where it appears larger (negative: farther away). Rotate X/Y tilt and Rotate Z spins the drawing; Scale makes it larger or smaller about the pivot. After a solid (a 3D shape, Extrude, Revolve, Polyhedron) or the copies of a Clone 3D, it moves, scales and turns them in space about their middle and draws them again, lit as they now face (put it right after them: effects in between that change the drawing leave only its flat picture to turn).
    - `rotateX` (**Rotate X**): angle, default `30`
    - `rotateY` (**Rotate Y**): angle, default `0`
    - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `translateZ` (**Translate Z**): number, default `0`, px
+   - `x`: number, default `0`, px
+   - `y`: number, default `0`, px
+   - `translateZ` (**Z**): number, default `0`, px
+   - `scale`: number, default `1`, 0..∞
    - `perspective` (**Focal length**): number, default `2`, 0.3..10, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
 3. **`spherize`** (Spherize, menu Deform): Bulges (strength > 0) or pinches (strength < 0) what falls inside a circle. The edge of the circle does not move, so there is no jump with what is outside. At 100 % it is a sphere seen from the front; beyond (up to 400 %) it is a lens: the middle is magnified as many times more and the rest is squeezed against the edge. After Rigid Pieces, each marked element moves and turns as a plate instead of bending. A 3D solid swells whole towards a ball of that Radius round its middle, which it is at 100 % (a cube that becomes a sphere), or is pinched away from it.

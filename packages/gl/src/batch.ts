@@ -624,16 +624,16 @@ export function batchNodes(program: EachProgram, buffer: InstancedInterleavedBuf
       y = after[1].mul(dx).add(after[3].mul(dy)).add(after[5]);
     }
     if (tilt && after) {
-      // Transform 3D, as the engine's (modifiers/rotate3d.ts): turned about Z, X and Y, then seen from `d` away.
+      // Transform 3D, as the engine's (modifiers/rotate3d.ts): scaled, turned about Z, X and Y, moved, then seen from `d` away.
       const px = box.x.add(value(tilt.pivot[0]).mul(box.z)).toVar(), py = box.y.add(value(tilt.pivot[1]).mul(box.w)).toVar();
       const d = value(tilt.perspective).mul(max(box.z, box.w)).toVar();
       const rx = value(tilt.rotateX).mul(Math.PI / 180).toVar(), ry = value(tilt.rotateY).mul(Math.PI / 180).toVar(), rz = value(tilt.rotateZ).mul(Math.PI / 180).toVar();
-      const x0 = x.sub(px).toVar(), y0 = y.sub(py).toVar();
+      const grown = value(tilt.scale).toVar(), x0 = x.sub(px).mul(grown).toVar(), y0 = y.sub(py).mul(grown).toVar();
       const x1 = x0.mul(cos(rz)).sub(y0.mul(sin(rz))).toVar(), y1 = x0.mul(sin(rz)).add(y0.mul(cos(rz))).toVar();
       const y2 = y1.mul(cos(rx)).toVar(), z2 = y1.mul(sin(rx)).toVar();
       const x3 = x1.mul(cos(ry)).add(z2.mul(sin(ry))).toVar(), z3 = z2.mul(cos(ry)).sub(x1.mul(sin(ry))).add(value(tilt.translateZ)).toVar();
       const f = d.div(max(d.sub(z3), d.mul(0.05))).toVar();
-      const tx = px.add(x3.mul(f)).toVar(), ty = py.add(y2.mul(f)).toVar();
+      const tx = px.add(x3.add(value(tilt.x)).mul(f)).toVar(), ty = py.add(y2.add(value(tilt.y)).mul(f)).toVar();
       x = after[0].mul(tx).add(after[2].mul(ty)).add(after[4]);
       y = after[1].mul(tx).add(after[3].mul(ty)).add(after[5]);
     }

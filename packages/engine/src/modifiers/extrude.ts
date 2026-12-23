@@ -12,10 +12,12 @@ export type Vec3 = [number, number, number];
 
 /** A solid seen in 3D (Extrude, Revolve): where it turns about, how it turns, and the camera's distance. */
 /**
- * How a solid is seen. `after`: a turn applied once it is seen (a Transform 3D after it: a 3×3 matrix, row by row),
- * and `shiftZ` px towards the viewer after that.
+ * How a solid is seen. `after`: a turn applied once it is seen (a Transform 3D after it: a 3×3 matrix, row by row, its
+ * Scale included, the same every way), and `shift` px across, down and towards the viewer after that.
  */
-export interface SolidView { pivot: Vec2; rotateX: number; rotateY: number; rotateZ: number; distance: number; after?: number[]; shiftZ?: number }
+export interface SolidView { pivot: Vec2; rotateX: number; rotateY: number; rotateZ: number; distance: number; after?: number[]; shift?: Vec3 }
+/** How much larger a view shows a solid than it is (Transform 3D's Scale). */
+export const grownBy = (v: SolidView): number => (v.after ? Math.hypot(v.after[0]!, v.after[3]!, v.after[6]!) : 1);
 
 /** The sines and cosines of the last turns asked for (every point of a solid asks for the same one or two). */
 const turns: { x: number; y: number; z: number; sx: number; cx: number; sy: number; cy: number; sz: number; cz: number }[] = [];
@@ -40,7 +42,8 @@ export function turned(v: SolidView, [x0, y0, z0]: Vec3): Vec3 {
   [y, z] = [y * cx - z * sx, y * sx + z * cx];
   const m = v.after;
   if (m) [x, y, z] = [m[0]! * x + m[1]! * y + m[2]! * z, m[3]! * x + m[4]! * y + m[5]! * z, m[6]! * x + m[7]! * y + m[8]! * z];
-  return [x, y, z + (v.shiftZ ?? 0)];
+  const by = v.shift;
+  return by ? [x + by[0], y + by[1], z + by[2]] : [x, y, z];
 }
 
 /** A turned point on the page, with perspective (the camera at `distance`, looking at z = 0). */

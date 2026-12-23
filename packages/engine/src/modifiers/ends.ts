@@ -2,7 +2,7 @@ import { bounds, instanceOf, mapPoints, placedCopy, type Geometry, type Shape, t
 import { IDENTITY, multiply, type Mat } from '../matrix';
 import { defineModifier } from '../modifier';
 import { apply as applyTo, drawCards, facing, mul, type CardModel, type Mat3 } from './clone3d';
-import { turned, type Vec3 } from './extrude';
+import { grownBy, turned, type Vec3 } from './extrude';
 import { circlePath } from './halftone';
 
 /**
@@ -130,9 +130,9 @@ function tipCards(model: CardModel, p: { at: string; size: number; paint: string
     });
   }
   // Facing the viewer: the turn that undoes how the whole is seen (its rows are where x, y and z go).
-  const flat = { ...model.seen, pivot: [0, 0] as Vec2, shiftZ: 0 };
+  const flat = { ...model.seen, pivot: [0, 0] as Vec2, shift: undefined }, grown = grownBy(model.seen) || 1;
   const [ax, ay, az] = [turned(flat, [1, 0, 0]), turned(flat, [0, 1, 0]), turned(flat, [0, 0, 1])];
-  const back: Mat3 = [...ax, ...ay, ...az];
+  const back: Mat3 = [...ax, ...ay, ...az].map((n) => n / grown);
   const spin = (a: number): Mat3 => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
   const out: CardModel['cards'] = [];
   for (const card of model.cards) {

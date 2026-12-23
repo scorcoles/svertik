@@ -35,13 +35,14 @@ function stepMatrix(type: string, given: Record<string, unknown> | undefined, bo
     const [a, b, c, d] = [cos * sx, sin * sx, -sin * sy, cos * sy];
     return affine4([a, b, c, d, px - a * px - c * py + p.x!, py - b * px - d * py + p.y!]);
   }
-  // Transform 3D: about the pivot, spin Z, then tilt X, then Y; Translate Z; seen from distance d.
+  // Transform 3D: about the pivot, scaled, spin Z, then tilt X, then Y; moved; seen from distance d.
   const d = p.perspective! * Math.max(bounds.width, bounds.height);
   const m = new Matrix4().makeTranslation(-px, -py, 0);
+  m.premultiply(new Matrix4().makeScale(p.scale!, p.scale!, 1));
   m.premultiply(new Matrix4().makeRotationZ(rad(p.rotateZ!)));
   m.premultiply(new Matrix4().makeRotationX(rad(p.rotateX!)));
   m.premultiply(new Matrix4().makeRotationY(rad(p.rotateY!)));
-  m.premultiply(new Matrix4().makeTranslation(0, 0, p.translateZ!));
+  m.premultiply(new Matrix4().makeTranslation(p.x!, p.y!, p.translateZ!));
   // w = (d - z) / d: points nearer the camera (z > 0) grow. z itself is flattened (the view is 2D).
   if (d > 0) m.premultiply(new Matrix4().set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, -1 / d, 1));
   m.premultiply(new Matrix4().makeTranslation(px, py, 0));
