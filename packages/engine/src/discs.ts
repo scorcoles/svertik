@@ -5,8 +5,8 @@ type P = readonly [number, number];
 /** Discs a drawing has at most. */
 export const MOST_DISCS = 32;
 
-/** A drawing as a body: its centre, its discs about it (x, y, 0, radius) and its turning's inertia for a mass of 1 (px). */
-export interface Discs { centre: P; discs: Float32Array; turning: number }
+/** A drawing as a body: its centre, its discs about it (x, y, 0, radius) its turning's inertia for a mass of 1 and the area it covers (px). */
+export interface Discs { centre: P; discs: Float32Array; turning: number; area: number }
 
 /** The discs of a closed drawing: a round one's own, otherwise a row inside its outline and the largest that fits in it. */
 export function discsOf(paths: readonly SubPath[], most = MOST_DISCS): Discs | null {
@@ -45,7 +45,7 @@ export function discsOf(paths: readonly SubPath[], most = MOST_DISCS): Discs | n
   // (A circle, by the area it fills and how far its points are.)
   if (rings.length === 1) {
     const far = rings[0]!.map((q) => Math.hypot(q[0] - x0 - w / 2, q[1] - y0 - h / 2)), r = Math.max(...far);
-    if (rings[0]!.length > 10 && Math.min(...far) > r * 0.97) return { centre: [x0 + w / 2, y0 + h / 2], discs: new Float32Array([0, 0, 0, r]), turning: (r * r) / 2 };
+    if (rings[0]!.length > 10 && Math.min(...far) > r * 0.97) return { centre: [x0 + w / 2, y0 + h / 2], discs: new Float32Array([0, 0, 0, r]), turning: (r * r) / 2, area: Math.PI * r * r };
   }
   const discs: [number, number, number][] = [];
   const row = (spacing: number) => {
@@ -76,7 +76,7 @@ export function discsOf(paths: readonly SubPath[], most = MOST_DISCS): Discs | n
   let spacing = around / Math.max(1, most - 1);
   for (let k = 0; k < 12 && row(spacing) > most; k++) spacing *= 1.2;
   if (discs.length > most) discs.length = most;
-  return { centre: [cx, cy], discs: new Float32Array(discs.flatMap(([x, y, r]) => [x - cx, y - cy, 0, r])), turning };
+  return { centre: [cx, cy], discs: new Float32Array(discs.flatMap(([x, y, r]) => [x - cx, y - cy, 0, r])), turning, area: (w * h * within.length) / (N * N) };
 }
 /** A closed outline's points, none twice in a row. */
 function ringOf(points: readonly P[]): P[] {

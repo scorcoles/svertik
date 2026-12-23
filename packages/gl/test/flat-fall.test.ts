@@ -52,6 +52,15 @@ describe('Gravity on flat copies on the GPU', () => {
     painter.dispose();
   });
 
+  it('weighs each copy by its area, all alike when they are as large', () => {
+    const worldOf = (clone: Record<string, unknown>) => eachBatchOf(at(createEngine(glModifiers(builtins), { locals: true }), scene({}, clone), 0.5).shapes[0])!.flock!.fall!.world;
+    expect(worldOf({}).masses).toBeUndefined();
+    const { masses, linear } = worldOf({ scaleMin: 0.4, scaleMax: 1.6 }), grown = (i: number) => Math.abs(linear![i * 4]! * linear![i * 4 + 3]! - linear![i * 4 + 1]! * linear![i * 4 + 2]!);
+    expect(masses).toHaveLength(20);
+    expect(Math.max(...masses!) / Math.min(...masses!)).toBeGreaterThan(2);
+    masses!.forEach((m, i) => expect(m / masses![0]!).toBeCloseTo(grown(i) / grown(0), 3));
+  });
+
   it('leaves to the engine what only its Physics does: a Wind, copies that change while they fall', () => {
     const solid = createEngine(glModifiers(builtins), { locals: true });
     const windy = scene();

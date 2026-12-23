@@ -261,8 +261,8 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
     const at: Vec3 = [m[o]! * centre[0] + m[o + 1]! * centre[1] + m[o + 2]! * centre[2] + m[o + 3]!, m[o + 4]! * centre[0] + m[o + 5]! * centre[1] + m[o + 6]! * centre[2] + m[o + 7]!, m[o + 8]! * centre[0] + m[o + 9]! * centre[1] + m[o + 10]! * centre[2] + m[o + 11]!];
     return { kind, R, at, by: Math.abs(by - 1) < 1e-6 ? 1 : by };
   }));
-  // Each one's weight: what its box holds (the area of a flat one's), next to the first solid as drawn.
-  const sheets = all.every((model) => model.flat), holds = kinds.map(({ half }) => half[0] * half[1] * (sheets ? 1 : half[2]) || 1);
+  // Each one's weight, next to the first solid as drawn: what its box holds, or a flat one's area (its own, held in the plane).
+  const sheets = all.every((model) => model.flat), drawn = kinds.every(({ discs }) => discs), holds = kinds.map(({ half, discs }) => (drawn ? discs!.area : half[0] * half[1] * (sheets ? 1 : half[2])) || 1);
   const masses = starts.map(({ kind, by }) => Math.min(1e3, Math.max(1e-3, (holds[kind]! / holds[0]!) * by ** (sheets ? 2 : 3))));
   // Gravity × the drawing's larger side per s², as on a flat drawing: the whole arrangement as seen.
   const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
@@ -291,7 +291,7 @@ export interface FallWorld {
   /** They all stay in one plane (a flat Clone 3D). */
   held?: boolean;
   /** Flat drawings, held in the plane: each copy's own size and turn (a, b, c, d of its matrix, on its discs), and what they fall onto and between (facing in, then how far along that), instead of `room`. */
-  linear?: Float32Array; /** Solids: how large each copy is (absent: all as drawn). */ scales?: Float32Array; /** …and how heavy (absent: all alike, 1). */ masses?: Float32Array; planes?: [number, number, number, number][];
+  linear?: Float32Array; /** Solids: how large each copy is (absent: all as drawn). */ scales?: Float32Array; /** Per body: how heavy (absent: all alike, 1). */ masses?: Float32Array; planes?: [number, number, number, number][];
 }
 export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number]; /** Flat drawings: the outlines of the Solids now, four numbers a stretch (from, to; units), solid on the same side all along. */ walls?: Float32Array; /** What pulls them from every side instead (units): its centre, and how wide a ball it is to them (0: only its pull). */ core?: { at: Vec3; radius: number }; /** Flat drawings, several in one world: this one's copies are its bodies from this one on. */ from?: number }
 const worlds = new Map<string, FallWorld>();

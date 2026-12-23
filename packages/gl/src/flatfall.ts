@@ -223,8 +223,11 @@ function worldOf(kinds: readonly Kind[], planes: [number, number, number][], p: 
     homes.push(home);
     return { centre: [0, 0, 0] as [number, number, number], half: [reaches[k]!, reaches[k]!, 0] as [number, number, number], count: n, offset, spheres: body.discs.map((v) => v / unit), turning: body.turning / (unit * unit) };
   });
+  // As heavy as they are large, next to the usual one (as the engine's bodies).
+  const areas = Array.from(kindOf, (k, i) => kinds[k]!.body.area * Math.abs(linear[i * 4]! * linear[i * 4 + 3]! - linear[i * 4 + 1]! * linear[i * 4 + 2]!)), middle = areas.reduce((a, v) => a + v, 0) / count || 1;
+  const masses = Float32Array.from(areas, (v) => Math.min(1e3, Math.max(1e-3, v / middle)));
   return {
     homes,
-    world: { like: '', unit, size, kindOf, starts, linear, room: null, planes: planes.map(([x, y, w]) => [x, y, 0, w / unit]), kinds: made, collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle },
+    world: { like: '', unit, size, kindOf, starts, linear, ...(masses.some((m) => Math.abs(m - 1) > 1e-6) ? { masses } : {}), room: null, planes: planes.map(([x, y, w]) => [x, y, 0, w / unit]), kinds: made, collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle },
   };
 }
