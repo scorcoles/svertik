@@ -1,12 +1,12 @@
 import { roughSolid } from '../solidmesh';
 import * as CANNON from 'cannon-es';
-import { apply } from '../matrix';
+import { apply, invert } from '../matrix';
 import { bounds, insidePolygons, type Geometry, type Shape, type Vec2 } from '../geometry';
 import type { ModifierContext } from '../modifier';
 import { fromFraction } from '../modifier';
 import { discsOf, type Discs } from '../discs';
 import { solidOutlines } from './gravity-collisions';
-import { cornersOf, isOneSolid, showSolid, solidBatchOf } from '../solidshape';
+import { cornersOf, isOneSolid, rowsOf, showSolid, solidBatchOf } from '../solidshape';
 import { projected, turned, type Face, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 
 type Vec3 = [number, number, number];
@@ -19,6 +19,9 @@ const STEP = 1 / 60;
 const KEEP = 0.5;
 /** The room's depth, in times its width. */
 const DEPTH = 0.5;
+
+/** Where they fall (px, the solids' space): the floor's level and, with walls, half its side about `middle` (absent: their pivot) and its ceiling. */
+interface Room { floor: number; ceiling?: number; side?: number; middle?: number }
 
 /** One body's state: place, turn (x, y, z, w), speed and spin. */
 type Pose = number[];
@@ -42,11 +45,45 @@ const rooms = new Map<string, Vec2[][]>();
 /** The floor (and, with Document → Walls, the walls and ceiling) a Gravity on solids last fell in, as seen. */
 export function gravityRoom(effect: string): Vec2[][] | undefined { return rooms.get(effect); }
 /** The room alone, before anything falls (time 0): for the editor to show where they will land. */
-export function noteRoom3d(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): void {
+export function noteRoom3d(given: Geometry, asked: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): void {
   if (!ctx.id) return;
+  const [geo, models] = standing(given, asked, ctx);
   const first = Array.isArray(models) ? (models as readonly SolidModel[])[0]! : (models as SolidModel), v = first.seen ?? first.view;
   const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
-  rooms.set(ctx.id, roomLines(v, roomOf(v, p, ctx, first.held ? 0 : DEPTH), size, first.held));
+  noteRoom(v, roomOf(v, p, ctx, first.held ? 0 : DEPTH), size, first.held, ctx);
+}
+/** …and, in a layer with a 3D camera, where that room is: its lines in the layer's space and the height of its floor. */
+const placedRooms = new Map<string, { floor: number; lines: Vec3[][] }>();
+export function gravityRoomInSpace(effect: string): { floor: number; lines: Vec3[][] } | undefined { return placedRooms.get(effect); }
+function noteRoom(v: SolidView, room: Room | null, size: number, held: boolean | undefined, ctx: ModifierContext): void {
+  if (!ctx.id) return;
+  rooms.set(ctx.id, roomLines(v, room, size, held));
+  const back = ctx.upright && !held && room && ctx.scene?.document ? invert(ctx.scene.document) : null;
+  if (!back || !room) { placedRooms.delete(ctx.id); return; }
+  const deep = Math.sqrt(Math.abs(back[0] * back[3] - back[1] * back[2])), at = ([x, y, z]: Vec3): Vec3 => [...(apply(back, [x, y]) as Vec2), z * deep];
+  const lines = roomLines(v, room, size, held, (q) => q as unknown as Vec2) as unknown as Vec3[][];
+  placedRooms.set(ctx.id, { floor: at([room.middle ?? v.pivot[0], room.floor, 0])[1], lines: lines.map((line) => line.map(at)) });
+}
+
+/** Solids turned by their own view, as copies turned so in a view that looks straight on: the same picture, with up and down its space's. */
+const stood = new WeakMap<Geometry, { light: unknown; geo: Geometry }>();
+export function standing(geo: Geometry, models: SolidModel | readonly SolidModel[], ctx: ModifierContext): [Geometry, SolidModel | readonly SolidModel[]] {
+  const all = Array.isArray(models) ? (models as readonly SolidModel[]) : [models as SolidModel], of = (g: Geometry) => (g.solid3d ?? g.solids3d)!;
+  if (!ctx.upright || all.some((one) => one.held || one.copies?.fall)) return [geo, models];
+  const had = stood.get(geo);
+  if (had && had.light === ctx.light) return [had.geo, of(had.geo)];
+  const whole = geo.shapes.every((shape) => !!solidBatchOf(shape));
+  const made = all.map((model) => {
+    const { shapes: _s, ...rest } = model, v = model.seen ?? model.view, [px, py] = v.pivot;
+    const m = rowsOf((q) => { const [x, y, z] = turned(v, q); return [x + px, y + py, z]; });
+    const straight = (one: SolidView): SolidView => ({ pivot: one.pivot, rotateX: 0, rotateY: 0, rotateZ: 0, distance: one.distance });
+    const copies = model.copies ?? { at: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], places: [{}] }, at: number[] = [];
+    for (let o = 0; o < copies.at.length; o += 12) for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) at.push(m[r * 4]! * copies.at[o + c]! + m[r * 4 + 1]! * copies.at[o + 4 + c]! + m[r * 4 + 2]! * copies.at[o + 8 + c]! + (c === 3 ? m[r * 4 + 3]! : 0));
+    return showSolid(geo.viewBox, { ...rest, view: straight(model.view), ...(model.seen ? { seen: straight(model.seen) } : {}), copies: { ...copies, at } }, ctx.light, whole);
+  });
+  const out: Geometry = made.length === 1 ? { ...geo, ...made[0]!, solids3d: undefined } : { ...geo, shapes: made.flatMap((one) => one.shapes), solid3d: undefined, solids3d: made.map((one) => one.solid3d!) };
+  stood.set(geo, { light: ctx.light, geo: out });
+  return [out, of(out)];
 }
 
 /** Where a solid lies on its corners: the box of one copy, and the corners themselves (each place once). */
@@ -174,7 +211,7 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * walls, a room about the middle, half as deep as it is wide, whose floor, seen by the solid's camera, stays within the document's
  * sides, its front edge on the document's bottom (or Floor position), and a ceiling at its top.
  */
-function roomOf(v: SolidView, p: Fall3D, ctx: ModifierContext, deep = DEPTH): { floor: number; ceiling?: number; side?: number } | null {
+function roomOf(v: SolidView, p: Fall3D, ctx: ModifierContext, deep = DEPTH): Room | null {
   const scene = ctx.scene, frame = scene?.documentFrame ?? scene?.frame;
   const doc = (q: Vec2): Vec2 => (scene?.document ? apply(scene.document, q) as Vec2 : q);
   const bottom: Vec2 | null = p.floorAt === 'document' && scene?.document && frame ? doc([frame.x + frame.width / 2, frame.y + frame.height]) : null;
@@ -184,6 +221,12 @@ function roomOf(v: SolidView, p: Fall3D, ctx: ModifierContext, deep = DEPTH): { 
   // The level whose point at depth z is seen at height `y` on the page (lower on the page: lower in space).
   const levelAt = (y: number, z: number, x = 0) => solve((Y) => seen([cx + x, Y, z])[1] - y, cy, Math.max(ctx.bounds.width, ctx.bounds.height, 1));
   const walls = !!scene?.edges && !!frame;
+  // (In a layer's 3D space: where the document's edges are in it, not where this solid's own camera would see them.)
+  if (ctx.upright && deep) {
+    if (!walls) return { floor: floorY };
+    const [l, t] = doc([frame!.x, frame!.y]), [r] = doc([frame!.x + frame!.width, frame!.y + frame!.height]);
+    return { floor: floorY, side: Math.abs(r - l) / 2, middle: (l + r) / 2, ...(t < floorY ? { ceiling: t } : {}) };
+  }
   if (!walls) { const floor = levelAt(floorY, 0); return floor === null ? null : { floor }; }
   const left = doc([frame!.x, frame!.y + frame!.height / 2])[0], right = doc([frame!.x + frame!.width, frame!.y + frame!.height / 2])[0];
   const top = doc([frame!.x + frame!.width / 2, frame!.y])[1];
@@ -203,10 +246,9 @@ function roomOf(v: SolidView, p: Fall3D, ctx: ModifierContext, deep = DEPTH): { 
 }
 
 /** The room as seen: the floor's outline and across it, and with walls their upright edges up to the ceiling. */
-function roomLines(v: SolidView, room: ReturnType<typeof roomOf>, size: number, held = false): Vec2[][] {
+function roomLines(v: SolidView, room: Room | null, size: number, held = false, seen = (q: Vec3): Vec2 => projected(v, turned(v, q)) as Vec2): Vec2[][] {
   if (!room) return [];
-  const seen = (q: Vec3): Vec2 => projected(v, turned(v, q)) as Vec2;
-  const [cx] = v.pivot, s = room.side ?? size, d = held ? 0 : s * DEPTH;
+  const cx = room.middle ?? v.pivot[0], s = room.side ?? size, d = held ? 0 : s * DEPTH;
   const at = (x: number, y: number, z: number) => seen([cx + x, y, z]);
   const corners = [[-s, -d], [s, -d], [s, d], [-s, d]] as const;
   const floor = corners.map(([x, z]) => at(x, room.floor, z));
@@ -266,8 +308,10 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
   const masses = starts.map(({ kind, by }) => Math.min(1e3, Math.max(1e-3, (holds[kind]! / holds[0]!) * by ** (sheets ? 2 : 3))));
   // Gravity × the drawing's larger side per s², as on a flat drawing: the whole arrangement as seen.
   const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
-  const held = all.every((model) => model.held), room = afloat ? null : roomOf(v, p, ctx, held ? 0 : DEPTH);
-  if (ctx.id) rooms.set(ctx.id, roomLines(v, room, size, held));
+  const held = all.every((model) => model.held), drawnRoom = afloat ? null : roomOf(v, p, ctx, held ? 0 : DEPTH);
+  noteRoom(v, drawnRoom, size, held, ctx);
+  // (What starts above the ceiling, or in it, falls as the rest: the ceiling is over them all, or it would throw those down.)
+  const room = drawnRoom && drawnRoom.ceiling !== undefined ? { ...drawnRoom, ceiling: starts.reduce((top, { kind, at, by }) => Math.min(top, at[1] - Math.hypot(...kinds[kind]!.half) * by), drawnRoom.ceiling) } : drawnRoom;
   // (The room to a hundredth of a px: it is searched for from the drawing's size, which a moving Noise changes.)
   const like = JSON.stringify([kinds.map(({ copies, centre, half }) => [copies.at, centre, half]), room && Object.values(room).map((n) => Math.round(Number(n) * 100)), p.collisions, p.friction, p.bounce, p.settle, v, held]);
   return { all, v, held, kinds, unit, starts, masses, size, room, like };
@@ -325,7 +369,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
     world = {
       like, unit, size, kindOf, starts: at,
       kinds: kinds.map(({ model, body, centre, half, copies, discs }) => { const one = { centre, half, count: copies.places.length, offset, spheres: discs ? discs.discs.map((n) => n / unit) : (model.flat ? flatSpheres : spheresOf)(body.faces, centre, half, unit), ...(discs ? { turning: discs.turning / (unit * unit) } : {}) }; offset += one.count; return one; }),
-      room: room ? { floor: room.floor / unit, middle: v.pivot[0] / unit, ...(room.side !== undefined ? { side: room.side / unit, depth: (room.side * (held ? 1 : DEPTH)) / unit } : {}), ...(room.ceiling !== undefined ? { ceiling: room.ceiling / unit } : {}) } : null,
+      room: room ? { floor: room.floor / unit, middle: (room.middle ?? v.pivot[0]) / unit, ...(room.side !== undefined ? { side: room.side / unit, depth: (room.side * (held ? 1 : DEPTH)) / unit } : {}), ...(room.ceiling !== undefined ? { ceiling: room.ceiling / unit } : {}) } : null,
       collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle, ...(held ? { held } : {}),
       ...(starts.some(({ by }) => by !== 1) ? { scales: Float32Array.from(starts, ({ by }) => by) } : {}),
       ...(masses.some((m) => Math.abs(m - 1) > 1e-6) ? { masses: Float32Array.from(masses) } : {}),
@@ -383,7 +427,7 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
     if (room) {
       plane([0, -1, 0], [0, room.floor, 0]);
       if (room.side !== undefined) {
-        const cx = v.pivot[0], s = room.side;
+        const cx = room.middle ?? v.pivot[0], s = room.side;
         plane([1, 0, 0], [cx - s, 0, 0]);
         plane([-1, 0, 0], [cx + s, 0, 0]);
         if (!held) { plane([0, 0, 1], [0, 0, -s * DEPTH]); plane([0, 0, -1], [0, 0, s * DEPTH]); }

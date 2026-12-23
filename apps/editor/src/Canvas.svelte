@@ -5,12 +5,13 @@
   import { onDestroy, untrack } from 'svelte';
   import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, placementOf, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { builtins } from './effects';
-  import { objectsAt, shapes, freehandContour, walkNodes, interaction, gravityRoom, type Places } from '@svertik/engine';
+  import { objectsAt, shapes, freehandContour, walkNodes, interaction, gravityRoom, gravityRoomInSpace, cameraGuides, throughCamera, type Places } from '@svertik/engine';
   import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
+  import { horizonMark, linesPath } from './horizon';
   import { hiddenIds } from './layer-of';
   import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, solidShapeGizmo, solidShapeGizmoDefaults, solidShapeTypes, solidSizeGizmo, gizmoReadout, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
@@ -100,7 +101,8 @@
       if (stillAt !== null && stillAt !== editor.time) on.painter.painter.scrub?.(true);
       stillAt = editor.time;
     }
-    on.painter.painter.paint({ ...frame, viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
+    // (While a camera's floor is shown behind the drawing, the stage paints the background, under it.)
+    on.painter.painter.paint({ ...frame, ...(floor ? { background: undefined } : {}), viewBox: [a.x, a.y, b.x - a.x, b.y - a.y] });
     if (editor.hideOutside) {
       const [x, y, w, h] = docViewBox;
       const p = new DOMPoint(x, y).matrixTransform(at), q = new DOMPoint(x + w, y + h).matrixTransform(at);
@@ -1871,6 +1873,30 @@
     return inNodes(resolved.objects)?.params ?? raw;
   }
 
+  /** A 3D camera selected: a floor in its perspective, and the horizon it sees, or which way it is when it is out of sight. */
+  const cameraView = $derived.by(() => {
+    const node = editor.currentNode;
+    if (node?.kind !== 'camera' || !editor.is3d(node) || !editor.scene || editor.playing || editor.preview) return null;
+    // (The floor where what its layer drops lands, if something falls there; else the document's bottom edge.)
+    void evaluatedDocument;
+    const falls = (list: SceneNode[]): number | undefined => {
+      for (const n of list) {
+        const m = n.visible === false ? undefined : n.stack?.find((m) => m.type === 'gravity' && m.enabled !== false && gravityRoomInSpace(m.id)), y = m ? gravityRoomInSpace(m.id)!.floor : n.kind === 'group' ? falls(n.children) : undefined;
+        if (y !== undefined) return y;
+      }
+    };
+    const parent = locateNode(editor.scene.objects, node.id)?.parent;
+    return cameraGuides(sceneNow(), node.id, falls(parent?.kind === 'group' ? parent.children : editor.scene.objects));
+  });
+  /** The scene with its formulas worked out, at the playhead. */
+  const sceneNow = () => evaluateSceneExpressions(sampleScene($state.snapshot(editor.scene) as SceneV1, editor.time));
+  const horizon = $derived(cameraView?.horizon && pathStageMatrix ? horizonMark(cameraView.horizon, pathStageMatrix, stageSize) : null);
+  const floor = $derived.by(() => {
+    if (!cameraView || !pathStageMatrix) return null;
+    const { rings, axes } = cameraView.floor;
+    return { rings: rings.map((ring) => linesPath(ring, pathStageMatrix!, stageSize)), axes: linesPath(axes, pathStageMatrix, stageSize) };
+  });
+
   const gizmo = $derived.by(() => {
     const m = editor.current;
     const info = ownerInfo();
@@ -1886,7 +1912,10 @@
     const g = ['twist', 'bend', 'taper', 'spherize', 'wave', 'ripple'].includes(m.type) && editor.in3d(m.id) === 'solid' ? null : gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
     // Gravity on solids: the room they fall in, in perspective, instead of the flat floor line; dragging its floor
     // (or the handle) moves it up and down. (Its turn is a flat floor's: not there.)
-    const room = m.type === 'gravity' && editor.infos ? gravityRoom(m.id) : undefined;
+    let room = m.type === 'gravity' && editor.infos ? gravityRoom(m.id) : undefined;
+    // (Under a 3D camera, as it sees that room.)
+    const camera = room && gravityRoomInSpace(m.id) && editor.activeNode ? editor.camera3dOf(editor.activeNode.id) : null;
+    if (camera) { const back = invert(info.matrix); room = throughCamera(sceneNow(), camera.id, gravityRoomInSpace(m.id)!.lines)?.map((line) => line.map((q) => apply(back, q) as Vec2)) ?? room; }
     if (g && room?.length) {
       const floor = g.handles.find((h) => h.label === 'Floor position');
       return {
@@ -2171,7 +2200,7 @@
 <section
   class="canvas"
   aria-label={t('Canvas')}
-  style:--canvas={glOn && !editor.showWire ? DEFAULT_CANVAS : stageBackground(editor.background)}
+  style:--canvas={glOn && !editor.showWire && !floor ? DEFAULT_CANVAS : stageBackground(editor.background)}
   data-wire={editor.showWire && editor.scene ? true : undefined}
   data-empty={!editor.scene || undefined}
   data-dragging={dropping || undefined}
@@ -2195,6 +2224,18 @@
           {/each}
         {/if}
       {/snippet}
+      <!-- The floor and the horizon of the selected 3D camera: behind the drawing, so what stands on the floor covers it. -->
+      {#if floor}
+        <svg class="horizon" aria-hidden="true">
+          {#each floor.rings as d, i (i)}{#if d}<path class="floor" {d} style:opacity={0.55 * (1 - i / floor.rings.length)} />{/if}{/each}
+          <path class="floor" d={floor.axes} />
+          {#if horizon && 'line' in horizon}
+            {@const [a, b] = horizon.line}
+            <line class="under" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+            <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+          {/if}
+        </svg>
+      {/if}
       <!-- Under svertikGL's canvas, what goes under the result: the original and the onion skin, in a view of their own. -->
       {#if glOn}
         <div class="view" data-hide-outside={editor.hideOutside || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">{@render under()}</div>
@@ -2324,6 +2365,14 @@
           <!-- A dark stroke below and a light one on top: readable over any colour. -->
           {#each guides.lines as l, i (i)}<polyline class="under" points={l} /><polyline points={l} />{/each}
           {#each guides.points as [cx, cy, root], i (i)}<circle {cx} {cy} r={root ? 5 : 4} data-root={root || undefined} />{/each}
+        </svg>
+      {/if}
+      {#if horizon && 'edge' in horizon}
+        <svg class="horizon" aria-hidden="true">
+          <g transform="translate({horizon.edge[0]} {horizon.edge[1]}) rotate({horizon.angle})">
+            <path class="under" d="M-14 0H8M1-7l7 7-7 7M12-14v28" />
+            <path d="M-14 0H8M1-7l7 7-7 7M12-14v28" />
+          </g>
         </svg>
       {/if}
       {#if editor.motionPath && editor.animation && editor.scene && pathStageMatrix && !editor.preview && !editor.editingPath && !editor.tool && editor.currentNode && editor.currentNode.kind !== 'effector' && editor.selectedNodes.length < 2}
@@ -2626,6 +2675,11 @@
   .guides polyline { fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .guides polyline.under { stroke: var(--sv-overlay-ink-strong); stroke-width: 5; }
   .guides circle { fill: #fff; stroke: var(--sv-overlay-ink-strong); stroke-width: 2; }
+  /* The floor and the horizon of the selected 3D camera, and an arrow against a line when that is out of sight: it is that way. */
+  .horizon { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+  .horizon :is(line, path) { fill: none; stroke: var(--sv-accent-fill); stroke-width: 1.5; }
+  .horizon .floor { stroke-width: 1; }
+  .horizon .under { stroke: var(--sv-overlay-ink); stroke-width: 4; }
   .guides circle[data-root] { fill: var(--sv-accent-fill); }
   .snap-guides { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .snap-guides line { stroke: var(--sv-accent-fill); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }

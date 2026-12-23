@@ -208,6 +208,8 @@ export interface ModifierContext {
   inWorld?: boolean;
   /** What it copies is turned in space afterwards, by what runs apart from its stack (Clone 3D's Flat). */
   inSpace?: boolean;
+  /** The layer has a 3D camera: down is down in its space, however what falls is turned itself. */
+  upright?: boolean;
   /** The document's light (Document › Light), when it has one: Lift shades by it on the GPU. */
   light?: import('./scene').ResolvedLight;
   /** Each: the context its children's formulas run in (scene values, props), from the scene's formula pass. */

@@ -172,10 +172,11 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
       const slide: N = rel.sub(n.mul(along)).toVar(), s: N = length(slide).toVar();
       If(s.greaterThan(1e-6), () => { F.subAssign(slide.div(s).mul(min(u.friction.mul(fn), mass.mul(W0 * 0.5).mul(s)))); });
     };
-    // The floor and the room: each plane faces in, `w` how far along its facing it stands.
+    // The floor and the room: each plane faces in, `w` how far along its facing it stands. (What starts well into one
+    // is drawn out of it, not thrown.)
     Loop({ start: int(0), end: u.planeCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
       const plane: N = u.planes.element(i).toVar(), overlap: N = me.w.sub(dot(me.xyz, plane.xyz).sub(plane.w)).toVar();
-      If(overlap.greaterThan(0), () => { push(plane.xyz, min(overlap, me.w.mul(2)), v, mine); });
+      If(overlap.greaterThan(0), () => { push(plane.xyz, min(overlap, me.w.mul(2)), v, mine, overlap.greaterThan(me.w)); });
     });
     // What pulls them, as a ball: they pile up on it, and it carries them as it moves (out of its middle, not thrown).
     If(u.core.w.greaterThan(0), () => {

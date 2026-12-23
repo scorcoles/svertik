@@ -41,6 +41,8 @@ export interface ModifierInstance {
   inWorld?: boolean;
   /** Its copies are turned in space after its stack, by a Transform 3D run apart or a 3D camera (see isCloneLike). */
   inSpace?: boolean;
+  /** Gravity in a layer with a 3D camera: see ModifierContext.upright. */
+  upright?: boolean;
   /** Runtime only, never saved: the document's light, worked out, for an effect that shades (Lift). */
   light?: import('./scene').ResolvedLight;
   /** Runtime only, never saved: the context an Each's children's formulas run in (from the formula pass). */
@@ -213,7 +215,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     stack.forEach((inst, i) => {
       if (refs) refs[inst.id] = inst.linked ? { ...ref, input: geo } : ref;
       const marked = () => { if (refs && inst.linked && geo.marks) refs[inst.id]!.marks = geo.marks; };
-      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.inSpace ?? false, inst.light ?? 0, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i), inst.baked ?? 0, inst.seeThrough ?? false]);
+      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.inSpace ?? false, inst.upright ?? false, inst.light ?? 0, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i), inst.baked ?? 0, inst.seeThrough ?? false]);
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
       const same = (deps: [string, number][] | undefined) => !!deps && !!target?.fingerprint && deps.every(([id, h]) => target.fingerprint!(id) === h);
@@ -294,7 +296,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           const startedAt = stackProfile.on ? performance.now() : 0;
           interaction.drafted = false;
           const following = after(i);
-          geo = keepInner(geo, perSolid(geo, inst, following, inst.light, (geo, reseed) => def.apply(geo, reseedParams(def.params, resolveParams(def.params, inst.params), reseed), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.inSpace ? { inSpace: true } : {}), ...(inst.light ? { light: inst.light } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.seeThrough ? { seeThrough: true } : {}), following, ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' || (inst.type === 'clone3d' && inst.eachContext) ? { expressions: inst.eachContext, ...((inst.type === 'each' || inst.type === 'clone3d') && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) })));
+          geo = keepInner(geo, perSolid(geo, inst, following, inst.light, (geo, reseed) => def.apply(geo, reseedParams(def.params, resolveParams(def.params, inst.params), reseed), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.inSpace ? { inSpace: true } : {}), ...(inst.upright ? { upright: true } : {}), ...(inst.light ? { light: inst.light } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.seeThrough ? { seeThrough: true } : {}), following, ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' || (inst.type === 'clone3d' && inst.eachContext) ? { expressions: inst.eachContext, ...((inst.type === 'each' || inst.type === 'clone3d') && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) })));
           drafted = interaction.drafted;
           if (stackProfile.on) stackProfile.add(inst.id, inst.type, performance.now() - startedAt);
           if (def.reframe || typeOf(inst, i) === 'clone') {

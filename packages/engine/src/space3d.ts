@@ -50,10 +50,63 @@ export function inSpace(s: Space, [x, y, z]: Vec3): Vec3 {
   return turned({ pivot: s.centre, rotateX: s.rotateX, rotateY: s.rotateY, rotateZ: 0, distance: s.distance }, [u, v, z * s.zoom]);
 }
 
+/**
+ * The horizon a space's camera sees: the line where a floor lying flat (across the page and into it) would end, as the
+ * point of it nearest to what the camera looks at and its direction, on the page. Null when it looks straight up or down.
+ */
+export function horizonOf(s: Space): { at: Vec2; along: Vec2 } | null {
+  const o = inSpace(s, [0, 0, 0]), way = (q: Vec3): Vec3 => { const p = inSpace(s, q); return [p[0] - o[0], p[1] - o[1], p[2] - o[2]]; };
+  const [a, b, c] = way([1, 0, 0]), [d, e, f] = way([0, 0, 1]), n: Vec3 = [b * f - c * e, c * d - a * f, a * e - b * d], flat = Math.hypot(n[0], n[1]);
+  if (!(flat > 1e-6 * Math.hypot(...n))) return null;
+  // (What a point of the page at (x, y) looks towards is (x, y, −distance): on the floor's directions, square to n.)
+  const k = (n[2] * s.distance) / (flat * flat), turn = n[1] < 0 ? -1 : 1;
+  return { at: [s.centre[0] + n[0] * k, s.centre[1] + n[1] * k], along: [(n[1] / flat) * turn, (-n[0] / flat) * turn] };
+}
+
+/** How far a floor's grid goes, in squares each way, and into how many distances it is told apart. */
+const FLOOR_REACH = 40, FLOOR_RINGS = 5;
+/** A floor's grid as a camera sees it: stretches of its lines on the page, from those around what it looks at (ring 0) to the furthest. */
+export interface FloorGrid { /** The side of its squares (px of the document). */ step: number; rings: [Vec2, Vec2][][]; /** The two lines through the document's middle. */ axes: [Vec2, Vec2][] }
+
+/**
+ * A floor lying flat at height `y`, squared, as a space's camera sees it: a reference for how it is turned. It stays where
+ * it is in the layer: only which squares are drawn, and how large they are (1, 2 or 5 × 10ⁿ px), follow the camera.
+ */
+export function floorGrid(s: Space, y: number, look: Vec2, side: number): FloorGrid {
+  const rough = side / s.zoom / 10, ten = 10 ** Math.floor(Math.log10(rough)), step = ten * (rough / ten < 1.5 ? 1 : rough / ten < 3.5 ? 2 : rough / ten < 7.5 ? 5 : 10);
+  const rings: [Vec2, Vec2][][] = Array.from({ length: FLOOR_RINGS }, () => []), axes: [Vec2, Vec2][] = [], near = s.distance * 0.85;
+  const see = (q: Vec3): Vec2 => { const f = s.distance / (s.distance - q[2]); return [s.centre[0] + q[0] * f, s.centre[1] + q[1] * f]; };
+  /** A stretch seen, without what is behind the camera or at its very feet. */
+  const seen = (from: Vec3, to: Vec3): [Vec2, Vec2] | null => {
+    let a = inSpace(s, from), b = inSpace(s, to);
+    if (a[2] > near && b[2] > near) return null;
+    const cut = (u: Vec3, v: Vec3): Vec3 => { const t = (near - u[2]) / (v[2] - u[2]); return [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, near]; };
+    if (a[2] > near) a = cut(a, b); else if (b[2] > near) b = cut(b, a);
+    return [see(a), see(b)];
+  };
+  const cx = Math.round((look[0] - s.centre[0]) / step), R = FLOOR_REACH, long = 4;
+  for (const across of [true, false]) {
+    for (let i = -R; i <= R; i++) {
+      const line = across ? i : i + cx;
+      for (let k = -R; k < R; k += long) {
+        const ring = Math.floor((Math.hypot(i, k + long / 2) / R) * FLOOR_RINGS);
+        if (ring >= FLOOR_RINGS) continue;
+        const at = (v: number): Vec3 => (across ? [s.centre[0] + (v + cx) * step, y, line * step] : [s.centre[0] + line * step, y, v * step]);
+        const piece = seen(at(k), at(k + long));
+        if (piece) (line === 0 ? axes : rings[ring]!).push(piece);
+      }
+    }
+  }
+  return { step, rings, axes };
+}
+
 const onPage = (s: Space, [x, y, z]: Vec3): Vec2 => {
   const f = s.distance / Math.max(s.distance - z, s.distance * 0.05);
   return [s.centre[0] + x * f, s.centre[1] + y * f];
 };
+
+/** Where a point of the layer's space is seen on the page. */
+export const seenIn = (s: Space, q: Vec3): Vec2 => onPage(s, inSpace(s, q));
 
 /** The flat move that comes closest to how the plane at `z` is seen around a point. */
 export function flatAt(s: Space, at: Vec2, z: number): Mat {

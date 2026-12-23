@@ -19,7 +19,7 @@ import type { HistoryLookup, InputLookup, SceneSpace, TrailLookup } from './modi
 import { hidesSelf, withNeighbours } from './neighbours';
 import { filterRef, gradientDefs, styleAttrs, toPathData, toSVG } from './render';
 import { mapHref } from './modifiers/filters';
-import { blurMap, flatAt, inSpace, spaceOf, throughSpace, type Space, type Standing } from './space3d';
+import { blurMap, flatAt, floorGrid, horizonOf, type FloorGrid, inSpace, seenIn, spaceOf, throughSpace, type Space, type Standing } from './space3d';
 import { resolveLight } from './expression';
 import {
   type BlendMode,
@@ -706,6 +706,9 @@ export function createDocumentEvaluator(
       // What a 3D camera sees aslant is worked out here, point by point; only a Swarm or Particles with Depth may still be left
       // to the renderer, which places them in that space itself (see space3d.ts).
       let aslant = false;
+      // (Whether the layer has a 3D camera at all: what falls in it falls straight down in that space.)
+      let standing3d = false;
+      const upright = (list: ModifierInstance[]) => (standing3d && list.some((inst) => inst.type === 'gravity') ? list.map((inst) => (inst.type === 'gravity' ? { ...inst, upright: true } : inst)) : list);
       const flies = (stack: readonly ModifierInstance[], solid = false) => {
         const on = stack.filter((m) => m.enabled !== false && !options.passive?.(m));
         // (And a solid, which goes whole: made by its stack, or one already, a 3D shape or a Random Instance of solids.)
@@ -879,6 +882,7 @@ export function createDocumentEvaluator(
           const split = splitTail(stack, options.passive);
           let head = split.head;
           // (What turns its copies in space is in the tail, or is the layer's camera: a flat Clone 3D is told.)
+          head = upright(head);
           if (aslant || split.tail.some((t) => t.type === 'rotate3d' && t.enabled !== false)) head = head.map((inst) => (inst.type === 'clone3d' ? { ...inst, inSpace: true } : inst));
           // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
           // them is the last to make shapes, runStack knows).
@@ -990,6 +994,7 @@ export function createDocumentEvaluator(
         let refs: StackRefs = {};
         let result = inner;
         // A group's effects are told too when nothing else reads what its stack makes (see ModifierContext.final).
+        stack = upright(stack);
         if (aslant) stack = stack.map((inst) => (inst.type === 'clone3d' ? { ...inst, inSpace: true } : inst));
         if (options.locals && direct && (!aslant || flies(stack)) && !node.composition && !shared.has(node.id)) stack = stack.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
         if (stack.length) {
@@ -1062,8 +1067,9 @@ export function createDocumentEvaluator(
           const made: Shape[] = [];
           for (; i < list.length && spaces.get(list[i]!.id) === space; i++) {
             aslant = space.tilted || !!space.lens;
+            standing3d = true;
             for (const s of evalNode(list[i]!, IDENTITY)) made.push(s);
-            aslant = false;
+            aslant = standing3d = false;
           }
           // (A group with effects of its own has already drawn what it holds: flat.)
           const whole = (id: string) => { for (let n = parentOf.get(id); n; n = parentOf.get(n.id)) if (n.stack?.some((inst) => inst.enabled !== false && !options.passive?.(inst))) return true; return false; };
@@ -1484,6 +1490,30 @@ export function cameraView(scene: Pick<SceneV1, 'document'>, p: Placement): Mat 
   const r = docFrame(scene), c: Vec2 = [r.x + r.width / 2, r.y + r.height / 2];
   const view: Mat = multiply([sx, 0, 0, sy, 0, 0], rotateScale(-p.rotation, 1 / scale));
   return multiply(translate(c[0], c[1]), multiply(view, translate(-(c[0] + p.x), -(c[1] + p.y))));
+}
+
+/**
+ * What tells how a 3D camera is turned, on the page: the horizon it sees (see horizonOf) and a squared floor at the
+ * document's bottom edge, or at `floorY` (see floorGrid). Null for a flat one. The scene with its formulas worked out.
+ */
+export function cameraGuides(scene: SceneV1, camera: string, floorY?: number): { horizon: { at: Vec2; along: Vec2 } | null; floor: FloorGrid } | null {
+  const byId = new Map<string, SceneNode>();
+  for (const { node } of walkNodes(scene.objects)) byId.set(node.id, node);
+  const cam = byId.get(camera);
+  if (cam?.kind !== 'camera') return null;
+  const p = cameraPlacement(cam, byId), space = spaceOf(scene, p, cameraView(scene, p)), r = docFrame(scene);
+  if (!space) return null;
+  return { horizon: horizonOf(space), floor: floorGrid(space, floorY ?? r.y + r.height, [r.x + r.width / 2 + p.x, r.y + r.height / 2 + p.y], Math.max(r.width, r.height)) };
+}
+
+/** Lines in a layer's space (x, y in the document, z towards the viewer) as its 3D camera sees them; null for a flat one. */
+export function throughCamera(scene: SceneV1, camera: string, lines: readonly (readonly [number, number, number][])[]): Vec2[][] | null {
+  const byId = new Map<string, SceneNode>();
+  for (const { node } of walkNodes(scene.objects)) byId.set(node.id, node);
+  const cam = byId.get(camera);
+  if (cam?.kind !== 'camera') return null;
+  const p = cameraPlacement(cam, byId), space = spaceOf(scene, p, cameraView(scene, p));
+  return space && lines.map((line) => line.map((q) => seenIn(space, [...q])));
 }
 
 /** Each top-level object's view: a layer through its first camera; without layers, everything through the scene's. */
