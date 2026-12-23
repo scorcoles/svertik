@@ -41,6 +41,6 @@ describe('A Texture through a solid', () => {
     expect(after([...four, vein, { type: 'taper' }])).toBe(0);
   });
   it('is not for Contours, which follow an outline', () => {
-    expect(drawn([{ type: 'texture', params: { pattern: 'contours', through: true } }]).every((shape) => shape.texture && shape.texture.through === undefined)).toBe(true);
+    expect(drawn([{ type: 'texture', params: { pattern: 'contours', through: true } }]).every((shape) => solidBatchOf(shape) && !solidBatchOf(shape)!.faces.some((face) => face.base.texture?.through !== undefined))).toBe(true);
   });
 });

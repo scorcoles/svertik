@@ -90,6 +90,14 @@ export interface DocumentResult {
   guides?(): import('./guides').EffectGuide[];
 }
 
+/**
+ * Containers that do nothing with nothing in them: off until they hold an effect, so they take no solid or batch of
+ * copies apart. (An empty Field passes its weight on, and an empty Range marks the letters it selects.)
+ */
+const IDLE_EMPTY = new Set(['each', 'step', 'stagger', 'event', 'oscillate', 'wiggle', 'pulse', 'shake', 'keepbounds']);
+const idle = (inst: ModifierInstance): boolean => inst.enabled !== false && IDLE_EMPTY.has(inst.type) && !inst.children?.some((c) => c.enabled !== false);
+const idled = (stack: ModifierInstance[]): ModifierInstance[] => (stack.some(idle) ? stack.map((inst) => (idle(inst) ? { ...inst, enabled: false } : inst)) : stack);
+
 /** Effects that only move a drawing and can run apart, after the rest of its stack (see the tail in evalNode). */
 const TAIL_TYPES = new Set(['transform', 'rotate3d']);
 
@@ -446,7 +454,7 @@ export function createDocumentEvaluator(
     const stackOf = (node: SceneNode) => {
       const more = extra.get(node.id);
       const own = node.stack ?? [];
-      const all = more ? [...own, ...more] : own;
+      const all = idled(more ? [...own, ...more] : own);
       return options.cut ? options.cut(all) : all;
     };
     // Nodes inside a group with Physics (its whole stack, also when the past is evaluated with it cut): their

@@ -15,6 +15,18 @@ const boxOf = (shapes: Shape[]) => { const b = bounds({ viewBox: [0, 0, 0, 0], s
 const batchOf = (...stack: Effect[]) => { const shapes = drawn(scene(object(stack))); expect(shapes).toHaveLength(1); return solidBatchOf(shapes[0]!)!; };
 const svg = (s: SceneV1) => createEngine(builtins).evaluateDocument(s).geometry.shapes;
 
+describe('containers with nothing in them', () => {
+  const fall: Effect = { id: 'g', type: 'gravity', params: { time: 1 } }, chisel: Effect = { id: 'h', type: 'chisel', params: { count: 6 } };
+  it.each(['each', 'step', 'stagger', 'range', 'event', 'oscillate', 'wiggle', 'pulse', 'shake', 'keepbounds'])('%s leaves copies one draw, solid or flat', (type) => {
+    const empty: Effect = { id: 'x', type, children: [] }, off: Effect = { id: 'y', type, children: [{ id: 'z', type: 'transform', enabled: false } as Effect] };
+    for (const [shape, stack] of [['prism', [chisel, grid, empty, off, fall]], ['prism', [chisel, grid, empty]], ['star', [grid, empty, off, fall]]] as const) {
+      const shapes = drawn(scene(object([...stack], shape)));
+      expect(shapes).toHaveLength(1);
+      expect(solidBatchOf(shapes[0]!)!.copies!.places).toHaveLength(24);
+    }
+  });
+});
+
 describe('copies of a flat drawing on the GPU', () => {
   it('are one draw, where the engine draws them one by one', () => {
     const s = scene(object([grid])), [one, ...more] = drawn(s), cards = svg(s);

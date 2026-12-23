@@ -175,9 +175,12 @@ function movedBox(from: readonly SubPath[], to: readonly SubPath[]): Mat {
   return [ax, ay, cx, cy, p0[0] - ax * x - cx * y, p0[1] - ay * x - cy * y];
 }
 
+let held = 0;
+/** Runs an effect with no way to a solid's faces: one left whole to the renderer stays whole for it, whatever it asks. */
+export function keepingWhole<T>(run: () => T): T { held++; try { return run(); } finally { held--; } }
 /** The faces of the solids a drawing holds as one shape each, as shapes, where those are now (for what works on outlines). */
 export function solidsApart(geo: Geometry, move: (geo: Geometry, m: Mat) => Geometry): Geometry {
-  if (!geo.shapes.some(solidBatchOf)) return geo;
+  if (held || !geo.shapes.some(solidBatchOf)) return geo;
   const shapes = geo.shapes.flatMap((shape): Shape[] => {
     const b = solidBatchOf(shape);
     if (!b) return [shape];

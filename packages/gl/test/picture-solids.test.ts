@@ -27,7 +27,10 @@ describe('Image Fill on solids', () => {
       const painter = createPainter();
       expect(() => painter.update(g, 1)).not.toThrow();
     }
-    expect(drawn('sphere', {}, [fill({ mapping: 'world' })]).shapes.length).toBeGreaterThan(1);
+    // (Laid on the document it would need the faces: on the solid itself.)
+    const world = drawn('sphere', {}, [fill({ mapping: 'world' })]).shapes;
+    expect(world).toHaveLength(1);
+    expect(solidBatchOf(world[0]!)!.faces[0]!.base.imageFill).toBeTruthy();
   });
   it('goes once round a turned surface and whole on each side of a cube', () => {
     expect(laid('sphere').by.size).toBe(1);

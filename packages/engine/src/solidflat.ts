@@ -119,7 +119,7 @@ const HOLDS_COLOURS = new Set(['each', 'step', 'range', 'field', 'stagger']);
 export function keepsFlat(inst: Asking, following: readonly string[], several = false): boolean {
   if (inst.type === 'color') return true;
   if (inst.type === 'opacity' || inst.type === 'clone3d' || inst.type === 'rotate3d') return !several;
-  if (HOLDS_COLOURS.has(inst.type)) { const inside = (inst.children ?? []).filter((c) => c.enabled !== false); return inside.length > 0 && inside.every((c) => c.type === 'color'); }
+  if (HOLDS_COLOURS.has(inst.type)) { const inside = (inst.children ?? []).filter((c) => c.enabled !== false); return (inside.length > 0 || inst.type !== 'field') && inside.every((c) => c.type === 'color'); }
   if (inst.type !== 'gravity' || inst.baked || inst.inWorld || following.includes('event')) return false;
   // (Solids and a leaning floor are the plane's own.)
   const p = (inst.params ?? {}) as { solids?: unknown[]; rotation?: unknown };

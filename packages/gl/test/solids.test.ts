@@ -21,8 +21,8 @@ describe('Solids on the GPU', () => {
     expect(batchOf([{ type: 'extrude' }, stripes, { type: 'clone3d' }, { type: 'rotate3d' }])).not.toBeNull();
     expect(batchOf([], 'sphere', { transform: { x: 50, y: 20, scale: 2, rotation: 30 } })).not.toBeNull();
   });
-  it('go by faces for an effect that works on them', () => {
-    for (const stack of [[{ type: 'extrude' }, { type: 'explosion', params: { amount: 0.5 } }], [{ type: 'extrude' }, { type: 'voronoi' }], [{ type: 'extrude' }, { type: 'texture', params: { mapping: 'world' } }]]) expect(batchOf(stack)).toBeNull();
+  it('stay whole for an effect that would work on their faces', () => {
+    for (const stack of [[{ type: 'extrude' }, { type: 'explosion', params: { amount: 0.5 } }], [{ type: 'extrude' }, { type: 'voronoi' }], [{ type: 'extrude' }, { type: 'texture', params: { mapping: 'world' } }]]) expect(batchOf(stack)).toBeTruthy();
   });
   it('are as large on the page as their faces', () => {
     for (const stack of [[{ type: 'inflate' }], [{ type: 'extrude' }, { type: 'clone3d' }, { type: 'rotate3d' }]]) {
