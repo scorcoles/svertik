@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.89
 
 ### Added
 - Clone 3D › Flat keeps the copies in the drawing's own plane, seen straight on and spaced as Clone's are. Gravity after it piles them up in that plane, without going over one another.
