@@ -1,9 +1,10 @@
 // A solid drawn whole (the engine's solidshape.ts): its mesh stays on the GPU, where it is turned, lit at each pixel and
 // seen through its camera, so that turning one costs no more than writing a few numbers.
+import { bendLook, bendValues, bent, cutNormal } from './bends';
 import { LIGHT_DEFAULTS, parseColor, type Face, type FinishFill, type Shape, type SolidBatch } from '@svertik/engine';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LessEqualDepth, NoBlending, ShapeUtils, Texture, Vector2, Vector4, type MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { Discard, Fn, Loop, abs, instanceIndex, asin, attribute, clamp, cos, dot, float, fract, length, max, min, mix, normalize, positionGeometry, pow, screenCoordinate, screenUV, select, sin, sqrt, step, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, Loop, abs, instanceIndex, asin, attribute, clamp, cos, dot, float, fract, frontFacing, length, max, min, mix, normalize, positionGeometry, pow, screenCoordinate, screenUV, select, sin, sqrt, step, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { reliefUniforms, surface, type ReliefUniforms } from './texture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -243,7 +244,7 @@ export function middleOf(mesh: SolidMesh): [number, number, number, number] {
 }
 
 /** What each solid's mesh tells the shader (`userData.solid`). */
-const FIELDS = ['row0', 'row1', 'row2', 'turn0', 'turn1', 'turn2', 'height', 'camera', 'place', 'shift', 'slice', 'sun', 'tint', 'look', 'middle'] as const;
+const FIELDS = ['row0', 'row1', 'row2', 'turn0', 'turn1', 'turn2', 'height', 'camera', 'place', 'shift', 'slice', 'sun', 'tint', 'look', 'middle', 'bend0', 'bend1', 'bend2', 'bend3', 'bend4', 'bend5', 'bend6', 'bend7'] as const;
 export type SolidValues = Record<(typeof FIELDS)[number], Vector4>;
 export const solidValues = (): SolidValues => Object.fromEntries(FIELDS.map((name) => [name, new Vector4()])) as SolidValues;
 
@@ -259,8 +260,11 @@ export function writeSolid(v: SolidValues, shape: Shape, batch: SolidBatch, affi
   v.camera.set(centre[0], centre[1], distance, 0);
   const [a, b, c, d, x, y] = s ? [1, 0, 0, 1, 0, 0] : affine;
   v.place.set(a!, b!, c!, d!);
+  // (Which way round its triangles turn on the page.)
+  v.camera.w = way * (a! * d! - b! * c! < 0 ? -1 : 1);
   v.shift.set(x!, y!, shape.tone?.[0] ?? 0, shape.tone?.[1] ?? 0);
   v.slice.set(slice.lo, slice.by, Math.max(-1e9, s?.between?.[0] ?? -Infinity), Math.min(1e9, s?.between?.[1] ?? Infinity));
+  batch.bends?.forEach((bend, i) => { const values = bendValues(bend); [0, 4].forEach((from, k) => v[`bend${i * 2 + k}` as 'bend0'].set(values[from]!, values[from + 1]!, values[from + 2]!, values[from + 3]!)); });
   // The light, as the engine's `lighting` has it.
   const l = batch.light ?? LIGHT_DEFAULTS, point = l.type === 'bulb', e = deg(l.elevation), up = Math.sin(e);
   if (point) v.sun.set(l.x - centre[0], l.y - centre[1], l.height, Math.max(0, l.range));
@@ -277,7 +281,7 @@ export function solidAlpha(shape: Shape, batch: SolidBatch): number {
 }
 
 /** Which shader a solid takes: under a bulb, cut by the flat drawings it goes through, in a map of blur. */
-export const solidLook = (shape: Shape, batch: SolidBatch): string => `${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}`;
+export const solidLook = (shape: Shape, batch: SolidBatch): string => `${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}${bendLook(batch.bends)}`;
 
 /** A Material's values, and the picture its glass looks through: what is behind it, as large as what is painted (`px`: one unit of the page across and down it). */
 export interface Finish { u: ReliefUniforms; glass: N; print: N; bend: N; back: N; px: N; set(fill: FinishFill): void }
@@ -308,26 +312,29 @@ export type SolidWay = 'solid' | 'glass' | 'ahead' | 'through' | 'copies';
 export function solidMaterial(look: string, params: object, colour?: (at: N, copy: N) => N, finish?: Finish, way: SolidWay = 'solid', covers = false): MeshBasicMaterial {
   const clear = way === 'glass';
   const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
-  const bulb = look.startsWith('bulb'), toned = look.startsWith('tone'), many = look.includes('many'), cut = look.endsWith('cut');
+  const bulb = look.startsWith('bulb'), toned = look.startsWith('tone'), many = look.includes('many'), cut = look.includes('cut'), bends = look.includes('~');
   // (A copy's place first: turned and moved, never stretched.)
-  const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], source: N = vec4(positionGeometry as N, 1);
+  const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], fold = bends ? bent(look, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => u[`bend${i}` as 'bend0']), positionGeometry as N, attribute('normal', 'vec3') as N, u.middle.w) : null;
+  const source: N = vec4(fold ? fold.at : (positionGeometry as N), 1), leaning: N = fold ? fold.normal : (attribute('normal', 'vec3') as N);
   const own = (n: N): N => (many ? vec3(...(rows.map((row) => dot(row.xyz, n)) as [N, N, N])) : n);
   const local: N = many ? vec4(...(rows.map((row) => dot(row, source)) as [N, N, N]), 1) : source, side: N = attribute('side', 'vec4'), distance: N = u.camera.z;
   const at: N = vec3(dot(u.row0, local), dot(u.row1, local), dot(u.row2, local));
   const turned = (n: N): N => vec3(dot(u.turn0.xyz, n), dot(u.turn1.xyz, n), dot(u.turn2.xyz, n));
   const near: N = float(1).div(max(distance.sub(at.z), distance.mul(0.05)));
   // Towards the viewer when it faces them; a face with two sides is lit on the one it shows.
-  const shows: N = step(0, dot(turned(own(side.xyz)), vec3(0, 0, distance).sub(at)));
+  // (Bent, what way a triangle faces is only known once it is drawn: see `far`.)
+  const shows: N = fold ? null : step(0, dot(turned(own(side.xyz)), vec3(0, 0, distance).sub(at)));
   const material = new MeshBasicNodeMaterial(params as never) as N;
   material.positionNode = Fn(() => {
     const page: N = at.xy.mul(near).mul(distance).add(u.camera.xy).toVar();
     const placed: N = vec3(u.place.xy.mul(page.x).add(u.place.zw.mul(page.y)).add(u.shift.xy), u.slice.x.add(near.mul(u.slice.y)));
     // (The ones behind the solid are nowhere: all their corners in one place.)
-    return mix(vec3(0, 0, 0), placed, max(shows, side.w));
+    return fold ? placed : mix(vec3(0, 0, 0), placed, max(shows, side.w));
   })();
   // (Across a face seen in perspective, what runs straight on the page is each value times how near it is.)
   const nearness: N = varying(near);
-  const seenNormal: N = varying(turned(own(attribute('normal', 'vec3'))).mul(mix(-1, 1, shows)).mul(near));
+  // (At the middle of what is covered of a pixel: past the edge of a small triangle it would be anything.)
+  const seenNormal: N = varying((fold ? turned(own(leaning)) : turned(own(leaning)).mul(mix(-1, 1, shows))).mul(near)).setInterpolation('perspective', 'centroid');
   const seenAt: N = bulb ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
   // (Which copy this is, for a paint that differs from copy to copy: one liquid each.)
   const copyIndex: N = many ? varying(float(instanceIndex)) : float(0);
@@ -348,11 +355,17 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
     material.transparent = false;
     return material as unknown as MeshBasicMaterial;
   }
+  const far: N = fold ? (frontFacing as N).equal(u.camera.w.greaterThan(0)) : null, both: N = fold ? varying(side.w) : null;
+  // (Between the cuts of a Chisel the edge runs where its planes meet, whatever the triangles there.)
+  const chisel = fold?.cut, seenCut: N[] | null = chisel ? [chisel.at, chisel.normal, chisel.after].map((n: N) => n && varying(n.mul(near))) : null;
   const shown = Fn(() => {
+    // (The far side of a bent one, which would show through along its edges.)
+    if (fold) Discard(far.and(both.lessThan(0.5)));
     if (cut) { const z: N = seenHeight.div(nearness); Discard(z.lessThan(u.slice.z).or(z.greaterThanEqual(u.slice.w))); }
     if (way === 'ahead') return vec3(0, 0, 0);
     if (toned) return vec3(1, 1, 1).mul(u.shift.z.add(nearness.mul(u.shift.w)).clamp(0, 1));
-    const n: N = normalize(seenNormal).toVar(), ambient: N = u.tint.w;
+    const leans: N = chisel ? turned(own(cutNormal(chisel, seenCut![0]!.div(nearness), seenCut![1], seenCut![2] && seenCut![2].div(nearness)))) : seenNormal;
+    const n: N = normalize(fold ? leans.mul(select(far, float(-1), float(1))) : seenNormal).toVar(), ambient: N = u.tint.w;
     let sun: N = u.sun.xyz, reach: N = float(1);
     if (bulb) {
       const way: N = u.sun.xyz.sub(seenAt.div(nearness)).toVar(), far: N = max(way.length(), 1e-6).toVar(), part: N = far.div(max(u.sun.w, 1e-6));

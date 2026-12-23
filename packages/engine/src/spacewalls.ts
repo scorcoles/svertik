@@ -1,6 +1,7 @@
 /// <reference path="./earcut.d.ts" />
 // What another object is in depth, for the simulations that fly nearer and further (Swarm › Depth): how near it
 // stands (its Z), and, when it is a solid or the copies of a Clone 3D, its faces as triangles or its copies' centres.
+import { settled } from './solidmesh';
 import { allFaces, placedAt, rowsOf } from './solidshape';
 import earcut from 'earcut';
 import { bounds, type Geometry } from './geometry';
@@ -91,7 +92,7 @@ export function targetSpace(geo: Geometry | undefined, to: Mat, z: number): Targ
     return [u, v, near * scale + z];
   };
   if (solid) return { z, get solid() {
-    const { faces, body, copies } = solid;
+    const { faces, body, copies } = settled(solid);
     const places = copies ? copies.places.map((_, i) => rowsOf((q) => place(placedAt(copies.at, i * 12, q)))) : [rowsOf(place)];
     return { faces, body: body ?? faces, places, scale };
   }, triangles: (most) => {

@@ -3959,9 +3959,9 @@ export class Editor {
     return unfit === 'solid' ? t('Not on a 3D solid') : unfit === 'cards' ? t('Not after a Clone 3D') : null;
   }
   /** Whether an effect's own drawing to work on stands in space (see in3d.ts): its parameters for that are shown. */
-  in3d(id: string): boolean {
+  in3d(id: string): 'solid' | 'cards' | null {
     const node = this.activeNode, at = node ? node.stack.findIndex((m) => m.id === id) : -1;
-    return !!node && at >= 0 && spaceBefore(node.stack, at, node.kind === 'shape' && !!shapeRegistry.get(node.shape)?.solid, (type) => registry.get(type)?.kind === 'filter' || !!registry.get(type)?.mask) === 'cards';
+    return !node || at < 0 ? null : spaceBefore(node.stack, at, node.kind === 'shape' && !!shapeRegistry.get(node.shape)?.solid, (type) => registry.get(type)?.kind === 'filter' || !!registry.get(type)?.mask);
   }
 
   #fitsPicture(type: string, node: SceneNode | null): boolean {

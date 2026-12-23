@@ -21,6 +21,8 @@ const STYLES = new Set(builtins.filter((d) => d.kind === 'style' || d.kind === '
 export const deferredNoise: ModifierDef<any> = {
   ...realNoise,
   apply(geo, p, ctx) {
+    // A solid's surface is moved in space, and stays a solid the GPU draws whole.
+    if (geo.solid3d?.shapes === geo.shapes) return realNoise.apply(geo, p, ctx);
     // An effect after it that works on the points (Trim, Rope, Spherize…) needs them moved: the engine's Noise.
     if (ctx.following?.some((type) => !KEEPS.has(type) && !STYLES.has(type))) return realNoise.apply(geo, p, ctx);
     // A gradient, a pattern or a picture is laid on the shape as drawn, one shape at a time: the painter draws those without

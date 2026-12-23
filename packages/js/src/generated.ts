@@ -1177,13 +1177,15 @@ export interface NoiseParams {
   amount?: Num;
   /** Frequency. Default 4. 0.1 to …. */
   scale?: Num;
+  /** Layers. Default 1. 1 to 6. */
+  layers?: Num;
   /** Default 0. */
   evolution?: Num;
   /** Default 1. */
   seed?: Num;
 }
 
-/** Noise. Moves each point with smooth noise: an organic, hand-drawn look. */
+/** Noise. Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal. */
 export function noise(params?: NoiseParams, ...rest: EffectRest<NoiseParams>): Effect<NoiseParams>;
 export function noise(name: string, params?: NoiseParams, ...rest: EffectRest<NoiseParams>): Effect<NoiseParams>;
 export function noise(...args: unknown[]): Effect<NoiseParams> { return effect<NoiseParams>("noise", ...(args as [])); }
@@ -1505,6 +1507,20 @@ export interface BevelParams {
 export function bevel(params?: BevelParams, ...rest: EffectRest<BevelParams>): Effect<BevelParams>;
 export function bevel(name: string, params?: BevelParams, ...rest: EffectRest<BevelParams>): Effect<BevelParams>;
 export function bevel(...args: unknown[]): Effect<BevelParams> { return effect<BevelParams>("bevel", ...(args as [])); }
+
+export interface ChiselParams {
+  /** Cuts. Default 14. 0 to 64. */
+  count?: Num;
+  /** Depth. Default 0.08. 0 to 0.5. In fractions of the size. */
+  depth?: Num;
+  /** Default 1. */
+  seed?: Num;
+}
+
+/** Chisel. Strikes a 3D solid flat here and there, as a stone is dressed: each of its Cuts takes off what stands out of a plane, Depth (a fraction of the solid) at most, all round it. Seed changes where they fall. A fraction of a cut is one not yet as deep, so animating Cuts hews it blow by blow. Before or after a Noise, whose Layers give it its grain. */
+export function chisel(params?: ChiselParams, ...rest: EffectRest<ChiselParams>): Effect<ChiselParams>;
+export function chisel(name: string, params?: ChiselParams, ...rest: EffectRest<ChiselParams>): Effect<ChiselParams>;
+export function chisel(...args: unknown[]): Effect<ChiselParams> { return effect<ChiselParams>("chisel", ...(args as [])); }
 
 export interface MaterialParams {
   /** Glass. Default 1. 0 to 1. */
@@ -4727,7 +4743,7 @@ declare module './core' {
     /** Ripple. Concentric waves from a point, like a drop in water; they fade with the distance. */
     ripple(params?: RippleParams, ...rest: EffectRest<RippleParams>): this;
     ripple(name: string, params?: RippleParams, ...rest: EffectRest<RippleParams>): this;
-    /** Noise. Moves each point with smooth noise: an organic, hand-drawn look. */
+    /** Noise. Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal. */
     noise(params?: NoiseParams, ...rest: EffectRest<NoiseParams>): this;
     noise(name: string, params?: NoiseParams, ...rest: EffectRest<NoiseParams>): this;
     /** Roughen. Fractal edges on any drawing: `organic` tears the outline (midpoint displacement, like a coastline or torn paper); `koch` turns each segment into a Koch peak, `iterations` times. Curves become straight segments. */
@@ -4769,6 +4785,9 @@ declare module './core' {
     /** Bevel. Takes the edge off a solid (a 3D shape, Extrude, Revolve, Polyhedron), put right after it: its sharp edges and corners become Round, as a pebble's, or Flat, as a chamfer, and catch the light; Material's glass and metal gain most. Size is how round, in px: where the solid is too thin for it (a fine stroke of a letter) the edge is as wide as fits. Edges that go inwards stay sharp, and curved surfaces stay as they are; a ball, a ring or an Inflate have no edges to round. A picture or a Texture goes on over the edge, and the solid stays whole on the GPU. */
     bevel(params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
     bevel(name: string, params?: BevelParams, ...rest: EffectRest<BevelParams>): this;
+    /** Chisel. Strikes a 3D solid flat here and there, as a stone is dressed: each of its Cuts takes off what stands out of a plane, Depth (a fraction of the solid) at most, all round it. Seed changes where they fall. A fraction of a cut is one not yet as deep, so animating Cuts hews it blow by blow. Before or after a Noise, whose Layers give it its grain. */
+    chisel(params?: ChiselParams, ...rest: EffectRest<ChiselParams>): this;
+    chisel(name: string, params?: ChiselParams, ...rest: EffectRest<ChiselParams>): this;
     /** Material. What a solid is made of (a 3D shape, Extrude, Revolve, Inflate, Polyhedron, or Clone 3D of one), worked out per pixel on the GPU (svertikGL), in the document's light and over its own colour, a Texture, an Image Fill or a Marble. Glass lets what is behind it through, bent as a lens bends it: Refraction how much (1 not at all, 1.5 glass, 2.4 diamond), Thickness how far that carries it, Tint how much of the solid's colour it takes, Dispersion a rainbow where it bends most, and Picture how much an Image Fill before it covers the glass (100 %: a label stuck on it, 0: stained glass). Roughness frosts it, and spreads the shine. With Glass at 0 it is opaque: Metalness makes it metal (the reflection takes its colour), Iridescence a pearl or a soap film whose colours follow the slope (Film), Specular the light's shine. Studio: what it mirrors, a Sky and a Ground that meet at a Horizon (0: a sharp line), turned by Env rotation, with Spots round lights in it; Reflection how much. Glass shows everything painted before it and what shares its 3D space, another glass behind it too, but not its own back. On a flat drawing it does nothing (Relief is for those). SVG and other exports keep the plain solid. */
     material(params?: MaterialParams, ...rest: EffectRest<MaterialParams>): this;
     material(name: string, params?: MaterialParams, ...rest: EffectRest<MaterialParams>): this;
@@ -5190,6 +5209,7 @@ export const EFFECT_METHODS = {
   texture: "texture",
   relief: "relief",
   bevel: "bevel",
+  chisel: "chisel",
   material: "material",
   pathWrap: "pathwrap",
   followPath: "followpath",

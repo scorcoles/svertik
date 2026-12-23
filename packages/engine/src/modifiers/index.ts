@@ -22,6 +22,7 @@ import { ribs } from './ribs';
 import { extrude } from './extrude';
 import { revolve } from './revolve';
 import { bevel } from './bevel';
+import { chisel } from './chisel';
 import { inflate } from './inflate';
 import { polyhedron } from './polyhedron';
 import { mesh } from './mesh';
@@ -125,7 +126,7 @@ import { twist } from './twist';
 import { wave } from './wave';
 
 export { adjustments, brightness, contrast, levels, shadows, highlights, gamma, fade, saturation, vibrance, hue, temperature, tintbalance, sepia, colorize, invertColors, posterize, threshold };
-export { bevel, emboss, blocks, blur, displace, scrape, pixelSorting, edges, neon, glass, glow, grain, halo, ink, innershadow, reaction, feedback, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
+export { bevel, chisel, emboss, blocks, blur, displace, scrape, pixelSorting, edges, neon, glass, glow, grain, halo, ink, innershadow, reaction, feedback, rgbsplit, scanlines, shadow, slices, streaks, thicken, tone };
 export { spiderweb, intersection, overlap, cloth, separate, layers, ribs, material, extrude, revolve, inflate, polyhedron, mesh, clone3d, tunnel, castshadow, pulse, shake, oscillate, wiggle, bend, bones, boolean, clone, color, connect, network, crack, radialcut, partition, event, sound, contour, cylinder, damage, dithering, envelope, keepbounds, texture, relief, explosion, expand, inline, hop, feather, gravity, softbody, pin, wind, flow, marble, sand, objectfill, ends, physics, rigidbody, rigidpieces, field, life, followpath, wavelines, fractal, gradient, imagefill, halftone, dust, crosshatch, lookat, swarm, mask, melt, metaball, mirror, morph, arrange, mosaic, noise, opacity, paint, pathwrap, perspective, squareToQuad, particles, pixelate, range, ripple, rotate3d, roughen, roundcorners, blob, shear, spherize, lift, attractor, spikes, stagger, step, each, shapevalues, keep, sort, release, taper, simplify, widthprofile, tint, trace, echo, transform, trim, twist, voronoi, wave, gather, compress, rope, weave, stringart, spirograph };
 
 /** Every built-in modifier. For a lighter bundle, import only the ones you need. */
@@ -162,6 +163,7 @@ export const builtins = [
   texture,
   relief,
   bevel,
+  chisel,
   material,
   pathwrap,
   followpath,

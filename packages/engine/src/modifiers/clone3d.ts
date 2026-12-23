@@ -1,3 +1,4 @@
+import { stillCorners } from '../solidmesh';
 import type { ResolvedLight } from '../scene';
 import type { Geometry, Shape, SubPath, Vec2 } from '../geometry';
 import { parseColor } from '../color';
@@ -7,7 +8,7 @@ import type { ElementValues } from '../expression';
 import { rng } from '../random';
 import { applyFor } from './each';
 import { lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type SolidCopies, type SolidModel, type SolidView } from './extrude';
-import { cornersOf, isOneSolid, showSolid } from '../solidshape';
+import { isOneSolid, showSolid } from '../solidshape';
 
 type Vec3 = [number, number, number];
 /** A 3×3 turn, by rows. */
@@ -115,12 +116,12 @@ export const clone3d = defineModifier({
     // Its size: what it copies, as large as it is in space (a solid, cards already placed, or the drawing).
     const base = model?.size ?? cards?.size ?? Math.max(ctx.bounds.width, ctx.bounds.height);
     let size = base;
-    if (model) size = cornersOf(model.faces, model.body, model.copies).size;
+    if (model) size = stillCorners(model).size;
     else if (cards) size = base + 2 * Math.max(0, ...cards.cards.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     if (!(size > 0)) return geo;
     // Pointing out, each copy stands on its foot (the bottom of the drawing) at Radius from the middle.
     let half = ctx.bounds.height / 2;
-    if (model) { const { lo: [, lo], hi: [, hi] } = cornersOf(model.faces, model.body, model.copies); half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
+    if (model) { const { lo: [, lo], hi: [, hi] } = stillCorners(model); half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
     // (A line lying flat has no top: it points out along itself, standing on its left end.)
     const lying = !model && !cards && ctx.bounds.height < ctx.bounds.width * 0.02;
     let out = (d: Vec3, r: number): Copy => {
@@ -181,7 +182,7 @@ export const clone3d = defineModifier({
     const sources = ctx.copySource ? copies.map((_, index) => ctx.copySource!(index)) : null;
     if (sources) {
       // Spaced by the smallest of them, so none overlaps another (every place grows with the size).
-      const sizeOf = (s: Geometry) => { const m3 = s.solid3d && s.solid3d.shapes === s.shapes ? s.solid3d : undefined; if (m3) return cornersOf(m3.faces, m3.body, m3.copies).size; const b = boundsOf(s); return Math.max(b.width, b.height); };
+      const sizeOf = (s: Geometry) => { const m3 = s.solid3d && s.solid3d.shapes === s.shapes ? s.solid3d : undefined; if (m3) return stillCorners(m3).size; const b = boundsOf(s); return Math.max(b.width, b.height); };
       const smallest = Math.min(...[...new Set(sources)].map(sizeOf).filter((v) => v > 0));
       const k = Number.isFinite(smallest) ? smallest / size : 1;
       if (k !== 1) for (const c of copies) c.t = [c.t[0] * k, c.t[1] * k, c.t[2] * k];
@@ -205,7 +206,7 @@ export const clone3d = defineModifier({
             for (const r of [0, 1, 2]) at.push(m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, t[r]!);
             places.push(c.row !== undefined ? { row: c.row, column: c.column } : {});
           }
-          const made = showSolid(geo.viewBox, { faces: m3.faces, body: m3.body, uvs: m3.uvs, copies: { at, places }, view: m3.view, shade: m3.shade, size: m3.size, seen: v }, ctx.light, isOneSolid(geo) || !!ctx.solids);
+          const made = showSolid(geo.viewBox, { faces: m3.faces, body: m3.body, uvs: m3.uvs, bends: m3.bends, copies: { at, places }, view: m3.view, shade: m3.shade, size: m3.size, seen: v }, ctx.light, isOneSolid(geo) || !!ctx.solids);
           for (const shape of made.shapes) shapes.push(shape);
           models.push(made.solid3d!);
           first ??= made;
@@ -224,7 +225,7 @@ export const clone3d = defineModifier({
           places.push(own ?? inner.places[k]!);
         }
       }
-      const made = showSolid(geo.viewBox, { faces: model.faces, body: model.body, uvs: model.uvs, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));
+      const made = showSolid(geo.viewBox, { faces: model.faces, body: model.body, uvs: model.uvs, bends: model.bends, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));
       laid.set(geo, { like, geo: made });
       return made;
     }

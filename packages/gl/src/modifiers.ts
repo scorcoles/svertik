@@ -1,5 +1,5 @@
 // The engine's effects as svertikGL evaluates them: the ones with a GPU version leave their work to the painter.
-import { isOneSolid, noteSolidFaces, solidBatchOf, solidsApart, transformGeo, type Geometry, type ModifierDef, type Shape } from '@svertik/engine';
+import { isOneSolid, noteSolidFaces, SOLID_BENDERS, solidBatchOf, solidsApart, transformGeo, type Geometry, type ModifierDef, type Shape } from '@svertik/engine';
 import { deferredNoise } from './deform';
 import { copiesNoise, deferredArrange, deferredClone, deferredEcho, deferredMorph, deferredEach, deferredStyles, deferredRope, deferredEnds, deferredKeepBounds, deferredRigidPieces, deferredTexture, deferredImageFill, deferredRelief, deferredSwarm, deferredHop, deferredWarps, deferredWeighted, deferredFlow, deferredWind, deferredDust, weighGL, fieldChained, fieldPoints, unchained } from './each';
 import { deferredEvent } from './event';
@@ -60,8 +60,8 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 
 /** The effects that make a solid, and those that take one the GPU draws whole (solids.ts) and leave it so. */
 /** The keepers that only repaint or finish a solid: after a Gravity they do it to what falls. */
-const REPAINTS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity'];
-const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'each', 'gravity'];
+const REPAINTS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', ...SOLID_BENDERS];
+const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
 /**
  * On the GPU a solid is always drawn whole: its makers always make it so, those that keep it take it as it is, and
  * any other effect that needs its faces takes it apart itself, which is counted (the debug panel shows it: that is

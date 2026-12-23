@@ -247,6 +247,11 @@ export const EFFECT_PRESETS: Record<string, EffectPreset[]> = {
     { name: t('Pebble'), params: { size: 40, profile: 'round' } },
     { name: t('Chamfer'), params: { size: 10, profile: 'flat' } },
   ],
+  chisel: [
+    { name: t('Boulder'), params: { count: 18, depth: 0.1 } },
+    { name: t('Rough gem'), params: { count: 40, depth: 0.12 } },
+    { name: t('A few blows'), params: { count: 6, depth: 0.16 } },
+  ],
   material: [
     { name: t('Crystal'), params: { glass: 1, refraction: 1.5, body: 60, tint: 0.15, dispersion: 0.5, roughness: 0, specular: 1, metalness: 0, iridescence: 0, reflection: 1, horizon: 0.3 } },
     { name: t('Frosted'), params: { glass: 1, refraction: 1.35, body: 50, tint: 0.3, dispersion: 0, roughness: 0.7, specular: 0.4, metalness: 0, iridescence: 0, reflection: 0.6, horizon: 1 } },

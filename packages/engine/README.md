@@ -22,7 +22,7 @@ const svg = createEngine(builtins).toSVG({
 Effects that cut surfaces (Mask, Boolean, Voronoi, Crack, Partition…) and Metaball run several times faster
 with the Rust kernels that ship with the package: `await initKernels()` once before evaluating.
 
-- 160 effects: deformers (Bend, Twist, Spherize, Bones…), generators (Clone, Mosaic, Boolean, Metaball,
+- 161 effects: deformers (Bend, Twist, Spherize, Bones…), generators (Clone, Mosaic, Boolean, Metaball,
   Pixelate…), per-element effectors (Step, Stagger, Range, Field), styles, SVG filters and masks.
 - Keyframe animation, interactions (hover, click, scroll, pointer) and a player for the browser.
 - Export to plain SVG, animated SVG and Lottie.

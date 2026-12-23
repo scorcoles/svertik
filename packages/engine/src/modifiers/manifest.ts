@@ -108,6 +108,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   revolve: one(() => import('./revolve'), 'revolve'),
   inflate: one(() => import('./inflate'), 'inflate'),
   bevel: one(() => import('./bevel'), 'bevel'),
+  chisel: one(() => import('./chisel'), 'chisel'),
   material: one(() => import('./material'), 'material'),
   polyhedron: one(() => import('./polyhedron'), 'polyhedron'),
   mesh: one(() => import('./mesh'), 'mesh'),

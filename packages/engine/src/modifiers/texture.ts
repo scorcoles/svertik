@@ -79,7 +79,7 @@ export const texture = defineModifier({
     // On a solid it is on the solid itself, which stays one for what follows (a Clone 3D, a 3D camera).
     const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
     if (solid && !copyStep && fill.mapping === 'local' && (!p.blend || p.blend === 'normal') && p.opacity >= 1) {
-      return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: fill }));
+      return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: fill }), undefined, `texture${JSON.stringify(fill)}`);
     }
     const shapes = asFaces(geo).shapes.flatMap((shape): Shape[] => {
       if ((shape.style.fill ?? 'black') === 'none') return [shape];

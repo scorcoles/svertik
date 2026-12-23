@@ -1,3 +1,4 @@
+import { roughSolid } from '../solidmesh';
 import * as CANNON from 'cannon-es';
 import { apply } from '../matrix';
 import { bounds, type Geometry, type Shape, type Vec2 } from '../geometry';
@@ -203,11 +204,11 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
   const all = Array.isArray(models) ? (models as readonly SolidModel[]) : [models as SolidModel];
   const v = all[0]!.seen ?? all[0]!.view;
   const kinds = all.map((model) => {
-    const { lo, hi } = cornersOf(model.faces, model.body ?? model.faces);
+    const body = roughSolid(model), { lo, hi } = cornersOf(body.faces, body.body ?? body.faces);
     const centre: Vec3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
     const half: Vec3 = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2];
     const copies = model.copies ?? { at: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], places: [{}] };
-    return { model, centre, half, copies };
+    return { model, body, centre, half, copies };
   });
   // The world's unit: the largest of them.
   const unit = Math.max(...kinds.map(({ half }) => Math.max(half[0], half[1], half[2]) * 2)) || 1;
@@ -222,7 +223,8 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
   const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
   const room = afloat ? null : roomOf(v, p, ctx);
   if (ctx.id) rooms.set(ctx.id, roomLines(v, room, size));
-  const like = JSON.stringify([kinds.map(({ copies, centre, half }) => [copies.at, centre, half]), room, p.collisions, p.friction, p.bounce, p.settle, v]);
+  // (The room to a hundredth of a px: it is searched for from the drawing's size, which a moving Noise changes.)
+  const like = JSON.stringify([kinds.map(({ copies, centre, half }) => [copies.at, centre, half]), room && Object.values(room).map((n) => Math.round(Number(n) * 100)), p.collisions, p.friction, p.bounce, p.settle, v]);
   return { all, v, kinds, unit, starts, size, room, like };
 }
 
@@ -274,7 +276,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
     let offset = 0;
     world = {
       like, unit, size, kindOf, starts: at,
-      kinds: kinds.map(({ model, centre, half, copies }) => { const one = { centre, half, count: copies.places.length, offset, spheres: spheresOf(model.faces, centre, half, unit) }; offset += one.count; return one; }),
+      kinds: kinds.map(({ body, centre, half, copies }) => { const one = { centre, half, count: copies.places.length, offset, spheres: spheresOf(body.faces, centre, half, unit) }; offset += one.count; return one; }),
       room: room ? { floor: room.floor / unit, middle: v.pivot[0] / unit, ...(room.side !== undefined ? { side: room.side / unit, depth: (room.side * DEPTH) / unit } : {}), ...(room.ceiling !== undefined ? { ceiling: room.ceiling / unit } : {}) } : null,
       collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle,
     };
@@ -303,7 +305,7 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
     world.defaultContactMaterial.friction = p.friction;
     world.defaultContactMaterial.restitution = p.bounce;
     (world.solver as CANNON.GSSolver).iterations = 10;
-    const shapes = kinds.map(({ model, centre, half }) => shapeOf(model.faces, centre, unit, half));
+    const shapes = kinds.map(({ body, centre, half }) => shapeOf(body.faces, centre, unit, half));
     const bodies: CANNON.Body[] = [];
     for (const { kind, R, at } of starts) {
       const body = new CANNON.Body({ mass: 1, position: new CANNON.Vec3(at[0] / unit, at[1] / unit, at[2] / unit) });

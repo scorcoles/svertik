@@ -101,8 +101,10 @@ export const ES_EFFECTS: Record<string, string> = {
   'Concentric waves from a point, like a drop in water; they fade with the distance.':
     'Ondas concéntricas desde un punto, como una gota en el agua; se desvanecen con la distancia.',
   // noise
-  'Moves each point with smooth noise: an organic, hand-drawn look.':
-    'Mueve cada punto con un ruido suave: un aspecto orgánico, como dibujado a mano.',
+  'Strikes a 3D solid flat here and there, as a stone is dressed: each of its Cuts takes off what stands out of a plane, Depth (a fraction of the solid) at most, all round it. Seed changes where they fall. A fraction of a cut is one not yet as deep, so animating Cuts hews it blow by blow. Before or after a Noise, whose Layers give it its grain.':
+    'Golpea un sólido 3D y lo deja plano aquí y allá, como se labra una piedra: cada uno de sus Cortes quita lo que sobresale de un plano, Profundidad (una fracción del sólido) como mucho, por todo alrededor. Seed cambia dónde caen. Una fracción de corte es uno que aún no ha llegado al fondo, así que animar Cortes la talla golpe a golpe. Antes o después de un Noise, cuyas Capas le dan el grano.',
+  'Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal.':
+    'Mueve cada punto con un ruido suave: un aspecto orgánico, como dibujado a mano. Sobre un sólido 3D mueve toda su superficie en el espacio, con la luz que le toca entonces, y Capas añade encima ruido más fino, cada capa el doble de fina y la mitad de fuerte: piedras, arcilla, metal abollado.',
   // roughen
   'Fractal edges on any drawing: `organic` tears the outline (midpoint displacement, like a coastline or torn paper); `koch` turns each segment into a Koch peak, `iterations` times. Curves become straight segments.':
     'Bordes fractales en cualquier dibujo: `organic` rasga el contorno (desplazamiento del punto medio, como una costa o un papel rasgado); `koch` convierte cada segmento en un pico de Koch, `iterations` veces. Las curvas pasan a ser segmentos rectos.',

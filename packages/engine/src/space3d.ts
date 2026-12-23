@@ -1,8 +1,9 @@
+import { modelCorners } from './solidmesh';
 import { bounds, mapPoints, type Geometry, type Shape, type Vec2 } from './geometry';
 import { apply, IDENTITY, type Mat } from './matrix';
 import { faceItems, turned, type Face, type SolidModel, type SolidView, type Vec3 } from './modifiers/extrude';
 import { cardItems, type CardModel } from './modifiers/clone3d';
-import { allFaces, cornersOf, rowsOf, seenBox, solidBatchOf, solidsApart } from './solidshape';
+import { allFaces, rowsOf, seenBox, solidBatchOf, solidsApart } from './solidshape';
 import type { Placement, ResolvedLight, SceneV1 } from './scene';
 
 /**
@@ -188,7 +189,7 @@ export function throughSpace(given: Shape[], s: Space, ctx: SpaceContext, nearne
     const one = standing.solid && solidBatchOf(first);
     if (one) {
       // Left to the renderer: how the camera sees it. Where it goes through flat drawings, a part of it on each side.
-      const corners = cornersOf(one.faces, one.body, one.copies), height = rowsOf(world).slice(8), seen = rowsOf((q) => inSpace(s, world(q)));
+      const corners = modelCorners(one), height = rowsOf(world).slice(8), seen = rowsOf((q) => inSpace(s, world(q)));
       const { outline, reach } = seenBox(corners, seen, s.centre, s.distance);
       let least = Infinity, most = -Infinity;
       for (let i = 0; i < corners.at.length; i += 3) { const z = height[0]! * corners.at[i]! + height[1]! * corners.at[i + 1]! + height[2]! * corners.at[i + 2]! + height[3]!; least = Math.min(least, z); most = Math.max(most, z); }

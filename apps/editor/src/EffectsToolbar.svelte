@@ -29,7 +29,7 @@
     // GL
     'texture', 'relief', 'marble', 'sand', 'cloth', 'flow', 'pixelsorting', 'edges', 'neon', 'feedback',
     // 3D
-    'extrude', 'revolve', 'inflate', 'polyhedron', 'bevel', 'clone3d', 'material',
+    'extrude', 'revolve', 'inflate', 'polyhedron', 'bevel', 'chisel', 'clone3d', 'material',
     // Glitch
     'slices', 'blocks', 'scanlines', 'streaks', 'rgbsplit',
     // Filters

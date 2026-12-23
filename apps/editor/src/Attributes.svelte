@@ -121,15 +121,17 @@
     editor.scene ? [...walkNodes(editor.scene.objects)].map((x) => x.node).filter((n) => n.id !== editor.activeNode?.id && !(n.kind === 'group' && n.layer) && (!['gravity', 'physics'].includes(m?.type ?? '') || (n.kind !== 'effector' && ![...walkNodes([n])].some(({ node }) => node.id === editor.activeNode?.id) && ![...walkNodes(editor.activeNode ? [editor.activeNode] : [])].some(({ node }) => node.id === n.id)))).map((n) => ({ id: n.id, label: n.name, group: layers.get(n.id), kinds: kindsOf(n) })) : [],
   );
   const def = $derived(m ? registry.get(m.type) : undefined);
+  /** Whether a parameter that only counts in space (`in3d`) has what it counts on before this effect. */
+  const inSpace = (spec: ParamSpec) => !spec.in3d || (!!m && editor.in3d(m.id) === (spec.in3d === 'solid' ? 'solid' : 'cards'));
   // No group: at the top. With groups: collapsible sections, in schema order.
   const main = $derived(
     Object.entries(def?.params ?? {}).filter(
-      ([name, s]) => !s.group && (!s.in3d || (!!m && editor.in3d(m.id))) && !(m?.type === 'gradient' && name === 'transform'),
+      ([name, s]) => !s.group && inSpace(s) && !(m?.type === 'gradient' && name === 'transform'),
     ),
   );
   const groups = $derived.by(() => {
     const out = new Map<string, [string, ParamSpec][]>();
-    const visible = (spec: ParamSpec) => (!spec.in3d || (!!m && editor.in3d(m.id))) && (!spec.showIf || Object.entries(spec.showIf).every(([param, allowed]) => {
+    const visible = (spec: ParamSpec) => inSpace(spec) && (!spec.showIf || Object.entries(spec.showIf).every(([param, allowed]) => {
       const value = m?.params?.[param] ?? def?.params[param]?.default;
       return allowed.includes(String(value));
     }));

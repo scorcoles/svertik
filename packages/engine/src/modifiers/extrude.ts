@@ -5,6 +5,7 @@ import { IDENTITY, multiply, type Mat } from '../matrix';
 import { parseColor, toHex } from '../color';
 import { defineModifier, deg, fromFraction } from '../modifier';
 import { LIGHT_DEFAULTS, type ResolvedLight } from '../scene';
+import type { SolidBend } from '../solidbend';
 import { builtFaces, cornersOf, showSolid } from '../solidshape';
 
 export type Vec3 = [number, number, number];
@@ -63,7 +64,7 @@ export interface Face { /** How much the light changes it, if not the solid's (f
 export interface SolidCopies { at: number[]; places: { row?: number; column?: number }[]; /** They fall as bodies the renderer simulates (Gravity on the GPU), starting where `at` puts them. */ fall?: FallSpec }
 
 /** A solid as built (its faces before they are turned), how it is seen and how much it is shaded. */
-export interface SolidModel { shapes: Shape[]; faces: Face[]; /** The same object while the faces' places are the same, whatever paints them, and the same while they lie the same way on their surface (the faces themselves when absent): what is worked out from them is kept by these. */ body?: object; uvs?: object; /** Clone 3D: where each copy of those faces is (`faces` are one copy's; see allFaces). */ copies?: SolidCopies; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }
+export interface SolidModel { shapes: Shape[]; faces: Face[]; /** The same object while the faces' places are the same, whatever paints them, and the same while they lie the same way on their surface (the faces themselves when absent): what is worked out from them is kept by these. */ body?: object; uvs?: object; /** What is still to be done to the faces' points, in the solid's own space (see bentSolid in solidmesh.ts). */ bends?: SolidBend[]; /** Clone 3D: where each copy of those faces is (`faces` are one copy's; see allFaces). */ copies?: SolidCopies; view: SolidView; shade: number; size: number; /** The view it is drawn with, if not `view` (Clone 3D's camera stands further back). */ seen?: SolidView }
 
 /** Faces built in the solid's own space, turned as `v` says, drawn (`one`: left to the renderer, if it can), and kept as a model (for Clone 3D). */
 export function solidResult(faces: Face[], v: SolidView, light: ResolvedLight | undefined, shade: number, viewBox: Geometry['viewBox'], one = false): Geometry {

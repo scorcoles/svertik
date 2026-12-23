@@ -1,0 +1,105 @@
+// What still has to be done to a solid's points (SolidBatch.bends), worked out in the vertex shader as the engine's bendsMove does.
+import { LAYER_SHIFT, MOST_CUTS, NOISE_GAIN, type SolidBend } from '@svertik/engine';
+import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
+import { abs, ceil, cross, Fn, mat3, dot, float, floor, int, ivec2, length, Loop, max, min, mix, normalize, select, step, texture, uint, vec3 } from 'three/tsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** The bends a shader does, for its key: their kinds, and how many layers each noise has. */
+export const bendLook = (bends: readonly SolidBend[] | undefined): string => (bends?.length ? `~${bends.map((b) => b.type === 'chisel' ? 'chisel' : `${b.type}${b.values[7]}`).join('~')}` : '');
+/** Reads that key back. */
+const bendsOf = (look: string): { chisel: boolean; layers: number }[] => look.split('~').slice(1).map((name) => ({ chisel: name === 'chisel', layers: Number(name.replace('noise', '')) || 0 }));
+
+/** The planes of the chisels drawn: a row each, the one unused for longest giving its own to a new one. */
+const ROWS = 256;
+let planes: DataTexture | null = null;
+const rows = new Map<readonly number[], number>();
+const planesTexture = (): DataTexture => {
+  if (!planes) { planes = new DataTexture(new Float32Array(MOST_CUTS * ROWS * 4), MOST_CUTS, ROWS, RGBAFormat, FloatType); planes.magFilter = planes.minFilter = NearestFilter; planes.needsUpdate = true; }
+  return planes;
+};
+function rowOf(own: readonly number[]): number {
+  let row = rows.get(own);
+  if (row !== undefined) rows.delete(own);
+  else {
+    const oldest = rows.size >= ROWS ? rows.entries().next().value! : null;
+    row = oldest ? oldest[1] : rows.size;
+    if (oldest) rows.delete(oldest[0]);
+    const held = planesTexture();
+    (held.image.data as Float32Array).set(own, row * MOST_CUTS * 4);
+    held.needsUpdate = true;
+  }
+  rows.set(own, row);
+  return row;
+}
+/** A bend's eight numbers as its shader reads them (a chisel's third: the row of its planes). */
+export const bendValues = ({ values, planes: own }: SolidBend): number[] => (own ? [values[0]!, values[1]!, rowOf(own), 0, 0, 0, 0, 0] : values);
+
+const constant = (n: number): N => uint(n >>> 0);
+/** Three gradient noises in space at once (solidbend.ts, noise3). */
+const noise3: (q: N, seed: N) => N = (Fn(([q, seed]: [N, N]) => {
+  const base: N = floor(q).toVar(), at: N = q.sub(base).toVar(), t: N = at.mul(at).mul(at).mul(at.mul(at.mul(6).sub(15)).add(10)).toVar();
+  const salt: N = seed.mul(constant(0x165667b1)), sum: N = vec3(0, 0, 0).toVar();
+  for (let i = 0; i < 8; i++) {
+    const p = i & 1, r = (i >> 1) & 1, s = i >> 2, whole = (n: N, by: number): N => uint(int(n).add(int(by)));
+    const h: N = whole(base.x, p).mul(constant(0x8da6b343)).bitXor(whole(base.y, r).mul(constant(0xd8163841))).bitXor(whole(base.z, s).mul(constant(0xcb1ab31f))).bitXor(salt).toVar();
+    h.assign(h.bitXor(h.shiftRight(uint(15))).mul(constant(0x2c1b3c6d)));
+    h.assign(h.bitXor(h.shiftRight(uint(12))).mul(constant(0x297a2d39)));
+    h.assign(h.bitXor(h.shiftRight(uint(15))));
+    const k: N = (p ? t.x : t.x.oneMinus()).mul(r ? t.y : t.y.oneMinus()).mul(s ? t.z : t.z.oneMinus()).mul(NOISE_GAIN), d: N = at.sub(vec3(p, r, s)).toVar();
+    const slope = (bit: number): N => float(h.shiftRight(uint(bit)).bitAnd(uint(7))).div(3.5).sub(1);
+    sum.addAssign(vec3(...([0, 9, 18].map((b) => dot(vec3(slope(b), slope(b + 3), slope(b + 6)), d)) as [N, N, N])).mul(k));
+  }
+  return sum;
+}) as N).setLayout({ name: 'solidNoise3', type: 'vec3', inputs: [{ name: 'q', type: 'vec3' }, { name: 'seed', type: 'uint' }] });
+
+/** Presses a point flat by each plane of a chisel; `each`: told what way the plane it goes onto looks, when it does. */
+function pressed(at: N, value: N, each?: (way: N, over: N) => void): void {
+  const { x: count, y: depth, z: row } = value;
+  Loop({ start: int(0), end: int(ceil(count)), type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+    const plane: N = (texture(planesTexture()) as N).load(ivec2(int(i), int(row))).toVar(), deep: N = length(plane.xyz).toVar(), way: N = plane.xyz.div(deep).toVar();
+    const over: N = (dot(at, way) as N).sub(plane.w).add(depth.mul(deep).mul(min(1, count.sub(float(i))))).toVar();
+    each?.(way, over);
+    at.subAssign(way.mul(max(0, over)));
+  });
+}
+function noised(at: N, one: N, two: N, layers: number): void {
+  const seed: N = uint(two.z), q: N = at.sub(one.xyz).mul(one.w).add(vec3(two.y, 0, 0)).toVar(), amount: N = two.x;
+  for (let i = 0; i < layers; i++) {
+    at.addAssign(noise3(q, seed).mul(amount).mul(0.5 ** i));
+    if (i + 1 < layers) q.assign(q.mul(2).add(vec3(...LAYER_SHIFT)));
+  }
+}
+
+/** The last chisel of a solid, whose edges are found at each pixel: where the point is and leans before it, and how much what comes after it leans it. */
+export interface Cut { at: N; normal: N; after: N; value: N }
+/** A point and what way its surface faces there, after the bends of `look`; `values`: two vec4 for each. */
+export function bent(look: string, values: readonly N[], point: N, normal: N, size: N): { at: N; normal: N; cut: Cut | null } {
+  const bends = bendsOf(look), last = bends.reduce((found, { chisel }, b) => (chisel ? b : found), -1);
+  // (Columns: where it goes and what way it leans; the same before the last chisel, and how it leans right after it.)
+  const [all, more] = [0, 1].map((which) => (Fn(() => {
+    // (Where two points beside it along the surface go says how it leans now; where a cut leaves a side no width, it leans as it did.)
+    const n: N = normalize(normal).toVar(), side: N = mix(vec3(1, 0, 0), vec3(0, 1, 0), step(0.7, abs(n.x))), a: N = normalize(cross(n, side)).toVar(), b: N = cross(n, a).toVar();
+    const e: N = size.mul(0.004).toVar(), points: N[] = [point, point.add(a.mul(e)), point.add(b.mul(e))].map((q: N) => q.toVar());
+    const leaning = (): N => normalize((cross(points[1].sub(points[0]), points[2].sub(points[0])) as N).div(e.mul(e)).add(n.mul(0.03))).toVar();
+    const kept: N[] = [];
+    bends.forEach(({ chisel, layers }, k) => {
+      if (which && k > last) return;
+      if (which && k === last) kept.push(points[0].toVar(), leaning());
+      for (const q of points) if (chisel) pressed(q, values[k * 2]!); else noised(q, values[k * 2]!, values[k * 2 + 1]!, layers);
+    });
+    return which ? mat3(kept[0], kept[1], leaning()) : mat3(points[0], leaning(), vec3(0, 0, 0));
+  }) as N));
+  const both: N = all!();
+  if (last < 0) return { at: both.element(0), normal: both.element(1), cut: null };
+  const before: N = more!();
+  return { at: both.element(0), normal: both.element(1), cut: { at: before.element(0), normal: before.element(1), after: last === bends.length - 1 ? null : both.element(1).sub(before.element(2)), value: values[last * 2]! } };
+}
+
+/** What way a chiselled solid leans at a pixel: as the last plane that cuts there, or as it did before (call it inside a Fn). */
+export function cutNormal({ value }: Cut, at: N, normal: N, after: N): N {
+  const q: N = at.toVar(), n: N = normalize(normal).toVar();
+  pressed(q, value, (way, over) => { n.assign(select(over.greaterThan(0), way, n)); });
+  return after ? n.add(after) : n;
+}

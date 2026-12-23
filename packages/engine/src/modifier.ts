@@ -47,8 +47,8 @@ export interface ParamBase {
   randomRelative?: boolean;
   /** Only shown (and only counts) when another parameter has one of these values: `{ tile: ['polygon'] }`. */
   showIf?: Record<string, readonly string[]>;
-  /** Only counts (and editors only show it) on what stands in space before this effect: the flat copies of a Clone 3D (see in3d.ts). */
-  in3d?: boolean;
+  /** Only counts (and editors only show it) on what stands in space before this effect: the flat copies of a Clone 3D, or with `solid` a solid (see in3d.ts). */
+  in3d?: boolean | 'solid';
   /**
    * A boolean that links one value to several (Rectangle: `radius` ↔ its four corners). Editors draw it as a
    * link button beside the values instead of a checkbox: linked shows `one`; unlinked shows `each`, two per row.
@@ -525,7 +525,7 @@ const MENU_OF_TYPE: Record<string, EffectMenu> = {
   wavelines: 'Draw', halftone: 'Draw', crosshatch: 'Draw', dithering: 'Draw', contour: 'Draw', pixelate: 'Draw',
   network: 'Draw', weave: 'Draw', ends: 'Draw', widthprofile: 'Draw', stringart: 'Draw', spiderweb: 'Draw', connect: 'Draw', trace: 'Draw',
   // Cutting the drawing into pieces, or part of it away.
-  boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut', bevel: '3D', material: '3D', extrude: '3D', revolve: '3D', inflate: '3D', polyhedron: '3D', mesh: '3D', clone3d: '3D',
+  boolean: 'Cut', trim: 'Cut', mosaic: 'Cut', voronoi: 'Cut', partition: 'Cut', crack: 'Cut', radialcut: 'Cut', damage: 'Cut', separate: 'Cut', layers: 'Cut', ribs: 'Cut', bevel: '3D', chisel: '3D', material: '3D', extrude: '3D', revolve: '3D', inflate: '3D', polyhedron: '3D', mesh: '3D', clone3d: '3D',
   // Remaking its outline.
   metaball: 'Deform', expand: 'Deform', inline: 'Deform', lift: 'Deform', attractor: 'Deform',
   // Movement, simulation and following other objects.

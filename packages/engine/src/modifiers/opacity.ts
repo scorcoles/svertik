@@ -15,7 +15,7 @@ export const opacity = defineModifier({
     if (k >= 1) return geo;
     // A solid stays one for what follows (a Clone 3D, a 3D camera).
     const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
-    if (solid) return repaintedSolid(geo, solid, ctx.light, (base) => ({ ...base, style: { ...base.style, opacity: String(Number(base.style.opacity ?? 1) * k) } }));
+    if (solid) return repaintedSolid(geo, solid, ctx.light, (base) => ({ ...base, style: { ...base.style, opacity: String(Number(base.style.opacity ?? 1) * k) } }), undefined, `opacity${k}`);
     return {
       viewBox: geo.viewBox,
       shapes: geo.shapes.map((s) => ({ ...s, style: { ...s.style, opacity: String(Number(s.style.opacity ?? 1) * k) } })),

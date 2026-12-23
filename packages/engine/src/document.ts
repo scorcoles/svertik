@@ -1,4 +1,5 @@
 import { solidBatchOf } from './solidshape';
+import { SOLID_BENDERS } from './in3d';
 // Scene: several objects and groups, each with its own effect stack and placement.
 
 import { targetSpace, type TargetSpace } from './spacewalls';
@@ -105,7 +106,7 @@ export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierIns
 }
 
 /** The effects that make a solid, and those after which it is still one. */
-const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh']), SOLID_KEEPERS = new Set(['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'gravity']);
+const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh']), SOLID_KEEPERS = new Set(['bevel', 'texture', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'gravity', ...SOLID_BENDERS]);
 
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 

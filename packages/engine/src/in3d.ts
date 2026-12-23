@@ -3,6 +3,12 @@ const MAKES = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'c
 const KEEPS = new Set(['clone3d', 'rotate3d', 'ends']);
 
 /**
+ * Effects that bend a solid: they move every point of its surface in space, and it stays one solid, lit as it is
+ * after. Each only says where a point goes (see bentSolid in solidmesh.ts).
+ */
+export const SOLID_BENDERS: ReadonlySet<string> = new Set(['noise', 'chisel']);
+
+/**
  * What an effect at `index` of a stack gets in space: `solid` (faces of a 3D shape, Extrude, Revolve, Inflate or Polyhedron),
  * `cards` (the flat copies of a Clone 3D) or null, a flat drawing. `solidShape`: the stack is a 3D shape's.
  * `passive`: effects that don't touch the drawing (filters, masks).
@@ -12,7 +18,7 @@ export function spaceBefore(stack: readonly { type: string; enabled?: boolean }[
   for (const { type, enabled } of stack.slice(0, index)) {
     if (enabled === false || passive(type)) continue;
     if (MAKES.has(type)) now = type === 'clone3d' && now !== 'solid' ? 'cards' : 'solid';
-    else if (!KEEPS.has(type) && !((type === 'bevel' || type === 'marble' || type === 'texture' || type === 'imagefill' || type === 'material' || type === 'opacity') && now === 'solid')) now = null;
+    else if (!KEEPS.has(type) && !((type === 'bevel' || type === 'marble' || type === 'texture' || type === 'imagefill' || type === 'material' || type === 'opacity' || SOLID_BENDERS.has(type)) && now === 'solid')) now = null;
   }
   return now;
 }

@@ -1,5 +1,6 @@
 import { noise2D, rng } from './random';
 import { copyScene } from './scene-copy';
+import { SOLID_BENDERS } from './in3d';
 import { CLOCK_FIELDS, DEVICE_FIELDS, LIGHT_DEFAULTS, type ResolvedLight, customNumber, customTexts, isRangedVariable, neutralPointer, neutralRuntime, POINTER_FIELDS, POINTER_MOVING, sceneDuration, type SceneRuntime, type ScenePointer } from './scene';
 import type { SceneNode, SceneV1 } from './document';
 import { shapeRegistry } from './shapes';
@@ -920,7 +921,7 @@ function lit(scene: SceneV1, options: FormulaOptions): SceneV1 {
     list.forEach((m, i) => {
       const children = stack(m.children);
       let next: ModifierInstance | null = null;
-      if (m.type === 'lift' || m.type === 'extrude' || m.type === 'revolve' || m.type === 'inflate' || m.type === 'polyhedron' || m.type === 'mesh' || m.type === 'bevel' || m.type === 'material' || m.type === 'opacity' || m.type === 'imagefill' || m.type === 'clone3d' || m.type === 'rotate3d' || m.type === 'ends') next = { ...m, light };
+      if (m.type === 'lift' || m.type === 'extrude' || m.type === 'revolve' || m.type === 'inflate' || m.type === 'polyhedron' || m.type === 'mesh' || m.type === 'bevel' || SOLID_BENDERS.has(m.type) || m.type === 'material' || m.type === 'opacity' || m.type === 'imagefill' || m.type === 'clone3d' || m.type === 'rotate3d' || m.type === 'ends') next = { ...m, light };
       else if (m.type === 'fold') next = { ...m, params: { ...m.params, light: light.angle, highlight: light.color, shine: light.shine } };
       else if (m.type === 'relief') next = { ...m, params: { ...m.params, angle: light.angle, elevation: light.elevation, light: light.color, ambient: light.ambient, specular: light.shine } };
       if (!next && children === m.children) return;
