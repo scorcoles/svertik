@@ -1,3 +1,4 @@
+import { isCloneLike } from './solidflat';
 import { bakedMotion, withBakes } from './bake';
 import { rng } from './random';
 import { interaction, SLOW } from './interaction';
@@ -38,6 +39,8 @@ export interface ModifierInstance {
   scene?: SceneSpace;
   /** Runtime only, never saved: inside a group with Physics (Gravity then hands its forces to it). */
   inWorld?: boolean;
+  /** Its copies are turned in space after its stack, by a Transform 3D run apart or a 3D camera (see isCloneLike). */
+  inSpace?: boolean;
   /** Runtime only, never saved: the document's light, worked out, for an effect that shades (Lift). */
   light?: import('./scene').ResolvedLight;
   /** Runtime only, never saved: the context an Each's children's formulas run in (from the formula pass). */
@@ -148,7 +151,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         if (inst.enabled !== false && def.kind !== 'filter' && !def.mask) {
           const following = scene.stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type);
           geo = keepInner(geo, perSolid(geo, inst, following, undefined, (geo) => def.apply(geo, resolveParams(def.params, inst.params), { ...ctx, id: inst.id, bounds: ref, children: resolveChildren(inst.children), following })));
-          if (def.reframe) {
+          if (def.reframe || isCloneLike(inst, following)) {
             const nb = bounds(geo);
             if (nb.width > 0 || nb.height > 0) ref = nb;
           }
@@ -198,16 +201,19 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
     const firstClone = stack.findIndex(inst => (inst.type === 'clone' || inst.type === 'clone3d') && inst.enabled !== false);
     // In a stack marked final, an effect is so if nothing after it reads its geometry as shapes: no mask, and
     // after it only filters and effects that take what a renderer was left (`batches`).
+    // (A flat Clone 3D is a Clone for what comes after it.)
+    const after = (i: number) => stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type);
+    const typeOf = (inst: ModifierInstance, i: number) => (inst.type === 'clone3d' && isCloneLike(inst, after(i)) ? 'clone' : inst.type);
     const isFinal = (inst: ModifierInstance, i: number) => !!inst.final && stack.every((other, j) => {
       if (other === inst || other.enabled === false) return true;
       const def = registry.get(other.type);
-      return !def?.mask && (j < i || def?.kind === 'filter' || !!def?.batches || !!def?.batchesOf?.includes(inst.type));
+      return !def?.mask && (j < i || def?.kind === 'filter' || !!def?.batches || !!def?.batchesOf?.includes(typeOf(inst, i)));
     });
     const isLast = (inst: ModifierInstance, i: number) => isFinal(inst, i) && !inst.seeThrough && stack.slice(i + 1).every((other) => other.enabled === false || other.type === 'wind' || registry.get(other.type)?.kind === 'filter');
     stack.forEach((inst, i) => {
       if (refs) refs[inst.id] = inst.linked ? { ...ref, input: geo } : ref;
       const marked = () => { if (refs && inst.linked && geo.marks) refs[inst.id]!.marks = geo.marks; };
-      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.light ?? 0, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i), inst.baked ?? 0, inst.seeThrough ?? false]);
+      const key = JSON.stringify([inst.id, inst.type, inst.enabled ?? true, inst.params ?? {}, inst.children ?? [], inst.scene ?? 0, inst.inWorld ?? false, inst.inSpace ?? false, inst.light ?? 0, inst.eachKey ?? inst.eachContext ?? 0, inst.eachOwn ?? 0, isFinal(inst, i), isLast(inst, i), inst.baked ?? 0, inst.seeThrough ?? false]);
       const cached = memo?.steps[i];
       // A step that looked at other objects is reused while they look the same (a Clone on a hidden shape).
       const same = (deps: [string, number][] | undefined) => !!deps && !!target?.fingerprint && deps.every(([id, h]) => target.fingerprint!(id) === h);
@@ -287,11 +293,11 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           })() : undefined;
           const startedAt = stackProfile.on ? performance.now() : 0;
           interaction.drafted = false;
-          const following = stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type);
-          geo = keepInner(geo, perSolid(geo, inst, following, inst.light, (geo) => def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.light ? { light: inst.light } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.seeThrough ? { seeThrough: true } : {}), following, ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' || (inst.type === 'clone3d' && inst.eachContext) ? { expressions: inst.eachContext, ...((inst.type === 'each' || inst.type === 'clone3d') && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) })));
+          const following = after(i);
+          geo = keepInner(geo, perSolid(geo, inst, following, inst.light, (geo) => def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.inSpace ? { inSpace: true } : {}), ...(inst.light ? { light: inst.light } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.seeThrough ? { seeThrough: true } : {}), following, ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' || (inst.type === 'clone3d' && inst.eachContext) ? { expressions: inst.eachContext, ...((inst.type === 'each' || inst.type === 'clone3d') && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) })));
           drafted = interaction.drafted;
           if (stackProfile.on) stackProfile.add(inst.id, inst.type, performance.now() - startedAt);
-          if (def.reframe) {
+          if (def.reframe || typeOf(inst, i) === 'clone') {
             const b = bounds(geo);
             if (b.width > 0 || b.height > 0) {
               ref = b;

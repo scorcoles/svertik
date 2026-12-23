@@ -870,6 +870,8 @@ export function createDocumentEvaluator(
           // only they change (an animated Transform doesn't redo a Clone), and they run on it each frame.
           const split = splitTail(stack, options.passive);
           let head = split.head;
+          // (What turns its copies in space is in the tail, or is the layer's camera: a flat Clone 3D is told.)
+          if (aslant || split.tail.some((t) => t.type === 'rotate3d' && t.enabled !== false)) head = head.map((inst) => (inst.type === 'clone3d' ? { ...inst, inSpace: true } : inst));
           // Its effects are told when nothing else reads what the stack makes (see ModifierContext.final; which of
           // them is the last to make shapes, runStack knows).
           if (options.locals && direct && (!aslant || flies(head, (alternatives?.sources ?? [src.geo]).every((one) => !!one.solid3d && one.solid3d.shapes === one.shapes))) && !childShapes.length && !shared.has(node.id)) head = head.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
@@ -980,6 +982,7 @@ export function createDocumentEvaluator(
         let refs: StackRefs = {};
         let result = inner;
         // A group's effects are told too when nothing else reads what its stack makes (see ModifierContext.final).
+        if (aslant) stack = stack.map((inst) => (inst.type === 'clone3d' ? { ...inst, inSpace: true } : inst));
         if (options.locals && direct && (!aslant || flies(stack)) && !node.composition && !shared.has(node.id)) stack = stack.map((inst) => ({ ...inst, final: true, ...(seenThrough || isSeenThrough(node) ? { seeThrough: true } : {}) }));
         if (stack.length) {
           // What its stack produced holds while its children (shape and style) and its stack don't change, and

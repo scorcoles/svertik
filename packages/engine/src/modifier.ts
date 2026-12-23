@@ -206,6 +206,8 @@ export interface ModifierContext {
   element?: { index: number; count: number };
   /** Inside a group with Physics: that Physics owns the simulation (Gravity hands it its forces). */
   inWorld?: boolean;
+  /** What it copies is turned in space afterwards, by what runs apart from its stack (Clone 3D's Flat). */
+  inSpace?: boolean;
   /** The document's light (Document › Light), when it has one: Lift shades by it on the GPU. */
   light?: import('./scene').ResolvedLight;
   /** Each: the context its children's formulas run in (scene values, props), from the scene's formula pass. */

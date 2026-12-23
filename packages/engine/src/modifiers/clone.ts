@@ -3,7 +3,7 @@ import { bounds, isPendingCopy, placedCopy, type Geometry, type GestureSample, t
 import { placesOn } from './onobject';
 import { rng } from '../random';
 import { evaluateOwn } from '../expression';
-import { defineModifier, deg } from '../modifier';
+import { defineModifier, deg, type ModifierContext } from '../modifier';
 import { IDENTITY, multiply, type Mat } from '../matrix';
 
 /**
@@ -202,131 +202,140 @@ export const clone = defineModifier({
       }
     }
 
-    // A renderer that draws the copies itself asked for them packed (see ModifierContext.packed): their matrices in
-    // one block, no shape per copy (thousands of copies that change every frame would leave as many behind).
-    if (ctx.packed && !ctx.copySource && geo.shapes.length && copies.length) {
-      const sourceBox = bounds(geo);
-      const sourceX = sourceBox.x + sourceBox.width / 2, sourceY = sourceBox.y + sourceBox.height / 2;
-      const matrices = new Float64Array(copies.length * 6);
+    return handOver(geo, copies, ctx);
+  },
+});
+
+/**
+ * The copies of a drawing, each where `copies` says: a shape for each, or their matrices alone when a renderer asked
+ * for them packed. (Clone's, and a flat Clone 3D's.)
+ */
+export function handOver(geo: Geometry, copies: readonly Copy[], ctx: Pick<ModifierContext, 'packed' | 'copySource' | 'following'>): Geometry {
+  const own = bounds(geo), cx = own.x + own.width / 2, cy = own.y + own.height / 2;
+  // A renderer that draws the copies itself asked for them packed (see ModifierContext.packed): their matrices in
+  // one block, no shape per copy (thousands of copies that change every frame would leave as many behind).
+  if (ctx.packed && !ctx.copySource && geo.shapes.length && copies.length) {
+    const sourceBox = bounds(geo);
+    const sourceX = sourceBox.x + sourceBox.width / 2, sourceY = sourceBox.y + sourceBox.height / 2;
+    const matrices = new Float64Array(copies.length * 6);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    copies.forEach((k, index) => {
+      const c = Math.cos(k.rot), s = Math.sin(k.rot);
+      const sx = k.scale, sy = k.sy ?? k.scale;
+      const a = sx * c, b2 = sx * s, c2 = -sy * s, d = sy * c;
+      const e = cx - a * sourceX - c2 * sourceY + k.dx, f = cy - b2 * sourceX - d * sourceY + k.dy;
+      // The drawing's box where the copy puts it (a little more than its points when it is turned).
+      for (let corner = 0; corner < 4; corner++) {
+        const x = sourceBox.x + (corner & 1 ? sourceBox.width : 0), y = sourceBox.y + (corner & 2 ? sourceBox.height : 0);
+        const px = a * x + c2 * y + e, py = b2 * x + d * y + f;
+        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+      }
+      matrices.set([a, b2, c2, d, e, f], index * 6);
+    });
+    const box: [number, number, number, number] = [x0, y0, x1, y1];
+    // Each copy's grid cell, for what moves copies between cells (Hop).
+    const gridded = copies.some((k) => k.row !== undefined);
+    const cells = gridded ? Int32Array.from(copies.flatMap((k) => [k.row ?? -1, k.column ?? -1])) : undefined;
+    // One shape per shape of the drawing, all with the copies' matrices (its own before them if it was a copy).
+    const shapes = geo.shapes.map((shape) => {
+      const { subpaths: from, ...rest } = shape;
+      if (!shape.instance) return { ...rest, subpaths: [], packed: { source: from, matrices, box, ...(cells ? { cells } : {}) } };
+      const own = new Float64Array(matrices.length);
+      for (let i = 0; i < copies.length; i++) own.set(multiply(Array.from(matrices.subarray(i * 6, i * 6 + 6)) as unknown as Mat, shape.instance.matrix), i * 6);
+      return { ...rest, subpaths: [], packed: { source: shape.instance.source, matrices: own, box, ...(cells ? { cells } : {}) } };
+    });
+    return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
+  }
+
+  // Copies of several drawings (a Random Instance's): packed too, one shape per drawing with the matrices of the copies
+  // that drew it, when each drawing is of one paint and all of the same, so their order between drawings shows nothing.
+  if (ctx.packed && ctx.copySource && geo.shapes.length && copies.length) {
+    const groups = new Map<Geometry, { merged: Shape; x: number; y: number; box: Box; matrices: number[] }>();
+    // (Copies that Gravity drops are not to lie on one another: of any paints.)
+    const falls = ctx.following?.[0] === 'gravity';
+    let style: string | undefined, plain = true;
+    for (const [index, k] of copies.entries()) {
+      const source = ctx.copySource(index);
+      let group = groups.get(source);
+      if (!group) {
+        const merged = mergedOf(source);
+        const paint = merged && JSON.stringify(merged.style);
+        if (!merged || (style !== undefined && paint !== style && !falls)) { plain = false; break; }
+        style = paint!;
+        const box = bounds(source);
+        groups.set(source, (group = { merged, x: box.x + box.width / 2, y: box.y + box.height / 2, box, matrices: [] }));
+      }
+      const c = Math.cos(k.rot), s = Math.sin(k.rot), sx = k.scale, sy = k.sy ?? k.scale;
+      const a = sx * c, b2 = sx * s, c2 = -sy * s, d = sy * c;
+      group.matrices.push(a, b2, c2, d, cx - a * group.x - c2 * group.y + k.dx, cy - b2 * group.x - d * group.y + k.dy);
+    }
+    if (plain) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      copies.forEach((k, index) => {
-        const c = Math.cos(k.rot), s = Math.sin(k.rot);
-        const sx = k.scale, sy = k.sy ?? k.scale;
-        const a = sx * c, b2 = sx * s, c2 = -sy * s, d = sy * c;
-        const e = cx - a * sourceX - c2 * sourceY + k.dx, f = cy - b2 * sourceX - d * sourceY + k.dy;
-        // The drawing's box where the copy puts it (a little more than its points when it is turned).
-        for (let corner = 0; corner < 4; corner++) {
-          const x = sourceBox.x + (corner & 1 ? sourceBox.width : 0), y = sourceBox.y + (corner & 2 ? sourceBox.height : 0);
-          const px = a * x + c2 * y + e, py = b2 * x + d * y + f;
-          if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+      const shapes = [...groups.values()].map(({ merged, box: sb, matrices: list }) => {
+        const matrices = Float64Array.from(list);
+        let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+        for (let i = 0; i < matrices.length; i += 6) {
+          const [a, b2, c2, d, e, f] = matrices.subarray(i, i + 6) as unknown as number[];
+          for (let corner = 0; corner < 4; corner++) {
+            const x = sb.x + (corner & 1 ? sb.width : 0), y = sb.y + (corner & 2 ? sb.height : 0);
+            const px = a! * x + c2! * y + e!, py = b2! * x + d! * y + f!;
+            if (px < gx0) gx0 = px; if (px > gx1) gx1 = px; if (py < gy0) gy0 = py; if (py > gy1) gy1 = py;
+          }
         }
-        matrices.set([a, b2, c2, d, e, f], index * 6);
-      });
-      const box: [number, number, number, number] = [x0, y0, x1, y1];
-      // Each copy's grid cell, for what moves copies between cells (Hop).
-      const gridded = copies.some((k) => k.row !== undefined);
-      const cells = gridded ? Int32Array.from(copies.flatMap((k) => [k.row ?? -1, k.column ?? -1])) : undefined;
-      // One shape per shape of the drawing, all with the copies' matrices (its own before them if it was a copy).
-      const shapes = geo.shapes.map((shape) => {
-        const { subpaths: from, ...rest } = shape;
-        if (!shape.instance) return { ...rest, subpaths: [], packed: { source: from, matrices, box, ...(cells ? { cells } : {}) } };
-        const own = new Float64Array(matrices.length);
-        for (let i = 0; i < copies.length; i++) own.set(multiply(Array.from(matrices.subarray(i * 6, i * 6 + 6)) as unknown as Mat, shape.instance.matrix), i * 6);
-        return { ...rest, subpaths: [], packed: { source: shape.instance.source, matrices: own, box, ...(cells ? { cells } : {}) } };
+        x0 = Math.min(x0, gx0); y0 = Math.min(y0, gy0); x1 = Math.max(x1, gx1); y1 = Math.max(y1, gy1);
+        const { subpaths: from, ...rest } = merged;
+        return { ...rest, subpaths: [], packed: { source: from, matrices, box: [gx0, gy0, gx1, gy1] as [number, number, number, number], apart: true } };
       });
       return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
     }
+  }
 
-    // Copies of several drawings (a Random Instance's): packed too, one shape per drawing with the matrices of the copies
-    // that drew it, when each drawing is of one paint and all of the same, so their order between drawings shows nothing.
-    if (ctx.packed && ctx.copySource && geo.shapes.length && copies.length) {
-      const groups = new Map<Geometry, { merged: Shape; x: number; y: number; box: Box; matrices: number[] }>();
-      // (Copies that Gravity drops are not to lie on one another: of any paints.)
-      const falls = ctx.following?.[0] === 'gravity';
-      let style: string | undefined, plain = true;
-      for (const [index, k] of copies.entries()) {
-        const source = ctx.copySource(index);
-        let group = groups.get(source);
-        if (!group) {
-          const merged = mergedOf(source);
-          const paint = merged && JSON.stringify(merged.style);
-          if (!merged || (style !== undefined && paint !== style && !falls)) { plain = false; break; }
-          style = paint!;
-          const box = bounds(source);
-          groups.set(source, (group = { merged, x: box.x + box.width / 2, y: box.y + box.height / 2, box, matrices: [] }));
-        }
-        const c = Math.cos(k.rot), s = Math.sin(k.rot), sx = k.scale, sy = k.sy ?? k.scale;
-        const a = sx * c, b2 = sx * s, c2 = -sy * s, d = sy * c;
-        group.matrices.push(a, b2, c2, d, cx - a * group.x - c2 * group.y + k.dx, cy - b2 * group.x - d * group.y + k.dy);
-      }
-      if (plain) {
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        const shapes = [...groups.values()].map(({ merged, box: sb, matrices: list }) => {
-          const matrices = Float64Array.from(list);
-          let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
-          for (let i = 0; i < matrices.length; i += 6) {
-            const [a, b2, c2, d, e, f] = matrices.subarray(i, i + 6) as unknown as number[];
-            for (let corner = 0; corner < 4; corner++) {
-              const x = sb.x + (corner & 1 ? sb.width : 0), y = sb.y + (corner & 2 ? sb.height : 0);
-              const px = a! * x + c2! * y + e!, py = b2! * x + d! * y + f!;
-              if (px < gx0) gx0 = px; if (px > gx1) gx1 = px; if (py < gy0) gy0 = py; if (py > gy1) gy1 = py;
-            }
-          }
-          x0 = Math.min(x0, gx0); y0 = Math.min(y0, gy0); x1 = Math.max(x1, gx1); y1 = Math.max(y1, gy1);
-          const { subpaths: from, ...rest } = merged;
-          return { ...rest, subpaths: [], packed: { source: from, matrices, box: [gx0, gy0, gx1, gy1] as [number, number, number, number], apart: true } };
-        });
-        return { viewBox: fitViewBox(geo.viewBox, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }), shapes };
-      }
+  const shapes: Shape[] = [];
+  // What each source drawing gives its copies, read once: its centre and its shapes without their points.
+  const sources = new Map<Geometry, { x: number; y: number; parts: { rest: Omit<Shape, 'subpaths'>; from: Shape['subpaths']; exact: boolean; shape: Shape }[] }>();
+  const sourceOf = (source: Geometry) => {
+    let hit = sources.get(source);
+    if (!hit) {
+      const box = bounds(source);
+      hit = { x: box.x + box.width / 2, y: box.y + box.height / 2, parts: source.shapes.map((shape) => {
+        // Its `instance` still says what its points are when it has none, or when nothing has touched it.
+        const exact = !shape.instance || isPendingCopy(shape);
+        const { subpaths: from, ...rest } = shape;
+        return { rest, from, exact, shape };
+      }) };
+      sources.set(source, hit);
     }
-
-    const shapes: Shape[] = [];
-    // What each source drawing gives its copies, read once: its centre and its shapes without their points.
-    const sources = new Map<Geometry, { x: number; y: number; parts: { rest: Omit<Shape, 'subpaths'>; from: Shape['subpaths']; exact: boolean; shape: Shape }[] }>();
-    const sourceOf = (source: Geometry) => {
-      let hit = sources.get(source);
-      if (!hit) {
-        const box = bounds(source);
-        hit = { x: box.x + box.width / 2, y: box.y + box.height / 2, parts: source.shapes.map((shape) => {
-          // Its `instance` still says what its points are when it has none, or when nothing has touched it.
-          const exact = !shape.instance || isPendingCopy(shape);
-          const { subpaths: from, ...rest } = shape;
-          return { rest, from, exact, shape };
-        }) };
-        sources.set(source, hit);
-      }
-      return hit;
-    };
-    for (const [index, k] of copies.entries()) {
-      const c = Math.cos(k.rot);
-      const s = Math.sin(k.rot);
-      const sx = k.scale, sy = k.sy ?? k.scale;
-      const { x: sourceX, y: sourceY, parts } = sourceOf(ctx.copySource?.(index) ?? geo);
-      const matrix: Mat = [sx * c, sx * s, -sy * s, sy * c, cx - sx * c * sourceX + sy * s * sourceY + k.dx, cy - sx * s * sourceX - sy * c * sourceY + k.dy];
-      for (const { rest, from, exact, shape } of parts) {
-        shapes.push(placedCopy({
-          ...rest,
-          // A placed copy of its source shape (or of what that one already was a copy of): drawn as a <use>.
-          instance: shape.instance ? { source: shape.instance.source, matrix: multiply(matrix, shape.instance.matrix) } : { source: from, matrix },
-          ...(shape.imageFill?.mapping === 'world' ? {}
-            : shape.imageFill || shape.texture
-            ? { patternTransform: multiply(matrix, shape.patternTransform ?? IDENTITY) }
-            : { materialTransform: multiply(matrix, shape.materialTransform ?? IDENTITY) }),
-          clone: index,
-          ...(shape.clone !== undefined ? { part: shape.clone } : {}),
-          gridRow: k.row,
-          gridColumn: k.column,
-          ...(k.ring ? { cloneRing: k.ring } : {}),
-          ...(k.gesture ? { gesture: k.gesture } : {}),
-          ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
-        }, from, matrix, exact));
-      }
+    return hit;
+  };
+  for (const [index, k] of copies.entries()) {
+    const c = Math.cos(k.rot);
+    const s = Math.sin(k.rot);
+    const sx = k.scale, sy = k.sy ?? k.scale;
+    const { x: sourceX, y: sourceY, parts } = sourceOf(ctx.copySource?.(index) ?? geo);
+    const matrix: Mat = [sx * c, sx * s, -sy * s, sy * c, cx - sx * c * sourceX + sy * s * sourceY + k.dx, cy - sx * s * sourceX - sy * c * sourceY + k.dy];
+    for (const { rest, from, exact, shape } of parts) {
+      shapes.push(placedCopy({
+        ...rest,
+        // A placed copy of its source shape (or of what that one already was a copy of): drawn as a <use>.
+        instance: shape.instance ? { source: shape.instance.source, matrix: multiply(matrix, shape.instance.matrix) } : { source: from, matrix },
+        ...(shape.imageFill?.mapping === 'world' ? {}
+          : shape.imageFill || shape.texture
+          ? { patternTransform: multiply(matrix, shape.patternTransform ?? IDENTITY) }
+          : { materialTransform: multiply(matrix, shape.materialTransform ?? IDENTITY) }),
+        clone: index,
+        ...(shape.clone !== undefined ? { part: shape.clone } : {}),
+        gridRow: k.row,
+        gridColumn: k.column,
+        ...(k.ring ? { cloneRing: k.ring } : {}),
+        ...(k.gesture ? { gesture: k.gesture } : {}),
+        ...(k.span && k.span > 1 ? { gridSpan: k.span } : {}),
+      }, from, matrix, exact));
     }
+  }
 
-    const out: Geometry = { viewBox: geo.viewBox, shapes };
-    return { ...out, viewBox: fitViewBox(geo.viewBox, bounds(out)) };
-  },
-});
+  const out: Geometry = { viewBox: geo.viewBox, shapes };
+  return { ...out, viewBox: fitViewBox(geo.viewBox, bounds(out)) };
+}
 
 type Box = { x: number; y: number; width: number; height: number };
 const mergedDrawings = new WeakMap<Geometry, Shape | null>();
@@ -358,7 +367,7 @@ function mergedOf(source: Geometry): Shape | null {
 }
 
 /** A copy: its offset, rotation and scale around the drawing's centre (`sy`: a different vertical scale; `cells`: grid cells it covers; `span`: cells along each side). */
-interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number; ring?: number; gesture?: GestureSample }
+export interface Copy { dx: number; dy: number; rot: number; scale: number; sy?: number; cells?: number; span?: number; row?: number; column?: number; ring?: number; gesture?: GestureSample }
 
 /** Grows the viewBox just enough to fit everything, with a 5 % margin. */
 export function fitViewBox([x, y, w, h]: [number, number, number, number], b: { x: number; y: number; width: number; height: number }): [number, number, number, number] {

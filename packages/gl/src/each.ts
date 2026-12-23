@@ -1165,14 +1165,14 @@ function overlapsAllowed(source: SubPath[], style: Shape['style'], fill: readonl
   return false;
 }
 
-/** The engine's Clone, its copies left whole to the GPU when nothing else reads them. */
-export const deferredClone: ModifierDef<any> = {
-  ...realClone,
+/** The engine's Clone (or a flat Clone 3D), its copies left whole to the GPU when nothing else reads them. */
+export const handingOver = (real: ModifierDef<any>): ModifierDef<any> => ({
+  ...real,
   apply(geo, p, ctx) {
-    if (!ctx.final) return realClone.apply(geo, p, ctx);
+    if (!ctx.final) return real.apply(geo, p, ctx);
     // Asked for its copies packed: their matrices, no shape per copy. What can't be drawn so: the shapes.
-    const shapes = () => realClone.apply(geo, p, ctx);
-    const made = realClone.apply(geo, p, { ...ctx, packed: true });
+    const shapes = () => real.apply(geo, p, ctx);
+    const made = real.apply(geo, p, { ...ctx, packed: true });
     if (!made.shapes.some((shape) => shape.packed)) return made;
     // A drawing folded before it (see `unwarped`): each copy folded on the GPU, where its light is painted.
     const back = unwarpedPacks(made.shapes);
@@ -1186,7 +1186,8 @@ export const deferredClone: ModifierDef<any> = {
     const out = plainBatches(made.shapes, ctx.id ?? '', shapes);
     return out ? { viewBox: made.viewBox, shapes: out } : shapes();
   },
-};
+});
+export const deferredClone = handingOver(realClone);
 
 const realMorph = builtins.find((d) => d.type === 'morph')!;
 /** Morph's steps when they are one drawing placed along the way: one draw, as a Clone's copies. */

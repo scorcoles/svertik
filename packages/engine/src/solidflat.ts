@@ -113,7 +113,7 @@ export function flatModels(geo: Geometry): readonly SolidModel[] | null {
 }
 
 /** An effect as it is about to work on a drawing. */
-export interface Asking { type: string; params?: object; children?: readonly { type: string; enabled?: boolean }[]; baked?: unknown; inWorld?: boolean }
+export interface Asking { type: string; params?: object; children?: readonly { type: string; enabled?: boolean }[]; baked?: unknown; inWorld?: boolean; inSpace?: boolean }
 const HOLDS_COLOURS = new Set(['each', 'step', 'range', 'field', 'stagger']);
 /** Whether an effect works on the copies of a flat drawing as on a solid's; any other is given cards. */
 export function keepsFlat(inst: Asking, following: readonly string[], several = false): boolean {
@@ -124,4 +124,16 @@ export function keepsFlat(inst: Asking, following: readonly string[], several = 
   // (Solids and a leaning floor are the plane's own.)
   const p = (inst.params ?? {}) as { solids?: unknown[]; rotation?: unknown };
   return !p.solids?.length && !p.rotation;
+}
+
+const TAKES_SPACE = new Set(['gravity', 'clone3d', 'rotate3d']), WAITS = new Set(['color', 'opacity', ...HOLDS_COLOURS]);
+/**
+ * Whether a Clone 3D is, for what comes after it, a Clone: Flat, holding no effects, and with nothing next that needs
+ * its copies in space (a Gravity, a Transform 3D, another Clone 3D, with only colours before it).
+ */
+export function isCloneLike(inst: Asking, following: readonly string[]): boolean {
+  const p = (inst.params ?? {}) as { flat?: unknown; mode?: unknown };
+  if (inst.type !== 'clone3d' || !p.flat || inst.inSpace || p.mode === 'sphere' || inst.children?.some((c) => c.enabled !== false)) return false;
+  const next = following.find((type) => !WAITS.has(type));
+  return !next || !TAKES_SPACE.has(next);
 }

@@ -12,7 +12,8 @@ import { evaluateOwn } from '../expression';
 import { fillGrid, fitInCell, GRID_DIRECTIONS, latticeCells, LATTICES, ownCell, packedCells } from './lattice';
 import { cellOf, cellTags, hasCell, type CopyCell, lighting, shadeGradient, projected, SOLID_VIEW_PARAMS, solidView, turned, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 import { isOneSolid, showSolid } from '../solidshape';
-import { asCards, flatFaces, flatModels } from '../solidflat';
+import { asCards, flatFaces, flatModels, isCloneLike } from '../solidflat';
+import { handOver } from './clone';
 
 type Vec3 = [number, number, number];
 /** A 3×3 turn, by rows. */
@@ -218,6 +219,7 @@ export const clone3d = defineModifier({
     if (!(size > 0)) return geo;
     // Flat: a cell as wide and as tall as the drawing.
     const cell: Vec2 = fixed ?? (!flatly ? [size, size] : model && !model.flat ? (({ lo, hi }) => [hi[0] - lo[0], hi[1] - lo[1]] as Vec2)(stillCorners(model)) : [ctx.bounds.width, ctx.bounds.height]);
+    const inPlane = flatly && !model && !cards && !geo.solids3d && isCloneLike({ type: 'clone3d', params: asked, inSpace: ctx.inSpace, children: ctx.children.map((c) => ({ type: c.def.type, enabled: c.enabled })) }, ctx.following ?? []);
     // How wide, tall and deep one of them is.
     const dims: Vec3 = model && !model.flat ? (({ lo, hi }) => [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] as Vec3)(stillCorners(model)) : model || cards ? [size, size, size] : [box.width, box.height, 0];
     // Pointing out, each copy stands on its foot (the bottom of the drawing) at Radius from the middle.
@@ -316,9 +318,6 @@ export const clone3d = defineModifier({
       c.t = c.t.map((v, i) => v + was[i]! - now[i]! + stays[i]! * (1 - by) + off[i]!) as Vec3;
       if (moved) c.off = off;
     });
-    // The camera stands back as far for the whole arrangement as it does for one copy.
-    const reach = copies.reduce((far, c) => Math.max(far, Math.hypot(c.t[0], c.t[1], c.t[2])), 0);
-    const across = copies.reduce((far, c) => Math.max(far, 2 * Math.hypot(c.t[0], c.t[1], c.t[2]) + size * scaleOf(c.m)), size + 2 * reach) / base;
     // A Random Instance's: what each copy is (its own solid or drawing, as the stack before this one leaves it).
     const sources = ctx.copySource ? copies.map((_, index) => inCell(ctx.copySource!(index))) : null;
     if (sources && !fixed) {
@@ -328,6 +327,14 @@ export const clone3d = defineModifier({
       const k = Number.isFinite(smallest) ? smallest / size : 1;
       if (k !== 1) for (const c of copies) c.t = [c.t[0] * k, c.t[1] * k, c.t[2] * k];
     }
+    if (inPlane) {
+      // All in the drawing's plane, and nothing after it that takes them out of it: a Clone's copies.
+      const placed = copies.map(({ m, t, off: _off, ...cell }) => ({ dx: t[0], dy: t[1], rot: Math.atan2(m[3]!, m[0]!), scale: scaleOf(m), ...cell }));
+      return handOver(geo, placed, { packed: ctx.packed, following: ctx.following, ...(sources ? { copySource: (index: number) => sources[index]! } : {}) });
+    }
+    // The camera stands back as far for the whole arrangement as it does for one copy.
+    const reach = copies.reduce((far, c) => Math.max(far, Math.hypot(c.t[0], c.t[1], c.t[2])), 0);
+    const across = copies.reduce((far, c) => Math.max(far, 2 * Math.hypot(c.t[0], c.t[1], c.t[2]) + size * scaleOf(c.m)), size + 2 * reach) / base;
     if (model) {
       // The solid's copies, in its own space about its middle, then all seen and drawn together.
       const v: SolidView = { ...model.view, distance: model.view.distance * across }, mid: Vec3 = [v.pivot[0], v.pivot[1], 0];

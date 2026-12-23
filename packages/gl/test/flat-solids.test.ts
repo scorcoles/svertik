@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bounds, builtins, createEngine, solidBatchOf, type SceneV1, type Shape } from '@svertik/engine';
+import { eachBatchOf } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { planeGap, solidMesh, solidValues, writeSolid } from '../src/solids';
 
@@ -115,11 +116,30 @@ describe('copies of a flat drawing on the GPU', () => {
     for (let b = 0; b < 24; b++) expect(Math.hypot(starts[b * 12]!, starts[b * 12 + 1]!, starts[b * 12 + 2]!)).toBeCloseTo(1, 5);
   });
 
-  it('on another object are one draw, placed again only when it changes', () => {
-    const engine = gl(), at = (x: number) => solidBatchOf(drawn(scene(object([{ id: 'c', type: 'clone3d', params: { mode: 'object', target: 'ring', count: 50, flat: true } }]), { ...object([], 'ellipse', { width: 300, height: 300 }, { visible: false, transform: { x, y: 0 } }), id: 'ring', name: 'Ring' }), engine)[0]!)!.copies!;
-    const [a, again, moved] = [at(0), at(0), at(40)];
-    expect(a.places).toHaveLength(50);
-    expect(again.at).toBe(a.at);
-    expect(moved.at[3]! - a.at[3]!).toBeCloseTo(40, 3);
+  it('Flat, are handed over as a Clone\'s: one draw through what works on its copies', () => {
+    const flat = { ...grid, params: { ...grid.params, columns: 8, flat: true, spacing: [1.2, 1.2, 1.2] } }, clone: Effect = { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 8, rows: 3, spacing: [1.2, 1.2] } };
+    const after: Effect[][] = [[], [{ id: 'e', type: 'each', children: [{ id: 't', type: 'transform', params: { scale: { $expr: '0.5 + element.u / 2', fallback: 1 }, rotation: 20 } }] }], [{ id: 'w', type: 'wave' }], [{ id: 't', type: 'twist', params: { angle: 40 } }], [{ id: 'h', type: 'hop', params: { time: 2 } }], [{ id: 'k', type: 'color', params: { mode: 'random' } }]];
+    for (const stack of after) {
+      const [a, b] = [flat, clone].map((first) => drawn(scene(object([first, ...stack], 'star', { stroke: true, strokeWidth: 3 })))) as [Shape[], Shape[]];
+      expect(a).toHaveLength(1);
+      expect(eachBatchOf(a[0]!)).toBeTruthy();
+      expect(b).toHaveLength(1);
+      const [x, y] = [flat, clone].map((first) => boxOf(svg(scene(object([first, ...stack]))))) as [number[], number[]];
+      x.forEach((v, k) => expect(v).toBeCloseTo(y[k]!, 1));
+    }
+  });
+
+  it('Flat, stay a solid\'s for a Gravity or a Transform 3D, colours before it or not', () => {
+    const flat = { ...grid, params: { ...grid.params, flat: true } }, color: Effect = { id: 'k', type: 'color', params: { mode: 'random' } };
+    expect(batchOf(flat, color, { id: 'g', type: 'gravity', params: { time: 1 } }).copies!.fall).toBeTruthy();
+    expect(batchOf(flat, { id: 'r', type: 'rotate3d', params: { rotateY: 40 } }).copies!.places).toHaveLength(12);
+  });
+
+  it('Flat, stay a solid\'s in a layer with a 3D camera', () => {
+    const spacing = [1.2, 1.2, 1.2], flat = { ...grid, params: { ...grid.params, flat: true, spacing } }, camera = { kind: 'camera', id: 'cam', name: 'Camera', stack: [], transform: { x: 0, y: 0, scale: 1, rotation: 0, rotateY: 40 } };
+    const look = (first: Effect) => drawn(scene(camera, object([first])));
+    expect(look(flat)).toHaveLength(look({ ...grid, params: { ...grid.params, spacing } }).length);
+    const [a, b] = [flat, { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 4, rows: 3, spacing: [1.2, 1.2] } } as Effect].map((first) => boxOf(svg(scene(camera, object([first]))))) as [number[], number[]];
+    a.forEach((v, k) => expect(Math.abs(v - b[k]!)).toBeLessThan(2));
   });
 });
