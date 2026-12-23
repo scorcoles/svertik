@@ -5,6 +5,7 @@
 import { createSubmissions } from './submission';
 import { parseColor, type Geometry, type Shape } from '@svertik/engine';
 import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, OrthographicCamera, Scene } from 'three';
+import { keepPerspective } from './projection';
 import { BasicNodeLibrary, Renderer, RenderTarget, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
 import { createFilters, mapKey, type Blend, type MaskMeshes, SMOOTHED } from './filters';
 import { useHeights, type HeightMap } from './height';
@@ -73,6 +74,7 @@ function heightTarget(width: number, height: number): RenderTarget {
 }
 
 export async function createGLView(canvas: HTMLCanvasElement, options: GLViewOptions = {}): Promise<GLView> {
+  keepPerspective();
   tuning.fastNoise = !!options.fastNoise;
   tuning.wavePieces = options.wavePieces && options.wavePieces >= 2 ? options.wavePieces : 8;
   // WebGPURenderer without its WebGL2 fallback and with only the basic materials (all svertikGL draws with): built
