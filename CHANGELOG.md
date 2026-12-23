@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.91
 
 ### Added
 - Noise › Layers works on flat drawings too: finer noise over the first, for torn paper, coastlines or ink. Still one draw on copies.
