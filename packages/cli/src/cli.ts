@@ -1,6 +1,7 @@
 // svertik in the terminal.
 //   svertik render <input> [-o out.svg|.png] [--time s] [--scale n] [--background colour]
 //                          [--frames folder] [--fps n] [--font "Name=path.ttf"]
+//   svertik open <input> [--edit]
 //   svertik bake <input> [-o out.json] [--seconds s] [--samples n] [--effect id] [--apart]
 //   svertik model <file.glb> [-o out.json]
 //   svertik info <input>
@@ -10,6 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { detachBakes, GlbError, packModel, readGlb } from '@svertik/engine';
 import { generateDocs, updateGuide } from './docs';
+import { openScene } from './open';
 import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, registerFontFile, renderPNG, renderSVG } from './lib';
 
 const HELP = `svertik: draws svertik projects (JSON, SVG, or svertikJS scripts: .js, .mjs, .ts) without opening the editor.
@@ -21,6 +23,8 @@ const HELP = `svertik: draws svertik projects (JSON, SVG, or svertikJS scripts: 
       --frames <folder>   every frame of the animation, as numbered PNGs
       --fps <n>           frames per second for --frames (default: the project's)
       --font <Name=path>  registers a font for texts (can be repeated)
+  svertik open <input>          plays it in the browser, on the editor's local server (started if it isn't running)
+      --edit              in the editor instead of Play
   svertik bake <input> [-o out.json]
                                 works out its Gravity and Physics once and writes the project with the motion in it,
                                 to play it without simulating
@@ -45,7 +49,8 @@ const flag = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const flags = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
-const positional = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1]!.startsWith('-') && args[i - 1] !== '--json' && args[i - 1] !== '--apart'));
+const SWITCHES = ['--json', '--apart', '--edit'];
+const positional = args.filter((a, i) => !a.startsWith('-') && !(i > 0 && args[i - 1]!.startsWith('-') && !SWITCHES.includes(args[i - 1]!)));
 
 function fail(message: string): never {
   process.stderr.write(`svertik: ${message}\n`);
@@ -80,7 +85,8 @@ try {
     const { scene, name } = /\.(m?[jt]s)$/i.test(input)
       ? await loadScript(input).then((r) => { r.warnings.forEach((w) => process.stderr.write(`svertik: ${w}\n`)); return r; })
       : loadInput(readFileSync(input, 'utf8'), input);
-    if (command === 'bake') {
+    if (command === 'open') process.stdout.write(`${await openScene(input, { scene, name }, args.includes('--edit'))}\n`);
+    else if (command === 'bake') {
       const out = flag('-o') ?? flag('--out') ?? join(dirname(input), `${name}-baked.json`);
       const { scene: baked, done } = await bakeScene(scene, { seconds: flag('--seconds') ? Number(flag('--seconds')) : undefined, samples: flag('--samples') ? Number(flag('--samples')) : undefined, effect: flag('--effect'), apart: args.includes('--apart') ? basename(out).replace(/\.json$/i, '') : undefined });
       const { scene: light, files } = detachBakes(baked);

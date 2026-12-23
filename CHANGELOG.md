@@ -7,6 +7,7 @@ svertik is alpha software. Save project files regularly.
 ### Added
 - Noise on 3D solids: it moves their surface in space, lit as it is then, and they stay one solid on the GPU, so animating its Evolution, Amount or Seed is nearly free. Layers adds finer noise over it: stones, clay, dented metal. Scenes with a Noise after a solid look different.
 - Chisel (3D menu): strikes a solid flat here and there, as a stone is dressed. Cuts (animate it to hew blow by blow), Depth and Seed. With a Noise before it and a finer one after, a rock.
+- `svertik open scene.json` in the terminal: plays a scene (JSON, SVG or a svertikJS script) in the browser, or opens it in the editor with `--edit`, starting the local server if it isn't running.
 
 ### Fixed
 - Each's Where on the GPU: the elements it leaves out stay as they are (every copy took the nested effects when the Each was the last effect).

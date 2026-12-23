@@ -22,6 +22,14 @@ afterEach(async () => {
 });
 
 describe('session autosave', () => {
+  it('opens the scene file of the address (svertik open --edit), with a clean address bar', async () => {
+    vi.stubGlobal('fetch', async (url: string) => (url === '/@fs/box.json' ? Response.json({ svertik: 'project', version: 1, name: 'Box file', scene: scene('#00ff00') }) : new Response('', { status: 404 })));
+    history.replaceState(null, '', '/?scene=/@fs/box.json');
+    const e = new Editor();
+    expect(await e.loadFromURL()).toBe(true);
+    expect([fill(e), e.name, location.search]).toEqual(['#00ff00', 'Box file', '']);
+  });
+
   it('keeps the work for this tab and brings it back on reload, with a clean address bar', async () => {
     const a = new Editor();
     a.scene = scene('#ff0000');

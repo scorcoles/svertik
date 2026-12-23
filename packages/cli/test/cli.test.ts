@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, renderPNG, renderSVG } from '../src/lib';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { fileToOpen, openURL } from '../src/open';
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,6 +21,19 @@ const project = JSON.stringify({
 });
 
 describe('command line tool', () => {
+  it('opens a JSON of the repository as it is, and anything else as a whole copy', () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'svertik-'))), other = realpathSync(mkdtempSync(join(tmpdir(), 'svertik-')));
+    const at = (folder: string, file: string, text = project) => { writeFileSync(join(folder, file), text); return join(folder, file); };
+    const loaded = loadInput(project, 'demo.json');
+    expect(fileToOpen(at(repo, 'my demo.json'), loaded, repo)).toBe(join(repo, 'my demo.json'));
+    const copy = join(repo, 'node_modules/.cache/svertik-open/demo.json');
+    expect(fileToOpen(at(other, 'demo.json'), loaded, repo)).toBe(copy);
+    expect(fileToOpen(at(repo, 'scene.ts', ''), loaded, repo)).toBe(copy);
+    expect(loadInput(readFileSync(copy, 'utf8'), copy).scene).toEqual(loaded.scene);
+    expect(openURL('http://localhost:5173', '/a b/c.json', false)).toBe('http://localhost:5173/play.html?scene=/@fs/a%20b/c.json');
+    expect(openURL('http://localhost:5173', '/a.json', true)).toBe('http://localhost:5173/?scene=/@fs/a.json');
+  });
+
   it('reads a project JSON and a loose SVG', () => {
     expect(loadInput(project, 'demo.json').name).toBe('demo');
     const svg = loadInput('<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', 'logo.svg');

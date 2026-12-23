@@ -114,3 +114,19 @@ export async function stateFromHash(hash: string): Promise<{ state: SharedState;
   const state = mode === 'l' || mode === 'e' ? await fetchState(m[2]!) : await decodeState(m[2]!);
   return state ? { state, mode } : null;
 }
+
+/** What a scene with no name of its own is called: as its file (a web export's scene.json says nothing). */
+const fileName = (url: string) => { const name = decodeURIComponent(url.replace(/[?#].*$/, '').replace(/^.*\//, '').replace(/\.json$/i, '')); return !name || name === 'scene' ? 'svertik' : name; };
+
+/** The scene in a file: a SharedState (as exported), a project or a bare scene. Null if there is none there. */
+export async function stateFromFile(url: string): Promise<{ state: SharedState } | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json() as Partial<SharedState> & { version?: number };
+    const scene = data.scene ?? (data.version === 1 ? data as unknown as SceneV1 : undefined);
+    return scene ? { state: { scene, name: data.name ?? fileName(url), canvas: data.canvas, script: data.script } } : null;
+  } catch {
+    return null;
+  }
+}

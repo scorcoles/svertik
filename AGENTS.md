@@ -43,6 +43,9 @@ pnpm svertik render scene.json --frames ./frames/ --fps 30
 # Render a svertikJS script (its default export is the scene; see packages/js/README.md)
 pnpm svertik render scene.ts -o out.png
 
+# Play a scene in the browser (--edit: in the editor); it starts the local server if there is none and then stays running
+pnpm svertik open scene.json
+
 # Dump all effect and primitive parameter schemas in JSON format
 pnpm svertik effects --json
 ```

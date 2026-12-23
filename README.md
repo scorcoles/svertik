@@ -45,6 +45,7 @@ pnpm size       # what the player weighs, and what a given scene weighs
 
 ```bash
 pnpm svertik render project.json -o poster.png --scale 3 --background '#0d0d10'
+pnpm svertik open project.json                         # play it in the browser (--edit: in the editor)
 pnpm svertik render project.json --frames frames/   # full animation as PNG frames
 pnpm svertik info project.json
 pnpm svertik effects --json                         # lists effects and parameters

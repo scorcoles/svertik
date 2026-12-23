@@ -10,7 +10,7 @@ import { runStages, type BootStage } from './stages';
 import { createFpsMeter } from './fpsmeter';
 import { createGLFrames, createGLPainter, keepRenderer, startRenderer, type GLFrames } from './gl-painter';
 import { downloadFrame } from './capture';
-import { stateFromHash, type SharedState } from './share';
+import { stateFromFile, stateFromHash } from './share';
 
 /**
  * Play mode stages: the engine (runtime) and, with the scene, its effects (each its own chunk).
@@ -73,18 +73,7 @@ const say = (text: string, ms = 2400) => {
 };
 
 /** The scene file of a page without a scene in its address: scene.json next to it (a web export), or ?scene=<url>. */
-async function sceneFile(): Promise<{ state: SharedState } | null> {
-  try {
-    const res = await fetch(query.get('scene') ?? 'scene.json');
-    if (!res.ok) return null;
-    const data = await res.json() as Partial<SharedState> & { version?: number };
-    // A SharedState (as exported), a project file or a bare scene.
-    const scene = data.scene ?? (data.version === 1 ? data as unknown as SharedState['scene'] : undefined);
-    return scene ? { state: { scene, name: data.name ?? 'svertik', canvas: data.canvas } } : null;
-  } catch {
-    return null;
-  }
-}
+const sceneFile = () => stateFromFile(query.get('scene') ?? 'scene.json');
 
 async function start(m: typeof import('@svertik/engine/player')) {
   const { startStackProfile, stopStackProfile, createEngine, createPlayer, prepareScene, effectTypes, sceneEffectTypes, evaluateSceneVariables, describeSceneVariables } = m;

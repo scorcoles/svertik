@@ -55,6 +55,9 @@ AI agents can generate scenes to disk and evaluate or render them immediately wi
 # Render a scene to flat SVG
 pnpm svertik render scene.json -o out.svg
 
+# Play it in the browser (--edit: in the editor), on the local server, started if it isn't running
+pnpm svertik open scene.json
+
 # Render a high-resolution PNG with background colour
 pnpm svertik render scene.json -o out.png --scale 3 --background "#0d0d10"
 

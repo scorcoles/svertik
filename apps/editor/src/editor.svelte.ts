@@ -93,7 +93,7 @@ import { bakeSource } from './bake-adjust';
 import { compactJSON } from './exporters';
 import { positionKeyTimes, positionTracks } from './motion-path';
 import { browserStore, remember, type Recent, type RecentStore } from './recents';
-import { decodeState, encodeState, MAX_HASH, shortenState, shortLink, stateFromHash, uploadPreview, type ShareTarget } from './share';
+import { decodeState, encodeState, MAX_HASH, shortenState, shortLink, stateFromFile, stateFromHash, uploadPreview, type ShareTarget } from './share';
 
 export const registry = new Map<string, ModifierDef>(builtins.map((m) => [m.type, m as ModifierDef]));
 /** Effects that only live inside another one (Each › Shape, Field › Shape): in the menu only when what holds it is selected. */
@@ -4784,7 +4784,11 @@ export class Editor {
       // (Not there: the autosave this tab got from the other, if any, under an entry of its own.)
       this.#newRecent();
     }
-    let found = await stateFromHash(location.hash);
+    // (`svertik open --edit`, on the local server only: a scene's file.)
+    const file = import.meta.env.DEV ? new URLSearchParams(location.search).get('scene') : null;
+    if (file) history.replaceState(history.state, '', `${location.pathname}${location.hash}`);
+    const opened = file ? await stateFromFile(file) : null;
+    let found = opened ? { ...opened, mode: 's' as const } : await stateFromHash(location.hash);
     const fromLink = !!found;
     // A link that worked leaves the address bar; one that failed stays, so it can be retried.
     if (found) history.replaceState(history.state, '', `${location.pathname}${location.search}`);
