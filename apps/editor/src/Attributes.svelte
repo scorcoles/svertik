@@ -122,7 +122,7 @@
   );
   const def = $derived(m ? registry.get(m.type) : undefined);
   /** Whether a parameter that only counts in space (`in3d`) has what it counts on before this effect. */
-  const inSpace = (spec: ParamSpec) => !spec.in3d || (!!m && editor.in3d(m.id) === (spec.in3d === 'solid' ? 'solid' : 'cards'));
+  const inSpace = (spec: ParamSpec) => !spec.in3d || (spec.in3d === 'flat' ? !m || editor.in3d(m.id) !== 'solid' : !!m && editor.in3d(m.id) === (spec.in3d === 'solid' ? 'solid' : 'cards'));
   // No group: at the top. With groups: collapsible sections, in schema order.
   const main = $derived(
     Object.entries(def?.params ?? {}).filter(

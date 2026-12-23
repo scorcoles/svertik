@@ -1,15 +1,15 @@
 // What still has to be done to a solid's points (SolidBatch.bends), worked out in the vertex shader as the engine's bendsMove does.
 import { LAYER_SHIFT, MOST_CUTS, NOISE_GAIN, type SolidBend } from '@svertik/engine';
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
-import { abs, ceil, cross, Fn, mat3, dot, float, floor, int, ivec2, length, Loop, max, min, mix, normalize, select, step, texture, uint, vec3 } from 'three/tsl';
+import { abs, ceil, cos, cross, Fn, mat3, dot, float, floor, int, ivec2, length, Loop, max, min, mix, normalize, select, sin, step, texture, uint, vec3 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** The bends a shader does, for its key: their kinds, and how many layers each noise has. */
-export const bendLook = (bends: readonly SolidBend[] | undefined): string => (bends?.length ? `~${bends.map((b) => b.type === 'chisel' ? 'chisel' : `${b.type}${b.values[7]}`).join('~')}` : '');
+export const bendLook = (bends: readonly SolidBend[] | undefined): string => (bends?.length ? `~${bends.map((b) => b.type === 'noise' ? `noise${b.values[7]}` : b.type).join('~')}` : '');
 /** Reads that key back. */
-const bendsOf = (look: string): { chisel: boolean; layers: number }[] => look.split('~').slice(1).map((name) => ({ chisel: name === 'chisel', layers: Number(name.replace('noise', '')) || 0 }));
+const bendsOf = (look: string): { type: SolidBend['type']; layers: number }[] => look.split('~').slice(1).map((name) => ({ type: name.replace(/\d+$/, '') as SolidBend['type'], layers: Number(name.match(/\d+$/)?.[0] ?? 0) }));
 
 /** The planes of the chisels drawn: a row each, the one unused for longest giving its own to a new one. */
 const ROWS = 256;
@@ -64,6 +64,11 @@ function pressed(at: N, value: N, each?: (way: N, over: N) => void): void {
     at.subAssign(way.mul(max(0, over)));
   });
 }
+/** Turns a point about an axis through the middle, more the further along it. */
+function twisted(at: N, one: N, two: N): void {
+  const v: N = at.sub(one.xyz).toVar(), along: N = dot(v, two.xyz).toVar(), turn: N = along.mul(one.w).toVar(), c: N = cos(turn).toVar();
+  at.assign(one.xyz.add(v.mul(c)).add((cross(two.xyz, v) as N).mul(sin(turn))).add(two.xyz.mul(along.mul(c.oneMinus()))));
+}
 function noised(at: N, one: N, two: N, layers: number): void {
   const seed: N = uint(two.z), q: N = at.sub(one.xyz).mul(one.w).add(vec3(two.y, 0, 0)).toVar(), amount: N = two.x;
   for (let i = 0; i < layers; i++) {
@@ -76,7 +81,7 @@ function noised(at: N, one: N, two: N, layers: number): void {
 export interface Cut { at: N; normal: N; after: N; value: N }
 /** A point and what way its surface faces there, after the bends of `look`; `values`: two vec4 for each. */
 export function bent(look: string, values: readonly N[], point: N, normal: N, size: N): { at: N; normal: N; cut: Cut | null } {
-  const bends = bendsOf(look), last = bends.reduce((found, { chisel }, b) => (chisel ? b : found), -1);
+  const bends = bendsOf(look), last = bends.reduce((found, { type }, b) => (type === 'chisel' ? b : found), -1);
   // (Columns: where it goes and what way it leans; the same before the last chisel, and how it leans right after it.)
   const [all, more] = [0, 1].map((which) => (Fn(() => {
     // (Where two points beside it along the surface go says how it leans now; where a cut leaves a side no width, it leans as it did.)
@@ -84,10 +89,10 @@ export function bent(look: string, values: readonly N[], point: N, normal: N, si
     const e: N = size.mul(0.004).toVar(), points: N[] = [point, point.add(a.mul(e)), point.add(b.mul(e))].map((q: N) => q.toVar());
     const leaning = (): N => normalize((cross(points[1].sub(points[0]), points[2].sub(points[0])) as N).div(e.mul(e)).add(n.mul(0.03))).toVar();
     const kept: N[] = [];
-    bends.forEach(({ chisel, layers }, k) => {
+    bends.forEach(({ type, layers }, k) => {
       if (which && k > last) return;
       if (which && k === last) kept.push(points[0].toVar(), leaning());
-      for (const q of points) if (chisel) pressed(q, values[k * 2]!); else noised(q, values[k * 2]!, values[k * 2 + 1]!, layers);
+      for (const q of points) if (type === 'chisel') pressed(q, values[k * 2]!); else if (type === 'twist') twisted(q, values[k * 2]!, values[k * 2 + 1]!); else noised(q, values[k * 2]!, values[k * 2 + 1]!, layers);
     });
     return which ? mat3(kept[0], kept[1], leaning()) : mat3(points[0], leaning(), vec3(0, 0, 0));
   }) as N));

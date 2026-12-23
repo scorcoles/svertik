@@ -5,9 +5,9 @@ import { rng } from './random';
  * What moves the points of a solid's surface, in its own space: a kind and up to eight numbers, which the renderer
  * works out on the GPU (svertikGL, bends.ts) as `bendsMove` does here. Noise: least corner of its box (3), waves per px,
  * amount in px, evolution, seed (hashed to 24 bits), layers. Chisel: how many of its `planes` cut (the last one as deep as
- * what is left over a whole number) and how deep in px.
+ * what is left over a whole number) and how deep in px. Twist: the middle of its box (3), radians per px and the axis (3).
  */
-export interface SolidBend { type: 'noise' | 'chisel'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
+export interface SolidBend { type: 'noise' | 'chisel' | 'twist'; values: number[]; /** Four numbers each: which way it looks, as long as how deep it goes of the depth asked for (0–1), and how far out the solid reaches that way. The same array while they are the same. */ planes?: number[] }
 
 /** The most planes a Chisel cuts with. */
 export const MOST_CUTS = 64;
@@ -65,6 +65,12 @@ export function bendsMove(bends: readonly SolidBend[]): (x: number, y: number, z
           const over = (x * a + y * b + z * c) / deep - planes![o + 3]! + depth * deep * Math.min(1, count - i);
           if (over > 0) { x -= (a / deep) * over; y -= (b / deep) * over; z -= (c / deep) * over; }
         }
+        continue;
+      }
+      if (type === 'twist') {
+        const [mx, my, mz, rate, kx, ky, kz] = values as [number, number, number, number, number, number, number];
+        const a = x - mx, b = y - my, c = z - mz, along = a * kx + b * ky + c * kz, cos = Math.cos(along * rate), sin = Math.sin(along * rate), still = along * (1 - cos);
+        x = mx + a * cos + (ky * c - kz * b) * sin + kx * still; y = my + b * cos + (kz * a - kx * c) * sin + ky * still; z = mz + c * cos + (kx * b - ky * a) * sin + kz * still;
         continue;
       }
       const [x0, y0, z0, f, amount, evolution, seed, layers] = values;

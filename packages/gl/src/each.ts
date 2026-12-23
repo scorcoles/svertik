@@ -16,7 +16,7 @@ import {
   type Bounds, type ElementValues, type ExpressionContext, type Geometry, type Mat, type ModifierContext, type ModifierDef,
   type ArrangeMove, type ResolvedModifier, type Shape, type SubPath, type SwarmSettings,
 } from '@svertik/engine';
-import { attractPoint, attractionsOf, type DistanceGrid, edgeOf, liftPoint, liftView, spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
+import { SOLID_BENDERS, attractPoint, attractionsOf, type DistanceGrid, edgeOf, liftPoint, liftView, spherized, tunnelPoint, tunnelValues, type FieldPatch } from '@svertik/engine';
 import { flockDepths, flockPlaces, type FlockSpec } from './flock';
 import type { RopeSpec } from './ropes';
 import { tuning } from './tuning';
@@ -1888,6 +1888,8 @@ function deferredWarp(real: ModifierDef<any>, warp: (p: any, bounds: Bounds, ctx
     ...real,
     batches: true,
     apply(geo, p, ctx) {
+      // (A solid bends in space, on the GPU too: bends.ts.)
+      if (geo.solid3d?.shapes === geo.shapes && SOLID_BENDERS.has(real.type)) return real.apply(geo, p, ctx);
       const found = warp(p, ctx.bounds, ctx);
       return withWarps(geo, found && (Array.isArray(found) ? found : [found]), found === null, real.type, ctx, (g) => real.apply(g, p, ctx));
     },

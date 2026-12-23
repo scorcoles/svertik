@@ -925,9 +925,11 @@ export interface TwistParams {
   radius?: Num;
   /** Default 90. */
   angle?: Num;
+  /** Axis. Default "y". */
+  axis?: "x" | "y" | "z";
 }
 
-/** Twist. A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. */
+/** Twist. A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. A 3D solid is wrung along its Axis instead, as a rag or a barley-sugar column: Angle is the turn from one end to the other, its middle staying still. */
 export function twist(params?: TwistParams, ...rest: EffectRest<TwistParams>): Effect<TwistParams>;
 export function twist(name: string, params?: TwistParams, ...rest: EffectRest<TwistParams>): Effect<TwistParams>;
 export function twist(...args: unknown[]): Effect<TwistParams> { return effect<TwistParams>("twist", ...(args as [])); }
@@ -4704,7 +4706,7 @@ declare module './core' {
     /** Attractor. Pulls the drawing's points towards other objects (Targets, as they are now: they may be hidden or move), or towards Center when there are none. Strength is how hard, as a share of Reach; Repel pushes them away instead. Towards Outline (the default) measures from the targets' outlines: Repel clears their inside (all of it at full Strength) and keeps what is near away from their edges, the pull brings points onto the outline; Towards Center goes by the centre of each. Move › Elements (the default) shifts each element (Clone copy, letter, piece) whole, by where its centre goes: they gather or clear out without bending; Points bends the drawing itself. Dust's grains move whole: they leave a gap, never a smear. Reach (px) is how far it is felt, fading smoothly to nothing there. A point never goes past the target, and several targets pull one after another. Nothing is simulated. Nested in a Field with Contain › Points it acts only where the field is; after Rigid Pieces it moves each copy or piece whole instead of bending it. In svertikGL it is a GPU warp, after a Clone or Dust too. */
     attractor(params?: AttractorParams, ...rest: EffectRest<AttractorParams>): this;
     attractor(name: string, params?: AttractorParams, ...rest: EffectRest<AttractorParams>): this;
-    /** Twist. A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. */
+    /** Twist. A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. A 3D solid is wrung along its Axis instead, as a rag or a barley-sugar column: Angle is the turn from one end to the other, its middle staying still. */
     twist(params?: TwistParams, ...rest: EffectRest<TwistParams>): this;
     twist(name: string, params?: TwistParams, ...rest: EffectRest<TwistParams>): this;
     /** Bend. Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪). */

@@ -12,7 +12,7 @@
   import { BUNDLED, ensureFont, loadBundled } from './fonts';
   // The version, from one place: the editor's package.json.
   import { version } from '../package.json';
-  import { IconButton, formulaEditor } from '@svertik/ui';
+  import { Icon, IconButton, formulaEditor } from '@svertik/ui';
   import Canvas from './Canvas.svelte';
   import { DEFAULT_CANVAS, Editor, locateModifier, locateNode, modifierTypes } from './editor.svelte';
   import { providePalettes } from '@svertik/ui';
@@ -87,6 +87,11 @@
     consoleDock = dock;
     panelMaximized = false;
     try { localStorage.setItem('svertik.console.dock', dock); } catch { /* the browser keeps none */ }
+  }
+  /** The status bar's view buttons. The Layers panel comes up unfolded, on its tab. */
+  function toggleView(key: 'showGrid' | 'showRulers' | 'smartGuides' | 'showPresets' | 'showLayers') {
+    editor[key] = !editor[key];
+    if (key === 'showLayers' && editor.showLayers) { editor.layersOpen = true; inspectorTab = 'stack'; }
   }
   const consoleRight = $derived(diagnosticsOpen && consoleDock === 'right');
   // The notes can live in the same right-hand column (one above the other when both are there).
@@ -1036,6 +1041,18 @@
         {/if}
         {@render diagnosticsToggle()}
       </div>
+      <!-- What the workspace shows (the same as svertik → View), at the right end. -->
+      <div class="view-toggles" role="group" aria-label={t('View')}>
+        {#each [
+          { key: 'showGrid', icon: 'grid', label: t('Grid') },
+          { key: 'showRulers', icon: 'rulers', label: t('Rulers') },
+          { key: 'smartGuides', icon: 'snap', label: t('Smart guides') },
+          { key: 'showPresets', icon: 'presets', label: t('Show presets') },
+          { key: 'showLayers', icon: 'layer', label: t('Layers panel') },
+        ] as const as { key, icon, label } (key)}
+          <button type="button" aria-pressed={editor[key]} aria-label={label} title={label} onclick={() => toggleView(key)}><Icon name={icon} /></button>
+        {/each}
+      </div>
     {:else if editor.scene}
       <div class="status-actions">{@render diagnosticsToggle()}</div>
     {/if}
@@ -1168,6 +1185,13 @@
   .status-actions button:hover { color: var(--sv-text-primary); border-color: var(--sv-text-muted); }
   .status-actions button[aria-pressed='true'] { color: var(--sv-accent-text); border-color: var(--sv-accent-fill); }
   :global([data-sv-theme='light']) .status-actions button[aria-pressed='true'] { color: #000; background: var(--sv-accent-fill); border-color: #256f60; }
+  .view-toggles { display: flex; flex: none; align-items: center; margin-left: auto; }
+  .view-toggles button { display: grid; place-items: center; width: 22px; height: 20px; padding: 0; color: var(--sv-text-muted); background: none; border: 0; cursor: pointer; }
+  .view-toggles button:hover { color: var(--sv-text-primary); }
+  /* On: a quiet green, half way to the grey of those that are off. */
+  .view-toggles button[aria-pressed='true'] { color: color-mix(in srgb, var(--sv-accent-text) 50%, var(--sv-text-muted)); }
+  .view-toggles button[aria-pressed='true']:hover { color: var(--sv-accent-text); }
+  .view-toggles :global(.sv-icon) { width: 14px; height: 14px; }
   .console-toggle .badge { margin-left: 4px; color: var(--sv-signal-warning); font-variant-numeric: tabular-nums; }
   .console-toggle .badge[data-errors] { color: var(--sv-signal-error); }
   .video-export {

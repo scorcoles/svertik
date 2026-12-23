@@ -10,7 +10,7 @@ Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid i
 | --- | --- | --- | --- | --- |
 | `amount` | number | `0.03` | min 0, step 0.005 | fraction of the drawing size |
 | `scale` | number | `4` | min 0.1, step 0.1 | label: Frequency |
-| `layers` | number | `1` | min 1, max 6, step 1 |  |
+| `layers` | number | `1` | min 1, max 6, step 1 | only on a 3D solid |
 | `evolution` | number | `0` | step 0.01 | group: Variation |
 | `seed` | seed | `1` | integer | group: Variation |
 

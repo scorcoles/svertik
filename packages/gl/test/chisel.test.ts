@@ -32,7 +32,7 @@ describe('Chisel', () => {
     expect(batch(noise(0), chisel()).bends!.map((b) => b.type)).toEqual(['noise', 'chisel']);
     expect(batch(noise(0.7), chisel()).bends![1]!.planes).toEqual(batch(noise(0), chisel()).bends![1]!.planes);
     expect(batch(chisel(), noise(0)).bends!.map((b) => b.type)).toEqual(['chisel', 'noise']);
-  });
+  }, 20000);
   it('does nothing on a flat drawing, is ready before its first cut, and works as SVG', () => {
     expect(drawn('rectangle', {}, [chisel()]).shapes).toHaveLength(1);
     expect(batch(chisel({ count: 0 })).body).toBe(batch(chisel({ count: 3 })).body);

@@ -557,10 +557,11 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `strength`: number, default `0.5`, 0..1
    - `repel`: boolean, default `false`, not animatable
    - `reach`: number, default `300`, 1..4000, px
-6. **`twist`** (Twist, menu Deform): A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius.
-   - `center`: point, default `[0.5,0.5]`, fraction
-   - `radius`: number, default `0.6`, 0..2, fraction
+6. **`twist`** (Twist, menu Deform): A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. A 3D solid is wrung along its Axis instead, as a rag or a barley-sugar column: Angle is the turn from one end to the other, its middle staying still.
+   - `center`: point, default `[0.5,0.5]`, fraction, not on a 3D solid
+   - `radius`: number, default `0.6`, 0..2, fraction, not on a 3D solid
    - `angle`: angle, default `90`
+   - `axis`: "x" | "y" | "z", default `"y"`, not animatable, only on a 3D solid
 7. **`bend`** (Bend, menu Deform): Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪).
    - `angle`: angle, default `90`
    - `axis`: "horizontal" | "vertical", default `"horizontal"`, not animatable
@@ -630,7 +631,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
 17. **`noise`** (Noise, menu Deform): Moves each point with smooth noise: an organic, hand-drawn look. On a 3D solid it moves the whole surface in space, lit as it is then, and Layers adds finer noise over it, each layer twice as fine and half as strong: stones, clay, dented metal.
    - `amount`: number, default `0.03`, 0..∞, fraction
    - `scale` (**Frequency**): number, default `4`, 0.1..∞
-   - `layers`: number, default `1`, 1..6
+   - `layers`: number, default `1`, 1..6, only on a 3D solid
    - `evolution`: number, default `0`
    - `seed`: seed, default `1`
 18. **`roughen`** (Roughen, menu Deform): Fractal edges on any drawing: `organic` tears the outline (midpoint displacement, like a coastline or torn paper); `koch` turns each segment into a Koch peak, `iterations` times. Curves become straight segments.
@@ -920,7 +921,7 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `at`: "end" | "start" | "both", default `"end"`, not animatable
    - `shape`: "dot" | "object", default `"dot"`, not animatable
    - `target` (**Object**): node, default `""`, only when `shape` is `object`
-   - `orient`: "viewer" | "surface" | "along", default `"viewer"`, not animatable
+   - `orient`: "viewer" | "surface" | "along", default `"viewer"`, not animatable, only on the copies of a Clone 3D
    - `turn`: boolean, default `true`, only when `shape` is `object` and `orient` is `viewer`
    - `size`: number, default `8`, 0..400, px
    - `paint`: "stroke" | "color", default `"stroke"`, not animatable, only when `shape` is `dot`
@@ -2536,6 +2537,10 @@ The solid is cut once into triangles fine enough for its Frequency and Layers (6
 ### Chisel (flat cuts)
 
 After a solid, `chisel` (3D menu) strikes it flat here and there, as a stone is dressed: each of its `count` cuts (Cuts, up to 64) takes off what stands out of a plane, at most `depth` (a fraction of the solid's largest side) into it, some less. The planes are spread all round it, so a few already shape it, and `seed` changes where they fall. A fraction of a cut is one that has not got as deep yet: animate `count` to hew it blow by blow. It works as Noise on solids does: on the GPU, one solid still, animating Cuts or Depth costs next to nothing, and svertikGL finds the edges between cuts at each pixel. It chains with Noise in any order. A rock: a `sphere`, Noise `{ "amount": 0.12, "scale": 1.6, "layers": 3 }` (its lumps), Chisel `{ "count": 18, "depth": 0.12 }`, Noise `{ "amount": 0.012, "scale": 7, "layers": 3 }` (its grain). On a long, thin solid (an extruded text) only what is on its outside is cut.
+
+### Twist on solids (columns, drills)
+
+After a solid, `twist` wrings it along its own `axis` (`x`, `y` or `z`, solids only; `y`, up and down, by default) instead of whirling the picture: `angle` is the whole turn from one end to the other, half each way, so the middle stays still. Center and Radius don't count there. It works as Noise on solids does, and chains with it and with Chisel: animating Angle costs next to nothing and never cuts the solid again. A barley-sugar column: a tall `prism` of 4 sides or an extruded star along `z`, Twist `{ "angle": 360 }`. A ball or a cylinder twisted about its own axis looks the same but for what is painted on it.
 
 ### Bevel (round or flat edges)
 

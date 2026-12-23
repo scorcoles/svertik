@@ -11,7 +11,7 @@ A round dot at the ends of every open path: At chooses its end, its start or bot
 | `at` | enum | `"end"` | `end`, `start`, `both` | not animatable |
 | `shape` | enum | `"dot"` | `dot`, `object` | not animatable |
 | `target` | node | `""` | id of another node | only when `shape` is `object`; label: Object |
-| `orient` | enum | `"viewer"` | `viewer`, `surface`, `along` | not animatable |
+| `orient` | enum | `"viewer"` | `viewer`, `surface`, `along` | not animatable; only on the copies of a Clone 3D |
 | `turn` | boolean | `true` |  | only when `shape` is `object` and `orient` is `viewer` |
 | `size` | number | `8` | min 0, max 400, step 0.5 | unit: px |
 | `paint` | enum | `"stroke"` | `stroke`, `color` | not animatable; only when `shape` is `dot` |

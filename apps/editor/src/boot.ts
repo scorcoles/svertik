@@ -22,13 +22,15 @@ export async function startBoot() {
   // Static texts of index.html (ours, so their markup can be translated as it is).
   for (const el of document.querySelectorAll<HTMLElement>('[data-i18n]')) el.innerHTML = t(el.innerHTML.trim());
   const notice = document.getElementById('mobile-notice');
-  if (notice && getComputedStyle(notice).display !== 'none') {
-    await new Promise<void>((resolve) => {
+  if (notice) {
+    // (Listening even if it isn't seen now: a window made narrow later brings it up.)
+    const dismissed = new Promise<void>((resolve) => {
       document.getElementById('mobile-notice-continue')!.addEventListener('click', () => {
         notice.hidden = true;
         resolve();
       }, { once: true });
     });
+    if (getComputedStyle(notice).display !== 'none') await dismissed;
   }
   await runStages(BOOT_STAGES.map((stage) => ({ ...stage, label: t(stage.label) })), async () => {
     const { default: App } = await import('./App.svelte');

@@ -71,8 +71,8 @@ export const ES_EFFECTS: Record<string, string> = {
   'Marks each current element as a rigid piece. Amount blends normal pointwise deformation with whole-piece motion: 0 bends normally, 1 preserves the piece shape. Nested Transform and Transform 3D wait until a downstream deformer actually moves the piece. Transform 3D also moves each piece along camera Z, projecting that depth into scale. Nest Color, Tint, Opacity, Paint, Gradient or Feather to style pieces individually; Pivot sets the shared rotation anchor.':
     'Marca cada elemento actual como una pieza rígida. Amount mezcla la deformación normal punto a punto con el movimiento de la pieza entera: 0 dobla con normalidad, 1 conserva la forma de la pieza. Transform y Transform 3D anidados esperan a que un deformador posterior mueva de verdad la pieza. Transform 3D también mueve cada pieza en el eje Z de la cámara y convierte esa profundidad en escala. Anida Color, Tint, Opacity, Paint, Gradient o Feather para dar estilo a cada pieza; Pivot fija el ancla de giro común.',
   // twist
-  'A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius.':
-    'Un remolino: gira más cuanto más cerca del centro está un punto, y nada en el borde del radio.',
+  'A whirl: turns more the closer a point is to the center, and nothing at the edge of the radius. A 3D solid is wrung along its Axis instead, as a rag or a barley-sugar column: Angle is the turn from one end to the other, its middle staying still.':
+    'Un remolino: gira más cuanto más cerca del centro está un punto, y nada en el borde del radio. Un sólido 3D se retuerce a lo largo de su Eje, como un trapo o una columna salomónica: Angle es el giro de un extremo al otro, y el medio se queda quieto.',
   // bend
   'Curves the drawing like a sheet: the chosen axis becomes an arc of `angle` degrees. Positive angles bend the ends down (∩), negative ones up (∪).':
     'Curva el dibujo como una lámina: el eje elegido se convierte en un arco de `angle` grados. Los ángulos positivos doblan los extremos hacia abajo (∩) y los negativos hacia arriba (∪).',

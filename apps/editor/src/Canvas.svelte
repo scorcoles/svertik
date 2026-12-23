@@ -11,6 +11,7 @@
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
   import { hatchObjectAt } from './hit-regions';
+  import { hiddenIds } from './layer-of';
   import { CORNER_BOX, CORNER_SIZE, cornerTypes, drawingGizmo, gizmoFor, solidShapeGizmo, solidShapeGizmoDefaults, solidShapeTypes, solidSizeGizmo, gizmoReadout, type Drag, type Gizmo } from './gizmos';
   import PathEdit from './PathEdit.svelte';
   import MotionPath from './MotionPath.svelte';
@@ -698,7 +699,7 @@
     const shown = (s: (typeof params)[string]) =>
       !s.showIf || Object.entries(s.showIf).every(([o, allowed]) => allowed.includes(String(m.params?.[o] ?? params[o]?.default)));
     return Object.entries(params)
-      .filter(([, s]) => s.type === 'point' && s.handle !== false && (!nested || s.whole) && shown(s))
+      .filter(([, s]) => s.type === 'point' && s.handle !== false && (!nested || s.whole) && shown(s) && (s.in3d !== 'flat' || editor.in3d(m.id) !== 'solid'))
       .map(([name, s]) => ({ name, label: s.label ?? name, from: s.from, px: s.handle === true && (s as { unit?: string }).unit === 'px' }));
   });
 
@@ -849,8 +850,9 @@
   function snapTargets(excluded: Set<string>): SnapFeatures {
     const x = [...(editor.scene?.guides?.x ?? [])], y = [...(editor.scene?.guides?.y ?? [])];
     if (editor.smartGuides) {
+      const hidden = hiddenIds(editor.scene?.objects ?? []);
       for (const [id, info] of nodes) {
-        if (excluded.has(id) || info.kind === 'effector' || info.kind === 'camera' || info.box.width + info.box.height === 0) continue;
+        if (excluded.has(id) || hidden.has(id) || info.kind === 'effector' || info.kind === 'camera' || info.box.width + info.box.height === 0) continue;
         const b = info.box;
         x.push(b.x, b.x + b.width / 2, b.x + b.width);
         y.push(b.y, b.y + b.height / 2, b.y + b.height);
@@ -1880,7 +1882,8 @@
     if (cornerTypes.has(m.type)) return drawingGizmo(m.type, liveParams(m), refBox(info));
     const doc = editor.scene?.document;
     const frame = doc ? { x: (doc.x ?? 0) - doc.width / 2, y: (doc.y ?? 0) - doc.height / 2, width: doc.width, height: doc.height } : undefined;
-    const g = gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
+    // (Twist's circle and arc are the whirl's: a solid is wrung along an axis.)
+    const g = m.type === 'twist' && editor.in3d(m.id) === 'solid' ? null : gizmoFor(m.type, liveParams(m), refBox(info), info.matrix, frame);
     // Gravity on solids: the room they fall in, in perspective, instead of the flat floor line; dragging its floor
     // (or the handle) moves it up and down. (Its turn is a flat floor's: not there.)
     const room = m.type === 'gravity' && editor.infos ? gravityRoom(m.id) : undefined;

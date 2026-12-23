@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, validateScene, type GroupNode, type SceneV1 } from '@svertik/engine';
+import { builtins, validateScene, type GroupNode, type SceneNode, type SceneV1 } from '@svertik/engine';
 import { Editor } from './editor.svelte';
+import { hiddenIds } from './layer-of';
 
 const withShape = () => {
   const e = new Editor();
@@ -151,5 +152,13 @@ describe('renaming keeps scene.object references', () => {
     expect(formula()).toBe('scene.object.esfera.x + scene.object.esfera.giro.angle');
     e.undo();
     expect(formula()).toBe('scene.object.esfera.x + scene.object.esfera.twist.angle');
+  });
+});
+
+describe('hiddenIds', () => {
+  it('has hidden objects and all that a hidden layer holds', () => {
+    const at = (id: string, more: object = {}) => ({ kind: 'group', id, name: id, stack: [], children: [], ...more }) as unknown as SceneNode;
+    const objects = [at('text', { layer: true, children: [at('title'), at('off', { visible: false })] }), at('art', { layer: true, visible: false, children: [at('rocks', { children: [at('rock')] })] })];
+    expect([...hiddenIds(objects)]).toEqual(['off', 'art', 'rocks', 'rock']);
   });
 });
