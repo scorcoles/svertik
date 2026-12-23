@@ -700,6 +700,7 @@ export const ES: Record<string, string> = {
   'Back to the editor (Esc)': 'Volver al editor (Esc)',
   'Esc goes back to the editor, D shows debug and W the wire.': 'Esc vuelve al editor, D muestra la depuración y W el wire.',
   'Per copy': 'Por copia',
+  'Through': 'Atraviesa',
   'Add a per-copy value': 'Añadir un valor por copia',
   'Add a parameter…': 'Añadir un parámetro…',
   'Parameter': 'Parámetro',

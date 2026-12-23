@@ -1,6 +1,6 @@
 // A solid drawn whole (the engine's solidshape.ts): its mesh stays on the GPU, where it is turned, lit at each pixel and
 // seen through its camera, so that turning one costs no more than writing a few numbers.
-import { bendLook, bendValues, bent, cutNormal } from './bends';
+import { bendLook, bendValues, bent, bentUpTo, cutNormal } from './bends';
 import { LIGHT_DEFAULTS, parseColor, type Face, type FinishFill, type Shape, type SolidBatch } from '@svertik/engine';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LessEqualDepth, NoBlending, ShapeUtils, Texture, Vector2, Vector4, type MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -281,7 +281,7 @@ export function solidAlpha(shape: Shape, batch: SolidBatch): number {
 }
 
 /** Which shader a solid takes: under a bulb, cut by the flat drawings it goes through, in a map of blur. */
-export const solidLook = (shape: Shape, batch: SolidBatch, bumpy = false): string => `${bumpy ? 'bump:' : ''}${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}${bendLook(batch.bends)}`;
+export const solidLook = (shape: Shape, batch: SolidBatch, bumpy = false, through?: number): string => `${bumpy ? 'bump:' : ''}${through === undefined ? '' : `deep${through}:`}${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}${bendLook(batch.bends)}`;
 
 /** A Material's values, and the picture its glass looks through: what is behind it, as large as what is painted (`px`: one unit of the page across and down it). */
 export interface Finish { u: ReliefUniforms; glass: N; print: N; bend: N; back: N; px: N; set(fill: FinishFill): void }
@@ -317,7 +317,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
   const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
   const bulb = look.includes('bulb'), toned = look.includes('tone'), many = look.includes('many'), cut = look.includes('cut'), bends = look.includes('~');
   // (A copy's place first: turned and moved, never stretched.)
-  const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], fold = bends ? bent(look, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => u[`bend${i}` as 'bend0']), positionGeometry as N, attribute('normal', 'vec3') as N, u.middle.w) : null;
+  const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], values = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => u[`bend${i}` as 'bend0']), fold = bends ? bent(look, values, positionGeometry as N, attribute('normal', 'vec3') as N, u.middle.w) : null;
   const source: N = vec4(fold ? fold.at : (positionGeometry as N), 1), leaning: N = fold ? fold.normal : (attribute('normal', 'vec3') as N);
   const own = (n: N): N => (many ? vec3(...(rows.map((row) => dot(row.xyz, n)) as [N, N, N])) : n);
   const local: N = many ? vec4(...(rows.map((row) => dot(row, source)) as [N, N, N]), 1) : source, side: N = attribute('side', 'vec4'), distance: N = u.camera.z;
@@ -341,7 +341,9 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
   const seenAt: N = bulb || bumps ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
   // (Which copy this is, for a paint that differs from copy to copy: one liquid each.)
   const copyIndex: N = many ? varying(float(instanceIndex)) : float(0);
-  const seenPlace: N = colour ? varying((attribute('sheet', 'vec3') as N).mul(near)) : null, paint: N = colour || toned ? null : varying(attribute('paint', 'vec3') as N);
+  // (Through: what is laid on it is read in space, where the point is after the bends that come before.)
+  const deep = /deep(\d+):/.exec(look), inside: N = deep && colour ? varying(bentUpTo(look, values, positionGeometry as N, Number(deep[1])).sub(u.middle.xyz).mul(near)) : null;
+  const seenPlace: N = colour && !inside ? varying((attribute('sheet', 'vec3') as N).mul(near)) : null, laidAt = (): N => (inside ? inside.div(nearness) : seenPlace.xy.div(seenPlace.z)), paint: N = colour || toned ? null : varying(attribute('paint', 'vec3') as N);
   if (way === 'copies') {
     // The copy's middle (`middle`: one copy's, in its own space, and half its size) where it is seen, and how large.
     const mid: N = vec4(u.middle.xyz, 1);
@@ -377,7 +379,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
     }
     if (bumps) {
       // (How its height changes a pixel across and a pixel down, whatever way the pattern lies there: Mikkelsen's bump mapping.)
-      const p: N = seenAt.div(nearness).toVar(), q: N = seenPlace.xy.div(seenPlace.z).toVar(), dx: N = dFdx(q).toVar(), dy: N = dFdy(q).toVar();
+      const p: N = seenAt.div(nearness).toVar(), q: N = laidAt().toVar(), dx: N = dFdx(q).toVar(), dy: N = dFdy(q).toVar();
       const far = (by: N): N => (bumps.step ? max(1, bumps.step.div(max(length(by), 1e-6))) : float(1)), reach: N = vec2(far(dx), far(dy)).toVar();
       // (Its height here, across and down, read in a loop: the pattern is in the shader once, which builds sooner.)
       const heights: N = vec3(0, 0, 0).toVar();
@@ -390,7 +392,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
       n.assign(normalize(n.mul(max(abs(det), 1e-9)).sub(slope)));
     }
     if (finish) {
-      const laid: N = (colour ? colour(seenPlace.xy.div(seenPlace.z), copyIndex) : paint).toVar(), own: N = covers ? laid.xyz : laid, lamp: N = u.tint.xyz.mul(reach);
+      const laid: N = (colour ? colour(laidAt(), copyIndex) : paint).toVar(), own: N = covers ? laid.xyz : laid, lamp: N = u.tint.xyz.mul(reach);
       // (Right at its edge a slope is as good as guessed, and everything there is stretched without end.)
       n.assign(normalize(vec3(n.xy, max(n.z, 0.16))));
       const { base, film, highlight, mirror, fresnel } = surface(own, n, { ...finish.u, light: sun, tint: lamp, ambient });
@@ -428,7 +430,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
     const shine: N = max(0, pow(max(0, dot(n, half)), 32).sub(pow(max(0, half.z), 32))).mul(u.look.x).mul(u.look.z);
     const k: N = min(lit, 1.6).sub(1).mul(u.look.z).toVar();
     // (Less light darkens its colour; more takes it towards the light's.)
-    if (colour) return (covers ? colour(seenPlace.xy.div(seenPlace.z), copyIndex).xyz : colour(seenPlace.xy.div(seenPlace.z), copyIndex)).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
+    if (colour) return (covers ? colour(laidAt(), copyIndex).xyz : colour(laidAt(), copyIndex)).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
     return mix(paint.mul(k.add(1)), mix(paint, u.tint.xyz, k.mul(0.6)), step(0, k)).add(u.tint.xyz.mul(shine)).clamp(0, 1);
   })();
   if (clear) {

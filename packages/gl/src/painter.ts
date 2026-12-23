@@ -13,7 +13,8 @@
 //   mesh, a "sheet": their triangles stay on the GPU, each vertex saying which shape it is of, and a small table
 //   (a row per shape: its matrix and colours) is all that is written each frame. three's cost is per mesh drawn.
 // - Anything else is built for its frame only.
-import { bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, solidBatchOf, type SolidBatch, type FinishFill, type Geometry, type InstanceRef, type Mat, type Shape, type ShapeDeform, type SubPath, type TextureFill } from '@svertik/engine';
+import { throughSample } from './texture3d';
+import { bakedOf, bounds, imageFillMatrix, instanceOf, invert, isPendingCopy, multiply, parseColor, solidBatchOf, type SolidBatch, type FinishFill, type Geometry, type InstanceRef, type Mat, type Shape, type ShapeDeform, type SubPath, type TextureFill } from '@svertik/engine';
 import {
   AlwaysStencilFunc, BackSide, Color, CustomBlending, OneFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, DecrementWrapStencilOp, DynamicDrawUsage, FrontSide, Group, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InvertStencilOp, KeepStencilOp, ShapeUtils, Vector2, Matrix4, Mesh, Sphere, DataTexture, FloatType, NearestFilter, RGBAFormat, BufferAttribute, BufferGeometry as Geometry3, NotEqualStencilFunc, ReplaceStencilOp, ZeroStencilOp, type BufferGeometry,
@@ -1792,7 +1793,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           const built = paint ? ('spec' in paint ? ofLiquid(paint) : 'subpaths' in paint ? ofPicture(paint) : ofPattern(paint)) : null, looks = built?.solids ?? solidLooks;
           let finished = fill && finishes.get(fill);
           if (fill && !finished) finishes.set(fill, (finished = finishOf(fill)));
-          const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', bumpy = !!built && bump > 0, dressed = bumpy ? solidLook(shape, batch, true) : look, own3 = finished ? `${dressed}|${way}|${built ? paintId(built) : ''}` : `${dressed}|${way}`, kept = finished?.looks ?? looks;
+          const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', bumpy = !!built && bump > 0, fillOf = built && 'fill' in built ? built.fill : null, through = fillOf?.through === undefined ? undefined : Math.min(batch.bends?.length ?? 0, Math.max(0, fillOf.through - bakedOf(batch.body))), dressed = bumpy || through !== undefined ? solidLook(shape, batch, bumpy, through) : look, own3 = finished ? `${dressed}|${way}|${built ? paintId(built) : ''}` : `${dressed}|${way}`, kept = finished?.looks ?? looks;
           let material = kept.get(own3);
           if (!material) {
             const tiles = built && 'sim' in built ? (paint as Liquid).spec.tiles : undefined;
@@ -1802,8 +1803,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
               const k: N = copy.mod(tiles.count), col: N = k.mod(tiles.cols), row: N = k.div(tiles.cols).floor();
               return at.add(vec2(col.mul(tiles.step[0]), row.mul(tiles.step[1])));
             };
-            const on = !built ? undefined : 'sim' in built ? (at: N, copy: N) => built.sim.inks!.colour(tiled(at, copy)) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N) => patternColour(built.fill, built.u, at);
-            const bumps: Laid | undefined = !built || !bumpy ? undefined : 'sim' in built ? { height: (at, copy) => built.sim.inks!.height(tiled(at, copy)), step: built.sim.inks!.step } : 'picture' in built ? { height: (at) => built.picture.height(at), step: built.picture.step } : { height: (at) => patternHeight(built.fill, built.u, at) };
+            const on = !built ? undefined : 'sim' in built ? (at: N, copy: N) => built.sim.inks!.colour(tiled(at, copy)) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N) => (through === undefined ? patternColour(built.fill, built.u, at) : throughSample(built.fill, built.u, at).colour);
+            const bumps: Laid | undefined = !built || !bumpy ? undefined : 'sim' in built ? { height: (at, copy) => built.sim.inks!.height(tiled(at, copy)), step: built.sim.inks!.step } : 'picture' in built ? { height: (at) => built.picture.height(at), step: built.picture.step } : { height: (at) => (through === undefined ? patternHeight(built.fill, built.u, at) : throughSample(built.fill, built.u, at).height) };
             kept.set(own3, (material = solidMaterial(dressed, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way, !!built && 'picture' in built, bumps)));
             made++;
           }

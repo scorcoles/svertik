@@ -119,7 +119,7 @@ function noise3(p: N): N {
 }
 
 /** Smooth noise along a line, 0–1; `k` picks another one. */
-function noise1(x: N, k: N): N {
+export function noise1(x: N, k: N): N {
   const i: N = floor(x).toVar(), f: N = fract(x).toVar();
   return mix(hash(vec2(i, k)), hash(vec2(i.add(1), k)), f.mul(f).mul(f.mul(-2).add(3)));
 }
@@ -162,20 +162,20 @@ function fbm(p: N, t: N, octaves: number): N {
 const topOf = (field: N, at: N, of: 'a' | 'b'): N => select(at.z.greaterThan(0.5), field.sample(at.xy).level(0)[of], float(1));
 
 /** The colour `v` (0–1) runs through: the list as a gradient. */
-function ramp(u: TextureUniforms, v: N): N {
+export function ramp(u: TextureUniforms, v: N): N {
   const k: N = v.clamp(0, 1).mul(u.count.sub(1)).toVar();
   return mix(entry(u, k), entry(u, k.add(1)), fract(k));
 }
 
 /** A value steepened by Contrast around its middle. */
-const contrasted = (u: TextureUniforms, v: N): N => v.sub(0.5).mul(u.contrast).add(0.5);
+export const contrasted = (u: TextureUniforms, v: N): N => v.sub(0.5).mul(u.contrast).add(0.5);
 
 /**
  * How much of a pixel is inside a band: `f`, how far it is from the band's middle (0–1, 1 halfway to the next), `soft`,
  * what the edge is smoothed over. The smoothing stays within the band's range, so at Amount 0 nothing is left of the
  * bands and at 1 nothing of the gaps.
  */
-const bandAt = (amount: N, soft: N, f: N): N => {
+export const bandAt = (amount: N, soft: N, f: N): N => {
   const edge: N = mix(soft.negate(), soft.add(1), amount).toVar();
   return float(1).sub(smoothstep(edge.sub(soft), edge.add(soft), f));
 };
@@ -351,7 +351,7 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
       // Your formula of pixel.x, y (in cells, after Warp), r, a (polar) and t (Evolution): a value through the colours.
       // (pixel.d: the distance field where this point of the drawing is, 0 on the outline, 1 at the deepest.)
       const inside: N = readsDepth(look) ? depthAt() : float(0);
-      const v: N = look.formula ? customValue(look.formula, q, t, inside) : float(0.5);
+      const v: N = look.formula ? customValue(look.formula, vec3(q, 0), t, inside) : float(0.5);
       const level: N = contrasted(u, v).toVar();
       return { colour: ramp(u, level), height: level };
     }
@@ -372,10 +372,10 @@ export function patternSample(look: TextureLook, u: TextureUniforms, p: N): { co
  * (0 on it, 1 at the deepest point). Its math functions are the GPU's; noise(x, y?, z?) is smooth noise in −1…1
  * and random(lo, hi, seed?) a hash of its seed. Anything else reads as 0 (the engine only passes formulas that parse).
  */
-function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
+export function customValue(source: string, q: N, t: N, inside: N = float(0)): N {
   let tree: ExpressionTree;
   try { tree = parseExpression(source); } catch { return float(0.5); }
-  const vars: Record<string, N> = { 'pixel.x': q.x, 'pixel.y': q.y, 'pixel.r': length(q), 'pixel.a': atan(q.y, q.x), 'pixel.t': t, 'pixel.d': inside, pi: float(Math.PI), e: float(Math.E) };
+  const vars: Record<string, N> = { 'pixel.x': q.x, 'pixel.y': q.y, 'pixel.z': q.z ?? float(0), 'pixel.r': length(vec2(q.x, q.y)), 'pixel.a': atan(q.y, q.x), 'pixel.t': t, 'pixel.d': inside, pi: float(Math.PI), e: float(Math.E) };
   const unit = (v: N): N => min(float(1), max(float(0), v));
   const go = (node: ExpressionTree): N => {
     switch (node.kind) {

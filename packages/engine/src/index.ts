@@ -64,7 +64,7 @@ export { transformGeo } from './document';
 export { LIGHT_DEFAULTS } from './scene';
 export { FIELD_CELLS, type SolidField, type SolidWall } from './solidfield';
 export { bendsMove, LAYER_SHIFT, MOST_CUTS, NOISE_GAIN, type SolidBend } from './solidbend';
-export { settled } from './solidmesh';
+export { bakedOf, settled } from './solidmesh';
 export { asFaces, isOneSolid, noteSolidFaces, solidBatchOf, solidsApart, takeSolidFaces, type SolidBatch } from './solidshape';
 export { solidOutlines } from './modifiers/gravity-collisions';
 export { gravityPull } from './modifiers/gravity';

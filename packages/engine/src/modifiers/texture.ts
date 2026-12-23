@@ -1,4 +1,5 @@
 import { repaintedSolid } from '../liquid3d';
+import { bakedOf } from '../solidmesh';
 import { asFaces } from '../solidshape';
 import { parseExpression, PIXEL_FIELDS } from '../expression';
 import { TEXTURE_PATTERNS } from '../geometry';
@@ -16,7 +17,7 @@ const RAMPS = ['noise', 'smoke', 'marble', 'wood', 'strata', 'bubbles', 'custom'
  * Voronoi, Stripes, Rings, Contours, Dots, Smoke, Marble, Wood, Strata, Caustics, Glitter, or Custom: a formula of your own), in the
  * colours of its list. Warp bends any of them with noise; Evolution makes them move. Local: in the drawing's own frame, so it goes along with each shape
  * (each Clone copy its own); World: in document coordinates, one pattern the shapes are windows on. SVG and other
- * exports draw the fill colour instead.
+ * exports draw the fill colour instead. Through, on a solid: the pattern in space, its surface a cut through it.
  */
 export const texture = defineModifier({
   type: 'texture',
@@ -25,6 +26,7 @@ export const texture = defineModifier({
   params: {
     pattern: { type: 'enum', default: 'voronoi', options: PATTERNS, label: 'Pattern', animatable: false },
     mapping: { type: 'enum', default: 'local', options: ['local', 'world'] as const, label: 'Mapping', animatable: false },
+    through: { type: 'boolean', default: false, label: 'Through', animatable: false, in3d: 'solid' },
     colors: { type: 'palette', default: ['#111114', '#ff5a36', '#f3ece0', '#09fdd1'], label: 'Colors', animatable: false },
     size: { type: 'number', default: 40, min: 1, max: 600, step: 1, unit: 'px', label: 'Size', group: 'Transform', sliderCurve: 'quadratic' },
     rotation: { type: 'angle', default: 0, label: 'Rotation', group: 'Transform' },
@@ -79,7 +81,9 @@ export const texture = defineModifier({
     // On a solid it is on the solid itself, which stays one for what follows (a Clone 3D, a 3D camera).
     const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
     if (solid && !copyStep && fill.mapping === 'local' && (!p.blend || p.blend === 'normal') && p.opacity >= 1) {
-      return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: fill }), undefined, `texture${JSON.stringify(fill)}`);
+      // (Through: at the points it has here, whatever is done to it after; Contours follow an outline, there is none inside.)
+      const own = p.through && fill.pattern !== 'contours' ? { ...fill, through: bakedOf(solid.body ?? solid.faces) + (solid.bends?.length ?? 0) } : fill;
+      return repaintedSolid(geo, solid, ctx.light, ({ imageFill: _i, liquid: _l, ...base }) => ({ ...base, texture: own }), undefined, `texture${JSON.stringify(own)}`);
     }
     const shapes = asFaces(geo).shapes.flatMap((shape): Shape[] => {
       if ((shape.style.fill ?? 'black') === 'none') return [shape];

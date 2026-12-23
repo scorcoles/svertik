@@ -89,7 +89,7 @@ export interface ElementValues {
  * What a Texture's Custom formula reads per pixel: x, y (in cells), r, a (polar, radians), t (its Evolution) and d (how
  * far inside the drawing's outline: 0 on it, 1 at the deepest point).
  */
-export const PIXEL_FIELDS = ['x', 'y', 'r', 'a', 't', 'd'] as const;
+export const PIXEL_FIELDS = ['x', 'y', 'z', 'r', 'a', 't', 'd'] as const;
 export const ELEMENT_FIELDS = ['index', 'count', 'row', 'column', 'u', 'v', 'distance', 'random', 'span', 'x', 'y', 'alive', 'age', 'species', 'state', 'ring', 'speed', 'pressure', 'time'] as const;
 /** What `event.*` gives inside an Event, for the event that fired on this element. */
 export interface EventValues {

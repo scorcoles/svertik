@@ -114,7 +114,7 @@ function plain(base: Shape, laid: boolean): boolean {
   if (base.image || base.imageFill?.mapping === 'world' || base.relief || base.deform?.length || base.batch || base.packed || base.marble || base.sand || base.wrap?.length) return false;
   const t = base.texture;
   if (t && (t.mapping !== 'local' || t.pattern === 'contours' || (t.pattern === 'custom' && t.formula?.includes('pixel.d')))) return false;
-  return laid || (!t && !base.liquid && !base.imageFill);
+  return laid || t?.through !== undefined || (!t && !base.liquid && !base.imageFill);
 }
 /** How opaque faces the renderer can draw are, all of them alike; null when it can't. */
 const fits = new WeakMap<readonly Face[], number | null>();

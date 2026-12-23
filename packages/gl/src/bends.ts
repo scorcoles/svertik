@@ -131,6 +131,17 @@ export function bent(look: string, values: readonly N[], point: N, normal: N, si
   return { at: both.element(0), normal: both.element(1), cut: { at: before.element(0), normal: before.element(1), after: bends.slice(last + 1).some(({ type }) => type === 'noise') ? both.element(1).sub(before.element(2)) : null, value: values[last * 2]!, size, turns: bends.flatMap(({ type }, k) => (k > last ? turning(type, values[k * 2]!, values[k * 2 + 1]!) ?? [] : [])) } };
 }
 
+/** Where a point is after the first `count` of the bends of `look`. */
+export function bentUpTo(look: string, values: readonly N[], point: N, count: number): N {
+  const bends = bendsOf(look).slice(0, count);
+  if (!bends.length) return point;
+  return (Fn(() => {
+    const q: N = vec3(point).toVar();
+    bends.forEach(({ type, layers }, k) => { if (type === 'chisel') pressed(q, values[k * 2]!); else if (type === 'noise') noised(q, values[k * 2]!, values[k * 2 + 1]!, layers); else turning(type, values[k * 2]!, values[k * 2 + 1]!)!(q); });
+    return q;
+  }) as N)();
+}
+
 /** What way a chiselled solid leans at a pixel: as the last plane that cuts there, or as it did before (call it inside a Fn). */
 export function cutNormal({ value, size, turns }: Cut, at: N, normal: N, after: N): N {
   const q: N = at.toVar(), n: N = normalize(normal).toVar();

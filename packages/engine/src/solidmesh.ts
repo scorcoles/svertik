@@ -281,7 +281,7 @@ export const MOST_BENDS = 4;
 export function bentSolid(model: SolidModel, edge: (box: SolidBox) => number, bend: (box: SolidBox, still: () => Corners) => SolidBend): Omit<SolidModel, 'shapes'> {
   const { shapes: _s, ...full } = model, whole = !!model.copies && !model.copies.fall;
   let from: Omit<SolidModel, 'shapes'> = full;
-  if (whole) { const { copies: _c, seen, body: _b, uvs: _u, bends: _d, ...rest } = full; from = { ...rest, faces: wholeOf(model), view: seen ?? model.view }; }
+  if (whole) { const { copies: _c, seen, body: _b, uvs: _u, bends: _d, ...rest } = full; from = { ...rest, faces: wholeOf(model), view: seen ?? model.view }; baked.set(from.faces, bakedOf(model.body ?? model.faces) + (model.bends?.length ?? 0)); }
   else if ((full.bends?.length ?? 0) >= MOST_BENDS) from = settled(full);
   // Bent already: the faces it had before it was cut, unless they have been painted since.
   const had = from.body ? cutOf.get(from.body) : undefined, again = had && paints.get(had.faces)?.get(from.body!) === from.faces ? had : undefined;
@@ -293,6 +293,7 @@ export function bentSolid(model: SolidModel, edge: (box: SolidBox) => number, be
   const step = Math.max(finest(had ? had.faces : from.faces), 1.2 ** Math.floor(Math.log(Math.max(size / 400, edge(box))) / Math.log(1.2)));
   if (had && had.step <= step * 1.001 && from.uvs === from.body) return { ...from, bends: [...(from.bends ?? []), more] };
   const mesh = lately(own(meshes, laid, () => new Map()), step.toFixed(4), 3, () => fineMesh(base, step));
+  baked.set(mesh, bakedOf(from.body ?? from.faces));
   if (!cutOf.has(mesh)) cutOf.set(mesh, { faces: base, laid, step });
   uncut.set(mesh, uncut.get(from.body ?? from.faces) ?? from.faces);
   const faces = own(own(paints, base, () => new WeakMap()), mesh, () => painted(mesh, base));
@@ -307,11 +308,16 @@ const wholeOf = (model: SolidModel): Face[] => {
   return faces;
 };
 
+/** How many bends are in a solid's points already, done by the CPU: those that say when they come count from the first of all. */
+const baked = new WeakMap<object, number>();
+export const bakedOf = (body: object): number => baked.get(body) ?? 0;
+
 /** A solid whose bends are done: its faces where they are seen. */
 export function settled<M extends Pick<SolidModel, 'faces' | 'body' | 'uvs' | 'bends'>>(model: M): M {
   const { bends, body } = model;
   if (!bends?.length || !body || !cutOf.has(body)) return model;
   const mesh = body as FineMesh, bent = lately(own(bents, mesh, () => new Map()), JSON.stringify(bends), 3, () => moved(mesh, bendsMove(bends)));
+  baked.set(bent, bakedOf(mesh) + bends.length);
   const { tris, group } = mesh, { points, normals } = bent;
   const faces = own(own(paints, model.faces, () => new WeakMap()), bent, () => model.faces.map((f, t): Face => {
     const c = t * 3;

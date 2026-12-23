@@ -6,6 +6,7 @@ svertik is alpha software. Save project files regularly.
 
 ### Added
 - Relief on 3D solids: the height of their Texture, Image Fill or Marble leans their light at each pixel, for pores, cracks and grain with no more triangles.
+- Texture › Through, on 3D solids: the pattern in space, the surface a cut through it, as marble or wood, with no pinch at a ball's poles nor seams. A Custom formula reads `pixel.z` too.
 
 ## 0.0.85
 

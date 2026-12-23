@@ -299,6 +299,8 @@ export interface TextureFill {
    * Inflate membrane: hills) and how many before a flat top (0: all the way).
    */
   source?: 'distance' | 'inflate'; levels?: number;
+  /** On a solid: worked out in space, as if it were made of it; how many of the bends done to the solid come before it (see bakedOf). */
+  through?: number;
   /** Strata: how many lines, how much of the finest ones (0–1) and how drawn out the curves are (0–1). */
   lines?: number; detail?: number; stretch?: number;
 }

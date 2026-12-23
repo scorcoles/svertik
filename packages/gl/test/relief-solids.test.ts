@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, solidBatchOf, unfitIn3d, type ModifierInstance, type SceneV1 } from '@svertik/engine';
+import { bakedOf, builtins, createEngine, solidBatchOf, unfitIn3d, type ModifierInstance, type SceneV1 } from '@svertik/engine';
 import { glModifiers } from '../src/modifiers';
 import { solidLook } from '../src/solids';
 
@@ -24,5 +24,23 @@ describe('Relief on a solid', () => {
     const [shape] = drawn([texture, { type: 'bend' }, relief]), batch = solidBatchOf(shape!)!;
     expect(solidLook(shape!, batch, true)).not.toBe(solidLook(shape!, batch));
     expect(unfitIn3d('relief', [], 0, true)).toBeNull();
+  });
+});
+
+describe('A Texture through a solid', () => {
+  const vein = { type: 'texture', params: { pattern: 'marble', through: true } };
+  const after = (stack: Partial<ModifierInstance>[]) => { const batch = solidBatchOf(drawn(stack)[0]!)!; return batch.faces[0]!.base.texture!.through! - bakedOf(batch.body); };
+  it('says how many of the bends come before it', () => {
+    expect(after([vein])).toBe(0);
+    expect(after([{ type: 'noise' }, { type: 'chisel' }, vein])).toBe(2);
+    expect(after([{ type: 'chisel' }, vein, { type: 'twist' }, relief])).toBe(1);
+  });
+  it('counts on when the first ones are done by the CPU', () => {
+    const four = [{ type: 'noise' }, { type: 'chisel' }, { type: 'twist' }, { type: 'bend' }];
+    expect(after([...four, { type: 'taper' }, vein])).toBe(1);
+    expect(after([...four, vein, { type: 'taper' }])).toBe(0);
+  });
+  it('is not for Contours, which follow an outline', () => {
+    expect(drawn([{ type: 'texture', params: { pattern: 'contours', through: true } }]).every((shape) => shape.texture && shape.texture.through === undefined)).toBe(true);
   });
 });
