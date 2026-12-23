@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.86
 
 ### Added
 - Relief on 3D solids: the height of their Texture, Image Fill or Marble leans their light at each pixel, for pores, cracks and grain with no more triangles.
