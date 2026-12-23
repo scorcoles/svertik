@@ -29,7 +29,7 @@ import { attachInstances, instanceAlpha, instanceColor, instanceData, instancePo
 import { affine4, localMatrix, project } from './place';
 import { boxOf as gradientBox, gradientOf, gradientPass, updateGradient, type GradientPass } from './gradient';
 import { imagePass, picturePaint, pictureOf, type PicturePaint, setAdjust, sweepImages, tilingOf, type ImagePass } from './image';
-import { faceValues, lookKey, patternColour, textureUniforms, reliefKind, reliefOver, reliefUniforms, texturePass, updateRelief, updateTexture, type ReliefUniforms, type TexturePass } from './texture';
+import { faceValues, lookKey, patternColour, patternHeight, textureUniforms, reliefKind, reliefOver, reliefUniforms, texturePass, updateRelief, updateTexture, type ReliefUniforms, type TexturePass } from './texture';
 import { tuning } from './tuning';
 import { COPY, copyOf, eachBatchOf, type EachBatch, type EachBinding, type EachProgram } from './each';
 import { createFlock, updateFlock, type Flock } from './flock';
@@ -40,7 +40,7 @@ import { gridTexture } from './grids';
 import { DEPTH_STEP, batchNodes, batchUniforms, warpedAll, type BatchUniforms } from './batch';
 import { createRopes, ropeGeometry, ropeNodes, ropeUniforms, tipGeometry, tipNodes, tipUniforms, updateRopes, type RopeUniforms, type Ropes, type TipUniforms } from './ropes';
 import { createParticles, particleBatchOf, particleNodes, particleUniforms, updateParticles, type ParticleBatch, type ParticleUniforms, type Particles } from './particles';
-import { partColour, partGeometry, placeCopies, middleOf, solidAlpha, solidLook, createFinish, type Finish, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
+import { partColour, partGeometry, placeCopies, middleOf, solidAlpha, solidLook, createFinish, type Finish, type Laid, type SolidWay, solidMaterial, solidMesh, solidValues, writeSolid, type SolidValues } from './solids';
 import { wrapOf, type Blend } from './filters';
 
 type PassMesh = Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -1775,23 +1775,24 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
         writeSolid(values, shape, batch, affine, stands);
         const m = middleOf(mesh);
         values.middle.set(m[0], m[1], m[2], m[3]);
+        const bumpOfPart = (i: number): number => (toned ? 0 : batch.faces[mesh.parts[i]!.first]!.base.bump ?? 0);
         const paintOfPart = (i: number): Liquid | TextureFill | Shape | null => { const b = batch.faces[mesh.parts[i]!.first]!.base; return toned ? null : (b.liquid as Liquid | undefined) ?? b.texture ?? (b.imageFill ? b : null); };
         closeSheet();
         const finishOfPart = (i: number) => (toned ? undefined : batch.faces[mesh.parts[i]!.first]!.base.finish);
         const finishes = new Map<FinishFill, ReturnType<typeof finishOf>>();
         for (let i = 0; i < mesh.parts.length;) {
-          const fill = finishOfPart(i), paint = paintOfPart(i), { from, shade } = mesh.parts[i]!, start = i;
+          const fill = finishOfPart(i), paint = paintOfPart(i), bump = bumpOfPart(i), { from, shade } = mesh.parts[i]!, start = i;
           let count = 0;
           for (; i < mesh.parts.length && mesh.parts[i]!.shade === shade; i++) {
             const other = paintOfPart(i);
-            if (finishOfPart(i) !== fill) break;
+            if (finishOfPart(i) !== fill || bumpOfPart(i) !== bump) break;
             if (other !== paint && !(other && paint && samePaint(other, paint))) break;
             count += mesh.parts[i]!.count;
           }
           const built = paint ? ('spec' in paint ? ofLiquid(paint) : 'subpaths' in paint ? ofPicture(paint) : ofPattern(paint)) : null, looks = built?.solids ?? solidLooks;
           let finished = fill && finishes.get(fill);
           if (fill && !finished) finishes.set(fill, (finished = finishOf(fill)));
-          const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', own3 = finished ? `${look}|${way}|${built ? paintId(built) : ''}` : `${look}|${way}`, kept = finished?.looks ?? looks;
+          const clear = !!fill && fill.glass > 0, way: SolidWay = clear ? 'glass' : alpha < 1 ? 'through' : 'solid', bumpy = !!built && bump > 0, dressed = bumpy ? solidLook(shape, batch, true) : look, own3 = finished ? `${dressed}|${way}|${built ? paintId(built) : ''}` : `${dressed}|${way}`, kept = finished?.looks ?? looks;
           let material = kept.get(own3);
           if (!material) {
             const tiles = built && 'sim' in built ? (paint as Liquid).spec.tiles : undefined;
@@ -1802,7 +1803,8 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
               return at.add(vec2(col.mul(tiles.step[0]), row.mul(tiles.step[1])));
             };
             const on = !built ? undefined : 'sim' in built ? (at: N, copy: N) => built.sim.inks!.colour(tiled(at, copy)) : 'picture' in built ? (at: N) => built.picture.at(at) : (at: N) => patternColour(built.fill, built.u, at);
-            kept.set(own3, (material = solidMaterial(look, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way, !!built && 'picture' in built)));
+            const bumps: Laid | undefined = !built || !bumpy ? undefined : 'sim' in built ? { height: (at, copy) => built.sim.inks!.height(tiled(at, copy)), step: built.sim.inks!.step } : 'picture' in built ? { height: (at) => built.picture.height(at), step: built.picture.step } : { height: (at) => patternHeight(built.fill, built.u, at) };
+            kept.set(own3, (material = solidMaterial(dressed, materialParams({ color: { color: WHITE, opacity: 1 }, func: AlwaysStencilFunc, op: KeepStencilOp, depth: true }), on, finished?.finish, way, !!built && 'picture' in built, bumps)));
             made++;
           }
           const key = `${sourceId(mesh)}|${start}|${count}${batch.copies?.fall ? `|fall:${batch.copies.fall.key}:${batch.copies.fall.kind}` : ''}`, n = solidsSeen.get(key) ?? 0;
@@ -1843,6 +1845,7 @@ export function createPainter(tag = '', crew = createCrew()): Painter {
           }
           let own: SolidValues = values;
           if (shade !== undefined) { own = { ...values, look: values.look.clone().setZ(shade) }; }
+          if (bumpy) { const { x, y, z } = own.row0, turn0 = own.turn0.clone(); turn0.w = bump * Math.hypot(x, y, z); own = { ...own, turn0 }; }
           held.mesh.userData.solid = own;
           // What filters that work copy by copy read (Neon): which copy is where.
           if (many) {

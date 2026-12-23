@@ -129,11 +129,17 @@ export function adjusted(u: AdjustUniforms, rgb: N): N {
 }
 
 /** A picture on a solid's surface: its colour over the fill at a place on it, and how much it covers there (`w`). */
-export interface PicturePaint { at(place: N): N; update(shape: Shape): void }
+export interface PicturePaint { at(place: N): N; /** Its brightness there, and how far apart (in the surface's units) that is worth reading. */ height(place: N): N; step: N; update(shape: Shape): void }
 export function picturePaint(): PicturePaint {
   const across = uniform(new Vector3(1, 0, 0)) as N, down = uniform(new Vector3(0, 1, 0)) as N;
   const shown = uniform(0) as N, tiling = uniform(0) as N, under = uniform(new Vector3()) as N, adjust = adjustUniforms(), map = texture(new Texture()) as N;
+  const texels = uniform(new Vector2(1, 1)) as N, apart = uniform(1) as N;
   return {
+    step: apart,
+    height(place) {
+      const doc: N = vec3(place, 1);
+      return brightness(map, vec2(across.dot(doc), down.dot(doc)), tiling, texels).mul(shown);
+    },
     at(place) {
       const doc: N = vec3(place, 1), { inside, texel } = sampled(map, vec2(across.dot(doc), down.dot(doc)), tiling);
       const seen: N = texel.toVar(), a: N = seen.a.mul(inside).mul(shown);
@@ -141,7 +147,7 @@ export function picturePaint(): PicturePaint {
     },
     update(shape) {
       const fill = shape.imageFill!, p = pictureOf(fill.href), place = p && p.width ? imagePlace(shape, p.width, p.height) : null, back = place ? invert(place) : null;
-      if (p && back) { across.value.set(back[0], back[2], back[4]); down.value.set(back[1], back[3], back[5]); map.value = p.texture; }
+      if (p && back) { across.value.set(back[0], back[2], back[4]); down.value.set(back[1], back[3], back[5]); map.value = p.texture; texels.value.set(p.width, p.height); apart.value = 1.5 / Math.max(1e-6, Math.min(Math.hypot(back[0], back[2]) * p.width, Math.hypot(back[1], back[3]) * p.height)); }
       shown.value = p && back ? fill.fade ?? 1 : 0;
       tiling.value = tilingOf(shape);
       setAdjust(adjust, fill.adjust);

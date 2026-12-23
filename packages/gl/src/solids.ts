@@ -4,7 +4,7 @@ import { bendLook, bendValues, bent, cutNormal } from './bends';
 import { LIGHT_DEFAULTS, parseColor, type Face, type FinishFill, type Shape, type SolidBatch } from '@svertik/engine';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LessEqualDepth, NoBlending, ShapeUtils, Texture, Vector2, Vector4, type MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { Discard, Fn, Loop, abs, instanceIndex, asin, attribute, clamp, cos, dot, float, fract, frontFacing, length, max, min, mix, normalize, positionGeometry, pow, screenCoordinate, screenUV, select, sin, sqrt, step, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, Loop, abs, instanceIndex, asin, attribute, clamp, cos, cross as crossed, dFdx, dFdy, dot, float, fract, frontFacing, int, length, max, min, mix, normalize, positionGeometry, pow, screenCoordinate, screenUV, select, sign, sin, sqrt, step, tan, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { reliefUniforms, surface, type ReliefUniforms } from './texture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -281,7 +281,7 @@ export function solidAlpha(shape: Shape, batch: SolidBatch): number {
 }
 
 /** Which shader a solid takes: under a bulb, cut by the flat drawings it goes through, in a map of blur. */
-export const solidLook = (shape: Shape, batch: SolidBatch): string => `${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}${bendLook(batch.bends)}`;
+export const solidLook = (shape: Shape, batch: SolidBatch, bumpy = false): string => `${bumpy ? 'bump:' : ''}${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}${bendLook(batch.bends)}`;
 
 /** A Material's values, and the picture its glass looks through: what is behind it, as large as what is painted (`px`: one unit of the page across and down it). */
 export interface Finish { u: ReliefUniforms; glass: N; print: N; bend: N; back: N; px: N; set(fill: FinishFill): void }
@@ -308,11 +308,14 @@ const GLASS_LOOKS = 12;
 /** `copies`: no colour but, at each pixel, which copy is there: its middle on the page (document units), its radius there and its number + 1 (for filters that work copy by copy: Neon). */
 export type SolidWay = 'solid' | 'glass' | 'ahead' | 'through' | 'copies';
 
+/** The height (0–1) of what is laid on a solid at a place of its surface, for a Relief; `step`: how far apart it is worth reading, if not a pixel. */
+export interface Laid { height(at: N, copy: N): N; step?: N }
+
 /** The shader (`covers`: `colour` also says, in `w`, how much of the solid it covers): `colour` gives what is laid on its surface at a place of it (a liquid, a Texture); its own plain colour without it. */
-export function solidMaterial(look: string, params: object, colour?: (at: N, copy: N) => N, finish?: Finish, way: SolidWay = 'solid', covers = false): MeshBasicMaterial {
+export function solidMaterial(look: string, params: object, colour?: (at: N, copy: N) => N, finish?: Finish, way: SolidWay = 'solid', covers = false, bumps?: Laid): MeshBasicMaterial {
   const clear = way === 'glass';
   const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
-  const bulb = look.startsWith('bulb'), toned = look.startsWith('tone'), many = look.includes('many'), cut = look.includes('cut'), bends = look.includes('~');
+  const bulb = look.includes('bulb'), toned = look.includes('tone'), many = look.includes('many'), cut = look.includes('cut'), bends = look.includes('~');
   // (A copy's place first: turned and moved, never stretched.)
   const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], fold = bends ? bent(look, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => u[`bend${i}` as 'bend0']), positionGeometry as N, attribute('normal', 'vec3') as N, u.middle.w) : null;
   const source: N = vec4(fold ? fold.at : (positionGeometry as N), 1), leaning: N = fold ? fold.normal : (attribute('normal', 'vec3') as N);
@@ -335,7 +338,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
   const nearness: N = varying(near);
   // (At the middle of what is covered of a pixel: past the edge of a small triangle it would be anything.)
   const seenNormal: N = varying((fold ? turned(own(leaning)) : turned(own(leaning)).mul(mix(-1, 1, shows))).mul(near)).setInterpolation('perspective', 'centroid');
-  const seenAt: N = bulb ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
+  const seenAt: N = bulb || bumps ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
   // (Which copy this is, for a paint that differs from copy to copy: one liquid each.)
   const copyIndex: N = many ? varying(float(instanceIndex)) : float(0);
   const seenPlace: N = colour ? varying((attribute('sheet', 'vec3') as N).mul(near)) : null, paint: N = colour || toned ? null : varying(attribute('paint', 'vec3') as N);
@@ -371,6 +374,20 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
       const way: N = u.sun.xyz.sub(seenAt.div(nearness)).toVar(), far: N = max(way.length(), 1e-6).toVar(), part: N = far.div(max(u.sun.w, 1e-6));
       sun = way.div(far).toVar();
       reach = select(u.sun.w.greaterThan(0), float(2).div(part.mul(part).add(1)), float(1));
+    }
+    if (bumps) {
+      // (How its height changes a pixel across and a pixel down, whatever way the pattern lies there: Mikkelsen's bump mapping.)
+      const p: N = seenAt.div(nearness).toVar(), q: N = seenPlace.xy.div(seenPlace.z).toVar(), dx: N = dFdx(q).toVar(), dy: N = dFdy(q).toVar();
+      const far = (by: N): N => (bumps.step ? max(1, bumps.step.div(max(length(by), 1e-6))) : float(1)), reach: N = vec2(far(dx), far(dy)).toVar();
+      // (Its height here, across and down, read in a loop: the pattern is in the shader once, which builds sooner.)
+      const heights: N = vec3(0, 0, 0).toVar();
+      Loop({ start: int(0), end: int(3), type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+        const which: N = max(0, abs(vec3(float(i)).sub(vec3(0, 1, 2))).oneMinus()).toVar();
+        heights.addAssign(which.mul(bumps.height(q.add(dx.mul(reach.x).mul(which.y)).add(dy.mul(reach.y).mul(which.z)), copyIndex)));
+      });
+      const px: N = dFdx(p).toVar(), py: N = dFdy(p).toVar(), across: N = crossed(py, n).toVar(), det: N = dot(px, across).toVar();
+      const slope: N = across.mul(heights.y.sub(heights.x).div(reach.x)).add((crossed(n, px) as N).mul(heights.z.sub(heights.x).div(reach.y))).mul(u.turn0.w).mul(sign(det)).toVar();
+      n.assign(normalize(n.mul(max(abs(det), 1e-9)).sub(slope)));
     }
     if (finish) {
       const laid: N = (colour ? colour(seenPlace.xy.div(seenPlace.z), copyIndex) : paint).toVar(), own: N = covers ? laid.xyz : laid, lamp: N = u.tint.xyz.mul(reach);

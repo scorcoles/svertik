@@ -209,7 +209,7 @@ export function builtFaces(type: string, geo: Geometry, params: object, at: obje
 }
 
 /** The effects that repaint or finish a solid and leave it one (see `solids3d`): applied to each of several apart. */
-const ON_EACH_SOLID = new Set(['texture', 'imagefill', 'marble', 'material', 'opacity', 'bevel', ...SOLID_BENDERS]);
+const ON_EACH_SOLID = new Set(['texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'bevel', ...SOLID_BENDERS]);
 
 /**
  * `apply` on a drawing, or, when it is several solids in one space (a Random Instance's under a Clone 3D) and the

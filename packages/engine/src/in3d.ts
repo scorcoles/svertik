@@ -18,7 +18,7 @@ export function spaceBefore(stack: readonly { type: string; enabled?: boolean }[
   for (const { type, enabled } of stack.slice(0, index)) {
     if (enabled === false || passive(type)) continue;
     if (MAKES.has(type)) now = type === 'clone3d' && now !== 'solid' ? 'cards' : 'solid';
-    else if (!KEEPS.has(type) && !((type === 'bevel' || type === 'marble' || type === 'texture' || type === 'imagefill' || type === 'material' || type === 'opacity' || SOLID_BENDERS.has(type)) && now === 'solid')) now = null;
+    else if (!KEEPS.has(type) && !((type === 'bevel' || type === 'marble' || type === 'texture' || type === 'relief' || type === 'imagefill' || type === 'material' || type === 'opacity' || SOLID_BENDERS.has(type)) && now === 'solid')) now = null;
   }
   return now;
 }
@@ -32,7 +32,7 @@ const NOT_ON_SOLIDS = new Set([
   'simplify', 'roundcorners', 'blob', 'roughen', 'trim', 'inline', 'expand', 'separate', 'intersection', 'stringart', 'spiderweb', 'radialcut',
   'boolean', 'metaball', 'layers', 'ribs', 'sand', 'objectfill', 'morph', 'weave', 'spirograph', 'castshadow',
   'rope', 'ends', 'widthprofile', 'softbody', 'pathwrap', 'shapevalues',
-  'extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'lift', 'relief', 'sort',
+  'extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'lift', 'sort',
 ]);
 /** …and on the flat copies of a Clone 3D, each still a drawing of its own. */
 const NOT_ON_CARDS = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'lift', 'layers', 'ribs', 'shapevalues', 'sort']);

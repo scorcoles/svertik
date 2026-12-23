@@ -141,6 +141,11 @@ export function patternColour(look: TextureLook, u: TextureUniforms, p: N): N {
   return patternSample(look, u, p).colour;
 }
 
+/** Its height there (0–1). */
+export function patternHeight(look: TextureLook, u: TextureUniforms, p: N): N {
+  return patternSample(look, u, p).height;
+}
+
 /** Smooth noise layered at finer and finer scales (fractal: smoke, marble, wood), 0–1. */
 function fbm(p: N, t: N, octaves: number): N {
   let sum: N = float(0), weight = 0.5, total = 0, at: N = p;

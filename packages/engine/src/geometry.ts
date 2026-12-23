@@ -444,6 +444,8 @@ export interface Shape {
   relief?: ReliefFill;
   /** What a solid's faces are made of (Material), for svertikGL. */
   finish?: FinishFill;
+  /** How deep (px) what is laid on a solid's surface looks (Relief): its height leans the light at each pixel, in svertikGL. */
+  bump?: number;
   subpaths: SubPath[];
   style: Style;
   /** Copy number given by Clone (for effectors like Step). */
