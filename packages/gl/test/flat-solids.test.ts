@@ -142,4 +142,15 @@ describe('copies of a flat drawing on the GPU', () => {
     const [a, b] = [flat, { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 4, rows: 3, spacing: [1.2, 1.2] } } as Effect].map((first) => boxOf(svg(scene(camera, object([first]))))) as [number[], number[]];
     a.forEach((v, k) => expect(Math.abs(v - b[k]!)).toBeLessThan(2));
   });
+
+  it('fall as heavy as they are large: a flat one by its area, a solid by its volume', () => {
+    const fall: Effect = { id: 'g', type: 'gravity', params: { time: 1, collisions: true } }, line = (scaleStep: number, flat: boolean): Effect => ({ id: 'c', type: 'clone3d', params: { mode: 'line', count: 2, flat, scaleStep, even: false } });
+    const worldOf = (shape: string, by: number, flat: boolean) => solidBatchOf(drawn(scene(object([line(by, flat), fall], shape)))[0]!)!.copies!.fall!.world;
+    expect(worldOf('star', 1, true).masses).toBeUndefined();
+    for (const [shape, flat, power] of [['star', true, 2], ['cube', false, 3]] as const) {
+      const { masses, scales } = worldOf(shape, 0.5, flat);
+      expect(masses).toHaveLength(2);
+      masses!.forEach((m, k) => expect(m).toBeCloseTo(scales![k]! ** power, 4));
+    }
+  });
 });

@@ -264,7 +264,9 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     If(w.w.greaterThan(0.5).and(woken.lessThan(0.5)).and(u.wake.lessThan(0.5)), () => {
       pos.element(b).assign(vec4(p.xyz, ghost));
     }).Else(() => {
-      // Its weight is 1: the pushes are its speeding up, and gravity.
+      // (Its weight: its balls' together.)
+      F.divAssign(at.w.mul(at.y)); T.divAssign(at.w.mul(at.y));
+      // The pushes speed it up, the less the heavier it is, and so does gravity.
       // (Towards an object: that much from every side, less within a body's size of its middle.)
       const to: N = u.core.xyz.sub(u.coreGoing.mul(back)).sub(p.xyz).toVar();
       const pull: N = u.towards.greaterThan(0).select(to.div(max(length(to), float(1))).mul(u.towards), u.pull);
@@ -340,7 +342,7 @@ function start(fall: Fall): void {
       if (l) far = Math.max(far, Math.hypot(local[part * 4]!, local[part * 4 + 1]!) + r * grown);
       pvel.set([0, 0, 0, b], part * 4);
     }
-    info.set([first, n, far, 1 / n], b * 4);
+    info.set([first, n, far, (world.masses?.[b] ?? 1) / n], b * 4);
     inv.set(l ? [0, 0, 1 / Math.max((world.kinds[kind]!.turning ?? 1) * grown * grown, 1e-6), 0] : [...ease[kind]!.map((v) => v / (grown * grown)), grown], b * 4);
   }
   // Drawn overlapping (closer than their reach, and some balls into each other): apart until clear.

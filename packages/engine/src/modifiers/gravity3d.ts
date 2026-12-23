@@ -261,13 +261,16 @@ function setupOf(geo: Geometry, models: SolidModel | readonly SolidModel[], p: F
     const at: Vec3 = [m[o]! * centre[0] + m[o + 1]! * centre[1] + m[o + 2]! * centre[2] + m[o + 3]!, m[o + 4]! * centre[0] + m[o + 5]! * centre[1] + m[o + 6]! * centre[2] + m[o + 7]!, m[o + 8]! * centre[0] + m[o + 9]! * centre[1] + m[o + 10]! * centre[2] + m[o + 11]!];
     return { kind, R, at, by: Math.abs(by - 1) < 1e-6 ? 1 : by };
   }));
+  // Each one's weight: what its box holds (the area of a flat one's), next to the first solid as drawn.
+  const sheets = all.every((model) => model.flat), holds = kinds.map(({ half }) => half[0] * half[1] * (sheets ? 1 : half[2]) || 1);
+  const masses = starts.map(({ kind, by }) => Math.min(1e3, Math.max(1e-3, (holds[kind]! / holds[0]!) * by ** (sheets ? 2 : 3))));
   // Gravity × the drawing's larger side per s², as on a flat drawing: the whole arrangement as seen.
   const seenBox = bounds(geo), size = Math.max(seenBox.width, seenBox.height) || 1;
   const held = all.every((model) => model.held), room = afloat ? null : roomOf(v, p, ctx, held ? 0 : DEPTH);
   if (ctx.id) rooms.set(ctx.id, roomLines(v, room, size, held));
   // (The room to a hundredth of a px: it is searched for from the drawing's size, which a moving Noise changes.)
   const like = JSON.stringify([kinds.map(({ copies, centre, half }) => [copies.at, centre, half]), room && Object.values(room).map((n) => Math.round(Number(n) * 100)), p.collisions, p.friction, p.bounce, p.settle, v, held]);
-  return { all, v, held, kinds, unit, starts, size, room, like };
+  return { all, v, held, kinds, unit, starts, masses, size, room, like };
 }
 
 /**
@@ -288,7 +291,7 @@ export interface FallWorld {
   /** They all stay in one plane (a flat Clone 3D). */
   held?: boolean;
   /** Flat drawings, held in the plane: each copy's own size and turn (a, b, c, d of its matrix, on its discs), and what they fall onto and between (facing in, then how far along that), instead of `room`. */
-  linear?: Float32Array; /** Solids: how large each copy is (absent: all as drawn). */ scales?: Float32Array; planes?: [number, number, number, number][];
+  linear?: Float32Array; /** Solids: how large each copy is (absent: all as drawn). */ scales?: Float32Array; /** …and how heavy (absent: all alike, 1). */ masses?: Float32Array; planes?: [number, number, number, number][];
 }
 export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number]; /** Flat drawings: the outlines of the Solids now, four numbers a stretch (from, to; units), solid on the same side all along. */ walls?: Float32Array; /** What pulls them from every side instead (units): its centre, and how wide a ball it is to them (0: only its pull). */ core?: { at: Vec3; radius: number }; /** Flat drawings, several in one world: this one's copies are its bodies from this one on. */ from?: number }
 const worlds = new Map<string, FallWorld>();
@@ -309,7 +312,7 @@ function unturned(v: SolidView, [x, y, z]: Vec3): Vec3 {
 }
 
 export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
-  const { all, v, held, kinds, unit, starts, size, room, like } = setupOf(geo, models, p, ctx, !!p.towards), pulling = coreOf(p.towards, ctx);
+  const { all, v, held, kinds, unit, starts, masses, size, room, like } = setupOf(geo, models, p, ctx, !!p.towards), pulling = coreOf(p.towards, ctx);
   const inUnits = (q: Vec3): Vec3 => [q[0] / unit, q[1] / unit, q[2] / unit];
   if (held && pulling) pulling.at[2] = 0;
   const core = pulling ? { at: inUnits(unturned(v, pulling.at)), radius: pulling.radius / unit } : undefined;
@@ -325,6 +328,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
       room: room ? { floor: room.floor / unit, middle: v.pivot[0] / unit, ...(room.side !== undefined ? { side: room.side / unit, depth: (room.side * (held ? 1 : DEPTH)) / unit } : {}), ...(room.ceiling !== undefined ? { ceiling: room.ceiling / unit } : {}) } : null,
       collisions: p.collisions, friction: p.friction, bounce: p.bounce, settle: p.settle, ...(held ? { held } : {}),
       ...(starts.some(({ by }) => by !== 1) ? { scales: Float32Array.from(starts, ({ by }) => by) } : {}),
+      ...(masses.some((m) => Math.abs(m - 1) > 1e-6) ? { masses: Float32Array.from(masses) } : {}),
     };
     worlds.set(key, world);
     if (worlds.size > 32) worlds.delete(worlds.keys().next().value!);
@@ -340,7 +344,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
 }
 
 export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
-  const { kinds, unit, starts, size, room, like, v, held } = setupOf(geo, models, p, ctx);
+  const { kinds, unit, starts, masses, size, room, like, v, held } = setupOf(geo, models, p, ctx);
   const key = ctx.history?.scope ?? `gravity3d|${ctx.id ?? ''}`;
   const now = Math.max(0, p.time);
 
@@ -357,8 +361,8 @@ export function fall3d(geo: Geometry, models: SolidModel | readonly SolidModel[]
       return shapes.get(key) ?? shapes.set(key, shapeOf(body.faces, centre, unit / by, half)).get(key)!;
     };
     const bodies: CANNON.Body[] = [];
-    for (const { kind, R, at, by } of starts) {
-      const body = new CANNON.Body({ mass: 1, position: new CANNON.Vec3(at[0] / unit, at[1] / unit, at[2] / unit) });
+    for (const [i, { kind, R, at, by }] of starts.entries()) {
+      const body = new CANNON.Body({ mass: masses[i]!, position: new CANNON.Vec3(at[0] / unit, at[1] / unit, at[2] / unit) });
       const discs = held ? kinds[kind]!.discs?.discs : undefined;
       if (discs) for (let i = 0; i < discs.length; i += 4) body.addShape(new CANNON.Sphere((discs[i + 3]! * by) / unit), new CANNON.Vec3((discs[i]! * by) / unit, (discs[i + 1]! * by) / unit, 0));
       else body.addShape(shapeFor(kind, by));

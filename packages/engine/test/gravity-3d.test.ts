@@ -97,4 +97,19 @@ describe('Gravity on solids (3D)', () => {
     // (All standing on one floor.)
     expect(Math.max(...end.map((c) => c.low)) - Math.min(...end.map((c) => c.low))).toBeLessThan(1.5);
   });
+
+  it('weighs copies by their size: a large one hardly feels the small one it falls on', () => {
+    // A line of two, the second under the first and half as large: how far aside each is sent.
+    const pushed = (scaleStep: number) => {
+      const scene = { version: 1, document: { width: 800, height: 600 }, animation: { duration: 4, infinite: true, tracks: [] }, objects: [{ kind: 'shape', id: 's', name: 's', shape: 'ellipse', params: { width: 80, height: 80, fill: true }, stack: [
+        { id: 'c', type: 'clone3d', params: { mode: 'line', count: 2, flat: true, lineDirection: 'forward', offsetX: 0.2, offsetY: 1.3, scaleStep } },
+        { id: 'g', type: 'gravity', params: { collisions: true, bounce: 0, friction: 0 } } ] }] } as unknown as SceneV1;
+      const a = play(scene, 0).at, b = play(scene, 2).at;
+      return [0, 1].map((k) => Math.abs(b[k]![0]! - a[k]![0]!));
+    };
+    const [large, small] = pushed(0.5) as [number, number];
+    expect(small).toBeGreaterThan(5);
+    // (With no friction what one takes the other gives: four times the area, a quarter of the way.)
+    expect(small / large).toBeCloseTo(4, 1);
+  });
 });
