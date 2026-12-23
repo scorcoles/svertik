@@ -59,7 +59,8 @@ export const crack = defineModifier({
     const solid = geo.solid3d?.shapes === geo.shapes ? geo.solid3d : undefined;
     if (solid) {
       const thrown = p.mode === 'shatter' ? Math.max(0, p.separation) : 0;
-      const pieces = p.growth > 0 && p.width + thrown > 0 ? crackedSolid(solid, Math.round(p.pieces), p.seed, Math.max(0, p.width) * p.growth, thrown * p.growth, p.variation) : null;
+      // (Broken from the start, its pieces where they were: it doesn't stop to be cut the moment it opens.)
+      const pieces = crackedSolid(solid, Math.round(p.pieces), p.seed, Math.max(0, p.width) * p.growth, thrown * p.growth, p.variation);
       if (!pieces?.length) return geo;
       // (Without a renderer that draws solids whole, the faces of them all together, sorted as one.)
       if (!isOneSolid(geo)) { const { copies: _c, bends: _b, body: _d, uvs: _u, ...rest } = pieces[0]!; return showSolid(geo.viewBox, { ...rest, faces: pieces.flatMap((one, k) => allFaces(one).map((f) => ({ ...f, copy: k }))) }, ctx.light, false); }

@@ -3,18 +3,20 @@ import earcut from 'earcut';
 import type { Face, SolidModel, Vec3 } from './modifiers/extrude';
 import { intersection, xor, type Pair } from './polygon';
 import { rng } from './random';
-import { bentSolid, markBaked, settled } from './solidmesh';
+import { bendsMove } from './solidbend';
+import { bentSolid, cutStep, markBaked, pieceFaces, pieceMesh, settled } from './solidmesh';
 
 /** A face of a piece: its corners and what it is painted as (`of`: which of the solid's faces it was). */
 interface Cut { of: number; points: Vec3[]; normals: Vec3[]; uv?: [number, number][] }
-interface Piece { body: object; site: Vec3; cuts: Cut[] }
-/** How a solid breaks: its pieces, the middle of its box, how far from one piece's site to the nearest and from the middle to a site, on average. */
-interface Broken { pieces: Piece[]; middle: Vec3; near: number; out: number }
+interface Piece { /** What its mesh is kept by: made when it is first drawn, for a solid still to be bent. */ body: object; mesh?: object; site: Vec3; cuts: Cut[] }
+/** How a solid breaks: its pieces and the middle of its box. */
+interface Broken { pieces: Piece[]; middle: Vec3 }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const between = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const apart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const mean = (all: number[]): number => all.reduce((n, v) => n + v, 0) / (all.length || 1);
 
 /** Cuts the convex polygon to where `far` (a number per corner) is not above 0; what each corner carries is mixed by `mix`. */
@@ -37,7 +39,7 @@ function broken(faces: readonly Face[], count: number, seed: number): Broken {
   const middle: Vec3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2], size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 
   // A site for each piece, on the way from one point of the surface to another, away from those before it.
-  const rand = rng(seed), sites: Vec3[] = [], apart = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const rand = rng(seed), sites: Vec3[] = [];
   while (sites.length < count) {
     let best: Vec3 = middle, most = -1;
     for (let k = 0; k < 5; k++) {
@@ -132,8 +134,7 @@ function broken(faces: readonly Face[], count: number, seed: number): Broken {
     markBaked(body);
     return [{ body, site, cuts: cuts[i]! }];
   });
-  const kept = pieces.map((one) => one.site);
-  return { pieces, middle, near: mean(kept.map((s, i) => kept.reduce((n, o, k) => (k === i ? n : Math.min(n, apart(s, o))), size))), out: mean(kept.map((s) => apart(s, middle))) || 1 };
+  return { pieces, middle };
 }
 
 const breaks = new WeakMap<object, { key: string; uvs: unknown; made: Broken }>(), painted = new WeakMap<object, { faces: readonly Face[]; out: Face[] }>();
@@ -143,22 +144,33 @@ const breaks = new WeakMap<object, { key: string; uvs: unknown; made: Broken }>(
  * `far` px from its middle, `variation` of it by chance, turning a little with it. Null: nothing to break.
  */
 export function crackedSolid(model: SolidModel, count: number, seed: number, gap: number, far: number, variation: number): Omit<SolidModel, 'shapes'>[] | null {
-  // (As triangles that share their corners, lit as it is: a bend that does nothing.)
-  const whole = settled(bentSolid(model, ({ size }) => size, () => ({ type: 'wave', values: [0, 1, 0, 0, 1, 0, 0, 1] })));
-  const { faces, body, uvs, copies: _c, bends: _b, ...rest } = whole;
+  // One the renderer still has to bend is cut as it is before that, and its pieces are bent as it would be: what moves in a
+  // Noise or a Twist before the crack doesn't cut it again. Any other, as triangles that share their corners (a bend that does nothing).
+  const step = model.copies ? undefined : cutStep(model);
+  const whole = step !== undefined ? model as Omit<SolidModel, 'shapes'> & { shapes?: unknown } : settled(bentSolid(model, ({ size }) => size, () => ({ type: 'wave', values: [0, 1, 0, 0, 1, 0, 0, 1] })));
+  const { faces, body, uvs, copies: _c, bends, shapes: _s, ...rest } = whole as SolidModel;
   if (!faces.length || !body || faces.some((f) => f.points.length !== 3)) return null;
   const key = `${count}|${seed}`;
   let had = breaks.get(body);
   if (had?.key !== key || had.uvs !== uvs) breaks.set(body, (had = { key, uvs, made: broken(faces, count, seed) }));
-  const { pieces, middle, near, out } = had.made, rand = rng(seed + 7919);
-  return pieces.map(({ body: own, site, cuts }) => {
+  const { pieces } = had.made, rand = rng(seed + 7919), move = bends?.length ? bendsMove(bends) : null;
+  // How far from one piece to the nearest and from the middle to one, on average, where the bends take them.
+  const sites = pieces.map(({ site }) => (move ? move(...site) : site)), middle = move ? move(...had.made.middle) : had.made.middle;
+  const near = mean(sites.map((s, i) => sites.reduce((n, o, k) => (k === i ? n : Math.min(n, apart(s, o))), Infinity)).filter(Number.isFinite)), out = mean(sites.map((s) => apart(s, middle))) || 1;
+  return pieces.map((piece, i) => {
+    const { body: own, cuts } = piece, site = sites[i]!;
     let paint = painted.get(own);
-    if (paint?.faces !== faces) painted.set(own, (paint = { faces, out: cuts.map(({ of, points, normals, uv }): Face => { const { uv: _u, corners: _k, angles: _a, holes: _h, before: _f, ...f } = faces[of]!; return { ...f, points, normals, ...(uv ? { uv } : {}) }; }) }));
+    if (paint?.faces !== faces) {
+      const made = cuts.map(({ of, points, normals, uv }): Face => { const { uv: _u, corners: _k, angles: _a, holes: _h, before: _f, ...f } = faces[of]!; return { ...f, points, normals, ...(uv ? { uv } : {}) }; });
+      if (step !== undefined) piece.mesh ??= pieceMesh(made, step, body, pieces.length);
+      painted.set(own, (paint = { faces, out: step !== undefined ? pieceFaces(piece.mesh!, made) : made }));
+    }
+    const mesh = piece.mesh ?? own;
     // (Each as far as its site is from the middle: grown apart like that, no two ever meet.)
     const thrown = (far / out) * (1 + variation * (rand() * 2 - 1)), k = gap / (near || 1) + thrown, d: Vec3 = [(site[0] - middle[0]) * k, (site[1] - middle[1]) * k, (site[2] - middle[2]) * k];
     const axis = unit([rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1]), angle = variation * thrown * (rand() * 2 - 1) * 1.5, c = Math.cos(angle), s = Math.sin(angle), [x, y, z] = axis, e = 1 - c;
     const m = [c + x * x * e, x * y * e - z * s, x * z * e + y * s, y * x * e + z * s, c + y * y * e, y * z * e - x * s, z * x * e - y * s, z * y * e + x * s, c + z * z * e];
     const place = [0, 1, 2].flatMap((r) => [m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, site[r]! + d[r]! - (m[r * 3]! * site[0] + m[r * 3 + 1]! * site[1] + m[r * 3 + 2]! * site[2])]);
-    return { ...rest, faces: paint!.out, body: own, uvs: own, middle, copies: { at: place, places: [{}], loose: true } };
+    return { ...rest, faces: paint!.out, body: mesh, uvs: mesh, ...(bends?.length ? { bends } : {}), middle: had!.made.middle, copies: { at: place, places: [{}], loose: pieces.length } };
   });
 }

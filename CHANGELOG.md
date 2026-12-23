@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Improved
+- Crack on 3D solids no longer stops the animation: what moves in a Noise, Twist… before it bends the pieces instead of cutting the solid again, the pieces share one solid's triangles (a Noise after or before it starts several times sooner), and one whose Growth begins at 0 is cut when the scene starts, not when it opens.
+
 ## 0.0.86
 
 ### Added

@@ -13,12 +13,13 @@ interface Bent { mesh: FineMesh; points: Vec3[]; normals: Vec3[] }
 const MOST = 60000;
 /**
  * How many a solid of this surface (px²) may be cut into: a small one fewer, of about 4 px² each and never under 8000. Smaller
- * than a few pixels they only make the GPU paint each pixel several times.
+ * than a few pixels they only make the GPU paint each pixel several times. The `pieces` of a broken solid share what one may
+ * have, each with no fewer than it needs to look cut.
  */
-const mostOf = (area: number): number => Math.min(MOST, Math.max(8000, area / 4));
+const mostOf = (area: number, pieces = 1): number => (pieces > 1 ? Math.max(1500, Math.min(MOST / pieces, area / 4)) : Math.min(MOST, Math.max(8000, area / 4)));
 const finests = new WeakMap<readonly Face[], number>();
 /** How long the sides of a solid's triangles are when it is cut into as many as it may. */
-function finest(faces: readonly Face[]): number {
+function finest(faces: readonly Face[], pieces?: number): number {
   let least = finests.get(faces);
   if (least === undefined) {
     let area = 0;
@@ -28,7 +29,7 @@ function finest(faces: readonly Face[]): number {
       area += (Math.hypot(x, y, z) / 2) * (h ? -1 : 1);
     });
     area = Math.max(0, area);
-    finests.set(faces, (least = Math.sqrt(area / 0.45 / mostOf(area))));
+    finests.set(faces, (least = Math.sqrt(area / 0.45 / mostOf(area, pieces))));
   }
   return least;
 }
@@ -72,7 +73,7 @@ function cut(f: Face, n: Vec3): number[] {
   return out;
 }
 
-function fineMesh(faces: readonly Face[], edge: number): FineMesh {
+function fineMesh(faces: readonly Face[], edge: number, pieces?: number): FineMesh {
   const at: number[] = [], places = new Map<string, number>();
   const put = (p: Vec3) => {
     const key = `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)},${Math.round(p[2] * 100)}`;
@@ -116,7 +117,7 @@ function fineMesh(faces: readonly Face[], edge: number): FineMesh {
   });
   // Every side longer than `edge` is halved, over and over: what two triangles share is halved for both, so they still meet.
   // (No shorter than leaves too many triangles: a round that would is done with longer sides.)
-  const limit = mostOf(area), most = Math.max(edge, Math.sqrt(area / 0.45 / limit));
+  const limit = mostOf(area, pieces), most = Math.max(edge, Math.sqrt(area / 0.45 / limit));
   let far = most * most;
   const long = (a: number, b: number) => { const x = at[a * 3]! - at[b * 3]!, y = at[a * 3 + 1]! - at[b * 3 + 1]!, z = at[a * 3 + 2]! - at[b * 3 + 2]!; return x * x + y * y + z * z > far ? 1 : 0; };
   const ways6 = new Float64Array(18), uv6 = new Float64Array(12);
@@ -296,15 +297,28 @@ export function bentSolid(model: SolidModel, edge: (box: SolidBox) => number, be
   if (!(size > 0)) return from;
   const more = bend(box, () => stillCorners({ ...from, copies: undefined, shapes: [] }));
   // (Steps of a fifth: a value that moves slowly doesn't cut it anew every frame. And no finer than there may be triangles.)
-  const step = Math.max(finest(had ? had.faces : from.faces), 1.2 ** Math.floor(Math.log(Math.max(size / 400, edge(box))) / Math.log(1.2)));
+  const pieces = model.copies?.loose, step = Math.max(finest(had ? had.faces : from.faces, pieces), 1.2 ** Math.floor(Math.log(Math.max(size / 400, edge(box))) / Math.log(1.2)));
   if (had && had.step <= step * 1.001 && from.uvs === from.body) return { ...from, bends: [...(from.bends ?? []), more] };
-  const mesh = lately(own(meshes, laid, () => new Map()), step.toFixed(4), 3, () => fineMesh(base, step));
+  const mesh = lately(own(meshes, laid, () => new Map()), step.toFixed(4), 3, () => fineMesh(base, step, pieces));
   baked.set(mesh, bakedOf(from.body ?? from.faces));
   if (!cutOf.has(mesh)) cutOf.set(mesh, { faces: base, laid, step });
   uncut.set(mesh, uncut.get(from.body ?? from.faces) ?? from.faces);
   const faces = own(own(paints, base, () => new WeakMap()), mesh, () => painted(mesh, base));
   return { ...from, faces, body: mesh, uvs: mesh, bends: [...(from.bends ?? []), more] };
 }
+
+/** How finely a solid still to be bent by the renderer was cut (absent: it isn't). */
+export const cutStep = (model: Pick<SolidModel, 'body' | 'bends'>): number | undefined => (model.bends?.length && model.body ? cutOf.get(model.body)?.step : undefined);
+/** A piece of such a solid, its insides cut as finely, to be bent as it is: `faces` where they are before that, `of` the solid's own `body`. */
+export function pieceMesh(faces: readonly Face[], step: number, of: object, pieces: number): object {
+  const mesh = fineMesh(faces, step, pieces);
+  baked.set(mesh, bakedOf(of));
+  cutOf.set(mesh, { faces, laid: faces, step });
+  uncut.set(mesh, faces);
+  return mesh;
+}
+/** The faces of that mesh in the paint of `faces`, those it was cut from. */
+export const pieceFaces = (mesh: object, faces: readonly Face[]): Face[] => own(own(paints, faces, () => new WeakMap()), mesh, () => painted(mesh as FineMesh, faces));
 const wholes = new WeakMap<readonly Face[], { at: object; key: string; faces: Face[] }>();
 const wholeOf = (model: SolidModel): Face[] => {
   const key = JSON.stringify(model.bends ?? 0), had = wholes.get(model.faces);
