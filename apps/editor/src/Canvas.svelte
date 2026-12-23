@@ -1038,6 +1038,17 @@
 
   function arrange(moves: Move[]) {
     if (!editor.scene) return;
+    // Seen from a side: along the axes seen, in depth too.
+    if (aside) {
+      for (const { id, dx, dy } of moves) {
+        const at = locateNode(editor.scene.objects, id), parent = at?.parent ? nodes.get(at.parent.id) : undefined;
+        if (!at || at.node.kind === 'camera' || (!dx && !dy)) continue;
+        const zoom = zoomOf(nodes.get(id), look), [x, y, z] = moveFrom(look, dx / zoom, dy / zoom), m = parent ? invert((parent.placed ?? parent).matrix) : [1, 0, 0, 1, 0, 0];
+        moveBy(id, placeOf(at.node), [m[0]! * x + m[2]! * y, m[1]! * x + m[3]! * y, z]);
+      }
+      editor.record(true);
+      return;
+    }
     // From the document to each one's group coordinates.
     editor.moveNodes(
       moves.map(({ id, dx, dy }) => {
@@ -2244,14 +2255,6 @@
   {#if editor.compositionPath.length > 0}
     <button class="composition-back" style:top="{editor.showRulers ? 28 : 12}px" type="button" onclick={() => editor.leaveComposition()} aria-label={t('Back to parent composition')} title={t('Back to parent composition')}>{t('← Back')}</button>
   {/if}
-  {#if editor.canLook && !editor.tool}
-    <div class="look" role="toolbar" aria-label={t('Look from')}>
-      {#each looks as l (l.from)}
-        <IconButton icon={l.icon} label={l.label} active={look === l.from} aria-pressed={look === l.from} onclick={() => (editor.lookFrom = l.from)} />
-        {#if l.from === 'camera'}<span class="rule" aria-hidden="true"></span>{/if}
-      {/each}
-    </div>
-  {/if}
   {#if editor.scene}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the canvas takes focus for its keyboard shortcuts. -->
@@ -2623,52 +2626,65 @@
         {/each}
       </div>
     {/if}
-    {#if editor.selectedNodes.length && !editor.tool && !aside}
-      {@const n = editor.selectedNodes.length}
-      {@const canBool = n > 1 || editor.selectedNodes[0]?.kind === 'group'}
-      <!-- Readout: says what the button under the pointer (or with focus) does, disabled ones included with
-           their reason. Native tooltips don't show on disabled buttons, so these use aria-disabled. -->
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div
-        class="arrange"
-        data-over={editor.canLook || undefined}
-        role="toolbar"
-        aria-label={t('Arrange')}
-        tabindex="-1"
-        onpointerover={showArrangeHint}
-        onfocusin={showArrangeHint}
-        onpointerleave={hideArrangeHintSoon}
-        onfocusout={hideArrangeHintSoon}
-      >
-        <!-- With one object, align/distribute (and booleans, unless it is a group) don't apply: a short note
-             replaces those 12 disabled buttons. -->
-        {#if n >= 2}
-          {#each alignments as a (a.how)}
-            <IconButton icon={a.icon as IconName} label={a.label} title={undefined} onclick={() => arrange(align(items(), a.how))} />
+    <!-- One row at the bottom: from where it is seen, and what arranges the selection. -->
+    <div class="bars">
+      {#if editor.canLook && !editor.tool}
+        <div class="look" role="toolbar" aria-label={t('Look from')}>
+          {#each looks as l (l.from)}
+            <IconButton icon={l.icon} label={l.label} active={look === l.from} aria-pressed={look === l.from} onclick={() => (editor.lookFrom = l.from)} />
+            {#if l.from === 'camera'}<span class="rule" aria-hidden="true"></span>{/if}
           {/each}
+        </div>
+      {/if}
+      {#if editor.selectedNodes.length > (aside ? 1 : 0) && !editor.tool}
+        {@const n = editor.selectedNodes.length}
+        {@const canBool = n > 1 || editor.selectedNodes[0]?.kind === 'group'}
+        <!-- Readout: says what the button under the pointer (or with focus) does, disabled ones included with
+             their reason. Native tooltips don't show on disabled buttons, so these use aria-disabled. -->
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <div
+          class="arrange"
+          role="toolbar"
+          aria-label={t('Arrange')}
+          tabindex="-1"
+          onpointerover={showArrangeHint}
+          onfocusin={showArrangeHint}
+          onpointerleave={hideArrangeHintSoon}
+          onfocusout={hideArrangeHintSoon}
+        >
+          <!-- With one object, align/distribute (and booleans, unless it is a group) don't apply: a short note
+               replaces those 12 disabled buttons. -->
+          {#if n >= 2}
+            {#each alignments as a (a.how)}
+              <IconButton icon={a.icon as IconName} label={a.label} title={undefined} onclick={() => arrange(align(items(), a.how))} />
+            {/each}
+            <span class="rule" aria-hidden="true"></span>
+            <IconButton icon="distribute-h" label={`Distribute horizontally${n < 3 ? ' · select 3+ objects' : ''}`} title={undefined} aria-disabled={n < 3} onclick={() => n >= 3 && arrange(distribute(items(), 'x'))} />
+            <IconButton icon="distribute-v" label={`Distribute vertically${n < 3 ? ' · select 3+ objects' : ''}`} title={undefined} aria-disabled={n < 3} onclick={() => n >= 3 && arrange(distribute(items(), 'y'))} />
+          {:else}
+            {#if editor.showInfo}<span class="arrange-note">{t('⇧-click another object to align')}</span>{/if}
+          {/if}
+          <!-- (From a side, only what places things: flips, booleans and the order are the drawing's.) -->
+          {#if !aside}
           <span class="rule" aria-hidden="true"></span>
-          <IconButton icon="distribute-h" label={`Distribute horizontally${n < 3 ? ' · select 3+ objects' : ''}`} title={undefined} aria-disabled={n < 3} onclick={() => n >= 3 && arrange(distribute(items(), 'x'))} />
-          <IconButton icon="distribute-v" label={`Distribute vertically${n < 3 ? ' · select 3+ objects' : ''}`} title={undefined} aria-disabled={n < 3} onclick={() => n >= 3 && arrange(distribute(items(), 'y'))} />
-        {:else}
-          {#if editor.showInfo}<span class="arrange-note">{t('⇧-click another object to align')}</span>{/if}
-        {/if}
-        <span class="rule" aria-hidden="true"></span>
-        <IconButton icon="flip-h" label={t('Flip horizontally')} title={undefined} onclick={() => editor.flip('x')} />
-        <IconButton icon="flip-v" label={t('Flip vertically')} title={undefined} onclick={() => editor.flip('y')} />
-        <span class="rule" aria-hidden="true"></span>
-        {#if canBool}
-          {#each booleans as b (b.mode)}
-            <IconButton icon={b.icon as IconName} label={`Boolean: ${b.label}`} title={undefined} onclick={() => editor.booleanize(b.mode)} />
-          {/each}
+          <IconButton icon="flip-h" label={t('Flip horizontally')} title={undefined} onclick={() => editor.flip('x')} />
+          <IconButton icon="flip-v" label={t('Flip vertically')} title={undefined} onclick={() => editor.flip('y')} />
           <span class="rule" aria-hidden="true"></span>
-        {/if}
-        <IconButton icon="order-front" label={t('Bring to front (⇧⌘])')} title={undefined} onclick={() => editor.reorder('front')} />
-        <IconButton icon="order-forward" label={t('Bring forward (⌘])')} title={undefined} onclick={() => editor.reorder('forward')} />
-        <IconButton icon="order-backward" label={t('Send backward (⌘[)')} title={undefined} onclick={() => editor.reorder('backward')} />
-        <IconButton icon="order-back" label={t('Send to back (⇧⌘[)')} title={undefined} onclick={() => editor.reorder('back')} />
-        {#if arrangeHint && editor.showInfo}<p class="arrange-hint" aria-hidden="true">{arrangeHint}</p>{/if}
-      </div>
-    {/if}
+          {#if canBool}
+            {#each booleans as b (b.mode)}
+              <IconButton icon={b.icon as IconName} label={`Boolean: ${b.label}`} title={undefined} onclick={() => editor.booleanize(b.mode)} />
+            {/each}
+            <span class="rule" aria-hidden="true"></span>
+          {/if}
+          <IconButton icon="order-front" label={t('Bring to front (⇧⌘])')} title={undefined} onclick={() => editor.reorder('front')} />
+          <IconButton icon="order-forward" label={t('Bring forward (⌘])')} title={undefined} onclick={() => editor.reorder('forward')} />
+          <IconButton icon="order-backward" label={t('Send backward (⌘[)')} title={undefined} onclick={() => editor.reorder('backward')} />
+          <IconButton icon="order-back" label={t('Send to back (⇧⌘[)')} title={undefined} onclick={() => editor.reorder('back')} />
+          {/if}
+          {#if arrangeHint && editor.showInfo}<p class="arrange-hint" aria-hidden="true">{arrangeHint}</p>{/if}
+        </div>
+      {/if}
+    </div>
     {#if renderError}<p class="error" role="alert">{renderError}</p>{/if}
   {:else}
     <DropArea {editor} {onimport} />
@@ -2817,12 +2833,10 @@
   /* Arrange: at the top, centre of the canvas, while something is selected. */
   /* Docked to the canvas bottom: that band (56 px) always fits it, with or without rulers, so it never
      covers a fitted artboard. */
+  .bars { position: absolute; bottom: var(--sv-space-12); left: var(--sv-space-12); right: var(--sv-space-12); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sv-space-8); pointer-events: none; }
   .arrange, .look {
-    position: absolute;
-    bottom: var(--sv-space-12);
-    left: 50%;
-    translate: -50% 0;
-    z-index: 2;
+    position: relative;
+    pointer-events: auto;
     display: flex;
     align-items: center;
     gap: var(--sv-space-2);
@@ -2830,8 +2844,6 @@
     background: var(--sv-surface-panel);
     border: var(--sv-border-1) solid var(--sv-rule-default);
   }
-  /* (Where the views' bar is, always in its place, the arrange one goes over it.) */
-  .arrange[data-over] { bottom: calc(var(--sv-space-12) + 24px + 2 * var(--sv-space-4) + 2 * var(--sv-border-1) + var(--sv-space-4)); }
   :is(.arrange, .look) .rule { width: 1px; height: 16px; margin: 0 var(--sv-space-4); background: var(--sv-rule-default); }
   .arrange-note { padding: 0 var(--sv-space-6); color: var(--sv-text-muted); font-size: var(--sv-font-size-10); white-space: nowrap; }
   .arrange-hint {

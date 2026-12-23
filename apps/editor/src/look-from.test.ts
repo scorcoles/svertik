@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { builtins, createEngine, type SceneV1 } from '@svertik/engine';
+import { align } from './arrange';
 import { hasSpace, lookingFrom, moveFrom, zoomOf, type LookFrom } from './look-from';
 
 const at = (t: object) => ({ x: 0, y: 0, scale: 1, rotation: 0, ...t });
@@ -30,6 +31,13 @@ describe('Looking from a side', () => {
       expect(zoom).toBeCloseTo(2, 1);
       expect(Math.abs(to[0]! - from[0]! - 60), look).toBeLessThan(1); expect(Math.abs(to[1]! - from[1]! - 30), look).toBeLessThan(1);
     }
+  });
+  it('aligns in depth: from above, the middles end where they were asked to', () => {
+    const s = scene({ x: -60, z: 90 }), nodes = engine.evaluateDocument(lookingFrom(s, 'top')).nodes;
+    const [ball] = align(['ball', 'field'].map((id) => ({ id, box: nodes.get(id)!.box })), 'vcenter');
+    const zoom = zoomOf(nodes.get('ball'), 'top'), z = 90 + moveFrom('top', ball!.dx / zoom, ball!.dy / zoom)[2];
+    const there = engine.evaluateDocument(lookingFrom(scene({ x: -60, z }), 'top')).nodes.get('ball')!.box;
+    expect(Math.abs(there.y + there.height / 2 - (nodes.get('ball')!.box.y + nodes.get('ball')!.box.height / 2 + ball!.dy))).toBeLessThan(0.5);
   });
   it('leaves the scene as it is, and only asks for what is in 3D', () => {
     const s = scene({}), text = JSON.stringify(s);
