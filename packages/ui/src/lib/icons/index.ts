@@ -237,6 +237,8 @@ export const icons = {
   marble: 'M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M3 6c2-1.5 4 1.5 6 0s3-.5 4 .5 M2.5 10c2.5 1 3.5-1.5 5.5-.5s2 2 4.5 1 M8 4.5c-1 1-1 2 0 2.5',
   // Experimental: a lab flask (the menu of effects still being tried).
   experimental: 'M5.5 1.5h5 M6.5 1.5v4.5l-4.5 7.5v1h12v-1l-4.5-7.5v-4.5 M4 11h8',
+  // Random Seed: a die with a seedling on it.
+  randomseed: 'M3.5 6.5h9v8h-9z M5.5 8.5h1v1h-1z M9.5 11.5h1v1h-1z M8 6.5V4 M8 4.5c0-2 1.5-3 4-3 0 2-1.5 3-4 3z M8 5.5c0-1.5-1.2-2.3-3.500-2.3 0 1.5 1.2 2.3 3.500 2.3z',
   rigidpieces: 'M1.5 4.5l2-2 3 1v3l-2 2-3-1z M9.5 2.5l3-1 2 2-1 3-3 1-2-2z M5.5 9.5l3-1 2 2-1 3-3 1-2-2z',
   mosaic: 'M1.5 1.5h3.5v3.5h-3.5z M6.25 1.5h3.5v3.5h-3.5z M11 1.5h3.5v3.5h-3.5z M1.5 6.25h3.5v3.5h-3.5z M6.25 6.25h3.5v3.5h-3.5z M11 6.25h3.5v3.5h-3.5z M1.5 11h3.5v3.5h-3.5z M6.25 11h3.5v3.5h-3.5z M11 11h3.5v3.5h-3.5z',
   voronoi: 'M1.5 2.5l3.5-1 2 2-1 3-3 1-2-2z M7 3.5l3.5-2 3 1.5.5 3.5-3 1-3-1.5z M2 7.5l3-1 2.5 2-1 3.5-3 1.5-2.5-2z M7.5 8l3.5-1 3 1.5-.5 4-3 2-3-2z M5.5 12l1-3 3 2 .5 3-3 1z',

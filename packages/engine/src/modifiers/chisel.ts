@@ -25,7 +25,7 @@ export const chisel = defineModifier({
       let own = held.get(at);
       if (!own) held.set(at, (own = new Map()));
       let planes = own.get(p.seed);
-      if (!planes) { own.set(p.seed, (planes = cutPlanes(at, p.seed))); if (own.size > 8) own.delete(own.keys().next().value!); }
+      if (!planes) { own.set(p.seed, (planes = cutPlanes(at, p.seed))); if (own.size > 128) own.delete(own.keys().next().value!); }
       return { type: 'chisel', values: [Math.max(0, Math.min(MOST_CUTS, p.count)), Math.max(0, p.depth) * size, 0, 0, 0, 0, 0, 0], planes };
     });
     return { ...geo, ...showSolid(geo.viewBox, made, ctx.light, isOneSolid(geo)) };

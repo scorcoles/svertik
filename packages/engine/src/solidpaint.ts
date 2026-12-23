@@ -59,7 +59,8 @@ function outlinesOf(model: SolidModel, split: Split): Map<number, SubPath[]> {
 }
 
 /** Faces already coloured, kept by those they came from: while a solid only turns they are the same. */
-const kept = new WeakMap<readonly Face[], { key: string; faces: Face[]; uvs?: object }>();
+// (By their place among the solids too: a Random Seed's variants share their faces.)
+const kept = new WeakMap<readonly Face[], Map<number, { key: string; faces: Face[]; uvs?: object }>>();
 /** What a mesh of faces told apart by element is kept by, for each way it was before. */
 const apartBy = new WeakMap<object, object>();
 
@@ -76,7 +77,7 @@ export function colouredSolids(geo: Geometry, solids: readonly SolidModel[], lig
     return { ...geo, shapes: all.flatMap((one) => one.shapes), solid3d: undefined, solids3d: all.map((one) => one.solid3d!) };
   };
   const own = key === undefined ? undefined : `${key}|${solids.map(({ copies }) => (copies ? (solids.length > 1 ? copies.places.map((p) => p.id).join() : copies.places.length) : '')).join('|')}`;
-  if (own !== undefined) { const had = solids.map((model) => kept.get(model.faces)); if (had.every((one) => one?.key === own)) return show(had as { faces: Face[] }[]); }
+  if (own !== undefined) { const had = solids.map((model, i) => kept.get(model.faces)?.get(i)); if (had.every((one) => one?.key === own)) return show(had as { faces: Face[] }[]); }
 
   const flat: Stand[] = [], emission = geo.shapes[0]?.emission;
   let from = 0;
@@ -123,7 +124,7 @@ export function colouredSolids(geo: Geometry, solids: readonly SolidModel[], lig
       }
     }
     const one = { faces, ...(uvs ? { uvs } : {}) };
-    if (own !== undefined) kept.set(model.faces, { key: own, ...one });
+    if (own !== undefined) { let mine = kept.get(model.faces); if (!mine) kept.set(model.faces, (mine = new Map())); mine.set(k, { key: own, ...one }); }
     return one;
   }));
 }

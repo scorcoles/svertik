@@ -44,6 +44,7 @@ export const effectLoaders: Record<string, EffectLoader> = {
   spherize: one(() => import('./spherize'), 'spherize'),
   lift: one(() => import('./lift'), 'lift'),
   attractor: one(() => import('./attractor'), 'attractor'),
+  randomseed: one(() => import('./randomseed'), 'randomseed'),
   rigidpieces: one(() => import('./rigidpieces'), 'rigidpieces'),
   spikes: one(() => import('./spikes'), 'spikes'),
   taper: one(() => import('./taper'), 'taper'),

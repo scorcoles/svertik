@@ -390,6 +390,14 @@ export function resolveParams<P extends ParamSchema>(schema: P, given: Record<st
   return out as ParamValues<P>;
 }
 
+/** The same parameters with `by` added to their seeds (after a Random Seed). */
+export function reseedParams<P extends ParamSchema>(schema: P, params: ParamValues<P>, by: number | undefined): ParamValues<P> {
+  if (!by) return params;
+  const out: Record<string, unknown> = { ...params };
+  for (const [name, spec] of Object.entries(schema)) if (spec.type === 'seed') out[name] = Number(out[name]) + by;
+  return out as ParamValues<P>;
+}
+
 /**
  * Parameters of a modifier for copy k (1, 2, 3…) inside Step:
  * numbers grow from their neutral value; the seed changes per copy; the rest stays.

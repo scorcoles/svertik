@@ -351,7 +351,9 @@ export function settled<M extends Pick<SolidModel, 'faces' | 'body' | 'uvs' | 'b
 }
 
 /** The faces a mesh was cut from. */
-const uncut = new WeakMap<object, readonly Face[]>(), rough = new WeakMap<readonly Face[], { key: string; faces: Face[]; body: object }>();
+const uncut = new WeakMap<object, readonly Face[]>(), rough = new WeakMap<readonly Face[], Map<string, { faces: Face[]; body: object }>>();
+/** Ways one mesh may be bent at once: a Random Seed's variants (64 at most), and some more. */
+const WAYS = 80;
 /**
  * A bent solid as something to bump into: the few faces it had before it was cut, bent. The noise as it is at Evolution
  * 0, so that one that moves is always the same body.
@@ -360,13 +362,11 @@ export function roughSolid(model: SolidModel): SolidModel {
   const faces = model.bends?.length && model.body ? uncut.get(model.body) : undefined;
   if (!faces) return model;
   const still = model.bends!.map((b): SolidBend => ({ ...b, values: b.values.map((v, i) => (b.type === 'noise' && i === 5 ? 0 : v)) })), key = JSON.stringify(still);
-  let had = rough.get(faces);
-  if (had?.key !== key) {
+  const had = lately(own(rough, faces, () => new Map()), key, WAYS, () => {
     const move = bendsMove(still), at = (p: Vec3) => move(...p);
-    had = { key, body: {}, faces: faces.map((f) => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}) })) };
-    rough.set(faces, had);
-  }
-  return { ...model, faces: had!.faces, body: had!.body, uvs: had!.body, bends: undefined };
+    return { body: {}, faces: faces.map((f): Face => ({ ...f, points: f.points.map(at), ...(f.holes ? { holes: f.holes.map((h) => h.map(at)) } : {}) })) };
+  });
+  return { ...model, faces: had.faces, body: had.body, uvs: had.body, bends: undefined };
 }
 
 /** How large a solid is for what is placed by its size (a Clone 3D's copies): the same while its noise moves. */
@@ -374,24 +374,22 @@ export const stillCorners = (model: SolidModel): Corners => { const { faces, bod
 
 /** How many of a solid's points say how large it is once bent. */
 const MEASURED = 500;
-const measured = new WeakMap<object, { key: string; corners: Corners }>();
+const measured = new WeakMap<object, Map<string, Corners>>();
 /** A solid's corners as they are seen, its bends done, with those of its copies. */
 export function modelCorners(model: Pick<SolidModel, 'faces' | 'body' | 'copies' | 'bends'>): Corners {
   const { faces, body, copies, bends } = model;
   if (!bends?.length || !body || !cutOf.has(body)) return cornersOf(faces, body, copies);
-  const key = JSON.stringify(bends);
-  let had = measured.get(body);
-  if (had?.key !== key) {
+  const had = lately(own(measured, body, () => new Map()), JSON.stringify(bends), WAYS, () => {
     const { at } = body as FineMesh, by = Math.max(1, Math.ceil(at.length / 3 / MEASURED)), move = bendsMove(bends), out: number[] = [];
     for (let i = 0; i < at.length; i += by * 3) out.push(...move(at[i]!, at[i + 1]!, at[i + 2]!));
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
     out.forEach((v, i) => { const k = i % 3; lo[k] = Math.min(lo[k]!, v); hi[k] = Math.max(hi[k]!, v); });
     // (A little more than those points, for the ones between them.)
     const points = Float64Array.from(out, (v, i) => { const mid = (lo[i % 3]! + hi[i % 3]!) / 2; return mid + (v - mid) * 1.03; });
-    measured.set(body, (had = { key, corners: { at: points, lo, hi, size: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) } }));
-  }
-  if (!copies) return had!.corners;
+    return { at: points, lo, hi, size: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) };
+  });
+  if (!copies) return had;
   // (Copies are measured by where they are, which stays while the bend moves: by a key of its own.)
-  const { lo, hi } = had!.corners, corner = [0, 1, 2, 3, 4, 5, 6, 7].map((k): Vec3 => [k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]]);
+  const { lo, hi } = had, corner = [0, 1, 2, 3, 4, 5, 6, 7].map((k): Vec3 => [k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]]);
   return cornersOf([{ points: corner } as Face], {}, { ...copies, at: copies.at.slice() });
 }

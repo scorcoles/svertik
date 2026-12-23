@@ -1579,7 +1579,10 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `push` (**Hover push**): number, default `0`, 0..600, px
    - `settle` (**Rest after**): number, default `0`, 0..120, s, not animatable
    - `burstSpeed` (**Burst speed**): number, default `250`, 0..3000, px/s
-15. **`rigidpieces`** (Rigid Pieces, menu Effect): Marks each current element as a rigid piece. Amount blends normal pointwise deformation with whole-piece motion: 0 bends normally, 1 preserves the piece shape. Nested Transform and Transform 3D wait until a downstream deformer actually moves the piece. Transform 3D also moves each piece along camera Z, projecting that depth into scale. Nest Color, Tint, Opacity, Paint, Gradient or Feather to style pieces individually; Pivot sets the shared rotation anchor. Takes nested deformers and per-piece style effects (`color`, `tint`, `opacity`, `paint`, `gradient`, `feather`). Transform and Rotate 3D are deferred until a downstream deformer moves the piece. Nested effectors are not allowed.
+15. **`randomseed`** (Random Seed, menu Effect): Gives each copy of a 3D solid a seed of its own for the effects after it: put it after a Clone 3D and before a Chisel, Noise or Crack, and every copy is cut, roughened or broken in its own way. Variants is how many different ones there are, dealt evenly among the copies: up to that many copies, no two are alike; each variant is one draw. After it, effects that bend a solid work on each copy by itself, not on the whole arrangement. Seed changes them all. Flat drawings are left as they are.
+   - `variants`: number, default `8`, 1..64
+   - `seed`: seed, default `1`
+16. **`rigidpieces`** (Rigid Pieces, menu Effect): Marks each current element as a rigid piece. Amount blends normal pointwise deformation with whole-piece motion: 0 bends normally, 1 preserves the piece shape. Nested Transform and Transform 3D wait until a downstream deformer actually moves the piece. Transform 3D also moves each piece along camera Z, projecting that depth into scale. Nest Color, Tint, Opacity, Paint, Gradient or Feather to style pieces individually; Pivot sets the shared rotation anchor. Takes nested deformers and per-piece style effects (`color`, `tint`, `opacity`, `paint`, `gradient`, `feather`). Transform and Rotate 3D are deferred until a downstream deformer moves the piece. Nested effectors are not allowed.
    - `amount`: number, default `1`, 0..1
    - `pivot`: "center" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw", default `"center"`, not animatable
 
@@ -2582,6 +2585,21 @@ The solid is cut once into triangles fine enough for its Frequency and Layers (6
 ### Chisel (flat cuts)
 
 After a solid, `chisel` (3D menu) strikes it flat here and there, as a stone is dressed: each of its `count` cuts (Cuts, up to 64) takes off what stands out of a plane, at most `depth` (a fraction of the solid's largest side) into it, some less. The planes are spread all round it, so a few already shape it, and `seed` changes where they fall. A fraction of a cut is one that has not got as deep yet: animate `count` to hew it blow by blow. It works as Noise on solids does: on the GPU, one solid still, animating Cuts or Depth costs next to nothing, and svertikGL finds the edges between cuts at each pixel. It chains with Noise in any order. A rock: a `sphere`, Noise `{ "amount": 0.12, "scale": 1.6, "layers": 3 }` (its lumps), Chisel `{ "count": 18, "depth": 0.12 }`, Noise `{ "amount": 0.012, "scale": 7, "layers": 3 }` (its grain). On a long, thin solid (an extruded text) only what is on its outside is cut.
+
+### Random Seed (each copy its own way)
+
+`randomseed` (Random Seed, Effect menu) goes between a Clone 3D and the effects whose seed should differ from copy to copy: Clone 3D › Random Seed › Chisel cuts every prism in its own way, and so do Noise and Crack. `variants` (8; 64 at most) is how many different ones there are, dealt evenly: up to that many copies, no two are alike, and adding copies doesn't change the ones there were. Each variant is one draw (a Crack: one per piece), all sharing one mesh, so thousands of copies cost as many draws as there are variants. `seed` changes them all.
+
+After it, the effects that bend a solid (Noise, Chisel, Twist, Bend, Taper, Spherize, Wave, Ripple) and Crack work on each copy by itself, not on the whole arrangement as they do right after a Clone 3D. Color, Material, Gravity, Transform 3D… go on as ever. It works on several solids too (a Random Instance's, the pieces of a Crack: each piece its own Noise). Flat drawings and copies that are already falling are left as they are. SVG draws one variant after another, so copies that overlap may cover each other in the wrong order there; svertikGL sorts them pixel by pixel.
+
+```json
+"stack": [
+  { "id": "copies", "type": "clone3d", "params": { "mode": "sphere", "count": 24, "radius": 2 } },
+  { "id": "each-own", "type": "randomseed", "params": { "variants": 12 } },
+  { "id": "cuts", "type": "chisel", "params": { "count": 20 } },
+  { "id": "fall", "type": "gravity", "params": { "time": { "$expr": "scene.time", "fallback": 0 }, "collisions": true } }
+]
+```
 
 ### Twist on solids (columns, drills)
 

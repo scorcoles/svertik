@@ -115,7 +115,7 @@ export function splitTail(stack: ModifierInstance[], passive: (inst: ModifierIns
 }
 
 /** The effects that make a solid, and those after which it is still one. */
-const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh']), SOLID_KEEPERS = new Set(['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'clone3d', 'rotate3d', 'gravity', ...SOLID_BENDERS]);
+const SOLID_MAKERS = new Set(['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh']), SOLID_KEEPERS = new Set(['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', 'crack', 'clone3d', 'randomseed', 'rotate3d', 'gravity', ...SOLID_BENDERS]);
 
 export const placementOf = (n: NodeBase): Placement => ({ ...DEFAULT_PLACEMENT, ...n.transform });
 
@@ -957,7 +957,7 @@ export function createDocumentEvaluator(
           // With locals: each shape knows what it was before the tail, and where it goes (see ShapeLocal).
           // (A Transform 3D after a solid or Clone 3D's copies turns them in space and draws them again: no flat
           // picture before it to turn as a matrix.)
-          const solidTurn = tail.some((t) => t.type === 'rotate3d') && !!(entry.result.solid3d || entry.result.cards3d);
+          const solidTurn = tail.some((t) => t.type === 'rotate3d') && !!(entry.result.solid3d || entry.result.solids3d || entry.result.cards3d);
           const sameCount = options.locals && !solidTurn && entry.result.shapes.length === placed.shapes.length;
           // (withTags: a placed copy whose points nobody has read stays one.)
           const tagged = placed.shapes.map((s, i) => tagCopy(s, s.node ?? node.id, sameCount ? { shape: entry.result.shapes[i]!, tail, bounds: tailRef, matrix: m } : undefined));

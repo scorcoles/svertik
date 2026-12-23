@@ -64,7 +64,7 @@ const keepingAir = (d: ModifierDef<any>): ModifierDef<any> => ({ ...d, apply(geo
 const REPAINTS = ['bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', ...SOLID_BENDERS];
 /** …and those that leave copies of a flat drawing where they fall, whole. */
 const FLAT_KEEPERS = ['color', 'opacity'];
-const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['crack', 'bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', 'clone3d', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
+const MAKERS = ['extrude', 'revolve', 'polyhedron', 'inflate', 'mesh'], KEEPERS = ['crack', 'bevel', 'texture', 'relief', 'imagefill', 'marble', 'material', 'opacity', 'color', 'clone3d', 'randomseed', 'rotate3d', 'each', 'gravity', ...SOLID_BENDERS];
 /**
  * On the GPU a solid is always drawn whole: its makers always make it so, those that keep it take it as it is, and
  * any other effect works on a box for each of its copies, whose moves and colours the solid takes (movedSolids). It is

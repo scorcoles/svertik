@@ -1,6 +1,6 @@
 /** Effects that put the drawing in space, and those that leave it there for the one after them. */
 const MAKES = new Set(['extrude', 'revolve', 'inflate', 'polyhedron', 'mesh', 'clone3d']);
-const KEEPS = new Set(['clone3d', 'rotate3d', 'ends']);
+const KEEPS = new Set(['clone3d', 'rotate3d', 'ends', 'randomseed']);
 
 /**
  * Effects that bend a solid: they move every point of its surface in space, and it stays one solid, lit as it is

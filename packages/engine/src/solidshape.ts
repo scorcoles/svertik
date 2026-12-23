@@ -234,22 +234,56 @@ const ON_EACH_SOLID = new Set(['texture', 'relief', 'imagefill', 'marble', 'mate
 
 /** Several solids in one space as one: what a Clone 3D copies and a Transform 3D turns. */
 function joined(geo: Geometry, all: readonly SolidModel[]): Geometry {
-  const { copies: _c, bends: _b, shapes: _s, ...rest } = all[0]!, faces = all.flatMap(allFaces), body = {};
+  const { copies: _c, bends: _b, shapes: _s, reseed: _r, ...rest } = all[0]!, faces = all.flatMap(allFaces), body = {};
   markBaked(body);
   return { ...geo, solids3d: undefined, ...showSolid(geo.viewBox, { ...rest, faces, body, uvs: body, size: cornersOf(faces).size }, solidBatchOf(geo.shapes[0]!)?.light, true) };
 }
 const AS_ONE = new Set(['clone3d', 'rotate3d']);
+
+/** After a Random Seed: an effect done to one copy of each of its variants, with that one's seed, and seen in all of them. */
+function seededApart(geo: Geometry, type: string, light: ResolvedLight | undefined, apply: (geo: Geometry, reseed?: number) => Geometry): Geometry | null {
+  const all = geo.solid3d?.shapes === geo.shapes ? [geo.solid3d] : geo.solids3d;
+  if (!all?.length || all.some((one) => one.reseed === undefined || one.copies?.fall)) return null;
+  const drawn = all.flatMap((one) => one.shapes);
+  if (drawn.length !== geo.shapes.length || drawn.some((shape, i) => shape !== geo.shapes[i])) return null;
+  const whole = geo.shapes.every((shape) => !!solidBatchOf(shape)), out: Geometry[] = [];
+  let pieces = 0;
+  for (const model of all) {
+    const { copies } = model;
+    // (A piece of a broken solid is bent where it is; it isn't broken again.)
+    if (copies?.loose && type === 'crack') return geo;
+    const one: SolidModel = copies?.loose ? model : { ...model, copies: undefined };
+    const made = apply({ ...geo, shapes: one.shapes, solid3d: one, solids3d: undefined }, model.reseed);
+    const parts = made.solid3d?.shapes === made.shapes ? [made.solid3d] : made.solids3d ?? [];
+    if (!parts.length) return geo;
+    for (const { shapes: _s, ...part } of parts) {
+      const own = part.copies, at = !copies || copies.loose ? own?.at : own ? copies.places.flatMap((_, i) => within(copies.at, i * 12, own.at)) : copies.at;
+      const places = !own?.loose || copies?.loose ? (copies ?? own)?.places : (copies?.places ?? [{}]).map((place) => ({ ...place, id: pieces++ }));
+      out.push(showSolid(geo.viewBox, { ...part, reseed: model.reseed!, copies: at && places ? { ...own, at, places } : undefined }, light, whole));
+    }
+  }
+  if (out.length === 1) return { ...geo, ...out[0]!, solids3d: undefined };
+  return { ...geo, shapes: out.flatMap((one) => one.shapes), solid3d: undefined, solids3d: out.map((one) => one.solid3d!) };
+}
+/** A place (rows, 3 × 4) inside the one at `o` of a list. */
+const within = (a: readonly number[], o: number, b: readonly number[]): number[] => [0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => a[o + r * 4]! * b[c]! + a[o + r * 4 + 1]! * b[4 + c]! + a[o + r * 4 + 2]! * b[8 + c]! + (c === 3 ? a[o + r * 4 + 3]! : 0)));
 
 /**
  * `apply` on a drawing, or, when it is several solids in one space (a Random Instance's under a Clone 3D) and the
  * effect works on a solid, on each of them, put back together as several solids. Copies of a flat drawing are cards for
  * what doesn't work on solids.
  */
-export function perSolid(given: Geometry, inst: Asking, following: readonly string[], light: ResolvedLight | undefined, apply: (geo: Geometry) => Geometry): Geometry {
-  const { type } = inst, flat = flatModels(given), geo = flat && !keepsFlat(inst, following, flat.length > 1) ? asCards(given, light) : given;
+export function perSolid(given: Geometry, inst: Asking, following: readonly string[], light: ResolvedLight | undefined, apply: (geo: Geometry, reseed?: number) => Geometry): Geometry {
+  const { type } = inst, flat = flatModels(given);
+  if (type === 'randomseed') return apply(given);
+  const geo = flat && !keepsFlat(inst, following, flat.length > 1) ? asCards(given, light) : given;
+  const apart = SOLID_BENDERS.has(type) || type === 'crack' ? seededApart(geo, type, light, apply) : null;
+  if (apart) return apart;
   const all = geo.solids3d;
-  if (all && AS_ONE.has(type) && geo.shapes.length && geo.shapes.every(solidBatchOf) && all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(joined(geo, all));
-  if (!all || !ON_EACH_SOLID.has(type) || all.reduce((n, one) => n + one.shapes.length, 0) !== geo.shapes.length || !all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(geo);
+  // (Seen by the same camera, each is turned as they all are: still themselves, their copies and what falls included.)
+  const together = !!all && type === 'rotate3d' && all.every((one) => JSON.stringify([one.view, one.seen]) === JSON.stringify([all[0]!.view, all[0]!.seen]));
+  if (all && !together && AS_ONE.has(type) && geo.shapes.length && geo.shapes.every(solidBatchOf) && all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(joined(geo, all));
+  if (!all || !(together || ON_EACH_SOLID.has(type)) || all.reduce((n, one) => n + one.shapes.length, 0) !== geo.shapes.length || !all.flatMap((one) => one.shapes).every((shape, i) => shape === geo.shapes[i])) return apply(geo);
   const made = all.map((solid) => apply({ ...geo, shapes: solid.shapes, solid3d: solid, solids3d: undefined }));
   if (!made.every((one) => one.solid3d && one.solid3d.shapes === one.shapes)) return apply(geo);
   return { ...geo, shapes: made.flatMap((one) => one.shapes), solid3d: undefined, solids3d: made.map((one) => one.solid3d!) };

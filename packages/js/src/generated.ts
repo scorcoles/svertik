@@ -3817,6 +3817,18 @@ export function rigidBody(params?: RigidBodyParams, ...rest: EffectRest<RigidBod
 export function rigidBody(name: string, params?: RigidBodyParams, ...rest: EffectRest<RigidBodyParams>): Effect<RigidBodyParams>;
 export function rigidBody(...args: unknown[]): Effect<RigidBodyParams> { return effect<RigidBodyParams>("rigidbody", ...(args as [])); }
 
+export interface RandomSeedParams {
+  /** Variants. Default 8. 1 to 64. */
+  variants?: Num;
+  /** Default 1. */
+  seed?: Num;
+}
+
+/** Random Seed (effector: nested effects go after the parameters). Gives each copy of a 3D solid a seed of its own for the effects after it: put it after a Clone 3D and before a Chisel, Noise or Crack, and every copy is cut, roughened or broken in its own way. Variants is how many different ones there are, dealt evenly among the copies: up to that many copies, no two are alike; each variant is one draw. After it, effects that bend a solid work on each copy by itself, not on the whole arrangement. Seed changes them all. Flat drawings are left as they are. */
+export function randomSeed(params?: RandomSeedParams, ...rest: EffectRest<RandomSeedParams>): Effect<RandomSeedParams>;
+export function randomSeed(name: string, params?: RandomSeedParams, ...rest: EffectRest<RandomSeedParams>): Effect<RandomSeedParams>;
+export function randomSeed(...args: unknown[]): Effect<RandomSeedParams> { return effect<RandomSeedParams>("randomseed", ...(args as [])); }
+
 export interface RigidPiecesParams {
   /** Amount. Default 1. 0 to 1. */
   amount?: Num;
@@ -5123,6 +5135,9 @@ declare module './core' {
     /** Rigid Body. How a child of a Physics group (or of an object with Gravity) starts: initial Velocity and Spin, Immovable to make it a fixed collider, and the Mass center (Auto uses the geometry's; Custom moves it with a handle, changing how the body turns and rests). Attractor pulls the other rigid bodies towards the nearest point of its solid geometry with an inverse-square field (holes kept): Strength and Range are relative to the largest body, moving or fixed; the reaction moves the attractor unless it is Immovable. Absorption reduces bounce and damps motion on impact while keeping the approach speed, and Settle zeroes residual motion below a speed, so bodies rebound a few times and come to rest. Pin holds one point of the body (Point, fractions of its box; the left middle, where Bones' chain starts, by default) where it is: the body turns about it, as a hinge, and contacts turn it instead of shifting it. */
     rigidBody(params?: RigidBodyParams, ...rest: EffectRest<RigidBodyParams>): this;
     rigidBody(name: string, params?: RigidBodyParams, ...rest: EffectRest<RigidBodyParams>): this;
+    /** Random Seed (effector: nested effects go after the parameters). Gives each copy of a 3D solid a seed of its own for the effects after it: put it after a Clone 3D and before a Chisel, Noise or Crack, and every copy is cut, roughened or broken in its own way. Variants is how many different ones there are, dealt evenly among the copies: up to that many copies, no two are alike; each variant is one draw. After it, effects that bend a solid work on each copy by itself, not on the whole arrangement. Seed changes them all. Flat drawings are left as they are. */
+    randomSeed(params?: RandomSeedParams, ...rest: EffectRest<RandomSeedParams>): this;
+    randomSeed(name: string, params?: RandomSeedParams, ...rest: EffectRest<RandomSeedParams>): this;
     /** Rigid Pieces (effector: nested effects go after the parameters). Marks each current element as a rigid piece. Amount blends normal pointwise deformation with whole-piece motion: 0 bends normally, 1 preserves the piece shape. Nested Transform and Transform 3D wait until a downstream deformer actually moves the piece. Transform 3D also moves each piece along camera Z, projecting that depth into scale. Nest Color, Tint, Opacity, Paint, Gradient or Feather to style pieces individually; Pivot sets the shared rotation anchor. */
     rigidPieces(params?: RigidPiecesParams, ...rest: EffectRest<RigidPiecesParams>): this;
     rigidPieces(name: string, params?: RigidPiecesParams, ...rest: EffectRest<RigidPiecesParams>): this;
@@ -5379,6 +5394,7 @@ export const EFFECT_METHODS = {
   castShadow: "castshadow",
   physics: "physics",
   rigidBody: "rigidbody",
+  randomSeed: "randomseed",
   rigidPieces: "rigidpieces",
   color: "color",
   tint: "tint",

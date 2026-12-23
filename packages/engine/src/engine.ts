@@ -12,7 +12,7 @@ import { sampleScene } from './animation';
 import { bounds, keepInner, type Bounds, type Geometry, type Vec2 } from './geometry';
 import { importSVG } from './importer';
 import { chainFrom, type ChainFilter, type FilterChain } from './chain';
-import { resolveParams, type HistoryLookup, type ModifierContext, type SceneSpace, type ModifierDef, type ResolvedModifier, type TrailLookup } from './modifier';
+import { resolveParams, reseedParams, type HistoryLookup, type ModifierContext, type SceneSpace, type ModifierDef, type ResolvedModifier, type TrailLookup } from './modifier';
 import { renderInto, toSVG, type ToSVGOptions } from './render';
 import { effectGuides, type EffectGuide } from './guides';
 import { createExpressionMemory, evaluateSceneExpressions, type ParamDefaults } from './expression';
@@ -150,7 +150,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
         // Filters and masks don't change the geometry (they apply when the object is painted).
         if (inst.enabled !== false && def.kind !== 'filter' && !def.mask) {
           const following = scene.stack.slice(i + 1).filter((other) => other.enabled !== false).map((other) => other.type);
-          geo = keepInner(geo, perSolid(geo, inst, following, undefined, (geo) => def.apply(geo, resolveParams(def.params, inst.params), { ...ctx, id: inst.id, bounds: ref, children: resolveChildren(inst.children), following })));
+          geo = keepInner(geo, perSolid(geo, inst, following, undefined, (geo, reseed) => def.apply(geo, reseedParams(def.params, resolveParams(def.params, inst.params), reseed), { ...ctx, id: inst.id, bounds: ref, children: resolveChildren(inst.children), following })));
           if (def.reframe || isCloneLike(inst, following)) {
             const nb = bounds(geo);
             if (nb.width > 0 || nb.height > 0) ref = nb;
@@ -294,7 +294,7 @@ export function createEngine(modifiers: readonly ModifierDef<any>[], engineOptio
           const startedAt = stackProfile.on ? performance.now() : 0;
           interaction.drafted = false;
           const following = after(i);
-          geo = keepInner(geo, perSolid(geo, inst, following, inst.light, (geo) => def.apply(geo, resolveParams(def.params, inst.params), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.inSpace ? { inSpace: true } : {}), ...(inst.light ? { light: inst.light } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.seeThrough ? { seeThrough: true } : {}), following, ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' || (inst.type === 'clone3d' && inst.eachContext) ? { expressions: inst.eachContext, ...((inst.type === 'each' || inst.type === 'clone3d') && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) })));
+          geo = keepInner(geo, perSolid(geo, inst, following, inst.light, (geo, reseed) => def.apply(geo, reseedParams(def.params, resolveParams(def.params, inst.params), reseed), { id: inst.id, ...(inst.baked ? { baked: inst.baked } : {}), ...(inst.linked ? { linked: inst.linked } : {}), bounds: ref, resolution: res, copySource, target: look, trail: past, children: resolveChildren(inst.children), history: own, ...(inst.scene ? { scene: inst.scene } : {}), ...(inst.inWorld ? { inWorld: true } : {}), ...(inst.inSpace ? { inSpace: true } : {}), ...(inst.light ? { light: inst.light } : {}), ...(isFinal(inst, i) ? { final: true } : {}), ...(inst.seeThrough ? { seeThrough: true } : {}), following, ...(isLast(inst, i) ? { last: true } : {}), ...((inst.type === 'clone' || inst.type === 'keep' || inst.type === 'sort') && inst.eachOwn ? { expressions: inst.eachContext, perElement: inst.eachOwn } : {}), ...((inst.type === 'field' || inst.type === 'range' || inst.type === 'stagger') && rebuild ? { rebuild } : {}), ...(inst.type === 'each' || inst.type === 'event' || (inst.type === 'clone3d' && inst.eachContext) ? { expressions: inst.eachContext, ...((inst.type === 'each' || inst.type === 'clone3d') && inst.eachKey !== undefined ? { expressionsKey: inst.eachKey } : {}), ...(inst.eachOwn ? { perElement: inst.eachOwn } : {}), ...(rebuild ? { rebuild } : {}) } : {}) })));
           drafted = interaction.drafted;
           if (stackProfile.on) stackProfile.add(inst.id, inst.type, performance.now() - startedAt);
           if (def.reframe || typeOf(inst, i) === 'clone') {
