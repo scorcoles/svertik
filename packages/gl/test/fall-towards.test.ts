@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { builtins, createEngine, sampleScene, type SceneV1 } from '@svertik/engine';
 import { solidBatchOf } from '../../engine/src/solidshape';
+import { fromSolid } from '../../engine/src/solidfield';
 import { eachBatchOf } from '../src/each';
 import { stepFall } from '../src/fall';
 import { glModifiers } from '../src/modifiers';
@@ -89,5 +90,50 @@ describe('a fall started again far from its start', () => {
     expect(run(painter, at(engine, other, 9 + 1 / 60))).toBe(1);
     tuning.patient = false;
     expect(run(painter, at(engine, other, 1))).toBe(60);
+  });
+});
+
+describe('solids by their real surface', () => {
+  let was: boolean;
+  beforeEach(() => { was = tuning.compute; tuning.compute = true; });
+  afterEach(() => { tuning.compute = was; });
+  const ring = (more = {}, params = {}) => ({ kind: 'shape', id: 'core', name: 'core', shape: 'torus', params: { radius: 200, tube: 30, segments: 32, rotateX: 0, rotateY: 0, fill: true, ...params }, stack: [], ...more });
+  const sticks = (core: unknown, params = {}, shape = 'prism', own: object = { radius: 10, sides: 6, height: 120 }) => scene([core, { kind: 'shape', id: 'ball', name: 'ball', shape, params: { ...own, rotateX: 0, rotateY: 0, fill: true }, stack: [{ id: 'c', type: 'clone3d', params: { mode: 'sphere', count: 12, radius: 3, rotateX: 0, rotateY: 0 } }, pull(params)] }]);
+  const away = (fall: NonNullable<ReturnType<typeof fallOf>>, p: number[]) => { const u = fall.world.unit; return fromSolid(fall.solids!.walls[0]!, p[0]! / u, p[1]! / u, p[2]! / u, new Float64Array(3)) * u; };
+
+  it("a ring pulls to its tube, not to its middle", () => {
+    const fall = fallOf(sticks(ring()), 0.5)!;
+    expect(fall.solids!.pull).toBe(1);
+    // (Its hole is empty: the middle is as far from the tube as the hole is wide.)
+    const { size, origin, cell, data } = fall.solids!.walls[0]!.field;
+    expect(size[0] * size[1] * size[2]).toBe(data.length);
+    expect(data.reduce((a, b) => Math.min(a, b))).toBeLessThan(-20);
+    expect(origin[0]).toBeLessThan(-200); expect(cell).toBeLessThan(20);
+    expect(away(fall, [0, 0, 0])).toBeGreaterThan(130);
+  });
+  it('stands in the way of a plain fall when it is among its Solids, and flat drawings do not', () => {
+    const fall = fallOf(sticks(ring(), { towards: '', solids: ['core'] }), 0.5)!;
+    expect(fall.core).toBeUndefined();
+    expect(fall.solids).toMatchObject({ pull: 0 });
+    expect(fall.world.room).not.toBeNull();
+    expect(fallOf(sticks({ kind: 'shape', id: 'core', name: 'core', shape: 'ellipse', params: { width: 90, height: 90, fill: true }, stack: [] }, { solids: ['core'] }), 0.5)!.solids).toBeUndefined();
+  });
+  it('tells the shader how fast each place of it goes, once more when it stops, and works its field out once', () => {
+    const s = sticks(ring({ transform: { x: { $expr: '100 * min(scene.time, 1)', fallback: 0 }, y: 0, scale: 1, rotation: 0 } })), engine = engineOf(), painter = createPainter();
+    const frame = (t: number) => { const geo = at(engine, s, t); painter.update(geo, 1); const fall = painter.falls[0]!; stepFall(fall, () => {}); return fall; };
+    const speed = (fall: ReturnType<typeof frame>) => Math.hypot(...[27, 31, 35].map((k) => fall.surfaces!.buffer.value.array[k])) * fall.world.unit;
+    frame(0.5);
+    const going = frame(0.6), node = going.surfaces!.node, field = going.surfaces!.fields[0];
+    expect(speed(going)).toBeCloseTo(100, 0);
+    expect(going.uniforms.tug!.value).toBeGreaterThan(0); expect(going.uniforms.towards!.value).toBe(0);
+    frame(1); frame(1.1); const still = frame(1.2);
+    expect(speed(still)).toBe(0);
+    expect(still.surfaces!.node).toBe(node); expect(still.surfaces!.fields[0]).toBe(field);
+  });
+  it('sticks collide as sticks, balls as balls', () => {
+    const balls = (shape: string, own: object) => fallOf(sticks(ring(), {}, shape, own), 0.5)!, across = (f: ReturnType<typeof balls>) => Math.max(...[3, 7, 11].map((i) => f.world.kinds[0]!.spheres[i] ?? 0)) * f.world.unit;
+    const prism = balls('prism', { radius: 10, sides: 6, height: 120 }), column = balls('cylinder3d', { radius: 10, height: 120, segments: 24 }), sphere = balls('sphere', { radius: 20, segments: 24 });
+    for (const stick of [prism, column]) { expect(stick.world.kinds[0]!.spheres.length / 4).toBeGreaterThan(4); expect(across(stick)).toBeLessThan(11); }
+    expect(sphere.world.kinds[0]!.spheres).toHaveLength(4);
   });
 });

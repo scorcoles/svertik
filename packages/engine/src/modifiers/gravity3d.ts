@@ -3,16 +3,17 @@ import * as CANNON from 'cannon-es';
 import { apply, invert } from '../matrix';
 import { bounds, insidePolygons, type Geometry, type Shape, type Vec2 } from '../geometry';
 import type { ModifierContext } from '../modifier';
+import { FIELD_CELLS, solidField, type SolidWall } from '../solidfield';
 import { fromFraction } from '../modifier';
 import { discsOf, type Discs } from '../discs';
 import { solidOutlines } from './gravity-collisions';
-import { cornersOf, isOneSolid, rowsOf, showSolid, solidBatchOf } from '../solidshape';
+import { cornersOf, inverseRows, isOneSolid, placedAt, rowsOf, showSolid, solidBatchOf } from '../solidshape';
 import { projected, turned, type Face, type SolidCopies, type SolidModel, type SolidView } from './extrude';
 
 type Vec3 = [number, number, number];
 
 /** What Gravity asks of a solid's fall: its own parameters, as they are now. */
-export interface Fall3D { time: number; gravity: number; floorAt: string; floor: [number, number]; towards?: string; collisions: boolean; friction: number; bounce: number; settle: number }
+export interface Fall3D { time: number; gravity: number; floorAt: string; floor: [number, number]; towards?: string; solids?: readonly string[]; collisions: boolean; friction: number; bounce: number; settle: number }
 
 const STEP = 1 / 60;
 /** A state kept every this many seconds, to go back to when the scene is sought backwards. */
@@ -93,13 +94,16 @@ function cornersOfCopy(faces: readonly Face[]): Vec3[] {
   return [...seen.values()];
 }
 
+/** Whether a solid is a ball: every corner as far from the centre, and as wide each way (a prism's or a cylinder's corners are that far too). */
+const isBall = (corners: number, far: readonly number[], r: number, half: Vec3) => corners > 12 && Math.min(...far) > r * 0.97 && Math.min(...half) > r * 0.9;
+
 /** The collider of one copy, in units of the world (`unit` px), about its centre: a box, a ball, or its own hull when it is convex. */
 function shapeOf(faces: readonly Face[], centre: Vec3, unit: number, half: Vec3): CANNON.Shape {
   const corners = cornersOfCopy(faces).map((q): Vec3 => [(q[0] - centre[0]) / unit, (q[1] - centre[1]) / unit, (q[2] - centre[2]) / unit]);
   const h: Vec3 = [half[0] / unit, half[1] / unit, half[2] / unit];
   // A ball: every corner as far from the centre.
   const far = corners.map((q) => Math.hypot(q[0], q[1], q[2])), r = Math.max(...far);
-  if (corners.length > 12 && Math.min(...far) > r * 0.97) return new CANNON.Sphere(r);
+  if (isBall(corners.length, far, r, h)) return new CANNON.Sphere(r);
   // A box: every corner on a corner of its box.
   const onBox = corners.every((q) => q.every((v, k) => Math.abs(Math.abs(v) - h[k]!) < h[k]! * 0.02 + 1e-6));
   if (onBox) return new CANNON.Box(new CANNON.Vec3(...h));
@@ -135,9 +139,10 @@ export const MOST_SPHERES = 32;
  */
 function spheresOf(faces: readonly Face[], centre: Vec3, half: Vec3, unit: number): Float32Array {
   const corners = cornersOfCopy(faces).map((q) => sub(q as Vec3, centre)), far = corners.map((q) => Math.hypot(...q)), r = Math.max(...far);
-  if (corners.length > 12 && Math.min(...far) > r * 0.97) return new Float32Array([0, 0, 0, r / unit]);
-  const most = Math.max(...half) * 2, cell = most / 3 || 1;
-  const n = half.map((h) => Math.max(1, Math.min(4, Math.round((h * 2) / cell)))) as Vec3;
+  if (isBall(corners.length, far, r, half)) return new Float32Array([0, 0, 0, r / unit]);
+  // (A stick: one after another along it, up to eight, with no gaps for others to go through.)
+  const most = Math.max(...half) * 2, across = [...half].sort((a, b) => b - a)[1]! * 2, stick = across < most / 4.5, cell = (stick ? Math.max(across, most / 8) : most / 3) || 1;
+  const n = half.map((h) => Math.max(1, Math.min(stick ? 8 : 4, Math.round((h * 2) / cell)))) as Vec3;
   while (n[0] * n[1] * n[2] > MOST_SPHERES) { const k = n.indexOf(Math.max(...n)); n[k] = n[k]! - 1; }
   const size = half.map((h, k) => (h * 2) / n[k]!) as Vec3, radius = Math.max(Math.min(...size), most * 0.02) / 2;
   const all: number[] = [], kept: number[] = [];
@@ -337,7 +342,7 @@ export interface FallWorld {
   /** Flat drawings, held in the plane: each copy's own size and turn (a, b, c, d of its matrix, on its discs), and what they fall onto and between (facing in, then how far along that), instead of `room`. */
   linear?: Float32Array; /** Solids: how large each copy is (absent: all as drawn). */ scales?: Float32Array; /** Per body: how heavy (absent: all alike, 1). */ masses?: Float32Array; planes?: [number, number, number, number][];
 }
-export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number]; /** Flat drawings: the outlines of the Solids now, four numbers a stretch (from, to; units), solid on the same side all along. */ walls?: Float32Array; /** What pulls them from every side instead (units): its centre, and how wide a ball it is to them (0: only its pull). */ core?: { at: Vec3; radius: number }; /** Flat drawings, several in one world: this one's copies are its bodies from this one on. */ from?: number }
+export interface FallSpec { key: string; kind: number; world: FallWorld; time: number; /** Units per s², downwards (+y). */ gravity: number; /** Flat drawings: the pull itself (units per s²). */ pull?: [number, number]; /** Flat drawings: the outlines of the Solids now, four numbers a stretch (from, to; units), solid on the same side all along. */ walls?: Float32Array; /** What pulls them from every side instead (units): its centre, and how wide a ball it is to them (0: only its pull). */ core?: { at: Vec3; radius: number }; /** Solids in the way of solids, by their real surface (places in units); the first `pull` of them pull in place of `core`, each body to the nearest place of their surface. */ solids?: { walls: SolidWall[]; pull: number }; /** Flat drawings, several in one world: this one's copies are its bodies from this one on. */ from?: number }
 const worlds = new Map<string, FallWorld>();
 
 /** The object they are pulled towards: its centre (`z` px towards the viewer) and half its shorter side, in px; null without one. */
@@ -355,11 +360,34 @@ function unturned(v: SolidView, [x, y, z]: Vec3): Vec3 {
   return [px + dot(axes[0]!, d), py + dot(axes[1]!, d), dot(axes[2]!, d)];
 }
 
+/** Solids (and copies of them) in the way of a fall, at most. */
+export const FALL_SOLIDS = 64;
+/** The solids what falls comes to rest on, where they are now in its own space: what pulls it first, then its Solids (flat drawings aren't: they have no inside to keep out of). */
+function solidsOf(p: Fall3D, v: SolidView, unit: number, ctx: ModifierContext): FallSpec['solids'] {
+  const seen = [...new Set([p.towards ?? '', ...(p.solids ?? [])])].flatMap((id) => { const solid = id ? ctx.target?.space?.(id)?.solid : undefined; return solid ? [{ id, solid }] : []; });
+  if (!seen.length) return undefined;
+  // (The room there is, shared out among the different ones.)
+  const cells = Math.floor(FIELD_CELLS / new Set(seen.map(({ solid }) => solid.body)).size);
+  let pull = 0;
+  const walls = seen.flatMap(({ id, solid: { faces, body, places, scale } }) => {
+    const field = solidField(faces, body, cells);
+    const stand = places.flatMap((m): SolidWall[] => {
+      const into = inverseRows(rowsOf((q) => { const [x, y, z] = unturned(v, placedAt(m, 0, q)); return [x / unit, y / unit, z / unit]; }));
+      return into ? [{ field, into, scale: scale / unit }] : [];
+    });
+    if (id === p.towards) pull = Math.min(FALL_SOLIDS, stand.length);
+    return stand;
+  }).slice(0, FALL_SOLIDS);
+  return walls.length ? { walls, pull } : undefined;
+}
+
 export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidModel[], p: Fall3D, ctx: ModifierContext): Geometry {
   const { all, v, held, kinds, unit, starts, masses, size, room, like } = setupOf(geo, models, p, ctx, !!p.towards), pulling = coreOf(p.towards, ctx);
   const inUnits = (q: Vec3): Vec3 => [q[0] / unit, q[1] / unit, q[2] / unit];
   if (held && pulling) pulling.at[2] = 0;
   const core = pulling ? { at: inUnits(unturned(v, pulling.at)), radius: pulling.radius / unit } : undefined;
+  // (Held in the plane there is no going round a solid: a ball as wide as it, as ever.)
+  const solids = held ? undefined : solidsOf(p, v, unit, ctx);
   const key = ctx.history?.scope ?? `gravity3d|${ctx.id ?? ''}`;
   let world = worlds.get(key);
   if (!world || world.like !== like) {
@@ -380,7 +408,7 @@ export function fallOnGPU(geo: Geometry, models: SolidModel | readonly SolidMode
   const gravity = (Math.max(0, p.gravity) * size) / unit, time = Math.max(0, p.time);
   // (On its copies, which whatever rebuilds the solid after it keeps.)
   const one = { at: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], places: [{}] };
-  const carried = all.map((model, kind) => { const copies = { ...(model.copies ?? one), fall: { key, kind, world: world!, time, gravity: p.towards && !core ? 0 : gravity, ...(core ? { core } : {}) } }; return { model: { ...model, copies }, copies }; });
+  const carried = all.map((model, kind) => { const copies = { ...(model.copies ?? one), fall: { key, kind, world: world!, time, gravity: p.towards && !core ? 0 : gravity, ...(core ? { core } : {}), ...(solids ? { solids } : {}) } }; return { model: { ...model, copies }, copies }; });
   const shapesOf = (shapes: readonly Shape[], copies: SolidCopies) => shapes.map((shape) => { const b = solidBatchOf(shape); return b ? { ...shape, batch: { ...b, copies } } : shape; });
   if (all.length === 1) { const shapes = shapesOf(geo.shapes, carried[0]!.copies); return { ...geo, shapes, solid3d: { ...carried[0]!.model, shapes } }; }
   const each = carried.map(({ model, copies }) => shapesOf(model.shapes, copies));

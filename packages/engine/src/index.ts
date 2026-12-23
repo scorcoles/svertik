@@ -66,10 +66,10 @@ export { FIELD_CELLS, type SolidField, type SolidWall } from './solidfield';
 export { bendsMove, LAYER_SHIFT, MOST_CUTS, NOISE_GAIN, type SolidBend } from './solidbend';
 export { bakedOf, settled } from './solidmesh';
 export { movedSolids } from './solidmove';
-export { asFaces, isOneSolid, keepingWhole, noteSolidFaces, solidBatchOf, solidsApart, takeSolidFaces, type SolidBatch } from './solidshape';
+export { asFaces, inverseRows, isOneSolid, keepingWhole, noteSolidFaces, solidBatchOf, solidsApart, takeSolidFaces, type SolidBatch } from './solidshape';
 export { solidOutlines } from './modifiers/gravity-collisions';
 export { gravityPull } from './modifiers/gravity';
-export { coreOf, gravityRoom, gravityRoomInSpace, type FallSpec, type FallWorld } from './modifiers/gravity3d';
+export { coreOf, FALL_SOLIDS, gravityRoom, gravityRoomInSpace, type FallSpec, type FallWorld } from './modifiers/gravity3d';
 
 // Marble on a solid: its surface laid out flat, its faces showing what runs on it (svertikGL's marble.ts).
 export { colouredSolids, solidsOf } from './solidpaint';

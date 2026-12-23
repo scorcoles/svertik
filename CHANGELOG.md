@@ -16,6 +16,7 @@ svertik is alpha software. Save project files regularly.
 - Clone 3D › Object places its copies on another object: along its outline, on its vertices, inside it or one per piece, as Clone's; solids too.
 
 ### Improved
+- svertikGL: Gravity › Towards a 3D solid pulls solids to its real surface, all round a torus's tube, instead of to a ball as wide as it; and 3D solids among its Solids are in the way of what falls in space.
 - Color on 3D solids leaves them whole on the GPU: each copy of a Clone 3D, each piece of a Crack or each face of a solid in its own colour, thousands at once, alone or inside Each, Step, Range, Field or Stagger. A Material, Gravity, Twist or another Clone 3D after it keeps the colours, and the colours of a solid's faces no longer change as it turns.
 - Clone 3D of a flat drawing is one draw on the GPU, strokes included: thousands of copies that turn, each in its own colour. Before, each copy was worked out on its own.
 - Gravity after a Clone 3D of a flat drawing lets its copies fall and tumble in 3D, as sheets of card.
@@ -25,6 +26,7 @@ svertik is alpha software. Save project files regularly.
 - svertikGL: the pieces of a Crack fall on the GPU in a layer with a 3D camera too.
 - Gravity in a layer with a 3D camera drops solids straight down onto a level floor, however they are turned.
 - Gravity in 3D with Walls: copies that start above the ceiling, or in it, no longer shoot down faster than the rest.
+- Gravity in 3D: long prisms and cylinders no longer collide as balls as wide as they are long.
 - Gravity in 3D keeps its floor in the picture when the view has turned more than halfway round.
 
 ## 0.0.88

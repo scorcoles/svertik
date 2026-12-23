@@ -8,6 +8,7 @@ import { Vector2, Vector3, type BufferAttribute } from 'three';
 import { airNode, airUniforms, setAir } from './air';
 import { createFall, restart, stepFall, updateFall, type Fall } from './fall';
 import { noiseNode, type NoiseTables } from './deform';
+import { packField, readField } from './field';
 import { createFluid3 } from './fluid3';
 import { createFluid, resetFluid, stepFluid, updateFluid, type Fluid } from './fluid';
 
@@ -244,19 +245,7 @@ export function createFlock(key: string, count: number, tables: NoiseTables, gri
       // The solids: how far their surface is, read from each one's field in its own space (the engine's fromSolid).
       Loop({ start: int(0), end: u.solidCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
         If(within.notEqual(int(0)), () => { Break(); });
-        const k: N = i.mul(SOLID_ROWS).add(SOLIDS_AT).toVar(), me4: N = vec4(p, z, 1).toVar();
-        const r0: N = walls.element(k).toVar(), r1: N = walls.element(k.add(1)).toVar(), r2: N = walls.element(k.add(2)).toVar();
-        const box: N = walls.element(k.add(3)).toVar(), size: N = walls.element(k.add(4)).toVar(), scale: N = walls.element(k.add(5)).x.toVar();
-        const own: N = vec3(dot(r0, me4), dot(r1, me4), dot(r2, me4)).sub(box.xyz).div(box.w).toVar();
-        const held: N = max(vec3(0, 0, 0), min(size.xyz.sub(1.001), own)).toVar(), base: N = floor(held).toVar(), f: N = held.sub(base).toVar();
-        // (Each place holds its corner and the next ones across and down; the layer above, the other four.)
-        const at: N = int(size.w).add(int(base.x)).add(int(size.x).mul(int(base.y).add(int(size.y).mul(int(base.z))))).toVar();
-        const low: N = walls.element(at).toVar(), high: N = walls.element(at.add(int(size.x).mul(int(size.y)))).toVar();
-        const q: N = mix(low, high, f.z).toVar(), e: N = high.sub(low).toVar();
-        const far: N = mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y).toVar();
-        const slope: N = vec3(mix(q.y.sub(q.x), q.w.sub(q.z), f.y), mix(q.z.sub(q.x), q.w.sub(q.y), f.x), mix(mix(e.x, e.y, f.x), mix(e.z, e.w, f.x), f.y)).toVar();
-        const o: N = slope.mul(far.div(max(length(slope), float(1e-9)))).add(own.sub(held).mul(box.w)).mul(scale).mul(scale).toVar();
-        const back: N = r0.xyz.mul(o.x).add(r1.xyz.mul(o.y)).add(r2.xyz.mul(o.z)).toVar(), d2: N = dot(back, back).toVar();
+        const { back, far } = readField(walls, i.mul(SOLID_ROWS).add(SOLIDS_AT).toVar(), vec3(p, z)), d2: N = dot(back, back).toVar();
         If(far.lessThan(0).or(d2.lessThan(near)), () => { near.assign(d2); off.assign(back); });
         If(far.lessThan(0), () => { within.assign(1); });
       });
@@ -346,13 +335,6 @@ const upload = (buffer: BufferAttribute, start: number, count: number) => {
   if (!buffer.updateRanges.some((r) => r.start === start && r.count >= count)) buffer.addUpdateRange(start, count);
   buffer.needsUpdate = true;
 };
-/** A field as the shader reads it: at each corner its distance, the next one's across, the next one's down and the one after both. */
-function packField({ size: [nx, ny, nz], data }: SolidField, into: Float32Array, at: number): void {
-  for (let z = 0, i = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++, at += 4) {
-    const across = x < nx - 1 ? 1 : 0, down = y < ny - 1 ? nx : 0;
-    into[at] = data[i]!; into[at + 1] = data[i + across]!; into[at + 2] = data[i + down]!; into[at + 3] = data[i + across + down]!;
-  }
-}
 /** Places (x, y, z each) into a buffer of `each` numbers a place. */
 const repack = (from: ArrayLike<number>, to: Float32Array, each: number, count: number) => {
   for (let i = 0; i < count; i++) { to[i * each] = from[i * 3]!; to[i * each + 1] = from[i * 3 + 1]!; if (each > 2) to[i * each + 2] = from[i * 3 + 2]!; }

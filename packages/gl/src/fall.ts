@@ -4,7 +4,8 @@
 // and turn it. Each copy's three rows live in buffers that the solid's vertex shader reads as its copy rows
 // (solids.ts), so nothing comes back to the CPU: the engine only says where they started.
 import { tuning } from './tuning';
-import type { FallSpec, FallWorld } from '@svertik/engine';
+import { FALL_SOLIDS, inverseRows, type FallSpec, type FallWorld, type SolidField } from '@svertik/engine';
+import { packField, readField } from './field';
 import { Break, Fn, mix, vec2, If, Loop, cross, dot, float, instanceIndex, instancedArray, int, length, max, min, normalize, sqrt, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { Vector3, Vector4 } from 'three';
 
@@ -33,6 +34,8 @@ const EASE_OUT = 3;
 const NUDGE = 0.5, INTO = 0.1;
 /** Pulled to an object, bodies lose this much of their speed a second: they gather round it instead of swinging past for ever. */
 const AIR = 0.4;
+/** Places each solid in the way takes in their buffer: how it stands and its field's box (readField), and how fast each place of it goes. */
+const SOLID_ROWS = 9;
 /** Planes of the room: the floor, four walls and the ceiling. */
 const PLANES = 6;
 /** Bodies spinning down by this much a second, as air would slow them. */
@@ -57,6 +60,9 @@ export interface Fall {
   casts: WeakMap<object, N>;
   /** The Solids' outlines (flat drawings): each stretch where it will be at the frame's end, and its ends' speeds. */
   outlines: N | null;
+  /** Solids in the way (and what pulls to its surface): made when there are any, with room for their fields. */
+  surfaces: { node: N; buffer: N; room: number; fields: SolidField[]; into: number[][]; moving: boolean; /** Its fields have been handed to the GPU. */ sent: boolean } | null;
+  surfaceOf: (buffer: N) => N;
   /** Where they were at the last frame's end. */
   walls: Float32Array | null;
   /** They moved in the last frame: their speeds are to be taken off if they stop. */
@@ -116,7 +122,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const nearby: N = instancedArray(new Int32Array(Math.max(1, bodies) * NEAR), 'int');
   const u: Record<string, N> = {
     pull: uniform(new Vector3()), friction: uniform(0), damping: uniform(0), collisions: uniform(0), settle: uniform(0), calm: uniform(0), wake: uniform(0), fastest: uniform(1e9),
-    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0), held: uniform(0), core: uniform(new Vector4()), coreGoing: uniform(new Vector3()), towards: uniform(0), along: uniform(1),
+    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0), held: uniform(0), core: uniform(new Vector4()), coreGoing: uniform(new Vector3()), towards: uniform(0), air: uniform(0), tug: uniform(0), solidCount: uniform(0, 'int'), pullers: uniform(0, 'int'), along: uniform(1),
     bodies: uniform(0, 'int'), planeCount: uniform(0, 'int'), unit: uniform(1),
     planes: uniformArray(Array.from({ length: PLANES }, () => new Vector4()), 'vec4'),
   };
@@ -157,21 +163,22 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     pvel.element(instanceIndex).assign(vec4(vel.element(b).xyz.add(cross(spin.element(b).xyz, r)), owner));
   })().compute(Math.max(1, parts));
 
+  // A spring between two balls (or a ball and a wall) as heavy as both together, damped by how hard they meet
+  // (the bounce) and rubbing along each other (the friction).
+  // (`eased`: bodies drawn into each other, not thrown apart.)
+  const pushing = (F: N) => (n: N, overlap: N, rel: N, mass: N, eased?: N) => {
+    const k: N = mass.mul(W0 * W0), along: N = dot(rel, n).toVar();
+    const fn: N = max(float(0), k.mul(overlap).sub(u.damping.mul(mass).mul(W0).mul(along))).toVar();
+    if (eased) If(eased, () => { fn.assign(along.greaterThan(EASE_OUT).select(float(0), min(fn, mass.mul(NUDGE / DT)))); });
+    F.addAssign(n.mul(fn));
+    const slide: N = rel.sub(n.mul(along)).toVar(), s: N = length(slide).toVar();
+    If(s.greaterThan(1e-6), () => { F.subAssign(slide.div(s).mul(min(u.friction.mul(fn), mass.mul(W0 * 0.5).mul(s)))); });
+  };
+
   const forces = Fn(() => {
     const me: N = ppos.element(instanceIndex).toVar(), mv: N = pvel.element(instanceIndex).toVar(), v: N = mv.xyz.toVar();
     const b: N = int(mv.w).toVar(), mine: N = info.element(b).w.toVar(), ghost: N = pos.element(b).w.toVar();
-    const F: N = vec3(0, 0, 0).toVar(), touched: N = float(0).toVar(), woken: N = float(0).toVar();
-    // A spring between two balls (or a ball and a wall) as heavy as both together, damped by how hard they meet
-    // (the bounce) and rubbing along each other (the friction).
-    // (`eased`: bodies drawn into each other, not thrown apart.)
-    const push = (n: N, overlap: N, rel: N, mass: N, eased?: N) => {
-      const k: N = mass.mul(W0 * W0), along: N = dot(rel, n).toVar();
-      const fn: N = max(float(0), k.mul(overlap).sub(u.damping.mul(mass).mul(W0).mul(along))).toVar();
-      if (eased) If(eased, () => { fn.assign(along.greaterThan(EASE_OUT).select(float(0), min(fn, mass.mul(NUDGE / DT)))); });
-      F.addAssign(n.mul(fn));
-      const slide: N = rel.sub(n.mul(along)).toVar(), s: N = length(slide).toVar();
-      If(s.greaterThan(1e-6), () => { F.subAssign(slide.div(s).mul(min(u.friction.mul(fn), mass.mul(W0 * 0.5).mul(s)))); });
-    };
+    const F: N = vec3(0, 0, 0).toVar(), touched: N = float(0).toVar(), woken: N = float(0).toVar(), push = pushing(F);
     // The floor and the room: each plane faces in, `w` how far along its facing it stands. (What starts well into one
     // is drawn out of it, not thrown.)
     Loop({ start: int(0), end: u.planeCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
@@ -248,6 +255,29 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     });
   })().compute(Math.max(1, parts));
 
+  // Solids by their real surface, as they stand (and move, and turn) at this moment of the frame; and the pull to the
+  // nearest place of those that pull, on each ball, so that what is long lies down on them.
+  const surfaceOf = (buffer: N): N => Fn(() => {
+    const me: N = ppos.element(instanceIndex).toVar(), mv: N = pvel.element(instanceIndex).toVar(), r: N = me.w, mine: N = info.element(int(mv.w)).w.toVar();
+    const F: N = vec3(0, 0, 0).toVar(), woken: N = float(0).toVar(), nearest: N = float(1e30).toVar(), to: N = vec3(0, 0, 0).toVar(), push = pushing(F);
+    Loop({ start: int(0), end: u.solidCount, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+      const k: N = i.mul(SOLID_ROWS).toVar(), here: N = vec4(me.xyz, 1).toVar();
+      const going: N = vec3(dot(buffer.element(k.add(6)), here), dot(buffer.element(k.add(7)), here), dot(buffer.element(k.add(8)), here)).toVar();
+      const { back: off, far, slope } = readField(buffer, k, me.xyz.add(going.mul(back)));
+      const d: N = length(off).mul(far.lessThan(0).select(float(-1), float(1))).toVar();
+      // (Right on the surface, the way out is its slope's.)
+      const n: N = d.abs().greaterThan(1e-4).select(off.div(d), slope.div(max(length(slope), float(1e-9)))).toVar();
+      If(i.lessThan(u.pullers).and(d.abs().lessThan(nearest)), () => { nearest.assign(d.abs()); to.assign(n.mul(d.div(r.mul(0.5)).clamp(-1, 1).negate())); });
+      const overlap: N = r.sub(d).toVar();
+      If(overlap.greaterThan(0), () => {
+        push(n, min(overlap, r), mv.xyz.sub(going), mine, overlap.greaterThan(r.mul(1.5)));
+        If(length(going).greaterThan(u.calm), () => { woken.assign(1); });
+      });
+    });
+    const was: N = force.element(instanceIndex).toVar();
+    force.element(instanceIndex).assign(vec4(was.xyz.add(F).add(to.mul(u.tug).mul(mine)), was.w.mod(2).add(max(was.w.greaterThanEqual(2).select(float(1), float(0)), woken).mul(2))));
+  })().compute(Math.max(1, parts));
+
   const moves = Fn(() => {
     const b: N = instanceIndex;
     const at: N = info.element(b).toVar(), p: N = pos.element(b).toVar(), q: N = rot.element(b).toVar(), w: N = spin.element(b).toVar(), v: N = vel.element(b).toVar();
@@ -271,7 +301,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
       // (Towards an object: that much from every side, less within a body's size of its middle.)
       const to: N = u.core.xyz.sub(u.coreGoing.mul(back)).sub(p.xyz).toVar();
       const pull: N = u.towards.greaterThan(0).select(to.div(max(length(to), float(1))).mul(u.towards), u.pull);
-      const speed: N = v.xyz.add(F.add(pull).mul(DT)).mul(u.towards.greaterThan(0).select(float(1 - AIR * DT), float(1))).toVar();
+      const speed: N = v.xyz.add(F.add(pull).mul(DT)).mul(u.air.greaterThan(0).select(float(1 - AIR * DT), float(1))).toVar();
       const fast: N = length(speed).toVar();
       If(fast.greaterThan(u.fastest), () => { speed.mulAssign(u.fastest.div(fast)); });
       // Turned about its own axes, as easily as its shape lets it about each.
@@ -307,7 +337,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
     rows[k]![2]!.element(instanceIndex).assign(vec4(x.z, y.z, z.z, o.z));
   })().compute(Math.max(1, kind.count)));
 
-  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, keeps, sets, ticks, hits, outlines, walls: null, core: null, moves, placings, casts: new WeakMap(), time: 0, asked: 0, pull: null, jumped: false, catching: false, steps: 0, frame: -1 };
+  const fall: Fall = { key, world, bodies, parts, rows, buffers, uniforms: u, near, places, forces, keeps, sets, ticks, hits, outlines, surfaces: null, surfaceOf, walls: null, core: null, moves, placings, casts: new WeakMap(), time: 0, asked: 0, pull: null, jumped: false, catching: false, steps: 0, frame: -1 };
   start(fall);
   return fall;
 }
@@ -365,6 +395,7 @@ function start(fall: Fall): void {
   fall.pull = null;
   fall.walls = null;
   fall.core = null;
+  if (fall.surfaces) fall.surfaces.into = [];
   fall.jumped = false;
   fall.catching = false;
 }
@@ -483,9 +514,15 @@ export function updateFall(fall: Fall, spec: FallSpec): void {
     (u.core.value as Vector4).set(...core.at, core.radius);
     (u.coreGoing.value as Vector3).set(...(still ? [0, 0, 0] : core.at.map((v, i) => (v - was[i]!) / (steps * STEP))) as [number, number, number]);
   } else (u.core.value as Vector4).set(0, 0, 0, 0);
-  u.towards.value = core ? Math.hypot(pull[0]!, pull[1]!) : 0;
+  // (A solid pulls to its surface, ball by ball: not to its middle, nor is it a ball in their way.)
+  const wide = !!spec.solids?.pull, strength = Math.hypot(pull[0]!, pull[1]!);
+  u.air.value = core ? 1 : 0;
+  u.towards.value = core && !wide ? strength : 0;
+  u.tug.value = wide ? strength : 0;
+  if (wide) { (u.core.value as Vector4).set(0, 0, 0, 0); (u.pull.value as Vector3).set(0, 0, 0); }
   fall.core = core?.at ?? null;
-  const now = [...pull.map((v) => v.toFixed(6)), ...(core?.at.map((v) => v.toFixed(3)) ?? [])].join();
+  const now = [...pull.map((v) => v.toFixed(6)), ...(core?.at.map((v) => v.toFixed(3)) ?? []), ...(spec.solids?.walls.flatMap(({ into, scale }) => into.map((v) => (v * scale).toFixed(3))) ?? [])].join();
+  raiseSolids(fall, spec.solids, jumping ? Infinity : steps);
   const other = raiseWalls(fall, spec.walls ?? NONE, steps);
   u.wake.value = other || (fall.pull !== null && now !== fall.pull) ? 1 : 0;
   fall.pull = now;
@@ -518,17 +555,58 @@ function raiseWalls(fall: Fall, walls: Float32Array, steps: number): boolean {
   return !!was && !same;
 }
 
+/** The solids in the way where they are now, each place of them going there from where it was over the frame's `steps` (after a jump, at once). */
+function raiseSolids(fall: Fall, solids: FallSpec['solids'], steps: number): void {
+  const walls = solids?.walls.slice(0, FALL_SOLIDS) ?? [], u = fall.uniforms;
+  u.solidCount.value = walls.length;
+  u.pullers.value = solids?.pull ?? 0;
+  if (!walls.length) { if (fall.surfaces) fall.surfaces.into = []; return; }
+  const fields = [...new Set(walls.map(({ field }) => field))], start = new Map<SolidField, number>();
+  let room = FALL_SOLIDS * SOLID_ROWS;
+  for (const field of fields) { start.set(field, room); room += field.data.length; }
+  let on = fall.surfaces;
+  if (!on || on.room < room) {
+    on?.buffer.dispose?.();
+    const buffer: N = instancedArray(new Float32Array(room * 4), 'vec4');
+    on = fall.surfaces = { buffer, node: fall.surfaceOf(buffer), room, fields: [], into: on?.into ?? [], moving: false, sent: false };
+  }
+  const data = on.buffer.value, into = data.array as Float32Array;
+  // (Their fields only when they are others: they turn and move as they are.)
+  const others = fields.length !== on.fields.length || fields.some((field, k) => field !== on.fields[k]);
+  if (others) { for (const field of fields) packField(field, into, start.get(field)! * 4); on.fields = fields; on.sent = false; }
+  const had = on.into, over = steps <= LAG && had.length === walls.length ? 1 / (steps * STEP) : 0;
+  let moving = false;
+  walls.forEach(({ field, into: rows, scale }, k) => {
+    // Where a place of it is now, less where that same place was: `rows` takes it to the solid, `was` back out from there.
+    const was = over && had[k]!.some((v, i) => v !== rows[i]) ? inverseRows(had[k]!) : null, going = new Array<number>(12).fill(0);
+    if (was) {
+      moving = true;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) going[r * 4 + c] = ((r === c ? 1 : 0) - (was[r * 4]! * rows[c]! + was[r * 4 + 1]! * rows[4 + c]! + was[r * 4 + 2]! * rows[8 + c]! + (c === 3 ? was[r * 4 + 3]! : 0))) * over;
+    }
+    into.set([...rows, ...field.origin, field.cell, ...field.size, start.get(field)!, scale, 0, 0, 0, ...going], k * SOLID_ROWS * 4);
+  });
+  if (!on.sent) { data.clearUpdateRanges(); data.needsUpdate = true; }
+  else if (moving || on.moving || !had.length || walls.some(({ into: rows }, k) => rows.some((v, i) => v !== had[k]?.[i]))) {
+    // (A frame that is not drawn leaves its own asked for: once is enough.)
+    if (!data.updateRanges.length) data.addUpdateRange(0, FALL_SOLIDS * SOLID_ROWS * 4);
+    data.needsUpdate = true;
+  }
+  on.moving = moving;
+  on.into = walls.map(({ into: rows }) => [...rows]);
+}
+
 /** Runs the steps a fall owes (`compute`: the renderer's), then places its copies. */
 export function stepFall(fall: Fall, compute: (nodes: unknown[]) => void): void {
   let nodes: unknown[] = [];
   if (fall.steps > 0) { fall.uniforms.back.value = (fall.steps * SUB - 1) * DT; nodes.push(fall.sets); }
-  const hits = fall.hits && fall.uniforms.wallCount.value > 0;
+  const hits = fall.hits && fall.uniforms.wallCount.value > 0, surfaces = fall.uniforms.solidCount.value > 0 ? fall.surfaces?.node : null;
   for (let k = 0; k < fall.steps; k++) {
     if (k === fall.steps - 1) nodes.push(fall.keeps);
     nodes.push(fall.near);
     for (let s = 0; s < SUB; s++) {
       nodes.push(fall.places, fall.forces);
       if (hits) nodes.push(fall.hits);
+      if (surfaces) { nodes.push(surfaces); fall.surfaces!.sent = true; }
       nodes.push(fall.moves, fall.ticks);
     }
     fall.time += STEP;
