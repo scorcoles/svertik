@@ -1370,31 +1370,32 @@ Every built-in effect, by kind. The pages in `packages/engine/docs/reference/` c
    - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
    - `pivot`: point, default `[0.5,0.5]`, fraction
    - `shade`: number, default `1`, 0..1
-44. **`clone3d`** (Clone 3D, menu 3D): Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble.
+44. **`clone3d`** (Clone 3D, menu 3D): Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Flat (not in Sphere) keeps every copy in the drawing's own plane, seen straight on in its own colours and spaced by its width and its height, as Clone does; a Gravity after it piles a flat drawing's copies up in that plane. Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble.
    - `mode`: "grid" | "radial" | "sphere" | "line" | "spiral", default `"grid"`, not animatable
+   - `flat`: boolean, default `false`, not animatable, only when `mode` is `grid` or `radial` or `line` or `spiral`
    - `columns`: number, default `3`, 1..40, only when `mode` is `grid`
    - `rows`: number, default `1`, 1..40, only when `mode` is `grid`
-   - `layers`: number, default `3`, 1..40, only when `mode` is `grid`
+   - `layers`: number, default `3`, 1..40, only when `mode` is `grid` and `flat` is `false`
    - `spacing`: point, default `[1.4,1.4,1.4]`, fraction, only when `mode` is `grid`
    - `count`: number, default `8`, 1..2000, only when `mode` is `radial` or `sphere` or `line` or `spiral`
-   - `axis`: "x" | "y" | "z", default `"y"`, not animatable, only when `mode` is `radial` or `spiral`
+   - `axis`: "x" | "y" | "z", default `"y"`, not animatable, only when `mode` is `radial` or `spiral` and `flat` is `false`
    - `radius`: number, default `1.5`, 0..60, fraction, only when `mode` is `radial` or `sphere` or `spiral`
    - `phase`: angle, default `0`, only when `mode` is `radial` or `sphere` or `spiral`
    - `spiralAngle` (**Angle**): angle, default `137.508`, only when `mode` is `spiral`
    - `spiralStep` (**Step**): number, default `0.3`, 0..10, fraction, only when `mode` is `spiral`
    - `spiralGrowth` (**Growth**): "even" | "linear", default `"even"`, not animatable, only when `mode` is `spiral`
-   - `rise`: number, default `0`, -5..5, fraction, only when `mode` is `spiral`
+   - `rise`: number, default `0`, -5..5, fraction, only when `mode` is `spiral` and `flat` is `false`
    - `align`: "none" | "face" | "point", default `"face"`, not animatable, only when `mode` is `radial` or `sphere` or `spiral`
    - `offsetX` (**Offset X**): number, default `1.2`, -10..10, fraction, only when `mode` is `line`
    - `offsetY` (**Offset Y**): number, default `0`, -10..10, fraction, only when `mode` is `line`
-   - `offsetZ` (**Offset Z**): number, default `-1.2`, -10..10, fraction, only when `mode` is `line`
+   - `offsetZ` (**Offset Z**): number, default `-1.2`, -10..10, fraction, only when `mode` is `line` and `flat` is `false`
    - `rotateJitter` (**Rotation jitter**): angle, default `0`
    - `seed`: number, default `1`, 0..9999
-   - `rotateX` (**Rotate X**): angle, default `-25`
-   - `rotateY` (**Rotate Y**): angle, default `-30`
-   - `rotateZ` (**Rotate Z**): angle, default `0`
-   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction
-   - `shade`: number, default `1`, 0..1
+   - `rotateX` (**Rotate X**): angle, default `-25`, only when `flat` is `false`
+   - `rotateY` (**Rotate Y**): angle, default `-30`, only when `flat` is `false`
+   - `rotateZ` (**Rotate Z**): angle, default `0`, only when `flat` is `false`
+   - `perspective` (**Focal length**): number, default `3`, 0.3..20, fraction, only when `flat` is `false`
+   - `shade`: number, default `1`, 0..1, only when `flat` is `false`
 
 ### 7.3 Effectors (`kind: "effector"`): act per element, usually through nested effects
 

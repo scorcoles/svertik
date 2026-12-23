@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { builtins, createEngine, sampleScene, type SceneV1, type SubPath } from '@svertik/engine';
-import { discsOf, moveOf } from '../src/flatfall';
+import { discsOf } from '@svertik/engine';
+import { moveOf } from '../src/flatfall';
 import { eachBatchOf } from '../src/each';
 import { glModifiers } from '../src/modifiers';
 import { createPainter } from '../src/painter';

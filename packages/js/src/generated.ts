@@ -3590,17 +3590,19 @@ export function mesh(...args: unknown[]): Effect<MeshParams> { return effect<Mes
 export interface Clone3dParams {
   /** Mode. Default "grid". */
   mode?: "grid" | "radial" | "sphere" | "line" | "spiral";
+  /** Flat. Default false. Only when mode is grid or radial or line or spiral. */
+  flat?: boolean;
   /** Columns. Default 3. 1 to 40. Only when mode is grid. */
   columns?: Num;
   /** Rows. Default 1. 1 to 40. Only when mode is grid. */
   rows?: Num;
-  /** Layers. Default 3. 1 to 40. Only when mode is grid. */
+  /** Layers. Default 3. 1 to 40. Only when mode is grid, flat is false. */
   layers?: Num;
   /** Spacing. Default [1.4,1.4,1.4]. 0 to …. In fractions of the size. Only when mode is grid. */
   spacing?: [Num, Num];
   /** Count. Default 8. 1 to 2000. Only when mode is radial or sphere or line or spiral. */
   count?: Num;
-  /** Axis. Default "y". Only when mode is radial or spiral. */
+  /** Axis. Default "y". Only when mode is radial or spiral, flat is false. */
   axis?: "x" | "y" | "z";
   /** Radius. Default 1.5. 0 to 60. In fractions of the size. Only when mode is radial or sphere or spiral. */
   radius?: Num;
@@ -3612,7 +3614,7 @@ export interface Clone3dParams {
   spiralStep?: Num;
   /** Growth. Default "even". Only when mode is spiral. */
   spiralGrowth?: "even" | "linear";
-  /** Rise. Default 0. -5 to 5. In fractions of the size. Only when mode is spiral. */
+  /** Rise. Default 0. -5 to 5. In fractions of the size. Only when mode is spiral, flat is false. */
   rise?: Num;
   /** Align. Default "face". Only when mode is radial or sphere or spiral. */
   align?: "none" | "face" | "point";
@@ -3620,25 +3622,25 @@ export interface Clone3dParams {
   offsetX?: Num;
   /** Offset Y. Default 0. -10 to 10. In fractions of the size. Only when mode is line. */
   offsetY?: Num;
-  /** Offset Z. Default -1.2. -10 to 10. In fractions of the size. Only when mode is line. */
+  /** Offset Z. Default -1.2. -10 to 10. In fractions of the size. Only when mode is line, flat is false. */
   offsetZ?: Num;
   /** Rotation jitter. Default 0. */
   rotateJitter?: Num;
   /** Seed. Default 1. 0 to 9999. */
   seed?: Num;
-  /** Rotate X. Default -25. */
+  /** Rotate X. Default -25. Only when flat is false. */
   rotateX?: Num;
-  /** Rotate Y. Default -30. */
+  /** Rotate Y. Default -30. Only when flat is false. */
   rotateY?: Num;
-  /** Rotate Z. Default 0. */
+  /** Rotate Z. Default 0. Only when flat is false. */
   rotateZ?: Num;
-  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. */
+  /** Focal length. Default 3. 0.3 to 20. In fractions of the size. Only when flat is false. */
   perspective?: Num;
-  /** Shade. Default 1. 0 to 1. */
+  /** Shade. Default 1. 0 to 1. Only when flat is false. */
   shade?: Num;
 }
 
-/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. */
+/** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Flat (not in Sphere) keeps every copy in the drawing's own plane, seen straight on in its own colours and spaced by its width and its height, as Clone does; a Gravity after it piles a flat drawing's copies up in that plane. Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. */
 export function clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): Effect<Clone3dParams>;
 export function clone3d(...args: unknown[]): Effect<Clone3dParams> { return effect<Clone3dParams>("clone3d", ...(args as [])); }
@@ -5040,7 +5042,7 @@ declare module './core' {
     /** Mesh. The 3D model that an object of shape Model carries (made from a GLB file: drop it on the editor, or svertik model on the command line), with its own colours and pictures, or all in one colour (Colors: one). The object puts this effect in by itself: there is nothing to add by hand. */
     mesh(params?: MeshParams, ...rest: EffectRest<MeshParams>): this;
     mesh(name: string, params?: MeshParams, ...rest: EffectRest<MeshParams>): this;
-    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. */
+    /** Clone 3D. Copies of the drawing placed in space and seen with one camera: Grid (Columns × Rows × Layers, Spacing X, Y and Z in sizes of the drawing), Line (Count, each Offset further), Radial (Count round an Axis, Radius in sizes, Phase turns the ring) Sphere (Count spread evenly over a sphere of Radius, Phase turns it) or Spiral (Count round an Axis from Radius out, each Angle further round and Step further out than the one before, Even by the square root of its number or Linear by Step a turn, and Rise further along the axis: a sunflower's disc, a helix with Step 0, a cone or a shell with both); in Radial, Sphere and Spiral, Align: None, Face (each turned with the ring, or facing out) or Point (each pointing out from the middle with its top, or along itself if it is a line lying flat, its foot at Radius: strands, spikes; Radius 0: rays out of the middle). The effects it holds change each copy of a flat drawing on its own before it is placed, with formulas of element.* (a Transform with Scale Y 0.3 + element.random: strands of all lengths, each still starting at the middle). After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid as it is seen and lit, and the faces of all the copies are drawn together, the furthest first, so they hide one another as they should; a flat drawing is laid as a card in space, seen by its own View (Rotate X, Y, Z, Perspective) and lit by the document's light as it faces (Shade); in svertikGL its copies are one draw while only Color, Opacity, Transform 3D, Gravity, filters or another Clone 3D follow and it is in plain colours, strokes included (no dashes nor gradients). Another Clone 3D after it copies the whole arrangement (a ring of rings). Flat (not in Sphere) keeps every copy in the drawing's own plane, seen straight on in its own colours and spaced by its width and its height, as Clone does; a Gravity after it piles a flat drawing's copies up in that plane. Each copy is an element. Rotation jitter turns each copy a random amount up to that about an axis of its own (Seed): a grid out of line, which a Gravity after it lets tumble. */
     clone3d(params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     clone3d(name: string, params?: Clone3dParams, ...rest: EffectRest<Clone3dParams>): this;
     /** Tunnel. Wraps the drawing around a centre: across it goes around (Width px cover Sweep degrees, clockwise, its middle at the top; Width 0: the drawing's own width) and down it goes in. Profile Tunnel takes it towards the centre ever faster, so each shape keeps its proportions: a grid of squares becomes rings of squares shrinking towards the middle, a tunnel that never reaches it; its middle row goes Radius px from the centre. Disc takes it in evenly, its top edge at Radius and its bottom edge at the centre. Drawings with the same middle and Width wrap alike whatever their size, so grids of tiles of several sizes stay nested (one Clone each, one draw each on the GPU); Shift moves the drawing down before it is wrapped (animate it to fly in: a grid that repeats every two rows, Shift looping over two rows, flies on without a jump); Turn turns it; Center places it. On the GPU in svertikGL, after a Clone too. */

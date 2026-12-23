@@ -15,6 +15,9 @@ type Vec3 = [number, number, number];
 /** A 3×3 turn, by rows. */
 export type Mat3 = number[];
 const { pivot: _pivot, ...VIEW } = SOLID_VIEW_PARAMS;
+/** The view, for what isn't Flat. */
+const off = <T extends object>(spec: T) => ({ ...spec, showIf: { flat: ['false'] } });
+const IN_SPACE = { rotateX: off(VIEW.rotateX), rotateY: off(VIEW.rotateY), rotateZ: off(VIEW.rotateZ), perspective: off(VIEW.perspective), shade: off(VIEW.shade) };
 
 const I3: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 export const mul = (a: Mat3, b: Mat3): Mat3 => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
@@ -86,7 +89,7 @@ function reachOf({ copies, view: { pivot: [x, y] } }: SolidModel): number {
  * Count, each Offset further. After a solid (Extrude, Revolve, Polyhedron, a 3D shape) it copies the solid, seen and
  * lit as it is, the faces of all copies drawn together from the furthest to the nearest; a flat drawing is laid as a
  * card in space, seen by its own View and lit by the document's light as it faces (Shade). Another Clone 3D after it
- * copies the whole arrangement. Each copy is an element.
+ * copies the whole arrangement. Flat: all of them in the drawing's plane, seen straight on. Each copy is an element.
  */
 export const clone3d = defineModifier({
   type: 'clone3d',
@@ -94,12 +97,14 @@ export const clone3d = defineModifier({
   kind: 'generator',
   params: {
     mode: { type: 'enum', default: 'grid', options: ['grid', 'radial', 'sphere', 'line', 'spiral'] as const, label: 'Mode', animatable: false },
+    // Flat: all in the drawing's plane, seen straight on in its own colours, spaced by its width and its height.
+    flat: { type: 'boolean', default: false, label: 'Flat', animatable: false, random: false, showIf: { mode: ['grid', 'radial', 'line', 'spiral'] } },
     columns: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Columns', ramp: false, showIf: { mode: ['grid'] } },
     rows: { type: 'number', default: 1, min: 1, max: 40, step: 1, label: 'Rows', ramp: false, showIf: { mode: ['grid'] } },
-    layers: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Layers', ramp: false, showIf: { mode: ['grid'] } },
+    layers: { type: 'number', default: 3, min: 1, max: 40, step: 1, label: 'Layers', ramp: false, showIf: { mode: ['grid'], flat: ['false'] } },
     spacing: { type: 'point', default: [1.4, 1.4, 1.4], min: 0, step: 0.05, unit: 'fraction', handle: false, linkable: true, linked: true, label: 'Spacing', showIf: { mode: ['grid'] } },
     count: { type: 'number', default: 8, min: 1, max: 2000, step: 1, label: 'Count', ramp: false, sliderCurve: 'quadratic', showIf: { mode: ['radial', 'sphere', 'line', 'spiral'] } },
-    axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial', 'spiral'] } },
+    axis: { type: 'enum', default: 'y', options: ['x', 'y', 'z'] as const, label: 'Axis', animatable: false, showIf: { mode: ['radial', 'spiral'], flat: ['false'] } },
     radius: { type: 'number', default: 1.5, min: 0, max: 60, step: 0.05, sliderCurve: 'quadratic', unit: 'fraction', label: 'Radius', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
     phase: { type: 'angle', default: 0, rate: 90, label: 'Phase', showIf: { mode: ['radial', 'sphere', 'spiral'] } },
     // Spiral: round the Axis, each copy Angle further round and Step further out than the one before (Even: by the
@@ -108,19 +113,21 @@ export const clone3d = defineModifier({
     spiralAngle: { type: 'angle', default: 137.508, label: 'Angle', showIf: { mode: ['spiral'] } },
     spiralStep: { type: 'number', default: 0.3, min: 0, max: 10, step: 0.01, unit: 'fraction', label: 'Step', showIf: { mode: ['spiral'] } },
     spiralGrowth: { type: 'enum', default: 'even', options: ['even', 'linear'] as const, label: 'Growth', animatable: false, showIf: { mode: ['spiral'] } },
-    rise: { type: 'number', default: 0, min: -5, max: 5, step: 0.005, unit: 'fraction', label: 'Rise', showIf: { mode: ['spiral'] } },
+    rise: { type: 'number', default: 0, min: -5, max: 5, step: 0.005, unit: 'fraction', label: 'Rise', showIf: { mode: ['spiral'], flat: ['false'] } },
     align: { type: 'enum', default: 'face', options: ['none', 'face', 'point'] as const, label: 'Align', animatable: false, showIf: { mode: ['radial', 'sphere', 'spiral'] } },
     offsetX: { type: 'number', default: 1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset X', showIf: { mode: ['line'] } },
     offsetY: { type: 'number', default: 0, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Y', showIf: { mode: ['line'] } },
-    offsetZ: { type: 'number', default: -1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Z', showIf: { mode: ['line'] } },
+    offsetZ: { type: 'number', default: -1.2, min: -10, max: 10, step: 0.05, unit: 'fraction', label: 'Offset Z', showIf: { mode: ['line'], flat: ['false'] } },
     // Each copy turned a random amount up to Rotation jitter about an axis of its own (Seed): a grid not quite in
     // line, which a Gravity after it lets tumble as it falls.
     rotateJitter: { type: 'angle', default: 0, group: 'Variation', label: 'Rotation jitter', ramp: false, random: false },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, group: 'Variation', label: 'Seed', ramp: false },
-    ...VIEW,
+    ...IN_SPACE,
   },
-  apply(given, p, ctx): Geometry {
+  apply(given, asked, ctx): Geometry {
     if (!given.shapes.length) return given;
+    const flatly = asked.flat && asked.mode !== 'sphere';
+    const p = flatly ? { ...asked, layers: 1, axis: 'z' as const, rise: 0, offsetZ: 0, rotateX: 0, rotateY: 0, rotateZ: 0, shade: 0 } : asked;
     // (A Random Instance's: each target its own drawing.)
     const geo = ctx.copySource && flatModels(given) ? asCards(given, ctx.light) : given;
     const model: SolidModel | undefined = geo.solid3d && geo.solid3d.shapes === geo.shapes ? geo.solid3d : undefined;
@@ -135,6 +142,8 @@ export const clone3d = defineModifier({
     else if (model) size = stillCorners(model).size;
     else if (cards) size = base + 2 * Math.max(0, ...cards.cards.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
     if (!(size > 0)) return geo;
+    // Flat: a cell as wide and as tall as the drawing.
+    const cell: Vec2 = !flatly ? [size, size] : model && !model.flat ? (({ lo, hi }) => [hi[0] - lo[0], hi[1] - lo[1]] as Vec2)(stillCorners(model)) : [ctx.bounds.width, ctx.bounds.height];
     // Pointing out, each copy stands on its foot (the bottom of the drawing) at Radius from the middle.
     let half = ctx.bounds.height / 2;
     if (model && !model.flat) { const { lo: [, lo], hi: [, hi] } = stillCorners(model); half = Math.max(hi - model.view.pivot[1], model.view.pivot[1] - lo, 0); }
@@ -178,18 +187,18 @@ export const clone3d = defineModifier({
         copies.push({ ...c, t: [c.t[0] + along[0] * h, c.t[1] + along[1] * h, c.t[2] + along[2] * h] });
       }
     } else if (p.mode === 'line') {
-      for (let k = 0; k < n; k++) copies.push({ m: I3, t: [p.offsetX * size * k, p.offsetY * size * k, p.offsetZ * size * k] });
+      for (let k = 0; k < n; k++) copies.push({ m: I3, t: [p.offsetX * cell[0] * k, p.offsetY * cell[1] * k, p.offsetZ * size * k] });
     } else {
       const C = Math.max(1, Math.round(p.columns)), R = Math.max(1, Math.round(p.rows)), L = Math.max(1, Math.round(p.layers));
       for (let l = 0; l < L; l++) for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-        copies.push({ m: I3, t: [(c - (C - 1) / 2) * (p.spacing[0] ?? 1.4) * size, (r - (R - 1) / 2) * (p.spacing[1] ?? 1.4) * size, ((L - 1) / 2 - l) * (p.spacing[2] ?? 1.4) * size], row: r, column: c });
+        copies.push({ m: I3, t: [(c - (C - 1) / 2) * (p.spacing[0] ?? 1.4) * cell[0], (r - (R - 1) / 2) * (p.spacing[1] ?? 1.4) * cell[1], ((L - 1) / 2 - l) * (p.spacing[2] ?? 1.4) * size], row: r, column: c });
       }
     }
     if (p.rotateJitter) copies.forEach((c, k) => {
       const r = rng(Math.round(p.seed) * 7919 + k + 1);
       // An axis evenly over the sphere, and an angle up to the jitter either way.
       const z = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - z * z), angle = (r() * 2 - 1) * deg(p.rotateJitter);
-      c.m = mul(axisTurn([s * Math.cos(a), s * Math.sin(a), z], angle), c.m);
+      c.m = mul(axisTurn(flatly ? [0, 0, 1] : [s * Math.cos(a), s * Math.sin(a), z], angle), c.m);
     });
     // The camera stands back as far for the whole arrangement as it does for one copy.
     const reach = Math.max(0, ...copies.map((c) => Math.hypot(c.t[0], c.t[1], c.t[2])));
@@ -241,7 +250,7 @@ export const clone3d = defineModifier({
           places.push(own ?? { row: inner.places[k]!.row, column: inner.places[k]!.column });
         }
       }
-      const made = showSolid(geo.viewBox, { ...(model.flat ? { flat: true } : {}), faces: model.faces, body: model.body, uvs: model.uvs, bends: model.bends, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));
+      const made = showSolid(geo.viewBox, { ...(model.flat ? { flat: true, ...(model.held && flatly ? { held: true } : {}) } : {}), faces: model.faces, body: model.body, uvs: model.uvs, bends: model.bends, copies: { at, places }, view: model.view, shade: model.shade, size: model.size, seen: v }, ctx.light, isOneSolid(geo));
       laid.set(geo, { like, geo: made });
       return made;
     }
@@ -285,7 +294,7 @@ export const clone3d = defineModifier({
       copies.forEach((_, k) => { const s = sources?.[k] ?? geo, own = s.shapes.length ? s : geo; drawings.set(own, [...(drawings.get(own) ?? []), k]); });
       const flat = drawings.size === 1 || ctx.solids ? [...drawings].map(([drawing, ks]) => ({ drawing, ks, faces: drawing.solid3d || drawing.cards3d ? null : flatFaces(drawing) })) : [];
       if (flat.length && flat.every((one) => one.faces)) {
-        const where = JSON.stringify([p.mode, p.columns, p.rows, p.layers, p.spacing, p.count, p.axis, p.radius, p.phase, p.spiralAngle, p.spiralStep, p.spiralGrowth, p.rise, p.align, p.offsetX, p.offsetY, p.offsetZ, p.rotateJitter, p.seed, ctx.bounds]);
+        const where = JSON.stringify([flatly, p.mode, p.columns, p.rows, p.layers, p.spacing, p.count, p.axis, p.radius, p.phase, p.spiralAngle, p.spiralStep, p.spiralGrowth, p.rise, p.align, p.offsetX, p.offsetY, p.offsetZ, p.rotateJitter, p.seed, ctx.bounds]);
         const models = flat.map(({ drawing, ks, faces }) => {
           const kept = sources ? undefined : placedFlat.get(faces!);
           let placed = kept?.where === where ? kept.copies : undefined;
@@ -299,7 +308,7 @@ export const clone3d = defineModifier({
             placed = { at, places };
             if (!sources) placedFlat.set(faces!, { where, copies: placed });
           }
-          return showSolid(geo.viewBox, { flat: true, faces: faces!, copies: placed, view: own, seen: v, shade: p.shade, size: base }, ctx.light, !!ctx.solids);
+          return showSolid(geo.viewBox, { flat: true, ...(flatly ? { held: true } : {}), faces: faces!, copies: placed, view: own, seen: v, shade: p.shade, size: base }, ctx.light, !!ctx.solids);
         });
         if (models.length === 1) return { ...geo, ...models[0]! };
         if (models.every((one) => isOneSolid(one))) return { ...geo, shapes: models.flatMap((one) => one.shapes), solid3d: undefined, solids3d: models.map((one) => one.solid3d!) };

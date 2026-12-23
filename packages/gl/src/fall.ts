@@ -116,7 +116,7 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
   const nearby: N = instancedArray(new Int32Array(Math.max(1, bodies) * NEAR), 'int');
   const u: Record<string, N> = {
     pull: uniform(new Vector3()), friction: uniform(0), damping: uniform(0), collisions: uniform(0), settle: uniform(0), calm: uniform(0), wake: uniform(0), fastest: uniform(1e9),
-    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0), core: uniform(new Vector4()), coreGoing: uniform(new Vector3()), towards: uniform(0), along: uniform(1),
+    wallCount: uniform(0, 'int'), wallBox: uniform(new Vector4()), back: uniform(0), held: uniform(0), core: uniform(new Vector4()), coreGoing: uniform(new Vector3()), towards: uniform(0), along: uniform(1),
     bodies: uniform(0, 'int'), planeCount: uniform(0, 'int'), unit: uniform(1),
     planes: uniformArray(Array.from({ length: PLANES }, () => new Vector4()), 'vec4'),
   };
@@ -274,6 +274,8 @@ export function createFall(key: string, world: FallWorld, state?: N): Fall {
       // Turned about its own axes, as easily as its shape lets it about each.
       const own: N = unrotate(q, w.xyz).add(unrotate(q, T).mul(inv.element(b).xyz).mul(DT));
       const turn: N = rotate(q, own).div(1 + SPIN_DRAG * DT).toVar();
+      // (In one plane they stay in it.)
+      turn.assign(vec3(turn.xy.mul(u.held.oneMinus()), turn.z)); speed.assign(vec3(speed.xy, speed.z.mul(u.held.oneMinus())));
       const placed: N = p.xyz.add(speed.mul(DT));
       const turned: N = normalize(q.add(vec4(turn.mul(q.w).add(cross(turn, q.xyz)), dot(turn, q.xyz).negate()).mul(DT * 0.5)));
       // Rest after: calm long enough, it stops until another comes at it.
@@ -317,6 +319,7 @@ function start(fall: Fall): void {
       const [x, y, z, r] = [kind.spheres[i]!, kind.spheres[i + 1]!, kind.spheres[i + 2]!, kind.spheres[i + 3]!], own = 0.4 * r * r;
       I[0] += m * (y * y + z * z + own); I[1] += m * (x * x + z * z + own); I[2] += m * (x * x + y * y + own);
     }
+    if (kind.turning) I[2] = kind.turning;
     return I.map((v) => 1 / Math.max(v, 1e-6));
   });
   let part = 0;
@@ -426,6 +429,7 @@ export function updateFall(fall: Fall, spec: FallSpec): void {
   const pull = spec.pull ?? [0, spec.gravity];
   (u.pull.value as Vector3).set(pull[0]!, pull[1]!, 0);
   u.unit.value = world.unit;
+  u.held.value = world.held ? 1 : 0;
   u.collisions.value = world.collisions ? 1 : 0;
   u.friction.value = Math.max(0, world.friction);
   // (The bounce as the springs' damping: a ratio of the critical one that loses that much of the speed it met with.)

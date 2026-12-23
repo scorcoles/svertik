@@ -69,4 +69,13 @@ describe('Gravity on solids (3D)', () => {
       for (const [, y] of play(scene as unknown as SceneV1, 2).at) expect(y).toBeLessThan(300);
     }
   });
+
+  it('piles a flat Clone 3D up in its plane: no copy over another', () => {
+    const scene = cubes() as unknown as { objects: { shape: string; params: object; stack: { params: object }[] }[] }, one = scene.objects[0]!;
+    one.shape = 'ellipse'; one.params = { width: 60, height: 60, fill: true, fillColor: '#ffffff' };
+    one.stack[0]!.params = { mode: 'grid', columns: 4, rows: 4, flat: true, spacing: [1.2, 1.2, 1.2], rotateJitter: 10 };
+    const { at } = play(scene as unknown as SceneV1, 3);
+    expect(at).toHaveLength(16);
+    at.forEach((a, i) => { expect(a[1]!).toBeLessThan(300); at.slice(i + 1).forEach((b) => expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeGreaterThan(54)); });
+  });
 });

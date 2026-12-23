@@ -96,4 +96,14 @@ describe('copies of a flat drawing on the GPU', () => {
     expect(values.turn2.w).toBeGreaterThan(0);
     expect(values.turn2.w * 12).toBeLessThanOrEqual(0.5 + 1e-9);
   });
+
+  it('Flat: lie where a Clone puts them, whatever the view was, and fall held in their plane', () => {
+    const flat = { ...grid, params: { ...grid.params, flat: true, spacing: [1.2, 1.2, 1.2] } };
+    const clone: Effect = { id: 'grid', type: 'clone', params: { mode: 'grid', columns: 4, rows: 3, spacing: [1.2, 1.2] } };
+    const own = boxOf(svg(scene(object([clone]))));
+    boxOf(drawn(scene(object([flat])))).forEach((v, i) => expect(v).toBeCloseTo(own[i]!, 0));
+    const world = (one: Effect) => batchOf(one, { id: 'g', type: 'gravity', params: { time: 1, collisions: true } }).copies!.fall!.world;
+    expect(world(flat).held).toBe(true);
+    expect(world(grid).held).toBeUndefined();
+  });
 });
