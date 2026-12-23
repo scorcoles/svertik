@@ -14,6 +14,8 @@ import {
   effectDescriptions,
   fontKey,
   hasFont,
+  sceneFonts,
+  loadFonts,
   initKernels,
   isScene,
   missingSources,
@@ -84,6 +86,12 @@ export async function registerBundledFonts() {
     const b = readFileSync(require.resolve(`@fontsource/commit-mono/files/commit-mono-latin-${weight}-normal.woff`));
     await registerFont(key, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
   }
+}
+
+/** Downloads from Fontsource the fonts the scene's texts use, as the editor does; says which couldn't be had (their texts come out in Commit Mono). */
+export async function registerSceneFonts(scene: SceneV1): Promise<string[]> {
+  await loadFonts(scene);
+  return [...new Set(sceneFonts(scene).filter((f) => !hasFont(f.key)).map((f) => f.family))];
 }
 
 /** Registers a font of your own (in case the project uses a system font): name=path. */

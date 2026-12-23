@@ -2,6 +2,11 @@
 
 svertik is alpha software. Save project files regularly.
 
+## Unreleased
+
+### Fixed
+- The command line downloads the fonts a scene's texts use from Fontsource, as the editor does, and warns when it can't: they were drawn in Commit Mono without a word.
+
 ## 0.0.87
 
 ### Improved

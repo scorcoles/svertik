@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, renderPNG, renderSVG } from '../src/lib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, registerSceneFonts, renderPNG, renderSVG } from '../src/lib';
 import { fileToOpen, openURL } from '../src/open';
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -21,6 +22,17 @@ const project = JSON.stringify({
 });
 
 describe('command line tool', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('downloads the fonts of the scene from Fontsource, and says which it could not', async () => {
+    const asked: string[] = [], font = readFileSync(createRequire(import.meta.url).resolve('@fontsource/commit-mono/files/commit-mono-latin-400-normal.woff'));
+    vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return url.includes('press-start-2p') ? new Response(new Uint8Array(font)) : new Response(null, { status: 404 }); });
+    const text = (id: string, params: object) => ({ kind: 'shape', id, name: id, shape: 'text', params, stack: [] });
+    const { scene } = loadInput(JSON.stringify({ version: 1, objects: [text('a', { font: 'Press Start 2P' }), text('b', { font: 'No Such Font' }), text('c', {})] }), 'fonts.json');
+    expect(await registerSceneFonts(scene)).toEqual(['No Such Font']);
+    expect(asked[0]).toContain('press-start-2p');
+    expect(asked.some((url) => url.includes('commit-mono'))).toBe(false);
+  });
+
   it('opens a JSON of the repository as it is, and anything else as a whole copy', () => {
     const repo = realpathSync(mkdtempSync(join(tmpdir(), 'svertik-'))), other = realpathSync(mkdtempSync(join(tmpdir(), 'svertik-')));
     const at = (folder: string, file: string, text = project) => { writeFileSync(join(folder, file), text); return join(folder, file); };

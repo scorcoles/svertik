@@ -12,7 +12,7 @@ import { basename, dirname, join } from 'node:path';
 import { detachBakes, GlbError, packModel, readGlb } from '@svertik/engine';
 import { generateDocs, updateGuide } from './docs';
 import { openScene } from './open';
-import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, registerFontFile, renderPNG, renderSVG } from './lib';
+import { bakeScene, describeEffects, describeScene, frameTimes, loadInput, loadScript, registerBundledFonts, registerFontFile, registerSceneFonts, renderPNG, renderSVG } from './lib';
 
 const HELP = `svertik: draws svertik projects (JSON, SVG, or svertikJS scripts: .js, .mjs, .ts) without opening the editor.
 
@@ -22,7 +22,7 @@ const HELP = `svertik: draws svertik projects (JSON, SVG, or svertikJS scripts: 
       --background <c>    background (#rrggbb), instead of the scene's own; transparent without either
       --frames <folder>   every frame of the animation, as numbered PNGs
       --fps <n>           frames per second for --frames (default: the project's)
-      --font <Name=path>  registers a font for texts (can be repeated)
+      --font <Name=path>  a font file of your own for texts (can be repeated); those of Fontsource are downloaded as they are needed
   svertik open <input>          plays it in the browser, on the editor's local server (started if it isn't running)
       --edit              in the editor instead of Play
   svertik bake <input> [-o out.json]
@@ -85,6 +85,7 @@ try {
     const { scene, name } = /\.(m?[jt]s)$/i.test(input)
       ? await loadScript(input).then((r) => { r.warnings.forEach((w) => process.stderr.write(`svertik: ${w}\n`)); return r; })
       : loadInput(readFileSync(input, 'utf8'), input);
+    if (command === 'render' || command === 'bake') for (const family of await registerSceneFonts(scene)) process.stderr.write(`svertik: couldn't load the font "${family}" from Fontsource; its texts are drawn in Commit Mono (--font "${family}=file.ttf" gives it one)\n`);
     if (command === 'open') process.stdout.write(`${await openScene(input, { scene, name }, args.includes('--edit'))}\n`);
     else if (command === 'bake') {
       const out = flag('-o') ?? flag('--out') ?? join(dirname(input), `${name}-baked.json`);
