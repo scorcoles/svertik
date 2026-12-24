@@ -340,13 +340,13 @@
       } : null,
       scene: summarizeScene(scene),
       mostRecentSvgImport: latestSvg,
-      // The last performance profile (the canvas: SVG and the CPU engine), and where its time went.
+      // The last performance profile (of the canvas), and where its time went.
       performanceProfile: profile.samples.length && !profile.running ? (() => {
         const frames = profile.samples.length, total = profile.samples.reduce((sum, ms) => sum + ms, 0), sorted = [...profile.samples].sort((x, y) => x - y);
         const round = (n: number) => Math.round(n * 100) / 100;
         const spent = profile.costs.reduce((sum, c) => sum + c.ms, 0);
         return {
-          renderer: editor.canvasRenderer === 'gl' ? 'editor canvas (svertikGL)' : 'editor canvas (SVG, CPU engine)',
+          renderer: editor.gpu ? 'editor canvas (svertikGL)' : 'none (no WebGPU)',
           frames, duration: profile.duration, fps: profile.fps,
           frameMs: { average: round(total / frames), p95: round(sorted[Math.min(frames - 1, Math.floor(frames * 0.95))]!), peak: round(sorted[frames - 1]!) },
           byEffect: profile.costs.slice(0, 20).map((c) => ({ object: c.node, effect: c.effect, type: c.type, msPerFrame: round(c.ms / frames), share: round(c.ms / Math.max(1e-9, total)), runs: c.calls })),
@@ -523,7 +523,7 @@
     try {
       const { downloadMP4 } = await import('./video');
       // Painted by svertikGL where the canvas is (its own, so its simulations start from zero).
-      frames = editor.canvasRenderer === 'gl' ? await (await import('./gl-painter')).createGLFrames(builtins) : null;
+      frames = editor.gpu ? await (await import('./gl-painter')).createGLFrames(builtins) : null;
       await downloadMP4(createEngine(builtins), scene, {
         ...(frames ? { gl: { engine: createEngine(frames.effects, { locals: true }), canvas: frames.canvas, paint: frames.paint } } : {}),
         background, name, signal: controller.signal, ...(duration !== undefined ? { duration } : {}),
@@ -570,7 +570,7 @@
     let frames: Awaited<ReturnType<typeof import('./gl-painter').createGLFrames>> = null;
     try {
       const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
-      frames = editor.canvasRenderer === 'gl' ? await (await import('./gl-painter')).createGLFrames(builtins) : null;
+      frames = editor.gpu ? await (await import('./gl-painter')).createGLFrames(builtins) : null;
       if (frames) {
         const geo = createEngine(frames.effects, { locals: true }).evaluateDocument(scene).geometry;
         frames.paint({ ...geo, viewBox: vb as [number, number, number, number] }, w, h);

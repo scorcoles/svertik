@@ -2522,7 +2522,7 @@ The setting is saved as optional `SceneV1.fullViewport`: `true` (contain), `"cov
 
 Optional `SceneV1.physicsBounds: true` (**Document → Walls**, needs a fixed document) makes the document's edges walls for every Physics in the scene: four static solids just outside the document, as thick as the document is large, in addition to each Physics' own Solids. Bodies bounce off them with that Physics' Bounce and Friction, in the editor, in Play and in exports; with Adapt, the walls are the screen's edges. Hidden wall rectangles are no longer needed for a closed box. Resizing the window while an Adapt scene plays moves the walls once the resize settles; the Physics then recomputes its world from the start up to the current time with the new walls, so bodies may jump.
 
-Optional `SceneV1.clipToDocument: true` (**Document → Clip**) hides in Play whatever lies outside the document: by default drawing overflows the stage and shows in Contain's bands. `createPlayer` sets a CSS `clip-path: inset(…)` on the SVG from where the viewBox lands on screen, and updates it on resize and when the viewBox changes. The Canvas renderer already stops at the viewBox; headless exports are unaffected (they already end at the document). The editor's svertik → View → Hide outside is a separate, editor-only view setting.
+Optional `SceneV1.clipToDocument: true` (**Document → Clip**) hides in Play whatever lies outside the document: by default drawing overflows the stage and shows in Contain's bands. `createPlayer` sets a CSS `clip-path: inset(…)` on the SVG from where the viewBox lands on screen, and updates it on resize and when the viewBox changes. Headless exports are unaffected (they already end at the document). The editor's svertik → View → Hide outside is a separate, editor-only view setting.
 
 Optional `SceneV1.background` (**Document → Background**) is the scene's background colour: `#rrggbb`, or `#rrggbbaa` for a translucent one; absent means transparent. `toSVG`, PNG and frame renders, video, animated SVG and Lottie (a solid layer at the back, its alpha as the layer's opacity) draw it as a rectangle over the whole viewBox: the document, or the drawing's box when there is none. `createPlayer` paints it as the SVG element's CSS background, so it fills the whole stage, Contain's bands included; `clipToDocument` clips it with the drawing, and Wire keeps its dark background. The editor shows it behind the canvas (over white when translucent). Prefer it to a background rectangle the size of the document. `svertik render --background` replaces it. Projects saved before it kept this colour as the editor-only `canvas` field; the editor and the player move it into `scene.background` on open.
 
@@ -2866,7 +2866,7 @@ The runtime collection has the generator's ID, so references can address its eva
 
 Press **W** in the editor or either player to switch the evaluated geometry to Wire. The views share body classification, palette and screen-sized hatch patterns: mobile bodies use cyan, fixed bodies use yellow. Wire changes presentation only. Its invisible interaction geometry retains the original fills, stroke widths, opacity and masks, so selecting, dragging and clicking use the same areas as normal rendering. Wire is never saved as scene paint or exported.
 
-Where svertikGL paints (the editor's canvas, Play and the Presenter), Wire is painted by it too, so switching it is immediate (`wireGeometry` of `@svertik/gl`): each shape becomes a line one screen pixel wide in its object's colour (cyan and yellow for physics bodies), without fills, gradients, pictures, filters, masks or blending, and copies drawn together stay one draw. Picking works as outside Wire. The hatching of physics bodies and the Range highlight belong to the SVG view (without WebGPU, or with the SVG renderer). A painter given to `mountCanvas` paints Wire when it has `wire(geo, color, width)`; without it, Wire frames go to SVG.
+Where svertikGL paints (the editor's canvas, Play and the Presenter), Wire is painted by it too, so switching it is immediate (`wireGeometry` of `@svertik/gl`): each shape becomes a line one screen pixel wide in its object's colour (cyan and yellow for physics bodies), without fills, gradients, pictures, filters, masks or blending, and copies drawn together stay one draw. Picking works as outside Wire. A painter given to `mountCanvas` paints Wire with its `wire(geo, color, width)`.
 
 In the editor, selecting a Range in the stack highlights only the elements that Range affects. Five stable colours distinguish different Ranges, one active highlight at a time; no new random colour is sampled during playback. Switching to an object or a different kind of effect clears the Range highlight. Range preview also works before adding children. View zoom changes pattern scale, not evaluated scene geometry.
 
@@ -3068,13 +3068,14 @@ when the scene has one of those effects, so a scene without them downloads nothi
 
 ## svertikGL: painting with the GPU
 
-Play (the Play page, shared links and the editor's Play) paints with **svertikGL** where the browser has WebGPU:
-the same engine evaluates the scene and the GPU draws it (three.js `WebGPURenderer`, package `@svertik/gl`).
-Nothing changes in the scene: there is no GL field in `SceneV1` and nothing to author. The editor's canvas, the CLI
-and every export (SVG, PNG, frames, video, Lottie, Web) stay on the CPU engine and SVG.
+Play (the Play page, shared links and the editor's Play), the editor's canvas and the embeddable player paint with
+**svertikGL**: the same engine evaluates the scene and the GPU draws it (three.js `WebGPURenderer`, package `@svertik/gl`).
+Nothing changes in the scene: there is no GL field in `SceneV1` and nothing to author. The CLI and the
+SVG, animated SVG and Lottie exports stay on the CPU engine and SVG; PNG and MP4 are painted by the GPU in the editor and Play.
 
-- **Choosing the renderer**: the Play debug panel offers GL and SVG (kept in the browser), and `?renderer=gl|svg`
-  in the address overrides it. svertikGL is WebGPU only: without it Play paints as SVG, whatever is asked.
+- **WebGPU only**: a browser without it shows a notice instead of the drawing (the player's `play()` rejects too, so a
+  page can put something of its own there). `createPlayer` with no `painter` still mounts live SVG elements, for a page
+  that brings only the engine.
 - **What it draws**: fills (nonzero and evenodd), strokes (dashed too), gradients, the ten filters as its own shaders, masks,
   images and Image Fill, and the fifteen blend modes. It looks like SVG, not pixel for pixel: Grain's stipple uses
   another noise, and color-dodge follows the specification where Chrome's SVG doesn't.

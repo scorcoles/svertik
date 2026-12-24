@@ -17,19 +17,21 @@ describe('Wire on the painter', () => {
     };
     const svg = svgOf();
     svg.classList.add('wire');
-    const mounted = mountCanvas(createEngine(builtins), svg, scene, 'gl', undefined, painter);
-    expect(mounted.onCanvas()).toBe(true);
+    const mounted = mountCanvas(createEngine(builtins), svg, scene, painter);
     expect(wires).toHaveLength(1);
     expect(painted.at(-1)!.shapes[0]!.style.fill).toBe('none');
     mounted.destroy();
   });
 
-  it('goes to SVG for Wire when the painter cannot draw it', () => {
-    const painter: ExternalPainter = { canvas: document.createElement('canvas'), paint: () => {} };
+  it('puts nothing but the canvas in the <svg>', () => {
+    const painted: Geometry[] = [];
+    const painter: ExternalPainter = { canvas: document.createElement('canvas'), paint: (geo) => painted.push(geo), wire: (geo) => geo };
     const svg = svgOf();
-    svg.classList.add('wire');
-    const mounted = mountCanvas(createEngine(builtins), svg, scene, 'gl', undefined, painter);
-    expect(mounted.onCanvas()).toBe(false);
+    const mounted = mountCanvas(createEngine(builtins), svg, scene, painter);
+    expect(painted.at(-1)!.shapes).toHaveLength(1);
+    expect(svg.querySelectorAll('path')).toHaveLength(0);
+    expect(mounted.surface()).toBe(painter.canvas);
     mounted.destroy();
+    expect(svg.querySelector('canvas')).toBeNull();
   });
 });

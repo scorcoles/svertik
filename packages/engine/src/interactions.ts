@@ -18,7 +18,7 @@ import type { DocumentResult, SceneNode, SceneV1 } from './document';
 import type { Shape } from './geometry';
 import { apply as applyMat, invert } from './matrix';
 import type { Engine } from './engine';
-import { mountCanvas, type ExternalPainter, type Renderer } from './canvas';
+import { mountCanvas, type ExternalPainter } from './canvas';
 import { drawGuides } from './guides';
 
 export type Trigger = 'hover' | 'click' | 'enter' | 'pointer';
@@ -299,16 +299,14 @@ const nodeOf = (e: Event) => nodeOfEl(e.target);
  */
 export interface PlayerOptions {
   /** `pointer`: the live pointer (see `pointer` below), when it is being tracked. */
-  onFrame?: (info: { ms: number; t: number; pointer?: ScenePointer; runtime?: SceneRuntime; painted: 'svg' | 'gl'; /** Shapes drawn in the frame (clones and Mouse copies included). */ shapes: number }) => void;
+  onFrame?: (info: { ms: number; t: number; pointer?: ScenePointer; runtime?: SceneRuntime; /** Shapes drawn in the frame (clones and Mouse copies included). */ shapes: number }) => void;
   /**
    * Track the pointer for `onFrame` even if no formula reads `scene.mouse.*` (a debug panel does): `true`, or a
    * function that says when (it is asked on every pointer event, so a hidden panel costs no repaints). While it
    * is on, `onFrame` also gets `runtime` (frame time, scroll, density, clock).
    */
   pointer?: boolean | (() => boolean);
-  /** Who paints: `svg` (default, live SVG elements) or `gl` (the `painter` given, on its own canvas over the stage). */
-  renderer?: Renderer;
-  /** What paints with `renderer: 'gl'` (svertikGL; see ExternalPainter). */
+  /** What paints the frames, on its own canvas over the stage (svertikGL; see ExternalPainter). Without one, live SVG elements. */
   painter?: ExternalPainter;
   /** Starts silent (Event › Sound); `setMuted` changes it. */
   muted?: boolean;
@@ -383,11 +381,9 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   };
   let adapted = measureAdapted();
   const withDocument = (s: SceneV1): SceneV1 => (adapted ? { ...s, document: adapted } : s);
-  const renderer = options.renderer ?? 'svg';
   const first = withDocument(anim ? sampleScene(scene, reduce && autoplay ? anim.duration : 0) : scene);
-  const live: { update(s: SceneV1): void; doc(): DocumentResult | null; onCanvas?(): boolean; hit?(x: number, y: number): string | null; surface?(): HTMLCanvasElement | null; renderer?(): Renderer; setRenderer?(r: Renderer): void; destroy?(): void } =
-    // Without a renderer option: the plain SVG mount. With one (even `svg`), the switchable one.
-    options.renderer === undefined ? engine.mount(svg, first) : mountCanvas(engine, svg, first, renderer, undefined, options.painter);
+  const live: { update(s: SceneV1): void; doc(): DocumentResult | null; hit?(x: number, y: number): string | null; surface?(): HTMLCanvasElement; destroy?(): void } =
+    options.painter ? mountCanvas(engine, svg, first, options.painter) : engine.mount(svg, first);
   // Clip to the document: nothing outside it shows in Play (the stage lets drawing overflow, and Contain
   // leaves bands). A CSS inset on the <svg>, in its own pixels, from where the viewBox lands on screen; it
   // follows resizes and a changing viewBox. A painter's canvas already stops at the viewBox.
@@ -424,7 +420,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   if (scene.clipToDocument && typeof window !== 'undefined') window.addEventListener('resize', clipToDocument);
   clipToDocument();
   /** The object under the pointer: the DOM knows it for SVG frames; a painter's frame is asked (see Mounted.hit). */
-  const nodeAt = (e: MouseEvent) => (live.onCanvas?.() ? live.hit!(e.clientX, e.clientY) : nodeOf(e));
+  const nodeAt = (e: MouseEvent) => (live.hit ? live.hit(e.clientX, e.clientY) : nodeOf(e));
   let t0 = performance.now();
   let last = t0;
   let frame = 0;
@@ -496,7 +492,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       mouseDirty = false;
       pointerDirty = false;
       shown = t;
-      options.onFrame?.({ ms: performance.now() - c0, t, painted: live.onCanvas?.() ? 'gl' : 'svg', shapes: live.doc()?.geometry.shapes?.length ?? 0, ...(wantsPointer() ? { pointer: { ...pointerNow } } : {}), ...(wantsRuntime() ? { runtime: { ...runtimeNow } } : {}) });
+      options.onFrame?.({ ms: performance.now() - c0, t, shapes: live.doc()?.geometry.shapes?.length ?? 0, ...(wantsPointer() ? { pointer: { ...pointerNow } } : {}), ...(wantsRuntime() ? { runtime: { ...runtimeNow } } : {}) });
     }
     const keepGoing = (autoplay && !reduce && (anim!.infinite || anim!.loop !== false || t < anim!.duration)) || moving || mouse.active() || pointerBusy() || runtimeBusy();
     frame = keepGoing ? requestAnimationFrame(draw) : 0;
@@ -521,13 +517,13 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     : null;
   adaptObserver?.observe(svg);
   const enter = (e: Event) => {
-    if (live.onCanvas?.()) return;
+    if (live.hit) return;
     inter.event('enter', nodeOf(e));
     wake();
   };
   // On leaving a shape, what matters is where the pointer goes (another shape of the same object, or nothing).
   const leave = (e: PointerEvent) => {
-    if (live.onCanvas?.()) return;
+    if (live.hit) return;
     inter.event('leave', nodeOfEl(e.relatedTarget));
     wake();
   };
@@ -539,8 +535,8 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
   const touchable = new Set((scene.interactions ?? []).filter((it) => it.trigger !== 'enter' && it.trigger !== 'pointer').map((it) => it.node));
   let hovered: string | null = null;
   const hoverCanvas = (e: PointerEvent) => {
-    if (!live.onCanvas?.()) return;
-    const n = live.hit!(e.clientX, e.clientY);
+    if (!live.hit) return;
+    const n = live.hit(e.clientX, e.clientY);
     if (n === hovered) return;
     hovered = n;
     inter.event('leave', n);
@@ -550,7 +546,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     wake();
   };
   const leaveCanvas = () => {
-    if (!live.onCanvas?.() || hovered === null) return;
+    if (hovered === null) return;
     hovered = null;
     inter.event('leave', null);
     wake();
@@ -874,7 +870,7 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
     svg.addEventListener('pointerover', enter);
     svg.addEventListener('pointerout', leave);
     svg.addEventListener('click', click);
-    if (options.renderer !== undefined) {
+    if (options.painter) {
       svg.addEventListener('pointermove', hoverCanvas);
       svg.addEventListener('pointerleave', leaveCanvas);
     }
@@ -991,19 +987,6 @@ export function createPlayer(engine: Engine, svg: SVGSVGElement, scene: SceneV1,
       const out: Record<string, number> = {};
       for (const [name, value] of Object.entries(scene.custom ?? {})) if (typeof value === 'number') out[name] = value;
       return out;
-    },
-    /** The chosen renderer (see `PlayerOptions.renderer`). */
-    renderer: (): Renderer => live.renderer?.() ?? 'svg',
-    /**
-     * Switches renderer while playing. A player created without a `renderer` (plain SVG mount) cannot switch:
-     * it returns false.
-     */
-    setRenderer(next: Renderer): boolean {
-      if (!live.setRenderer) return false;
-      live.setRenderer(next);
-      shown = null;
-      wake();
-      return true;
     },
     /** Silences (or not) the scene's sounds (Event › Sound). */
     setMuted(next: boolean) { if (audio) audio.muted = next; },

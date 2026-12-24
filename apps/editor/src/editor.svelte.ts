@@ -1204,8 +1204,8 @@ export class Editor {
     writePref('svertik.bounds', on ? '' : 'off');
   }
   /** Clip artwork to the document frame in the editor; this does not affect exports. */
-  /** What paints the canvas now: svertikGL (the GPU) or SVG. Set by the canvas. */
-  canvasRenderer = $state<'gl' | 'svg'>('svg');
+  /** The GPU (svertikGL) is painting the canvas: false while it starts, and in a browser without WebGPU. Set by the canvas. */
+  gpu = $state(false);
   /**
    * Reset frame: the object's rotation goes into its drawing (a Transform in its stack) and its own
    * rotation back to 0, so it looks the same but its frame is upright and what its effects make (a Clone's grid)

@@ -8,7 +8,7 @@ import { t } from '@svertik/ui/i18n';
 import { loadLocale } from './i18n';
 import { runStages, type BootStage } from './stages';
 import { createFpsMeter } from './fpsmeter';
-import { createGLFrames, createGLPainter, keepRenderer, startRenderer, type GLFrames } from './gl-painter';
+import { createGLFrames, createGLPainter, NO_GPU, type GLFrames } from './gl-painter';
 import { downloadFrame } from './capture';
 import { stateFromFile, stateFromHash } from './share';
 
@@ -100,44 +100,29 @@ async function start(m: typeof import('@svertik/engine/player')) {
   if (unknown.length) console.warn(`svertik: effects that don't exist: ${unknown.join(', ')}`);
   // Its texts' fonts, from Fontsource (only with text), and the importer if it carries raw SVG.
   const effects = await prepareScene(scene);
-  // svertikGL (the GPU) paints unless told otherwise: ?renderer=gl|svg in the URL chooses, or else what the debug
-  // panel last chose. Where it can't start (no WebGPU), SVG.
-  const asked = startRenderer(query.get('renderer'));
+  // The GPU (svertikGL) paints it; without WebGPU there is only a notice.
   const holdAt = Number(query.get('hold')) || 0;
   let onGL: ((info: { ms: number; batches: number; built: number }) => void) | undefined;
-  const gl = asked === 'gl' ? await createGLPainter(effects, { onFrame: (info) => onGL?.(info) }) : null;
-  const initial: 'svg' | 'gl' = gl ? 'gl' : 'svg';
-  const engineEffects = gl?.effects ?? effects;
-  const engineOptions: { locals?: boolean } = gl ? { locals: true } : {};
-  const painter = gl?.painter;
+  const gl = await createGLPainter(effects, { onFrame: (info) => onGL?.(info) });
+  if (!gl) return say(NO_GPU, 0);
   let player: ReturnType<typeof createPlayer> | null = null;
   let soundHint = false;
   // Performance: D or ?debug in the URL.
   // As the editor counts them: every object but groups (and layers).
   const objectCount = [...m.walkNodes(scene.objects)].filter((x) => x.node.kind !== 'group').length;
-  // The panel's choice is kept for the next visits. To or from svertikGL the page starts again (another engine).
-  const choose = (r: 'svg' | 'gl') => {
-    keepRenderer(r);
-    if (r === initial) return;
-    const url = new URL(location.href);
-    url.searchParams.set('renderer', r);
-    history.replaceState(null, '', url);
-    location.reload();
-  };
-  const meter = createFpsMeter(document.body, query.has('debug') && query.get('debug') !== 'line', { costs: () => { const rows = stopStackProfile(scene); startStackProfile(); return rows; }, onRenderer: choose, onWire: () => wire.toggle(), line: query.get('debug') === 'line' });
+  const meter = createFpsMeter(document.body, query.has('debug') && query.get('debug') !== 'line', { costs: () => { const rows = stopStackProfile(scene); startStackProfile(); return rows; }, onWire: () => wire.toggle(), line: query.get('debug') === 'line' });
   onGL = (info) => meter.gl(info);
   addEventListener('keydown', (e) => e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey && meter.toggle());
   // Wire (W, or ?wire in the URL): outlines only, as in the editor's canvas.
   const wire = m.installWire(stage, scene, { initial: query.has('wire'), onChange: (on) => { document.body.classList.toggle('wire', on); meter.wire(on); } });
-  player = createPlayer(createEngine(engineEffects, engineOptions), stage, scene, { renderer: initial, painter, muted: (() => { try { return localStorage.getItem('svertik.soundMuted') === '1'; } catch { return false; } })(), pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, painted, shapes }) => {
+  player = createPlayer(createEngine(gl.effects, { locals: true }), stage, scene, { painter: gl.painter, muted: (() => { try { return localStorage.getItem('svertik.soundMuted') === '1'; } catch { return false; } })(), pointer: () => meter.visible(), onFrame: ({ ms, t, pointer, runtime, shapes }) => {
     meter.frame(ms);
-    // ?hold=<seconds> in the address freezes the frame at that time: to compare renderers on the same frame.
+    // ?hold=<seconds> in the address freezes the frame at that time: to compare two versions on the same frame.
     if (holdAt > 0 && t >= holdAt) player?.hold();
     // The browser keeps sound off until a gesture: say so once while a note is waiting for it.
     const blocked = player?.soundBlocked() ?? false;
     if (blocked !== soundHint) { soundHint = blocked; if (blocked) say('Click or tap to hear the sound', 0); else msg.hidden = true; }
     meter.counts(objectCount, shapes);
-meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial);
     const values = evaluateSceneVariables(scene, t);
     meter.variables(describeSceneVariables(values, pointer, runtime), values.custom);
   } });
@@ -200,8 +185,8 @@ meter.renderer(initial === 'gl' ? 'gl' : painted, player?.renderer() ?? initial)
     try {
       // Keep the encoder out of the normal playback download.
       const { downloadMP4 } = await import('./video');
-      // Painted by svertikGL when the scene is (its own, so its simulations start from zero).
-      frames = gl ? await createGLFrames(effects) : null;
+      // Painted by a svertikGL of its own (so its simulations start from zero).
+      frames = await createGLFrames(effects);
       await downloadMP4(createEngine(effects), scene, {
         ...(frames ? { gl: { engine: createEngine(frames.effects, { locals: true }), canvas: frames.canvas, paint: frames.paint } } : {}),
         background: getComputedStyle(document.body).backgroundColor,

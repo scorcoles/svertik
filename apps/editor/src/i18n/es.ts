@@ -692,6 +692,7 @@ export const ES: Record<string, string> = {
   'Finish editing path': 'Terminar de editar el trazado',
   'Finish editing: Enter, Esc, another tool or double-click empty canvas': 'Terminar de editar: Intro, Esc, otra herramienta o doble clic en un hueco del lienzo',
   'Frame downloaded': 'Fotograma descargado',
+  'svertik draws with WebGPU, and this browser does not have it. Try an up-to-date Chrome, Edge or Safari.': 'svertik dibuja con WebGPU y este navegador no lo tiene. Prueba con Chrome, Edge o Safari actualizados.',
   'Could not download the frame.': 'No se pudo descargar el fotograma.',
   'Play': 'Play',
   'svertik scene': 'Escena de svertik',

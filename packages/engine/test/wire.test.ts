@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, highlightWireRange, installWire, renderInto, wireBodyKinds, wireColors, wireSelectionPalette, type SceneV1 } from '../src';
+import { builtins, createEngine, installWire, renderInto, wireBodyKinds, wireColors, type SceneV1 } from '../src';
 
 const scene: SceneV1 = {
   version: 1,
@@ -7,26 +7,6 @@ const scene: SceneV1 = {
 };
 
 describe('wire', () => {
-  it('highlights only the active Range, and preserves overlapping selector provenance', () => {
-    const scene: SceneV1 = { version: 1, objects: [{ kind: 'shape', id: 'box', name: 'Box', shape: 'rectangle', params: { width: 10, height: 10 }, stack: [
-      { id: 'clone', type: 'clone', params: { columns: 3, rows: 3 } },
-      { id: 'columns', type: 'range', params: { unit: 'columns', selector: 'odd' } },
-      { id: 'rows', type: 'range', params: { unit: 'rows', selector: 'even' } },
-    ] }] };
-    const geo = createEngine(builtins).evaluateDocument(scene).geometry;
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    renderInto(svg, geo);
-    expect(new Set(wireSelectionPalette).size).toBeGreaterThanOrEqual(5);
-    highlightWireRange(svg, 'columns', 0);
-    expect(svg.querySelectorAll('[data-wire-selected]')).toHaveLength(6);
-    const color = svg.style.getPropertyValue('--wire-selection-color');
-    highlightWireRange(svg, 'rows', 1);
-    expect(svg.querySelectorAll('[data-wire-selected]')).toHaveLength(3);
-    expect(svg.style.getPropertyValue('--wire-selection-color')).not.toBe(color);
-    highlightWireRange(svg, null);
-    expect(svg.querySelectorAll('[data-wire-selected]')).toHaveLength(0);
-  });
-
   it('keeps the original filled hit areas and stroke widths while Wire changes only paint', async () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     document.body.append(svg);

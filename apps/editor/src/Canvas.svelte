@@ -3,11 +3,11 @@
   import { boxSelection } from './box-selection';
   import { t } from '@svertik/ui';
   import { onDestroy, untrack } from 'svelte';
-  import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, highlightWireRange, updateWirePatterns as refreshWirePatterns, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
+  import { apply, bounds, resizeOffset, resizeShapeParams, shapeResizes, buildShape, hasTextExpressions, type PathContour, createEngine, evaluateSceneExpressions, invert, isNumericExpression, pivotPoint, renderInto, resolveParams, sampleScene, toPathData, wireColors, wireBodyKinds, type DocumentResult, type Geometry, type Mat, type NodeInfo, type SceneNode, type SceneV1, type Vec2, DEFAULT_DURATION, createImpactAudio, type ImpactAudio } from '@svertik/engine';
   import { placementOf, unlessFormula } from './placement';
   import { builtins } from './effects';
   import { objectsAt, shapes, freehandContour, walkNodes, interaction, gravityRoom, gravityRoomInSpace, cameraGuides, throughCamera, type Places } from '@svertik/engine';
-  import { createGLPainter, startRenderer, type GLPainter } from './gl-painter';
+  import { createGLPainter, NO_GPU, type GLPainter } from './gl-painter';
   import { IconButton, type IconName } from '@svertik/ui';
   import { brushStroke, brushWidth, DEFAULT_CANVAS, locateNode, registry, stageBackground, type Editor } from './editor.svelte';
   import { align, distribute, type Align, type Move } from './arrange';
@@ -45,29 +45,25 @@
   }
   // svertikGL paints the scene, with its own engine and a canvas the size of the stage under the overlays: a heavy
   // scene moves here as it does in Play. Nothing of it is in the DOM, so what is under the pointer is found in the
-  // evaluated geometry (hit-test.ts). The SVG result is kept for what works on its paths: Wire. (A text being typed
-  // stays on it too, dimmed under its field.) It follows the renderer chosen in Play's debug panel, where the
-  // browser has WebGPU.
+  // evaluated geometry (hit-test.ts); the result's <svg> stays empty: it is what places everything over the document. Without
+  // WebGPU nothing is painted, and a notice says so.
   let glHost = $state<HTMLDivElement>();
   let gl = $state.raw<{ painter: GLPainter; engine: ReturnType<typeof createEngine> } | null>(null);
   const glOn = $derived(!!gl);
-  /** svertikGL is starting: nothing is painted meanwhile (a heavy scene would be drawn in SVG, slowly, for nothing). */
-  let glStarting = $state(false);
-  if (typeof navigator !== 'undefined' && 'gpu' in navigator && startRenderer() === 'gl') {
-    glStarting = true;
-    void createGLPainter(builtins, { patient: true, onFrame: (info) => { cancelAnimationFrame(catchUp); if (info.behind && !editor.playing) catchUp = requestAnimationFrame(presentGL); } }).then((painter) => {
-      glStarting = false;
-      if (!painter) return;
-      painter.painter.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
-      gl = { painter, engine: createEngine(painter.effects, { locals: true }) };
-    });
-  }
-  $effect(() => { editor.canvasRenderer = glOn ? 'gl' : 'svg'; });
+  /** The GPU can't paint in this browser. */
+  let noGpu = $state(false);
+  /** svertikGL is starting: nothing is evaluated meanwhile. */
+  let glStarting = $state(true);
+  void createGLPainter(builtins, { patient: true, onFrame: (info) => { cancelAnimationFrame(catchUp); if (info.behind && !editor.playing) catchUp = requestAnimationFrame(presentGL); } }).then((painter) => {
+    glStarting = false;
+    if (!painter) { noGpu = true; return; }
+    painter.painter.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+    gl = { painter, engine: createEngine(painter.effects, { locals: true }) };
+  });
+  $effect(() => { editor.gpu = glOn; });
   /** The objects drawn under a client point, front first. */
   function drawnAt(x: number, y: number): string[] {
-    if (!glOn || !paintedGeometry) {
-      return document.elementsFromPoint(x, y).filter((el) => el.matches('path[data-node], image[data-node]')).map((el) => el.getAttribute('data-node')!);
-    }
+    if (!paintedGeometry) return [];
     const p = clientToDoc(x, y);
     if (!p) return [];
     if (editor.hideOutside && (p[0] < docViewBox[0] || p[0] > docViewBox[0] + docViewBox[2] || p[1] < docViewBox[1] || p[1] > docViewBox[1] + docViewBox[3])) return [];
@@ -142,7 +138,6 @@
   // (Drawing, points and texts are worked on as the camera shows them.)
   $effect(() => { if (editor.tool || editor.editingPath || editor.editingText) editor.lookFrom = 'camera'; });
   let result = $state<SVGSVGElement>();
-  let wireHits = $state<SVGSVGElement>();
   let paintedGeometry = $state.raw<Geometry | null>(null);
   let evaluatedDocument = $state.raw<DocumentResult | null>(null);
   let hitContext: CanvasRenderingContext2D | null = null;
@@ -167,8 +162,6 @@
   /** Redraws left of the warm-up (see the paint effect), and how many it takes. */
   const WARM_UP = 4;
   let warmUp = -1;
-  /** Whether the last redraw was svertikGL's: a change of renderer warms up again. */
-  let paintedWith = false;
   let impactAudio: ImpactAudio | null = null;
   onDestroy(() => impactAudio?.dispose());
   let lastSceneDiagnostic = '';
@@ -187,7 +180,6 @@
     items.forEach(visit);
     return found.slice(0, 4);
   }
-  function updateWirePatterns() { if (result) refreshWirePatterns(result, editor.showWire); }
   let dropping = $state(false);
   /**
    * Canvas framing, in document coordinates. Set on opening and with Fit (⌘0);
@@ -246,51 +238,27 @@
         viewBox = docViewBox;
         framed = true;
       }
-      // Clone copies as <use>, except in Wire (its CSS styles paths); reading showWire repaints on toggle.
-      if (onGl && glHost) {
-        // The SVG result empty, and the frame on the GPU's canvas. What is being duplicated by dragging is dimmed.
-        // With the document's background, so what blends (Overlay, Multiply…) blends with it as in the exports; the
-        // Wire view keeps its own dark one.
-        const { background: _background, ...bare } = doc.geometry;
-        const frame = editor.showWire ? bare : doc.geometry;
-        if (editor.showWire) {
-          const kinds = wireBodyKinds(scene);
-          wireLook = new Map([...wireColors(scene)].map(([id, color]) => [id, kinds.get(id) === 'fixed' ? '#facc15' : kinds.get(id) === 'mobile' ? '#22d3ee' : color]));
-        }
-        renderInto(result, { ...frame, shapes: [], filters: undefined }, { instances: false });
-        result.setAttribute('viewBox', viewBox.join(' '));
-        // (And a text being typed: its result dimmed under the field, as in SVG.)
-        const faint = new Map<string, number>(dimmedNodes.map((id) => [id, 0.35]));
-        if (editor.editingText) faint.set(editor.editingText, 0.25);
-        const fainter = <S extends { style: Record<string, string | undefined> }>(shape: S, k: number): S => ({ ...shape, style: { ...shape.style, opacity: String(Number(shape.style.opacity ?? 1) * k) } });
-        glFrame = faint.size ? { ...frame, shapes: frame.shapes.map((shape) => {
-          const k = shape.node ? faint.get(shape.node) : undefined;
-          return k === undefined ? shape : { ...fainter(shape, k), ...(shape.local ? { local: { ...shape.local, shape: fainter(shape.local.shape, k) } } : {}) };
-        }) } : frame;
-        untrack(presentGL);
-      } else renderInto(result, doc.geometry, { instances: !editor.showWire });
-      paintedGeometry = doc.geometry;
-      const colors = wireColors(scene);
-      const bodyKinds = wireBodyKinds(scene);
-      updateWirePatterns();
-      // Typing in a text: its result (with effects), dimmed under the field.
-      const editing = editor.editingText;
-      const dimmed = new Set(dimmedNodes);
-      for (const p of result.querySelectorAll<SVGElement>('path[data-node], image[data-node]')) {
-        const id = p.getAttribute('data-node');
-        const bodyKind = bodyKinds.get(id ?? '');
-        if (bodyKind) {
-          p.setAttribute('data-wire-body', bodyKind);
-          const color = bodyKind === 'fixed' ? '#facc15' : '#22d3ee';
-          p.style.setProperty('--wire-color', color);
-          p.style.setProperty('--wire-fill', `url(#wire-hatch-${bodyKind})`);
-        } else {
-          p.removeAttribute('data-wire-body');
-          p.style.removeProperty('--wire-fill');
-          p.style.setProperty('--wire-color', colors.get(id ?? '') ?? '#22d3ee');
-        }
-        p.style.opacity = editing && id === editing ? '0.25' : id && dimmed.has(id) ? '0.35' : '';
+      // The SVG result empty, and the frame on the GPU's canvas. What is being duplicated by dragging is dimmed.
+      // With the document's background, so what blends (Overlay, Multiply…) blends with it as in the exports; the
+      // Wire view keeps its own dark one.
+      const { background: _background, ...bare } = doc.geometry;
+      const frame = editor.showWire ? bare : doc.geometry;
+      if (editor.showWire) {
+        const kinds = wireBodyKinds(scene);
+        wireLook = new Map([...wireColors(scene)].map(([id, color]) => [id, kinds.get(id) === 'fixed' ? '#facc15' : kinds.get(id) === 'mobile' ? '#22d3ee' : color]));
       }
+      renderInto(result, { ...frame, shapes: [], filters: undefined }, { instances: false });
+      result.setAttribute('viewBox', viewBox.join(' '));
+      // (And a text being typed: its result dimmed under the field.)
+      const faint = new Map<string, number>(dimmedNodes.map((id) => [id, 0.35]));
+      if (editor.editingText) faint.set(editor.editingText, 0.25);
+      const fainter = <S extends { style: Record<string, string | undefined> }>(shape: S, k: number): S => ({ ...shape, style: { ...shape.style, opacity: String(Number(shape.style.opacity ?? 1) * k) } });
+      glFrame = faint.size ? { ...frame, shapes: frame.shapes.map((shape) => {
+        const k = shape.node ? faint.get(shape.node) : undefined;
+        return k === undefined ? shape : { ...fainter(shape, k), ...(shape.local ? { local: { ...shape.local, shape: fainter(shape.local.shape, k) } } : {}) };
+      }) } : frame;
+      untrack(presentGL);
+      paintedGeometry = doc.geometry;
       if (ghost) {
         renderInto(ghost, doc.sources);
       }
@@ -304,8 +272,7 @@
       // still: the first redraw after a pause (which may build caches) doesn't weigh on the ones after it.
       // Its first redraws after being still are a warm-up (shaders compiled, buffers and caches built, a simulation
       // caught up): they are not counted, so opening a scene or pressing play doesn't warn by itself.
-      if (untrack(() => idle) || warmUp < 0 || paintedWith !== !!onGl) { warmUp = WARM_UP; smoothCost = null; }
-      paintedWith = !!onGl;
+      if (untrack(() => idle) || warmUp < 0) { warmUp = WARM_UP; smoothCost = null; }
       const warming = warmUp > 0 && !profileFrame;
       if (warming) warmUp--;
       const prev = smoothCost;
@@ -332,30 +299,8 @@
 
   // Pan and zoom only update the viewport; they must not reevaluate the scene geometry.
   $effect(() => {
-    void paintedGeometry;
-    if (!result) return;
-    const current = editor.current;
-    const ranges: string[] = [];
-    const visit = (stack: { id: string; type: string; children?: unknown[] }[]) => {
-      for (const item of stack) { if (item.type === 'range') ranges.push(item.id); if (item.children) visit(item.children as typeof stack); }
-    };
-    if (editor.currentNode) visit(editor.currentNode.stack);
-    highlightWireRange(result, current?.type === 'range' ? current.id : null, Math.max(0, ranges.indexOf(current?.id ?? '')));
-  });
-  $effect(() => {
-    if (!wireHits || !paintedGeometry) return;
-    // Keep the original fill, stroke width, opacity and masks for interaction. Wire is only paint.
-    renderInto(wireHits, paintedGeometry);
-    wireHits.setAttribute('viewBox', viewBox.join(' '));
-  });
-  $effect(() => {
     const box = viewBox.join(' ');
-    const wireWidth = `${1 / Math.max(view.zoom, 0.001)}px`;
-    if (result) {
-      result.setAttribute('viewBox', box);
-      result.style.setProperty('--wire-width', wireWidth);
-      updateWirePatterns();
-    }
+    result?.setAttribute('viewBox', box);
     ghost?.setAttribute('viewBox', box);
   });
 
@@ -1635,7 +1580,7 @@
   /** A right click on an object: the objects' menu (on the selected group it belongs to, as a click would pick). */
   function objectMenu(e: MouseEvent) {
     if (!editor.scene || editor.tool || (e.target as Element).closest?.('input, textarea, [contenteditable]')) return;
-    let id: string | null | undefined = lightAt(e.clientX, e.clientY) ?? (glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node'));
+    let id: string | null | undefined = lightAt(e.clientX, e.clientY) ?? drawnAt(e.clientX, e.clientY)[0];
     // Nothing drawn under the pointer, but inside an object's box (a gap between copies, a ring's hole): that
     // object's menu. A selected one first; otherwise the frontmost whose box holds the point.
     if (!id) id = boxedAt(e.clientX, e.clientY);
@@ -1670,7 +1615,7 @@
       if (id && at) { e.preventDefault(); overText = false; editor.editText(id, [at[0], at[1]]); return; }
     }
     if (editor.tool && editor.tool !== 'nodes') return drawShape(e);
-    let id: string | null | undefined = lightAt(e.clientX, e.clientY) ?? (glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node'));
+    let id: string | null | undefined = lightAt(e.clientX, e.clientY) ?? drawnAt(e.clientX, e.clientY)[0];
     if (!id && paintedGeometry) {
       const p = clientToDoc(e.clientX, e.clientY);
       const insideClip = p && (!editor.hideOutside || (p[0] >= docViewBox[0] && p[0] <= docViewBox[0] + docViewBox[2] && p[1] >= docViewBox[1] && p[1] <= docViewBox[1] + docViewBox[3]));
@@ -2305,9 +2250,7 @@
       {/if}
       <div class="gl" bind:this={glHost} style:visibility={glOn ? 'visible' : 'hidden'} aria-hidden="true"></div>
       <div class="view" data-hide-outside={(editor.hideOutside && !aside) || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
-        {#if !glOn}{@render under()}{/if}
-        <svg class="result" class:wire={editor.showWire} bind:this={result} role="img" aria-label={t('Result')}></svg>
-        {#if editor.showWire && !glOn}<svg class="wire-hits" bind:this={wireHits} aria-hidden="true"></svg>{/if}
+        <svg class="result" bind:this={result} role="img" aria-label={t('Result')}></svg>
         {#if editor.showBounds && (!aside || look === 'front')}
           {@const [bx, by, bw, bh] = docViewBox}
           {@const fixed = !!editor.scene.document}
@@ -2715,7 +2658,8 @@
         </div>
       {/if}
     </div>
-    {#if renderError}<p class="error" role="alert">{renderError}</p>{/if}
+    {#if noGpu}<p class="error" role="alert">{t(NO_GPU)}</p>
+    {:else if renderError}<p class="error" role="alert">{renderError}</p>{/if}
   {:else}
     <DropArea {editor} {onimport} />
   {/if}
@@ -2745,11 +2689,10 @@
   .stage:focus-visible { outline: 1px solid var(--sv-accent-fill); outline-offset: -1px; }
   .stage[data-space] { cursor: grab; }
   .stage[data-tool] { cursor: crosshair; }
-  .stage[data-tool] :global(path[data-node]), .stage[data-tool] :global(image[data-node]) { cursor: crosshair; }
   .stage { --sv-point-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 2v16l4-4 3 7 3-1-3-7h6z' fill='white' stroke='%23202522' stroke-width='1.5'/%3E%3Crect x='17' y='3' width='5' height='5' fill='%236fe4c7' stroke='%23202522'/%3E%3C/svg%3E") 3 2, crosshair; }
   /* The Text tool over a text: it edits it there, so the text cursor. */
-  .stage[data-tool='text'][data-over-text], .stage[data-tool='text'][data-over-text] :global(path[data-node]) { cursor: text; }
-  .stage[data-tool='nodes'], .stage[data-tool='nodes'] :global(path[data-node]), .stage[data-tool='nodes'] :global(image[data-node]) { cursor: var(--sv-point-cursor); }
+  .stage[data-tool='text'][data-over-text] { cursor: text; }
+  .stage[data-tool='nodes'] { cursor: var(--sv-point-cursor); }
   .draft { pointer-events: none; }
   /* The Brush's size: a thin ring that reads on light and dark. */
   .brush-cursor { fill: none; stroke: #fff; stroke-width: 1; mix-blend-mode: difference; }
@@ -2831,7 +2774,6 @@
   .handle[data-active]::after { display: block; }
   .handle:focus-visible { outline: 1px solid var(--sv-accent-fill); outline-offset: 2px; }
   .stage[data-space] .handle { pointer-events: none; }
-  .result :global(path[data-node]), .result :global(image[data-node]) { cursor: default; }
   /* Frame of the selected object or group. */
   .marquee { position: absolute; pointer-events: none; border: 1px solid var(--sv-accent-fill); background: color-mix(in srgb, var(--sv-accent-fill) 10%, transparent); box-sizing: border-box; }
   .frame-turn { position: absolute; inset: 0; pointer-events: none; }
@@ -2996,24 +2938,10 @@
   .stage[data-space] .gizmo-handle,
   .stage[data-space] .gizmo .hit { pointer-events: none; }
   .ghost { opacity: 0.2; }
-  .result.wire { pointer-events: none; }
-  .wire-hits { opacity: 0; }
   /* Onion skin tint: before the playhead bluish, after it greenish (as in classic animation tools). */
   .onion { pointer-events: none; }
   .onion[data-side='before'] { filter: grayscale(1) sepia(1) hue-rotate(180deg) saturate(4); }
   .onion[data-side='after'] { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(4); }
-  .wire :global(path[data-svertik-shape]) {
-    fill: none !important;
-    stroke: var(--wire-color, #22d3ee) !important;
-    stroke-width: var(--wire-width, 1px) !important;
-    opacity: 0.78;
-    vector-effect: non-scaling-stroke;
-  }
-  /* Outlines only: no filter (a Blur would smear the lines). */
-  .wire :global(g[filter]) { filter: none !important; }
-  .wire :global(path[data-svertik-shape][data-wire-body]) { fill: var(--wire-fill) !important; }
-  .wire :global(path[data-svertik-shape][data-wire-selected]) { stroke: var(--wire-selection-color, #ff6b9d) !important; }
-  .wire :global(path[data-svertik-shape][data-wire-body][data-wire-selected]) { fill: url(#wire-hatch-selected) !important; }
   .error { margin: 0; color: var(--sv-signal-error); font-size: var(--sv-font-size-11); }
-  .canvas > .error { position: absolute; top: 28px; left: var(--sv-space-12); }
+  .canvas > .error { position: absolute; top: 28px; left: 28px; padding: var(--sv-space-8) var(--sv-space-12); background: var(--sv-surface-panel); }
 </style>

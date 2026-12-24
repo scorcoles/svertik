@@ -2,17 +2,6 @@
 import type { SceneNode, SceneV1 } from './scene';
 
 export const wirePalette = ['#22d3ee', '#2dd4bf', '#a3e635', '#facc15', '#fb923c', '#fb7185', '#e879f9', '#818cf8'];
-export const wireSelectionPalette = ['#ff6b9d', '#ffb454', '#b399ff', '#60a5fa', '#b8ef62'];
-
-/** Only the Range selected in the stack is highlighted; colours never change between frames. */
-export function highlightWireRange(svg: SVGSVGElement, rangeId: string | null, ordinal = 0): void {
-  svg.style.setProperty('--wire-selection-color', wireSelectionPalette[((ordinal % wireSelectionPalette.length) + wireSelectionPalette.length) % wireSelectionPalette.length]!);
-  for (const path of svg.querySelectorAll('[data-svertik-shape]')) {
-    const ranges: string[] = JSON.parse(path.getAttribute('data-ranges') ?? '[]');
-    if (rangeId && ranges.includes(rangeId)) path.setAttribute('data-wire-selected', '');
-    else path.removeAttribute('data-wire-selected');
-  }
-}
 
 /** One classification for the editor and every player. Material alone does not start physics. */
 export function wireBodyKinds(scene: SceneV1): Map<string, 'fixed' | 'mobile'> {
@@ -39,7 +28,7 @@ export function updateWirePatterns(svg: SVGSVGElement, on: boolean, prefix = 'wi
   const matrix = svg.getScreenCTM?.();
   const scale = matrix ? Math.max(Math.hypot(matrix.a, matrix.b), 0.001) : 1;
   const size = 8 / scale, stroke = 1 / scale;
-  const markup = [['mobile', '#22d3ee'], ['fixed', '#facc15'], ['selected', 'var(--wire-selection-color, #ff6b9d)']].map(([kind, color]) => `<pattern id="${prefix}-${kind}" patternUnits="userSpaceOnUse" width="${size}" height="${size}" patternTransform="rotate(45)"><path d="M0 0V${size}" fill="none" stroke="${color}" stroke-width="${stroke}"/></pattern>`).join('');
+  const markup = [['mobile', '#22d3ee'], ['fixed', '#facc15']].map(([kind, color]) => `<pattern id="${prefix}-${kind}" patternUnits="userSpaceOnUse" width="${size}" height="${size}" patternTransform="rotate(45)"><path d="M0 0V${size}" fill="none" stroke="${color}" stroke-width="${stroke}"/></pattern>`).join('');
   if (defs.innerHTML !== markup) defs.innerHTML = markup;
 }
 

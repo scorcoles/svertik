@@ -8,6 +8,10 @@ svertik is alpha software. Save project files regularly.
 - Lights: Utils › Light puts a light in the active layer that lights its 3D solids, with its Intensity, Range, Color and Position Z. Up to eight at once, each with keys and formulas; from behind, they shine through glass. With WebGPU.
 - The document light has an Intensity: turn it down for a scene lit only by its own lights.
 
+### Changed
+- The canvas, Play and the web player paint only with the GPU, and need a browser with WebGPU: without it they show a notice instead of the drawing. The GL / SVG choice in the debug panel, `?renderer=` and the player's `renderer` option are gone. Importing SVG and the exports are as they were.
+- The web player's Wire view is painted by the GPU too.
+
 ## 0.0.91
 
 ### Added

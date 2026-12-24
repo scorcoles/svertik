@@ -28,6 +28,16 @@ it.each([false, true])('Full can be toggled by clicking in Document (fixed: %s)'
 });
 
 import { vi } from 'vitest';
+import type { GLPainter } from './gl-painter';
+
+// The players paint with the GPU, which a test has not: a painter that only holds its canvas.
+vi.mock('./gl-painter', async (original) => ({
+  ...(await original<typeof import('./gl-painter')>()),
+  createGLPainter: async (effects: GLPainter['effects']): Promise<GLPainter> => ({
+    painter: { canvas: document.createElement('canvas'), paint() {}, wire: (geo) => geo },
+    effects: [...effects], flocks: async () => new Map(), wire: (geo) => geo, dispose() {},
+  }),
+}));
 import Canvas from './Canvas.svelte';
 
 it('Full affects only Play and preserves the editor frame, margins and bounds', async () => {
@@ -48,6 +58,7 @@ it('Full affects only Play and preserves the editor frame, margins and bounds', 
   const canvas = mount(Canvas, { target, props: { editor, onimport() {}, onfile() {} } });
   try {
     flushSync();
+    await vi.waitFor(() => expect(editor.gpu).toBe(true));
     resize([{ contentRect: { width: 800, height: 600 } }]);
     flushSync();
     const input = target.querySelector<HTMLElement>('#doc-full-viewport')!;
@@ -82,16 +93,16 @@ it.each([
   document.body.append(target);
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  // Without svertikGL (it starts after loading, and needs a GPU): the player is there at once.
-  localStorage.setItem('svertik.renderer', 'auto');
   const component = mount(Presenter, { target, props: { editor } });
   try {
     flushSync();
+    // (The player is there once the painter has started.)
+    await vi.waitFor(() => expect(target.querySelector('svg.stage canvas')).not.toBeNull());
     const svg = target.querySelector('svg.stage')!;
     expect(svg.classList.contains('full-viewport')).toBe(full);
     expect(svg.getAttribute('preserveAspectRatio')).toBe(aspect);
     expect(svg.getAttribute('viewBox')).toBe('-960 -540 1920 1080');
-  } finally { await unmount(component); target.remove(); vi.unstubAllGlobals(); localStorage.removeItem('svertik.renderer'); }
+  } finally { await unmount(component); target.remove(); vi.unstubAllGlobals(); }
 });
 
 it('Document labels the mode Infinite and toggles it without changing duration', async () => {

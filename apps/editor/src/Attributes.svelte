@@ -155,7 +155,7 @@
   let meshNumbers = $state(false);
   const meshDefaults = $derived(Object.fromEntries((mesh?.names ?? []).map((n) => [n, (def?.params[n]?.default ?? [0, 0]) as [number, number]])));
   // Texture's patterns are chosen from pictures where the canvas paints with the GPU (without it they would all be plain).
-  const patterns = $derived(m?.type === 'texture' && editor.canvasRenderer === 'gl');
+  const patterns = $derived(m?.type === 'texture' && editor.gpu);
   const mainShown = $derived(mesh && !meshNumbers ? main.filter(([name]) => !mesh.names.includes(name)) : patterns ? main.filter(([name]) => name !== 'pattern') : main);
   // Where a simulation is one of its own: not a Gravity that hands its pull to the group's Physics, nor one per element.
   const bakeable = $derived((m?.type === 'physics' || m?.type === 'gravity') && (!editor.currentParent || ['field', 'range', 'stagger'].includes(editor.currentParent.type))

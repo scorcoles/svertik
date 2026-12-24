@@ -33,7 +33,6 @@ export async function captureFrame(svg: SVGSVGElement, background: string): Prom
   snapshot.style.background = '';
   snapshot.style.width = `${width}px`;
   snapshot.style.height = `${height}px`;
-  // mountCanvas keeps a hidden <foreignObject> in the SVG even on SVG-rendered frames.
   // SVGImageElement.decode() rejects some browser-serialized HTML canvas descendants.
   snapshot.querySelectorAll('foreignObject[data-svertik-canvas]').forEach((node) => node.remove());
   const source = new XMLSerializer().serializeToString(snapshot);

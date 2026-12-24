@@ -1,5 +1,4 @@
-// svertikGL (the GPU) for the embedded player: loaded, in a chunk of its own, only where it paints (the browser has
-// WebGPU and the page didn't ask for SVG). Without it the player paints SVG, as before.
+// svertikGL (the GPU) for the embedded player, in a chunk of its own: it is what paints, and it needs WebGPU.
 import type { ExternalPainter, ModifierDef } from '@svertik/engine/player';
 
 export interface GLStart {
@@ -12,7 +11,7 @@ export interface GLStart {
 /** Whether this browser can paint with svertikGL (it is written for WebGPU). */
 export const canPaintGL = (): boolean => typeof navigator !== 'undefined' && 'gpu' in navigator;
 
-/** Starts svertikGL over a scene's effects, or null when it can't (the player then paints SVG). */
+/** Starts svertikGL over a scene's effects, or null when it can't (no WebGPU). */
 export async function startGL(effects: readonly ModifierDef<any>[], options: { pixelRatio?: number } = {}): Promise<GLStart | null> {
   if (!canPaintGL()) return null;
   try {
@@ -30,12 +29,13 @@ export async function startGL(effects: readonly ModifierDef<any>[], options: { p
           view.render(geo);
         },
         scrub: (on) => view.scrub(on),
+        wire: (geo, color, width) => gl.wireGeometry(geo, { color, width }),
       },
       effects: gl.glModifiers(effects),
       dispose: () => view.dispose(),
     };
   } catch (error) {
-    console.warn('svertik: the GPU could not start; painting SVG', error);
+    console.warn('svertik: the GPU could not start', error);
     return null;
   }
 }

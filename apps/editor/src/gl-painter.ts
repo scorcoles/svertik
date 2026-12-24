@@ -1,25 +1,8 @@
-// svertikGL (the GPU) for the players: the Play page and the editor's Play. It paints unless told otherwise; the
-// debug panel's choice of renderer is kept in this browser. svertikGL itself is loaded only when it paints.
+// svertikGL (the GPU) for the editor's canvas, its Play and the Play page. It needs WebGPU.
 import type { ExternalPainter, Geometry, ModifierDef } from '@svertik/engine';
-import type { RendererChoice } from './fpsmeter';
 
-const KEY = 'svertik.renderer';
-const CHOICES: readonly RendererChoice[] = ['gl', 'svg'];
-
-/**
- * The renderer to start with: `asked` (an address's ?renderer=) if it is one, else the one kept, else svertikGL. Where
- * the browser has no WebGPU it is always SVG: svertikGL is written for WebGPU only.
- */
-export function startRenderer(asked?: string | null): RendererChoice {
-  const kept = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
-  if (!(typeof navigator !== 'undefined' && 'gpu' in navigator)) return 'svg';
-  const choice = (asked ?? kept ?? 'gl') as RendererChoice;
-  return CHOICES.includes(choice) ? choice : 'gl';
-}
-
-export function keepRenderer(choice: RendererChoice) {
-  try { localStorage.setItem(KEY, choice); } catch { /* private mode: only this time */ }
-}
+/** What shows where svertikGL can't paint (goes through t() where it is shown). */
+export const NO_GPU = 'svertik draws with WebGPU, and this browser does not have it. Try an up-to-date Chrome, Edge or Safari.';
 
 export interface GLFrame { ms: number; batches: number; built: number; /** A simulation is still reaching its time (see createGLPainter's `patient`). */ behind?: boolean }
 
@@ -35,8 +18,9 @@ export interface GLPainter {
   dispose(): void;
 }
 
-/** Starts svertikGL, or null when it can't (no GPU interface): the player then paints as usual. */
+/** Starts svertikGL, or null when it can't (no WebGPU): the caller then shows NO_GPU. */
 export async function createGLPainter(effects: readonly ModifierDef<any>[], options: { onFrame?: (info: GLFrame) => void; /** The caller paints again while a frame comes `behind`. */ patient?: boolean } = {}): Promise<GLPainter | null> {
+  if (!(typeof navigator !== 'undefined' && 'gpu' in navigator)) return null;
   try {
     const gl = await import('@svertik/gl');
     const canvas = document.createElement('canvas');
@@ -67,7 +51,7 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
       dispose: () => view.dispose(),
     };
   } catch (error) {
-    console.warn('svertik: svertikGL could not start; painting as usual', error);
+    console.warn('svertik: svertikGL could not start', error);
     return null;
   }
 }

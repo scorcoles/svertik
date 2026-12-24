@@ -86,7 +86,7 @@
     const owner = primitive ?? editor.activeNode;
     return !!owner && !!editor.scene && hasSolid(onlyFor($state.snapshot(editor.scene) as SceneV1, owner.id).objects);
   });
-  const onGpu = $derived(!!m && (solid || GPU_PRESETS.has(m.type)) && editor.canvasRenderer === 'gl');
+  const onGpu = $derived(!!m && (solid || GPU_PRESETS.has(m.type)) && editor.gpu);
   /** The GPU's painter is on its way (or can't start: SVG then). Until it is known nothing is drawn. */
   let glReady = $state(false);
   $effect(() => {

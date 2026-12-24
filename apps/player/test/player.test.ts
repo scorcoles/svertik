@@ -1,7 +1,20 @@
 // The player end to end: prepares the scene (loads only its effects) and draws it.
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { play, loadScene } from '../src/player';
-import type { SceneV1 } from '@svertik/engine/player';
+import type { ExternalPainter, ModifierDef, SceneV1 } from '@svertik/engine/player';
+
+type Frame = Parameters<ExternalPainter['paint']>[0];
+/** The frames painted: a test has no GPU, so its painter only keeps them. */
+const frames: Frame[] = [];
+const gpu = vi.hoisted(() => ({ on: true }));
+vi.mock('../src/gl', () => ({
+  canPaintGL: () => gpu.on,
+  startGL: async (effects: ModifierDef<any>[]) => gpu.on ? {
+    painter: { canvas: document.createElement('canvas'), paint: (geo: Frame) => { frames.push(geo); }, wire: (geo: Frame) => geo },
+    effects, dispose() {},
+  } : null,
+}));
+beforeEach(() => { gpu.on = true; frames.length = 0; });
 
 const scene: SceneV1 = {
   version: 1,
@@ -24,11 +37,18 @@ describe('reproductor', () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     document.body.appendChild(svg);
     const playing = await play(scene, svg);
-    // The drawing is there: a <path> (the star, with its effect).
-    const paths = svg.querySelectorAll('path');
-    expect(paths.length).toBeGreaterThan(0);
-    expect(paths[0]!.getAttribute('d')).toContain('C');
+    // The drawing went to the painter (the star, with its effect), whose canvas is in the <svg>.
+    expect(svg.querySelector('canvas')).toBeTruthy();
+    expect(frames.at(-1)!.shapes[0]!.subpaths.length).toBeGreaterThan(0);
     playing.stop();
+  });
+
+  it('leaves a notice and rejects where there is no WebGPU', async () => {
+    gpu.on = false;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    document.body.appendChild(svg);
+    await expect(play(scene, svg)).rejects.toThrow('WebGPU');
+    expect(svg.textContent).toContain('WebGPU');
   });
 
   it('is driven from the page: pause, seek, a document variable', async () => {
@@ -45,7 +65,7 @@ describe('reproductor', () => {
     expect(playing.duration()).toBe(4);
     playing.pause();
     expect(playing.paused()).toBe(true);
-    const drawn = () => svg.querySelector('path')!.getAttribute('d')!;
+    const drawn = () => { const { local: _local, ...shape } = frames.at(-1)!.shapes[0]!; return JSON.stringify([shape, frames.at(-1)!.viewBox]); };
     const start = drawn();
     playing.seek(2);
     expect(playing.time()).toBeCloseTo(2, 1);
@@ -67,7 +87,7 @@ describe('reproductor', () => {
     document.body.appendChild(div);
     const playing = await play(scene, '#destino');
     expect(div.querySelector('svg')).toBeTruthy();
-    expect(div.querySelectorAll('path').length).toBeGreaterThan(0);
+    expect(div.querySelector('canvas')).toBeTruthy();
     playing.stop();
   });
 
