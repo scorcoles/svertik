@@ -2,7 +2,7 @@
 
 svertik is alpha software. Save project files regularly.
 
-## Unreleased
+## 0.0.92
 
 ### Added
 - Lights: Utils › Light puts a light in the active layer that lights its 3D solids, with its Intensity, Range, Color and Position Z. Up to eight at once, each with keys and formulas; from behind, they shine through glass. With WebGPU.
