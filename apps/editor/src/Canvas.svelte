@@ -1612,10 +1612,30 @@
     el.addEventListener('pointercancel', finish);
   }
 
+  /** The lights of the scene where they are on the stage (they draw nothing: a mark each). */
+  const lightMarks = $derived.by(() => {
+    if (!editor.scene || !pathStageMatrix || editor.playing || editor.preview) return [];
+    const hidden = hiddenIds(editor.scene.objects), out: { id: string; x: number; y: number; color: string }[] = [];
+    for (const { node } of walkNodes(editor.scene.objects)) {
+      const box = node.kind === 'shape' && node.shape === 'light' && !hidden.has(node.id) ? nodes.get(node.id)?.box : undefined;
+      if (!box || node.kind !== 'shape') continue;
+      const [x, y] = apply(pathStageMatrix, [box.x + box.width / 2, box.y + box.height / 2]);
+      out.push({ id: node.id, x, y, color: typeof node.params.color === 'string' ? node.params.color : '#ffffff' });
+    }
+    return out;
+  });
+  /** The light whose mark is at a point of the screen. */
+  function lightAt(clientX: number, clientY: number): string | null {
+    const p = clientToDoc(clientX, clientY);
+    if (!p || !pathStageMatrix) return null;
+    const [x, y] = apply(pathStageMatrix, p);
+    return lightMarks.find((m) => Math.hypot(m.x - x, m.y - y) < 14 && !editor.isLocked(m.id))?.id ?? null;
+  }
+
   /** A right click on an object: the objects' menu (on the selected group it belongs to, as a click would pick). */
   function objectMenu(e: MouseEvent) {
     if (!editor.scene || editor.tool || (e.target as Element).closest?.('input, textarea, [contenteditable]')) return;
-    let id: string | null | undefined = glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node');
+    let id: string | null | undefined = lightAt(e.clientX, e.clientY) ?? (glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node'));
     // Nothing drawn under the pointer, but inside an object's box (a gap between copies, a ring's hole): that
     // object's menu. A selected one first; otherwise the frontmost whose box holds the point.
     if (!id) id = boxedAt(e.clientX, e.clientY);
@@ -1650,7 +1670,7 @@
       if (id && at) { e.preventDefault(); overText = false; editor.editText(id, [at[0], at[1]]); return; }
     }
     if (editor.tool && editor.tool !== 'nodes') return drawShape(e);
-    let id: string | null | undefined = glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node');
+    let id: string | null | undefined = lightAt(e.clientX, e.clientY) ?? (glOn ? drawnAt(e.clientX, e.clientY)[0] : (e.target as Element).closest?.('path[data-node], image[data-node]')?.getAttribute('data-node'));
     if (!id && paintedGeometry) {
       const p = clientToDoc(e.clientX, e.clientY);
       const insideClip = p && (!editor.hideOutside || (p[0] >= docViewBox[0] && p[0] <= docViewBox[0] + docViewBox[2] && p[1] >= docViewBox[1] && p[1] <= docViewBox[1] + docViewBox[3]));
@@ -2424,6 +2444,16 @@
         {@const mp = locateNode(editor.scene.objects, mn.id)?.parent}
         {#if mi}<MotionPath {editor} node={mn} info={mi} parent={(mp && nodes.get(mp.id)?.matrix) || [1, 0, 0, 1, 0, 0]} stageMatrix={pathStageMatrix} {clientToDoc} />{/if}
       {/if}
+      {#if lightMarks.length && !editor.tool}
+        <svg class="lights" aria-hidden="true">
+          {#each lightMarks as m (m.id)}
+            <g transform="translate({m.x} {m.y})">
+              {#each ['under', ''] as part (part)}<path class={part} d="M0-12v3M0 12V9M-12 0h3M12 0H9M-8.5-8.5l2 2M8.5 8.5l-2-2M-8.5 8.5l2-2M8.5-8.5l-2 2" />{/each}
+              <circle r="5" style:fill={m.color} />
+            </g>
+          {/each}
+        </svg>
+      {/if}
       {#if marquee}
         <span class="marquee" style:left="{marquee.x}px" style:top="{marquee.y}px" style:width="{marquee.w}px" style:height="{marquee.h}px" aria-hidden="true"></span>
       {/if}
@@ -2734,6 +2764,10 @@
   .guides polyline.under { stroke: var(--sv-overlay-ink-strong); stroke-width: 5; }
   .guides circle { fill: #fff; stroke: var(--sv-overlay-ink-strong); stroke-width: 2; }
   /* The floor and the horizon of the selected 3D camera, and an arrow against a line when that is out of sight: it is that way. */
+  /* Lights draw nothing: each has its mark, in its colour. */
+  .lights { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+  .lights :is(path, circle) { stroke: var(--sv-accent-fill); stroke-width: 1.5; fill: none; }
+  .lights .under { stroke: var(--sv-overlay-ink); stroke-width: 4; }
   .horizon { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
   .horizon :is(line, path) { fill: none; stroke: var(--sv-accent-fill); stroke-width: 1.5; }
   .horizon .floor { stroke-width: 1; }

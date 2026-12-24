@@ -130,6 +130,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   // Object pickers group their choices under the layer of each object.
   const layers = $derived(editor.scene ? layerOf(editor.scene.objects) : new Map<string, string>());
   // What a 3D camera can focus on: the objects it sees.
+  const isLight = $derived(node.kind === 'shape' && node.shape === 'light');
   const focusable = $derived(node.kind === 'camera' ? others.filter((n) => n.kind !== 'camera' && n.kind !== 'effector' && editor.camera3dOf(n.id)?.id === node.id) : []);
   const sources = $derived(others.filter((n) => n.kind !== 'effector' && !(n.kind === 'instance' && n.mouse)).map((n) => ({ id: n.id, label: n.name, group: layers.get(n.id) })));
   const original = $derived(node.kind === 'instance' ? others.find((n) => n.id === node.of) : undefined);
@@ -428,7 +429,7 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
         {/if}
       </span>
     </ParamRow>
-    {#if node.kind !== 'camera' && (p.z || formulaOf('z') || editor.camera3dOf(node.id) || editor.fliesInDepth)}
+    {#if node.kind !== 'camera' && (isLight || p.z || formulaOf('z') || editor.camera3dOf(node.id) || editor.fliesInDepth)}
     <ParamRow label={t('Position Z')} for="node-z" keyState={nodeKey('z')} onkey={(step) => toggleNode(step, 'z')} scrub={formulaOf('z') ? undefined : { value: p.z ?? 0, step: 1, onchange: (v) => editor.setNode(node.id, 'z', v) }}>
       {#if formulaOf('z')}<NodeFormula label={t('Position Z')} value={formulaOf('z')!} onchange={setFormula('z')} />{:else}
       <NumberField id="node-z" value={p.z ?? 0} step={1} unit="px" trailingAction={toFormula('z', t('Position Z'), p.z ?? 0)} onchange={(v) => editor.setNode(node.id, 'z', v)} />{/if}
@@ -637,8 +638,8 @@ import { variableUses, BLEND_MODES, EASES, mouseParams, apply, compositionParams
   {/if}
   {#if !(node.kind === 'instance' && node.mouse)}
   <div class="actions">
-    {#if node.kind === 'effector' || node.kind === 'camera'}
-      <!-- An Effector or a camera is not grouped: it draws nothing. -->
+    {#if node.kind === 'effector' || node.kind === 'camera' || isLight}
+      <!-- An Effector, a camera or a light is not grouped: it draws nothing. -->
     {:else if node.kind === 'group' && node.composition}
       <Button label={t('Release composition')} title={t('Move contents into a regular group; bake its clock into the parent timeline and transfer interactions')} onclick={() => editor.releaseComposition(node.id)} />
     {:else}

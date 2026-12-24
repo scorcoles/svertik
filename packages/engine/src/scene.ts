@@ -164,6 +164,8 @@ export interface SceneLight {
   color?: string;
   ambient?: number | { $expr: string; fallback: number };
   shine?: number | { $expr: string; fallback: number };
+  /** How bright it is on the solids (1: as ever; 0: only the Light objects light them). */
+  intensity?: number | { $expr: string; fallback: number };
   /**
    * `sun` (default): from Angle and Elevation, the same everywhere. `bulb`: a light at `x`, `y` (px, the document's
    * coordinates, as an object's place) and `height` px towards the viewer, fading with distance over `range` px.
@@ -178,9 +180,9 @@ export interface SceneLight {
 }
 
 /** The document's light with its values worked out, and its defaults. */
-export interface ResolvedLight { angle: number; elevation: number; color: string; ambient: number; shine: number; type: 'sun' | 'bulb'; x: number; y: number; height: number; range: number }
+export interface ResolvedLight { angle: number; elevation: number; color: string; ambient: number; shine: number; type: 'sun' | 'bulb'; x: number; y: number; height: number; range: number; intensity: number }
 
-export const LIGHT_DEFAULTS: ResolvedLight = { angle: 225, elevation: 45, color: '#ffffff', ambient: 0.35, shine: 0.3, type: 'sun', x: 0, y: 0, height: 300, range: 500 };
+export const LIGHT_DEFAULTS: ResolvedLight = { angle: 225, elevation: 45, color: '#ffffff', ambient: 0.35, shine: 0.3, type: 'sun', x: 0, y: 0, height: 300, range: 500, intensity: 1 };
 
 export type SceneNode = ObjectNode | ShapeNode | GroupNode | InstanceNode | EffectorNode | CameraNode;
 

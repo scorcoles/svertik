@@ -1,4 +1,6 @@
-import { isOneSolid, solidBatchOf } from './solidshape';
+import { isOneSolid, MOST_LAMPS, solidBatchOf, type Lamp } from './solidshape';
+import { parseColor } from './color';
+import { resolveParams } from './modifier';
 import { cardsOf } from './solidflat';
 import { SOLID_BENDERS } from './in3d';
 // Scene: several objects and groups, each with its own effect stack and placement.
@@ -733,6 +735,13 @@ export function createDocumentEvaluator(
           nodes.set(node.id, { id: node.id, kind: 'camera', bounds: ref, matrix: world, box: transformBox(ref, world) });
           return [];
         }
+        if (node.kind === 'shape' && node.shape === 'light') {
+          // A light draws nothing either: where it is, for the solids of its layer (see lamps below).
+          const ref: Bounds = { x: -LIGHT_BOX / 2, y: -LIGHT_BOX / 2, width: LIGHT_BOX, height: LIGHT_BOX }, world = multiply(parentMatrix, placementMatrix(placed(node), ref, [0, 0]));
+          results.set(node.id, { viewBox: [0, 0, 0, 0], shapes: [] });
+          nodes.set(node.id, { id: node.id, kind: 'shape', bounds: ref, matrix: world, box: transformBox(ref, world) });
+          return [];
+        }
         let stack = stackOf(node);
         if (inWorld.has(node.id)) {
           const handOver = (m: ModifierInstance): ModifierInstance => m.type === 'gravity' ? { ...m, inWorld: true } : m.children?.length ? { ...m, children: m.children.map(handOver) } : m;
@@ -1152,6 +1161,28 @@ export function createDocumentEvaluator(
     };
     for (const n of scene.objects) { const space = spaces.get(n.id), view = views.get(n.id); if (space) inSpaceAll(n, space); else if (view) reparentAll(n, view); }
 
+    // The lights of each layer (of the scene, without layers), on what its solids left to the renderer: put on once all
+    // is worked out, so that moving one makes nothing again.
+    const lamps = new Map<string, Lamp[]>(), layered = scene.objects.some((n) => n.kind === 'group' && n.layer), topOf = (id: string) => { let n = byId.get(id); for (let up = n; up; up = parentOf.get(up.id)) n = up; return n?.id; };
+    for (const { node } of walkNodes(scene.objects)) {
+      if (node.kind !== 'shape' || node.shape !== 'light') continue;
+      let shown = true;
+      for (let n: SceneNode | undefined = node; n; n = parentOf.get(n.id)) if (n.visible === false) shown = false;
+      const info = nodes.get(node.id), top = topOf(node.id);
+      if (!shown || !info || !top) continue;
+      const p = resolveParams(shapeRegistry.get('light')!.params, node.params) as { intensity: number; range: number; color: string }, rgb = parseColor(p.color);
+      if (!rgb || !(p.intensity > 0) || !(p.range > 0)) continue;
+      const space = spaces.get(top), m = (space && info.placed?.matrix) || info.matrix, z = zOf(node.id), by = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+      const view = views.get(top), near = view ? Math.sqrt(Math.abs(view[0] * view[3] - view[1] * view[2])) : 1;
+      const at = space ? inSpace(space, [m[4], m[5], z]) : [m[4], m[5], z * near] as const, key = layered ? top : '', list = lamps.get(key) ?? [];
+      if (list.length < MOST_LAMPS) list.push({ x: at[0], y: at[1], z: at[2], range: p.range * by * (space?.zoom ?? 1), color: [0, 1, 2].map((i) => (rgb[i]! / 255) * p.intensity) as Lamp['color'] });
+      lamps.set(key, list);
+    }
+    if (lamps.size) shapes = shapes.map((s) => {
+      const batch = solidBatchOf(s), own = batch && lamps.get(layered ? (s.node && topOf(s.node)) || '' : '');
+      return own ? { ...s, batch: { ...batch, lamps: own } } : s;
+    });
+
     // The source of each object, with its final matrix (its groups' included).
     const placedSources: Shape[] = [];
     for (const { node } of walkNodes(scene.objects)) {
@@ -1468,6 +1499,9 @@ function docFrame(scene: Pick<SceneV1, 'document'>): Bounds {
   const d = scene.document;
   return d ? { x: (d.x ?? 0) - d.width / 2, y: (d.y ?? 0) - d.height / 2, width: d.width, height: d.height } : { x: 0, y: 0, width: 0, height: 0 };
 }
+
+/** The side of the mark a light has on the canvas (px). */
+const LIGHT_BOX = 32;
 
 /**
  * A camera's placement as it moves: its own, on top of the camera it follows by `depth` (a chain of them;

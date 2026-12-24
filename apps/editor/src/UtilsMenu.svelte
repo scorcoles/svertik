@@ -55,6 +55,9 @@
       <DropdownMenu.Item class="sv-menu-item" title={t('A camera for the active layer: what the layer shows is seen through it (move, turn or scale it, animate it)')} onSelect={() => editor.addCamera()}>
         <Icon name="camera" /> {t('Camera')}
       </DropdownMenu.Item>
+      <DropdownMenu.Item class="sv-menu-item" title={t('A light for the 3D solids of the active layer: place it, colour it and animate it. Up to eight in each layer.')} onSelect={() => editor.addLight()}>
+        <Icon name="light" /> Light
+      </DropdownMenu.Item>
       <DropdownMenu.Item
         class="sv-menu-item"
         title={t('Effects that apply to other objects (its targets), each on its own. Selected objects become its targets.')}

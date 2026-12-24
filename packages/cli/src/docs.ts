@@ -3,10 +3,10 @@
 // They ship inside the npm package (docs/), so an agent working with the engine reads the version installed.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { autonomousGenerators, builtins, effectDescriptions, EFFECT_MENUS, menuOf, shapeDescriptions, shapes, solids, type ModifierDef, type ParamSpec } from '@svertik/engine';
+import { autonomousGenerators, builtins, effectDescriptions, EFFECT_MENUS, menuOf, shapeDescriptions, shapes, lightShape, solids, type ModifierDef, type ParamSpec } from '@svertik/engine';
 
 /** Every primitive documented: the flat shapes, the generators that need no input, and the 3D ones. */
-const primitives = [...shapes, ...autonomousGenerators, ...solids] as unknown as (typeof shapes)[number][];
+const primitives = [...shapes, ...autonomousGenerators, ...solids, lightShape] as unknown as (typeof shapes)[number][];
 
 /** Effects that take nested effects (`children`) and how. */
 const CONTAINERS: Record<string, string> = {
@@ -163,7 +163,7 @@ function indexPage(pkg: string): string {
   };
   table('## Primitives', shapes);
   table('### Generators', autonomousGenerators as unknown as (typeof shapes)[number][]);
-  table('### 3D primitives', solids as unknown as (typeof shapes)[number][]);
+  table('### 3D primitives', [...solids, lightShape] as unknown as (typeof shapes)[number][]);
   return lines.join('\n');
 }
 

@@ -12,6 +12,14 @@ import { drawCards } from './modifiers/clone3d';
 import { markBaked, modelCorners, settled } from './solidmesh';
 
 /**
+ * A Light object as the solids of its layer see it: in the camera's space (`Space`) in a 3D one, on the page otherwise.
+ * `color`: 0–1, times its intensity. `range`: how far it reaches (px).
+ */
+export interface Lamp { x: number; y: number; z: number; range: number; color: [number, number, number] }
+/** As many as light a layer. */
+export const MOST_LAMPS = 8;
+
+/**
  * `Shape.batch` of a solid left to the renderer. `body`: the same object while its faces' places are the same (whatever
  * paints them), and `uvs` while they lie the same way on their surface: what a mesh made of them is kept by. `view`: the
  * rows of the matrix that takes a point of it to where it is seen from `centre`, `distance` px away. `outline`: its box on
@@ -19,7 +27,7 @@ import { markBaked, modelCorners, settled } from './solidmesh';
  */
 export interface SolidBatch {
   kind: 'solid'; /** Of a flat drawing (solidflat.ts). */ flat?: boolean; faces: Face[]; body: object; uvs: object; /** What the renderer still has to do to its points (absent: nothing). */ bends?: SolidBend[]; /** Copies of those faces (Clone 3D), each where its rows say. */ copies?: SolidCopies; middle?: Vec3; view: number[]; centre: Vec2; distance: number; seen: SolidView;
-  light: ResolvedLight | undefined; shade: number; /** How opaque its paint is (absent: all of it). */ alpha?: number; outline: SubPath[]; reach: [number, number];
+  light: ResolvedLight | undefined; /** The Light objects of its layer. */ lamps?: readonly Lamp[]; shade: number; /** How opaque its paint is (absent: all of it). */ alpha?: number; outline: SubPath[]; reach: [number, number];
 }
 
 export const solidBatchOf = (shape: Shape): SolidBatch | null => { const b = shape.batch as SolidBatch | undefined; return b?.kind === 'solid' ? b : null; };

@@ -886,6 +886,7 @@ export function resolveLight(scene: SceneV1, options: Pick<FormulaOptions, 'rand
     y: num(l.y, LIGHT_DEFAULTS.y),
     height: Math.max(1, num(l.height, LIGHT_DEFAULTS.height)),
     range: Math.max(0, num(l.range, LIGHT_DEFAULTS.range)),
+    intensity: Math.max(0, num(l.intensity, LIGHT_DEFAULTS.intensity)),
   };
 }
 

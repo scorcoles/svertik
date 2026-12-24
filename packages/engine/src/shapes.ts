@@ -777,10 +777,25 @@ export const modelShape = defineShape({
 /** The 3D primitives (the editor's 3D column; not among the 2D tools). */
 export const solids = [sphereShape, cubeShape, cylinderShape, coneShape, torusShape, prismShape, pyramidShape, platonicShape, modelShape];
 
+/**
+ * A light: draws nothing, and lights the solids of its layer from where it is (its place, and its Z towards the viewer).
+ * svertikGL only (see lamps in document.ts).
+ */
+export const lightShape = defineShape({
+  type: 'light', label: 'Light',
+  params: {
+    intensity: { type: 'number', display: 'percent', default: 1, min: 0, max: 10, step: 0.01, label: 'Intensity' },
+    range: { type: 'number', default: 500, min: 1, max: 10000, step: 1, unit: 'px', label: 'Range' },
+    color: { type: 'color', default: '#ffffff', solid: true, label: 'Color' },
+  },
+  origin: () => [0, 0],
+  build: () => [],
+});
+
 // The pawn stays last as the test shape.
 export const shapes = [rectangle, ellipseShape, donut, polygon, star, cross, arrow, lineShape, spiral, text, manualPath, pawn];
 
-export const shapeRegistry = new Map<string, ShapeDef>([...shapes, ...solids, ...autonomousGenerators].map((s) => [s.type, s as ShapeDef]));
+export const shapeRegistry = new Map<string, ShapeDef>([...shapes, ...solids, lightShape, ...autonomousGenerators].map((s) => [s.type, s as ShapeDef]));
 
 /** A primitive's geometry, with its style. */
 export function buildShape(type: string, given: Record<string, unknown> = {}, units: UnitContext = {}): Geometry {

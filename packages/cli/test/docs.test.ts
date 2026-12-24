@@ -36,7 +36,8 @@ describe('docs', () => {
       const node = jsonOf(readFileSync(join(out, 'reference/shapes', f), 'utf8'));
       const scene = { version: 1, objects: [node] } as SceneV1;
       expect(validateScene(scene), f).toEqual({ errors: [], warnings: [] });
-      expect(engine.toSVG(scene), f).toMatch(/<path/);
+      // (A light draws nothing.)
+      if (f !== 'light.md') expect(engine.toSVG(scene), f).toMatch(/<path/);
     }
   });
 

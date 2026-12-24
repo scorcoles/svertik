@@ -1,5 +1,5 @@
 // What still has to be done to a solid's points (SolidBatch.bends), worked out in the vertex shader as the engine's bendsMove does.
-import { LAYER_SHIFT, MOST_CUTS, NOISE_GAIN, type SolidBend } from '@svertik/engine';
+import { LAYER_SHIFT, MOST_CUTS, MOST_LAMPS, NOISE_GAIN, type Lamp, type SolidBend } from '@svertik/engine';
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
 import { abs, ceil, cos, cross, Fn, mat3, dot, exp, float, floor, int, ivec2, length, Loop, max, min, mix, normalize, select, sin, step, texture, uint, vec3 } from 'three/tsl';
 
@@ -68,6 +68,35 @@ function pressed(at: N, value: N, each?: (way: N, over: N) => void): void {
 function twisted(at: N, one: N, two: N): void {
   const v: N = at.sub(one.xyz).toVar(), along: N = dot(v, two.xyz).toVar(), turn: N = along.mul(one.w).toVar(), c: N = cos(turn).toVar();
   at.assign(one.xyz.add(v.mul(c)).add((cross(two.xyz, v) as N).mul(sin(turn))).add(two.xyz.mul(along.mul(c.oneMinus()))));
+}
+// The lights of each layer: a row of places and ranges and colours, two texels each.
+const LAMP_ROWS = 32;
+let lampRows: DataTexture | null = null;
+const lampsKept = new Map<readonly Lamp[], number>();
+const lampsTexture = (): DataTexture => {
+  if (!lampRows) { lampRows = new DataTexture(new Float32Array(MOST_LAMPS * 2 * LAMP_ROWS * 4), MOST_LAMPS * 2, LAMP_ROWS, RGBAFormat, FloatType); lampRows.magFilter = lampRows.minFilter = NearestFilter; lampRows.needsUpdate = true; }
+  return lampRows;
+};
+export function lampRow(own: readonly Lamp[]): number {
+  let row = lampsKept.get(own);
+  if (row !== undefined) lampsKept.delete(own);
+  else {
+    // (The row unused for longest: a frame has one per layer.)
+    const oldest = lampsKept.size >= LAMP_ROWS ? lampsKept.entries().next().value! : null, held = lampsTexture();
+    row = oldest ? oldest[1] : lampsKept.size;
+    if (oldest) lampsKept.delete(oldest[0]);
+    (held.image.data as Float32Array).set(own.flatMap((l) => [l.x, l.y, l.z, l.range, ...l.color, 0]), row * MOST_LAMPS * 8);
+    held.needsUpdate = true;
+  }
+  lampsKept.set(own, row);
+  return row;
+}
+/** Goes through a row's lights: `each` is given where one is, how far it reaches and its colour. */
+export function eachLamp(row: N, count: N, each: (at: N, range: N, colour: N) => void): void {
+  Loop({ start: int(0), end: int(count), type: 'int', condition: '<' } as never, ({ i }: { i: N }) => {
+    const from = (k: number): N => (texture(lampsTexture()) as N).load(ivec2(int(i).mul(2).add(int(k)), int(row))), place: N = from(0).toVar(), colour: N = from(1).toVar();
+    each(place.xyz, place.w, colour.xyz);
+  });
 }
 /** Bends a point along one axis into an arc, its ends going one way. */
 function arched(at: N, one: N, two: N): void {

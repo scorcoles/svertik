@@ -509,6 +509,10 @@ All shapes share these style parameters:
    - `rotateZ` (**Rotate Z**): angle, default `0`
    - `perspective` (**Focal length**): number, default `3`, 0.3..20
    - `shade`: number, default `1`, 0..1
+24. **`light`** (Light): A light: it draws nothing, and lights the 3D solids of its layer from where it is, its Position and its Position Z towards the viewer (behind them, it shines through glass). Intensity is how bright, Range how many px it reaches, fading on the way, and Color its colour. Up to eight in each layer, besides the document's light, whose own Intensity turned down leaves only these. Only with WebGPU.
+   - `intensity`: number, default `1`, 0..10
+   - `range`: number, default `500`, 1..10000, px
+   - `color`: color, default `"#ffffff"`
 
 ## 7. Complete Modifier Catalog
 
@@ -2695,6 +2699,10 @@ Glass looks through to everything painted before it and to what shares its 3D sp
 - `"type": "bulb"` (Type › Bulb; default `"sun"`, from Angle and Elevation) makes it a light at `x`, `y` (px, the document's coordinates, as an object's place) and `height` px towards the viewer, fading with distance over `range` px (0: no fading): the solids and Clone 3D's cards are lit by it point by point, each face or card with a gradient across it, nearer brighter. Lift, Fold and Relief keep its Angle and Elevation. Example: `{ "type": "bulb", "x": -120, "y": -120, "height": 150, "range": 250 }`.
 
 Lift, Fold and Relief: svertikGL only (SVG, Lottie and the CLI draw them as before).
+
+### Light objects
+
+The document light's `intensity` (0–3, 1 by default) is how bright the document's light is on the solids: turned down (0.1–0.3), the scene is lit by its **Light objects**: `{ "kind": "shape", "id": "bulb", "name": "Bulb", "shape": "light", "params": { "intensity": 2, "range": 500, "color": "#ffb060" }, "stack": [], "transform": { "x": 0, "y": -200, "z": 150 } }` (editor: **Utils → Light**). A light draws nothing and has no effects; it lights the solids of its layer (of the scene, without layers) from its place and its `z` towards the viewer, fading to nothing at `range` px (its scale, and its groups', grows it). Eight per layer at most (the first eight); keys and formulas on everything (a flicker: `intensity: 1.5 + 0.3 * noise(scene.time * 6)`). Behind or among glass solids it shines through them in their colour: warm ones inside, cold ones at the sides. No shadows. svertikGL only. Moving one makes nothing again: the lights are read by the shader of the solids.
 
 ## A head start for simulations (`headStart`)
 

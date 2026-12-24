@@ -179,9 +179,9 @@ export function lighting(light: ResolvedLight | undefined, shade: number, pivot:
     // Less light than a face turned to the viewer darkens the colour; more takes it towards the light's colour (so a
     // black solid shows its lit sides too, where multiplying would leave it black).
     const k = (Math.min(lit, 1.6) - 1) * shade;
-    const channel = (c: number, t: number) => Math.round(Math.max(0, Math.min(255, (k < 0 ? c * (1 + k) : c + (t - c) * k * 0.6) + t * shine * shade)));
+    const channel = (c: number, t: number) => Math.round(Math.max(0, Math.min(255, ((k < 0 ? c * (1 + k) : c + (t - c) * k * 0.6) + t * shine * shade) * l.intensity)));
     const rgb = [channel(own[0]!, tint[0]!), channel(own[1]!, tint[1]!), channel(own[2]!, tint[2]!)];
-    return { rgb, hex: toHex([rgb[0]!, rgb[1]!, rgb[2]!, own[3]!]), shade: k < 0 ? 1 + k : 1 + k * 0.6, shine: shine * shade };
+    return { rgb, hex: toHex([rgb[0]!, rgb[1]!, rgb[2]!, own[3]!]), shade: (k < 0 ? 1 + k : 1 + k * 0.6) * l.intensity, shine: shine * shade * l.intensity };
   };
 }
 

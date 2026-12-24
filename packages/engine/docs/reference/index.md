@@ -263,3 +263,4 @@ Every built-in effect and primitive of `@svertik/engine`, generated from their s
 | [Pyramid](shapes/pyramid.md) | `pyramid` | A pyramid on a base of Sides sides, Radius px to its corners and Height px tall, seen turned in 3D and lit by the document's light. |
 | [Platonic solid](shapes/platonic.md) | `platonic` | A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. |
 | [Model](shapes/model.md) | `model` | A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. |
+| [Light](shapes/light.md) | `light` | A light: it draws nothing, and lights the 3D solids of its layer from where it is, its Position and its Position Z towards the viewer (behind them, it shines through glass). |

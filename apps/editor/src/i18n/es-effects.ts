@@ -479,6 +479,9 @@ export const ES_EFFECTS: Record<string, string> = {
   // platonic
   "A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. A solid, as Sphere.":
     "Un sólido regular (Solid: tetraedro, cubo, octaedro, dodecaedro o icosaedro) de Radius px, visto girado en 3D e iluminado por la luz del documento, cada cara un elemento. Un sólido, como Sphere.",
+  // light
+  "A light: it draws nothing, and lights the 3D solids of its layer from where it is, its Position and its Position Z towards the viewer (behind them, it shines through glass). Intensity is how bright, Range how many px it reaches, fading on the way, and Color its colour. Up to eight in each layer, besides the document's light, whose own Intensity turned down leaves only these. Only with WebGPU.":
+    'Una luz: no dibuja nada, e ilumina los sólidos 3D de su capa desde donde está, su posición y su posición Z hacia quien mira (detrás de ellos, pasa a través del cristal). Intensity es cuánto brilla, Range cuántos px alcanza, apagándose por el camino, y Color su color. Hasta ocho en cada capa, además de la luz del documento, cuya propia Intensity bajada deja solo estas. Solo con WebGPU.',
   // model
   "A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. Seen turned in 3D and lit by the document's light; a solid, as Sphere. Up to 60,000 triangles.":
     "Un modelo 3D de un archivo GLB (soltado en el editor, o `svertik model archivo.glb`), guardado en el objeto: Size px es su lado más largo, Colors Model conserva sus colores e imágenes y One lo pinta del color de relleno. Visto girado en 3D e iluminado por la luz del documento; un sólido, como Sphere. Hasta 60.000 triángulos.",

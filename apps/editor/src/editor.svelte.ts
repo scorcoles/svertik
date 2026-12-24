@@ -1736,7 +1736,7 @@ export class Editor {
   }
 
   /** Adds a primitive (rectangle, star…) at `at` (centre, in the document) with its parameters. */
-  addShape(type: string, params: Record<string, unknown> = {}, at: { x: number; y: number } = { x: 0, y: 0 }, options: { keepTool?: boolean; record?: boolean; /** Model: the model itself, and what to call it. */ mesh?: string; name?: string } = {}) {
+  addShape(type: string, params: Record<string, unknown> = {}, at: { x: number; y: number } = { x: 0, y: 0 }, options: { keepTool?: boolean; record?: boolean; z?: number; /** Model: the model itself, and what to call it. */ mesh?: string; name?: string } = {}) {
     const def = shapeRegistry.get(type);
     if (!def) return;
     // A new text starts empty, left-aligned and anchored at its left (it grows to the right of where it was
@@ -1754,7 +1754,7 @@ export class Editor {
       shape: type,
       params: {
         ...resolveParams(def.params),
-        ...(def.timeDriven
+        ...(type === 'light' ? {} : def.timeDriven
           ? { time: { $expr: 'scene.time', fallback: 0 } }
           : { fillColor: this.fillColor, strokeColor: this.strokeColor, stroke: this.strokeOn, ...(this.fillOn ? {} : { fill: false }) }),
         // A line (a drawing that is only a stroke) with the stroke off: drawn in black, its stroke on.
@@ -1763,7 +1763,7 @@ export class Editor {
       },
       ...(options.mesh ? { mesh: options.mesh } : {}),
       stack: [],
-      transform: { x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100 },
+      transform: { x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100, ...(options.z ? { z: options.z } : {}) },
     };
     if (!this.scene) {
       this.scene = newScene([node]);
@@ -1888,6 +1888,11 @@ export class Editor {
     if (!this.addToRoot(node)) return;
     this.selected = node.id;
     this.record(true);
+  }
+  /** A light for the solids of the active layer: in front of them, up and to the left. */
+  addLight() {
+    const d = this.scene?.document, size = d ? Math.min(d.width, d.height) : 600;
+    this.addShape('light', { range: Math.round(size) }, { x: (d?.x ?? 0) - Math.round(size * 0.2), y: (d?.y ?? 0) - Math.round(size * 0.2) }, { z: Math.round(size * 0.3) });
   }
   /** Which camera a camera follows (none: its own placement only), and by how much. */
   setCameraFollow(id: string, follow: string) {
@@ -4003,6 +4008,7 @@ export class Editor {
   whyNot(type: string, node = this.activeNode): string | null {
     if (!this.#fitsPicture(type, node)) return registry.get(type)?.family === 'adjust' ? t('Only for images') : t('Not available for raster images');
     if (!node || node.kind === 'group') return null;
+    if (node.kind === 'shape' && node.shape === 'light') return t('A light has no effects');
     // Where it would go: what comes before it there (inside an effect, what comes before that one).
     const spot = node === this.activeNode ? this.insertion(type) : null;
     const top = spot?.at ? node.stack.findIndex((m) => m.id === spot.at!.inst.id || !!locate(m.children ?? [], spot.at!.inst.id)) : -1;

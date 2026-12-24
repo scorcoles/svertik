@@ -1441,6 +1441,8 @@ export const ES: Record<string, string> = {
   'Checker': 'Damero',
   'Depth': 'Profundidad',
   'Camera': 'Cámara',
+  'A light has no effects': 'Una luz no lleva efectos',
+  'A light for the 3D solids of the active layer: place it, colour it and animate it. Up to eight in each layer.': 'Una luz para los sólidos 3D de la capa activa: colócala, dale color y anímala. Hasta ocho en cada capa.',
   'A camera for the active layer: what the layer shows is seen through it (move, turn or scale it, animate it)': 'Una cámara para la capa activa: lo que muestra la capa se ve a través de ella (muévela, gírala o escálala, anímala)',
   'Draws nothing. Its layer is seen through it: X and Y where it looks, Rotation its turn, Scale the size of its frame (0.5: zoomed in twice). Animate it as any object. Follow another camera for parallax.': 'No dibuja nada. Su capa se ve a través de ella: X e Y adónde mira, Rotación su giro, Escala el tamaño de su encuadre (0,5: el doble de cerca). Anímala como cualquier objeto. Sigue a otra cámara para hacer parallax.',
   'This layer already has a camera.': 'Esta capa ya tiene una cámara.',

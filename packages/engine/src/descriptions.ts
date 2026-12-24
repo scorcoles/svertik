@@ -194,5 +194,6 @@ export const shapeDescriptions: Record<string, string> = {
   prism: "An upright prism of Sides faces round, Radius px across to its edges and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.",
   pyramid: "A pyramid on a base of Sides sides, Radius px to its corners and Height px tall, seen turned in 3D and lit by the document's light. A solid, as Sphere.",
   platonic: "A regular solid (Solid: tetrahedron, cube, octahedron, dodecahedron or icosahedron) of Radius px, seen turned in 3D and lit by the document's light, each face an element. A solid, as Sphere.",
+  light: "A light: it draws nothing, and lights the 3D solids of its layer from where it is, its Position and its Position Z towards the viewer (behind them, it shines through glass). Intensity is how bright, Range how many px it reaches, fading on the way, and Color its colour. Up to eight in each layer, besides the document's light, whose own Intensity turned down leaves only these. Only with WebGPU.",
   model: "A 3D model from a GLB file (dropped on the editor, or `svertik model file.glb`), kept in the object: Size px is its longest side, Colors Model keeps its own colours and pictures and One paints it in the fill colour. Seen turned in 3D and lit by the document's light; a solid, as Sphere. Up to 60,000 triangles.",
 };

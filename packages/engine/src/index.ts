@@ -66,7 +66,7 @@ export { FIELD_CELLS, type SolidField, type SolidWall } from './solidfield';
 export { bendsMove, LAYER_SHIFT, MOST_CUTS, NOISE_GAIN, type SolidBend } from './solidbend';
 export { bakedOf, settled } from './solidmesh';
 export { movedSolids } from './solidmove';
-export { asFaces, inverseRows, isOneSolid, keepingWhole, noteSolidFaces, solidBatchOf, solidsApart, takeSolidFaces, type SolidBatch } from './solidshape';
+export { asFaces, inverseRows, isOneSolid, keepingWhole, MOST_LAMPS, noteSolidFaces, solidBatchOf, solidsApart, takeSolidFaces, type Lamp, type SolidBatch } from './solidshape';
 export { solidOutlines } from './modifiers/gravity-collisions';
 export { gravityPull } from './modifiers/gravity';
 export { coreOf, FALL_SOLIDS, gravityRoom, gravityRoomInSpace, type FallSpec, type FallWorld } from './modifiers/gravity3d';

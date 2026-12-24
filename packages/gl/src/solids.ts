@@ -1,6 +1,6 @@
 // A solid drawn whole (the engine's solidshape.ts): its mesh stays on the GPU, where it is turned, lit at each pixel and
 // seen through its camera, so that turning one costs no more than writing a few numbers.
-import { bendLook, bendValues, bent, bentUpTo, cutNormal } from './bends';
+import { bendLook, bendValues, eachLamp, lampRow, bent, bentUpTo, cutNormal } from './bends';
 import { LIGHT_DEFAULTS, parseColor, type Face, type FinishFill, type Shape, type SolidBatch } from '@svertik/engine';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LessEqualDepth, NoBlending, ShapeUtils, Texture, Vector2, Vector4, type MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -286,7 +286,7 @@ export function middleOf(mesh: SolidMesh): [number, number, number, number] {
 }
 
 /** What each solid's mesh tells the shader (`userData.solid`). */
-const FIELDS = ['row0', 'row1', 'row2', 'turn0', 'turn1', 'turn2', 'height', 'camera', 'place', 'shift', 'slice', 'sun', 'tint', 'look', 'middle', 'bend0', 'bend1', 'bend2', 'bend3', 'bend4', 'bend5', 'bend6', 'bend7'] as const;
+const FIELDS = ['row0', 'row1', 'row2', 'turn0', 'turn1', 'turn2', 'height', 'camera', 'place', 'shift', 'slice', 'sun', 'tint', 'look', 'lamps', 'middle', 'bend0', 'bend1', 'bend2', 'bend3', 'bend4', 'bend5', 'bend6', 'bend7'] as const;
 export type SolidValues = Record<(typeof FIELDS)[number], Vector4>;
 export const solidValues = (): SolidValues => Object.fromEntries(FIELDS.map((name) => [name, new Vector4()])) as SolidValues;
 
@@ -314,6 +314,8 @@ export function writeSolid(v: SolidValues, shape: Shape, batch: SolidBatch, affi
   else v.sun.set(Math.cos(deg(l.angle)) * Math.cos(e), Math.sin(deg(l.angle)) * Math.cos(e), up, 0);
   const tint = parseColor(l.color) ?? [255, 255, 255, 1];
   v.tint.set(tint[0] / 255, tint[1] / 255, tint[2] / 255, l.ambient);
+  // (The Light objects: their row, how many, how much the page grows this object, and how bright the document's light is.)
+  v.lamps.set(batch.lamps?.length ? lampRow(batch.lamps) : 0, batch.lamps?.length ?? 0, Math.sqrt(Math.abs(a! * d! - b! * c!)) || 1, l.intensity);
   v.look.set(l.shine, l.ambient + (1 - l.ambient) * (point ? Math.SQRT1_2 : Math.max(0.05, up)), batch.shade, solidAlpha(shape, batch));
 }
 
@@ -324,7 +326,7 @@ export function solidAlpha(shape: Shape, batch: SolidBatch): number {
 }
 
 /** Which shader a solid takes: under a bulb, cut by the flat drawings it goes through, in a map of blur. */
-export const solidLook = (shape: Shape, batch: SolidBatch, bumpy = false, through?: number): string => `${bumpy ? 'bump:' : ''}${through === undefined ? '' : `deep${through}:`}${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}${bendLook(batch.bends)}`;
+export const solidLook = (shape: Shape, batch: SolidBatch, bumpy = false, through?: number): string => `${bumpy ? 'bump:' : ''}${through === undefined ? '' : `deep${through}:`}${shape.tone ? 'tone' : batch.light?.type === 'bulb' ? 'bulb' : 'sun'}${batch.lamps?.length && !shape.tone ? 'lamps' : ''}${batch.copies ? 'many' : ''}${shape.space?.between ? 'cut' : ''}${bendLook(batch.bends)}`;
 
 /** A Material's values, and the picture its glass looks through: what is behind it, as large as what is painted (`px`: one unit of the page across and down it). */
 export interface Finish { u: ReliefUniforms; glass: N; print: N; bend: N; back: N; px: N; set(fill: FinishFill): void }
@@ -358,7 +360,7 @@ export interface Laid { height(at: N, copy: N): N; step?: N }
 export function solidMaterial(look: string, params: object, colour?: (at: N, copy: N) => N, finish?: Finish, way: SolidWay = 'solid', covers = false, bumps?: Laid): MeshBasicMaterial {
   const clear = way === 'glass';
   const u = Object.fromEntries(FIELDS.map((name) => [name, (uniform(new Vector4()) as N).onObjectUpdate(({ object }: { object: { userData: { solid?: SolidValues } } }, self: { value: Vector4 }) => object.userData.solid?.[name] ?? self.value)])) as Record<(typeof FIELDS)[number], N>;
-  const bulb = look.includes('bulb'), toned = look.includes('tone'), many = look.includes('many'), cut = look.includes('cut'), bends = look.includes('~');
+  const bulb = look.includes('bulb'), toned = look.includes('tone'), many = look.includes('many'), lamps = look.includes('lamps'), cut = look.includes('cut'), bends = look.includes('~');
   // (A copy's place first: turned, moved and as large as it is, never stretched.)
   const rows: N[] = many ? COPY_ROWS.map((name) => attribute(name, 'vec4') as N) : [], values = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => u[`bend${i}` as 'bend0']), fold = bends ? bent(look, values, positionGeometry as N, attribute('normal', 'vec3') as N, u.middle.w) : null;
   const source: N = vec4(fold ? fold.at : (positionGeometry as N), 1), leaning: N = fold ? fold.normal : (attribute('normal', 'vec3') as N);
@@ -383,7 +385,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
   const nearness: N = varying(near);
   // (At the middle of what is covered of a pixel: past the edge of a small triangle it would be anything.)
   const seenNormal: N = varying((fold ? turned(own(leaning)) : turned(own(leaning)).mul(mix(-1, 1, shows))).mul(near)).setInterpolation('perspective', 'centroid');
-  const seenAt: N = bulb || bumps ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
+  const seenAt: N = bulb || bumps || lamps ? varying(at.mul(near)) : null, seenHeight: N = cut ? varying(dot(u.height, local).mul(near)) : null;
   // (Which copy this is, for a paint that differs from copy to copy: one liquid each.)
   const copyIndex: N = many ? varying(float(instanceIndex)) : float(0);
   // (Through: what is laid on it is read in space, where the point is after the bends that come before.)
@@ -436,12 +438,33 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
       const slope: N = across.mul(heights.y.sub(heights.x).div(reach.x)).add((crossed(n, px) as N).mul(heights.z.sub(heights.x).div(reach.y))).mul(u.turn0.w).mul(sign(det)).toVar();
       n.assign(normalize(n.mul(max(abs(det), 1e-9)).sub(slope)));
     }
+    // What the Light objects add: how much light falls here, and its shine (`power`: how sharp).
+    const fallen: N = vec3(0, 0, 0).toVar(), glint: N = vec3(0, 0, 0).toVar(), gathered: N = vec3(0, 0, 0).toVar();
+    const lampsAt = (power: N, through = false): void => {
+      if (!lamps) return;
+      const own: N = seenAt.div(nearness).toVar(), here: N = vec3(u.place.xy.mul(own.x.add(u.camera.x)).add(u.place.zw.mul(own.y.add(u.camera.y))).add(u.shift.xy), own.z.mul(u.lamps.z)).toVar();
+      eachLamp(u.lamps.x, u.lamps.y, (from, range, colour) => {
+        const way: N = from.sub(here).toVar(), far: N = max(length(way), 1e-4).toVar(), part: N = far.div(range).toVar(), end: N = max(0, part.mul(part).oneMinus()).toVar();
+        // (As light falls off, down to nothing at its Range.)
+        const falls: N = colour.mul(end.mul(end)).div(part.mul(part).mul(8).add(1)).toVar();
+        // (From the page to how the object is turned on it.)
+        const to: N = normalize(vec3(dot(u.place.xy, way.xy).div(u.lamps.z), dot(u.place.zw, way.xy).div(u.lamps.z), way.z)).toVar();
+        fallen.addAssign(falls.mul(max(0, dot(n, to))));
+        glint.addAssign(falls.mul(pow(max(0, dot(n, normalize(to.add(vec3(0, 0, 1))))), power)));
+        // (Through glass: gathered on the far side, and what comes from behind it.)
+        if (through) gathered.addAssign(falls.mul(pow(max(0, dot(normalize(vec3(n.xy.negate(), n.z)), to)), 6).add(max(0, dot(n, to).negate()))));
+      });
+    };
     if (finish) {
       const laid: N = (colour ? colour(laidAt(), copyIndex) : paint).toVar(), own: N = covers ? laid.xyz : laid, lamp: N = u.tint.xyz.mul(reach);
       // (Right at its edge a slope is as good as guessed, and everything there is stretched without end.)
       n.assign(normalize(vec3(n.xy, max(n.z, 0.16))));
-      const { base, film, highlight, mirror, fresnel } = surface(own, n, { ...finish.u, light: sun, tint: lamp, ambient });
-      const f = finish.u, solid: N = mix(base, base.mul(film).mul(1.6), f.iridescence.mul(0.45)).add(film.mul(f.iridescence.mul(0.12)));
+      const made = surface(own, n, { ...finish.u, light: sun, tint: lamp, ambient }), { film, mirror, fresnel } = made, f = finish.u;
+      // (A lamp is as large as it is near, not a point far away: its shine is wider than the sun's.)
+      lampsAt(max(4, f.shine.mul(0.3)), clear);
+      const base: N = made.base.mul(u.lamps.w).add(own.mul(fallen).mul(f.metalness.mul(f.reflection).oneMinus())).toVar();
+      const highlight: N = made.highlight.mul(u.lamps.w).add(glint.mul(f.specular).mul(mix(vec3(1, 1, 1), own, f.metalness))).toVar();
+      const solid: N = mix(base, base.mul(film).mul(1.6), f.iridescence.mul(0.45)).add(film.mul(f.iridescence.mul(0.12)));
       if (!clear) return solid.add(highlight).add(mirror).clamp(0, 1);
       // Through it, as through a ball of glass: bent going in and again coming out, the more the more it slopes.
       const ior: N = finish.bend.x, across: N = length(n.xy).clamp(0, 0.999).toVar(), out: N = n.xy.div(max(across, 1e-4)).toVar();
@@ -462,7 +485,7 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
       });
       const behind: N = sum.xyz.div(weight).toVar();
       // The light that goes in comes out gathered on the far side.
-      const within: N = pow(max(0, dot(normalize(vec3(n.xy.negate(), n.z)), sun)), 6).mul(lamp).mul(mix(vec3(1, 1, 1), own, 0.6)).mul(fresnel.oneMinus()).mul(0.22).mul(f.specular);
+      const within: N = pow(max(0, dot(normalize(vec3(n.xy.negate(), n.z)), sun)), 6).mul(lamp).mul(u.lamps.w).mul(mix(vec3(1, 1, 1), own, 0.6)).mul(0.22).mul(f.specular).add(gathered.mul(own).mul(0.6)).mul(fresnel.oneMinus());
       const added: N = highlight.add(mirror).add(within).add(film.mul(f.iridescence).mul(fresnel.add(0.06))).add(own.mul(finish.bend.z).mul(ambient.add(0.1))).toVar();
       const rgb: N = behind.mul(mix(vec3(1, 1, 1), own, finish.bend.z)).mul(fresnel.oneMinus()).add(added);
       const alpha: N = max(sum.w.div(GLASS_LOOKS), max(added.x, max(added.y, added.z))).clamp(0, 1);
@@ -474,9 +497,11 @@ export function solidMaterial(look: string, params: object, colour?: (at: N, cop
     const lit: N = ambient.add(ambient.oneMinus().mul(max(0, dot(n, sun))).mul(reach)).div(u.look.y);
     const shine: N = max(0, pow(max(0, dot(n, half)), 32).sub(pow(max(0, half.z), 32))).mul(u.look.x).mul(u.look.z);
     const k: N = min(lit, 1.6).sub(1).mul(u.look.z).toVar();
+    lampsAt(float(32));
+    const more = (own: N, lit: N): N => (lamps ? lit.mul(u.lamps.w).add(own.mul(fallen).mul(u.look.z)).add(glint.mul(u.look.x).mul(u.look.z)) : lit.mul(u.lamps.w));
     // (Less light darkens its colour; more takes it towards the light's.)
-    if (colour) return (covers ? colour(laidAt(), copyIndex).xyz : colour(laidAt(), copyIndex)).mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine);
-    return mix(paint.mul(k.add(1)), mix(paint, u.tint.xyz, k.mul(0.6)), step(0, k)).add(u.tint.xyz.mul(shine)).clamp(0, 1);
+    if (colour) { const laid: N = (covers ? colour(laidAt(), copyIndex).xyz : colour(laidAt(), copyIndex)).toVar(); return more(laid, laid.mul(select(k.lessThan(0), k.add(1), k.mul(0.6).add(1))).add(shine)); }
+    return more(paint, mix(paint.mul(k.add(1)), mix(paint, u.tint.xyz, k.mul(0.6)), step(0, k)).add(u.tint.xyz.mul(shine)).clamp(0, 1)).clamp(0, 1);
   })();
   if (clear) {
     // (What is behind it is in its own colour already, moved: it takes the place of what was painted there.)

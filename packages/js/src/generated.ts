@@ -736,6 +736,22 @@ export function model(a?: string | ModelParams, b?: ModelParams): Shape {
   return typeof a === 'string' ? new Shape("model", a, b as Record<string, unknown>) : new Shape("model", undefined, a as Record<string, unknown>);
 }
 
+export interface LightParams {
+  /** Intensity. Default 1. 0 to 10. */
+  intensity?: Num;
+  /** Range. Default 500. 1 to 10000. In px. */
+  range?: Num;
+  /** Color. Default "#ffffff". */
+  color?: string;
+}
+
+/** A light: it draws nothing, and lights the 3D solids of its layer from where it is, its Position and its Position Z towards the viewer (behind them, it shines through glass). Intensity is how bright, Range how many px it reaches, fading on the way, and Color its colour. Up to eight in each layer, besides the document's light, whose own Intensity turned down leaves only these. Only with WebGPU. */
+export function light(params?: LightParams): Shape;
+export function light(name: string, params?: LightParams): Shape;
+export function light(a?: string | LightParams, b?: LightParams): Shape {
+  return typeof a === 'string' ? new Shape("light", a, b as Record<string, unknown>) : new Shape("light", undefined, a as Record<string, unknown>);
+}
+
 export interface RandomWaveParams {
   /** Default 900. 1 to …. In px. */
   width?: Num;
