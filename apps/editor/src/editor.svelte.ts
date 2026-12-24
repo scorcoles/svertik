@@ -1129,10 +1129,6 @@ export class Editor {
     this.#lightTheme = on;
     writePref('svertik.theme', on ? 'light' : 'dark');
   }
-  /** The drawing before the stack, as a ghost: out of the View menu, off (2026-12-18). */
-  #showOriginal = $state(false);
-  get showOriginal() { return this.#showOriginal; }
-  set showOriginal(on: boolean) { this.#showOriginal = on; writePref('svertik.original', on ? 'on' : 'off'); }
   // Inspector panels: Stack, Properties and Layers fold; the Layers panel is off until the View menu
   // turns it on (its × closes it again).
   #stackOpen = $state(readPref('svertik.panel.stack') !== 'off');

@@ -92,8 +92,10 @@
     if (!at || box.width <= 0 || box.height <= 0) return;
     const inverse = at.inverse();
     const a = new DOMPoint(box.left, box.top).matrixTransform(inverse), b = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
-    // Wire: the same frame as outlines, a pixel of the screen wide whatever the zoom.
-    const frame = editor.showWire ? on.painter.wire(glFrame, (node) => wireLook.get(node ?? '') ?? '#22d3ee', 1 / Math.max(Math.hypot(at.a, at.b), 1e-6)) : glFrame;
+    // Wire: the same frame as outlines, a pixel of the screen wide whatever the zoom. The onion skin's go over it.
+    const pixel = 1 / Math.max(Math.hypot(at.a, at.b), 1e-6);
+    const drawn = editor.showWire ? on.painter.wire(glFrame, (node) => wireLook.get(node ?? '') ?? '#22d3ee', pixel) : glFrame;
+    const frame = onion.length ? { ...drawn, shapes: [...drawn.shapes, ...onion.flatMap(({ geo, color, opacity }) => on.painter.wire(geo, () => color, pixel, opacity).shapes)] } : drawn;
     if (editor.playing) { stillAt = null; on.painter.painter.scrub?.(false); }
     else {
       if (stillAt !== null && stillAt !== editor.time) on.painter.painter.scrub?.(true);
@@ -141,7 +143,6 @@
   let paintedGeometry = $state.raw<Geometry | null>(null);
   let evaluatedDocument = $state.raw<DocumentResult | null>(null);
   let hitContext: CanvasRenderingContext2D | null = null;
-  let ghost = $state<SVGSVGElement>();
   let stage = $state<HTMLDivElement>();
   let renderError = $state<string | null>(null);
   let dimmedNodes = $state<string[]>([]);
@@ -259,9 +260,6 @@
       }) } : frame;
       untrack(presentGL);
       paintedGeometry = doc.geometry;
-      if (ghost) {
-        renderInto(ghost, doc.sources);
-      }
       nodes = doc.nodes;
       // (The editor measures in the layer, whichever side it is seen from.)
       editor.infos = aside ? new Map([...doc.nodes].map(([id, info]) => [id, info.placed ? { ...info, ...info.placed } : info])) : doc.nodes;
@@ -301,39 +299,36 @@
   $effect(() => {
     const box = viewBox.join(' ');
     result?.setAttribute('viewBox', box);
-    ghost?.setAttribute('viewBox', box);
   });
 
-  // ── Onion skin: the scene a few frames before and after the playhead, faded, under the result.
-  // Paused only (while playing it would multiply the work); about 1/6 s apart, so motion reads at a glance.
-  // Drawn once edits settle (ONION_DELAY ms without changes), so dragging a value costs one render, not five.
-  const ONION = [-2, -1, 1, 2];
+  // ── Onion skin: the outlines of the scene a few frames before (blue) and after (green) the playhead, over the
+  // drawing, painted by the GPU with it. Paused only (while playing it would multiply the work); about 1/6 s apart,
+  // so motion reads at a glance. Worked out once edits settle (ONION_DELAY ms without changes), so dragging a value
+  // costs one evaluation of each, not five.
+  const ONION = [{ offset: -2, color: '#4d9fff', opacity: 0.35 }, { offset: -1, color: '#4d9fff', opacity: 0.8 }, { offset: 1, color: '#3ddc84', opacity: 0.8 }, { offset: 2, color: '#3ddc84', opacity: 0.35 }];
   const ONION_DELAY = 150;
-  let onion = $state<SVGSVGElement[]>([]);
+  let onion: { geo: Geometry; color: string; opacity: number }[] = [];
+  function setOnion(next: typeof onion) {
+    if (!next.length && !onion.length) return;
+    onion = next;
+    presentGL();
+  }
   $effect(() => {
-    if (!editor.onionSkin || !editor.scene?.animation || editor.playing || editor.preview) return;
+    if (!editor.onionSkin || !editor.scene?.animation || editor.playing || editor.preview) return untrack(() => setOnion([]));
     void editor.fontsTick;
-    const base = $state.snapshot(editor.scene) as SceneV1;
-    const time = editor.time;
-    const vb = viewBox.join(' ');
-    const timer = setTimeout(() => drawOnion(base, time, vb), ONION_DELAY);
+    const base = $state.snapshot(editor.scene) as SceneV1, time = editor.time, from = look;
+    const timer = setTimeout(() => setOnion(onionAt(base, time, from)), ONION_DELAY);
     return () => clearTimeout(timer);
   });
-  function drawOnion(base: SceneV1, time: number, vb: string) {
+  function onionAt(base: SceneV1, time: number, from: LookFrom): typeof onion {
     const fps = base.animation?.fps ?? 30;
     const duration = base.animation?.duration ?? DEFAULT_DURATION;
     const step = Math.max(1, Math.round(fps / 6)) / fps;
-    ONION.forEach((offset, i) => {
-      const svg = onion[i];
-      if (!svg) return;
+    return ONION.flatMap(({ offset, color, opacity }) => {
       const t = time + offset * step;
-      if (t < -1e-6 || t > duration + 1e-6) return void svg.replaceChildren();
-      try {
-        renderInto(svg, engine.evaluateDocument(lookingFrom(sampleScene(base, t), look)).geometry);
-        svg.setAttribute('viewBox', vb);
-      } catch {
-        svg.replaceChildren();
-      }
+      if (t < -1e-6 || t > duration + 1e-6) return [];
+      // (With an engine of its own, plain shapes: the simulations on the canvas don't hear of it.)
+      try { return [{ geo: engine.evaluateDocument(lookingFrom(sampleScene(base, t), from)).geometry, color, opacity }]; } catch { return []; }
     });
   }
 
@@ -2224,14 +2219,6 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the canvas takes focus for its keyboard shortcuts. -->
     <div class="stage" bind:this={stage} tabindex="0" aria-label={t('Canvas workspace. Press W to toggle Wire view.')} data-space={space || undefined} data-panning={panning || undefined} data-tool={editor.tool || undefined} data-over-text={overText || undefined} onpointerdown={pointerdown} onpointermove={(e) => { hoverText(e); trackBrush(e); }} onpointerleave={() => { overText = false; brushAt = null; }} onkeydown={canvasKeydown} ondblclick={dblclick}>
-      {#snippet under()}
-        {#if editor.showOriginal}<svg class="ghost" bind:this={ghost} aria-hidden="true"></svg>{/if}
-        {#if editor.onionSkin && editor.animation && !editor.playing}
-          {#each ONION as offset, i (offset)}
-            <svg class="onion" data-side={offset < 0 ? 'before' : 'after'} style:opacity={Math.abs(offset) === 1 ? 0.32 : 0.14} bind:this={onion[i]} aria-hidden="true"></svg>
-          {/each}
-        {/if}
-      {/snippet}
       <!-- The floor and the horizon of the selected 3D camera: behind the drawing, so what stands on the floor covers it. -->
       {#if floor}
         <svg class="horizon" aria-hidden="true">
@@ -2243,10 +2230,6 @@
             <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
           {/if}
         </svg>
-      {/if}
-      <!-- Under svertikGL's canvas, what goes under the result: the original and the onion skin, in a view of their own. -->
-      {#if glOn}
-        <div class="view" data-hide-outside={(editor.hideOutside && !aside) || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">{@render under()}</div>
       {/if}
       <div class="gl" bind:this={glHost} style:visibility={glOn ? 'visible' : 'hidden'} aria-hidden="true"></div>
       <div class="view" data-hide-outside={(editor.hideOutside && !aside) || undefined} style:--document-clip={documentClip} style:inset="{editor.showRulers ? '21px 48px 56px 21px' : '48px 48px 56px'}" style:transform="translate({view.pan.x}px, {view.pan.y}px) scale({view.zoom})">
@@ -2937,11 +2920,6 @@
   .gizmo-handle[data-picked] { z-index: 1; box-sizing: border-box; width: 15px; height: 15px; border: 4px solid var(--sv-accent-fill); border-radius: 50%; background: #fff; }
   .stage[data-space] .gizmo-handle,
   .stage[data-space] .gizmo .hit { pointer-events: none; }
-  .ghost { opacity: 0.2; }
-  /* Onion skin tint: before the playhead bluish, after it greenish (as in classic animation tools). */
-  .onion { pointer-events: none; }
-  .onion[data-side='before'] { filter: grayscale(1) sepia(1) hue-rotate(180deg) saturate(4); }
-  .onion[data-side='after'] { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(4); }
   .error { margin: 0; color: var(--sv-signal-error); font-size: var(--sv-font-size-11); }
   .canvas > .error { position: absolute; top: 28px; left: 28px; padding: var(--sv-space-8) var(--sv-space-12); background: var(--sv-surface-panel); }
 </style>

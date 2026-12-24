@@ -14,7 +14,7 @@ export interface GLPainter {
   /** Where the copies of the last frame's GPU simulations are (see GLView.flocks). */
   flocks(): Promise<Map<string, Float32Array>>;
   /** A frame as outlines only (Wire): thin lines in each object's colour, `width` in the document's units. */
-  wire(geo: Geometry, color: (node: string | undefined) => string, width: number): Geometry;
+  wire(geo: Geometry, color: (node: string | undefined) => string, width: number, opacity?: number): Geometry;
   dispose(): void;
 }
 
@@ -47,7 +47,7 @@ export async function createGLPainter(effects: readonly ModifierDef<any>[], opti
       },
       effects: gl.glModifiers(effects),
       flocks: () => view.flocks(),
-      wire: (geo, color, width) => gl.wireGeometry(geo, { color, width }),
+      wire: (geo, color, width, opacity) => gl.wireGeometry(geo, { color, width, opacity }),
       dispose: () => view.dispose(),
     };
   } catch (error) {

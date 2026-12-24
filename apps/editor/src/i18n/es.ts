@@ -925,7 +925,7 @@ export const ES: Record<string, string> = {
   'Clip artwork to the document bounds': 'Recortar el dibujo a los límites del documento',
   'Animation': 'Animación',
   'Onion skin': 'Papel cebolla',
-  'Frames before (blue) and after (green)': 'Fotogramas anteriores (azul) y posteriores (verde)',
+  'Outlines of the frames before (blue) and after (green)': 'Contornos de los fotogramas anteriores (azul) y posteriores (verde)',
   'Motion path': 'Trayectoria',
   '{name}: drag to move all its keys': '{name}: arrastra para mover todas sus claves',
   'Select {name} and all its keys': 'Seleccionar {name} y todas sus claves',

@@ -87,8 +87,6 @@ export interface DocumentResult {
   geometryOf(id: string): Geometry | null;
   /** What a node's stack produced, in the node's own coordinates (before its placement). */
   resultOf(id: string): Geometry | null;
-  /** The source of each object, placed in the document (to show it as a ghost). */
-  sources: Geometry;
   nodes: Map<string, NodeInfo>;
   /** The effects' guides (Bones' chain), in document coordinates; computed when first asked. */
   guides?(): import('./guides').EffectGuide[];
@@ -1183,14 +1181,6 @@ export function createDocumentEvaluator(
       return own ? { ...s, batch: { ...batch, lamps: own } } : s;
     });
 
-    // The source of each object, with its final matrix (its groups' included).
-    const placedSources: Shape[] = [];
-    for (const { node } of walkNodes(scene.objects)) {
-      if (node.kind === 'group' || node.kind === 'effector' || node.visible === false) continue;
-      const entry = cache.get(node.id);
-      const info = nodes.get(node.id);
-      if (entry && info) placedSources.push(...transformGeo(entry.source, info.matrix).shapes.map((s) => ({ ...s, node: node.id })));
-    }
     for (const id of [...cache.keys()]) if (!seen.has(id)) cache.delete(id);
     for (const id of [...groupCache.keys()]) if (!seen.has(id)) groupCache.delete(id);
     for (const id of [...groupInputs.keys()]) if (!seen.has(id)) groupInputs.delete(id);
@@ -1484,7 +1474,7 @@ export function createDocumentEvaluator(
       diagnosticMap.set(`${diagnostic.code}:${diagnostic.effectId ?? ''}`, diagnostic);
     }
     const diagnostics = [...diagnosticMap.values()];
-    return { geometry: { viewBox, shapes, ...(filters ? { filters } : {}), ...(Object.keys(heights).length ? { heights } : {}), ...(scene.background ? { background: scene.background } : {}) }, ...(diagnostics.length ? { diagnostics } : {}), sources: { viewBox, shapes: placedSources }, nodes, geometryOf, resultOf };
+    return { geometry: { viewBox, shapes, ...(filters ? { filters } : {}), ...(Object.keys(heights).length ? { heights } : {}), ...(scene.background ? { background: scene.background } : {}) }, ...(diagnostics.length ? { diagnostics } : {}), nodes, geometryOf, resultOf };
   }
 
   return { evaluate };

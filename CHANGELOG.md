@@ -11,6 +11,7 @@ svertik is alpha software. Save project files regularly.
 ### Changed
 - The canvas, Play and the web player paint only with the GPU, and need a browser with WebGPU: without it they show a notice instead of the drawing. The GL / SVG choice in the debug panel, `?renderer=` and the player's `renderer` option are gone. Importing and exporting SVG are as they were.
 - The web player's Wire view is painted by the GPU too.
+- The onion skin is painted by the GPU, as outlines over the drawing: blue before the playhead, green after it. It now shows in documents with a background too.
 
 ### Removed
 - The Lottie export, and `toLottie` from the engine.

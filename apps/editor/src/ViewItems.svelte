@@ -7,14 +7,14 @@
   // are ticked. Inside a DropdownMenu (its submenu).
   let { editor }: { editor: Editor } = $props();
 
-  type Key = 'lightTheme' | 'showOriginal' | 'showWire' | 'onionSkin' | 'motionPath' | 'showBounds' | 'hideOutside' | 'showGrid' | 'showRulers' | 'showGuides' | 'smartGuides' | 'animationDisabled' | 'showInfo' | 'showPresets' | 'showLayers';
+  type Key = 'lightTheme' | 'showWire' | 'onionSkin' | 'motionPath' | 'showBounds' | 'hideOutside' | 'showGrid' | 'showRulers' | 'showGuides' | 'smartGuides' | 'animationDisabled' | 'showInfo' | 'showPresets' | 'showLayers';
   const groups: { heading: string; options: { key: Key; label: string; hint?: string }[] }[] = [
     { heading: t('Document'), options: [
       { key: 'showBounds', label: t('Bounds'), hint: t('Document edge: what exports and plays') },
       { key: 'hideOutside', label: t('Hide outside'), hint: t('Clip artwork to the document bounds') },
     ] },
     { heading: t('Animation'), options: [
-      { key: 'onionSkin', label: t('Onion skin'), hint: t('Frames before (blue) and after (green)') },
+      { key: 'onionSkin', label: t('Onion skin'), hint: t('Outlines of the frames before (blue) and after (green)') },
       { key: 'motionPath', label: t('Motion path'), hint: t('The selected object’s trajectory; drag its keys') },
       { key: 'animationDisabled', label: t('Disable animation'), hint: t('Freeze scene time and hide the timeline') },
     ] },
