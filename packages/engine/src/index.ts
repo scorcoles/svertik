@@ -18,7 +18,6 @@ export * from './document';
 export { SOLID_BENDERS, spaceBefore, unfitIn3d } from './in3d';
 export { bakeNode, objectToPaths, outlineNode } from './pack';
 export { attachSources, detachBakes, detachSources, missingSources, resolveSources } from './sources';
-export { toLottie, type LottieExport } from './lottie';
 export { toAnimatedSVG, type AnimatedSVGExport } from './animsvg';
 export { analyzeMotion, type MotionAnalysis, type MotionLayer } from './motion';
 export { bakeCheck, bakeSimulation, BakeError, type Bake, type BakeOptions } from './bake';

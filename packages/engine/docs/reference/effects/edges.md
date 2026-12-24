@@ -2,7 +2,7 @@
 
 `type: "edges"` · SVG filter: does not change the geometry; the browser applies it to the whole object after the rest of its stack. · Editor menu: **GL**.
 
-Edges: only the lines where the picture changes, over nothing: a photo, a Marble, a Texture or a gradient becomes threads of light. Width is how thick they are, Strength how bright a soft change gets and Threshold the changes too small to show. Colors: Difference, the colours of the change itself (dark to teal: teal); Drawing, those of the drawing there; One, a colour of yours. Outline draws the drawing's own outline too; Keep drawing brings the drawing back under the lines. Follow it with a Glow › Light for neon. svertikGL only: SVG, Lottie and the command line show the drawing as it is.
+Edges: only the lines where the picture changes, over nothing: a photo, a Marble, a Texture or a gradient becomes threads of light. Width is how thick they are, Strength how bright a soft change gets and Threshold the changes too small to show. Colors: Difference, the colours of the change itself (dark to teal: teal); Drawing, those of the drawing there; One, a colour of yours. Outline draws the drawing's own outline too; Keep drawing brings the drawing back under the lines. Follow it with a Glow › Light for neon. svertikGL only: SVG and the command line show the drawing as it is.
 
 ## Parameters
 

@@ -9,8 +9,11 @@ svertik is alpha software. Save project files regularly.
 - The document light has an Intensity: turn it down for a scene lit only by its own lights.
 
 ### Changed
-- The canvas, Play and the web player paint only with the GPU, and need a browser with WebGPU: without it they show a notice instead of the drawing. The GL / SVG choice in the debug panel, `?renderer=` and the player's `renderer` option are gone. Importing SVG and the exports are as they were.
+- The canvas, Play and the web player paint only with the GPU, and need a browser with WebGPU: without it they show a notice instead of the drawing. The GL / SVG choice in the debug panel, `?renderer=` and the player's `renderer` option are gone. Importing and exporting SVG are as they were.
 - The web player's Wire view is painted by the GPU too.
+
+### Removed
+- The Lottie export, and `toLottie` from the engine.
 
 ## 0.0.91
 

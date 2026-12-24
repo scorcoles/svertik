@@ -41,7 +41,7 @@ const player = createPlayer(createEngine(builtins), svgElement, scene); // playe
 
 Other entry points: `engine.evaluateDocument(scene)` (geometry + per-node info), `engine.mount(svg, scene)`
 (draw and `update(scene)` per frame), `sampleScene(scene, t)` (the scene at time `t`, seconds),
-`toLottie(engine, scene)`, `toAnimatedSVG(engine, scene)`.
+`toAnimatedSVG(engine, scene)`.
 
 **Node.js:** importing SVG sources (`kind: "object"`) needs a `DOMParser` (e.g. from `happy-dom`). Text needs
 fonts: `await registerFont(name, arrayBuffer)` (it is async: it loads the font parser only then) or, in the
@@ -61,7 +61,7 @@ const player = createPlayer(createEngine(effects), svgElement, scene);
 `prepareScene` also loads the fonts if the scene has text, and the SVG importer if it brings raw SVG. Without
 it, the engine throws (an unknown effect, or a missing importer) instead of failing quietly.
 
-This entry point does not bring the editor's baggage (effect descriptions, Lottie, motion analysis,
+This entry point does not bring the editor's baggage (effect descriptions, motion analysis,
 validation) nor `opentype.js` (the font parser, ~77 KB gzip) unless the scene has text. The ready-made
 bundle for a website is in `apps/player` (`pnpm --filter svertik build`); `pnpm size` measures it.
 

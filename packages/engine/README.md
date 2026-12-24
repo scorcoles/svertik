@@ -25,7 +25,7 @@ with the Rust kernels that ship with the package: `await initKernels()` once bef
 - 161 effects: deformers (Bend, Twist, Spherize, Bones…), generators (Clone, Mosaic, Boolean, Metaball,
   Pixelate…), per-element effectors (Step, Stagger, Range, Field), styles, SVG filters and masks.
 - Keyframe animation, interactions (hover, click, scroll, pointer) and a player for the browser.
-- Export to plain SVG, animated SVG and Lottie.
+- Export to plain SVG and animated SVG.
 
 **For embedding in a website**, use the minimal entry: `@svertik/engine/player` brings the engine and only
 what the scene uses (its effects are loaded on demand, each one its own chunk; the fonts and the SVG

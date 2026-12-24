@@ -58,7 +58,7 @@ export const TOUR: TourStep[] = [
   {
     target: '.sv-app-trigger',
     title: t('The svertik menu'),
-    body: t('New, open, save, export (SVG, PNG, MP4, animated SVG, Lottie), share links, keyboard shortcuts, and this tour whenever you want it again.'),
+    body: t('New, open, save, export (SVG, PNG, MP4, animated SVG), share links, keyboard shortcuts, and this tour whenever you want it again.'),
   },
 ];
 

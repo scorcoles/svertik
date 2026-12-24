@@ -22,13 +22,12 @@
     onexport: () => void;
     onexportpng: () => void;
     onexportmp4: () => void;
-    onexportlottie: () => void;
     onexportweb: () => void;
     onexportanimsvg: () => void;
     onnew: () => void;
     onrecent: (recent: Recent) => void;
   }
-  let { editor, onimport, onsave, onsaveas, oncopyjson, onshare, ontour, onexport, onexportpng, onexportmp4, onexportlottie, onexportweb, onexportanimsvg, onnew, onrecent }: Props = $props();
+  let { editor, onimport, onsave, onsaveas, oncopyjson, onshare, ontour, onexport, onexportpng, onexportmp4, onexportweb, onexportanimsvg, onnew, onrecent }: Props = $props();
   let fullscreen = $state(false);
   let renaming = $state(false);
   let draftName = $state('');
@@ -110,7 +109,7 @@
 <div class="toolbar-area">
 <header class="toolbar" class:stacked class:command-in-slot={editor.commandInEffectsSlot} bind:this={header}>
   <div class="doc">
-    <AppMenu {editor} {onnew} onopen={onimport} {onsave} {onsaveas} {onshare} {ontour} {onrecent} onexportsvg={onexport} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportlottie} {onexportweb} {oncopyjson} />
+    <AppMenu {editor} {onnew} onopen={onimport} {onsave} {onsaveas} {onshare} {ontour} {onrecent} onexportsvg={onexport} {onexportpng} {onexportmp4} {onexportanimsvg} {onexportweb} {oncopyjson} />
     {#if editor.scene}
       <span class="slash">/</span>
       <button

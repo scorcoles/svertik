@@ -300,7 +300,7 @@ export interface SceneV1 {
    * The document's light (absent: off): one light for everything with relief (Lift, Fold, Relief), so it is lit
    * from the same side. `angle` (degrees, where it comes from: 0 right, 90 below), `elevation` (degrees above the
    * page), `color`, `ambient` (0–1: how much reaches the side turned away), `shine` (0–1). Numbers or formulas.
-   * svertikGL only: SVG, Lottie and the CLI draw as before. Fold and Relief take it instead of their own light.
+   * svertikGL only: SVG and the CLI draw as before. Fold and Relief take it instead of their own light.
    */
   light?: SceneLight;
   /**

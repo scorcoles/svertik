@@ -1,5 +1,5 @@
 import { sceneDuration } from './scene';
-// Motion analysis of a scene, to export it as an animation (Lottie, animated SVG).
+// Motion analysis of a scene, to export it as an animation (animated SVG).
 // It is evaluated frame by frame and, object by object, the lightest way to describe it is chosen:
 // - object: its shape doesn't change (seen from the object itself): the shape once, plus its matrix and opacity;
 // - pieces: in segments, each piece keeps its points and only moves, turns or scales (pieces of an
@@ -289,7 +289,7 @@ function fitRigid(P: (readonly [number, number])[], Q: (readonly [number, number
   } else {
     m = [1, 0, 0, 1, Q[0]![0] - P[0]![0], Q[0]![1] - P[0]![1]];
   }
-  // The closest without shear (rotate and scale in X and Y), which is what Lottie can animate; with the same
+  // The closest without shear (rotate and scale in X and Y), which is what the keys can animate; with the same
   // centre (the mean of the points). Valid if it takes every point to its place.
   const [a, b] = m;
   const sx = Math.hypot(a, b);

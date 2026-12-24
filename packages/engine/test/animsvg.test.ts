@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, toAnimatedSVG, toLottie, type SceneV1 } from '../src';
+import { builtins, createEngine, toAnimatedSVG, type SceneV1 } from '../src';
 
 const scene: SceneV1 = {
   version: 1,
@@ -71,14 +71,5 @@ describe('animated exports: pieces that change colour as they go', () => {
     // Far fewer keys than frames (60) per piece.
     const keys = out.svg.split('transform:translate').length - 1;
     expect(keys).toBeLessThan(3 * 40);
-  });
-
-  it('Lottie: one layer, with keys for the colour', () => {
-    const out = toLottie(engine, leaving);
-    const data = (typeof out.data === 'string' ? JSON.parse(out.data) : out.data) as { layers: { shapes: { it: { ty: string; c?: { a: number } }[] }[] }[] };
-    expect(data.layers.length).toBe(1);
-    expect(data.layers[0]!.shapes.length).toBe(3);
-    expect(data.layers[0]!.shapes.every((g) => g.it.find((x) => x.ty === 'fl')?.c?.a === 1)).toBe(true);
-    expect(out.warnings).toEqual([]);
   });
 });

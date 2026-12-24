@@ -7,7 +7,7 @@
   import WebExportDialog from './WebExportDialog.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import type { Component } from 'svelte';
-  import { createEngine, hasFont, onPicturesRead, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, toAnimatedSVG, toLottie, type SceneV1 } from '@svertik/engine';
+  import { createEngine, hasFont, onPicturesRead, sceneDuration, startStackProfile, stopStackProfile, type StackCost, sceneFonts, toAnimatedSVG, type SceneV1 } from '@svertik/engine';
   import { builtins } from './effects';
   import { BUNDLED, ensureFont, loadBundled } from './fonts';
   // The version, from one place: the editor's package.json.
@@ -614,17 +614,8 @@
     if (!editor.scene) editor.newFile();
     touring = true;
   }
-  // Lottie: the animation for apps and the web; what cannot be carried over goes in a report at the end.
+  // What an export could not carry over, in a report at the end.
   let report = $state<{ title: string; summary: string; warnings: string[] } | null>(null);
-  function exportLottie() {
-    recordActivity('Exported Lottie');
-    const { data, warnings, frames } = toLottie(engine, snapshot(), { name: editor.name });
-    const text = JSON.stringify(data);
-    const name = `${editor.name}.lottie.json`;
-    download(name, text, 'application/json');
-    const kb = Math.max(1, Math.round(new Blob([text]).size / 1024));
-    report = { title: t('Saved {name}', { name }), summary: `${t(frames === 1 ? '1 frame, {kb} KB.' : '{count} frames, {kb} KB.', { count: frames, kb })} ${warnings.length ? t('Some things could not go into Lottie:') : t('Everything went in.')}`, warnings };
-  }
   // Animated SVG: a single .svg that animates itself (CSS inside), with no JavaScript.
   function exportAnimatedSVG() {
     recordActivity('Exported animated SVG');
@@ -680,7 +671,6 @@
     png: () => exportPNG(),
     mp4: exportMP4,
     animsvg: exportAnimatedSVG,
-    lottie: exportLottie,
     web: () => exportWeb(),
     json: () => copy(sceneJSON(snapshot()), 'JSON'),
   })[format]();
@@ -940,7 +930,6 @@
     onexport={exportSVG}
     onexportpng={askPNG}
     onexportmp4={exportMP4}
-    onexportlottie={exportLottie}
     onexportweb={askWeb}
     onexportanimsvg={exportAnimatedSVG}
     ontour={startTour}

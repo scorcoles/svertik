@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtins, createEngine, toAnimatedSVG, toLottie, validateScene, type SceneV1 } from '../src';
+import { builtins, createEngine, toAnimatedSVG, validateScene, type SceneV1 } from '../src';
 
 const engine = createEngine(builtins);
 const scene = (background?: string): SceneV1 => ({
@@ -20,12 +20,8 @@ describe('scene background', () => {
   it('keeps a translucent colour as written', () => {
     expect(engine.toSVG(scene('#11223380'))).toContain('fill="#11223380"');
   });
-  it('goes into the animated SVG and Lottie (a solid layer at the back)', () => {
+  it('goes into the animated SVG', () => {
     expect(toAnimatedSVG(engine, scene('#112233')).svg).toContain('fill="#112233"');
-    const layers = toLottie(engine, scene('#11223380')).data.layers as { ty: number; sc?: string; ks: { o: { k: number } } }[];
-    const back = layers[layers.length - 1]!;
-    expect(back).toMatchObject({ ty: 1, sc: '#112233' });
-    expect(back.ks.o.k).toBeCloseTo(50.2, 1);
   });
   it('validates as a hex colour', () => {
     expect(validateScene(scene('#112233')).errors).toEqual([]);

@@ -1,5 +1,5 @@
 // Animated SVG: a single .svg file that animates by itself (CSS inside the SVG), without JavaScript.
-// Built on the same analysis as Lottie (motion.ts): what only moves, turns, scales or fades uses
+// Built on the motion analysis (motion.ts): what only moves, turns, scales or fades uses
 // `transform` and `opacity` animations (smooth; the browser accelerates them); what changes shape, in
 // segments that switch on and off. Filters do go (they are SVG); interactions don't.
 

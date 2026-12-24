@@ -12,11 +12,10 @@
     onexportpng: () => void;
     onexportmp4: () => void;
     onexportanimsvg: () => void;
-    onexportlottie: () => void;
     onexportweb: () => void;
     oncopyjson: () => void;
   }
-  let { editor, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportlottie, onexportweb, oncopyjson }: Props = $props();
+  let { editor, onexportsvg, onexportpng, onexportmp4, onexportanimsvg, onexportweb, oncopyjson }: Props = $props();
   const hidden = $derived(editor.layers.filter((l) => l.visible === false).map((l) => l.name));
 
   type Item = { label: string; icon: IconName; hint: string; run: () => void } | 'sep';
@@ -25,7 +24,6 @@
     { label: t('Animated SVG'), icon: 'wave', hint: t('One .svg that plays by itself, no JavaScript'), run: onexportanimsvg },
     { label: t('PNG…'), icon: 'image', hint: t('Pixels at 1×, 2× or 4×, the current frame'), run: onexportpng },
     { label: t('MP4'), icon: 'play', hint: editor.animation?.infinite ? t('Video of the length you choose, on the canvas colour') : t('Video of one cycle, on the canvas colour'), run: onexportmp4 },
-    { label: t('Lottie (.json)'), icon: 'timeline', hint: t('For Lottie players; lists what does not fit'), run: onexportlottie },
     { label: t('Web (.zip)'), icon: 'pack', hint: t('A folder for any web server: the scene plays in a page, with sound'), run: onexportweb },
     'sep',
     { label: t('Copy JSON'), icon: 'object', hint: t('The scene, to paste into code or a file'), run: oncopyjson },
@@ -34,7 +32,7 @@
 
 {#if hidden.length}
   <!-- Hidden layers stay in the project file but are left out of every export. -->
-  <p class="layers-note">{hidden.length === 1 ? t('Layer “{name}” is hidden: it is left out of SVG, PNG, video and Lottie (the JSON keeps it).', { name: hidden[0]! }) : t('{count} hidden layers are left out of SVG, PNG, video and Lottie (the JSON keeps them).', { count: hidden.length })}</p>
+  <p class="layers-note">{hidden.length === 1 ? t('Layer “{name}” is hidden: it is left out of SVG, PNG and video (the JSON keeps it).', { name: hidden[0]! }) : t('{count} hidden layers are left out of SVG, PNG and video (the JSON keeps them).', { count: hidden.length })}</p>
 {/if}
 {#each items as it, i (i)}
   {#if it === 'sep'}

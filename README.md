@@ -116,7 +116,7 @@ You may sell your own creations. If an export includes svertik's code, check the
 
 | Export | Includes svertik's code? | What to keep with it |
 | --- | --- | --- |
-| SVG, PNG, MP4, frames, Lottie, scene JSON | No: the drawing, its SVG filters, pixels or animation data made from your scene | Nothing: your work, under the terms you choose |
+| SVG, PNG, MP4, frames, scene JSON | No: the drawing, its SVG filters, or pixels made from your scene | Nothing: your work, under the terms you choose |
 | Animated SVG | No: the drawing with CSS animations, no script | Nothing |
 | Web (.zip) | Yes: the Play page and the engine's chunks (compiled JavaScript, GPL-3.0-only), next to your `scene.json` | The `LICENSE`, `NOTICE`, `SOURCE.txt` and `THIRD-PARTY-NOTICES.txt` the zip carries, and access to that source (the commit in `SOURCE.txt`) |
 | The player (`svertik.js`) or `@svertik/engine` in your page or app | Yes | The same: the licence and notices of the build, and its source |

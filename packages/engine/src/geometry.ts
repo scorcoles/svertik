@@ -572,7 +572,7 @@ export interface Gradient {
   /**
    * Points (a Gradient's Points kind): colours placed anywhere in the box (fractions of it, as x1…), blended
    * smoothly between them, each one's own colour at its place; `power` how sharply (2 soft, higher in cells).
-   * svertikGL paints them; SVG and Lottie draw the radial gradient this one also is, an approximation.
+   * svertikGL paints them; SVG draws the radial gradient this one also is, an approximation.
    */
   points?: { x: number; y: number; color: string; opacity: number }[];
   power?: number;
@@ -584,7 +584,7 @@ export interface Gradient {
   /**
    * Where its box coordinates are measured, when not on this shape's own box: this matrix takes them (fractions of
    * another box, such as the whole drawing's) into this shape's box. SVG gets it at the head of gradientTransform;
-   * svertikGL and Lottie read it here.
+   * svertikGL reads it here.
    */
   matrix?: Mat;
   /** How the gradient extends beyond its bounds. */
